@@ -1,5 +1,6 @@
 {% if pagination and pagination.total_pages and pagination.total_pages > 1 %}
 {% set args = request.args.to_dict() %}
+{% if request.view_args %}{% for _k, _v in request.view_args.items() %}{% set _ = args.update({_k: _v}) %}{% endfor %}{% endif %}
 {% set _ = args.pop('page', None) %}
 {% set pr = [] %} {# SLIDING_WINDOW #}
 {% if pagination.total_pages <= 15 %}

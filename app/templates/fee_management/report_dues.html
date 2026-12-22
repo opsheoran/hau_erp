@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Student Dues</span></div>
+    <div style="padding:10px;">
+        <form method="GET">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Collection Session</td><td class="colon">:</td>
+                    <td width="34%"><select name="session_id" class="textbox w-200"><option value="">-- All Sessions --</option>{% for s in sessions %}<option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%"><select name="college_id" class="textbox w-250"><option value="">-- All Colleges --</option>{% for c in colleges %}<option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td><select name="degree_id" class="textbox w-250"><option value="">-- All Degrees --</option>{% for d in degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td><select name="department_id" class="textbox w-200"><option value="">-- All Departments --</option>{% for dept in departments %}<option value="{{ dept.id }}" {% if filters.department_id|string == dept.id|string %}selected{% endif %}>{{ dept.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Semester</td><td class="colon">:</td>
+                    <td><select name="semester_id" class="textbox w-200"><option value="">-- All Semesters --</option>{% for sem in semesters %}<option value="{{ sem.id }}" {% if filters.semester_id|string == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Admission No. / Name</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="admission_no" value="{{ filters.admission_no }}" placeholder="Admission No." class="textbox w-150">
+                        <input type="text" name="student_name" value="{{ filters.student_name }}" placeholder="Student Name" class="textbox w-150" style="margin-left:5px;">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Show</td><td class="colon">:</td>
+                    <td colspan="4"><label><input type="checkbox" name="only_dues" value="1" {% if filters.only_dues %}checked{% endif %}> Only students with pending dues</label>
+                        <span style="font-size:11px; color:#666; margin-left:10px;">(Due = current semester Fee Structure; Paid = net deposits for current session &amp; semester)</span></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">VIEW REPORT (PDF)</button>
+                        <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                        <a href="{{ url_for('fee.report_dues') }}" class="button-common" style="margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+        {% if rows %}
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Student Dues Summary ({{ rows|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th width="16%">Admission No.</th><th>Student Name</th><th>Degree</th><th width="6%">Class</th><th width="12%">Total Due</th><th width="12%">Total Paid</th><th width="10%">Exempt</th><th width="12%">Balance Due</th></tr></thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td><td>{{ r.admission_no }}</td><td align="left"><b>{{ r.student_name }}</b></td>
+                        <td align="left">{{ r.degreename }}</td><td>{{ r.semester_roman }}</td><td align="right">{{ '%.2f'|format(r.total_due) }}</td>
+                        <td align="right" style="color:#2d5a27;">{{ '%.2f'|format(r.total_paid) }}</td><td align="right">{{ '%.2f'|format(r.total_exempt) }}</td>
+                        <td align="right" style="font-weight:bold; color:{{ '#c0392b' if r.balance_due > 0 else '#2d5a27' }};">{{ '%.2f'|format(r.balance_due) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif filters.fetch == '1' %}
+        <div style="margin-top:15px; color:#b71c1c; text-align:center;">No Record Found!!</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,365 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmInsTxn" action="{{ url_for('payroll.insurance_transaction') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="i_pk_id" value="">
+            <input type="hidden" name="page" id="i_page" value="{{ pagination.page if pagination else 1 }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code/Name</td><td class="colon" width="1%"></td>
+                    <td width="31%">
+                        <input type="text" id="i_emp_search" class="textbox w-200" maxlength="60" value="{{ emp_search }}"
+                               placeholder="Type code or name...">
+                    </td>
+                    <td class="vtext" width="18%">Employee Name</td><td class="colon" width="1%">:</td>
+                    <td width="31%">
+                        <input type="text" id="i_emp_name" class="textbox w-250" readonly="readonly"
+                               value="{{ emp_ctx.empname if emp_ctx else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="emp_id" id="i_emp_id" class="dropdown w-250" required>
+                            <option value="">-- Select Employee --</option>
+                            {% for e in employees %}
+                            <option value="{{ e.id }}" {% if emp_id == e.id %}selected{% endif %}>{{ e.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="i_department" class="textbox w-250" readonly="readonly"
+                               value="{{ emp_ctx.department if emp_ctx else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="i_designation" class="textbox w-250" readonly="readonly"
+                               value="{{ emp_ctx.designation if emp_ctx else '' }}">
+                    </td>
+                    <td class="vtext">Dated</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="dated" id="i_dated" class="textbox datepicker w-120" maxlength="10"
+                               autocomplete="off" required value="{{ emp_ctx.today_dmy if emp_ctx else '' }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger"
+                             alt="Calendar" title="Pick Date" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('i_dated'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Insurance Name</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="head_id" id="i_head_id" class="dropdown w-250" required>
+                            <option value="">-- Select Insurance Name --</option>
+                            {% for h in ins_heads %}
+                            <option value="{{ h.id }}" {% if emp_ctx and h.id == 14 %}selected{% endif %}>{{ h.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Policy Number</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="policy_no" id="i_policy_no" class="textbox w-250" maxlength="15"
+                               autocomplete="off" required value="">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Monthly Installment</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="monthly_inst" id="i_monthly_inst" class="textbox w-250" maxlength="6"
+                               autocomplete="off" required value="">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Total Contribution</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="total_contrib" id="i_total_contrib" class="textbox w-250" maxlength="8"
+                               autocomplete="off" value="{{ '0' if emp_ctx else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Last Insurance Date</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="last_date" id="i_last_date" class="textbox datepicker w-120" maxlength="10"
+                               autocomplete="off" required value="{{ emp_ctx.default_last_date_dmy if emp_ctx else today_dmy }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger"
+                             alt="Calendar" title="Pick Date" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('i_last_date'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Insurance Details</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="details" id="i_details" class="textbox w-250" maxlength="255" value="">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Total Installments</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="i_tot_inst" class="textbox w-250" maxlength="4" readonly="readonly" value="">
+                    </td>
+                    <td class="vtext">Suppress</td><td class="colon">:</td>
+                    <td>
+                        <input type="checkbox" name="suppress" id="i_suppress" value="1">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Effect Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="effect_type" id="i_effect_type" class="dropdown w-250">
+                            <option value="M" selected>Monthly</option>
+                            <option value="Q">Quarterly</option>
+                            <option value="H">Half Yearly</option>
+                            <option value="Y">Yearly</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td>
+                        <textarea name="remarks" id="i_remarks" class="textbox w-250" rows="2" maxlength="255" style="height:auto;"></textarea>
+                    </td>
+                </tr>
+            </table>
+
+            <div style="margin-top:12px; padding-left:19%;">
+                <input type="submit" name="action" id="btnInsSave" value="SAVE" class="button-common">
+                <input type="submit" name="action" id="btnInsReset" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+            </div>
+        </form>
+
+        <form method="POST" id="frmInsDelete" style="display:none;" action="{{ url_for('payroll.insurance_transaction') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="DELETE">
+            <input type="hidden" name="id" id="del_ins_id" value="">
+            <input type="hidden" name="filter_emp_id" id="del_ins_emp" value="{{ emp_id }}">
+            <input type="hidden" name="page" id="del_ins_page" value="{{ pagination.page if pagination else 1 }}">
+        </form>
+
+        <div id="pnlInsGrid" style="margin-top:20px; {% if not emp_ctx %}display:none;{% endif %}">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Insurance Transaction Details</span></div>
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="tblInsGrid">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th width="16%">Insurance Name</th>
+                        <th width="18%">Policy Number</th>
+                        <th width="16%">Monthly Installment</th>
+                        <th width="14%">Dated</th>
+                        <th width="10%">Suppress</th>
+                        <th width="10%">EDIT</th>
+                        <th width="10%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody id="insGridBody">
+                    {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" id="ins_row_{{ r.id }}">
+                        <td align="center">{{ sno_base + loop.index }}</td>
+                        <td align="left">{{ r.ins_name }}</td>
+                        <td align="left">{{ r.policy_no }}</td>
+                        <td align="center">{{ "%.2f"|format(r.monthly_inst|float) }}</td>
+                        <td align="center">{{ r.dated_dmy }}</td>
+                        <td align="center">{{ 'Yes' if r.suppress else 'No' }}</td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                                 onclick="editInsurance('{{ r.id }}');">
+                        </td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete"
+                                 onclick="deleteInsurance('{{ r.id }}', '{{ r.policy_no|e }}');">
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div id="insPagerContainer">
+                {% include 'includes/pagination.html' %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const API_INS_EMPS = {{ url_for('payroll.api_loan_employees')|tojson }};
+const API_INS_CTX = {{ url_for('payroll.api_ins_emp_context')|tojson }};
+const API_INS_DETAIL_BASE = {{ url_for('payroll.api_ins_detail', pk_insid='__ID__')|tojson }};
+const EDIT_ICON = {{ url_for('static', filename='images/Edit.gif')|tojson }};
+const DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+let activeInsEditId = '';
+
+function setSelectSafe(sel, items, phVal, phTxt, lblKey) {
+    if (!sel) return;
+    const prev = sel.value;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const ph = document.createElement('option'); ph.value = phVal; ph.textContent = phTxt; sel.appendChild(ph);
+    (items || []).forEach(function(it) {
+        const opt = document.createElement('option');
+        opt.value = String(it.id);
+        opt.textContent = String(it[lblKey || 'name']);
+        sel.appendChild(opt);
+    });
+    if (prev) sel.value = prev;
+}
+
+function renderInsGrid(items, pag, pageRange) {
+    const pnl = document.getElementById('pnlInsGrid');
+    const tbody = document.getElementById('insGridBody');
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    pnl.style.display = '';
+    const snoBase = pag ? ((pag.page - 1) * pag.per_page) : 0;
+    (items || []).forEach(function(r, idx) {
+        const tr = document.createElement('tr');
+        tr.id = 'ins_row_' + r.id;
+        tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+        if (activeInsEditId && activeInsEditId === r.id) tr.style.backgroundColor = '#fff9d7';
+
+        [
+            { t: String(snoBase + idx + 1), a: 'center' },
+            { t: r.ins_name || '', a: 'left' },
+            { t: r.policy_no || '', a: 'left' },
+            { t: Number(r.monthly_inst || 0).toFixed(2), a: 'center' },
+            { t: r.dated_dmy || '', a: 'center' },
+            { t: r.suppress ? 'Yes' : 'No', a: 'center' },
+        ].forEach(function(c) {
+            const td = document.createElement('td'); td.align = c.a; td.textContent = c.t; tr.appendChild(td);
+        });
+
+        const tdE = document.createElement('td'); tdE.align = 'center';
+        const imgE = document.createElement('img'); imgE.src = EDIT_ICON; imgE.className = 'crud-icon'; imgE.alt = 'Edit'; imgE.title = 'Edit';
+        imgE.addEventListener('click', function() { editInsurance(r.id); });
+        tdE.appendChild(imgE); tr.appendChild(tdE);
+
+        const tdD = document.createElement('td'); tdD.align = 'center';
+        const imgD = document.createElement('img'); imgD.src = DEL_ICON; imgD.className = 'crud-icon'; imgD.alt = 'Delete'; imgD.title = 'Delete';
+        imgD.addEventListener('click', function() { deleteInsurance(r.id, r.policy_no || ''); });
+        tdD.appendChild(imgD); tr.appendChild(tdD);
+
+        tbody.appendChild(tr);
+    });
+    const pbox = document.getElementById('insPagerContainer');
+    while (pbox.firstChild) pbox.removeChild(pbox.firstChild);
+    if (pag && pag.total_pages > 1) {
+        const div = document.createElement('div'); div.className = 'pager-style';
+        const eid = document.getElementById('i_emp_id').value;
+        (pageRange || []).forEach(function(p) {
+            if (p === pag.page) {
+                const sp = document.createElement('span'); sp.className = 'active'; sp.textContent = String(p); div.appendChild(sp);
+            } else {
+                const a = document.createElement('a'); a.href = '#'; a.textContent = String(p);
+                a.addEventListener('click', function(ev) { ev.preventDefault(); loadInsContext(eid, p, false); });
+                div.appendChild(a);
+            }
+        });
+        pbox.appendChild(div);
+    }
+}
+
+async function loadInsContext(empId, page, setDefaults) {
+    document.getElementById('i_page').value = String(page || 1);
+    document.getElementById('del_ins_emp').value = empId || '';
+    document.getElementById('del_ins_page').value = String(page || 1);
+    if (!empId) {
+        document.getElementById('i_emp_name').value = '';
+        document.getElementById('i_department').value = '';
+        document.getElementById('i_designation').value = '';
+        document.getElementById('pnlInsGrid').style.display = 'none';
+        return;
+    }
+    const res = await fetch(API_INS_CTX + '?emp_id=' + encodeURIComponent(empId) + '&page=' + encodeURIComponent(page || 1), { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const emp = data.employee || {};
+    document.getElementById('i_emp_name').value = emp.empname || '';
+    document.getElementById('i_department').value = emp.department || '';
+    document.getElementById('i_designation').value = emp.designation || '';
+    if (setDefaults !== false && !activeInsEditId) {
+        const dtEl = document.getElementById('i_dated');
+        dtEl.value = emp.today_dmy || '';
+        if (dtEl._flatpickr && emp.today_dmy) dtEl._flatpickr.setDate(emp.today_dmy, false, 'd/m/Y');
+        document.getElementById('i_head_id').value = '14';
+        document.getElementById('i_total_contrib').value = '0';
+        const ldtEl = document.getElementById('i_last_date');
+        if (emp.default_last_date_dmy) {
+            ldtEl.value = emp.default_last_date_dmy;
+            if (ldtEl._flatpickr) ldtEl._flatpickr.setDate(emp.default_last_date_dmy, false, 'd/m/Y');
+        }
+    }
+    renderInsGrid(data.items || [], data.pagination, data.page_range || []);
+}
+
+async function editInsurance(pkId) {
+    const url = API_INS_DETAIL_BASE.replace('__ID__', encodeURIComponent(pkId));
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const d = await res.json();
+    activeInsEditId = d.id || '';
+    document.getElementById('i_pk_id').value = activeInsEditId;
+    document.getElementById('i_emp_id').value = d.emp_id || '';
+    document.getElementById('i_emp_name').value = d.empname || '';
+    document.getElementById('i_department').value = d.department || '';
+    document.getElementById('i_designation').value = d.designation || '';
+    const dtEl = document.getElementById('i_dated');
+    dtEl.value = d.dated_dmy || '';
+    if (dtEl._flatpickr && d.dated_dmy) dtEl._flatpickr.setDate(d.dated_dmy, false, 'd/m/Y');
+    document.getElementById('i_head_id').value = String(d.head_id || '');
+    document.getElementById('i_policy_no').value = d.policy_no || '';
+    document.getElementById('i_monthly_inst').value = d.monthly_inst_fmt || '';
+    document.getElementById('i_total_contrib').value = d.total_contrib_fmt || '0';
+    const ldtEl = document.getElementById('i_last_date');
+    ldtEl.value = d.last_date_dmy || '';
+    if (ldtEl._flatpickr && d.last_date_dmy) ldtEl._flatpickr.setDate(d.last_date_dmy, false, 'd/m/Y');
+    document.getElementById('i_details').value = d.details || '';
+    document.getElementById('i_tot_inst').value = String(d.tot_inst != null ? d.tot_inst : 0);
+    document.getElementById('i_suppress').checked = !!d.suppress;
+    document.getElementById('i_effect_type').value = d.effect_type || 'M';
+    document.getElementById('i_remarks').value = d.remarks || '';
+    document.getElementById('btnInsSave').value = 'UPDATE';
+    document.querySelectorAll('#insGridBody tr').forEach(function(tr) { tr.style.backgroundColor = ''; });
+    const row = document.getElementById('ins_row_' + activeInsEditId);
+    if (row) row.style.backgroundColor = '#fff9d7';
+    window.scrollTo(0, 0);
+}
+
+function deleteInsurance(pkId, policyNo) {
+    if (!confirm('Are you sure you want to delete Insurance policy ' + (policyNo || pkId) + '?')) return;
+    document.getElementById('del_ins_id').value = pkId;
+    document.getElementById('del_ins_emp').value = document.getElementById('i_emp_id').value || '';
+    document.getElementById('frmInsDelete').submit();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const searchEl = document.getElementById('i_emp_search');
+    const empSel = document.getElementById('i_emp_id');
+    let timer = null;
+    if (searchEl) {
+        const doFilter = async function() {
+            const q = searchEl.value.trim();
+            const res = await fetch(API_INS_EMPS + '?q=' + encodeURIComponent(q), { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const list = await res.json();
+            setSelectSafe(empSel, list, '', '-- Select Employee --', 'label');
+        };
+        searchEl.addEventListener('input', function() { clearTimeout(timer); timer = setTimeout(doFilter, 250); });
+        searchEl.addEventListener('change', doFilter);
+    }
+    if (empSel) {
+        empSel.addEventListener('change', function() {
+            activeInsEditId = '';
+            document.getElementById('i_pk_id').value = '';
+            document.getElementById('btnInsSave').value = 'SAVE';
+            loadInsContext(empSel.value, 1, true);
+        });
+    }
+    ['i_monthly_inst', 'i_total_contrib'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', function() { el.value = el.value.replace(/[^0-9]/g, ''); });
+    });
+});
+</script>
+{% endblock %}

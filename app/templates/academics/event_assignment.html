@@ -63,6 +63,7 @@
             <span class="subheadingborderbottom">List of Events</span>
         </div>
         <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="college_id" value="{{ filters.college_id }}">
             <input type="hidden" name="session_id" value="{{ filters.session_id }}">
             <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
@@ -92,11 +93,17 @@
                             <table border="0" width="100%">
                                 <tr>
                                     <td align="right" style="font-size: 10px;">From:</td>
-                                    <td><input type="date" name="odd_from_{{ e.id }}" value="{{ assign.odd_fromDate or '' }}" class="textbox" style="width: 110px;"></td>
+                                    <td style="white-space:nowrap;">
+                                        <input type="text" name="odd_from_{{ e.id }}" id="odd_from_{{ e.id }}" value="{{ assign.odd_fromDate or '' }}" class="textbox datepicker" maxlength="10" placeholder="DD/MM/YYYY" style="width: 95px;">
+                                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('odd_from_{{ e.id }}').focus();">
+                                    </td>
                                 </tr>
                                 <tr>
                                     <td align="right" style="font-size: 10px;">To:</td>
-                                    <td><input type="date" name="odd_to_{{ e.id }}" value="{{ assign.odd_toDate or '' }}" class="textbox" style="width: 110px;"></td>
+                                    <td style="white-space:nowrap;">
+                                        <input type="text" name="odd_to_{{ e.id }}" id="odd_to_{{ e.id }}" value="{{ assign.odd_toDate or '' }}" class="textbox datepicker" maxlength="10" placeholder="DD/MM/YYYY" style="width: 95px;">
+                                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('odd_to_{{ e.id }}').focus();">
+                                    </td>
                                 </tr>
                             </table>
                         </td>
@@ -104,11 +111,17 @@
                             <table border="0" width="100%">
                                 <tr>
                                     <td align="right" style="font-size: 10px;">From:</td>
-                                    <td><input type="date" name="even_from_{{ e.id }}" value="{{ assign.even_fromDate or '' }}" class="textbox" style="width: 110px;"></td>
+                                    <td style="white-space:nowrap;">
+                                        <input type="text" name="even_from_{{ e.id }}" id="even_from_{{ e.id }}" value="{{ assign.even_fromDate or '' }}" class="textbox datepicker" maxlength="10" placeholder="DD/MM/YYYY" style="width: 95px;">
+                                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('even_from_{{ e.id }}').focus();">
+                                    </td>
                                 </tr>
                                 <tr>
                                     <td align="right" style="font-size: 10px;">To:</td>
-                                    <td><input type="date" name="even_to_{{ e.id }}" value="{{ assign.even_toDate or '' }}" class="textbox" style="width: 110px;"></td>
+                                    <td style="white-space:nowrap;">
+                                        <input type="text" name="even_to_{{ e.id }}" id="even_to_{{ e.id }}" value="{{ assign.even_toDate or '' }}" class="textbox datepicker" maxlength="10" placeholder="DD/MM/YYYY" style="width: 95px;">
+                                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('even_to_{{ e.id }}').focus();">
+                                    </td>
                                 </tr>
                             </table>
                         </td>
@@ -141,11 +154,12 @@
 function loadDegrees() {
     var cid = document.getElementById('ddlCollege').value;
     if (!cid) return;
-    fetch('/academics/api/college/' + cid + '/degrees')
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
         .then(r => r.json())
         .then(data => {
             var select = document.getElementById('ddlDegree');
-            select.innerHTML = '<option value="">--Select Degree--</option>';
+            select.replaceChildren();
+            var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Degree--'; select.appendChild(o0);
             data.forEach(d => {
                 var o = document.createElement('option');
                 o.value = d.id;

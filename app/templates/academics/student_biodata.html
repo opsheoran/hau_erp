@@ -40,6 +40,7 @@
         </div>
 
         <form method="POST" id="bioForm" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="pk_sid" id="pk_sid" value="{{ student_data.basic.pk_sid if student_data else '' }}">
             
             <!-- BASIC DETAILS TAB -->
@@ -50,14 +51,14 @@
                         <td class="colon">:</td>
                         <td width="35%">
                             <div style="display:flex; align-items:center;">
-                                <img id="stu_img_preview" src="{{ url_for('static', filename='images/User_icon.jpg') }}" style="height:60px; width:60px; border:1px solid #ccc; margin-right:10px;">
+                                <img id="stu_img_preview" src="{{ url_for('static', filename='images/employee-portal.png') }}" style="height:60px; width:60px; border:1px solid #ccc; margin-right:10px;">
                                 <input type="file" name="stu_image" accept="image/*" onchange="previewImage(this)" style="font-size:10px;">
                             </div>
                         </td>
                         <td class="vtext" width="15%">Admission No.</td>
                         <td class="colon">:</td>
                         <td>
-                            <input type="text" name="admission_no" id="c_adm_no" class="textbox w-150" value="{{ student_data.basic.AdmissionNo if student_data else '' }}">
+                            <input type="text" name="admission_no" id="c_adm_no" class="textbox w-150" maxlength="20" value="{{ student_data.basic.AdmissionNo if student_data else '' }}">
                             <span class="required">*</span>
                             <img src="{{ url_for('static', filename='images/srec.jpg') }}" onclick="searchByAdmissionNo()" title="Search by Admission/Enrollment No" style="cursor:pointer; vertical-align:middle; width:18px;">
                         </td>
@@ -102,7 +103,8 @@
                         <td class="vtext">Date Of Birth</td>
                         <td class="colon">:</td>
                         <td>
-                            <input type="date" name="dob" id="c_dob" class="textbox w-150" value="{{ student_data.basic.dob if student_data and student_data.basic.dob else '' }}" required>
+                            <input type="text" name="dob" id="c_dob" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ student_data.basic.dob if student_data and student_data.basic.dob else '' }}" required>
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('c_dob').focus();">
                             <span class="required">*</span>
                         </td>
                     </tr>
@@ -110,10 +112,13 @@
                     <tr>
                         <td class="vtext">Father Name</td>
                         <td class="colon">:</td>
-                        <td><input type="text" name="fname" id="c_fname" class="textbox w-200" value="{{ student_data.basic.fname if student_data else '' }}"></td>
-                        <td class="vtext">Father's age/DOB</td>
+                        <td><input type="text" name="fname" id="c_fname" class="textbox w-200" maxlength="300" value="{{ student_data.basic.fname if student_data else '' }}"></td>
+                        <td class="vtext">Father's age/Date Of Birth</td>
                         <td class="colon">:</td>
-                        <td><input type="date" name="f_dob" id="c_fdob" class="textbox w-150" value="{{ student_data.basic.FatherDOB if student_data and student_data.basic.FatherDOB else '' }}"></td>
+                        <td>
+                            <input type="text" name="f_dob" id="c_fdob" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ student_data.basic.FatherDOB if student_data and student_data.basic.FatherDOB else '' }}">
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('c_fdob').focus();">
+                        </td>
                     </tr>
                     <tr>
                         <td class="vtext">Occupation Of Father</td>
@@ -138,10 +143,13 @@
                     <tr>
                         <td class="vtext">Mother Name</td>
                         <td class="colon">:</td>
-                        <td><input type="text" name="mname" id="c_mname" class="textbox w-200" value="{{ student_data.basic.mname if student_data else '' }}"></td>
-                        <td class="vtext">Mother's age/DOB</td>
+                        <td><input type="text" name="mname" id="c_mname" class="textbox w-200" maxlength="49" value="{{ student_data.basic.mname if student_data else '' }}"></td>
+                        <td class="vtext">Mother's age/Date Of Birth</td>
                         <td class="colon">:</td>
-                        <td><input type="date" name="m_dob" id="c_mdob" class="textbox w-150" value="{{ student_data.basic.MotherDOB if student_data and student_data.basic.MotherDOB else '' }}"></td>
+                        <td>
+                            <input type="text" name="m_dob" id="c_mdob" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ student_data.basic.MotherDOB if student_data and student_data.basic.MotherDOB else '' }}">
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('c_mdob').focus();">
+                        </td>
                     </tr>
                     <tr>
                         <td class="vtext">Occupation Of Mother</td>
@@ -165,7 +173,7 @@
                     <tr>
                         <td class="vtext">Annual income of Family</td>
                         <td class="colon">:</td>
-                        <td><input type="text" name="family_income" id="c_income" class="textbox w-150" value="{{ student_data.basic.FamilyAnnualIncome if student_data else '' }}"> <span class="required">*</span></td>
+                        <td><input type="text" name="family_income" id="c_income" class="textbox w-150" maxlength="7" value="{{ student_data.basic.FamilyAnnualIncome if student_data else '' }}"> <span class="required">*</span></td>
                         <td colspan="3"></td>
                     </tr>
 
@@ -574,130 +582,110 @@
             }
         }
 
+        const DELETE_ICON_URL = "{{ url_for('static', filename='images/delete.gif') }}";
+
+        function makeSelectEl(name, cls, items, selectedVal, placeholder) {
+            const sel = document.createElement('select');
+            if (name) sel.name = name;
+            sel.className = cls;
+            if (placeholder !== undefined) {
+                const o0 = document.createElement('option');
+                o0.value = '';
+                o0.textContent = placeholder;
+                sel.appendChild(o0);
+            }
+            (items || []).forEach(it => {
+                const o = document.createElement('option');
+                o.value = it.id;
+                o.textContent = it.name;
+                if (it.coursecode !== undefined) o.dataset.code = it.coursecode;
+                if (it.coursename !== undefined) o.dataset.name = it.coursename;
+                if (selectedVal !== null && selectedVal !== undefined && String(selectedVal) === String(it.id)) o.selected = true;
+                sel.appendChild(o);
+            });
+            return sel;
+        }
+
+        function makeInputEl(type, name, cls, val, extra) {
+            const inp = document.createElement('input');
+            inp.type = type;
+            inp.name = name;
+            inp.className = cls;
+            inp.value = val !== null && val !== undefined ? String(val) : '';
+            if (extra) Object.entries(extra).forEach(([k, v]) => inp.setAttribute(k, v));
+            return inp;
+        }
+
+        function makeDelTd(bodyId) {
+            const td = document.createElement('td');
+            td.align = 'center';
+            const img = document.createElement('img');
+            img.src = DELETE_ICON_URL;
+            img.style.cursor = 'pointer';
+            img.alt = 'Delete';
+            img.addEventListener('click', () => { td.closest('tr').remove(); renumberRows(bodyId); });
+            td.appendChild(img);
+            return td;
+        }
+
         function addSchoolingRow(data = null) {
             const tbody = document.getElementById('eduBody');
             const rowCount = tbody.rows.length;
             const row = tbody.insertRow();
             row.className = rowCount % 2 === 0 ? 'item-style' : 'item-style-alt';
-            row.innerHTML = `
-                <td align="center">${rowCount + 1}</td>
-                <td><select name="edu_type_id[]" class="textbox w-200 w-200">${lookups.edu_types.map(e => `<option value="${e.id}" ${data && data.fk_Edutypeid == e.id ? 'selected' : ''}>${e.name}</option>`).join('')}</select></td>
-                <td><select name="school_type[]" class="textbox w-200 w-150"><option value="Government" ${data && data.fK_schooltypeid == 'Government' ? 'selected' : ''}>Government</option><option value="Private" ${data && data.fK_schooltypeid == 'Private' ? 'selected' : ''}>Private</option></select></td>
-                <td><input type="text" name="school_dtl[]" class="textbox w-300" value="${data ? (data.details || '') : ''}"></td>
-                <td align="center"><img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer" onclick="this.closest('tr').remove(); renumberRows('eduBody');"></td>
-            `;
+
+            const td0 = document.createElement('td'); td0.align = 'center'; td0.textContent = String(rowCount + 1); row.appendChild(td0);
+            const td1 = document.createElement('td'); td1.appendChild(makeSelectEl('edu_type_id[]', 'textbox w-200', lookups.edu_types, data ? data.fk_Edutypeid : null)); row.appendChild(td1);
+            const td2 = document.createElement('td'); td2.appendChild(makeSelectEl('school_type[]', 'textbox w-150', [{id:'Government',name:'Government'},{id:'Private',name:'Private'}], data ? data.fK_schooltypeid : null)); row.appendChild(td2);
+            const td3 = document.createElement('td'); td3.appendChild(makeInputEl('text', 'school_dtl[]', 'textbox w-300', data ? (data.details || '') : '')); row.appendChild(td3);
+            row.appendChild(makeDelTd('eduBody'));
         }
 
-                function addUgRow(data = null) {
-
-                    const tbody = document.getElementById('ugBody');
-
-                    const rowCount = tbody.rows.length;
-
-                    const row = tbody.insertRow();
-
-                    row.className = rowCount % 2 === 0 ? 'item-style' : 'item-style-alt';
-
-                    row.innerHTML = `
-
-                        <td align="center">${rowCount + 1}</td>
-
-                        <td>
-
-                            <select class="textbox w-200 w-200" onchange="onCourseChange(this, 'ug')">
-
-                                <option value="">--Search Course--</option>
-
-                                ${lookups.courses.map(c => `<option value="${c.id}" ${data && data.fk_courseid == c.id ? 'selected' : ''} data-code="${c.coursecode}" data-name="${c.coursename}">${c.name}</option>`).join('')}
-
-                            </select>
-
-                            <input type="hidden" name="ug_cid[]" value="${data ? (data.fk_courseid || '') : ''}">
-
-                        </td>
-
-                        <td><input type="text" name="ug_cname[]" class="textbox w-200" value="${data ? (data.coursename || '') : ''}"></td>
-
-                        <td><input type="text" name="ug_ccode[]" class="textbox w-100" value="${data ? (data.coursecode || '') : ''}"></td>
-
-                        <td>
-
-                            <select name="ug_ctype[]" class="textbox w-200 w-100">
-
-                                ${lookups.course_types.map(t => `<option value="${t.id}" ${data && data.fk_coursetypeid == t.id ? 'selected' : ''}>${t.name}</option>`).join('')}
-
-                            </select>
-
-                        </td>
-
-                        <td><input type="number" step="0.5" name="ug_th[]" class="textbox w-50" value="${data ? (data.crtheory || 0) : 0}"></td>
-
-                        <td><input type="number" step="0.5" name="ug_pr[]" class="textbox w-50" value="${data ? (data.crpractical || 0) : 0}"></td>
-
-                        <td>
-
-                            <select name="ug_grade[]" class="textbox w-200 w-50">
-
-                                <option value="">--</option>
-
-                                ${lookups.grades.map(g => `<option value="${g.id}" ${data && data.isgrade == g.id ? 'selected' : ''}>${g.name}</option>`).join('')}
-
-                            </select>
-
-                        </td>
-
-                        <td><input type="text" name="ug_marks[]" class="textbox w-50" value="${data ? (data.marks || '') : ''}"></td>
-
-                        <td align="center"><img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer" onclick="this.closest('tr').remove(); renumberRows('ugBody');"></td>
-
-                    `;
-
-                }
-
-        
-
-        function addPgRow(data = null) {
-            const tbody = document.getElementById('pgBody');
+        function addCoursePrepRow(bodyId, prefix, data = null) {
+            const tbody = document.getElementById(bodyId);
             const rowCount = tbody.rows.length;
             const row = tbody.insertRow();
             row.className = rowCount % 2 === 0 ? 'item-style' : 'item-style-alt';
-            row.innerHTML = `
-                <td align="center">${rowCount + 1}</td>
-                <td>
-                    <select class="textbox w-200 w-200" onchange="onCourseChange(this, 'pg')">
-                        <option value="">--Search Course--</option>
-                        ${lookups.courses.map(c => `<option value="${c.id}" ${data && data.fk_courseid == c.id ? 'selected' : ''} data-code="${c.coursecode}" data-name="${c.coursename}">${c.name}</option>`).join('')}
-                    </select>
-                    <input type="hidden" name="pg_cid[]" value="${data ? (data.fk_courseid || '') : ''}">
-                </td>
-                <td><input type="text" name="pg_cname[]" class="textbox w-200" value="${data ? (data.coursename || '') : ''}"></td>
-                <td><input type="text" name="pg_ccode[]" class="textbox w-100" value="${data ? (data.coursecode || '') : ''}"></td>
-                <td><select name="pg_ctype[]" class="textbox w-200 w-100">${lookups.course_types.map(t => `<option value="${t.id}" ${data && data.fk_coursetypeid == t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></td>
-                <td><input type="number" step="0.5" name="pg_th[]" class="textbox w-50" value="${data ? (data.crtheory || 0) : 0}"></td>
-                <td><input type="number" step="0.5" name="pg_pr[]" class="textbox w-50" value="${data ? (data.crpractical || 0) : 0}"></td>
-                <td><select name="pg_grade[]" class="textbox w-200 w-50"><option value="">--</option>${lookups.grades.map(g => `<option value="${g.id}" ${data && data.isgrade == g.id ? 'selected' : ''}>${g.name}</option>`).join('')}</select></td>
-                <td><input type="text" name="pg_marks[]" class="textbox w-50" value="${data ? (data.marks || '') : ''}"></td>
-                <td align="center"><img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer" onclick="this.closest('tr').remove(); renumberRows('pgBody');"></td>
-            `;
+
+            const td0 = document.createElement('td'); td0.align = 'center'; td0.textContent = String(rowCount + 1); row.appendChild(td0);
+
+            const tdSearch = document.createElement('td');
+            const selCourse = makeSelectEl('', 'textbox w-200', lookups.courses, data ? data.fk_courseid : null, '--Search Course--');
+            selCourse.addEventListener('change', () => onCourseChange(selCourse, prefix));
+            const hidCid = makeInputEl('hidden', prefix + '_cid[]', '', data ? (data.fk_courseid || '') : '');
+            tdSearch.appendChild(selCourse);
+            tdSearch.appendChild(hidCid);
+            row.appendChild(tdSearch);
+
+            const tdName = document.createElement('td'); tdName.appendChild(makeInputEl('text', prefix + '_cname[]', 'textbox w-200', data ? (data.coursename || '') : '')); row.appendChild(tdName);
+            const tdCode = document.createElement('td'); tdCode.appendChild(makeInputEl('text', prefix + '_ccode[]', 'textbox w-100', data ? (data.coursecode || '') : '')); row.appendChild(tdCode);
+            const tdType = document.createElement('td'); tdType.appendChild(makeSelectEl(prefix + '_ctype[]', 'textbox w-100', lookups.course_types, data ? data.fk_coursetypeid : null)); row.appendChild(tdType);
+            const tdTh = document.createElement('td'); tdTh.appendChild(makeInputEl('number', prefix + '_th[]', 'textbox w-50', data ? (data.crtheory || 0) : 0, {step: '0.5'})); row.appendChild(tdTh);
+            const tdPr = document.createElement('td'); tdPr.appendChild(makeInputEl('number', prefix + '_pr[]', 'textbox w-50', data ? (data.crpractical || 0) : 0, {step: '0.5'})); row.appendChild(tdPr);
+            const tdGr = document.createElement('td'); tdGr.appendChild(makeSelectEl(prefix + '_grade[]', 'textbox w-50', lookups.grades, data ? data.isgrade : null, '--')); row.appendChild(tdGr);
+            const tdMk = document.createElement('td'); tdMk.appendChild(makeInputEl('text', prefix + '_marks[]', 'textbox w-50', data ? (data.marks || '') : '')); row.appendChild(tdMk);
+            row.appendChild(makeDelTd(bodyId));
         }
+
+        function addUgRow(data = null) { addCoursePrepRow('ugBody', 'ug', data); }
+        function addPgRow(data = null) { addCoursePrepRow('pgBody', 'pg', data); }
 
         function addPreRow(data = null) {
             const tbody = document.getElementById('preBody');
             const rowCount = tbody.rows.length;
             const row = tbody.insertRow();
             row.className = rowCount % 2 === 0 ? 'item-style' : 'item-style-alt';
-            row.innerHTML = `
-                <td align="center">${rowCount + 1}</td>
-                <td><select name="pre_exam[]" class="textbox w-200 w-150">${lookups.exams.map(e => `<option value="${e.id}" ${data && data.fk_ExamId == e.id ? 'selected' : ''}>${e.name}</option>`).join('')}</select></td>
-                <td><input type="text" name="pre_univ[]" class="textbox w-200" value="${data ? (data.Univ_Board || '') : ''}"></td>
-                <td><input type="number" name="pre_year[]" class="textbox w-75" value="${data ? (data.Year || '') : ''}"></td>
-                <td><input type="text" name="pre_roll[]" class="textbox w-100" value="${data ? (data.RollNo || '') : ''}"></td>
-                <td><input type="number" name="pre_max[]" class="textbox w-75" value="${data ? (data.MaxMarks || '') : ''}"></td>
-                <td><input type="number" name="pre_obt[]" class="textbox w-75" value="${data ? (data.MarksObtained || '') : ''}"></td>
-                <td><input type="number" step="0.01" name="pre_per[]" class="textbox w-75" value="${data ? (data.Percentage || '') : ''}"></td>
-                <td><input type="text" name="pre_sub[]" class="textbox w-200" value="${data ? (data.SubjectDetails || '') : ''}"></td>
-                <td align="center"><img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer" onclick="this.closest('tr').remove(); renumberRows('preBody');"></td>
-            `;
+
+            const td0 = document.createElement('td'); td0.align = 'center'; td0.textContent = String(rowCount + 1); row.appendChild(td0);
+            const td1 = document.createElement('td'); td1.appendChild(makeSelectEl('pre_exam[]', 'textbox w-150', lookups.exams, data ? data.fk_ExamId : null)); row.appendChild(td1);
+            const td2 = document.createElement('td'); td2.appendChild(makeInputEl('text', 'pre_univ[]', 'textbox w-200', data ? (data.Univ_Board || '') : '')); row.appendChild(td2);
+            const td3 = document.createElement('td'); td3.appendChild(makeInputEl('number', 'pre_year[]', 'textbox w-75', data ? (data.Year || '') : '')); row.appendChild(td3);
+            const td4 = document.createElement('td'); td4.appendChild(makeInputEl('text', 'pre_roll[]', 'textbox w-100', data ? (data.RollNo || '') : '')); row.appendChild(td4);
+            const td5 = document.createElement('td'); td5.appendChild(makeInputEl('number', 'pre_max[]', 'textbox w-75', data ? (data.MaxMarks || '') : '')); row.appendChild(td5);
+            const td6 = document.createElement('td'); td6.appendChild(makeInputEl('number', 'pre_obt[]', 'textbox w-75', data ? (data.MarksObtained || '') : '')); row.appendChild(td6);
+            const td7 = document.createElement('td'); td7.appendChild(makeInputEl('number', 'pre_per[]', 'textbox w-75', data ? (data.Percentage || '') : '', {step: '0.01'})); row.appendChild(td7);
+            const td8 = document.createElement('td'); td8.appendChild(makeInputEl('text', 'pre_sub[]', 'textbox w-200', data ? (data.SubjectDetails || '') : '')); row.appendChild(td8);
+            row.appendChild(makeDelTd('preBody'));
         }
 
         function renumberRows(id) {
@@ -720,16 +708,16 @@
             } catch(e) { window.showToast("Error searching student", "danger"); }
         }
 
-        // Helper to format DD/MM/YYYY or datetime string to YYYY-MM-DD for date inputs
+        // Helper to format DD/MM/YYYY or ISO string to DD/MM/YYYY for MIT Flatpickr
         function formatJsDate(val) {
             if (!val) return '';
-            if (typeof val === 'string' && val.includes('/')) {
-                const parts = val.split('/');
-                if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
-            } else if (typeof val === 'string' && val.includes('-')) {
-                return val.split('T')[0];
+            const s = String(val).trim();
+            if (s.includes('/')) return s.slice(0, 10);
+            if (s.includes('-')) {
+                const parts = s.split('T')[0].split('-');
+                if (parts.length === 3 && parts[0].length === 4) return `${parts[2]}/${parts[1]}/${parts[0]}`;
             }
-            return '';
+            return s;
         }
 
         function populateForm(data) {
@@ -846,16 +834,16 @@
             intendRadios.forEach(r => { if(r.value === b.IntendAfterDegree) r.checked = true; });
 
             // Rebuild dynamic tables
-            document.getElementById('eduBody').innerHTML = '';
+            document.getElementById('eduBody').replaceChildren();
             if(data.schooling && data.schooling.length) data.schooling.forEach(s => addSchoolingRow(s)); else addSchoolingRow();
-            
-            document.getElementById('ugBody').innerHTML = '';
+
+            document.getElementById('ugBody').replaceChildren();
             if(data.ug_detail && data.ug_detail.length) data.ug_detail.forEach(u => addUgRow(u)); else addUgRow();
-            
-            document.getElementById('pgBody').innerHTML = '';
+
+            document.getElementById('pgBody').replaceChildren();
             if(data.pg_detail && data.pg_detail.length) data.pg_detail.forEach(p => addPgRow(p)); else addPgRow();
-            
-            document.getElementById('preBody').innerHTML = '';
+
+            document.getElementById('preBody').replaceChildren();
             if(data.preadmission && data.preadmission.length) data.preadmission.forEach(p => addPreRow(p)); else addPreRow();
 
             window.showToast("Profile loaded for " + b.fullname, "success");

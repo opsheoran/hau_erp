@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Admission No.</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" name="admission_no" value="{{ admission_no }}" class="textbox w-200" required placeholder="Enrollment / Admission No."> <span class="required-star">*</span>
+                        <input type="submit" value="VIEW DETAILS" class="button-common" style="margin-left:5px;">
+                    </td>
+                    <td class="vtext" width="18%">Seat Type</td><td class="colon">:</td>
+                    <td width="32%"><b>{{ student.seattype if student else '-' }}</b></td>
+                </tr>
+                {% if student %}
+                <tr>
+                    <td class="vtext">Student Name</td><td class="colon">:</td>
+                    <td><input type="text" value="{{ student.fullname }}" class="textbox w-250" disabled></td>
+                    <td class="vtext">College</td><td class="colon">:</td>
+                    <td><input type="text" value="{{ student.collegename }}" class="textbox w-250" disabled></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td><input type="text" value="{{ student.degreename }}" class="textbox w-250" disabled></td>
+                    <td class="vtext">Class / Session</td><td class="colon">:</td>
+                    <td><input type="text" value="{{ student.semester_roman }} ({{ student.sessionname }})" class="textbox w-250" disabled></td>
+                </tr>
+                {% endif %}
+            </table>
+        </form>
+
+        {% if student %}
+        {% set already_paid = (mode == 'C' and paid_info.net > 0 and paid_info.balance <= 0) %}
+        {% if already_paid %}
+        <div style="margin-top:12px; padding:10px; background:#e8f5e9; border:1px solid #a5d6a7; color:#1b5e20;">
+            Fee already deposited for Semester {{ student.semester_roman }} ({{ student.sessionname }}) &mdash; Receipt No: <b>{{ paid_info.receipts|join(', ') }}</b>. Duplicate collection is not allowed.
+        </div>
+        {% elif mode == 'C' and not due_heads %}
+        <div style="margin-top:12px; padding:10px; background:#fff8e1; border:1px solid #ffe082; color:#8d6e00;">Fee Structure is not defined for this student (Degree / Admission Session / Seat Type / Semester).</div>
+        {% elif mode == 'R' and paid_info.net <= 0 %}
+        <div style="margin-top:12px; padding:10px; background:#fff8e1; border:1px solid #ffe082; color:#8d6e00;">No deposited fee found for this semester. Refund is not possible.</div>
+        {% else %}
+        <form method="POST" style="margin-top:15px;" onsubmit="var b=this.querySelector('[type=submit]'); if(b.disabled) return false; b.disabled=true; b.value='Please wait...'; return true;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="admission_no" value="{{ admission_no }}">
+            <input type="hidden" name="sid" value="{{ student.pk_sid }}">
+            <input type="hidden" name="college_id" value="{{ student.fk_collegeid or '' }}">
+            <input type="hidden" name="degree_id" value="{{ student.fk_degreeid or '' }}">
+            <input type="hidden" name="semester_id" value="{{ student.fk_semesterid or 1 }}">
+            <input type="hidden" name="session_id" value="{{ student.fk_curr_session or '' }}">
+            <div class="tablesubheading"><span class="subheadingborderbottom">{{ 'Fee Payment Entry' if mode == 'C' else 'Fee Refund Entry' }}</span></div>
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">{{ 'Balance Due (INR)' if mode == 'C' else 'Net Deposited (INR)' }}</td><td class="colon">:</td>
+                    <td width="32%"><input type="text" value="{{ '%.2f'|format(paid_info.balance if mode == 'C' else paid_info.net) }}" class="textbox w-150" readonly></td>
+                    <td class="vtext" width="18%">{{ 'Pay Amount (INR)' if mode == 'C' else 'Refund Amount (INR)' }}</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        {% if mode == 'C' %}
+                        <input type="text" name="pay_amt" value="{{ '%.2f'|format(paid_info.balance) }}" class="textbox w-150" readonly title="Calculated from Fee Structure">
+                        {% else %}
+                        <input type="number" step="0.01" min="0.01" max="{{ '%.2f'|format(paid_info.net) }}" name="pay_amt" class="textbox w-150" required> <span class="required-star">*</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Exemption Amount</td><td class="colon">:</td>
+                    <td>
+                        <input type="number" step="0.01" min="0" name="exemp_amt" value="0" class="textbox w-150">
+                        {% if mode == 'C' %}<label style="margin-left:10px;"><input type="checkbox" name="is_exempt" value="1"> Is Fee Exempt?</label>{% endif %}
+                    </td>
+                    <td class="vtext">Late Fine</td><td class="colon">:</td>
+                    <td><input type="number" step="0.01" min="0" name="late_fine" value="0" class="textbox w-150"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Payment Mode</td><td class="colon">:</td>
+                    <td>
+                        <select name="pay_mode" class="textbox w-200">
+                            <option value="C">Cash</option>
+                            <option value="D">Draft</option>
+                            <option value="B">Cash + Draft</option>
+                            <option value="O">Online (DEBIT/CREDIT CARD)</option>
+                            <option value="P">POS</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Bank / Draft No.</td><td class="colon">:</td>
+                    <td>
+                        <select name="bank_id" class="textbox w-150"><option value="">-- Bank --</option>{% for b in banks %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select>
+                        <input type="text" name="draft_no" class="textbox w-150" placeholder="Draft / Ref No." style="margin-left:5px;">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <input type="text" name="remark" class="textbox w-350" maxlength="250">
+                        <input type="submit" value="{{ 'COLLECT FEE' if mode == 'C' else 'SAVE REFUND' }}" class="button-common" style="margin-left:10px;">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        {% endif %}
+
+        {% if due_heads %}
+        <div style="margin-top:15px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Applicable Fee Structure Heads (Total: {{ '%.2f'|format(total_due) }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Fee Head</th><th width="16%">Amount (INR)</th></tr></thead>
+                <tbody>
+                    {% for h in due_heads %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">{{ loop.index }}</td><td>{{ h.head_name }}</td><td align="right">{{ '%.2f'|format(h.due_amt) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <div style="margin-top:15px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Previous Fee Receipts ({{ receipts|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th width="15%">Receipt No.</th><th width="9%">URN No.</th><th width="9%">Date</th><th width="8%">Type</th><th width="5%">Mode</th><th width="9%">Due</th><th width="9%">Paid</th><th width="8%">Exempt</th><th width="8%">Status</th><th width="15%">Receipt</th></tr></thead>
+                <tbody>
+                    {% for r in receipts %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" {% if r.is_cancel %}style="color:#c0392b;"{% endif %}>
+                        <td>{{ loop.index }}</td><td><b>{{ r.receipt_no }}</b></td><td>{{ r.urn or '-' }}</td><td>{{ r.pay_date }}</td>
+                        <td>{{ 'Refund' if r.coll_or_refund == 'R' else 'Collection' }}</td><td>{{ r.pay_mode }}</td>
+                        <td align="right">{{ '%.2f'|format(r.due_amt) }}</td><td align="right"><b>{{ '%.2f'|format(r.pay_amt) }}</b></td>
+                        <td align="right">{{ '%.2f'|format(r.exemp_amt) }}</td>
+                        <td>{{ 'Cancelled' if r.is_cancel else 'Active' }}</td>
+                        <td style="white-space:nowrap;">
+                            <a href="{{ url_for('fee.receipt_pdf', col_id=r.id) }}" target="_blank" style="color:#1b5e20; font-weight:bold; text-decoration:underline;">View Receipt</a>
+                            |
+                            <a href="{{ url_for('fee.receipt_view', col_id=r.id) }}" style="color:#1565c0; text-decoration:underline;">Details</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="11" align="center" style="padding:12px;">No prior receipts found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif admission_no %}
+        <div style="margin-top:15px; color:#b71c1c;">No student found with Admission / Enrollment No. "{{ admission_no }}".</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

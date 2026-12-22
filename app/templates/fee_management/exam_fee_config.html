@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Exam Fee Configuration</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="efForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="ef_id">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Admitted Session</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="session_id" id="ef_ses" class="textbox w-200" required>
+                            <option value="">Select Admitted Session</option>
+                            {% for s in sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Degree Name</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="degree_id" id="ef_deg" class="textbox w-250" required>
+                            <option value="">Select Degree Name</option>
+                            {% for d in degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="department_id" id="ef_dept" class="textbox w-250">
+                            <option value="0">Select Department</option>
+                            {% for b in departments %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="semester_id" id="ef_sem" class="textbox w-200" required>
+                            <option value="">Select Class</option>
+                            {% for sem in semesters %}<option value="{{ sem.id }}">{{ sem.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnEfSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('ef_id').value='';document.getElementById('efForm').reset();document.getElementById('btnEfSave').value='SAVE';">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Exam Fee Configuration</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th><th width="16%">Admitted Session</th><th>Degree Name</th><th width="14%">Class</th><th width="6%">EDIT</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ r.sessionname }}</td><td align="left"><b>{{ r.degreename }}</b></td><td>{{ r.semester_name }}</td>
+                        <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" style="cursor:pointer;" data-item='{{ r|tojson }}' onclick="editEf(JSON.parse(this.dataset.item))"></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+        </div>
+    </div>
+</div>
+<script>
+function editEf(r) {
+    document.getElementById('ef_id').value = r.id;
+    document.getElementById('ef_ses').value = r.session_id;
+    document.getElementById('ef_deg').value = r.degree_id;
+    document.getElementById('ef_dept').value = r.dept_id || '0';
+    document.getElementById('ef_sem').value = r.semester_id;
+    document.getElementById('btnEfSave').value = 'UPDATE';
+    window.scrollTo(0, 0);
+}
+</script>
+{% endblock %}

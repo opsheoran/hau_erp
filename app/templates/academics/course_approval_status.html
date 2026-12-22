@@ -226,32 +226,33 @@
 </div>
 
 <script>
+function setSingleOpt(sel, val, txt) {
+    if (!sel) return;
+    sel.replaceChildren();
+    const o = document.createElement('option'); o.value = val; o.textContent = txt; sel.appendChild(o);
+}
+
 function onCollegeChange() {
     const cid = document.getElementById('ddlCollege').value;
-    // reset dependent fields like other pages
-    document.getElementById('ddlDegree').innerHTML = '<option value=\"\">--Select Degree--</option>';
-    document.getElementById('ddlExConfig').innerHTML = '<option value=\"\">-- Select Exam Config.--</option>';
+    setSingleOpt(document.getElementById('ddlDegree'), '', '--Select Degree--');
+    setSingleOpt(document.getElementById('ddlExConfig'), '', '-- Select Exam Config.--');
     if (!cid) return;
-    fetch('/academics/api/college/' + cid + '/degrees')
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
         .then(r => r.json())
         .then(data => {
             const ddl = document.getElementById('ddlDegree');
-            ddl.innerHTML = '<option value=\"\">--Select Degree--</option>';
+            setSingleOpt(ddl, '', '--Select Degree--');
             (data || []).forEach(d => {
-                const o = document.createElement('option');
-                o.value = d.id;
-                o.textContent = d.name;
-                ddl.appendChild(o);
+                const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; ddl.appendChild(o);
             });
         });
 }
 
 function onSessionOrDegreeChange() {
-    // Exam config depends on degree+session, so reload.
     const degreeId = document.getElementById('ddlDegree').value;
     const sessionId = document.getElementById('ddlSession').value;
     const ddl = document.getElementById('ddlExConfig');
-    ddl.innerHTML = '<option value=\"\">-- Select Exam Config.--</option>';
+    setSingleOpt(ddl, '', '-- Select Exam Config.--');
     if (!degreeId) return;
     const qs = new URLSearchParams({degree_id: degreeId, session_id: sessionId || 0}).toString();
     fetch('/academics/api/get_exam_configs?' + qs)

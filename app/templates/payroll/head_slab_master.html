@@ -1,0 +1,529 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="POST" id="headSlabForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="hs_pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Head Name</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="30%">
+                        <select name="head_id" id="hs_head" class="dropdown w-250" required>
+                            <option value="">-- Select Head Name --</option>
+                            {% for h in lookups.mapped_heads %}
+                            <option value="{{ h.id }}" {{ 'selected' if filters.head_id == (h.id|string) else '' }}>{{ h.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Based On</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="30%">
+                        <select name="basedon" id="hs_basedon" class="dropdown w-250" required>
+                            <option value="">-- Select Based On --</option>
+                            <option value="0" {{ 'selected' if filters.basedon == '0' else '' }}>Head Type</option>
+                            <option value="6" {{ 'selected' if filters.basedon == '6' else '' }}>DDO</option>
+                            <option value="7" {{ 'selected' if filters.basedon == '7' else '' }}>Salary Type</option>
+                            <option value="8" {{ 'selected' if filters.basedon == '8' else '' }}>Nature</option>
+                            <option value="1" {{ 'selected' if filters.basedon == '1' else '' }}>City Category</option>
+                            <option value="2" {{ 'selected' if filters.basedon == '2' else '' }}>City</option>
+                            <option value="3" {{ 'selected' if filters.basedon == '3' else '' }}>Class</option>
+                            <option value="4" {{ 'selected' if filters.basedon == '4' else '' }}>City Category + Class</option>
+                            <option value="5" {{ 'selected' if filters.basedon == '5' else '' }}>City + Class</option>
+                            <option value="9" {{ 'selected' if filters.basedon == '9' else '' }}>Salary Type + City Category</option>
+                            <option value="10" {{ 'selected' if filters.basedon == '10' else '' }}>Salary Type + City</option>
+                            <option value="11" {{ 'selected' if filters.basedon == '11' else '' }}>Salary Type + Class</option>
+                            <option value="12" {{ 'selected' if filters.basedon == '12' else '' }}>Salary Type + City + Class</option>
+                            <option value="13" {{ 'selected' if filters.basedon == '13' else '' }}>Salary Type + Nature</option>
+                            <option value="14" {{ 'selected' if filters.basedon == '14' else '' }}>Nature + City Category</option>
+                            <option value="15" {{ 'selected' if filters.basedon == '15' else '' }}>Nature + City</option>
+                            <option value="16" {{ 'selected' if filters.basedon == '16' else '' }}>Nature + Class</option>
+                            <option value="17" {{ 'selected' if filters.basedon == '17' else '' }}>Nature + City + Class</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="ddo_id" id="hs_ddo" class="dropdown w-250">
+                            <option value="">-- Select DDO --</option>
+                            {% for d in lookups.ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                        </select> <span class="required-star" id="st_ddo">*</span>
+                    </td>
+                    <td class="vtext">Salary Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="saltype_id" id="hs_saltype" class="dropdown w-250">
+                            <option value="0">-- Select Salary Type --</option>
+                            {% for s in lookups.salary_types %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required-star" id="st_saltype">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">City Category</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="cc_id" id="hs_cc" class="dropdown w-250">
+                            <option value="">-- Select City Category --</option>
+                            {% for cc in lookups.city_cats %}<option value="{{ cc.id }}">{{ cc.name }}</option>{% endfor %}
+                        </select> <span class="required-star" id="st_cc">*</span>
+                    </td>
+                    <td class="vtext">City</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="city_id" id="hs_city" class="dropdown w-250">
+                            <option value="">-- Select City --</option>
+                        </select> <span class="required-star" id="st_city">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="class_id" id="hs_class" class="dropdown w-250">
+                            <option value="">-- Select Class --</option>
+                            {% for cl in lookups.classes %}<option value="{{ cl.id }}">{{ cl.name }}</option>{% endfor %}
+                        </select> <span class="required-star" id="st_class">*</span>
+                    </td>
+                    <td class="vtext">Nature Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="nature_id" id="hs_nature" class="dropdown w-250">
+                            <option value="">-- Select Nature Type --</option>
+                            {% for n in lookups.natures %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}
+                        </select> <span class="required-star" id="st_nature">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Type</td><td class="colon">:</td>
+                    <td>
+                        <label style="font-weight:normal; cursor:pointer; margin-right:16px;">
+                            <input type="radio" name="slab_type" id="hs_type_amt" value="0" checked onchange="syncHeadSlabDeps();"> Amount
+                        </label>
+                        <label style="font-weight:normal; cursor:pointer;">
+                            <input type="radio" name="slab_type" id="hs_type_frm" value="1" onchange="syncHeadSlabDeps();"> Formula
+                        </label>
+                    </td>
+                    <td class="vtext">Formula</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="formula_id" id="hs_formula" class="dropdown w-250" disabled>
+                            <option value="">-- Select Formula --</option>
+                            {% for f in lookups.formulas %}<option value="{{ f.id }}">{{ f.formula_desc }}</option>{% endfor %}
+                        </select> <span class="required-star" id="st_formula" style="display:none;">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">From (Basic + GP)</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="from_basic_gp" id="hs_fbg" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');"> <span class="required-star" id="st_fbg">*</span>
+                    </td>
+                    <td class="vtext">To (Basic + GP)</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="to_basic_gp" id="hs_tbg" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');"> <span class="required-star" id="st_tbg">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">From GP</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="fromamt" id="hs_fgp" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');"> <span class="required-star" id="st_fgp">*</span>
+                    </td>
+                    <td class="vtext">To GP</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="toamt" id="hs_tgp" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');"> <span class="required-star" id="st_tgp">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Basic</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="fromamt1" id="hs_fbas" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');">
+                    </td>
+                    <td class="vtext">To Basic</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="toamt1" id="hs_tbas" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Type</td><td class="colon">:</td>
+                    <td>
+                        <label style="font-weight:normal; cursor:pointer; margin-right:16px;">
+                            <input type="radio" name="slab_type1" id="hs_type1_amt" value="0" checked onchange="syncHeadSlabDeps();"> Amount
+                        </label>
+                        <label style="font-weight:normal; cursor:pointer;">
+                            <input type="radio" name="slab_type1" id="hs_type1_frm" value="1" onchange="syncHeadSlabDeps();"> Formula
+                        </label>
+                    </td>
+                    <td class="vtext">Formula</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="formula_id1" id="hs_formula1" class="dropdown w-250" disabled>
+                            <option value="">-- Select Formula --</option>
+                            {% for f in lookups.formulas %}<option value="{{ f.id }}">{{ f.formula_desc }}</option>{% endfor %}
+                        </select> <span class="required-star" id="st_formula1" style="display:none;">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Amount</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="amount" id="hs_amt" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');"> <span class="required-star" id="st_amt">*</span>
+                    </td>
+                    <td class="vtext">Minimum Amount</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="min_amt" id="hs_min" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Maximum Amount</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="max_amt" id="hs_max" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');">
+                    </td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnHsSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetHeadSlabForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Head Slab</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="4%">S. No.</th>
+                        <th>DDO</th>
+                        <th>Salary Type</th>
+                        <th>City Category</th>
+                        <th>City</th>
+                        <th>Class</th>
+                        <th>Nature</th>
+                        <th>Type</th>
+                        <th>From GP</th>
+                        <th>To GP</th>
+                        <th>Amount</th>
+                        <th>Formula</th>
+                        <th width="5%">EDIT</th>
+                        <th width="5%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody id="hsGridBody">
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td>
+                    <td align="left">{{ r.ddo_name }}</td>
+                    <td align="left">{{ r.sal_type }}</td>
+                    <td>{{ r.city_cat }}</td>
+                    <td align="left">{{ r.city_name }}</td>
+                    <td align="left">{{ r.class_name }}</td>
+                    <td align="left">{{ r.nature_name }}</td>
+                    <td>{{ r.type_label }}</td>
+                    <td align="right">{{ r.from_gp }}</td>
+                    <td align="right">{{ r.to_gp }}</td>
+                    <td align="right">{{ r.amount_disp }}</td>
+                    <td align="left">{{ r.formula_disp }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editHeadSlab('{{ r.id }}');">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this head slab?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="hidden" name="head_id" value="{{ filters.head_id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="14" align="center" style="padding:12px; color:#666;">Select a Head Name to view its slabs.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script>
+(function() {
+    var headEl = document.getElementById('hs_head');
+    var basedEl = document.getElementById('hs_basedon');
+    var ddoEl = document.getElementById('hs_ddo');
+    var salEl = document.getElementById('hs_saltype');
+    var ccEl = document.getElementById('hs_cc');
+    var cityEl = document.getElementById('hs_city');
+    var clsEl = document.getElementById('hs_class');
+    var natEl = document.getElementById('hs_nature');
+    var gridBody = document.getElementById('hsGridBody');
+    var csrfVal = {{ csrf_token|tojson }};
+    var editImgUrl = {{ url_for('static', filename='images/Edit.gif')|tojson }};
+    var delImgUrl = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+    var gridSeq = 0;
+
+    // Live Based On dimension map
+    var BASEDON_MAP = {
+        '0':  { ddo:false, sal:false, cc:false, city:false, cls:false, nat:false },
+        '1':  { ddo:false, sal:false, cc:true,  city:false, cls:false, nat:false },
+        '2':  { ddo:false, sal:false, cc:true,  city:true,  cls:false, nat:false },
+        '3':  { ddo:false, sal:false, cc:false, city:false, cls:true,  nat:false },
+        '4':  { ddo:false, sal:false, cc:true,  city:false, cls:true,  nat:false },
+        '5':  { ddo:false, sal:false, cc:true,  city:true,  cls:true,  nat:false },
+        '6':  { ddo:true,  sal:false, cc:false, city:false, cls:false, nat:false },
+        '7':  { ddo:false, sal:true,  cc:false, city:false, cls:false, nat:false },
+        '8':  { ddo:false, sal:false, cc:false, city:false, cls:false, nat:true  },
+        '9':  { ddo:false, sal:true,  cc:true,  city:false, cls:false, nat:false },
+        '10': { ddo:false, sal:true,  cc:true,  city:true,  cls:false, nat:false },
+        '11': { ddo:false, sal:true,  cc:false, city:false, cls:true,  nat:false },
+        '12': { ddo:false, sal:true,  cc:true,  city:true,  cls:true,  nat:false },
+        '13': { ddo:false, sal:true,  cc:false, city:false, cls:false, nat:true  },
+        '14': { ddo:false, sal:false, cc:true,  city:false, cls:false, nat:true  },
+        '15': { ddo:false, sal:false, cc:true,  city:true,  cls:false, nat:true  },
+        '16': { ddo:false, sal:false, cc:false, city:false, cls:true,  nat:true  },
+        '17': { ddo:false, sal:false, cc:true,  city:true,  cls:true,  nat:true  }
+    };
+
+    function fillSel(el, rows, placeholder, selVal) {
+        if (!el) return;
+        while (el.firstChild) el.removeChild(el.firstChild);
+        var o0 = document.createElement('option');
+        o0.value = ''; o0.textContent = placeholder;
+        el.appendChild(o0);
+        (rows || []).forEach(function(r) {
+            var o = document.createElement('option');
+            o.value = String(r.id); o.textContent = r.name;
+            if (selVal !== undefined && String(r.id) === String(selVal)) o.selected = true;
+            el.appendChild(o);
+        });
+    }
+
+    function setCtrl(el, starId, enabled, clearVal) {
+        if (!el) return;
+        el.disabled = !enabled;
+        var st = document.getElementById(starId);
+        if (st) st.style.display = enabled ? '' : 'none';
+        if (!enabled) el.value = clearVal;
+    }
+
+    window.syncHeadSlabDeps = function() {
+        var bVal = basedEl ? basedEl.value : '';
+        var cfg = BASEDON_MAP[bVal];
+        if (cfg) {
+            setCtrl(ddoEl, 'st_ddo', cfg.ddo, '');
+            setCtrl(salEl, 'st_saltype', cfg.sal, '0');
+            setCtrl(ccEl, 'st_cc', cfg.cc, '');
+            setCtrl(cityEl, 'st_city', cfg.city, '');
+            setCtrl(clsEl, 'st_class', cfg.cls, '');
+            setCtrl(natEl, 'st_nature', cfg.nat, '');
+        } else {
+            // Default initial live state: all enabled with stars visible
+            [ddoEl, salEl, ccEl, cityEl, clsEl, natEl].forEach(function(e) { if (e) e.disabled = false; });
+            ['st_ddo', 'st_saltype', 'st_cc', 'st_city', 'st_class', 'st_nature'].forEach(function(id) {
+                var st = document.getElementById(id); if (st) st.style.display = '';
+            });
+        }
+
+        var isFrm = document.getElementById('hs_type_frm').checked;
+        var frmEl = document.getElementById('hs_formula');
+        frmEl.disabled = !isFrm;
+        document.getElementById('st_formula').style.display = isFrm ? '' : 'none';
+        if (!isFrm) frmEl.value = '';
+
+        ['hs_fbg', 'hs_tbg', 'hs_fgp', 'hs_tgp', 'hs_fbas', 'hs_tbas'].forEach(function(id) {
+            var e = document.getElementById(id);
+            if (e) { e.disabled = isFrm; if (isFrm) e.value = ''; }
+        });
+        ['st_fbg', 'st_tbg', 'st_fgp', 'st_tgp'].forEach(function(id) {
+            var st = document.getElementById(id); if (st) st.style.display = isFrm ? 'none' : '';
+        });
+
+        var t1Amt = document.getElementById('hs_type1_amt');
+        var t1Frm = document.getElementById('hs_type1_frm');
+        t1Amt.disabled = isFrm;
+        t1Frm.disabled = isFrm;
+
+        var isFrm1 = !isFrm && t1Frm.checked;
+        var frm1El = document.getElementById('hs_formula1');
+        frm1El.disabled = !isFrm1;
+        document.getElementById('st_formula1').style.display = isFrm1 ? '' : 'none';
+        if (!isFrm1) frm1El.value = '';
+
+        var amtEl = document.getElementById('hs_amt');
+        var amtEnabled = !isFrm && !isFrm1;
+        amtEl.disabled = !amtEnabled;
+        document.getElementById('st_amt').style.display = amtEnabled ? '' : 'none';
+        if (!amtEnabled) amtEl.value = '';
+    };
+
+    function addHidden(form, name, val) {
+        var inp = document.createElement('input');
+        inp.type = 'hidden'; inp.name = name; inp.value = val || '';
+        form.appendChild(inp);
+    }
+
+    function renderSlabGrid(rows) {
+        if (!gridBody) return;
+        while (gridBody.firstChild) gridBody.removeChild(gridBody.firstChild);
+        if (!rows || !rows.length) {
+            var tr0 = document.createElement('tr');
+            tr0.className = 'item-style';
+            var td0 = document.createElement('td');
+            td0.colSpan = 14; td0.align = 'center';
+            td0.style.padding = '12px'; td0.style.color = '#666';
+            td0.textContent = (headEl && headEl.value) ? 'No slabs defined for selected Head.' : 'Select a Head Name to view its slabs.';
+            tr0.appendChild(td0);
+            gridBody.appendChild(tr0);
+            return;
+        }
+        rows.forEach(function(r, idx) {
+            var tr = document.createElement('tr');
+            tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+            tr.align = 'center';
+            [
+                { v: String(idx + 1), a: '' },
+                { v: r.ddo_name || '', a: 'left' },
+                { v: r.sal_type || '', a: 'left' },
+                { v: r.city_cat || '', a: '' },
+                { v: r.city_name || '', a: 'left' },
+                { v: r.class_name || '', a: 'left' },
+                { v: r.nature_name || '', a: 'left' },
+                { v: r.type_label || '', a: '' },
+                { v: r.from_gp || '0', a: 'right' },
+                { v: r.to_gp || '0', a: 'right' },
+                { v: r.amount_disp || '0', a: 'right' },
+                { v: r.formula_disp || '', a: 'left' }
+            ].forEach(function(c) {
+                var td = document.createElement('td');
+                if (c.a) td.align = c.a;
+                td.textContent = c.v;
+                tr.appendChild(td);
+            });
+
+            var tdE = document.createElement('td');
+            var imgE = document.createElement('img');
+            imgE.src = editImgUrl; imgE.className = 'crud-icon';
+            imgE.alt = 'Edit'; imgE.title = 'Edit';
+            imgE.addEventListener('click', function() { window.editHeadSlab(r.id); });
+            tdE.appendChild(imgE);
+            tr.appendChild(tdE);
+
+            var tdD = document.createElement('td');
+            var frm = document.createElement('form');
+            frm.method = 'POST'; frm.style.display = 'inline';
+            frm.addEventListener('submit', function(ev) {
+                if (!confirm('Delete this head slab?')) ev.preventDefault();
+            });
+            addHidden(frm, '_csrf_token', csrfVal);
+            addHidden(frm, 'action', 'DELETE');
+            addHidden(frm, 'id', r.id);
+            addHidden(frm, 'head_id', (headEl && headEl.value) || '');
+            var btnD = document.createElement('input');
+            btnD.type = 'image'; btnD.src = delImgUrl;
+            btnD.className = 'crud-icon'; btnD.alt = 'Delete'; btnD.title = 'Delete';
+            frm.appendChild(btnD);
+            tdD.appendChild(frm);
+            tr.appendChild(tdD);
+
+            gridBody.appendChild(tr);
+        });
+    }
+
+    function loadHeadSlabs(autoSelectBasedOn) {
+        var hid = headEl ? headEl.value : '';
+        if (!hid) {
+            renderSlabGrid([]);
+            return;
+        }
+        var seq = ++gridSeq;
+        fetch('/payroll/api/head_slabs?head_id=' + encodeURIComponent(hid), { credentials: 'same-origin' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                if (seq !== gridSeq || !d) return;
+                renderSlabGrid(d.rows || []);
+                if (autoSelectBasedOn && d.default_basedon !== '' && basedEl) {
+                    basedEl.value = String(d.default_basedon);
+                    window.syncHeadSlabDeps();
+                }
+            })
+            .catch(function() {});
+    }
+
+    if (headEl) headEl.addEventListener('change', function() {
+        document.getElementById('hs_pk_id').value = '';
+        document.getElementById('btnHsSave').value = 'SAVE';
+        loadHeadSlabs(true);
+    });
+    if (basedEl) basedEl.addEventListener('change', window.syncHeadSlabDeps);
+    if (ccEl) ccEl.addEventListener('change', function() {
+        var cc = ccEl.value || '';
+        if (!cc) {
+            fillSel(cityEl, [], '-- Select City --', '');
+            return;
+        }
+        fetch('/payroll/api/cities_by_category?cc_id=' + encodeURIComponent(cc), { credentials: 'same-origin' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(rows) { fillSel(cityEl, rows || [], '-- Select City --', ''); })
+            .catch(function() {});
+    });
+
+    window.editHeadSlab = function(pkId) {
+        fetch('/payroll/api/head_slab_detail/' + encodeURIComponent(pkId), { credentials: 'same-origin' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                if (!d || !d.found || !d.record) return;
+                var r = d.record;
+                document.getElementById('hs_pk_id').value = r.id || '';
+                if (headEl) headEl.value = String(r.head_id || '');
+                if (basedEl) basedEl.value = (r.basedon !== null && r.basedon !== undefined) ? String(r.basedon) : '';
+                if (r.type === 1) document.getElementById('hs_type_frm').checked = true;
+                else document.getElementById('hs_type_amt').checked = true;
+                if (r.type1 === 1) document.getElementById('hs_type1_frm').checked = true;
+                else document.getElementById('hs_type1_amt').checked = true;
+
+                window.syncHeadSlabDeps();
+
+                if (ddoEl) ddoEl.value = r.ddo_id || '';
+                if (salEl) salEl.value = r.saltype_id || '0';
+                if (ccEl) ccEl.value = r.cc_id || '';
+                fillSel(cityEl, d.cities || [], '-- Select City --', r.city_id || '');
+                if (clsEl) clsEl.value = r.class_id || '';
+                if (natEl) natEl.value = r.nature_id || '';
+                document.getElementById('hs_formula').value = r.formula_id || '';
+                document.getElementById('hs_fbg').value = r.fromBasicGP || '';
+                document.getElementById('hs_tbg').value = r.toBasicGP || '';
+                document.getElementById('hs_fgp').value = r.fromamt || '';
+                document.getElementById('hs_tgp').value = r.toamt || '';
+                document.getElementById('hs_fbas').value = r.fromamt1 || '';
+                document.getElementById('hs_tbas').value = r.toamt1 || '';
+                document.getElementById('hs_formula1').value = r.formula_id1 || '';
+                document.getElementById('hs_amt').value = r.amount || '';
+                document.getElementById('hs_min').value = r.minAmt || '';
+                document.getElementById('hs_max').value = r.maxAmt || '';
+
+                document.getElementById('btnHsSave').value = 'UPDATE';
+                window.scrollTo(0, 0);
+            })
+            .catch(function() {});
+    };
+
+    window.resetHeadSlabForm = function() {
+        document.getElementById('headSlabForm').reset();
+        document.getElementById('hs_pk_id').value = '';
+        if (headEl) headEl.value = '';
+        if (basedEl) basedEl.value = '';
+        fillSel(cityEl, [], '-- Select City --', '');
+        document.getElementById('hs_type_amt').checked = true;
+        document.getElementById('hs_type1_amt').checked = true;
+        document.getElementById('btnHsSave').value = 'SAVE';
+        window.syncHeadSlabDeps();
+        renderSlabGrid([]);
+    };
+
+    document.addEventListener('DOMContentLoaded', window.syncHeadSlabDeps);
+})();
+</script>
+{% endblock %}

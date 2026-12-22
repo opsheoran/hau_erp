@@ -232,15 +232,22 @@
 </div>
 
 <script>
+function resetDdl(ddl, val, txt) {
+    if (!ddl) return;
+    ddl.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val; o.textContent = txt;
+    ddl.appendChild(o);
+}
+
 function editStudent(sid) {
     document.getElementById('editSection').style.display = 'block';
     document.querySelector('select[name="sid"]').value = sid;
-    
-    // Fetch student basic profile to populate filters
-    fetch('/academics/api/student/' + sid + '/advisory_committee')
+
+    fetch('/academics/api/student/' + encodeURIComponent(sid) + '/advisory_committee')
         .then(res => res.json())
         .then(data => {
-            if(!data.error) {
+            if (!data.error) {
                 const ddlCollege = document.getElementById('ddlCollege');
                 const ddlSession = document.querySelector('select[name="session_id"]');
                 const ddlDegree = document.getElementById('ddlDegree');
@@ -250,21 +257,20 @@ function editStudent(sid) {
                 if (ddlSession && data.fk_adm_session) ddlSession.value = data.fk_adm_session;
 
                 if (data.fk_collegeid) {
-                    fetch(`/academics/api/college/${data.fk_collegeid}/degrees?is_pg_phd=1`)
+                    fetch(`/academics/api/college/${encodeURIComponent(data.fk_collegeid)}/degrees?is_pg_phd=1`)
                         .then(r => r.json())
                         .then(degrees => {
                             if (ddlDegree) {
-                                ddlDegree.innerHTML = '<option value="">--Select Degree--</option>';
+                                resetDdl(ddlDegree, '', '--Select Degree--');
                                 degrees.forEach(d => {
                                     const opt = document.createElement('option');
-                                    opt.value = d.id;
-                                    opt.textContent = d.name;
+                                    opt.value = d.id; opt.textContent = d.name;
                                     ddlDegree.appendChild(opt);
                                 });
                                 ddlDegree.value = data.fk_degreeid || '';
                             }
                             if (data.fk_degreeid) {
-                                let branchUrl = `/academics/api/degree/${data.fk_degreeid}/branches`;
+                                let branchUrl = `/academics/api/degree/${encodeURIComponent(data.fk_degreeid)}/branches`;
                                 {% if user_dept %}
                                 branchUrl += `?dept_id={{ user_dept }}`;
                                 {% endif %}
@@ -275,11 +281,10 @@ function editStudent(sid) {
                         .then(r => r ? r.json() : null)
                         .then(branches => {
                             if (branches && ddlBranch) {
-                                ddlBranch.innerHTML = '<option value="0">--Select Specialization--</option>';
+                                resetDdl(ddlBranch, '0', '--Select Specialization--');
                                 branches.forEach(b => {
                                     const opt = document.createElement('option');
-                                    opt.value = b.id;
-                                    opt.textContent = b.name;
+                                    opt.value = b.id; opt.textContent = b.name;
                                     ddlBranch.appendChild(opt);
                                 });
                                 ddlBranch.value = data.fk_branchid || '0';
@@ -290,59 +295,50 @@ function editStudent(sid) {
         });
 
     loadStudentDisciplines(sid);
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 
 function loadStudentDisciplines(sid) {
-    if(!sid || sid === '0') return;
-    fetch('/academics/api/student/' + sid + '/specializations')
+    if (!sid || sid === '0') return;
+    fetch('/academics/api/student/' + encodeURIComponent(sid) + '/specializations')
         .then(res => res.json())
         .then(data => {
-            if(data.major_id) document.getElementById('ddlMajor').value = data.major_id;
-            if(data.minor_id) document.getElementById('ddlMinor').value = data.minor_id;
-            if(data.supporting_id) document.getElementById('ddlSupporting').value = data.supporting_id;
+            if (data.major_id) document.getElementById('ddlMajor').value = data.major_id;
+            if (data.minor_id) document.getElementById('ddlMinor').value = data.minor_id;
+            if (data.supporting_id) document.getElementById('ddlSupporting').value = data.supporting_id;
         });
 }
 
 function localLoadDegrees(collegeId, targetId) {
     if (!collegeId || collegeId === '0') return;
-    fetch('/academics/api/college/' + collegeId + '/degrees?is_pg_phd=1')
+    fetch('/academics/api/college/' + encodeURIComponent(collegeId) + '/degrees?is_pg_phd=1')
         .then(res => res.json())
         .then(data => {
-            let ddl = document.getElementById(targetId);
-            ddl.innerHTML = '<option value="">--Select Degree--</option>';
-            data.forEach(d => {
-                ddl.innerHTML += `<option value="${d.id}">${d.name}</option>`;
+            const ddl = document.getElementById(targetId);
+            resetDdl(ddl, '', '--Select Degree--');
+            (data || []).forEach(d => {
+                const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; ddl.appendChild(o);
             });
         });
 }
 
 function localLoadBranches(degreeId, targetId) {
     if (!degreeId || degreeId === '0') return;
-
-    let url = '/academics/api/degree/' + degreeId + '/branches';
-
-    fetch(url)
+    fetch('/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches')
         .then(res => res.json())
         .then(data => {
-            let ddlFilter = document.getElementById(targetId);
-            let ddlMajor = document.getElementById('ddlMajor');
-
-            ddlFilter.innerHTML = '<option value="0">--Select Specialization--</option>';
-            ddlMajor.innerHTML = '<option value="">--Select Major Subject--</option>';
-
-            let userDept = "{{ user_dept or '' }}";
-
-            if (data && data.length > 0) {
-                data.forEach(b => {
-                    let opt = `<option value="${b.id}">${b.name}</option>`;
-
-                    if (!userDept || String(b.fk_deptidDdo) === userDept) {
-                        ddlFilter.innerHTML += opt;
-                        ddlMajor.innerHTML += opt;
-                    }
-                });
-            }
+            const ddlFilter = document.getElementById(targetId);
+            const ddlMajor = document.getElementById('ddlMajor');
+            resetDdl(ddlFilter, '0', '--Select Specialization--');
+            resetDdl(ddlMajor, '', '--Select Major Subject--');
+            const userDept = "{{ user_dept or '' }}";
+            (data || []).forEach(b => {
+                if (!userDept || String(b.fk_deptidDdo) === userDept) {
+                    const o1 = document.createElement('option'); o1.value = b.id; o1.textContent = b.name; ddlFilter.appendChild(o1);
+                    const o2 = document.createElement('option'); o2.value = b.id; o2.textContent = b.name; ddlMajor.appendChild(o2);
+                }
+            });
         });
-}</script>
+}
+</script>
 {% endblock %}

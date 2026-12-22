@@ -136,6 +136,7 @@
             <a href="#" onclick="closeDecisionModal(); return false;" class="link">X</a>
         </div>
         <form method="POST" style="padding: 10px;" onsubmit="return confirm('Save decision?')">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="DECIDE">
             <input type="hidden" name="pk_id" id="modalPk">
             <input type="hidden" name="college_id" value="{{ filters.college_id or '' }}">
@@ -183,11 +184,12 @@
 function onCollegeChange() {
     const cid = document.getElementById('ddlCollege').value;
     if (!cid) return;
-    fetch('/academics/api/college/' + cid + '/degrees')
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
         .then(r => r.json())
         .then(data => {
             const ddl = document.getElementById('ddlDegree');
-            ddl.innerHTML = '<option value=\"\">--Select Degree--</option>';
+            ddl.replaceChildren();
+            const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Degree--'; ddl.appendChild(o0);
             (data || []).forEach(d => {
                 const o = document.createElement('option');
                 o.value = d.id;

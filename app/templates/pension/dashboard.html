@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">Pension Management Dashboard — F.Y. {{ fy.name }}</div>
+  <div style="padding:10px;">
+    <form method="GET" style="margin-bottom:12px;">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="15%">Month</td><td class="colon">:</td>
+          <td width="30%">
+            <select name="month" class="dropdown w-200">
+              {% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if summary.month == m_id %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext" width="15%">Year</td><td class="colon">:</td>
+          <td>
+            <select name="year" class="dropdown w-150">
+              {% for y in years %}<option value="{{ y }}" {% if summary.year == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="button-common" style="margin-left:8px;">VIEW</button>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin-bottom:14px;">
+      <div style="border:1px solid #c5d6c5; border-left:4px solid #2d5a27; padding:10px; background:#f8fbf8;">
+        <div style="font-size:10.5px; color:#555; font-weight:bold;">TOTAL PENSIONERS</div>
+        <div style="font-size:18px; font-weight:bold; color:#2d5a27; margin-top:4px;">{{ summary.total_pensioners }}</div>
+      </div>
+      <div style="border:1px solid #c5d6c5; border-left:4px solid #3c8dbc; padding:10px; background:#f4f9fc;">
+        <div style="font-size:10.5px; color:#555; font-weight:bold;">PROCESSED ({{ summary.month }}/{{ summary.year }})</div>
+        <div style="font-size:18px; font-weight:bold; color:#24618a; margin-top:4px;">{{ summary.processed_cnt }}</div>
+      </div>
+      <div style="border:1px solid #c5d6c5; border-left:4px solid #2e7d32; padding:10px; background:#f6fbf6;">
+        <div style="font-size:10.5px; color:#555; font-weight:bold;">TOTAL GROSS PENSION</div>
+        <div style="font-size:16px; font-weight:bold; color:#1b5e20; margin-top:4px;">Rs. {{ '{:,.2f}'.format(summary.total_gross) }}</div>
+      </div>
+      <div style="border:1px solid #c5d6c5; border-left:4px solid #1565c0; padding:10px; background:#f4f8fd;">
+        <div style="font-size:10.5px; color:#555; font-weight:bold;">TOTAL NET PAYABLE</div>
+        <div style="font-size:16px; font-weight:bold; color:#0d47a1; margin-top:4px;">Rs. {{ '{:,.2f}'.format(summary.total_net) }}</div>
+      </div>
+      <div style="border:1px solid #c5d6c5; border-left:4px solid #ef6c00; padding:10px; background:#fffaf3;">
+        <div style="font-size:10.5px; color:#555; font-weight:bold;">PENDING REQUESTS</div>
+        <div style="font-size:18px; font-weight:bold; color:#e65100; margin-top:4px;">{{ summary.pending_requests }}</div>
+      </div>
+    </div>
+
+    <div class="tablesubheading">Quick Navigation</div>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
+      <a href="{{ url_for('pension.master_page', slug='employee_master') }}" class="button-common">Pension Employee Master</a>
+      <a href="{{ url_for('pension.txn_page', slug='pension_process') }}" class="button-common">Pension Process</a>
+      <a href="{{ url_for('pension.txn_page', slug='create_bill') }}" class="button-common">Create Pension Bill</a>
+      <a href="{{ url_for('pension.txn_page', slug='request_pending') }}" class="button-common">Pending Requests</a>
+      <a href="{{ url_for('pension.report_page', slug='pension_reports') }}" class="button-common">Pension Reports</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

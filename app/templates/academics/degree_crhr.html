@@ -3,49 +3,50 @@
 
 <!-- SAVE FORM -->
 <form method="POST" id="crhrForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
-    
+
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
                 <td class="tableheading" colspan="6">
-                    <span class="mainheadingborderbottom">Degree wise Credit Hours</span>
+                    <span class="mainheadingborderbottom">Degree Wise Credit Hours</span>
                 </td>
             </tr>
             <tr><td colspan="6" height="10"></td></tr>
-            
+
             <tr>
                 <td class="vtext" width="15%">Degree</td>
                 <td class="colon">:</td>
                 <td width="30%">
-                    <select name="degree_id" id="c_degree" class="textbox w-200 w-250" required>
-                        <option value="">--Select Degree--</option>
+                    <select name="degree_id" id="c_degree" class="textbox w-250" required>
+                        <option value="">Select Degree</option>
                         {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
                 <td class="vtext" width="15%">Semester</td>
                 <td class="colon">:</td>
                 <td width="35%">
-                    <select name="sem_id" id="c_sem" class="textbox w-200 w-150" required>
+                    <select name="sem_id" id="c_sem" class="textbox w-150" required>
                         <option value="">--Select Semester--</option>
                         {% for s in lookups.semesters %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
             </tr>
-            
+
             <tr>
-                <td class="vtext">Min. Credit Hours</td>
+                <td class="vtext">Minimum Credit Hours</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="number" step="0.01" name="total_crhr" id="c_crhr" class="textbox w-100" required>
+                    <input type="number" step="1" min="0" name="total_crhr" id="c_crhr" class="textbox w-100" required>
                     <span class="required">*</span>
                 </td>
                 <td colspan="3"></td>
             </tr>
-            
+
             <tr><td colspan="6" height="15"></td></tr>
-            
+
             <tr>
                 <td colspan="2"></td>
                 <td colspan="4">
@@ -64,7 +65,7 @@
     <tbody>
         <tr>
             <td class="tablesubheading" colspan="6">
-                <span class="subheadingborderbottom">List of Credit Hours</span>
+                <span class="subheadingborderbottom">List of Degree Wise Credit Hours</span>
             </td>
         </tr>
         <tr><td colspan="6" height="10"></td></tr>
@@ -74,8 +75,8 @@
                     <thead>
                         <tr class="header-style">
                             <th width="5%">S.No.</th>
-                            <th width="40%">Degree</th>
-                            <th width="20%">Semester</th>
+                            <th width="45%">Degree</th>
+                            <th width="15%">Semester</th>
                             <th width="20%">Min. Credit Hours</th>
                             <th width="7.5%">EDIT</th>
                             <th width="7.5%">DELETE</th>
@@ -93,6 +94,7 @@
                             </td>
                             <td align="center">
                                 <form method="POST" onsubmit="return confirm('Delete this record?');" style="display:inline;">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ item.id }}">
                                     <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
@@ -102,7 +104,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
-                
+
                 {% if pagination.total_pages > 1 %}
                 {% include "includes/pagination.html" %}
                 {% endif %}
@@ -114,12 +116,10 @@
 <script>
 function setSemesterOptions(semesters) {
     const sem = document.getElementById('c_sem');
-    sem.innerHTML = '<option value="">--Select Semester--</option>';
-    semesters.forEach(s => {
-        const opt = document.createElement('option');
-        opt.value = s.id || s.pk_semesterid;
-        opt.textContent = s.name || s.semester_roman;
-        sem.appendChild(opt);
+    sem.length = 0;
+    sem.appendChild(new Option('--Select Semester--', ''));
+    semesters.forEach(function(s) {
+        sem.appendChild(new Option(s.name || s.semester_roman || '', s.id || s.pk_semesterid));
     });
 }
 
@@ -130,9 +130,9 @@ async function loadSemesters() {
         return;
     }
     try {
-        const res = await fetch(`/academics/api/get_degree_semesters/${degreeId}`);
+        const res = await fetch(`/academics/api/get_degree_semesters/${encodeURIComponent(degreeId)}`);
         const data = await res.json();
-        setSemesterOptions(data);
+        setSemesterOptions(Array.isArray(data) ? data : []);
     } catch (e) {
         setSemesterOptions([]);
     }
@@ -146,7 +146,7 @@ function editCR(item) {
     });
     document.getElementById('c_crhr').value = item.total_crhr;
     document.getElementById('btnSave').value = 'UPDATE';
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 
 function resetForm() {
@@ -155,8 +155,6 @@ function resetForm() {
     document.getElementById('btnSave').value = 'SAVE';
 }
 
-document.getElementById('c_degree').addEventListener('change', function() {
-    loadSemesters();
-});
+document.getElementById('c_degree').addEventListener('change', loadSemesters);
 </script>
 {% endblock %}

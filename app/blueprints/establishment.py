@@ -5,7 +5,7 @@ from app.models import (
     EmployeeFamilyModel, EmployeeNomineeModel, EmployeeBookModel, LTCModel, 
     PreviousJobModel, ForeignVisitModel, TrainingModel, DeptExamModel, 
     ServiceVerificationModel, SARModel, FirstAppointmentModel, IncrementModel, 
-    NoDuesModel, EarnedLeaveModel, DisciplinaryModel, LoanModel, BookGrantModel, BonusModel, AppointingAuthorityModel, NonTeachingPromotionModel
+    NoDuesModel, EarnedLeaveModel, DisciplinaryModel, LoanModel, EmployeeLoanModel, BookGrantModel, BonusModel, AppointingAuthorityModel, NonTeachingPromotionModel
 )
 from app.db import DB
 from app.utils import get_pagination, to_int
@@ -18,9 +18,10 @@ ESTABLISHMENT_MENU_CONFIG = {
     'Masters': {
         'Masters': {
             'Establishment Masters': [
-                'City Category Master', 'City Master', 'Salutation Master', 'Religion Master',
+                'City-Category Master', 'City Master', 'Salutation Master', 'Religion Master',
                 'Relation Master', 'Category Master', 'Gad-Nongad Master', 'Class Master', 'Discipline Master',
-                'Marital Status Master', 'Funds Sponsor Master', 'ExamType Master', 'Designation Category Master'
+                'Marital Status Master', 'Funds Sponsor Master', 'ExamType Master', 'Designation Category',
+                'Check List Master', 'Create Committee Member'
             ],
             'Employee Masters': [
                 'Department Master', 'Section Master', 'Designation Master', 'Employee Master',
@@ -36,18 +37,19 @@ ESTABLISHMENT_MENU_CONFIG = {
             'Personal Details': [
                 'Employee Demographic Details', 'Employee Document Details', 'Education Qualification Details',
                 'Employee Permission of Qualification Details', 'Employee Family Details',
-                'Employee Nominee Details', 'Employee Books Details', 'LTC Detail'
+                'Employee Nominee Details', 'Employee Books Details', 'LTC Detail',
+                'Earned Leave Details', 'Check List Details'
             ],
             'Job Details': [
                 'Employee Previous Job Details', 'Employee Foreign Visit Details', 'Employee Training Details',
                 'Employee Departmental Exam Details', 'Employee Service Verification Details',
-                'Disciplinary Action/Reward Details', 'Employee Loan Details', 'Employee Book Grant Amount Details'
+                'Disciplinary Action/Reward Details', 'Employee Loan Details', 'Employee Book Grant Amount Details',
+                'Employee Bonus Amount Details'
             ],
             'Increment/Promotion': [
                 'SAR/ACR Admin Transaction', 'Employee First Appointment Details', 'Emp Increment Payrevision',
                 'Employee Promotion/Financial Up-gradation', 'Employee No-Dues Detail',
                 'Appointing Authority', 'Controlling DDO Department Reliving', 'Controlling DDO Department Joining',
-                'Employee Bonus Amount Details',
                 'Non Teaching Employee Promotion Verification', 'Non Teaching Employee Promotion Approval',
                 'Non Teaching VC Promotion Approval'
             ]
@@ -63,6 +65,120 @@ ESTABLISHMENT_MENU_CONFIG = {
     }
 }
 
+def _has_establishment_access():
+    """Verify user has Establishment administrative page permission (OWASP A01)."""
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    from app.security import is_portal_admin
+    if is_portal_admin(uid):
+        return True
+    loc_id = session.get('selected_loc')
+    for cap in ('Employee Master', 'SAR Employee Master', 'SAR/ACR Admin Transaction', 'Employee Demographic Details', 'Check List Details'):
+        try:
+            p = NavModel.check_permission(uid, loc_id, cap)
+            if p and p.get('AllowView'):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+_SHARED_ESTABLISHMENT_MODULES = {
+    '/establishment/class_master': {30, 72},
+    '/establishment/department_master': {30, 72},
+    '/establishment/designation_master': {30, 70, 72},
+    '/establishment/religion_master': {30, 72},
+    '/establishment/section_master': {30, 72},
+    '/establishment/category_master': {30, 72},
+    '/establishment/discipline_master': {70, 72},
+    '/establishment/employee_master': {13, 72},
+    '/establishment/employee_master_scheme_wise': {13, 72},
+    '/establishment/employee_nominee_details': {51, 72},
+    '/establishment/employee_book_details': {63, 72},
+    '/establishment/sar_category_master': {72, 81},
+    '/establishment/sar_activity_master': {72, 81},
+    '/establishment/sar_grade_master': {72, 81},
+    '/establishment/sar_employee_master': {72, 81},
+    '/establishment/sar_admin_transaction': {72, 81},
+}
+
+
+@establishment_bp.before_request
+def ensure_establishment_module():
+    is_api = request.path.startswith('/establishment/api/')
+    if 'user_id' not in session:
+        if is_api:
+            return jsonify({'error': 'Unauthorized'}), 401
+        return redirect(url_for('auth.login'))
+    if is_api and not request.path.startswith('/establishment/api/employee/search'):
+        has_access = _has_establishment_access()
+        if not has_access and request.path.startswith('/establishment/api/emp_cascade'):
+            try:
+                from app.blueprints.payroll import _has_payroll_access
+                has_access = _has_payroll_access()
+            except Exception:
+                has_access = False
+        if not has_access:
+            return jsonify({'error': 'Forbidden: Establishment privileges required'}), 403
+    if not is_api:
+        allowed_mods = _SHARED_ESTABLISHMENT_MODULES.get(request.path)
+        curr_mod = to_int(session.get('current_module_id') or 0)
+        if not (allowed_mods and curr_mod in allowed_mods):
+            session['current_module_id'] = 72
+        session['ui_mode'] = 'standard'
+
+
+@establishment_bp.route('/api/emp_cascade')
+def api_emp_cascade():
+    """Shared cascading lookups (Controlling->DDO->Location, DDO->Mapped Depts, Dept->Section, Fund->Scheme, PayMatrix)."""
+    from app.models.hrms_payroll import HrmsPayrollModel
+    kind = (request.args.get('kind') or '').strip().lower()
+    if kind == 'ddos':
+        return jsonify(HrmsPayrollModel.get_ddos_by_controlling(request.args.get('controlling_id', '')))
+    if kind == 'locations':
+        return jsonify(HrmsPayrollModel.get_locations_by_office(
+            request.args.get('controlling_id', ''), request.args.get('ddo_id', '')
+        ))
+    if kind == 'departments':
+        return jsonify(HrmsPayrollModel.get_depts_by_ddo(request.args.get('ddo_id', '')))
+    if kind == 'sections':
+        return jsonify(HrmsPayrollModel.get_sections_by_dept(request.args.get('dept_id', '')))
+    if kind == 'scheme_groups':
+        return jsonify(HrmsPayrollModel.get_scheme_groups_by_fund(request.args.get('fund_id', '')))
+    if kind == 'scheme_codes':
+        return jsonify(HrmsPayrollModel.get_scheme_codes(
+            request.args.get('fund_id', ''), request.args.get('group_id', '')
+        ))
+    if kind == 'paymatrix_basic':
+        lt = (request.args.get('level_type') or '').strip()
+        gid = (request.args.get('grade_id') or '').strip()
+        hl = (request.args.get('hl') or '').strip()
+        vl = (request.args.get('vl') or '').strip()
+        if lt and hl and vl:
+            where = " WHERE LevelType = ? AND HLevel = ? AND VLevel = ? "
+            params = [lt, hl, vl]
+            if gid:
+                where += " AND fk_gradeid = ? "
+                params.append(gid)
+            row = DB.fetch_one(f"SELECT TOP 1 PayAmount, fk_gradeid FROM SAL_PayMatrix_mst {where}", params)
+            if not row and gid:
+                row = DB.fetch_one(
+                    "SELECT TOP 1 PayAmount, fk_gradeid FROM SAL_PayMatrix_mst WHERE LevelType = ? AND HLevel = ? AND VLevel = ?",
+                    [lt, hl, vl],
+                )
+            if row and row.get('PayAmount') is not None:
+                return jsonify({'found': True, 'basic': str(row['PayAmount'])})
+        return jsonify({'found': False, 'basic': ''})
+    return jsonify([])
+
+_CAPTION_ALIASES = {
+    'City-Category Master': ('City-Category Master', 'City Category Master'),
+    'City Category Master': ('City-Category Master', 'City Category Master'),
+    'Designation Category': ('Designation Category', 'Designation Category Master'),
+    'Designation Category Master': ('Designation Category', 'Designation Category Master'),
+}
+
 def permission_required(page_caption):
     def decorator(f):
         @wraps(f)
@@ -70,8 +186,14 @@ def permission_required(page_caption):
             if 'user_id' not in session: return redirect(url_for('auth.login'))
             user_id = session['user_id']
             loc_id = session.get('selected_loc')
-            perm = NavModel.check_permission(user_id, loc_id, page_caption)
-            if not perm or not perm.get('AllowView'): return redirect(url_for('main.index'))
+            captions = _CAPTION_ALIASES.get(page_caption, (page_caption,))
+            perm = None
+            for cap in captions:
+                p = NavModel.check_permission(user_id, loc_id, cap)
+                if p and p.get('AllowView'):
+                    perm = p
+                    break
+            if not perm: return redirect(url_for('main.index'))
             request.page_perms = perm
             return f(*args, **kwargs)
         return decorated_function
@@ -81,7 +203,9 @@ def permission_required(page_caption):
 def api_employee_search():
     term = request.args.get('term', '')
     if len(term) < 2: return jsonify([])
-    query = """
+    retired = str(request.args.get('retired') or '').strip() == '1'
+    left_flag = 'Y' if retired else 'N'
+    query = f"""
         SELECT TOP 100
             E.pk_empid as id, 
             E.empname as name, 
@@ -91,7 +215,7 @@ def api_employee_search():
         FROM SAL_Employee_Mst E
         LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
         LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-        WHERE (E.empname LIKE ? OR E.empcode LIKE ?) AND E.employeeleftstatus = 'N'
+        WHERE (E.empname LIKE ? OR E.empcode LIKE ?) AND ISNULL(E.employeeleftstatus, 'N') = '{left_flag}'
         ORDER BY E.empname
     """
     return jsonify(DB.fetch_all(query, [f'%{term}%', f'%{term}%']))
@@ -99,37 +223,45 @@ def api_employee_search():
 @establishment_bp.route('/employee_demographic_details', methods=['GET', 'POST'])
 @permission_required('Employee Demographic Details')
 def employee_demographic_details():
-    user_id = session.get('user_id'); loc_id = session.get('selected_loc'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    
+    from flask import make_response
+    from app.security import safe_str
+    user_id = session.get('user_id'); perm = request.page_perms
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
+
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or '').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_demographic_details'))
-        
-        target_emp_id = request.form.get('emp_id')
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('You do not have permission to save.', 'danger')
+            return redirect(url_for('establishment.employee_demographic_details'))
+
+        target_emp_id = safe_str(request.form.get('emp_id'), 15)
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_demographic_details'))
-            
+
         try:
             EmployeeModel.save_demographic_details(request.form, user_id)
             flash('Data updated successfully.', 'success')
-            return redirect(url_for('establishment.employee_demographic_details', emp_id=target_emp_id))
+            return redirect(url_for('establishment.employee_demographic_details', edit_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_demographic_details', emp_id=target_emp_id))
+            return redirect(url_for('establishment.employee_demographic_details', edit_id=target_emp_id))
 
     filters = {
-        's_emp_code': (request.args.get('s_emp_code') or '').strip(),
-        's_manual_code': (request.args.get('s_manual_code') or '').strip(),
-        's_emp_name': (request.args.get('s_emp_name') or '').strip(),
-        's_ddo_id': (request.args.get('s_ddo_id') or '').strip(),
-        's_loc_id': (request.args.get('s_loc_id') or '').strip(),
-        's_dept_id': (request.args.get('s_dept_id') or '').strip(),
-        's_desg_id': (request.args.get('s_desg_id') or '').strip(),
-        's_sort_by': request.args.get('s_sort_by', 'name')
+        's_emp_code': safe_str(request.args.get('s_emp_code'), 25),
+        's_manual_code': safe_str(request.args.get('s_manual_code'), 50),
+        's_emp_name': safe_str(request.args.get('s_emp_name'), 255),
+        's_ddo_id': safe_str(request.args.get('s_ddo_id'), 15),
+        's_loc_id': safe_str(request.args.get('s_loc_id'), 15),
+        's_dept_id': safe_str(request.args.get('s_dept_id'), 15),
+        's_desg_id': safe_str(request.args.get('s_desg_id'), 15),
+        's_nature_id': safe_str(request.args.get('s_nature_id'), 15),
+        's_city_id': safe_str(request.args.get('s_city_id'), 15),
+        's_fund_id': safe_str(request.args.get('s_fund_id'), 15),
+        's_sort_by': safe_str(request.args.get('s_sort_by'), 30) or 'manualempcode',
     }
 
     where = " WHERE E.employeeleftstatus = 'N'"
@@ -141,161 +273,192 @@ def employee_demographic_details():
     if filters['s_loc_id']: where += ' AND E.fk_locid = ?'; params.append(filters['s_loc_id'])
     if filters['s_dept_id']: where += ' AND E.fk_deptid = ?'; params.append(filters['s_dept_id'])
     if filters['s_desg_id']: where += ' AND E.fk_desgid = ?'; params.append(filters['s_desg_id'])
+    if filters['s_nature_id']: where += ' AND E.fk_natureid = ?'; params.append(filters['s_nature_id'])
+    if filters['s_city_id']: where += ' AND E.fk_cityid = ?'; params.append(filters['s_city_id'])
+    if filters['s_fund_id']: where += ' AND E.fk_fundid = ?'; params.append(filters['s_fund_id'])
 
-    order_by = "E.empname" if filters['s_sort_by'] == 'name' else "E.manualempcode"
+    sort_map = {
+        'manualempcode': 'E.manualempcode, E.empname',
+        'manual': 'E.manualempcode, E.empname',
+        'empname': 'E.empname',
+        'name': 'E.empname',
+        'fk_locid': 'LOC.locname, E.empname',
+        'fk_deptid': 'D.description, E.empname',
+        'fk_desgid': 'DS.designation, E.empname',
+        'fk_natureid': 'E.fk_natureid, E.empname',
+        'fk_cityid': 'E.fk_cityid, E.empname',
+    }
+    order_by = sort_map.get(filters['s_sort_by'], 'E.manualempcode, E.empname')
+
+    if (request.args.get('export') or '').lower() == 'pdf':
+        from app.report_engine import generate_crystal_pdf
+        pdf_rows = DB.fetch_all(f'''
+            SELECT TOP 500 E.manualempcode, E.empcode, E.empname,
+                   ISNULL(LOC.locname, '') as location_name,
+                   ISNULL(D.description, '') as dept_name,
+                   ISNULL(DS.designation, '') as desg_name,
+                   ISNULL(ST.saltype, '') as salary_type
+            FROM SAL_Employee_Mst E
+            LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN Location_Mst LOC ON E.fk_locid = LOC.pk_locid
+            LEFT JOIN SAL_SalaryType_Mst ST ON E.fk_saltypeid = ST.pk_saltypeid
+            {where} ORDER BY {order_by}
+        ''', params)
+        headers = ['S. No.', 'Employee Code(M)', 'Employee Name', 'Location', 'Department', 'Designation', 'Salary Type']
+        rows = [[i + 1, r['manualempcode'] or r['empcode'], r['empname'], r['location_name'], r['dept_name'], r['desg_name'], r['salary_type']] for i, r in enumerate(pdf_rows)]
+        buf = generate_crystal_pdf(
+            title='LIST OF EMPLOYEE DEMOGRAPHIC DETAILS',
+            subtitle='CCS HAU Establishment Personal Details Directory',
+            filters_meta={'Total Records (Top 500)': len(rows)},
+            headers=headers,
+            rows=rows,
+            landscape_mode=True,
+            signature_labels=['Prepared By', 'Verified By'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="Employee_Demographic_Details.pdf"'
+        return resp
 
     page = to_int(request.args.get('page', 1))
-    per_page = 10
-    total_count = to_int(DB.fetch_scalar(f"SELECT COUNT(*) FROM SAL_Employee_Mst E {where}", params) or 0)
-    total_pages = max(1, math.ceil(total_count / per_page)) if total_count else 1
-    offset = (page - 1) * per_page
+    pagination, sql_limit = get_pagination(
+        "SAL_Employee_Mst E LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid LEFT JOIN Location_Mst LOC ON E.fk_locid = LOC.pk_locid",
+        page, per_page=10, where=where, params=params, order_by=f"ORDER BY {order_by}"
+    )
 
     employees = DB.fetch_all(f'''
-        SELECT E.pk_empid as id, E.empcode, E.manualempcode, E.empname, 
-               D.description as dept_name, DS.designation as desg_name, 
+        SELECT E.pk_empid as id, E.empcode, E.manualempcode, E.empname,
+               D.description as dept_name, DS.designation as desg_name,
                LOC.locname as location_name, ST.saltype as salary_type
         FROM SAL_Employee_Mst E
         LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
         LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
         LEFT JOIN Location_Mst LOC ON E.fk_locid = LOC.pk_locid
         LEFT JOIN SAL_SalaryType_Mst ST ON E.fk_saltypeid = ST.pk_saltypeid
-        {where} ORDER BY {order_by} OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        {where} {sql_limit}
     ''', params)
 
     for emp in employees:
-        emp['edit_url'] = url_for('establishment.employee_demographic_details', edit_id=emp['id'], **filters)
+        emp['edit_url'] = url_for('establishment.employee_demographic_details', edit_id=emp['id'], page=pagination['page'], **filters)
 
     edit_data = EmployeeModel.get_employee_full_details(edit_id or emp_id) if (edit_id or emp_id) else None
     lookups = EmployeeModel.get_full_lookups()
-    
-    # Pagination helpers
-    page_links = []
-    start_page = max(1, page - 2)
-    end_page = min(total_pages, start_page + 4)
-    if end_page - start_page < 4: start_page = max(1, end_page - 4)
-    
-    for p in range(start_page, end_page + 1):
-        f_copy = filters.copy()
-        f_copy['page'] = p
-        page_links.append({'page': p, 'url': url_for('establishment.employee_demographic_details', **f_copy), 'active': p == page})
+    lookups['ddos_coded'] = DB.fetch_all("""
+        SELECT pk_ddoid as id,
+               CASE WHEN ISNULL(Code, '') <> '' THEN '[ ' + Code + ' ] ' + Description ELSE Description END as name
+        FROM DDO_Mst ORDER BY Code, Description
+    """)
 
-    prev_url = None
-    if page > 1:
-        f_copy = filters.copy()
-        f_copy['page'] = page - 1
-        prev_url = url_for('establishment.employee_demographic_details', **f_copy)
-
-    next_url = None
-    if page < total_pages:
-        f_copy = filters.copy()
-        f_copy['page'] = page + 1
-        next_url = url_for('establishment.employee_demographic_details', **f_copy)
-
-    return render_template('establishment/employee_demographic_details.html', 
-                         edit_data=edit_data, lookups=lookups, perm=perm, 
-                         employees=employees, filters=filters, 
-                         page=page, total_pages=total_pages, total_count=total_count,
-                         page_links=page_links, prev_url=prev_url, next_url=next_url)
+    return render_template('establishment/employee_demographic_details.html',
+                         edit_data=edit_data, lookups=lookups, perm=perm,
+                         employees=employees, filters=filters,
+                         pagination=pagination)
 
 @establishment_bp.route('/employee_document_details', methods=['GET', 'POST'])
 @permission_required('Employee Document Details')
 def employee_document_details():
+    import os
+    from app.security import safe_str, safe_filename
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            EmployeeDocumentModel.delete(delete_id)
-            flash('Document deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error deleting document: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_document_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_document_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                del_id = safe_str(request.form.get('delete_id'), 15)
+                try:
+                    EmployeeDocumentModel.delete(del_id)
+                    flash('Document deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error deleting document: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_document_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_document_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_document_details'))
 
-        doc_id = request.form.get('doc_id')
+        doc_id = safe_str(request.form.get('doc_id'), 15)
         cat_id = request.form.get('doc_cat_id')
-        att_desig = request.form.get('att_designation')
-        
+        att_desig = safe_str(request.form.get('att_designation'), 100)
+
         file = request.files.get('document_file')
         filename = None
         if file and file.filename:
-            import os
-            from werkzeug.utils import secure_filename
             ext = os.path.splitext(file.filename)[1].lower()
             if ext not in ['.jpg', '.jpeg', '.pjpeg', '.bmp', '.gif', '.png', '.pdf']:
                 flash('Invalid file type.', 'danger')
                 return redirect(url_for('establishment.employee_document_details', emp_id=target_emp_id))
-            
-            # 2MB for images, 5MB for PDF
             max_size = 5 * 1024 * 1024 if ext == '.pdf' else 2 * 1024 * 1024
             file.seek(0, os.SEEK_END); size = file.tell(); file.seek(0)
             if size > max_size:
                 flash(f'File size exceeds limit ({max_size//(1024*1024)}MB).', 'danger')
                 return redirect(url_for('establishment.employee_document_details', emp_id=target_emp_id))
-
-            filename = secure_filename(f"{target_emp_id}_{cat_id}_{file.filename}")
+            filename = safe_filename(f"{target_emp_id}_{cat_id}_{file.filename}")
             upload_path = os.path.join('app', 'static', 'uploads', 'employee_docs')
-            if not os.path.exists(upload_path): os.makedirs(upload_path)
+            os.makedirs(upload_path, exist_ok=True)
             file.save(os.path.join(upload_path, filename))
 
         try:
-            data = {
-                'emp_id': target_emp_id,
-                'doc_id': doc_id,
-                'cat_id': cat_id,
-                'filename': filename,
-                'att_desig': att_desig
-            }
-            EmployeeDocumentModel.save(data, user_id)
+            EmployeeDocumentModel.save({
+                'emp_id': target_emp_id, 'doc_id': doc_id, 'cat_id': cat_id,
+                'filename': filename, 'att_desig': att_desig
+            }, user_id)
             flash('Document saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_document_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error saving document: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_document_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_document_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     documents = EmployeeDocumentModel.get_employee_documents(emp_id) if emp_id else []
     edit_data = EmployeeDocumentModel.get_by_id(edit_id) if edit_id else None
-    lookups = {
-        'doc_categories': EmployeeDocumentModel.get_categories()
-    }
-    return render_template('establishment/employee_document_details.html', 
-                         employee_info=employee_info, documents=documents, 
+    lookups = {'doc_categories': EmployeeDocumentModel.get_categories()}
+    return render_template('establishment/employee_document_details.html',
+                         employee_info=employee_info, documents=documents,
                          edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_qualification_details', methods=['GET', 'POST'])
 @permission_required('Education Qualification Details')
 def employee_qualification_details():
+    import os
+    from app.security import safe_str, safe_filename
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            EmployeeQualificationModel.delete(delete_id)
-            flash('Qualification deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_qualification_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_qualification_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    EmployeeQualificationModel.delete(safe_str(request.form.get('delete_id'), 15))
+                    flash('Qualification deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_qualification_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_qualification_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_qualification_details'))
@@ -303,54 +466,59 @@ def employee_qualification_details():
         file = request.files.get('document_file')
         filename = None
         if file and file.filename:
-            import os
-            from werkzeug.utils import secure_filename
-            filename = secure_filename(f"QUAL_{target_emp_id}_{file.filename}")
+            filename = safe_filename(f"QUAL_{target_emp_id}_{file.filename}")
             upload_path = os.path.join('app', 'static', 'uploads', 'employee_qualifications')
-            if not os.path.exists(upload_path): os.makedirs(upload_path)
+            os.makedirs(upload_path, exist_ok=True)
             file.save(os.path.join(upload_path, filename))
 
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
             data['filename'] = filename
-            data['quali_id'] = request.form.get('quali_id')
+            data['quali_id'] = safe_str(request.form.get('quali_id'), 15)
             EmployeeQualificationModel.save(data, user_id)
             flash('Qualification saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_qualification_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_qualification_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_qualification_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     qualifications = EmployeeQualificationModel.get_employee_qualifications(emp_id) if emp_id else []
     edit_data = EmployeeQualificationModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/employee_qualification_details.html', 
-                         employee_info=employee_info, qualifications=qualifications, 
+    return render_template('establishment/employee_qualification_details.html',
+                         employee_info=employee_info, qualifications=qualifications,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_permission_details', methods=['GET', 'POST'])
 @permission_required('Employee Permission of Qualification Details')
 def employee_permission_details():
+    import os
+    from app.security import safe_str, safe_int, safe_filename
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            EmployeePermissionModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_permission_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_int(request.args.get('edit_id'), 0)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_permission_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    EmployeePermissionModel.delete(safe_int(request.form.get('delete_id'), 0))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_permission_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_permission_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_permission_details'))
@@ -358,54 +526,59 @@ def employee_permission_details():
         file = request.files.get('document_file')
         filename = None
         if file and file.filename:
-            import os
-            from werkzeug.utils import secure_filename
-            filename = secure_filename(f"PERM_{target_emp_id}_{file.filename}")
+            filename = safe_filename(f"PERM_{target_emp_id}_{file.filename}")
             upload_path = os.path.join('app', 'static', 'uploads', 'employee_permissions')
-            if not os.path.exists(upload_path): os.makedirs(upload_path)
+            os.makedirs(upload_path, exist_ok=True)
             file.save(os.path.join(upload_path, filename))
 
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
             data['filename'] = filename
-            data['edu_id'] = request.form.get('edu_id')
+            data['edu_id'] = safe_str(request.form.get('edu_id'), 15)
             EmployeePermissionModel.save(data, user_id)
             flash('Record saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_permission_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_permission_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_permission_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     permissions = EmployeePermissionModel.get_employee_permissions(emp_id) if emp_id else []
     edit_data = EmployeePermissionModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/employee_permission_details.html', 
-                         employee_info=employee_info, permissions=permissions, 
+    return render_template('establishment/employee_permission_details.html',
+                         employee_info=employee_info, permissions=permissions,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_family_details', methods=['GET', 'POST'])
 @permission_required('Employee Family Details')
 def employee_family_details():
+    import os
+    from app.security import safe_str, safe_filename
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            EmployeeFamilyModel.delete(delete_id)
-            flash('Family member deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_family_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_family_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    EmployeeFamilyModel.delete(safe_str(request.form.get('delete_id'), 15))
+                    flash('Family member deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_family_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_family_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_family_details'))
@@ -413,24 +586,21 @@ def employee_family_details():
         file = request.files.get('document_file')
         filename = None
         if file and file.filename:
-            import os
-            from werkzeug.utils import secure_filename
-            filename = secure_filename(f"FAM_{target_emp_id}_{file.filename}")
+            filename = safe_filename(f"FAM_{target_emp_id}_{file.filename}")
             upload_path = os.path.join('app', 'static', 'uploads', 'employee_family')
-            if not os.path.exists(upload_path): os.makedirs(upload_path)
+            os.makedirs(upload_path, exist_ok=True)
             file.save(os.path.join(upload_path, filename))
 
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
             data['filename'] = filename
-            data['family_id'] = request.form.get('family_id')
+            data['family_id'] = safe_str(request.form.get('family_id'), 15)
             EmployeeFamilyModel.save(data, user_id)
             flash('Family details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_family_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_family_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_family_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     family = EmployeeFamilyModel.get_employee_family(emp_id) if emp_id else []
@@ -438,32 +608,41 @@ def employee_family_details():
     lookups = {
         'relations': DB.fetch_all("SELECT Pk_Relid as id, Relation_name as name FROM Relation_MST ORDER BY Relation_name")
     }
-    return render_template('establishment/employee_family_details.html', 
-                         employee_info=employee_info, family=family, 
+    return render_template('establishment/employee_family_details.html',
+                         employee_info=employee_info, family=family,
                          edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_nominee_details', methods=['GET', 'POST'])
 @permission_required('Employee Nominee Details')
 def employee_nominee_details():
+    import os
+    from app.security import safe_str, safe_filename
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_name = request.args.get('edit_name')
-    delete_name = request.args.get('delete_name')
-
-    if delete_name and perm.get('AllowDelete'):
-        try:
-            EmployeeNomineeModel.delete(emp_id, delete_name)
-            flash('Nominee deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_nominee_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_name = safe_str(request.args.get('edit_name'), 255)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_nominee_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                del_name = safe_str(request.form.get('delete_name'), 255)
+                try:
+                    EmployeeNomineeModel.delete(target_emp_id, del_name)
+                    flash('Nominee deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_nominee_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_nominee_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_nominee_details'))
@@ -471,65 +650,84 @@ def employee_nominee_details():
         file = request.files.get('document_file')
         filename = None
         if file and file.filename:
-            import os
-            from werkzeug.utils import secure_filename
-            filename = secure_filename(f"NOM_{target_emp_id}_{file.filename}")
+            filename = safe_filename(f"NOM_{target_emp_id}_{file.filename}")
             upload_path = os.path.join('app', 'static', 'uploads', 'employee_nominees')
-            if not os.path.exists(upload_path): os.makedirs(upload_path)
+            os.makedirs(upload_path, exist_ok=True)
             file.save(os.path.join(upload_path, filename))
 
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
             data['filename'] = filename
-            data['old_nominee_name'] = request.form.get('old_nominee_name')
+            data['old_nominee_name'] = safe_str(request.form.get('old_nominee_name'), 255)
             EmployeeNomineeModel.save(data, user_id)
             flash('Nominee details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_nominee_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_nominee_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_nominee_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     if employee_info:
-        # Additional logic for PF type and number display
-        pf_type_map = {10: 'GPF', 125: 'CPF', 107: 'NPS'}
-        employee_info['pftype_desc'] = pf_type_map.get(employee_info.get('fk_fundid'), 'N/A')
-        employee_info['pfileno_display'] = employee_info.get('pfileno') or 'N/A'
+        if not employee_info.get('pftype_desc'):
+            pf_type_map = {10: 'GPF', 125: 'CPF', 107: 'NPS'}
+            employee_info['pftype_desc'] = pf_type_map.get(employee_info.get('fk_fundid'), 'N/A')
+        employee_info['pfileno_display'] = employee_info.get('gpfno') or employee_info.get('pfileno') or 'N/A'
 
     nominees = EmployeeNomineeModel.get_employee_nominees(emp_id) if emp_id else []
     edit_data = EmployeeNomineeModel.get_by_name(emp_id, edit_name) if (emp_id and edit_name) else None
-    
+
+    page = to_int(request.args.get('page', 1))
+    pagination, sql_limit = get_pagination("SAL_Employee_Mst E", page, per_page=10, where=" WHERE E.employeeleftstatus = 'N'", order_by="ORDER BY E.empname")
+    emp_list = DB.fetch_all(f"""
+        SELECT E.pk_empid as id, E.empcode, E.empname,
+               ISNULL(D.description, '') as dept_name,
+               ISNULL(DS.designation, '') as desg_name
+        FROM SAL_Employee_Mst E
+        LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
+        LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+        WHERE E.employeeleftstatus = 'N'
+        {sql_limit}
+    """)
+
     lookups = {
         'relations': DB.fetch_all("SELECT Pk_Relid as id, Relation_name as name FROM Relation_MST ORDER BY Relation_name"),
-        'nominee_types': DB.fetch_all("SELECT pk_headid as id, description as name FROM SAL_Head_Mst WHERE pk_headid IN (10, 14, 15, 27, 92, 94, 107, 125, 137, 138) ORDER BY description")
+        'nominee_types': DB.fetch_all("SELECT pk_headid as id, description as name FROM SAL_Head_Mst WHERE pk_headid IN (10, 14, 15, 27, 92, 94, 107, 125, 137, 138) ORDER BY pk_headid")
     }
-    return render_template('establishment/employee_nominee_details.html', 
-                         employee_info=employee_info, nominees=nominees, 
-                         edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id)
+    return render_template('establishment/employee_nominee_details.html',
+                         employee_info=employee_info, nominees=nominees,
+                         edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id,
+                         emp_list=emp_list, pagination=pagination)
 
 @establishment_bp.route('/employee_book_details', methods=['GET', 'POST'])
 @permission_required('Employee Books Details')
 def employee_book_details():
+    import os
+    from app.security import safe_str, safe_filename
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            EmployeeBookModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_book_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_book_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    EmployeeBookModel.delete(safe_str(request.form.get('delete_id'), 15))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_book_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_book_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_book_details'))
@@ -537,54 +735,58 @@ def employee_book_details():
         file = request.files.get('document_file')
         filename = None
         if file and file.filename:
-            import os
-            from werkzeug.utils import secure_filename
-            filename = secure_filename(f"BOOK_{target_emp_id}_{file.filename}")
+            filename = safe_filename(f"BOOK_{target_emp_id}_{file.filename}")
             upload_path = os.path.join('app', 'static', 'uploads', 'employee_books')
-            if not os.path.exists(upload_path): os.makedirs(upload_path)
+            os.makedirs(upload_path, exist_ok=True)
             file.save(os.path.join(upload_path, filename))
 
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
             data['filename'] = filename
-            data['issue_id'] = request.form.get('issue_id')
+            data['issue_id'] = safe_str(request.form.get('issue_id'), 15)
             EmployeeBookModel.save(data, user_id)
             flash('Book details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_book_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_book_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_book_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     books = EmployeeBookModel.get_employee_books(emp_id) if emp_id else []
     edit_data = EmployeeBookModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/employee_book_details.html', 
-                         employee_info=employee_info, books=books, 
+    return render_template('establishment/employee_book_details.html',
+                         employee_info=employee_info, books=books,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_ltc_details', methods=['GET', 'POST'])
 @permission_required('LTC Detail')
 def employee_ltc_details():
+    from app.security import safe_str, safe_int
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            LTCModel.delete(delete_id)
-            flash('LTC record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_ltc_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_int(request.args.get('edit_id'), 0)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_ltc_details'))
-        
-        target_emp_id = request.form.get('emp_id')
+
+        target_emp_id = safe_str(request.form.get('emp_id') or request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    LTCModel.delete(safe_int(request.form.get('delete_id'), 0))
+                    flash('LTC record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_ltc_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_ltc_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_ltc_details'))
@@ -592,43 +794,58 @@ def employee_ltc_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['ltc_id'] = request.form.get('ltc_id')
+            data['ltc_id'] = safe_str(request.form.get('ltc_id'), 15)
             LTCModel.save(data, user_id)
             flash('LTC details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_ltc_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_ltc_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_ltc_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     ltc_records = LTCModel.get_employee_ltc(emp_id) if emp_id else []
     edit_data = LTCModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/ltc_detail.html', 
-                         emp=employee_info, ltc_records=ltc_records, 
+    return render_template('establishment/ltc_detail.html',
+                         emp=employee_info, ltc_records=ltc_records,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_earned_leave_details', methods=['GET', 'POST'])
 @permission_required('Earned Leave Details')
 def employee_earned_leave_details():
+    from app.security import safe_str, safe_int
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_int(request.args.get('edit_id'), 0)
 
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            EarnedLeaveModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_earned_leave_details', emp_id=emp_id))
+    if (request.args.get('export') or '').lower() == 'excel' and emp_id:
+        from app.blueprints.establishment_ext import _export_excel_rows
+        emp_obj = EmployeeModel.get_employee_full_details(emp_id)
+        recs = EarnedLeaveModel.get_employee_el_details(emp_id)
+        headers = ['S.No.', 'Employee Name', 'Duty From', 'Duty To', 'Duty Days', 'Leave Earned', 'Leave at Credit', 'Leave Taken From', 'Leave Taken To', 'Leave Days', 'Balance on Return']
+        rows = [[i + 1, r.get('empname') or (emp_obj['empname'] if emp_obj else ''), r.get('duty_from_fmt') or '', r.get('duty_to_fmt') or '', r.get('display_days') or 0, r.get('el_earned') or 0, r.get('el_total') or 0, r.get('leave_from_fmt') or '', r.get('leave_to_fmt') or '', r.get('leave_days') or 0, r.get('el_balance') or 0] for i, r in enumerate(recs)]
+        title = f"Earned Leave Account Ledger - {(emp_obj['empname'] + ' (' + emp_obj['empcode'] + ')') if emp_obj else emp_id}"
+        return _export_excel_rows(title, headers, rows, f"EarnedLeave_{emp_id}")
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_earned_leave_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    EarnedLeaveModel.delete(safe_int(request.form.get('delete_id'), 0))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_earned_leave_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_earned_leave_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_earned_leave_details'))
@@ -636,44 +853,50 @@ def employee_earned_leave_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['el_id'] = request.form.get('el_id')
+            data['el_id'] = safe_str(request.form.get('el_id'), 15)
             EarnedLeaveModel.save(data, user_id)
             flash('Earned leave details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_earned_leave_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_earned_leave_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_earned_leave_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     el_records = EarnedLeaveModel.get_employee_el_details(emp_id) if emp_id else []
     edit_data = EarnedLeaveModel.get_by_id(edit_id) if edit_id else None
-    
-    return render_template('establishment/earned_leave_details.html', 
-                         emp=employee_info, el_records=el_records, 
+
+    return render_template('establishment/earned_leave_details.html',
+                         emp=employee_info, el_records=el_records,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_previous_job_details', methods=['GET', 'POST'])
 @permission_required('Employee Previous Job Details')
 def employee_previous_job_details():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            PreviousJobModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_previous_job_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_previous_job_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    PreviousJobModel.delete(safe_str(request.form.get('delete_id'), 15))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_previous_job_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_previous_job_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_previous_job_details'))
@@ -681,43 +904,49 @@ def employee_previous_job_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['job_id'] = request.form.get('job_id')
+            data['job_id'] = safe_str(request.form.get('job_id'), 15)
             PreviousJobModel.save(data, user_id)
             flash('Previous job details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_previous_job_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_previous_job_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_previous_job_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     jobs = PreviousJobModel.get_employee_previous_jobs(emp_id) if emp_id else []
     edit_data = PreviousJobModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/employee_previous_job_details.html', 
-                         employee_info=employee_info, jobs=jobs, 
+    return render_template('establishment/employee_previous_job_details.html',
+                         employee_info=employee_info, jobs=jobs,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_foreign_visit_details', methods=['GET', 'POST'])
 @permission_required('Employee Foreign Visit Details')
 def employee_foreign_visit_details():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            ForeignVisitModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_foreign_visit_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_foreign_visit_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    ForeignVisitModel.delete(safe_str(request.form.get('delete_id'), 15))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_foreign_visit_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_foreign_visit_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_foreign_visit_details'))
@@ -725,13 +954,12 @@ def employee_foreign_visit_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['visit_id'] = request.form.get('visit_id')
+            data['visit_id'] = safe_str(request.form.get('visit_id'), 15)
             ForeignVisitModel.save(data, user_id)
             flash('Visit details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_foreign_visit_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_foreign_visit_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_foreign_visit_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     visits = ForeignVisitModel.get_employee_foreign_visits(emp_id) if emp_id else []
@@ -739,32 +967,39 @@ def employee_foreign_visit_details():
     lookups = {
         'sponsors': DB.fetch_all("SELECT PK_FSponsor_Id as id, FName as name FROM SAL_FundSponsor_Mst ORDER BY ISNULL(DisplayOrder, 999999), FName")
     }
-    return render_template('establishment/employee_foreign_visit_details.html', 
-                         employee_info=employee_info, visits=visits, 
+    return render_template('establishment/employee_foreign_visit_details.html',
+                         employee_info=employee_info, visits=visits,
                          edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_training_details', methods=['GET', 'POST'])
 @permission_required('Employee Training Details')
 def employee_training_details():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            TrainingModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_training_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_training_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    TrainingModel.delete(safe_str(request.form.get('delete_id'), 15))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_training_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_training_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_training_details'))
@@ -772,13 +1007,12 @@ def employee_training_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['training_id'] = request.form.get('training_id')
+            data['training_id'] = safe_str(request.form.get('training_id'), 15)
             TrainingModel.save(data, user_id)
             flash('Training details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_training_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_training_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_training_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     trainings = TrainingModel.get_employee_trainings(emp_id) if emp_id else []
@@ -786,32 +1020,39 @@ def employee_training_details():
     lookups = {
         'sponsors': DB.fetch_all("SELECT PK_FSponsor_Id as id, FName as name FROM SAL_FundSponsor_Mst ORDER BY ISNULL(DisplayOrder, 999999), FName")
     }
-    return render_template('establishment/employee_training_details.html', 
-                         employee_info=employee_info, trainings=trainings, 
+    return render_template('establishment/employee_training_details.html',
+                         employee_info=employee_info, trainings=trainings,
                          edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_departmental_exam_details', methods=['GET', 'POST'])
 @permission_required('Employee Departmental Exam Details')
 def employee_departmental_exam_details():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            DeptExamModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_departmental_exam_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_departmental_exam_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    DeptExamModel.delete(safe_str(request.form.get('delete_id'), 15))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_departmental_exam_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_departmental_exam_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_departmental_exam_details'))
@@ -819,46 +1060,52 @@ def employee_departmental_exam_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['exam_id'] = request.form.get('exam_id')
+            data['exam_id'] = safe_str(request.form.get('exam_id'), 15)
             DeptExamModel.save(data, user_id)
             flash('Exam details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_departmental_exam_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_departmental_exam_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_departmental_exam_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     exams = DeptExamModel.get_employee_exams(emp_id) if emp_id else []
     edit_data = DeptExamModel.get_by_id(edit_id) if edit_id else None
     lookups = {
-        'exam_types': DB.fetch_all("SELECT Pk_EType_Id as id, ExamType as name FROM SAL_ExamType_Mst ORDER BY ExamType")
+        'exam_types': DB.fetch_all("SELECT Pk_EType_Id as id, ExamType as name FROM SAL_ExamType_Mst ORDER BY Pk_EType_Id")
     }
-    return render_template('establishment/employee_departmental_exam_details.html', 
-                         employee_info=employee_info, exams=exams, 
+    return render_template('establishment/employee_departmental_exam_details.html',
+                         employee_info=employee_info, exams=exams,
                          edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_service_verification_details', methods=['GET', 'POST'])
 @permission_required('Employee Service Verification Details')
 def employee_service_verification_details():
+    from app.security import safe_str, safe_int
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            ServiceVerificationModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_service_verification_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_int(request.args.get('edit_id'), 0)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_service_verification_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    ServiceVerificationModel.delete(safe_int(request.form.get('delete_id'), 0))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_service_verification_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_service_verification_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_service_verification_details'))
@@ -866,13 +1113,12 @@ def employee_service_verification_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['ver_id'] = request.form.get('ver_id')
+            data['ver_id'] = safe_str(request.form.get('ver_id'), 15)
             ServiceVerificationModel.save(data, user_id)
             flash('Service verification details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_service_verification_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_service_verification_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_service_verification_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     verifications = ServiceVerificationModel.get_employee_service_verifications(emp_id) if emp_id else []
@@ -880,32 +1126,40 @@ def employee_service_verification_details():
     lookups = {
         'natures': DB.fetch_all("SELECT pk_natureid as id, nature as name FROM SAL_Nature_Mst ORDER BY nature")
     }
-    return render_template('establishment/employee_service_verification_details.html', 
-                         employee_info=employee_info, verifications=verifications, 
+    return render_template('establishment/employee_service_verification_details.html',
+                         employee_info=employee_info, verifications=verifications,
                          edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_disciplinary_details', methods=['GET', 'POST'])
 @permission_required('Disciplinary Action/Reward Details')
 def employee_disciplinary_details():
+    import os
+    from app.security import safe_str, safe_filename
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            DisciplinaryModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_disciplinary_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_str(request.args.get('edit_id'), 15)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_disciplinary_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    DisciplinaryModel.delete(safe_str(request.form.get('delete_id'), 15))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_disciplinary_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_disciplinary_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_disciplinary_details'))
@@ -913,54 +1167,58 @@ def employee_disciplinary_details():
         file = request.files.get('document_file')
         filename = None
         if file and file.filename:
-            import os
-            from werkzeug.utils import secure_filename
-            filename = secure_filename(f"DISC_{target_emp_id}_{file.filename}")
+            filename = safe_filename(f"DISC_{target_emp_id}_{file.filename}")
             upload_path = os.path.join('app', 'static', 'uploads', 'employee_disciplinary')
-            if not os.path.exists(upload_path): os.makedirs(upload_path)
+            os.makedirs(upload_path, exist_ok=True)
             file.save(os.path.join(upload_path, filename))
 
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
             data['filename'] = filename
-            data['disc_id'] = request.form.get('disc_id')
+            data['disc_id'] = safe_str(request.form.get('disc_id'), 15)
             DisciplinaryModel.save(data, user_id)
             flash('Disciplinary record saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_disciplinary_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_disciplinary_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_disciplinary_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     records = DisciplinaryModel.get_employee_records(emp_id) if emp_id else []
     edit_data = DisciplinaryModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/disciplinary_action_details.html', 
-                         emp=employee_info, records=records, 
+    return render_template('establishment/disciplinary_action_details.html',
+                         emp=employee_info, records=records,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_loan_details', methods=['GET', 'POST'])
 @permission_required('Employee Loan Details')
 def employee_loan_details():
+    from app.security import safe_str, safe_int
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            EmployeeLoanModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_loan_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_int(request.args.get('edit_id'), 0)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_loan_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    EmployeeLoanModel.delete(safe_int(request.form.get('delete_id'), 0))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_loan_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_loan_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_loan_details'))
@@ -968,43 +1226,49 @@ def employee_loan_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['loan_id'] = request.form.get('loan_id')
+            data['loan_id'] = safe_str(request.form.get('loan_id'), 15)
             EmployeeLoanModel.save(data, user_id)
             flash('Loan details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_loan_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_loan_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_loan_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     loans = EmployeeLoanModel.get_employee_loans(emp_id) if emp_id else []
     edit_data = EmployeeLoanModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/employee_loan_details.html', 
-                         employee_info=employee_info, loans=loans, 
+    return render_template('establishment/employee_loan_details.html',
+                         employee_info=employee_info, loans=loans,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_book_grant_details', methods=['GET', 'POST'])
 @permission_required('Employee Book Grant Amount Details')
 def employee_book_grant_details():
+    from app.security import safe_str, safe_int
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            BookGrantModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_book_grant_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_int(request.args.get('edit_id'), 0)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_book_grant_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    BookGrantModel.delete(safe_int(request.form.get('delete_id'), 0))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_book_grant_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_book_grant_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_book_grant_details'))
@@ -1012,43 +1276,49 @@ def employee_book_grant_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['grant_id'] = request.form.get('grant_id')
+            data['grant_id'] = safe_str(request.form.get('grant_id'), 15)
             BookGrantModel.save(data, user_id)
             flash('Grant details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_book_grant_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_book_grant_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_book_grant_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     grants = BookGrantModel.get_employee_grants(emp_id) if emp_id else []
     edit_data = BookGrantModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/employee_book_grant_details.html', 
-                         employee_info=employee_info, grants=grants, 
+    return render_template('establishment/employee_book_grant_details.html',
+                         employee_info=employee_info, grants=grants,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_bonus_details', methods=['GET', 'POST'])
 @permission_required('Employee Bonus Amount Details')
 def employee_bonus_details():
+    from app.security import safe_str, safe_int
     user_id = session.get('user_id'); perm = request.page_perms
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            BonusModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_bonus_details', emp_id=emp_id))
+    emp_id = safe_str(request.args.get('emp_id'), 15)
+    edit_id = safe_int(request.args.get('edit_id'), 0)
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.employee_bonus_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 15)
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    BonusModel.delete(safe_int(request.form.get('delete_id'), 0))
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_bonus_details', emp_id=target_emp_id))
+
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('Permission denied.', 'danger')
+            return redirect(url_for('establishment.employee_bonus_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_bonus_details'))
@@ -1056,26 +1326,63 @@ def employee_bonus_details():
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['bonus_id'] = request.form.get('bonus_id')
+            data['bonus_id'] = safe_str(request.form.get('bonus_id'), 15)
             BonusModel.save(data, user_id)
             flash('Bonus details saved successfully.', 'success')
-            return redirect(url_for('establishment.employee_bonus_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
-            return redirect(url_for('establishment.employee_bonus_details', emp_id=target_emp_id))
+        return redirect(url_for('establishment.employee_bonus_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     bonuses = BonusModel.get_employee_bonuses(emp_id) if emp_id else []
     edit_data = BonusModel.get_by_id(edit_id) if edit_id else None
-    return render_template('establishment/employee_bonus_details.html', 
-                         emp=employee_info, bonuses=bonuses, 
+    return render_template('establishment/employee_bonus_details.html',
+                         emp=employee_info, bonuses=bonuses,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/api/sar/details/<int:sar_id>')
 def api_sar_details(sar_id):
-    details = SARModel.get_sar_details(sar_id)
-    if not details: return "<div style='color:red; text-align:center; padding:20px;'>There is no row at position 0.</div>", 404
-    return render_template('establishment/sar_details_popup.html', main=details['main'], publications=details['publications'], activities=details['activities'])
+    from flask import make_response
+    from app.models.portal_ext import PortalExtModel
+    dossier = PortalExtModel.get_sar_full_dossier(sar_id)
+    if not dossier:
+        return "<div style='color:red; text-align:center; padding:20px;'>No SAR details found for this record.</div>", 404
+    mst = dossier['mst']
+    if (request.args.get('export') or '').lower() == 'pdf' or request.args.get('print') == '1':
+        from app.sar_pdf_engine import generate_official_sar_pdf
+        from app.report_engine import generate_crystal_pdf
+        if mst.get('fk_categoryid') == 2 and dossier.get('nt_eval'):
+            ev = dossier['nt_eval']
+            rows = [
+                ['1', 'Assessment Period', f"{ev.get('from_fmt') or '-'} to {ev.get('to_fmt') or '-'}"],
+                ['2', 'Industry and conscientiousness', ev.get('industry') or '-'],
+                ['3', 'Neatness in work', ev.get('workneatness') or '-'],
+                ['4', 'Capacity and intelligence', ev.get('capacity') or '-'],
+                ['5', 'Devotion to duty', ev.get('dutydevotion') or '-'],
+                ['6', 'Quickness in disposal of work', ev.get('workdisposalquickness') or '-'],
+                ['7', 'Amenability to discipline', ev.get('discipline') or '-'],
+                ['8', 'Attitude (Seniors / Equals / Juniors)', f"{ev.get('attitudetoseniors') or '-'} / {ev.get('attitudetoequals') or '-'} / {ev.get('attitudetojuniors') or '-'}"],
+                ['9', 'Punctuality & Integrity', f"{ev.get('punctuality') or '-'} | {ev.get('integrity') or '-'}"],
+                ['10', 'Available on off-days / Fitness for Promotion / Timely Services', f"{ev.get('availableonoffdays') or '-'} / {ev.get('fitforpromotion') or '-'} / {ev.get('timelyservices') or '-'}"],
+                ['11', 'Defects / Audit Settlement Progress', f"{ev.get('defects') or '-'} | {ev.get('progressmade') or '-'}"],
+                ['12', 'Overall Grading', ev.get('grade_desc') or ev.get('grade_rpt_desc') or mst.get('grade_reporting') or 'Pending'],
+            ]
+            buf = generate_crystal_pdf(
+                title='ANNUAL CONFIDENTIAL REPORT (NON-TEACHING EMPLOYEE)',
+                subtitle=f"SAR YEAR : {mst.get('fin_year') or '-'}",
+                filters_meta=[('Employee', f"[{mst.get('empcode') or ''}] {mst.get('empname') or ''}"), ('Designation', mst.get('designation') or '-'), ('Department', mst.get('department') or '-')],
+                headers=['S.No.', 'Evaluation Parameter', 'Assessment'],
+                rows=rows, landscape_mode=False, page_size='A4',
+                col_width_ratios=[0.08, 0.42, 0.50],
+                signature_labels=['Reporting Officer', 'Reviewing Officer', 'Accepting Authority'],
+            )
+        else:
+            buf = generate_official_sar_pdf(dossier)
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="SAR_Employee_Detail_{sar_id}.pdf"'
+        return resp
+    return render_template('establishment/sar_details_popup.html', dossier=dossier, main=mst)
 
 @establishment_bp.route('/sar_admin_transaction', methods=['GET', 'POST'])
 @permission_required('SAR/ACR Admin Transaction')
@@ -1107,28 +1414,67 @@ def sar_admin_transaction():
 @establishment_bp.route('/employee_first_appointment_details', methods=['GET', 'POST'])
 @permission_required('Employee First Appointment Details')
 def employee_first_appointment_details():
+    from app.security import safe_str, safe_date_iso
     user_id = session.get('user_id'); perm = request.page_perms
     emp_id = request.args.get('emp_id'); edit_id = request.args.get('edit')
     ddos = EmployeeModel.get_all_ddos()
     if request.method == 'POST':
-        action = request.form.get('action', 'SAVE'); target_emp_id = request.form.get('emp_id')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        target_emp_id = safe_str(request.form.get('emp_id') or emp_id, 20)
+        if action == 'RESET':
+            return redirect(url_for('establishment.employee_first_appointment_details'))
         if action == 'DELETE':
-            FirstAppointmentModel.delete(request.form.get('edit_id')); flash("Record Deleted Successfully !", "success")
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+                return redirect(url_for('establishment.employee_first_appointment_details', emp_id=target_emp_id))
+            del_id = safe_str(request.form.get('delete_id') or request.form.get('edit_id'), 20)
+            if del_id:
+                try:
+                    FirstAppointmentModel.delete(del_id)
+                    flash("Record Deleted Successfully !", "success")
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
             return redirect(url_for('establishment.employee_first_appointment_details', emp_id=target_emp_id))
-        form_data = { 'emp_id': target_emp_id, 'title': request.form.get('title', '').strip(), 'remarks': request.form.get('remarks', '').strip(), 'joining_date': request.form.get('joining_date'), 'order_no': request.form.get('order_no', '').strip(), 'appointment_date': request.form.get('appointment_date'), 'ddo': request.form.get('appointment_ddo', '').strip(), 'designation': request.form.get('appointment_designation', '').strip(), 'department': request.form.get('appointment_department', '').strip(), 'basic': request.form.get('basic') or 0, 'pay_scale': request.form.get('pay_scale', '').strip(), 'probation_date': request.form.get('probation_date'), 'due_date_pp': request.form.get('due_date_pp'), 'joining_time': request.form.get('joining_time'), 'sr_no': request.form.get('sr_no', '').strip() }
-        from datetime import datetime
-        for key in ['joining_date', 'appointment_date', 'probation_date', 'due_date_pp']:
-            if form_data[key]:
-                try: form_data[key] = datetime.strptime(form_data[key], '%d/%m/%Y').strftime('%Y-%m-%d')
-                except: form_data[key] = None
+        if not target_emp_id:
+            flash('Please select an employee first.', 'warning')
+            return redirect(url_for('establishment.employee_first_appointment_details'))
+        existing = DB.fetch_one("SELECT pk_appointmentid FROM SAL_FirstAppointment_Details WHERE fk_empid = ?", [target_emp_id])
+        if existing and not perm.get('AllowUpdate'):
+            flash('You do not have permission to update.', 'danger')
+            return redirect(url_for('establishment.employee_first_appointment_details', emp_id=target_emp_id))
+        if not existing and not perm.get('AllowAdd'):
+            flash('You do not have permission to add.', 'danger')
+            return redirect(url_for('establishment.employee_first_appointment_details', emp_id=target_emp_id))
+        form_data = {
+            'emp_id': target_emp_id,
+            'title': safe_str(request.form.get('title'), 300),
+            'remarks': safe_str(request.form.get('remarks'), 500),
+            'joining_date': safe_date_iso(request.form.get('joining_date')),
+            'order_no': safe_str(request.form.get('order_no'), 100),
+            'appointment_date': safe_date_iso(request.form.get('appointment_date')),
+            'ddo': safe_str(request.form.get('appointment_ddo'), 100),
+            'designation': safe_str(request.form.get('appointment_designation'), 100),
+            'department': safe_str(request.form.get('appointment_department'), 100),
+            'basic': safe_str(request.form.get('basic'), 100) or None,
+            'pay_scale': safe_str(request.form.get('pay_scale'), 100),
+            'probation_date': safe_date_iso(request.form.get('probation_date')),
+            'due_date_pp': safe_date_iso(request.form.get('due_date_pp')),
+            'joining_time': safe_str(request.form.get('joining_time'), 20) or 'Fore Noon',
+            'sr_no': safe_str(request.form.get('sr_no'), 15),
+        }
         try:
-            current_app_id = None; existing = DB.fetch_one("SELECT pk_appointmentid FROM SAL_FirstAppointment_Details WHERE fk_empid = ?", [target_emp_id])
-            if existing: current_app_id = FirstAppointmentModel.update(existing['pk_appointmentid'], form_data, user_id); flash('Record Updated Successfully !', 'success')
-            else: current_app_id = FirstAppointmentModel.save(form_data, user_id); flash('Record Saved Successfully !', 'success')
-            terms = request.form.getlist('prob_term[]'); fulfills = request.form.getlist('prob_fulfill[]')
+            if existing:
+                current_app_id = FirstAppointmentModel.update(existing['pk_appointmentid'], form_data, user_id)
+                flash('Record Updated Successfully !', 'success')
+            else:
+                current_app_id = FirstAppointmentModel.save(form_data, user_id)
+                flash('Record Saved Successfully !', 'success')
+            terms = request.form.getlist('prob_term[]')
+            fulfills = request.form.getlist('prob_fulfill[]')
             FirstAppointmentModel.save_probation_terms(current_app_id, terms, fulfills)
             return redirect(url_for('establishment.employee_first_appointment_details', emp_id=target_emp_id))
-        except Exception as e: flash(f'Error: {str(e)}', 'danger')
+        except Exception as e:
+            flash(f'Error: {str(e)}', 'danger')
     employee_info = None; appointments = []; edit_data = None; terms = []
     if emp_id:
         employee_info = DB.fetch_one(
@@ -1292,7 +1638,7 @@ def employee_first_appointment_details():
                     P.NewPayScale as PayScale,
                     P.PromotionTittle as title,
                     P.Remarks as remarks
-                FROM [HAU_Client_Backup].[dbo].[sal_emp_promotion_increment_payrevision_detail] P
+                FROM sal_emp_promotion_increment_payrevision_detail P
                 LEFT JOIN DDO_Mst DDO ON TRY_CONVERT(int, P.NewDDO) = DDO.pk_ddoid
                 LEFT JOIN Department_Mst DP ON TRY_CONVERT(int, P.NewDepartment) = DP.pk_deptid
                 LEFT JOIN SAL_Designation_Mst DS ON TRY_CONVERT(int, P.NewDesignation) = DS.pk_desgid
@@ -1318,7 +1664,7 @@ def employee_first_appointment_details():
                         P.OrdeNo as OrderNo,
                         P.NewBasic as BasicPay,
                         P.NewPayScale as PayScale
-                    FROM [HAU_Client_Backup].[dbo].[sal_emp_promotion_increment_payrevision_detail] P
+                    FROM sal_emp_promotion_increment_payrevision_detail P
                     WHERE P.fk_empid = ?
                       AND NULLIF(LTRIM(RTRIM(P.OrdeNo)), '') IS NOT NULL
                       AND (P.DateofJoinning IS NOT NULL OR P.DateofAppointment IS NOT NULL)
@@ -1341,7 +1687,7 @@ def employee_first_appointment_details():
                             P.OrdeNo as OrderNo,
                             P.NewBasic as BasicPay,
                             P.NewPayScale as PayScale
-                        FROM [HAU_Client_Backup].[dbo].[sal_emp_promotion_increment_payrevision_detail] P
+                        FROM sal_emp_promotion_increment_payrevision_detail P
                         WHERE P.fk_empid = ? AND NULLIF(LTRIM(RTRIM(P.OrdeNo)), '') IS NOT NULL
                         ORDER BY P.pk_proincid DESC
                         """,
@@ -1363,7 +1709,7 @@ def employee_first_appointment_details():
                 hist_prob = DB.fetch_one(
                     """
                     SELECT TOP 1 CONVERT(varchar, P.ProbationCompleted, 103) as probation_date_fmt
-                    FROM [HAU_Client_Backup].[dbo].[sal_emp_promotion_increment_payrevision_detail] P
+                    FROM sal_emp_promotion_increment_payrevision_detail P
                     WHERE P.fk_empid = ?
                       AND P.ProbationCompleted IS NOT NULL
                       AND (P.DateofJoinning IS NOT NULL OR P.DateofAppointment IS NOT NULL)
@@ -1385,7 +1731,7 @@ def employee_first_appointment_details():
                 hist_due = DB.fetch_one(
                     """
                     SELECT TOP 1 CONVERT(varchar, P.DueDatePP, 103) as due_date_pp_fmt
-                    FROM [HAU_Client_Backup].[dbo].[sal_emp_promotion_increment_payrevision_detail] P
+                    FROM sal_emp_promotion_increment_payrevision_detail P
                     WHERE P.fk_empid = ?
                       AND P.DueDatePP IS NOT NULL
                       AND (P.DateofJoinning IS NOT NULL OR P.DateofAppointment IS NOT NULL)
@@ -1431,36 +1777,49 @@ def employee_first_appointment_details():
 @establishment_bp.route('/employee_increment_payrevision', methods=['GET', 'POST'])
 @permission_required('Emp Increment Payrevision')
 def employee_increment_payrevision():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
     emp_id = request.args.get('emp_id')
     edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            IncrementModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_increment_payrevision', emp_id=emp_id))
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 20)
         if action == 'RESET':
             return redirect(url_for('establishment.employee_increment_payrevision'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+                return redirect(url_for('establishment.employee_increment_payrevision', emp_id=target_emp_id))
+            del_id = safe_str(request.form.get('delete_id'), 20)
+            if del_id:
+                try:
+                    IncrementModel.delete(del_id)
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_increment_payrevision', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_increment_payrevision'))
 
+        pid = safe_str(request.form.get('pid'), 20)
+        if pid and not perm.get('AllowUpdate'):
+            flash('You do not have permission to update.', 'danger')
+            return redirect(url_for('establishment.employee_increment_payrevision', emp_id=target_emp_id))
+        if not pid and not perm.get('AllowAdd'):
+            flash('You do not have permission to add.', 'danger')
+            return redirect(url_for('establishment.employee_increment_payrevision', emp_id=target_emp_id))
+
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['pid'] = request.form.get('pid')
-            data['promo_type'] = request.form.get('promo_type', 'I') # Default to Increment
+            data['pid'] = pid
+            data['promo_type'] = safe_str(request.form.get('status') or 'I', 2)
             IncrementModel.save(data, user_id)
-            flash('Increment details saved successfully.', 'success')
+            flash('Increment details updated successfully.' if pid else 'Increment details saved successfully.', 'success')
             return redirect(url_for('establishment.employee_increment_payrevision', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
@@ -1469,91 +1828,115 @@ def employee_increment_payrevision():
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     increments = IncrementModel.get_employee_increments(emp_id, 'I') if emp_id else []
     edit_data = IncrementModel.get_by_id(edit_id) if edit_id else None
-    
-    return render_template('establishment/employee_increment_payrevision.html', 
-                         employee_info=employee_info, increments=increments, 
+
+    return render_template('establishment/employee_increment_payrevision.html',
+                         employee_info=employee_info, increments=increments,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_promotion_details', methods=['GET', 'POST'])
 @permission_required('Employee Promotion/Financial Up-gradation')
 def employee_promotion_details():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
     emp_id = request.args.get('emp_id')
     edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            IncrementModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_promotion_details', emp_id=emp_id))
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 20)
         if action == 'RESET':
             return redirect(url_for('establishment.employee_promotion_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+                return redirect(url_for('establishment.employee_promotion_details', emp_id=target_emp_id))
+            del_id = safe_str(request.form.get('delete_id'), 20)
+            if del_id:
+                try:
+                    IncrementModel.delete(del_id)
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_promotion_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_promotion_details'))
 
+        pid = safe_str(request.form.get('pid'), 20)
+        if pid and not perm.get('AllowUpdate'):
+            flash('You do not have permission to update.', 'danger')
+            return redirect(url_for('establishment.employee_promotion_details', emp_id=target_emp_id))
+        if not pid and not perm.get('AllowAdd'):
+            flash('You do not have permission to add.', 'danger')
+            return redirect(url_for('establishment.employee_promotion_details', emp_id=target_emp_id))
+
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['pid'] = request.form.get('pid')
-            data['promo_type'] = request.form.get('status', 'P') # Use selected status as promo_type
+            data['pid'] = pid
+            data['promo_type'] = safe_str(request.form.get('status') or 'P', 2)
             IncrementModel.save(data, user_id)
-            flash('Promotion details saved successfully.', 'success')
+            flash('Promotion details updated successfully.' if pid else 'Promotion details saved successfully.', 'success')
             return redirect(url_for('establishment.employee_promotion_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
             return redirect(url_for('establishment.employee_promotion_details', emp_id=target_emp_id))
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
-    # For list, we might want to show all including 'P', 'H', 'RD' etc.
-    # But usually 'P' status is used for the main list here.
     promotions = IncrementModel.get_employee_increments(emp_id, promo_type='P') if emp_id else []
     edit_data = IncrementModel.get_by_id(edit_id) if edit_id else None
-    
-    return render_template('establishment/employee_promotion_details.html', 
-                         employee_info=employee_info, promotions=promotions, 
+
+    return render_template('establishment/employee_promotion_details.html',
+                         employee_info=employee_info, promotions=promotions,
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/employee_no_dues_details', methods=['GET', 'POST'])
 @permission_required('Employee No-Dues Detail')
 def employee_no_dues_details():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
     emp_id = request.args.get('emp_id')
     edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            NoDuesModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_no_dues_details', emp_id=emp_id))
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SUBMIT').strip().upper()
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 20)
         if action == 'RESET':
             return redirect(url_for('establishment.employee_no_dues_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
+
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+                return redirect(url_for('establishment.employee_no_dues_details', emp_id=target_emp_id))
+            del_id = safe_str(request.form.get('delete_id'), 20)
+            if del_id:
+                try:
+                    NoDuesModel.delete(del_id)
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.employee_no_dues_details', emp_id=target_emp_id))
+
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.employee_no_dues_details'))
 
+        due_id = safe_str(request.form.get('due_id'), 20)
+        if due_id and not perm.get('AllowUpdate'):
+            flash('You do not have permission to update.', 'danger')
+            return redirect(url_for('establishment.employee_no_dues_details', emp_id=target_emp_id))
+        if not due_id and not perm.get('AllowAdd'):
+            flash('You do not have permission to add.', 'danger')
+            return redirect(url_for('establishment.employee_no_dues_details', emp_id=target_emp_id))
+
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
-            data['due_id'] = request.form.get('due_id')
+            data['due_id'] = due_id
             NoDuesModel.save(data, user_id)
-            flash('No-dues details saved successfully.', 'success')
+            flash('No-dues details updated successfully.' if due_id else 'No-dues details saved successfully.', 'success')
             return redirect(url_for('establishment.employee_no_dues_details', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
@@ -1640,14 +2023,18 @@ def manage_master(key):
         if not perms.get('AllowAdd') and not perms.get('AllowUpdate'):
             flash("Permission denied.", "danger")
         else:
-            if EstablishmentModel.save_record(key, request.form):
-                flash(f"Record saved successfully.", "success")
-            else:
-                flash("Save failed.", "danger")
+            try:
+                if EstablishmentModel.save_record(key, request.form, user_id=user_id):
+                    flash("Record saved successfully.", "success")
+                else:
+                    flash("Save failed.", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
         return redirect(url_for(f'establishment.{key}_master'))
 
     # Pagination Logic
-    page = int(request.args.get('page', 1))
+    from app.security import safe_int
+    page = safe_int(request.args.get('page'), 1, 1, 10000)
     pagination, sql_limit = get_pagination(cfg['table'], page, order_by=f"ORDER BY {cfg['name']}")
     
     data = DB.fetch_all(f"SELECT * FROM {cfg['table']} {sql_limit}")
@@ -1691,76 +2078,96 @@ def city_category_master(): return manage_master('city_category')
 @establishment_bp.route('/city_master', methods=['GET', 'POST'])
 @permission_required('City Master')
 def city_master():
-    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, 'City Master')
-    
+    from app.security import safe_str, next_prefixed_id, date_id_15
+    user_id = session['user_id']; perm = request.page_perms
+
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.city_master'))
-            
+
         if action == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash("You do not have permission to delete.", "danger")
                 return redirect(url_for('establishment.city_master'))
-            delete_id = request.form.get('delete_id')
+            delete_id = safe_str(request.form.get('delete_id'), 15)
             try:
                 DB.execute("DELETE FROM SAL_City_Mst WHERE pk_cityid = ?", [delete_id])
                 flash("City deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.city_master'))
-            
-        if action == 'SAVE' or action == 'UPDATE':
-            edit_id = request.form.get('edit_id')
-            fk_ccid = request.form.get('fk_ccid')
-            cityname = request.form.get('cityname')
-            address1 = request.form.get('address1')
-            address2 = request.form.get('address2')
-            metro = 1 if request.form.get('metro') else 0
+
+        if action in ('SAVE', 'UPDATE'):
+            edit_id = safe_str(request.form.get('edit_id'), 15)
+            fk_ccid = safe_str(request.form.get('fk_ccid'), 15)
+            cityname = safe_str(request.form.get('cityname'), 50)
+            address1 = safe_str(request.form.get('address1'), 255)
+            address2 = safe_str(request.form.get('address2'), 255)
+            metro = 'Y' if request.form.get('metro') else 'N'
             other = 1 if request.form.get('other') else 0
-            
+
             if edit_id and not perm.get('AllowUpdate'):
                 flash("You do not have permission to update.", "danger")
                 return redirect(url_for('establishment.city_master'))
             if not edit_id and not perm.get('AllowAdd'):
                 flash("You do not have permission to add.", "danger")
                 return redirect(url_for('establishment.city_master'))
-                
+            if not fk_ccid or not cityname:
+                flash("City Category and City Name are required.", "warning")
+                return redirect(url_for('establishment.city_master'))
+
+            uid = safe_str(user_id, 15)
+            did = date_id_15()
             try:
                 if edit_id:
                     DB.execute("""
-                        UPDATE SAL_City_Mst 
+                        UPDATE SAL_City_Mst
                         SET fk_ccid = ?, cityname = ?, address1 = ?, address2 = ?, metro = ?, other = ?,
-                            fk_updUserID = ?, fk_updDateID = 'ab-428'
+                            fk_updUserID = ?, fk_updDateID = ?
                         WHERE pk_cityid = ?
-                    """, [fk_ccid, cityname, address1, address2, metro, other, user_id, edit_id])
+                    """, [fk_ccid, cityname, address1, address2, metro, other, uid, did, edit_id])
                     flash("Record Updated Successfully !", "success")
                 else:
-                    new_id = f"CTY-{to_int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_City_Mst')) + 1}"
+                    new_id = next_prefixed_id('SAL_City_Mst', 'pk_cityid', 'CO-')
                     DB.execute("""
-                        INSERT INTO SAL_City_Mst (pk_cityid, fk_ccid, cityname, address1, address2, metro, other, fk_insUserID, fk_insDateID) 
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ab-428')
-                    """, [new_id, fk_ccid, cityname, address1, address2, metro, other, user_id])
+                        INSERT INTO SAL_City_Mst
+                            (pk_cityid, fk_ccid, cityname, address1, address2, metro, other,
+                             fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, [new_id, fk_ccid, cityname, address1, address2, metro, other, uid, uid, did, did])
                     flash("Record Saved Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.city_master'))
-            
-    page = to_int(request.args.get('page', 1)); pagination, sql_limit = get_pagination("SAL_City_Mst C", page, order_by="ORDER BY C.cityname")
-    
+
+    page = to_int(request.args.get('page', 1))
+    pagination, sql_limit = get_pagination("SAL_City_Mst C", page, order_by="ORDER BY C.cityname")
+
     cities = DB.fetch_all(f"""
-        SELECT C.pk_cityid as id, CC.citycategory as category_name, C.cityname, C.metro, C.other 
+        SELECT C.pk_cityid as id, CC.citycategory as category_name, C.cityname,
+               UPPER(LTRIM(RTRIM(ISNULL(C.metro, 'N')))) as metro,
+               CAST(ISNULL(C.other, 0) AS INT) as other
         FROM SAL_City_Mst C
         LEFT JOIN SAL_CityCategory_Mst CC ON C.fk_ccid = CC.pk_ccid
         {sql_limit}
     """)
-    
+
     categories = DB.fetch_all("SELECT pk_ccid as id, citycategory as name FROM SAL_CityCategory_Mst ORDER BY citycategory")
-    
-    edit_data = None; edit_id = request.args.get('edit_id')
+
+    edit_data = None
+    edit_id = request.args.get('edit_id')
     if edit_id:
-        edit_data = DB.fetch_one("SELECT pk_cityid as id, fk_ccid, cityname, address1, address2, metro, other FROM SAL_City_Mst WHERE pk_cityid = ?", [edit_id])
-        
-    return render_template('establishment/city_master.html', 
-                           cities=cities, categories=categories, 
+        edit_data = DB.fetch_one("""
+            SELECT pk_cityid as id, fk_ccid, cityname, ISNULL(address1,'') as address1,
+                   ISNULL(address2,'') as address2,
+                   UPPER(LTRIM(RTRIM(ISNULL(metro, 'N')))) as metro,
+                   CAST(ISNULL(other, 0) AS INT) as other
+            FROM SAL_City_Mst WHERE pk_cityid = ?
+        """, [edit_id])
+
+    return render_template('establishment/city_master.html',
+                           cities=cities, categories=categories,
                            edit_data=edit_data, perm=perm, pagination=pagination)
 
 @establishment_bp.route('/salutation_master', methods=['GET', 'POST'])
@@ -1770,36 +2177,41 @@ def salutation_master(): return manage_master('salutation')
 @establishment_bp.route('/relation_master', methods=['GET', 'POST'])
 @permission_required('Relation Master')
 def relation_master():
-    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, 'Relation Master')
-    
+    from app.security import safe_str, safe_int
+    user_id = session['user_id']; perm = request.page_perms
+
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.relation_master'))
-            
+
         if action == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash("You do not have permission to delete.", "danger")
                 return redirect(url_for('establishment.relation_master'))
-            delete_id = request.form.get('delete_id')
+            delete_id = safe_int(request.form.get('delete_id'), 0)
             try:
                 DB.execute("DELETE FROM Relation_MST WHERE Pk_Relid = ?", [delete_id])
                 flash("Relation deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.relation_master'))
-            
-        if action == 'SAVE' or action == 'UPDATE':
-            edit_id = request.form.get('edit_id')
-            relation_name = request.form.get('relation_name')
-            remarks = request.form.get('remarks')
-            
+
+        if action in ('SAVE', 'UPDATE'):
+            edit_id = safe_int(request.form.get('edit_id'), 0)
+            relation_name = safe_str(request.form.get('relation_name'), 50)
+            remarks = safe_str(request.form.get('remarks'), 250)
+
             if edit_id and not perm.get('AllowUpdate'):
                 flash("You do not have permission to update.", "danger")
                 return redirect(url_for('establishment.relation_master'))
             if not edit_id and not perm.get('AllowAdd'):
                 flash("You do not have permission to add.", "danger")
                 return redirect(url_for('establishment.relation_master'))
-                
+            if not relation_name:
+                flash("Relation is required.", "warning")
+                return redirect(url_for('establishment.relation_master'))
+
             try:
                 if edit_id:
                     DB.execute("""
@@ -1807,83 +2219,96 @@ def relation_master():
                     """, [relation_name, remarks, edit_id])
                     flash("Record Updated Successfully !", "success")
                 else:
-                    new_id = to_int(DB.fetch_scalar('SELECT MAX(Pk_Relid) FROM Relation_MST') or 0) + 1
                     DB.execute("""
-                        INSERT INTO Relation_MST (Pk_Relid, Relation_name, Remarks) VALUES (?, ?, ?)
-                    """, [new_id, relation_name, remarks])
+                        INSERT INTO Relation_MST (Relation_name, Remarks, CreatedBy, Createddate)
+                        VALUES (?, ?, ?, GETDATE())
+                    """, [relation_name, remarks, safe_str(user_id, 150)])
                     flash("Record Saved Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.relation_master'))
-            
-    page = to_int(request.args.get('page', 1)); pagination, sql_limit = get_pagination("Relation_MST", page, order_by="ORDER BY Relation_name")
-    relations = DB.fetch_all(f"SELECT Pk_Relid as id, Relation_name as name, Remarks FROM Relation_MST {sql_limit}")
-    
-    edit_data = None; edit_id = request.args.get('edit_id')
+
+    page = to_int(request.args.get('page', 1))
+    pagination, sql_limit = get_pagination("Relation_MST", page, order_by="ORDER BY Relation_name")
+    relations = DB.fetch_all(f"SELECT Pk_Relid as id, Relation_name as name, ISNULL(Remarks,'') as Remarks FROM Relation_MST {sql_limit}")
+
+    edit_data = None
+    edit_id = request.args.get('edit_id')
     if edit_id:
-        edit_data = DB.fetch_one("SELECT Pk_Relid as id, Relation_name as name, Remarks FROM Relation_MST WHERE Pk_Relid = ?", [edit_id])
-        
-    return render_template('establishment/relation_master.html', 
-                           relations=relations, edit_data=edit_data, 
+        edit_data = DB.fetch_one("SELECT Pk_Relid as id, Relation_name as name, ISNULL(Remarks,'') as Remarks FROM Relation_MST WHERE Pk_Relid = ?", [safe_int(edit_id, 0)])
+
+    return render_template('establishment/relation_master.html',
+                           relations=relations, edit_data=edit_data,
                            perm=perm, pagination=pagination)
 
 @establishment_bp.route('/category_master', methods=['GET', 'POST'])
 @permission_required('Category Master')
 def category_master():
-    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, 'Category Master')
-    
+    from app.security import safe_str, next_prefixed_id, date_id_15
+    user_id = session['user_id']; perm = request.page_perms
+
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.category_master'))
-            
+
         if action == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash("You do not have permission to delete.", "danger")
                 return redirect(url_for('establishment.category_master'))
-            delete_id = request.form.get('delete_id')
+            delete_id = safe_str(request.form.get('delete_id'), 15)
             try:
                 DB.execute("DELETE FROM SAL_Category_Mst WHERE pk_catid = ?", [delete_id])
                 flash("Category deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.category_master'))
-            
-        if action == 'SAVE' or action == 'UPDATE':
-            edit_id = request.form.get('edit_id')
-            cat_name = request.form.get('category_name')
-            
+
+        if action in ('SAVE', 'UPDATE'):
+            edit_id = safe_str(request.form.get('edit_id'), 15)
+            cat_name = safe_str(request.form.get('category_name'), 50)
+
             if edit_id and not perm.get('AllowUpdate'):
                 flash("You do not have permission to update.", "danger")
                 return redirect(url_for('establishment.category_master'))
             if not edit_id and not perm.get('AllowAdd'):
                 flash("You do not have permission to add.", "danger")
                 return redirect(url_for('establishment.category_master'))
-                
+            if not cat_name:
+                flash("Category Name is required.", "warning")
+                return redirect(url_for('establishment.category_master'))
+
+            uid = safe_str(user_id, 15)
+            did = date_id_15()
             try:
                 if edit_id:
                     DB.execute("""
-                        UPDATE SAL_Category_Mst SET category = ?, fk_updUserID = ?, fk_updDateID = 'ab-428' 
+                        UPDATE SAL_Category_Mst SET category = ?, fk_updUserID = ?, fk_updDateID = ?
                         WHERE pk_catid = ?
-                    """, [cat_name, user_id, edit_id])
+                    """, [cat_name, uid, did, edit_id])
                     flash("Record Updated Successfully !", "success")
                 else:
-                    new_id = f"CAT-{to_int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_Category_Mst')) + 1}"
+                    new_id = next_prefixed_id('SAL_Category_Mst', 'pk_catid', 'CA-')
                     DB.execute("""
-                        INSERT INTO SAL_Category_Mst (pk_catid, category, fk_insUserID, fk_insDateID) 
-                        VALUES (?, ?, ?, 'ab-428')
-                    """, [new_id, cat_name, user_id])
+                        INSERT INTO SAL_Category_Mst (pk_catid, category, fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, [new_id, cat_name, uid, uid, did, did])
                     flash("Record Saved Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.category_master'))
-            
-    page = to_int(request.args.get('page', 1)); pagination, sql_limit = get_pagination("SAL_Category_Mst", page, order_by="ORDER BY category")
+
+    page = to_int(request.args.get('page', 1))
+    pagination, sql_limit = get_pagination("SAL_Category_Mst", page, order_by="ORDER BY category")
     categories = DB.fetch_all(f"SELECT pk_catid as id, category as name FROM SAL_Category_Mst {sql_limit}")
-    
-    edit_data = None; edit_id = request.args.get('edit_id')
+
+    edit_data = None
+    edit_id = request.args.get('edit_id')
     if edit_id:
         edit_data = DB.fetch_one("SELECT pk_catid as id, category as name FROM SAL_Category_Mst WHERE pk_catid = ?", [edit_id])
-        
-    return render_template('establishment/category_master.html', 
-                           categories=categories, edit_data=edit_data, 
+
+    return render_template('establishment/category_master.html',
+                           categories=categories, edit_data=edit_data,
                            perm=perm, pagination=pagination)
 
 @establishment_bp.route('/gad_nongad_master', methods=['GET', 'POST'])
@@ -1897,173 +2322,250 @@ def discipline_master(): return manage_master('discipline')
 @establishment_bp.route('/department_master', methods=['GET', 'POST'])
 @permission_required('Department Master')
 def department_master():
-    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, 'Department Master')
-    emp_search_results = []
-    
+    from flask import make_response
+    from app.security import safe_str, next_prefixed_id, date_id_15
+    user_id = session['user_id']; perm = request.page_perms
+
+    if (request.args.get('export') or '').lower() == 'pdf':
+        from app.report_engine import generate_crystal_pdf
+        all_depts = DB.fetch_all("""
+            SELECT D.description as dept_name,
+                   ISNULL(E.empcode + ' ~ ' + E.empname, '') as hod_name,
+                   ISNULL(D.Email_Id, '') as email,
+                   ISNULL(D.DeptAlias, '') as alias
+            FROM Department_Mst D
+            LEFT JOIN SAL_Employee_Mst E ON D.Hod_Id = E.pk_empid
+            ORDER BY D.description
+        """)
+        headers = ['S. No.', 'Department', 'HOD Name', 'Email Id', 'Alias']
+        rows = [[i + 1, d['dept_name'], d['hod_name'], d['email'], d['alias']] for i, d in enumerate(all_depts)]
+        buf = generate_crystal_pdf(
+            title='LIST OF DEPARTMENTS',
+            subtitle='CCS HAU Establishment Master Directory',
+            filters_meta={'Total Departments': len(rows)},
+            headers=headers,
+            rows=rows,
+            landscape_mode=True,
+            signature_labels=['Prepared By', 'Verified By'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="Department_Master.pdf"'
+        return resp
+
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.department_master'))
-            
-        if action == 'SEARCH_HOD':
-            e_code = (request.form.get('s_emp_code') or '').strip()
-            e_name = (request.form.get('s_emp_name') or '').strip()
-            where_e = ["1=1"]
-            params_e = []
-            if e_code: where_e.append("empcode LIKE ?"); params_e.append(f"%{e_code}%")
-            if e_name: where_e.append("empname LIKE ?"); params_e.append(f"%{e_name}%")
-            emp_search_results = DB.fetch_all(f"SELECT TOP 20 pk_empid, empcode, empname FROM SAL_Employee_Mst WHERE {' AND '.join(where_e)}", params_e)
-            
-        elif action == 'DELETE':
+
+        if action == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash("You do not have permission to delete.", "danger")
                 return redirect(url_for('establishment.department_master'))
-            delete_id = request.form.get('delete_id')
+            delete_id = safe_str(request.form.get('delete_id'), 15)
             try:
                 DB.execute("DELETE FROM Department_Mst WHERE pk_deptid = ?", [delete_id])
                 flash("Department deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.department_master'))
-            
-        elif action == 'SAVE' or action == 'UPDATE':
-            edit_id = request.form.get('edit_id')
-            dept_name = request.form.get('department')
-            hod_id = request.form.get('hod_id')
-            email = request.form.get('email')
-            alias = request.form.get('alias')
-            
+
+        elif action in ('SAVE', 'UPDATE'):
+            edit_id = safe_str(request.form.get('edit_id'), 15)
+            dept_name = safe_str(request.form.get('department'), 50)
+            hod_id = safe_str(request.form.get('hod_id'), 15) or None
+            email = safe_str(request.form.get('email'), 50) or None
+            alias = safe_str(request.form.get('alias'), 4) or None
+
+            if not dept_name:
+                flash("Department is required.", "warning")
+                return redirect(url_for('establishment.department_master'))
             if edit_id and not perm.get('AllowUpdate'):
                 flash("You do not have permission to update.", "danger")
                 return redirect(url_for('establishment.department_master'))
             if not edit_id and not perm.get('AllowAdd'):
                 flash("You do not have permission to add.", "danger")
                 return redirect(url_for('establishment.department_master'))
-                
+
+            d_id = date_id_15()
             try:
                 if edit_id:
                     DB.execute("""
-                        UPDATE Department_Mst SET description = ?, Hod_Id = ?, Email_Id = ?, DeptAlias = ?,
-                               fk_updUserID = ?, fk_updDateID = 'ab-428' 
+                        UPDATE Department_Mst
+                        SET description = ?, Hod_Id = ?, Email_Id = ?, DeptAlias = ?,
+                            fk_updUserID = ?, fk_updDateID = ?
                         WHERE pk_deptid = ?
-                    """, [dept_name, hod_id, email, alias, user_id, edit_id])
+                    """, [dept_name, hod_id, email, alias, user_id, d_id, edit_id])
                     flash("Record Updated Successfully !", "success")
                 else:
-                    new_id = f"DE-{to_int(DB.fetch_scalar('SELECT COUNT(*) FROM Department_Mst')) + 1}"
+                    new_id = next_prefixed_id('Department_Mst', 'pk_deptid', 'CO-')
                     DB.execute("""
-                        INSERT INTO Department_Mst (pk_deptid, description, Hod_Id, Email_Id, DeptAlias, fk_insUserID, fk_insDateID) 
-                        VALUES (?, ?, ?, ?, ?, ?, 'ab-428')
-                    """, [new_id, dept_name, hod_id, email, alias, user_id])
+                        INSERT INTO Department_Mst
+                            (pk_deptid, description, Hod_Id, Email_Id, DeptAlias,
+                             fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, [new_id, dept_name, hod_id, email, alias, user_id, user_id, d_id, d_id])
                     flash("Record Saved Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.department_master'))
-            
-    # Search + Pagination
-    s_type = request.args.get('s_type', '--Select--')
-    s_val = (request.args.get('s_val') or '').strip()
+
+    s_type = safe_str(request.args.get('s_type'), 20) or '--Select--'
+    s_val = safe_str(request.args.get('s_val'), 100)
     where = " WHERE 1=1"
     params = []
     if s_val and s_type == 'Department':
-        where += " AND description LIKE ?"
+        where += " AND D.description LIKE ?"
         params.append(f"%{s_val}%")
 
-    page = to_int(request.args.get('page', 1)); pagination, sql_limit = get_pagination("Department_Mst D", page, where=where, params=params, order_by="ORDER BY D.description")
+    page = to_int(request.args.get('page', 1))
+    pagination, sql_limit = get_pagination("Department_Mst D", page, where=where, params=params, order_by="ORDER BY D.description")
     departments = DB.fetch_all(f"""
-        SELECT D.pk_deptid as id, D.description as dept_name, 
+        SELECT D.pk_deptid as id, D.description as dept_name,
                E.empcode + ' ~ ' + E.empname as hod_name, D.DeptAlias as alias
         FROM Department_Mst D
         LEFT JOIN SAL_Employee_Mst E ON D.Hod_Id = E.pk_empid
         {where}
         {sql_limit}
     """, params)
-    
-    edit_data = None; edit_id = request.args.get('edit_id')
+
+    edit_data = None
+    edit_id = safe_str(request.args.get('edit_id'), 15)
     if edit_id:
         edit_data = DB.fetch_one("""
-            SELECT D.pk_deptid as id, D.description as department, D.Hod_Id as hod_id, 
-                   E.empcode + ' ~ ' + E.empname as hod_text, D.Email_Id as email, D.DeptAlias as alias 
-            FROM Department_Mst D 
-            LEFT JOIN SAL_Employee_Mst E ON D.Hod_Id = E.pk_empid 
+            SELECT D.pk_deptid as id, D.description as department, D.Hod_Id as hod_id,
+                   E.empcode + ' ~ ' + E.empname as hod_text, D.Email_Id as email, D.DeptAlias as alias
+            FROM Department_Mst D
+            LEFT JOIN SAL_Employee_Mst E ON D.Hod_Id = E.pk_empid
             WHERE D.pk_deptid = ?
         """, [edit_id])
-        
-    return render_template('establishment/department_master.html', 
-                           departments=departments, edit_data=edit_data, 
-                           perm=perm, pagination=pagination, 
-                           emp_search_results=emp_search_results,
+
+    return render_template('establishment/department_master.html',
+                           departments=departments, edit_data=edit_data,
+                           perm=perm, pagination=pagination,
                            s_type=s_type, s_val=s_val)
 
 @establishment_bp.route('/designation_master', methods=['GET', 'POST'])
 @permission_required('Designation Master')
 def designation_master():
-    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, 'Designation Master')
-    
+    from flask import make_response
+    from app.security import safe_str, safe_int, next_prefixed_id, date_id_15
+    user_id = session['user_id']; perm = request.page_perms
+
+    if (request.args.get('export') or '').lower() == 'pdf':
+        from app.report_engine import generate_crystal_pdf
+        all_desgs = DB.fetch_all("""
+            SELECT D.designation, ISNULL(C.description, '') as cat_name,
+                   ISNULL(CL.classname, '') as class_name,
+                   ISNULL(G.gradedetails, '') as grade_name,
+                   D.senioritylevel, D.retireage
+            FROM SAL_Designation_Mst D
+            LEFT JOIN SAL_DesignationCat_Mst C ON D.fk_desgcat = C.pk_desgcat
+            LEFT JOIN SAL_Class_Mst CL ON D.fk_classId = CL.pk_classid
+            LEFT JOIN SAL_Grade_Mst G ON D.fk_gradeid = G.pk_gradeid
+            ORDER BY D.designation
+        """)
+        headers = ['S. No.', 'Designation Name', 'Designation Category', 'Class', 'Grade', 'Seniority Level', 'Retirement Age']
+        rows = [[i + 1, d['designation'], d['cat_name'], d['class_name'], d['grade_name'], d['senioritylevel'], d['retireage']] for i, d in enumerate(all_desgs)]
+        buf = generate_crystal_pdf(
+            title='LIST OF DESIGNATIONS',
+            subtitle='CCS HAU Establishment Master Directory',
+            filters_meta={'Total Designations': len(rows)},
+            headers=headers,
+            rows=rows,
+            landscape_mode=True,
+            signature_labels=['Prepared By', 'Verified By'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="Designation_Master.pdf"'
+        return resp
+
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.designation_master'))
-            
+
         if action == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash("You do not have permission to delete.", "danger")
                 return redirect(url_for('establishment.designation_master'))
-            delete_id = request.form.get('delete_id')
+            delete_id = safe_str(request.form.get('delete_id'), 15)
             try:
                 DB.execute("DELETE FROM SAL_Designation_Mst WHERE pk_desgid = ?", [delete_id])
                 flash("Designation deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.designation_master'))
-            
-        if action == 'SAVE' or action == 'UPDATE':
-            edit_id = request.form.get('edit_id')
-            designation = request.form.get('designation')
-            grade_id = request.form.get('grade_id')
-            desg_cat_id = request.form.get('desg_cat_id')
-            class_id = request.form.get('class_id')
-            retire_age = request.form.get('retire_age') or 60
-            seniority_level = request.form.get('seniority_level') or 1
-            qualification = request.form.get('qualification')
-            remarks = request.form.get('remarks')
+
+        if action in ('SAVE', 'UPDATE'):
+            edit_id = safe_str(request.form.get('edit_id'), 15)
+            designation = safe_str(request.form.get('designation'), 100)
+            grade_id = safe_str(request.form.get('grade_id'), 15) or None
+            desg_cat_id = safe_int(request.form.get('desg_cat_id'), 0) or None
+            class_id = safe_str(request.form.get('class_id'), 15) or None
+            retire_age = safe_int(request.form.get('retire_age'), 60, 18, 99)
+            seniority_level = safe_int(request.form.get('seniority_level'), 1, 0, 999)
+            qualification = safe_str(request.form.get('qualification'), 255) or None
+            remarks = safe_str(request.form.get('remarks'), 255) or None
             is_authority = 1 if request.form.get('is_authority') else 0
-            next_desg_id = request.form.get('next_desg_id') or None
-            appointing_auth_id = request.form.get('appointing_auth_id') or None
-            
-            # Additional logic for 'isteaching' based on category (9 is usually teaching)
-            is_teaching = 1 if desg_cat_id == '9' else 0
-            
+            next_desg_id = safe_str(request.form.get('next_desg_id'), 15) or None
+            appointing_auth_id = safe_str(request.form.get('appointing_auth_id'), 25) or None
+
+            if not designation or not desg_cat_id or not class_id:
+                flash("Designation, Designation Category, and Class are required.", "warning")
+                return redirect(url_for('establishment.designation_master'))
+
+            is_teaching = 1 if str(desg_cat_id) == '9' else 0
+            grade_pay = None
+            if grade_id:
+                grade_pay = DB.fetch_scalar("SELECT gradepay FROM SAL_Grade_Mst WHERE pk_gradeid = ?", [grade_id])
+
             if edit_id and not perm.get('AllowUpdate'):
                 flash("You do not have permission to update.", "danger")
                 return redirect(url_for('establishment.designation_master'))
             if not edit_id and not perm.get('AllowAdd'):
                 flash("You do not have permission to add.", "danger")
                 return redirect(url_for('establishment.designation_master'))
-                
-            params = [designation, grade_id, desg_cat_id, class_id, retire_age, seniority_level, qualification, remarks, is_authority, next_desg_id, appointing_auth_id, is_teaching]
+
+            d_id = date_id_15()
             try:
                 if edit_id:
                     DB.execute("""
-                        UPDATE SAL_Designation_Mst 
-                        SET designation = ?, fk_gradeid = ?, fk_desgcat = ?, fk_classId = ?, 
-                            retireage = ?, senioritylevel = ?, qualification = ?, remarks = ?, 
-                            Chk_AppointingAuth = ?, fk_Prodesig = ?, Appointing_Auth = ?, isteaching = ?
+                        UPDATE SAL_Designation_Mst
+                        SET designation = ?, fk_gradeid = ?, gradepay = ?, fk_desgcat = ?, fk_classId = ?,
+                            retireage = ?, senioritylevel = ?, qualification = ?, remarks = ?,
+                            Chk_AppointingAuth = ?, fk_Prodesig = ?, nextdesig = ?, Appointing_Auth = ?, isteaching = ?,
+                            fk_updUserID = ?, fk_updDateID = ?
                         WHERE pk_desgid = ?
-                    """, params + [edit_id])
+                    """, [designation, grade_id, grade_pay, desg_cat_id, class_id,
+                          retire_age, seniority_level, qualification, remarks,
+                          is_authority, next_desg_id, next_desg_id, appointing_auth_id, is_teaching,
+                          user_id, d_id, edit_id])
                     flash("Record Updated Successfully !", "success")
                 else:
-                    new_id = f"DS-{to_int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_Designation_Mst')) + 1}"
+                    new_id = next_prefixed_id('SAL_Designation_Mst', 'pk_desgid', 'DS-')
                     DB.execute("""
-                        INSERT INTO SAL_Designation_Mst (pk_desgid, designation, fk_gradeid, fk_desgcat, fk_classId, 
-                                                       retireage, senioritylevel, qualification, remarks, 
-                                                       Chk_AppointingAuth, fk_Prodesig, Appointing_Auth, isteaching) 
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, [new_id] + params)
+                        INSERT INTO SAL_Designation_Mst
+                            (pk_desgid, designation, fk_gradeid, gradepay, fk_desgcat, fk_classId,
+                             retireage, senioritylevel, qualification, remarks,
+                             Chk_AppointingAuth, fk_Prodesig, nextdesig, Appointing_Auth, isteaching,
+                             fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, [new_id, designation, grade_id, grade_pay, desg_cat_id, class_id,
+                          retire_age, seniority_level, qualification, remarks,
+                          is_authority, next_desg_id, next_desg_id, appointing_auth_id, is_teaching,
+                          user_id, user_id, d_id, d_id])
                     flash("Record Saved Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.designation_master'))
-            
-    page = to_int(request.args.get('page', 1)); pagination, sql_limit = get_pagination("SAL_Designation_Mst D", page, order_by="ORDER BY D.designation")
-    
+
+    page = to_int(request.args.get('page', 1))
+    pagination, sql_limit = get_pagination("SAL_Designation_Mst D", page, order_by="ORDER BY D.designation")
+
     designations = DB.fetch_all(f"""
-        SELECT D.pk_desgid as id, D.designation, C.description as cat_name, CL.classname as class_name, 
+        SELECT D.pk_desgid as id, D.designation, C.description as cat_name, CL.classname as class_name,
                G.gradedetails as grade_name, D.senioritylevel, D.retireage
         FROM SAL_Designation_Mst D
         LEFT JOIN SAL_DesignationCat_Mst C ON D.fk_desgcat = C.pk_desgcat
@@ -2071,25 +2573,37 @@ def designation_master():
         LEFT JOIN SAL_Grade_Mst G ON D.fk_gradeid = G.pk_gradeid
         {sql_limit}
     """)
-    
-    grades = DB.fetch_all("SELECT pk_gradeid as id, gradedetails as name FROM SAL_Grade_Mst ORDER BY gradedetails")
-    categories = DB.fetch_all("SELECT pk_desgcat as id, description as name FROM SAL_DesignationCat_Mst ORDER BY OrderNo")
+
+    grades = DB.fetch_all("""
+        SELECT pk_gradeid as id,
+               ISNULL(gradedetails, '') + '(' + CAST(CAST(ISNULL(gradepay, 0) AS BIGINT) AS VARCHAR(20)) + ')' as name,
+               CAST(CAST(ISNULL(gradepay, 0) AS BIGINT) AS VARCHAR(20)) as gradepay
+        FROM SAL_Grade_Mst
+        ORDER BY gradedetails
+    """)
+    categories = DB.fetch_all("SELECT pk_desgcat as id, description as name FROM SAL_DesignationCat_Mst ORDER BY description")
     classes = DB.fetch_all("SELECT pk_classid as id, classname as name FROM SAL_Class_Mst ORDER BY classname")
     all_designations = DB.fetch_all("SELECT pk_desgid as id, designation as name FROM SAL_Designation_Mst ORDER BY designation")
-    
-    # Only show Registrar and VC as appointing authorities as seen in live
-    appointing_authorities = [
-        {'id': 'VC-336', 'name': 'Registrar'},
-        {'id': 'VC-417', 'name': 'Vice Chancellor'}
-    ]
-    
-    edit_data = None; edit_id = request.args.get('edit_id')
+    appointing_authorities = DB.fetch_all("""
+        SELECT pk_desgid as id, designation as name
+        FROM SAL_Designation_Mst
+        WHERE Chk_AppointingAuth = 1
+        ORDER BY designation
+    """)
+
+    edit_data = None
+    edit_id = safe_str(request.args.get('edit_id'), 15)
     if edit_id:
-        edit_data = DB.fetch_one("SELECT * FROM SAL_Designation_Mst WHERE pk_desgid = ?", [edit_id])
-        
-    return render_template('establishment/designation_master.html', 
-                           designations=designations, grades=grades, categories=categories, 
-                           classes=classes, all_designations=all_designations, 
+        edit_data = DB.fetch_one("""
+            SELECT D.*, CAST(CAST(ISNULL(G.gradepay, ISNULL(D.gradepay, 0)) AS BIGINT) AS VARCHAR(20)) as grade_pay_disp
+            FROM SAL_Designation_Mst D
+            LEFT JOIN SAL_Grade_Mst G ON D.fk_gradeid = G.pk_gradeid
+            WHERE D.pk_desgid = ?
+        """, [edit_id])
+
+    return render_template('establishment/designation_master.html',
+                           designations=designations, grades=grades, categories=categories,
+                           classes=classes, all_designations=all_designations,
                            appointing_authorities=appointing_authorities,
                            edit_data=edit_data, perm=perm, pagination=pagination)
 
@@ -2108,72 +2622,111 @@ def ddo_master(): return manage_master('ddo')
 @establishment_bp.route('/class_master', methods=['GET', 'POST'])
 @permission_required('Class Master')
 def class_master():
-    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, 'Class Master')
-    
+    from flask import make_response
+    from app.security import safe_str, next_prefixed_id, date_id_15
+    user_id = session['user_id']; perm = request.page_perms
+
+    if (request.args.get('export') or '').lower() == 'pdf':
+        from app.report_engine import generate_crystal_pdf
+        all_cls = DB.fetch_all("""
+            SELECT C.classname, ISNULL(G.gadnongad, '-') as gad_name, C.isTeaching, C.isOfficer
+            FROM SAL_Class_Mst C
+            LEFT JOIN SAL_GadNongad_Mst G ON C.fk_gadid = G.pk_gadid
+            ORDER BY C.classname
+        """)
+        headers = ['S. No.', 'Class Name', 'Gad-Nongad', 'Is Teaching?', 'Is Non Teaching?']
+        rows = [[i + 1, c['classname'], c['gad_name'], 'Yes' if c['isTeaching'] else 'No', 'Yes' if c['isOfficer'] else 'No'] for i, c in enumerate(all_cls)]
+        buf = generate_crystal_pdf(
+            title='LIST OF CLASS DETAILS',
+            subtitle='CCS HAU Establishment Master Directory',
+            filters_meta={'Total Classes': len(rows)},
+            headers=headers,
+            rows=rows,
+            landscape_mode=False,
+            signature_labels=['Prepared By', 'Verified By'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="class_master.pdf"'
+        return resp
+
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.class_master'))
-            
+
         if action == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash("You do not have permission to delete.", "danger")
                 return redirect(url_for('establishment.class_master'))
-            delete_id = request.form.get('delete_id')
+            delete_id = safe_str(request.form.get('delete_id'), 15)
             try:
                 DB.execute("DELETE FROM SAL_Class_Mst WHERE pk_classid = ?", [delete_id])
                 flash("Class deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.class_master'))
-            
-        if action == 'SAVE' or action == 'UPDATE':
-            edit_id = request.form.get('edit_id')
-            name = request.form.get('name')
-            gad_id = request.form.get('gad_id')
+
+        if action in ('SAVE', 'UPDATE'):
+            edit_id = safe_str(request.form.get('edit_id'), 15)
+            name = safe_str(request.form.get('name'), 50)
+            gad_id = safe_str(request.form.get('gad_id'), 15)
             is_teaching = 1 if request.form.get('is_teaching') else 0
             is_officer = 1 if request.form.get('is_officer') else 0
-            
+
             if edit_id and not perm.get('AllowUpdate'):
                 flash("You do not have permission to update.", "danger")
                 return redirect(url_for('establishment.class_master'))
             if not edit_id and not perm.get('AllowAdd'):
                 flash("You do not have permission to add.", "danger")
                 return redirect(url_for('establishment.class_master'))
-                
+            if not name or not gad_id:
+                flash("Class Name and Gad-Nongad are required.", "warning")
+                return redirect(url_for('establishment.class_master'))
+
+            uid = safe_str(user_id, 15)
+            did = date_id_15()
             try:
                 if edit_id:
                     DB.execute("""
-                        UPDATE SAL_Class_Mst SET classname = ?, fk_gadid = ?, isTeaching = ?, isOfficer = ? 
+                        UPDATE SAL_Class_Mst
+                        SET classname = ?, fk_gadid = ?, isTeaching = ?, isOfficer = ?,
+                            fk_updUserID = ?, fk_updDateID = ?
                         WHERE pk_classid = ?
-                    """, [name, gad_id, is_teaching, is_officer, edit_id])
+                    """, [name, gad_id, is_teaching, is_officer, uid, did, edit_id])
                     flash("Record Updated Successfully !", "success")
                 else:
-                    new_id = f"CL-{to_int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_Class_Mst')) + 1}"
+                    new_id = next_prefixed_id('SAL_Class_Mst', 'pk_classid', 'CL-')
                     DB.execute("""
-                        INSERT INTO SAL_Class_Mst (pk_classid, classname, fk_gadid, isTeaching, isOfficer) 
-                        VALUES (?, ?, ?, ?, ?)
-                    """, [new_id, name, gad_id, is_teaching, is_officer])
+                        INSERT INTO SAL_Class_Mst
+                            (pk_classid, classname, fk_gadid, isTeaching, isOfficer,
+                             fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, [new_id, name, gad_id, is_teaching, is_officer, uid, uid, did, did])
                     flash("Record Saved Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.class_master'))
-            
-    page = to_int(request.args.get('page', 1)); pagination, sql_limit = get_pagination("SAL_Class_Mst C", page, order_by="ORDER BY C.classname")
-    
+
+    page = to_int(request.args.get('page', 1))
+    pagination, sql_limit = get_pagination("SAL_Class_Mst C", page, order_by="ORDER BY C.classname")
+
     classes = DB.fetch_all(f"""
         SELECT C.pk_classid as id, C.classname, G.gadnongad as gad_name, C.isTeaching, C.isOfficer
         FROM SAL_Class_Mst C
         LEFT JOIN SAL_GadNongad_Mst G ON C.fk_gadid = G.pk_gadid
         {sql_limit}
     """)
-    
+
     gad_list = DB.fetch_all("SELECT pk_gadid as id, gadnongad as name FROM SAL_GadNongad_Mst ORDER BY gadnongad")
-    
-    edit_data = None; edit_id = request.args.get('edit_id')
+
+    edit_data = None
+    edit_id = request.args.get('edit_id')
     if edit_id:
         edit_data = DB.fetch_one("SELECT pk_classid as id, classname as name, fk_gadid as gad_id, isTeaching as is_teaching, isOfficer as is_officer FROM SAL_Class_Mst WHERE pk_classid = ?", [edit_id])
-        
-    return render_template('establishment/class_master.html', 
-                           classes=classes, gad_list=gad_list, 
+
+    return render_template('establishment/class_master.html',
+                           classes=classes, gad_list=gad_list,
                            edit_data=edit_data, perm=perm, pagination=pagination)
 
 @establishment_bp.route('/grade_master', methods=['GET', 'POST'])
@@ -2183,92 +2736,119 @@ def grade_master(): return manage_master('grade')
 @establishment_bp.route('/section_master', methods=['GET', 'POST'])
 @permission_required('Section Master')
 def section_master():
-    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, 'Section Master')
-    emp_search_results = []
-    
+    from flask import make_response
+    from app.security import safe_str, next_prefixed_id
+    perm = request.page_perms
+
+    if (request.args.get('export') or '').lower() == 'pdf':
+        from app.report_engine import generate_crystal_pdf
+        all_secs = DB.fetch_all("""
+            SELECT ISNULL(D.description, '') as dept_name, S.description,
+                   ISNULL(E.empcode + ' ~ ' + E.empname, '') as so_name,
+                   ISNULL(S.Email_Id, '') as email,
+                   ISNULL(S.SectionAlias, '') as alias
+            FROM SAL_Section_Mst S
+            LEFT JOIN Department_Mst D ON S.fk_deptid = D.pk_deptid
+            LEFT JOIN SAL_Employee_Mst E ON S.SOD_Id = E.pk_empid
+            ORDER BY S.description
+        """)
+        headers = ['S. No.', 'Department', 'Section', 'Section Officer', 'Email Id', 'Alias']
+        rows = [[i + 1, s['dept_name'], s['description'], s['so_name'], s['email'], s['alias']] for i, s in enumerate(all_secs)]
+        buf = generate_crystal_pdf(
+            title='LIST OF SECTIONS',
+            subtitle='CCS HAU Establishment Master Directory',
+            filters_meta={'Total Sections': len(rows)},
+            headers=headers,
+            rows=rows,
+            landscape_mode=True,
+            signature_labels=['Prepared By', 'Verified By'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="Section_Master.pdf"'
+        return resp
+
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.section_master'))
-            
-        if action == 'SEARCH_SO':
-            e_code = (request.form.get('s_emp_code') or '').strip()
-            e_name = (request.form.get('s_emp_name') or '').strip()
-            where_e = ["1=1"]
-            params_e = []
-            if e_code: where_e.append("empcode LIKE ?"); params_e.append(f"%{e_code}%")
-            if e_name: where_e.append("empname LIKE ?"); params_e.append(f"%{e_name}%")
-            emp_search_results = DB.fetch_all(f"SELECT TOP 20 pk_empid, empcode, empname FROM SAL_Employee_Mst WHERE {' AND '.join(where_e)}", params_e)
-            
-        elif action == 'DELETE':
+
+        if action == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash("You do not have permission to delete.", "danger")
                 return redirect(url_for('establishment.section_master'))
-            delete_id = request.form.get('delete_id')
+            delete_id = safe_str(request.form.get('delete_id'), 15)
             try:
                 DB.execute("DELETE FROM SAL_Section_Mst WHERE pk_sectionid = ?", [delete_id])
                 flash("Section deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.section_master'))
-            
-        elif action == 'SAVE' or action == 'UPDATE':
-            edit_id = request.form.get('edit_id')
-            dept_id = request.form.get('dept_id')
-            description = request.form.get('description')
-            so_id = request.form.get('so_id')
-            email = request.form.get('email')
-            alias = request.form.get('alias')
-            
+
+        elif action in ('SAVE', 'UPDATE'):
+            edit_id = safe_str(request.form.get('edit_id'), 15)
+            dept_id = safe_str(request.form.get('dept_id'), 15) or None
+            description = safe_str(request.form.get('description'), 100)
+            so_id = safe_str(request.form.get('so_id'), 15) or None
+            email = safe_str(request.form.get('email'), 50) or None
+            alias = safe_str(request.form.get('alias'), 4) or None
+
+            if not dept_id or not description:
+                flash("Department and Section are required.", "warning")
+                return redirect(url_for('establishment.section_master'))
             if edit_id and not perm.get('AllowUpdate'):
                 flash("You do not have permission to update.", "danger")
                 return redirect(url_for('establishment.section_master'))
             if not edit_id and not perm.get('AllowAdd'):
                 flash("You do not have permission to add.", "danger")
                 return redirect(url_for('establishment.section_master'))
-                
+
             try:
                 if edit_id:
                     DB.execute("""
-                        UPDATE SAL_Section_Mst 
+                        UPDATE SAL_Section_Mst
                         SET description = ?, fk_deptid = ?, SOD_Id = ?, Email_Id = ?, SectionAlias = ?
                         WHERE pk_sectionid = ?
                     """, [description, dept_id, so_id, email, alias, edit_id])
                     flash("Record Updated Successfully !", "success")
                 else:
-                    new_id = f"SEC-{to_int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_Section_Mst')) + 1}"
+                    new_id = next_prefixed_id('SAL_Section_Mst', 'pk_sectionid', 'SE-')
                     DB.execute("""
-                        INSERT INTO SAL_Section_Mst (pk_sectionid, description, fk_deptid, SOD_Id, Email_Id, SectionAlias) 
+                        INSERT INTO SAL_Section_Mst (pk_sectionid, description, fk_deptid, SOD_Id, Email_Id, SectionAlias)
                         VALUES (?, ?, ?, ?, ?, ?)
                     """, [new_id, description, dept_id, so_id, email, alias])
                     flash("Record Saved Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception as e:
+                flash(f"Error: {str(e)}", "danger")
             return redirect(url_for('establishment.section_master'))
-            
-    page = to_int(request.args.get('page', 1)); pagination, sql_limit = get_pagination("SAL_Section_Mst S", page, order_by="ORDER BY S.description")
+
+    page = to_int(request.args.get('page', 1))
+    pagination, sql_limit = get_pagination("SAL_Section_Mst S", page, order_by="ORDER BY S.description")
     sections = DB.fetch_all(f"""
-        SELECT S.pk_sectionid as id, S.description, D.description as dept_name, 
+        SELECT S.pk_sectionid as id, S.description, D.description as dept_name,
                E.empcode + ' ~ ' + E.empname as so_name, S.SectionAlias as alias
         FROM SAL_Section_Mst S
         LEFT JOIN Department_Mst D ON S.fk_deptid = D.pk_deptid
         LEFT JOIN SAL_Employee_Mst E ON S.SOD_Id = E.pk_empid
         {sql_limit}
     """)
-    
+
     departments = DB.fetch_all("SELECT pk_deptid as id, description as name FROM Department_Mst ORDER BY description")
-    
-    edit_data = None; edit_id = request.args.get('edit_id')
+
+    edit_data = None
+    edit_id = safe_str(request.args.get('edit_id'), 15)
     if edit_id:
         edit_data = DB.fetch_one("""
             SELECT S.pk_sectionid as id, S.description, S.fk_deptid as dept_id, S.SOD_Id as so_id,
-                   E.empcode + ' ~ ' + E.empname as so_text, S.Email_Id as email, S.SectionAlias as alias 
-            FROM SAL_Section_Mst S 
-            LEFT JOIN SAL_Employee_Mst E ON S.SOD_Id = E.pk_empid 
+                   E.empcode + ' ~ ' + E.empname as so_text, S.Email_Id as email, S.SectionAlias as alias
+            FROM SAL_Section_Mst S
+            LEFT JOIN SAL_Employee_Mst E ON S.SOD_Id = E.pk_empid
             WHERE S.pk_sectionid = ?
         """, [edit_id])
-        
-    return render_template('establishment/section_master.html', 
-                           sections=sections, departments=departments, edit_data=edit_data, 
-                           perm=perm, pagination=pagination, emp_search_results=emp_search_results)
+
+    return render_template('establishment/section_master.html',
+                           sections=sections, departments=departments, edit_data=edit_data,
+                           perm=perm, pagination=pagination)
 
 @establishment_bp.route('/religion_master', methods=['GET', 'POST'])
 @permission_required('Religion Master')
@@ -2337,90 +2917,175 @@ def office_type_master():
                            perm=perm, pagination=pagination)
 
 @establishment_bp.route('/employee_master')
-@establishment_bp.route('/employee_master', methods=['GET', 'POST'])
-@permission_required('Employee Master')
-def employee_master():
+def _handle_employee_master(endpoint_name='establishment.employee_master', extra_ctx=None, perm_override=None, retired_only=False):
     from app.models.hrms import EmployeeModel
+    from app.models.hrms_payroll import HrmsPayrollModel
+    from app.security import date_id_15, next_prefixed_id, safe_date_iso, safe_float, safe_int, safe_str
+    from app.utils import get_pagination_range
 
     user_id = session['user_id']
     loc_id = session.get('selected_loc')
-    perm = NavModel.check_permission(user_id, loc_id, 'Employee Master')
+    perm = perm_override if perm_override is not None else NavModel.check_permission(user_id, loc_id, 'Employee Master')
 
     def get_action():
         vals = [(v or '').strip().upper() for v in request.form.getlist('action')]
         vals = [v for v in vals if v]
         return vals[-1] if vals else ''
 
-    def sval(name):
-        return (request.form.get(name) or '').strip()
+    def sval(name, max_len=255):
+        return safe_str(request.form.get(name), max_len)
 
-    def sid(name):
-        v = sval(name)
+    def sid(name, max_len=50):
+        v = safe_str(request.form.get(name), max_len)
         return v or None
 
     def sbit(name):
         v = (request.form.get(name) or '').strip().lower()
         return 1 if v in ('1', 'on', 'true', 'yes', 'y') else 0
 
+    def sdate(name):
+        return safe_date_iso(request.form.get(name))
+
+    def _collect_filter_args(source):
+        keys = (
+            's_emp_code', 's_manual_emp_code', 's_emp_name', 's_ctrl_id', 's_loc_id',
+            's_ddo_id', 's_desg_id', 's_dept_id', 's_nature_id', 's_section_id',
+            's_fund_id', 's_city_id', 's_scheme_group', 's_status', 's_scheme_id',
+            's_sort_by', 's_med_type',
+        )
+        args = {}
+        for k in keys:
+            v = safe_str(source.get(k), 60)
+            if v:
+                args[k] = v
+        return args
+
+    show_heads = str(request.args.get('show_heads') or '').strip() == '1'
+
     if request.method == 'POST':
         action = get_action()
 
         if action == 'RESET':
-            return redirect(url_for('establishment.employee_master'))
+            return redirect(url_for(endpoint_name))
 
         if action in ('SEARCH', 'VIEW'):
-            args = {
-                's_emp_code': sval('s_emp_code'),
-                's_manual_emp_code': sval('s_manual_emp_code'),
-                's_emp_name': sval('s_emp_name'),
-                's_ctrl_id': sval('s_ctrl_id'),
-                's_loc_id': sval('s_loc_id'),
-                's_ddo_id': sval('s_ddo_id'),
-                's_desg_id': sval('s_desg_id'),
-                's_dept_id': sval('s_dept_id'),
-                's_nature_id': sval('s_nature_id'),
-                's_section_id': sval('s_section_id'),
-                's_fund_id': sval('s_fund_id'),
-                's_city_id': sval('s_city_id'),
-                's_scheme_group': sval('s_scheme_group'),
-                's_status': sval('s_status'),
-                's_scheme_id': sval('s_scheme_id'),
-                's_sort_by': sval('s_sort_by'),
-                's_med_type': sval('s_med_type'),
-                'page': 1
-            }
-            args = {k: v for k, v in args.items() if v}
-            return redirect(url_for('establishment.employee_master', **args))
+            args = _collect_filter_args(request.form)
+            args['page'] = 1
+            return redirect(url_for(endpoint_name, **args))
+
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+                return redirect(url_for(endpoint_name))
+            del_id = sval('del_emp_id', 30)
+            ok, msg = EmployeeModel.delete_employee(del_id)
+            flash(msg, 'success' if ok else 'danger')
+            args = _collect_filter_args(request.form)
+            return redirect(url_for(endpoint_name, **args))
+
+        if action == 'HEADS':
+            emp_id = sval('edit_id', 30)
+            args = _collect_filter_args(request.form)
+            if emp_id:
+                args['edit_id'] = emp_id
+            args['show_heads'] = '1'
+            return redirect(url_for(endpoint_name, **args) + '#heads_section')
 
         if action in ('SAVE', 'UPDATE'):
-            emp_id = sval('edit_id')
+            emp_id = sval('edit_id', 30)
             is_new = not emp_id
 
             if is_new and action == 'UPDATE':
                 flash('Please select an employee to update.', 'danger')
-                return redirect(url_for('establishment.employee_master'))
+                return redirect(url_for(endpoint_name))
 
             if is_new and not perm.get('AllowAdd'):
                 flash('You do not have permission to add.', 'danger')
-                return redirect(url_for('establishment.employee_master'))
+                return redirect(url_for(endpoint_name))
 
             if (not is_new) and not perm.get('AllowUpdate'):
                 flash('You do not have permission to update.', 'danger')
-                return redirect(url_for('establishment.employee_master', edit_id=emp_id))
+                return redirect(url_for(endpoint_name, edit_id=emp_id))
+
+            empname_val = sval('empname', 250)
+            if not empname_val:
+                flash('Employee Name is required.', 'danger')
+                return redirect(url_for(endpoint_name, edit_id=emp_id) if emp_id else url_for(endpoint_name))
+
+            dt_id = date_id_15()
 
             try:
-                if is_new:
-                    empcode = sval('empcode')
-                    if not empcode:
-                        flash('Employee Code is required for new employee.', 'danger')
-                        return redirect(url_for('establishment.employee_master'))
+                scheme_group_val = sid('scheme_id', 15) or sid('scheme_group_id', 15)
+                scheme_code_raw = sid('scheme_code_id', 20)
+                scheme_code_int = safe_int(scheme_code_raw, 0, 1) if (scheme_code_raw and scheme_code_raw.isdigit()) else None
 
-                    new_id = to_int(DB.fetch_scalar('SELECT ISNULL(MAX(CAST(pk_empid AS INT)), 0) FROM SAL_Employee_Mst') or 0) + 1
-                    emp_id = str(new_id)
+                if is_new:
+                    empcode = sval('empcode', 25) or EmployeeModel.get_next_empcode()
+                    ddo_req = sid('actual_ddo_id', 15)
+                    loc_req = sid('actual_loc_id', 15)
+                    city_req = sid('posting_city_id', 15)
+                    dept_req = sid('actual_dept_id', 15)
+                    desg_req = sid('post_desg_id', 15) or sid('working_desg_id', 15)
+                    nat_req = sid('nature_id', 15)
+                    grd_req = sid('grade_id', 15)
+                    fnd_req = sid('fund_id', 15)
+                    sal_type_req = safe_int(request.form.get('sal_type_id'), 0, 1, 99)
+
+                    missing = [lbl for lbl, val in (
+                        ('Actual DDO', ddo_req), ('Actual Location', loc_req), ('Posting Station', city_req),
+                        ('Actual Department', dept_req), ('Post', desg_req), ('Nature Type', nat_req),
+                        ('Grade', grd_req), ('Fund Type', fnd_req), ('Scheme Code', scheme_code_int),
+                        ('Salary Type', sal_type_req or None),
+                    ) if not val]
+                    if missing:
+                        flash('Required fields missing: ' + ', '.join(missing) + '.', 'danger')
+                        return redirect(url_for(endpoint_name))
+
+                    dup = DB.fetch_scalar("SELECT COUNT(*) FROM SAL_Employee_Mst WHERE empcode = ?", [empcode]) or 0
+                    if dup:
+                        empcode = EmployeeModel.get_next_empcode()
+
+                    emp_id = next_prefixed_id('SAL_Employee_Mst', 'pk_empid', 'CO-')
+                    new_empid_num = to_int(DB.fetch_scalar('SELECT ISNULL(MAX(empid), 0) FROM SAL_Employee_Mst') or 0) + 1
                     DB.execute('''
-                        INSERT INTO SAL_Employee_Mst (pk_empid, empcode, employeeleftstatus, fk_insUserID, fk_insDateID)
-                        VALUES (?, ?, 'N', ?, GETDATE())
-                    ''', [emp_id, empcode, user_id])
+                        INSERT INTO SAL_Employee_Mst (
+                            pk_empid, empid, empcode, empname,
+                            fk_ddoid, fk_locid, fk_cityid, fk_deptid, fk_desgid,
+                            fk_natureid, fk_gradeid, fk_fundid, fk_anc, fk_saltypeid,
+                            paymode, curbasic, gradepay, nextincamount,
+                            employeeleftstatus, leftreason,
+                            proftax_app, transferstatus, stopsalary, stoppf, suspended, ishandicap, ondeputation,
+                            fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID, lastupdateddate
+                        ) VALUES (
+                            ?, ?, ?, ?,
+                            ?, ?, ?, ?, ?,
+                            ?, ?, ?, ?, ?,
+                            ?, ?, ?, ?,
+                            'N', 'N',
+                            0, 0, 0, 0, 0, 0, 0,
+                            ?, ?, ?, ?, GETDATE()
+                        )
+                    ''', [
+                        emp_id, new_empid_num, empcode, empname_val,
+                        ddo_req, loc_req, city_req, dept_req, desg_req,
+                        nat_req, grd_req, fnd_req, scheme_code_int, sal_type_req,
+                        sid('paymode', 1) or 'B',
+                        safe_float(request.form.get('basic'), 0.0, 0.0),
+                        safe_float(request.form.get('gradepay'), 0.0, 0.0),
+                        safe_float(request.form.get('inc_percentage'), 3.0, 0.0),
+                        user_id, user_id, dt_id, dt_id,
+                    ])
+
+                sal_type_val = sid('sal_type_id', 10)
+                sal_type_int = safe_int(sal_type_val, 0, 1, 99) if (sal_type_val and sal_type_val.isdigit()) else None
+                asso_raw = sid('asso_id', 10)
+                asso_int = safe_int(asso_raw, 0, 1) if (asso_raw and asso_raw.isdigit()) else None
+                salut_raw = sid('salutation_id', 10)
+                salut_int = safe_int(salut_raw, 0, 1) if (salut_raw and salut_raw.isdigit()) else None
+                spec_raw = sid('spec_id', 10)
+                spec_int = safe_int(spec_raw, 0, 1) if (spec_raw and spec_raw.isdigit()) else None
+                pspec_raw = sid('posted_spec_id', 10)
+                pspec_int = safe_int(pspec_raw, 0, 1) if (pspec_raw and pspec_raw.isdigit()) else None
 
                 DB.execute('''
                     UPDATE SAL_Employee_Mst
@@ -2430,46 +3095,46 @@ def employee_master():
                         fathername = ?,
                         idcard = ?,
                         panno = ?,
-                        ecrno = ?,
+                        ecrno = TRY_CONVERT(numeric(18,0), NULLIF(?, '')),
                         AadhaarNo = ?,
-                        ecrpageno = ?,
+                        ecrpageno = TRY_CONVERT(numeric(18,0), NULLIF(?, '')),
                         LibraryCardNo = ?,
                         remarks = ?,
-                        paymode = ?,
+                        martialstatus = ?,
+                        paymode = COALESCE(?, paymode),
                         bankaccountno = ?,
                         fk_bankid = ?,
                         fk_controllingid = ?,
                         fk_postedcontrollingid = ?,
-                        fk_ddoid = ?,
+                        fk_ddoid = COALESCE(?, fk_ddoid),
                         postingddo = ?,
-                        fk_locid = ?,
+                        fk_locid = COALESCE(?, fk_locid),
                         postinglocation = ?,
-                        fk_deptid = ?,
+                        fk_deptid = COALESCE(?, fk_deptid),
                         fk_Pdeptid = ?,
                         fk_sectionid = ?,
                         fk_postedsectionid = ?,
                         fk_disid = ?,
-                        fk_natureid = ?,
-                        fk_fundid = ?,
-                        fk_anc = ?,
-                        fk_SubGroupId = COALESCE(?, fk_SubGroupId),
-                        fk_cfundid = COALESCE(?, fk_cfundid),
-                        fk_cSubGroupId = COALESCE(?, fk_cSubGroupId),
-                        fk_anc_child = COALESCE(?, fk_anc_child),
-                        leftdate = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                        employeeleftstatus = ?,
-                        leftreason = ?,
+                        fk_natureid = COALESCE(?, fk_natureid),
+                        fk_fundid = COALESCE(?, fk_fundid),
+                        fk_SubGroupId = ?,
+                        fk_anc = COALESCE(?, fk_anc),
+                        leftdate = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                        employeeleftstatus = COALESCE(?, employeeleftstatus),
+                        leftreason = COALESCE(?, leftreason),
                         leftremarks = ?,
                         reportingto = ?,
-                        incdate = TRY_CONVERT(date, NULLIF(?, ''), 23),
+                        incdate = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                         pfileno = ?,
                         mbfno = ?,
+                        fromddo = ?,
                         pgteachercode = ?,
                         sipremno = ?,
                         fK_Asso_ID = ?,
                         addcharge = ?,
                         typeofallowance = ?,
                         stopsalary = ?,
+                        StopSalEffecDate = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                         ishandicap = ?,
                         stoppf = ?,
                         stopattendance = ?,
@@ -2477,261 +3142,355 @@ def employee_master():
                         isgazetted = ?,
                         ondeputation = ?,
                         workdetails = ?,
-                        fk_saltypeid = ?,
-                        fk_cityid = ?,
+                        fk_saltypeid = COALESCE(?, fk_saltypeid),
+                        fk_cityid = COALESCE(?, fk_cityid),
+                        fk_desgid = COALESCE(?, fk_desgid),
                         fk_pdesgid = ?,
-                        fk_desgid = ?,
                         fK_DesignspecId = ?,
                         fK_PDesignspecId = ?,
-                        fk_gradeid = ?,
+                        fk_gradeid = COALESCE(?, fk_gradeid),
                         fk_cgradeid = ?,
                         level_type = ?,
                         level_name = ?,
                         cell_number = ?,
-                        gradepay = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        cgradepay = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        curbasic = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        nextincamount = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        cspecialpay = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        cuca = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        cspecialallowance = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        PhdAllowance = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        associationfee = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
+                        gradepay = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), gradepay),
+                        cgradepay = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                        curbasic = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), curbasic),
+                        nextincamount = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), nextincamount),
+                        specialpay = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), specialpay),
+                        cspecialpay = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                        ca = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), ca),
+                        cuca = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                        specialallowance = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), specialallowance),
+                        cspecialallowance = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                        personalpay = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), personalpay),
+                        PhdAllowance = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
                         email = ?,
                         fk_updUserID = ?,
-                        fk_updDateID = GETDATE()
+                        fk_updDateID = ?,
+                        lastupdateddate = GETDATE()
                     WHERE pk_empid = ?
                 ''', [
-                    sid('manualcode'), sid('salutation_id'), sid('empname'), sid('fathername'), sid('idcard'),
-                    sid('panno'), sid('ecrno'), sid('aadhaarno'), sid('ecrpageno'), sid('libcardno'),
-                    sid('remarks'), sid('paymode'), sid('accno'), sid('bank_id'),
-                    sid('actual_ctrl_id'), sid('posted_ctrl_id'), sid('actual_ddo_id'), sid('posted_ddo_id'),
-                    sid('actual_loc_id'), sid('posted_loc_id'), sid('actual_dept_id'), sid('posted_dept_id'),
-                    sid('section_id'), sid('posted_section_id'),
-                    sid('discipline_id'), sid('nature_id'), sid('fund_id'), sid('scheme_id'),
-                    sid('scheme_group_id'), sid('fund_id_2'), sid('scheme_group_id_2'), sid('scheme_id_2'),
-                    sval('left_date'), sid('left_status'), sid('left_reason'), sid('left_remarks'), sid('reporting_to'),
-                    sval('inc_date'), sid('pf_no'), sid('welfare_no'), sid('pg_teacher_code'), sid('si_prem_no'),
-                    sid('asso_id'), sid('add_charge'), sid('medical_allowance_type'),
-                    sbit('stop_salary'), sbit('is_handicap'), sbit('stop_gpf'), sbit('stop_attendance'), sbit('hra_not_app'),
-                    sbit('is_gazetted'), sbit('on_deputation'), sid('work_details'),
-                    sid('sal_type_id'), sid('posting_city_id'), sid('post_desg_id'), sid('working_desg_id'),
-                    sid('spec_id'), sid('posted_spec_id'), sid('grade_id'), sid('current_grade_id'),
-                    sid('level_type'), sid('level_name'), sid('cell_number'),
-                    sval('gradepay'), sval('cgradepay'), sval('basic'),
-                    sval('inc_percentage'), sval('cspecialpay'), sval('cuca'), sval('cspecialallowance'), sval('phd_allowance'), sval('gpf_share'),
-                    sid('email'), user_id, emp_id
+                    sid('manualcode', 50), salut_int, empname_val, sid('fathername', 255), sid('idcard', 255),
+                    sid('panno', 25), sval('ecrno', 30), sid('aadhaarno', 50), sval('ecrpageno', 30), sid('libcardno', 20),
+                    sid('remarks', 255), sid('marital_id', 50),
+                    sid('paymode', 1), sid('accno', 50), sid('bank_id', 15),
+                    sid('actual_ctrl_id', 15), sid('posted_ctrl_id', 15), sid('actual_ddo_id', 15), sid('posted_ddo_id', 15),
+                    sid('actual_loc_id', 15), sid('posted_loc_id', 15), sid('actual_dept_id', 15), sid('posted_dept_id', 15),
+                    sid('section_id', 15), sid('posted_section_id', 15),
+                    sid('discipline_id', 15), sid('nature_id', 15), sid('fund_id', 15),
+                    scheme_group_val, scheme_code_int,
+                    sdate('left_date') or '', sid('left_status', 1), sid('left_reason', 1), sid('left_remarks', 255), sid('reporting_to', 15),
+                    sdate('inc_date') or '', sid('pf_no', 100), sid('welfare_no', 50), sid('from_ddo', 100), sid('pg_teacher_code', 20),
+                    sid('si_prem_no', 20), asso_int, sid('add_charge', 255), sid('medical_allowance_type', 1),
+                    sbit('stop_salary'), sdate('stop_sal_date') or '', sbit('is_handicap'), sbit('stop_gpf'), sbit('stop_attendance'),
+                    sbit('hra_not_app'), sbit('is_gazetted'), sbit('on_deputation'), sid('work_details', 255),
+                    sal_type_int, sid('posting_city_id', 15), sid('post_desg_id', 15), sid('working_desg_id', 30),
+                    spec_int, pspec_int, sid('grade_id', 15), sid('current_grade_id', 15),
+                    sid('level_type', 50) if sval('level_type', 50) not in ('', '0') else None,
+                    sid('level_name', 50), sid('cell_number', 50),
+                    sval('gradepay', 20), sval('cgradepay', 20), sval('basic', 20),
+                    sval('inc_percentage', 20), sval('specialpay', 20), sval('cspecialpay', 20),
+                    sval('ca', 20), sval('cuca', 20), sval('specialallowance', 20), sval('cspecialallowance', 20),
+                    sval('personalpay', 20), sval('phd_allowance', 20),
+                    sid('email', 100), user_id, dt_id, emp_id
                 ])
 
                 other_exists = int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_EmployeeOther_Details WHERE fk_empid = ?', [emp_id]) or 0) > 0
+                dob_iso = sdate('dob') or ''
+                doa_iso = sdate('doa') or ''
+                doj_iso = sdate('doj') or ''
+                dor_iso = sdate('dor') or ''
+                last_doa_iso = sdate('last_doa') or ''
+                last_doj_iso = sdate('last_doj') or ''
+                qtr_eff_iso = sdate('qtr_eff_date') or ''
 
                 if other_exists:
                     DB.execute('''
                         UPDATE SAL_EmployeeOther_Details
                         SET gender = ?,
-                            fk_catid = ?,
-                            fk_religionid = ?,
-                            dateofbirth = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateofappointment = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateofjoining = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateofretirement = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateoflastappointment = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateoflastjoining = TRY_CONVERT(date, NULLIF(?, ''), 23),
+                            fk_catid = COALESCE(?, fk_catid),
+                            fk_religionid = COALESCE(?, fk_religionid),
+                            dateofbirth = COALESCE(TRY_CONVERT(datetime, NULLIF(?, ''), 23), dateofbirth),
+                            dateofappointment = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            dateofjoining = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            dateofretirement = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            dateoflastappointment = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            dateoflastjoining = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                             OrderNo = ?,
                             fk_quarterid = ?,
-                            QuarterEffecDate = TRY_CONVERT(date, NULLIF(?, ''), 23),
+                            QuarterEffecDate = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                             AppointmentTime = ?,
+                            NonHau = ?,
                             remarks = ?,
                             fk_updUserID = ?,
-                            fk_updDateID = GETDATE()
+                            fk_updDateID = ?
                         WHERE fk_empid = ?
                     ''', [
-                        sid('gender'), sid('cat_id'), sid('rel_id'),
-                        sval('dob'), sval('doa'), sval('doj'), sval('dor'), sval('last_doa'), sval('last_doj'),
-                        sid('orderno'), sid('quarter_id'), sval('qtr_eff_date'), sid('joining_time'), sid('remarks'),
-                        user_id, emp_id
+                        sid('gender', 10), sid('cat_id', 15), sid('rel_id', 15),
+                        dob_iso, doa_iso, doj_iso, dor_iso, last_doa_iso, last_doj_iso,
+                        sid('orderno', 50), sid('quarter_id', 15), qtr_eff_iso,
+                        sid('joining_time', 15), sid('emp_type', 20) or 'H', sid('remarks', 255),
+                        user_id, dt_id, emp_id
                     ])
                 else:
+                    default_rel = sid('rel_id', 15) or DB.fetch_scalar("SELECT TOP 1 pk_religionid FROM Religion_Mst ORDER BY religiontype") or 'KG-1'
+                    default_cat = sid('cat_id', 15) or DB.fetch_scalar("SELECT TOP 1 pk_catid FROM SAL_Category_Mst ORDER BY category") or 'VC-7'
                     DB.execute('''
                         INSERT INTO SAL_EmployeeOther_Details (
                             fk_empid, gender, fk_catid, fk_religionid,
                             dateofbirth, dateofappointment, dateofjoining, dateofretirement,
                             dateoflastappointment, dateoflastjoining,
-                            OrderNo, fk_quarterid, QuarterEffecDate, AppointmentTime, remarks,
+                            OrderNo, fk_quarterid, QuarterEffecDate, AppointmentTime, NonHau, remarks,
                             fk_updUserID, fk_updDateID
                         ) VALUES (
                             ?, ?, ?, ?,
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
+                            ISNULL(TRY_CONVERT(datetime, NULLIF(?, ''), 23), '1980-01-01'),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                             ?, ?,
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            ?, ?,
-                            ?, GETDATE()
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            ?, ?, ?,
+                            ?, ?
                         )
                     ''', [
-                        emp_id, sid('gender'), sid('cat_id'), sid('rel_id'),
-                        sval('dob'), sval('doa'), sval('doj'), sval('dor'), sval('last_doa'), sval('last_doj'),
-                        sid('orderno'), sid('quarter_id'), sval('qtr_eff_date'), sid('joining_time'), sid('remarks'),
-                        user_id
+                        emp_id, sid('gender', 10), default_cat, default_rel,
+                        dob_iso, doa_iso, doj_iso, dor_iso, last_doa_iso, last_doj_iso,
+                        sid('orderno', 50), sid('quarter_id', 15), qtr_eff_iso,
+                        sid('joining_time', 15), sid('emp_type', 20) or 'H', sid('remarks', 255),
+                        user_id, dt_id
                     ])
 
-                # Update gpf_employee_details
+                # Upsert gpf_employee_details (PF Type, PF/PRAN No, PF Bank, PF Balance)
                 gpf_exists = int(DB.fetch_scalar('SELECT COUNT(*) FROM gpf_employee_details WHERE fk_empid = ?', [emp_id]) or 0) > 0
-                pf_type_input = request.form.get('pf_type')
-                pf_no_input = request.form.get('pf_no')
-                
+                pf_type_input = sid('pf_type', 1)
+                pf_no_input = sid('pf_no', 50)
+                pf_bank_input = sid('pf_bank_id', 15)
+                pf_bal_input = sval('pf_balance', 20)
                 if gpf_exists:
-                    DB.execute('UPDATE gpf_employee_details SET PFType = ?, gpfno = ?, fk_updDateID = GETDATE() WHERE fk_empid = ?', [pf_type_input, pf_no_input, emp_id])
-                else:
-                    DB.execute('INSERT INTO gpf_employee_details (fk_empid, PFType, gpfno, fk_insDateID) VALUES (?, ?, ?, GETDATE())', [emp_id, pf_type_input, pf_no_input])
+                    DB.execute('''
+                        UPDATE gpf_employee_details
+                        SET PFType = ?, gpfno = ?, fk_bankid = ?,
+                            gpfbal = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                            fk_updUserID = ?, fk_updDateID = ?, Dated = GETDATE()
+                        WHERE fk_empid = ?
+                    ''', [pf_type_input, pf_no_input, pf_bank_input, pf_bal_input, user_id, dt_id, emp_id])
+                elif pf_type_input or pf_no_input or pf_bank_input or (pf_bal_input and pf_bal_input != '0'):
+                    DB.execute('''
+                        INSERT INTO gpf_employee_details (fk_empid, PFType, gpfno, fk_bankid, gpfbal, fk_updUserID, fk_updDateID, Dated)
+                        VALUES (?, ?, ?, ?, TRY_CONVERT(numeric(18,2), NULLIF(?, '')), ?, ?, GETDATE())
+                    ''', [emp_id, pf_type_input, pf_no_input, pf_bank_input, pf_bal_input, user_id, dt_id])
 
-                
+                # Upsert Medical Allowance Effective Date in SAL_FMAeffective_Trn when provided
+                med_eff_iso = sdate('med_eff_date')
+                if med_eff_iso:
+                    latest_fma = DB.fetch_one(
+                        "SELECT TOP 1 pk_FMAID, CONVERT(varchar, EffectiveDate, 23) as eff FROM SAL_FMAeffective_Trn WHERE fk_empid = ? ORDER BY EffectiveDate DESC",
+                        [emp_id],
+                    )
+                    if not latest_fma:
+                        DB.execute('''
+                            INSERT INTO SAL_FMAeffective_Trn (fk_empid, EffectiveDate, fk_InsUserId, fk_UpdUserId, fk_InsDateId, fk_UpdDateId)
+                            VALUES (?, TRY_CONVERT(datetime, ?, 23), ?, ?, ?, ?)
+                        ''', [emp_id, med_eff_iso, user_id, user_id, dt_id, dt_id])
+                    elif latest_fma.get('eff') != med_eff_iso:
+                        DB.execute('''
+                            UPDATE SAL_FMAeffective_Trn
+                            SET EffectiveDate = TRY_CONVERT(datetime, ?, 23), fk_UpdUserId = ?, fk_UpdDateId = ?
+                            WHERE pk_FMAID = ?
+                        ''', [med_eff_iso, user_id, dt_id, latest_fma['pk_FMAID']])
+
+                # Upsert GPF Optional Share if entered
+                gpf_share_raw = sval('gpf_share', 20)
+                if gpf_share_raw:
+                    try:
+                        share_val = float(gpf_share_raw)
+                        fin_id = HrmsPayrollModel.get_active_fin_id() or 'CO-28'
+                        latest_share = DB.fetch_one(
+                            "SELECT TOP 1 pk_Id, SharePerc FROM Employee_GPF_Optional_Share WHERE fk_empid = ? ORDER BY InsDate DESC",
+                            [emp_id],
+                        )
+                        if latest_share:
+                            if float(latest_share.get('SharePerc') or 0) != share_val:
+                                DB.execute(
+                                    "UPDATE Employee_GPF_Optional_Share SET SharePerc = ?, ChangeDate = GETDATE(), fk_updUserID = ?, fk_updDateID = ? WHERE pk_Id = ?",
+                                    [share_val, user_id, dt_id, latest_share['pk_Id']],
+                                )
+                        else:
+                            DB.execute('''
+                                INSERT INTO Employee_GPF_Optional_Share (fk_empid, fk_finid, SharePerc, Status, ChangeDate, InsDate, fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID)
+                                VALUES (?, ?, ?, 1, GETDATE(), GETDATE(), ?, ?, ?, ?)
+                            ''', [emp_id, fin_id, share_val, user_id, user_id, dt_id, dt_id])
+                    except ValueError:
+                        pass
 
                 # Save Salary Heads (Earnings/Deductions)
                 try:
                     def upsert_head(head_id, amount_str, effect_str, is_manual):
+                        eff_iso = safe_date_iso(effect_str) or ''
+                        amt_val = safe_float(amount_str, 0.0)
                         exists_hd = int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_EmployeeHead_Details WHERE fk_empid = ? AND fk_headid = ?', [emp_id, head_id]) or 0) > 0
                         if exists_hd:
                             DB.execute('''
                                 UPDATE SAL_EmployeeHead_Details
-                                SET amount = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                                    effectdate = TRY_CONVERT(date, NULLIF(?, ''), 23),
+                                SET amount = ?,
+                                    effectdate = COALESCE(TRY_CONVERT(datetime, NULLIF(?, ''), 23), effectdate),
                                     ismanual = ?,
                                     fk_updUserID = ?,
-                                    fk_updDateID = GETDATE()
+                                    fk_updDateID = ?
                                 WHERE fk_empid = ? AND fk_headid = ?
-                            ''', [amount_str, effect_str, 1 if is_manual else 0, user_id, emp_id, head_id])
+                            ''', [amt_val, eff_iso, 1 if is_manual else 0, user_id, dt_id, emp_id, head_id])
                         else:
-                            new_pk = to_int(DB.fetch_scalar('SELECT ISNULL(MAX(CAST(Pk_EmpHeadId AS INT)), 0) FROM SAL_EmployeeHead_Details') or 0) + 1
+                            if amt_val == 0.0 and not eff_iso and not is_manual:
+                                return
                             DB.execute('''
-                                INSERT INTO SAL_EmployeeHead_Details (Pk_EmpHeadId, fk_empid, fk_headid, amount, effectdate, ismanual, fk_updUserID, fk_updDateID)
-                                VALUES (?, ?, ?, TRY_CONVERT(decimal(18,2), NULLIF(?, '')), TRY_CONVERT(date, NULLIF(?, ''), 23), ?, ?, GETDATE())
-                            ''', [new_pk, emp_id, head_id, amount_str, effect_str, 1 if is_manual else 0, user_id])
+                                INSERT INTO SAL_EmployeeHead_Details (fk_empid, fk_headid, amount, effectdate, ismanual, fk_updUserID, fk_updDateID)
+                                VALUES (?, ?, ?, ISNULL(TRY_CONVERT(datetime, NULLIF(?, ''), 23), GETDATE()), ?, ?, ?)
+                            ''', [emp_id, head_id, amt_val, eff_iso, 1 if is_manual else 0, user_id, dt_id])
 
                     for hid in request.form.getlist('earn_head_id'):
                         hid = (hid or '').strip()
-                        if not hid:
+                        if not hid or not hid.isdigit():
                             continue
                         amt = (request.form.get(f'earn_amount_{hid}') or '').strip()
                         eff = (request.form.get(f'earn_effect_{hid}') or '').strip()
                         man = request.form.get(f'earn_manual_{hid}') is not None
                         if amt or eff or man:
-                            upsert_head(hid, amt, eff, man)
+                            upsert_head(int(hid), amt, eff, man)
 
                     for hid in request.form.getlist('ded_head_id'):
                         hid = (hid or '').strip()
-                        if not hid:
+                        if not hid or not hid.isdigit():
                             continue
                         amt = (request.form.get(f'ded_amount_{hid}') or '').strip()
                         eff = (request.form.get(f'ded_effect_{hid}') or '').strip()
                         man = request.form.get(f'ded_manual_{hid}') is not None
                         if amt or eff or man:
-                            upsert_head(hid, amt, eff, man)
+                            upsert_head(int(hid), amt, eff, man)
                 except Exception:
                     pass
 
-                flash('Record Processed Successfully !', 'success')
+                flash('Record Saved Successfully !' if is_new else 'Record Updated Successfully !', 'success')
             except Exception as e:
                 flash(f'Error: {str(e)}', 'danger')
 
-            return redirect(url_for('establishment.employee_master', edit_id=emp_id))
+            return redirect(url_for(endpoint_name, edit_id=emp_id, show_heads='1'))
 
     filters = {
-        'empcode': (request.args.get('s_emp_code') or request.form.get('s_emp_code') or '').strip(),
-        'manual_empcode': (request.args.get('s_manual_emp_code') or request.form.get('s_manual_emp_code') or '').strip(),
-        'empname': (request.args.get('s_emp_name') or request.form.get('s_emp_name') or '').strip(),
-        'dept_id': (request.args.get('s_dept_id') or request.form.get('s_dept_id') or '').strip(),
-        'desg_id': (request.args.get('s_desg_id') or request.form.get('s_desg_id') or '').strip(),
-        'ctrl_id': (request.args.get('s_ctrl_id') or request.form.get('s_ctrl_id') or '').strip(),
-        'loc_id': (request.args.get('s_loc_id') or request.form.get('s_loc_id') or '').strip(),
-        'ddo_id': (request.args.get('s_ddo_id') or request.form.get('s_ddo_id') or '').strip(),
-        'nature_id': (request.args.get('s_nature_id') or request.form.get('s_nature_id') or '').strip(),
-        'section_id': (request.args.get('s_section_id') or request.form.get('s_section_id') or '').strip(),
-        'fund_id': (request.args.get('s_fund_id') or request.form.get('s_fund_id') or '').strip(),
-        'city_id': (request.args.get('s_city_id') or request.form.get('s_city_id') or '').strip(),
-        'scheme_group': (request.args.get('s_scheme_group') or request.form.get('s_scheme_group') or '').strip(),
-        'status': (request.args.get('s_status') or request.form.get('s_status') or 'A').strip(),
-        'scheme_id': (request.args.get('s_scheme_id') or request.form.get('s_scheme_id') or '').strip(),
-        'sort_by': (request.args.get('s_sort_by') or request.form.get('s_sort_by') or 'manualempcode').strip(),
-        'med_type': (request.args.get('s_med_type') or request.form.get('s_med_type') or '').strip()
+        'empcode': safe_str(request.args.get('s_emp_code') or request.form.get('s_emp_code'), 40),
+        'manual_empcode': safe_str(request.args.get('s_manual_emp_code') or request.form.get('s_manual_emp_code'), 40),
+        'empname': safe_str(request.args.get('s_emp_name') or request.form.get('s_emp_name'), 80),
+        'dept_id': safe_str(request.args.get('s_dept_id') or request.form.get('s_dept_id'), 20),
+        'desg_id': safe_str(request.args.get('s_desg_id') or request.form.get('s_desg_id'), 20),
+        'ctrl_id': safe_str(request.args.get('s_ctrl_id') or request.form.get('s_ctrl_id'), 20),
+        'loc_id': safe_str(request.args.get('s_loc_id') or request.form.get('s_loc_id'), 20),
+        'ddo_id': safe_str(request.args.get('s_ddo_id') or request.form.get('s_ddo_id'), 20),
+        'nature_id': safe_str(request.args.get('s_nature_id') or request.form.get('s_nature_id'), 20),
+        'section_id': safe_str(request.args.get('s_section_id') or request.form.get('s_section_id'), 20),
+        'fund_id': safe_str(request.args.get('s_fund_id') or request.form.get('s_fund_id'), 20),
+        'city_id': safe_str(request.args.get('s_city_id') or request.form.get('s_city_id'), 20),
+        'scheme_group': safe_str(request.args.get('s_scheme_group') or request.form.get('s_scheme_group'), 20),
+        'status': safe_str(request.args.get('s_status') or request.form.get('s_status') or 'A', 5) or 'A',
+        'scheme_id': safe_str(request.args.get('s_scheme_id') or request.form.get('s_scheme_id'), 20),
+        'sort_by': safe_str(request.args.get('s_sort_by') or request.form.get('s_sort_by') or 'manualempcode', 30) or 'manualempcode',
+        'med_type': safe_str(request.args.get('s_med_type') or request.form.get('s_med_type'), 5),
     }
 
-    page = to_int(request.args.get('page', 1))
-    edit_id = request.args.get('edit_id')
+    page = max(1, to_int(request.args.get('page', 1)))
+    edit_id = safe_str(request.args.get('edit_id'), 30)
 
-    total = to_int(EmployeeModel.count_employees_detailed(filters) or 0)
-    pagination = {'page': page, 'per_page': 10, 'total': total, 'total_pages': max(1, (total + 9) // 10)}
+    total = to_int(EmployeeModel.count_employees_detailed(filters, retired_only=retired_only) or 0)
+    total_pages = max(1, (total + 9) // 10)
+    if page > total_pages:
+        page = total_pages
+    pagination = {
+        'page': page,
+        'per_page': 10,
+        'total': total,
+        'total_pages': total_pages,
+        'has_prev': page > 1,
+        'has_next': page < total_pages,
+    }
+    page_range = get_pagination_range(page, total_pages)
     sql_limit = f"OFFSET {(page-1)*10} ROWS FETCH NEXT 10 ROWS ONLY"
 
-    employees = EmployeeModel.search_employees_detailed(filters, sql_limit)
+    employees = EmployeeModel.search_employees_detailed(filters, sql_limit, retired_only=retired_only)
     lookups = EmployeeModel.get_full_lookups()
-    lookups['quarters'] = DB.fetch_all("SELECT pk_quarterid as id, quarterno + ' || ' + (SELECT TOP 1 cityname FROM SAL_City_Mst WHERE pk_cityid=fk_cityid) as name FROM SAL_Quarter_Mst ORDER BY quarterno")
-
     curr_month, curr_year = EmployeeModel.get_current_month_year()
+    next_empcode = EmployeeModel.get_next_empcode()
 
     edit_data = None
     earning_heads = []
     deduction_heads = []
-    total_earnings = 0
-    total_deductions = 0
-    net_pay = 0
-    income_tax = 0.00
+    total_earnings = 0.0
+    total_deductions = 0.0
+    net_pay = 0.0
+    income_tax = 0.0
 
     if edit_id:
         edit_data = EmployeeModel.get_employee_full_details(edit_id)
         if edit_data:
-            all_heads = DB.fetch_all('''
-                SELECT H.pk_headid as head_id, H.description, H.headtype, H.mapping,
-                       EH.amount, CONVERT(varchar, EH.effectdate, 23) as effect_date,
-                       EH.ismanual
-                FROM SAL_Head_Mst H
-                LEFT JOIN SAL_EmployeeHead_Details EH
-                  ON EH.fk_headid = H.pk_headid AND EH.fk_empid = ?
-                WHERE H.headtype IN ('E', 'D')
-                ORDER BY H.headtype DESC, H.displayorder
-            ''', [edit_id])
-            earning_heads = [h for h in all_heads if h.get('headtype') == 'E']
-            deduction_heads = [h for h in all_heads if h.get('headtype') == 'D']
-            
-            # Special logic for GPF Advance installment
-            if edit_data.get('gpf_adv_inst'):
-                for h in deduction_heads:
-                    if int(h.get('head_id') or 0) == 27: # GPF Advance head_id
-                        h['amount'] = edit_data['gpf_adv_inst']
-            
-            # Special logic for Income Tax
-            if edit_data.get('income_tax'):
-                for h in deduction_heads:
-                    if int(h.get('head_id') or 0) == 130: # Income Tax head_id
-                        h['amount'] = edit_data['income_tax']
-            
-            total_earnings = sum((h.get('amount') or 0) for h in earning_heads)
-            total_deductions = sum((h.get('amount') or 0) for h in deduction_heads)
-            income_tax = edit_data.get('income_tax') or 0.00
-            net_pay = total_earnings - total_deductions
+            show_heads = True
+            earning_heads, deduction_heads, total_earnings, total_deductions, income_tax, net_pay = (
+                EmployeeModel.get_employee_salary_heads(edit_id, edit_data)
+            )
+    elif show_heads:
+        earning_heads, deduction_heads, total_earnings, total_deductions, income_tax, net_pay = (
+            EmployeeModel.get_employee_salary_heads(None, None)
+        )
 
-    return render_template(
-        'establishment/employee_master.html',
-        employees=employees,
-        lookups=lookups,
-        edit_data=edit_data,
-        perm=perm,
-        pagination=pagination,
-        filters=filters,
-        earning_heads=earning_heads,
-        deduction_heads=deduction_heads,
-        total_earnings=total_earnings,
-        total_deductions=total_deductions,
-        income_tax=income_tax,
-        net_pay=net_pay,
-        curr_month=curr_month,
-        curr_year=curr_year,
-        edit_id=edit_id
-    )
+    # Pre-filter search cascading dropdowns when parent filters are active
+    search_ddos = HrmsPayrollModel.get_ddos_by_controlling(filters['ctrl_id']) if filters['ctrl_id'] else []
+    search_locs = HrmsPayrollModel.get_locations_by_office(filters['ctrl_id'], filters['ddo_id']) if (filters['ctrl_id'] or filters['ddo_id']) else []
+    search_depts = HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else []
+    search_secs = HrmsPayrollModel.get_sections_by_dept(filters['dept_id']) if filters['dept_id'] else []
+    search_sgroups = HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else []
+    search_scodes = HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group']) if (filters['fund_id'] or filters['scheme_group']) else []
+
+    filter_query_args = _collect_filter_args(request.args)
+
+    ctx = {
+        'employees': employees,
+        'lookups': lookups,
+        'edit_data': edit_data,
+        'perm': perm,
+        'pagination': pagination,
+        'page_range': page_range,
+        'filters': filters,
+        'filter_query_args': filter_query_args,
+        'earning_heads': earning_heads,
+        'deduction_heads': deduction_heads,
+        'total_earnings': total_earnings,
+        'total_deductions': total_deductions,
+        'income_tax': income_tax,
+        'net_pay': net_pay,
+        'curr_month': curr_month,
+        'curr_year': curr_year,
+        'next_empcode': next_empcode,
+        'edit_id': edit_id,
+        'show_heads': show_heads,
+        'form_endpoint': endpoint_name,
+        'is_retired_mode': retired_only,
+        'page_heading': 'Retired Employee Master' if retired_only else 'Employee Master',
+        'search_ddos': search_ddos,
+        'search_locs': search_locs,
+        'search_depts': search_depts,
+        'search_secs': search_secs,
+        'search_sgroups': search_sgroups,
+        'search_scodes': search_scodes,
+    }
+    if extra_ctx:
+        ctx.update(extra_ctx)
+    return render_template('establishment/employee_master.html', **ctx)
+
+
+@establishment_bp.route('/employee_master', methods=['GET', 'POST'])
+@permission_required('Employee Master')
+def employee_master():
+    return _handle_employee_master(endpoint_name='establishment.employee_master')
 
 
 @establishment_bp.route('/designation_spec')
@@ -2744,91 +3503,199 @@ def designation_spec_master():
     data = DB.fetch_all(f"SELECT * FROM {cfg['table']} {sql_limit}")
     return render_template('establishment/designation_spec_master.html', data=data, pagination=pagination)
 
-@establishment_bp.route('/employee_master_scheme_wise', methods=['GET', 'POST'])
-@permission_required('Employee Master Scheme Wise')
-def employee_master_scheme_wise():
+def _handle_employee_master_scheme_wise(endpoint_name='establishment.employee_master_scheme_wise', extra_ctx=None, perm_override=None):
     from app.models.hrms import EmployeeModel
-    from app.utils import to_int
+    from app.models.hrms_payroll import HrmsPayrollModel
+    from app.security import date_id_15, next_prefixed_id, safe_date_iso, safe_float, safe_int, safe_str
+    from app.utils import get_pagination_range
 
-    user_id = session.get('user_id')
+    user_id = session['user_id']
     loc_id = session.get('selected_loc')
-    perm = NavModel.check_permission(user_id, loc_id, 'Employee Master Scheme Wise')
+    perm = perm_override if perm_override is not None else NavModel.check_permission(user_id, loc_id, 'Employee Master Scheme Wise')
 
     def get_action():
         vals = [(v or '').strip().upper() for v in request.form.getlist('action')]
         vals = [v for v in vals if v]
         return vals[-1] if vals else ''
 
-    def sval(name):
-        return (request.form.get(name) or '').strip()
+    def sval(name, max_len=255):
+        return safe_str(request.form.get(name), max_len)
 
-    def sid(name):
-        v = sval(name)
+    def sid(name, max_len=50):
+        v = safe_str(request.form.get(name), max_len)
         return v or None
 
     def sbit(name):
         v = (request.form.get(name) or '').strip().lower()
         return 1 if v in ('1', 'on', 'true', 'yes', 'y') else 0
 
+    def sdate(name):
+        return safe_date_iso(request.form.get(name))
+
+    def _collect_filter_args(source):
+        keys = (
+            's_emp_code', 's_manual_emp_code', 's_emp_name', 's_ctrl_id', 's_loc_id',
+            's_ddo_id', 's_desg_id', 's_dept_id', 's_nature_id', 's_section_id',
+            's_fund_id', 's_city_id', 's_scheme_group', 's_status', 's_scheme_id',
+            's_sort_by', 's_med_type',
+        )
+        args = {}
+        for k in keys:
+            v = safe_str(source.get(k), 60)
+            if v:
+                args[k] = v
+        return args
+
+    show_heads = str(request.args.get('show_heads') or '').strip() == '1'
+
     if request.method == 'POST':
         action = get_action()
 
         if action == 'RESET':
-            return redirect(url_for('establishment.employee_master_scheme_wise'))
+            return redirect(url_for(endpoint_name))
 
         if action in ('SEARCH', 'VIEW'):
-            args = {
-                's_emp_code': sval('s_emp_code'),
-                's_manual_emp_code': sval('s_manual_emp_code'),
-                's_emp_name': sval('s_emp_name'),
-                's_ctrl_id': sval('s_ctrl_id'),
-                's_loc_id': sval('s_loc_id'),
-                's_ddo_id': sval('s_ddo_id'),
-                's_desg_id': sval('s_desg_id'),
-                's_dept_id': sval('s_dept_id'),
-                's_nature_id': sval('s_nature_id'),
-                's_section_id': sval('s_section_id'),
-                's_fund_id': sval('s_fund_id'),
-                's_city_id': sval('s_city_id'),
-                's_scheme_group': sval('s_scheme_group'),
-                's_status': sval('s_status'),
-                's_scheme_id': sval('s_scheme_id'),
-                's_sort_by': sval('s_sort_by'),
-                's_med_type': sval('s_med_type'),
-                'page': 1
-            }
-            args = {k: v for k, v in args.items() if v}
-            return redirect(url_for('establishment.employee_master_scheme_wise', **args))
+            args = _collect_filter_args(request.form)
+            args['page'] = 1
+            return redirect(url_for(endpoint_name, **args))
+
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+                return redirect(url_for(endpoint_name))
+            del_id = sval('del_emp_id', 30)
+            del_anc = sval('del_scheme_anc', 20)
+            ok, msg = EmployeeModel.delete_employee_scheme(del_id, del_anc)
+            flash(msg, 'success' if ok else 'danger')
+            args = _collect_filter_args(request.form)
+            return redirect(url_for(endpoint_name, **args))
+
+        if action == 'HEADS':
+            emp_id = sval('edit_id', 30)
+            chosen_anc = sval('head_scheme_code_id', 20) or sval('scheme_anc', 20) or sval('scheme_id', 20)
+            args = _collect_filter_args(request.form)
+            if emp_id:
+                args['edit_id'] = emp_id
+            if chosen_anc:
+                args['scheme_anc'] = chosen_anc
+            args['show_heads'] = '1'
+            return redirect(url_for(endpoint_name, **args) + '#heads_section')
 
         if action in ('SAVE', 'UPDATE'):
-            emp_id = sval('edit_id')
+            emp_id = sval('edit_id', 30)
             is_new = not emp_id
 
             if is_new and action == 'UPDATE':
                 flash('Please select an employee to update.', 'danger')
-                return redirect(url_for('establishment.employee_master_scheme_wise'))
+                return redirect(url_for(endpoint_name))
 
             if is_new and not perm.get('AllowAdd'):
                 flash('You do not have permission to add.', 'danger')
-                return redirect(url_for('establishment.employee_master_scheme_wise'))
+                return redirect(url_for(endpoint_name))
 
             if (not is_new) and not perm.get('AllowUpdate'):
                 flash('You do not have permission to update.', 'danger')
-                return redirect(url_for('establishment.employee_master_scheme_wise', edit_id=emp_id))
+                return redirect(url_for(endpoint_name, edit_id=emp_id))
+
+            empname_val = sval('empname', 250)
+            if not empname_val:
+                flash('Employee Name is required.', 'danger')
+                return redirect(url_for(endpoint_name, edit_id=emp_id) if emp_id else url_for(endpoint_name))
+
+            dt_id = date_id_15()
+            scheme1_raw = sid('scheme_id', 20)
+            scheme1_int = safe_int(scheme1_raw, 0, 1) if (scheme1_raw and scheme1_raw.isdigit()) else None
+            scheme2_raw = sid('scheme_id_2', 20)
+            scheme2_int = safe_int(scheme2_raw, 0, 1) if (scheme2_raw and scheme2_raw.isdigit()) else None
+            head_anc_raw = sid('head_scheme_code_id', 20) or sid('scheme_anc', 20)
+            head_anc_int = safe_int(head_anc_raw, 0, 1) if (head_anc_raw and head_anc_raw.isdigit()) else None
+
+            if scheme1_int and scheme2_int and scheme1_int == scheme2_int:
+                flash('First Sub Scheme and Second Sub Scheme cannot be identical.', 'danger')
+                return redirect(url_for(endpoint_name, edit_id=emp_id, scheme_anc=head_anc_int or scheme1_int) if emp_id else url_for(endpoint_name))
 
             try:
                 if is_new:
-                    empcode = sval('empcode')
-                    if not empcode:
-                        flash('Employee Code is required for new employee.', 'danger')
-                        return redirect(url_for('establishment.employee_master_scheme_wise'))
+                    empcode = sval('empcode', 25) or EmployeeModel.get_next_empcode()
+                    ddo_req = sid('actual_ddo_id', 15)
+                    loc_req = sid('actual_loc_id', 15)
+                    city_req = sid('posting_city_id', 15)
+                    dept_req = sid('actual_dept_id', 15)
+                    desg_req = sid('post_desg_id', 15) or sid('working_desg_id', 15)
+                    nat_req = sid('nature_id', 15)
+                    grd_req = sid('grade_id', 15)
+                    fnd_req = sid('fund_id', 15)
+                    sal_type_req = safe_int(request.form.get('sal_type_id'), 0, 1, 99)
 
-                    new_id = to_int(DB.fetch_scalar('SELECT ISNULL(MAX(CAST(pk_empid AS INT)), 0) FROM SAL_Employee_Mst') or 0) + 1
-                    emp_id = str(new_id)
+                    missing = [lbl for lbl, val in (
+                        ('Actual DDO', ddo_req), ('Actual Location', loc_req), ('Posting Station', city_req),
+                        ('Actual Department', dept_req), ('Post', desg_req), ('Nature Type', nat_req),
+                        ('Grade', grd_req), ('First Fund Type', fnd_req), ('First Sub Scheme', scheme1_int),
+                        ('Salary Type', sal_type_req or None),
+                    ) if not val]
+                    if missing:
+                        flash('Required fields missing: ' + ', '.join(missing) + '.', 'danger')
+                        return redirect(url_for(endpoint_name))
+
+                    dup = DB.fetch_scalar("SELECT COUNT(*) FROM SAL_Employee_Mst WHERE empcode = ?", [empcode]) or 0
+                    if dup:
+                        empcode = EmployeeModel.get_next_empcode()
+
+                    emp_id = next_prefixed_id('SAL_Employee_Mst', 'pk_empid', 'CO-')
+                    new_empid_num = to_int(DB.fetch_scalar('SELECT ISNULL(MAX(empid), 0) FROM SAL_Employee_Mst') or 0) + 1
                     DB.execute('''
-                        INSERT INTO SAL_Employee_Mst (pk_empid, empcode, employeeleftstatus, fk_insUserID, fk_insDateID)
-                        VALUES (?, ?, 'N', ?, GETDATE())
-                    ''', [emp_id, empcode, user_id])
+                        INSERT INTO SAL_Employee_Mst (
+                            pk_empid, empid, empcode, empname,
+                            fk_ddoid, fk_locid, fk_cityid, fk_deptid, fk_desgid,
+                            fk_natureid, fk_gradeid, fk_fundid, fk_anc, fk_saltypeid,
+                            paymode, curbasic, gradepay, nextincamount,
+                            employeeleftstatus, leftreason,
+                            proftax_app, transferstatus, stopsalary, stoppf, suspended, ishandicap, ondeputation,
+                            fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID, lastupdateddate
+                        ) VALUES (
+                            ?, ?, ?, ?,
+                            ?, ?, ?, ?, ?,
+                            ?, ?, ?, ?, ?,
+                            ?, ?, ?, ?,
+                            'N', 'N',
+                            0, 0, 0, 0, 0, 0, 0,
+                            ?, ?, ?, ?, GETDATE()
+                        )
+                    ''', [
+                        emp_id, new_empid_num, empcode, empname_val,
+                        ddo_req, loc_req, city_req, dept_req, desg_req,
+                        nat_req, grd_req, fnd_req, scheme1_int, sal_type_req,
+                        sid('paymode', 1) or 'B',
+                        safe_float(request.form.get('basic'), 0.0, 0.0),
+                        safe_float(request.form.get('gradepay'), 0.0, 0.0),
+                        safe_float(request.form.get('inc_percentage'), 3.0, 0.0),
+                        user_id, user_id, dt_id, dt_id,
+                    ])
+
+                existing_emp = DB.fetch_one("SELECT fk_anc, fk_anc_child, curbasic FROM SAL_Employee_Mst WHERE pk_empid = ?", [emp_id]) or {}
+                eff_primary_anc = scheme1_int or existing_emp.get('fk_anc')
+                active_head_anc = head_anc_int or eff_primary_anc
+                is_editing_secondary = bool(
+                    (not is_new) and active_head_anc and eff_primary_anc and int(active_head_anc) != int(eff_primary_anc)
+                )
+
+                # Resolve fund2/group2 cleanly (allow clearing if second sub scheme is cleared)
+                fund2_val = sid('fund_id_2', 15) if scheme2_int else None
+                group2_val = sid('scheme_group_id_2', 15) if scheme2_int else None
+
+                sal_type_val = sid('sal_type_id', 10)
+                sal_type_int = safe_int(sal_type_val, 0, 1, 99) if (sal_type_val and sal_type_val.isdigit()) else None
+                asso_raw = sid('asso_id', 10)
+                asso_int = safe_int(asso_raw, 0, 1) if (asso_raw and asso_raw.isdigit()) else None
+                salut_raw = sid('salutation_id', 10)
+                salut_int = safe_int(salut_raw, 0, 1) if (salut_raw and salut_raw.isdigit()) else None
+                spec_raw = sid('spec_id', 10)
+                spec_int = safe_int(spec_raw, 0, 1) if (spec_raw and spec_raw.isdigit()) else None
+                pspec_raw = sid('posted_spec_id', 10)
+                pspec_int = safe_int(pspec_raw, 0, 1) if (pspec_raw and pspec_raw.isdigit()) else None
+
+                # Do NOT clobber primary curbasic in SAL_Employee_Mst when editing Scheme 2's partial Basic!
+                mst_basic_str = '' if is_editing_secondary else sval('basic', 20)
 
                 DB.execute('''
                     UPDATE SAL_Employee_Mst
@@ -2838,46 +3705,49 @@ def employee_master_scheme_wise():
                         fathername = ?,
                         idcard = ?,
                         panno = ?,
-                        ecrno = ?,
+                        ecrno = TRY_CONVERT(numeric(18,0), NULLIF(?, '')),
                         AadhaarNo = ?,
-                        ecrpageno = ?,
+                        ecrpageno = TRY_CONVERT(numeric(18,0), NULLIF(?, '')),
                         LibraryCardNo = ?,
                         remarks = ?,
-                        paymode = ?,
+                        martialstatus = ?,
+                        paymode = COALESCE(?, paymode),
                         bankaccountno = ?,
                         fk_bankid = ?,
                         fk_controllingid = ?,
                         fk_postedcontrollingid = ?,
-                        fk_ddoid = ?,
+                        fk_ddoid = COALESCE(?, fk_ddoid),
                         postingddo = ?,
-                        fk_locid = ?,
+                        fk_locid = COALESCE(?, fk_locid),
                         postinglocation = ?,
-                        fk_deptid = ?,
+                        fk_deptid = COALESCE(?, fk_deptid),
                         fk_Pdeptid = ?,
                         fk_sectionid = ?,
                         fk_postedsectionid = ?,
                         fk_disid = ?,
-                        fk_natureid = ?,
-                        fk_fundid = ?,
-                        fk_anc = ?,
-                        fk_SubGroupId = COALESCE(?, fk_SubGroupId),
-                        fk_cfundid = COALESCE(?, fk_cfundid),
-                        fk_cSubGroupId = COALESCE(?, fk_cSubGroupId),
-                        fk_anc_child = COALESCE(?, fk_anc_child),
-                        leftdate = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                        employeeleftstatus = ?,
-                        leftreason = ?,
+                        fk_natureid = COALESCE(?, fk_natureid),
+                        fk_fundid = COALESCE(?, fk_fundid),
+                        fk_SubGroupId = ?,
+                        fk_anc = COALESCE(?, fk_anc),
+                        fk_cfundid = ?,
+                        fk_cSubGroupId = ?,
+                        fk_anc_child = ?,
+                        leftdate = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                        employeeleftstatus = COALESCE(?, employeeleftstatus),
+                        leftreason = COALESCE(?, leftreason),
                         leftremarks = ?,
                         reportingto = ?,
-                        incdate = TRY_CONVERT(date, NULLIF(?, ''), 23),
+                        incdate = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                         pfileno = ?,
                         mbfno = ?,
+                        fromddo = ?,
                         pgteachercode = ?,
                         sipremno = ?,
                         fK_Asso_ID = ?,
                         addcharge = ?,
                         typeofallowance = ?,
                         stopsalary = ?,
+                        StopSalEffecDate = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                         ishandicap = ?,
                         stoppf = ?,
                         stopattendance = ?,
@@ -2885,317 +3755,484 @@ def employee_master_scheme_wise():
                         isgazetted = ?,
                         ondeputation = ?,
                         workdetails = ?,
-                        fk_saltypeid = ?,
-                        fk_cityid = ?,
+                        fk_saltypeid = COALESCE(?, fk_saltypeid),
+                        fk_cityid = COALESCE(?, fk_cityid),
+                        fk_desgid = COALESCE(?, fk_desgid),
                         fk_pdesgid = ?,
-                        fk_desgid = ?,
                         fK_DesignspecId = ?,
                         fK_PDesignspecId = ?,
-                        fk_gradeid = ?,
+                        fk_gradeid = COALESCE(?, fk_gradeid),
                         fk_cgradeid = ?,
                         level_type = ?,
                         level_name = ?,
                         cell_number = ?,
-                        gradepay = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        cgradepay = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        curbasic = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        nextincamount = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        cspecialpay = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        cuca = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        cspecialallowance = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        PhdAllowance = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                        associationfee = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
+                        gradepay = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), gradepay),
+                        cgradepay = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                        curbasic = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), curbasic),
+                        nextincamount = COALESCE(TRY_CONVERT(numeric(18,2), NULLIF(?, '')), nextincamount),
+                        cspecialpay = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                        cuca = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                        cspecialallowance = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                        PhdAllowance = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
                         email = ?,
                         fk_updUserID = ?,
-                        fk_updDateID = GETDATE()
+                        fk_updDateID = ?,
+                        lastupdateddate = GETDATE()
                     WHERE pk_empid = ?
                 ''', [
-                    sid('manualcode'), sid('salutation_id'), sid('empname'), sid('fathername'), sid('idcard'),
-                    sid('panno'), sid('ecrno'), sid('aadhaarno'), sid('ecrpageno'), sid('libcardno'),
-                    sid('remarks'), sid('paymode'), sid('accno'), sid('bank_id'),
-                    sid('actual_ctrl_id'), sid('posted_ctrl_id'), sid('actual_ddo_id'), sid('posted_ddo_id'),
-                    sid('actual_loc_id'), sid('posted_loc_id'), sid('actual_dept_id'), sid('posted_dept_id'),
-                    sid('section_id'), sid('posted_section_id'),
-                    sid('discipline_id'), sid('nature_id'), sid('fund_id'), sid('scheme_id'),
-                    sid('scheme_group_id'), sid('fund_id_2'), sid('scheme_group_id_2'), sid('scheme_id_2'),
-                    sval('left_date'), sid('left_status'), sid('left_reason'), sid('left_remarks'), sid('reporting_to'),
-                    sval('inc_date'), sid('pf_no'), sid('welfare_no'), sid('pg_teacher_code'), sid('si_prem_no'),
-                    sid('asso_id'), sid('add_charge'), sid('medical_allowance_type'),
-                    sbit('stop_salary'), sbit('is_handicap'), sbit('stop_gpf'), sbit('stop_attendance'), sbit('hra_not_app'),
-                    sbit('is_gazetted'), sbit('on_deputation'), sid('work_details'),
-                    sid('sal_type_id'), sid('posting_city_id'), sid('post_desg_id'), sid('working_desg_id'),
-                    sid('spec_id'), sid('posted_spec_id'), sid('grade_id'), sid('current_grade_id'),
-                    sid('level_type'), sid('level_name'), sid('cell_number'),
-                    sval('gradepay'), sval('cgradepay'), sval('basic'),
-                    sval('inc_percentage'), sval('cspecialpay'), sval('cuca'), sval('cspecialallowance'), sval('phd_allowance'), sval('gpf_share'),
-                    sid('email'), user_id, emp_id
+                    sid('manualcode', 50), salut_int, empname_val, sid('fathername', 255), sid('idcard', 255),
+                    sid('panno', 25), sval('ecrno', 30), sid('aadhaarno', 50), sval('ecrpageno', 30), sid('libcardno', 20),
+                    sid('remarks', 255), sid('marital_id', 50),
+                    sid('paymode', 1), sid('accno', 50), sid('bank_id', 15),
+                    sid('actual_ctrl_id', 15), sid('posted_ctrl_id', 15), sid('actual_ddo_id', 15), sid('posted_ddo_id', 15),
+                    sid('actual_loc_id', 15), sid('posted_loc_id', 15), sid('actual_dept_id', 15), sid('posted_dept_id', 15),
+                    sid('section_id', 15), sid('posted_section_id', 15),
+                    sid('discipline_id', 15), sid('nature_id', 15),
+                    sid('fund_id', 15), sid('scheme_group_id', 15), scheme1_int,
+                    fund2_val, group2_val, scheme2_int,
+                    sdate('left_date') or '', sid('left_status', 1), sid('left_reason', 1), sid('left_remarks', 255), sid('reporting_to', 15),
+                    sdate('inc_date') or '', sid('pf_no', 100), sid('welfare_no', 50), sid('from_ddo', 100), sid('pg_teacher_code', 20),
+                    sid('si_prem_no', 20), asso_int, sid('add_charge', 255), sid('medical_allowance_type', 1),
+                    sbit('stop_salary'), sdate('stop_sal_date') or '', sbit('is_handicap'), sbit('stop_gpf'), sbit('stop_attendance'),
+                    sbit('hra_not_app'), sbit('is_gazetted'), sbit('on_deputation'), sid('work_details', 255),
+                    sal_type_int, sid('posting_city_id', 15), sid('post_desg_id', 15), sid('working_desg_id', 30),
+                    spec_int, pspec_int, sid('grade_id', 15), sid('current_grade_id', 15),
+                    sid('level_type', 50) if sval('level_type', 50) not in ('', '0') else None,
+                    sid('level_name', 50), sid('cell_number', 50),
+                    sval('gradepay', 20), sval('cgradepay', 20), mst_basic_str,
+                    sval('inc_percentage', 20), sval('cspecialpay', 20), sval('cuca', 20), sval('cspecialallowance', 20), sval('phd_allowance', 20),
+                    sid('email', 100), user_id, dt_id, emp_id
                 ])
 
                 other_exists = int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_EmployeeOther_Details WHERE fk_empid = ?', [emp_id]) or 0) > 0
+                dob_iso = sdate('dob') or ''
+                doa_iso = sdate('doa') or ''
+                doj_iso = sdate('doj') or ''
+                dor_iso = sdate('dor') or ''
+                last_doa_iso = sdate('last_doa') or ''
+                last_doj_iso = sdate('last_doj') or ''
+                qtr_eff_iso = sdate('qtr_eff_date') or ''
 
                 if other_exists:
                     DB.execute('''
                         UPDATE SAL_EmployeeOther_Details
                         SET gender = ?,
-                            fk_catid = ?,
-                            fk_religionid = ?,
-                            dateofbirth = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateofappointment = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateofjoining = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateofretirement = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateoflastappointment = TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            dateoflastjoining = TRY_CONVERT(date, NULLIF(?, ''), 23),
+                            fk_catid = COALESCE(?, fk_catid),
+                            fk_religionid = COALESCE(?, fk_religionid),
+                            dateofbirth = COALESCE(TRY_CONVERT(datetime, NULLIF(?, ''), 23), dateofbirth),
+                            dateofappointment = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            dateofjoining = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            dateofretirement = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            dateoflastappointment = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            dateoflastjoining = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                             OrderNo = ?,
                             fk_quarterid = ?,
-                            QuarterEffecDate = TRY_CONVERT(date, NULLIF(?, ''), 23),
+                            QuarterEffecDate = TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                             AppointmentTime = ?,
+                            NonHau = ?,
                             remarks = ?,
                             fk_updUserID = ?,
-                            fk_updDateID = GETDATE()
+                            fk_updDateID = ?
                         WHERE fk_empid = ?
                     ''', [
-                        sid('gender'), sid('cat_id'), sid('rel_id'),
-                        sval('dob'), sval('doa'), sval('doj'), sval('dor'), sval('last_doa'), sval('last_doj'),
-                        sid('orderno'), sid('quarter_id'), sval('qtr_eff_date'), sid('joining_time'), sid('remarks'),
-                        user_id, emp_id
+                        sid('gender', 10), sid('cat_id', 15), sid('rel_id', 15),
+                        dob_iso, doa_iso, doj_iso, dor_iso, last_doa_iso, last_doj_iso,
+                        sid('orderno', 50), sid('quarter_id', 15), qtr_eff_iso,
+                        sid('joining_time', 15), sid('emp_type', 20) or 'H', sid('remarks', 255),
+                        user_id, dt_id, emp_id
                     ])
                 else:
+                    default_rel = sid('rel_id', 15) or DB.fetch_scalar("SELECT TOP 1 pk_religionid FROM Religion_Mst ORDER BY religiontype") or 'KG-1'
+                    default_cat = sid('cat_id', 15) or DB.fetch_scalar("SELECT TOP 1 pk_catid FROM SAL_Category_Mst ORDER BY category") or 'VC-7'
                     DB.execute('''
                         INSERT INTO SAL_EmployeeOther_Details (
                             fk_empid, gender, fk_catid, fk_religionid,
                             dateofbirth, dateofappointment, dateofjoining, dateofretirement,
                             dateoflastappointment, dateoflastjoining,
-                            OrderNo, fk_quarterid, QuarterEffecDate, AppointmentTime, remarks,
+                            OrderNo, fk_quarterid, QuarterEffecDate, AppointmentTime, NonHau, remarks,
                             fk_updUserID, fk_updDateID
                         ) VALUES (
                             ?, ?, ?, ?,
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
+                            ISNULL(TRY_CONVERT(datetime, NULLIF(?, ''), 23), '1980-01-01'),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
                             ?, ?,
-                            TRY_CONVERT(date, NULLIF(?, ''), 23),
-                            ?, ?,
-                            ?, GETDATE()
+                            TRY_CONVERT(datetime, NULLIF(?, ''), 23),
+                            ?, ?, ?,
+                            ?, ?
                         )
                     ''', [
-                        emp_id, sid('gender'), sid('cat_id'), sid('rel_id'),
-                        sval('dob'), sval('doa'), sval('doj'), sval('dor'), sval('last_doa'), sval('last_doj'),
-                        sid('orderno'), sid('quarter_id'), sval('qtr_eff_date'), sid('joining_time'), sid('remarks'),
-                        user_id
+                        emp_id, sid('gender', 10), default_cat, default_rel,
+                        dob_iso, doa_iso, doj_iso, dor_iso, last_doa_iso, last_doj_iso,
+                        sid('orderno', 50), sid('quarter_id', 15), qtr_eff_iso,
+                        sid('joining_time', 15), sid('emp_type', 20) or 'H', sid('remarks', 255),
+                        user_id, dt_id
                     ])
 
-                # Update gpf_employee_details
+                # Upsert gpf_employee_details
                 gpf_exists = int(DB.fetch_scalar('SELECT COUNT(*) FROM gpf_employee_details WHERE fk_empid = ?', [emp_id]) or 0) > 0
-                pf_type_input = request.form.get('pf_type')
-                pf_no_input = request.form.get('pf_no')
-
+                pf_type_input = sid('pf_type', 1)
+                pf_no_input = sid('pf_no', 50)
+                pf_bank_input = sid('pf_bank_id', 15)
+                pf_bal_input = sval('pf_balance', 20)
                 if gpf_exists:
-                    DB.execute('UPDATE gpf_employee_details SET PFType = ?, gpfno = ?, fk_updDateID = GETDATE() WHERE fk_empid = ?', [pf_type_input, pf_no_input, emp_id])
-                else:
-                    DB.execute('INSERT INTO gpf_employee_details (fk_empid, PFType, gpfno, fk_insDateID) VALUES (?, ?, ?, GETDATE())', [emp_id, pf_type_input, pf_no_input])
+                    DB.execute('''
+                        UPDATE gpf_employee_details
+                        SET PFType = ?, gpfno = ?, fk_bankid = ?,
+                            gpfbal = TRY_CONVERT(numeric(18,2), NULLIF(?, '')),
+                            fk_updUserID = ?, fk_updDateID = ?, Dated = GETDATE()
+                        WHERE fk_empid = ?
+                    ''', [pf_type_input, pf_no_input, pf_bank_input, pf_bal_input, user_id, dt_id, emp_id])
+                elif pf_type_input or pf_no_input or pf_bank_input or (pf_bal_input and pf_bal_input != '0'):
+                    DB.execute('''
+                        INSERT INTO gpf_employee_details (fk_empid, PFType, gpfno, fk_bankid, gpfbal, fk_updUserID, fk_updDateID, Dated)
+                        VALUES (?, ?, ?, ?, TRY_CONVERT(numeric(18,2), NULLIF(?, '')), ?, ?, GETDATE())
+                    ''', [emp_id, pf_type_input, pf_no_input, pf_bank_input, pf_bal_input, user_id, dt_id])
 
-                # Save Salary Heads (Earnings/Deductions)
-                try:
-                    def upsert_head(head_id, amount_str, effect_str, is_manual):
-                        exists_hd = int(DB.fetch_scalar('SELECT COUNT(*) FROM SAL_EmployeeHead_Details WHERE fk_empid = ? AND fk_headid = ?', [emp_id, head_id]) or 0) > 0
-                        if exists_hd:
+                # Upsert Medical Allowance Effective Date in SAL_FMAeffective_Trn
+                med_eff_iso = sdate('med_eff_date')
+                if med_eff_iso:
+                    latest_fma = DB.fetch_one(
+                        "SELECT TOP 1 pk_FMAID, CONVERT(varchar, EffectiveDate, 23) as eff FROM SAL_FMAeffective_Trn WHERE fk_empid = ? ORDER BY EffectiveDate DESC",
+                        [emp_id],
+                    )
+                    if not latest_fma:
+                        DB.execute('''
+                            INSERT INTO SAL_FMAeffective_Trn (fk_empid, EffectiveDate, fk_InsUserId, fk_UpdUserId, fk_InsDateId, fk_UpdDateId)
+                            VALUES (?, TRY_CONVERT(datetime, ?, 23), ?, ?, ?, ?)
+                        ''', [emp_id, med_eff_iso, user_id, user_id, dt_id, dt_id])
+                    elif latest_fma.get('eff') != med_eff_iso:
+                        DB.execute('''
+                            UPDATE SAL_FMAeffective_Trn
+                            SET EffectiveDate = TRY_CONVERT(datetime, ?, 23), fk_UpdUserId = ?, fk_UpdDateId = ?
+                            WHERE pk_FMAID = ?
+                        ''', [med_eff_iso, user_id, dt_id, latest_fma['pk_FMAID']])
+
+                # Upsert Scheme-Scoped Salary Heads strictly keyed by (fk_empid, fk_headid, fk_anc)
+                if active_head_anc:
+                    def upsert_scheme_head(head_id, amount_str, effect_str, is_manual):
+                        eff_iso = safe_date_iso(effect_str) or ''
+                        amt_val = safe_float(amount_str, 0.0)
+                        existing_row = DB.fetch_one(
+                            'SELECT TOP 1 Pk_EmpHeadId FROM SAL_EmployeeHead_Details WHERE fk_empid = ? AND fk_headid = ? AND fk_anc = ? ORDER BY Pk_EmpHeadId DESC',
+                            [emp_id, head_id, active_head_anc],
+                        )
+                        if existing_row:
                             DB.execute('''
                                 UPDATE SAL_EmployeeHead_Details
-                                SET amount = TRY_CONVERT(decimal(18,2), NULLIF(?, '')),
-                                    effectdate = TRY_CONVERT(date, NULLIF(?, ''), 23),
+                                SET amount = ?,
+                                    effectdate = COALESCE(TRY_CONVERT(datetime, NULLIF(?, ''), 23), effectdate),
                                     ismanual = ?,
                                     fk_updUserID = ?,
-                                    fk_updDateID = GETDATE()
-                                WHERE fk_empid = ? AND fk_headid = ?
-                            ''', [amount_str, effect_str, 1 if is_manual else 0, user_id, emp_id, head_id])
+                                    fk_updDateID = ?
+                                WHERE Pk_EmpHeadId = ?
+                            ''', [amt_val, eff_iso, 1 if is_manual else 0, user_id, dt_id, existing_row['Pk_EmpHeadId']])
                         else:
-                            new_pk = to_int(DB.fetch_scalar('SELECT ISNULL(MAX(CAST(Pk_EmpHeadId AS INT)), 0) FROM SAL_EmployeeHead_Details') or 0) + 1
+                            if amt_val == 0.0 and not eff_iso and not is_manual:
+                                return
                             DB.execute('''
-                                INSERT INTO SAL_EmployeeHead_Details (Pk_EmpHeadId, fk_empid, fk_headid, amount, effectdate, ismanual, fk_updUserID, fk_updDateID)
-                                VALUES (?, ?, ?, TRY_CONVERT(decimal(18,2), NULLIF(?, '')), TRY_CONVERT(date, NULLIF(?, ''), 23), ?, ?, GETDATE())
-                            ''', [new_pk, emp_id, head_id, amount_str, effect_str, 1 if is_manual else 0, user_id])
+                                INSERT INTO SAL_EmployeeHead_Details (fk_empid, fk_headid, amount, effectdate, ismanual, fk_updUserID, fk_updDateID, fk_anc)
+                                VALUES (?, ?, ?, ISNULL(TRY_CONVERT(datetime, NULLIF(?, ''), 23), GETDATE()), ?, ?, ?, ?)
+                            ''', [emp_id, head_id, amt_val, eff_iso, 1 if is_manual else 0, user_id, dt_id, active_head_anc])
 
                     for hid in request.form.getlist('earn_head_id'):
                         hid = (hid or '').strip()
-                        if not hid:
+                        if not hid or not hid.isdigit():
                             continue
                         amt = (request.form.get(f'earn_amount_{hid}') or '').strip()
                         eff = (request.form.get(f'earn_effect_{hid}') or '').strip()
                         man = request.form.get(f'earn_manual_{hid}') is not None
-                        if amt or eff or man:
-                            upsert_head(hid, amt, eff, man)
+                        if amt != '' or eff or man:
+                            upsert_scheme_head(int(hid), amt, eff, man)
 
                     for hid in request.form.getlist('ded_head_id'):
                         hid = (hid or '').strip()
-                        if not hid:
+                        if not hid or not hid.isdigit():
                             continue
                         amt = (request.form.get(f'ded_amount_{hid}') or '').strip()
                         eff = (request.form.get(f'ded_effect_{hid}') or '').strip()
                         man = request.form.get(f'ded_manual_{hid}') is not None
-                        if amt or eff or man:
-                            upsert_head(hid, amt, eff, man)
-                except Exception:
-                    pass
+                        if amt != '' or eff or man:
+                            upsert_scheme_head(int(hid), amt, eff, man)
 
-                flash('Record Processed Successfully !', 'success')
+                flash('Scheme-Wise Record Saved Successfully !' if is_new else 'Scheme-Wise Record Updated Successfully !', 'success')
             except Exception as e:
                 flash(f'Error: {str(e)}', 'danger')
 
-            return redirect(url_for('establishment.employee_master_scheme_wise', edit_id=emp_id))
+            return redirect(url_for(endpoint_name, edit_id=emp_id, scheme_anc=active_head_anc or '', show_heads='1'))
 
     filters = {
-        'empcode': (request.args.get('s_emp_code') or request.form.get('s_emp_code') or '').strip(),
-        'manual_empcode': (request.args.get('s_manual_emp_code') or request.form.get('s_manual_emp_code') or '').strip(),
-        'empname': (request.args.get('s_emp_name') or request.form.get('s_emp_name') or '').strip(),
-        'dept_id': (request.args.get('s_dept_id') or request.form.get('s_dept_id') or '').strip(),
-        'desg_id': (request.args.get('s_desg_id') or request.form.get('s_desg_id') or '').strip(),
-        'ctrl_id': (request.args.get('s_ctrl_id') or request.form.get('s_ctrl_id') or '').strip(),
-        'loc_id': (request.args.get('s_loc_id') or request.form.get('s_loc_id') or '').strip(),
-        'ddo_id': (request.args.get('s_ddo_id') or request.form.get('s_ddo_id') or '').strip(),
-        'nature_id': (request.args.get('s_nature_id') or request.form.get('s_nature_id') or '').strip(),
-        'section_id': (request.args.get('s_section_id') or request.form.get('s_section_id') or '').strip(),
-        'fund_id': (request.args.get('s_fund_id') or request.form.get('s_fund_id') or '').strip(),
-        'city_id': (request.args.get('s_city_id') or request.form.get('s_city_id') or '').strip(),
-        'scheme_group': (request.args.get('s_scheme_group') or request.form.get('s_scheme_group') or '').strip(),
-        'status': (request.args.get('s_status') or request.form.get('s_status') or 'A').strip(),
-        'scheme_id': (request.args.get('s_scheme_id') or request.form.get('s_scheme_id') or '').strip(),
-        'sort_by': (request.args.get('s_sort_by') or request.form.get('s_sort_by') or 'manualempcode').strip(),
-        'med_type': (request.args.get('s_med_type') or request.form.get('s_med_type') or '').strip()
+        'empcode': safe_str(request.args.get('s_emp_code') or request.form.get('s_emp_code'), 40),
+        'manual_empcode': safe_str(request.args.get('s_manual_emp_code') or request.form.get('s_manual_emp_code'), 40),
+        'empname': safe_str(request.args.get('s_emp_name') or request.form.get('s_emp_name'), 80),
+        'dept_id': safe_str(request.args.get('s_dept_id') or request.form.get('s_dept_id'), 20),
+        'desg_id': safe_str(request.args.get('s_desg_id') or request.form.get('s_desg_id'), 20),
+        'ctrl_id': safe_str(request.args.get('s_ctrl_id') or request.form.get('s_ctrl_id'), 20),
+        'loc_id': safe_str(request.args.get('s_loc_id') or request.form.get('s_loc_id'), 20),
+        'ddo_id': safe_str(request.args.get('s_ddo_id') or request.form.get('s_ddo_id'), 20),
+        'nature_id': safe_str(request.args.get('s_nature_id') or request.form.get('s_nature_id'), 20),
+        'section_id': safe_str(request.args.get('s_section_id') or request.form.get('s_section_id'), 20),
+        'fund_id': safe_str(request.args.get('s_fund_id') or request.form.get('s_fund_id'), 20),
+        'city_id': safe_str(request.args.get('s_city_id') or request.form.get('s_city_id'), 20),
+        'scheme_group': safe_str(request.args.get('s_scheme_group') or request.form.get('s_scheme_group'), 20),
+        'status': safe_str(request.args.get('s_status') or request.form.get('s_status') or 'A', 5) or 'A',
+        'scheme_id': safe_str(request.args.get('s_scheme_id') or request.form.get('s_scheme_id'), 20),
+        'sort_by': safe_str(request.args.get('s_sort_by') or request.form.get('s_sort_by') or 'manualempcode', 30) or 'manualempcode',
+        'med_type': safe_str(request.args.get('s_med_type') or request.form.get('s_med_type'), 5),
     }
 
-    page = to_int(request.args.get('page', 1))
-    edit_id = request.args.get('edit_id')
+    page = max(1, to_int(request.args.get('page', 1)))
+    edit_id = safe_str(request.args.get('edit_id'), 30)
+    req_scheme_anc = safe_str(request.args.get('scheme_anc'), 20)
 
-    total = to_int(EmployeeModel.count_employees_detailed(filters) or 0)
-    pagination = {'page': page, 'per_page': 10, 'total': total, 'total_pages': max(1, (total + 9) // 10)}
+    total = to_int(EmployeeModel.count_employees_scheme_wise(filters) or 0)
+    total_pages = max(1, (total + 9) // 10)
+    if page > total_pages:
+        page = total_pages
+    pagination = {
+        'page': page,
+        'per_page': 10,
+        'total': total,
+        'total_pages': total_pages,
+        'has_prev': page > 1,
+        'has_next': page < total_pages,
+    }
+    page_range = get_pagination_range(page, total_pages)
     sql_limit = f"OFFSET {(page-1)*10} ROWS FETCH NEXT 10 ROWS ONLY"
 
-    employees = EmployeeModel.search_employees_detailed(filters, sql_limit)
+    employees = EmployeeModel.search_employees_scheme_wise(filters, sql_limit)
     lookups = EmployeeModel.get_full_lookups()
-    lookups['quarters'] = DB.fetch_all("SELECT pk_quarterid as id, quarterno + ' || ' + (SELECT TOP 1 cityname FROM SAL_City_Mst WHERE pk_cityid=fk_cityid) as name FROM SAL_Quarter_Mst ORDER BY quarterno")
-
     curr_month, curr_year = EmployeeModel.get_current_month_year()
+    next_empcode = EmployeeModel.get_next_empcode()
 
     edit_data = None
     earning_heads = []
     deduction_heads = []
-    total_earnings = 0
-    total_deductions = 0
-    net_pay = 0
-    income_tax = 0.00
+    total_earnings = 0.0
+    total_deductions = 0.0
+    net_pay = 0.0
+    income_tax = 0.0
+    active_scheme_anc = None
+    active_scheme_meta = None
+    head_fund_id = ''
+    head_group_id = ''
+    display_basic = '0'
 
     if edit_id:
         edit_data = EmployeeModel.get_employee_full_details(edit_id)
         if edit_data:
-            all_heads = DB.fetch_all('''
-                SELECT H.pk_headid as head_id, H.description, H.headtype, H.mapping,
-                       EH.amount, CONVERT(varchar, EH.effectdate, 23) as effect_date,
-                       EH.ismanual
-                FROM SAL_Head_Mst H
-                LEFT JOIN SAL_EmployeeHead_Details EH
-                  ON EH.fk_headid = H.pk_headid AND EH.fk_empid = ?
-                WHERE H.headtype IN ('E', 'D')
-                ORDER BY H.headtype DESC, H.displayorder
-            ''', [edit_id])
-            earning_heads = [h for h in all_heads if h.get('headtype') == 'E']
-            deduction_heads = [h for h in all_heads if h.get('headtype') == 'D']
+            show_heads = True
+            active_scheme_anc = req_scheme_anc or (str(edit_data.get('fk_anc') or ''))
+            active_scheme_meta = EmployeeModel.get_scheme_meta(active_scheme_anc) if active_scheme_anc else None
+            if active_scheme_meta:
+                head_fund_id = str(active_scheme_meta.get('fk_fundid') or '')
+                head_group_id = str(active_scheme_meta.get('fk_SchemeGroupId') or '')
+            else:
+                head_fund_id = str(edit_data.get('fk_fundid') or '')
+                head_group_id = str(edit_data.get('first_scheme_group_id') or '')
 
-            if edit_data.get('gpf_adv_inst'):
-                for h in deduction_heads:
-                    if int(h.get('head_id') or 0) == 27:
-                        h['amount'] = edit_data['gpf_adv_inst']
+            earning_heads, deduction_heads, total_earnings, total_deductions, income_tax, net_pay, scheme_basic = (
+                EmployeeModel.get_employee_scheme_heads(edit_id, active_scheme_anc, edit_data)
+            )
+            if scheme_basic is not None:
+                display_basic = f"{scheme_basic:.2f}"
+            elif edit_data.get('curbasic') is not None:
+                display_basic = f"{float(edit_data['curbasic']):.2f}"
+    elif show_heads:
+        active_scheme_anc = req_scheme_anc
+        active_scheme_meta = EmployeeModel.get_scheme_meta(active_scheme_anc) if active_scheme_anc else None
+        if active_scheme_meta:
+            head_fund_id = str(active_scheme_meta.get('fk_fundid') or '')
+            head_group_id = str(active_scheme_meta.get('fk_SchemeGroupId') or '')
+        earning_heads, deduction_heads, total_earnings, total_deductions, income_tax, net_pay, _ = (
+            EmployeeModel.get_employee_scheme_heads(None, None, None)
+        )
 
-            if edit_data.get('income_tax'):
-                for h in deduction_heads:
-                    if int(h.get('head_id') or 0) == 130:
-                        h['amount'] = edit_data['income_tax']
+    # Pre-filter search cascading dropdowns
+    search_ddos = HrmsPayrollModel.get_ddos_by_controlling(filters['ctrl_id']) if filters['ctrl_id'] else []
+    search_locs = HrmsPayrollModel.get_locations_by_office(filters['ctrl_id'], filters['ddo_id']) if (filters['ctrl_id'] or filters['ddo_id']) else []
+    search_depts = HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else []
+    search_secs = HrmsPayrollModel.get_sections_by_dept(filters['dept_id']) if filters['dept_id'] else []
+    search_sgroups = HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else []
+    search_scodes = HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group']) if (filters['fund_id'] or filters['scheme_group']) else []
 
-            total_earnings = sum((h.get('amount') or 0) for h in earning_heads)
-            total_deductions = sum((h.get('amount') or 0) for h in deduction_heads)
-            income_tax = edit_data.get('income_tax') or 0.00
-            net_pay = total_earnings - total_deductions
+    # Pre-filter Scheme 1, Scheme 2, and Define Salary Structure scheme dropdowns
+    f1_id = str(edit_data.get('fk_fundid') or '') if edit_data else ''
+    g1_id = str(edit_data.get('first_scheme_group_id') or '') if edit_data else ''
+    f2_id = str(edit_data.get('fk_cfundid') or '') if edit_data else ''
+    g2_id = str(edit_data.get('second_scheme_group_id') or '') if edit_data else ''
 
-    return render_template(
-        'establishment/employee_master_scheme_wise.html',
-        employees=employees,
-        lookups=lookups,
-        edit_data=edit_data,
-        perm=perm,
-        pagination=pagination,
-        filters=filters,
-        earning_heads=earning_heads,
-        deduction_heads=deduction_heads,
-        total_earnings=total_earnings,
-        total_deductions=total_deductions,
-        income_tax=income_tax,
-        net_pay=net_pay,
-        curr_month=curr_month,
-        curr_year=curr_year,
-        edit_id=edit_id
-    )
+    sch1_groups = HrmsPayrollModel.get_scheme_groups_by_fund(f1_id) if f1_id else lookups['scheme_groups']
+    sch1_codes = HrmsPayrollModel.get_scheme_codes(f1_id, g1_id) if (f1_id or g1_id) else lookups['schemes']
+    sch2_groups = HrmsPayrollModel.get_scheme_groups_by_fund(f2_id) if f2_id else lookups['scheme_groups']
+    sch2_codes = HrmsPayrollModel.get_scheme_codes(f2_id, g2_id) if (f2_id or g2_id) else lookups['schemes']
+    head_groups = HrmsPayrollModel.get_scheme_groups_by_fund(head_fund_id) if head_fund_id else lookups['scheme_groups']
+    head_codes = HrmsPayrollModel.get_scheme_codes(head_fund_id, head_group_id) if (head_fund_id or head_group_id) else lookups['schemes']
+
+    filter_query_args = _collect_filter_args(request.args)
+
+    ctx = {
+        'employees': employees,
+        'lookups': lookups,
+        'edit_data': edit_data,
+        'perm': perm,
+        'pagination': pagination,
+        'page_range': page_range,
+        'filters': filters,
+        'filter_query_args': filter_query_args,
+        'earning_heads': earning_heads,
+        'deduction_heads': deduction_heads,
+        'total_earnings': total_earnings,
+        'total_deductions': total_deductions,
+        'income_tax': income_tax,
+        'net_pay': net_pay,
+        'curr_month': curr_month,
+        'curr_year': curr_year,
+        'next_empcode': next_empcode,
+        'edit_id': edit_id,
+        'show_heads': show_heads,
+        'form_endpoint': endpoint_name,
+        'active_scheme_anc': str(active_scheme_anc or ''),
+        'active_scheme_meta': active_scheme_meta,
+        'head_fund_id': head_fund_id,
+        'head_group_id': head_group_id,
+        'display_basic': display_basic,
+        'search_ddos': search_ddos,
+        'search_locs': search_locs,
+        'search_depts': search_depts,
+        'search_secs': search_secs,
+        'search_sgroups': search_sgroups,
+        'search_scodes': search_scodes,
+        'sch1_groups': sch1_groups,
+        'sch1_codes': sch1_codes,
+        'sch2_groups': sch2_groups,
+        'sch2_codes': sch2_codes,
+        'head_groups': head_groups,
+        'head_codes': head_codes,
+    }
+    if extra_ctx:
+        ctx.update(extra_ctx)
+    return render_template('establishment/employee_master_scheme_wise.html', **ctx)
 
 
-def manage_standard_master(key, title, table, pk, name_col, order_col=None):
-    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, title)
+@establishment_bp.route('/employee_master_scheme_wise', methods=['GET', 'POST'])
+@permission_required('Employee Master Scheme Wise')
+def employee_master_scheme_wise():
+    return _handle_employee_master_scheme_wise(endpoint_name='establishment.employee_master_scheme_wise')
+
+
+def manage_standard_master(key, title, table, pk, name_col, order_col=None,
+                           field_label='Name', order_label='Display Order',
+                           sno_header='S. No.', grid_name_header=None, grid_order_header=None,
+                           list_heading=None, max_len=100, order_required=False,
+                           show_order_in_grid=True, has_audit=False):
+    from app.security import safe_str, safe_int, date_id_15
+    user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = request.page_perms
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
-        if action == 'RESET': return redirect(url_for(f'establishment.{key}_master'))
-        if action == 'DELETE':
-            if not perm.get('AllowDelete'): flash("No permission to delete.", "danger")
-            else:
-                try: 
-                    DB.execute(f"DELETE FROM {table} WHERE {pk} = ?", [request.form.get('delete_id')])
-                    flash("Deleted Successfully.", "success")
-                except Exception as e: flash(str(e), "danger")
+        if action == 'RESET':
             return redirect(url_for(f'establishment.{key}_master'))
-        if action in ['SAVE', 'UPDATE']:
-            eid = request.form.get('edit_id'); val = request.form.get('name')
-            ord_val = request.form.get('order_no') or 0
-            if eid and not perm.get('AllowUpdate'): flash("No permission to update.", "danger")
-            elif not eid and not perm.get('AllowAdd'): flash("No permission to add.", "danger")
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash("No permission to delete.", "danger")
             else:
                 try:
+                    DB.execute(f"DELETE FROM {table} WHERE {pk} = ?", [safe_int(request.form.get('delete_id'), 0)])
+                    flash("Deleted Successfully.", "success")
+                except Exception as e:
+                    flash(str(e), "danger")
+            return redirect(url_for(f'establishment.{key}_master'))
+        if action in ['SAVE', 'UPDATE']:
+            eid = safe_int(request.form.get('edit_id'), 0, 0)
+            val = safe_str(request.form.get('name'), max_len)
+            ord_val = safe_int(request.form.get('order_no'), 0, 0, 99999)
+            if eid and not perm.get('AllowUpdate'):
+                flash("No permission to update.", "danger")
+            elif not eid and not perm.get('AllowAdd'):
+                flash("No permission to add.", "danger")
+            elif not val:
+                flash(f"{field_label} is required.", "warning")
+            else:
+                uid = safe_str(user_id, 15)
+                did = date_id_15()
+                lid = safe_str(loc_id, 15) or 'VC-1'
+                try:
                     if eid:
-                        sql = f"UPDATE {table} SET {name_col} = ?"
+                        sets = [f"{name_col} = ?"]
                         params = [val]
-                        if order_col: sql += f", {order_col} = ?"; params.append(ord_val)
-                        sql += f" WHERE {pk} = ?"; params.append(eid)
-                        DB.execute(sql, params); flash("Updated Successfully.", "success")
+                        if order_col:
+                            sets.append(f"{order_col} = ?")
+                            params.append(ord_val)
+                        if has_audit:
+                            sets.extend(["fk_updUserID = ?", "fk_UpdDateID = ?"])
+                            params.extend([uid, did])
+                        params.append(eid)
+                        DB.execute(f"UPDATE {table} SET {', '.join(sets)} WHERE {pk} = ?", params)
+                        flash("Updated Successfully.", "success")
                     else:
-                        new_id = to_int(DB.fetch_scalar(f"SELECT ISNULL(MAX(CAST({pk} AS INT)), 0) FROM {table}")) + 1
-                        sql = f"INSERT INTO {table} ({pk}, {name_col}"
-                        params = [new_id, val]
-                        if order_col: sql += f", {order_col}) VALUES (?, ?, ?)"; params.append(ord_val)
-                        else: sql += ") VALUES (?, ?)"
-                        DB.execute(sql, params); flash("Saved Successfully.", "success")
-                except Exception as e: flash(str(e), "danger")
+                        cols = [name_col]
+                        vals = [val]
+                        if order_col:
+                            cols.append(order_col)
+                            vals.append(ord_val)
+                        if has_audit:
+                            cols.extend(["fk_insUserID", "fk_updUserID", "fk_InsDateID", "fk_UpdDateID", "fk_LocId"])
+                            vals.extend([uid, uid, did, did, lid])
+                        ph = ', '.join(['?'] * len(cols))
+                        DB.execute(f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({ph})", vals)
+                        flash("Saved Successfully.", "success")
+                except Exception as e:
+                    flash(str(e), "danger")
             return redirect(url_for(f'establishment.{key}_master'))
 
     page = to_int(request.args.get('page', 1))
-    order_by = order_col if order_col else name_col
+    order_by = f"ISNULL({order_col}, 9999), {name_col}" if order_col else name_col
     pagination, sql_limit = get_pagination(table, page, order_by=f"ORDER BY {order_by}")
-    
-    data = DB.fetch_all(f"SELECT {pk} as id, {name_col} as name" + (f", {order_col} as order_no" if order_col else "") + f" FROM {table} {sql_limit}")
-    edit_data = DB.fetch_one(f"SELECT {pk} as id, {name_col} as name" + (f", {order_col} as order_no" if order_col else "") + f" FROM {table} WHERE {pk} = ?", [request.args.get('edit_id')]) if request.args.get('edit_id') else None
-    return render_template(f'establishment/standard_master.html', key=key, title=title, data=data, edit_data=edit_data, perm=perm, pagination=pagination, has_order=(order_col is not None))
+
+    data = DB.fetch_all(f"SELECT {pk} as id, {name_col} as name" + (f", ISNULL({order_col}, 0) as order_no" if order_col else "") + f" FROM {table} {sql_limit}")
+    edit_data = DB.fetch_one(f"SELECT {pk} as id, {name_col} as name" + (f", ISNULL({order_col}, 0) as order_no" if order_col else "") + f" FROM {table} WHERE {pk} = ?", [safe_int(request.args.get('edit_id'), 0)]) if request.args.get('edit_id') else None
+    return render_template(
+        'establishment/standard_master.html',
+        key=key, title=title, list_heading=list_heading or f'List of {title}',
+        data=data, edit_data=edit_data, perm=perm,
+        pagination=pagination, has_order=(order_col is not None),
+        show_order_in_grid=(order_col is not None and show_order_in_grid),
+        order_required=order_required, max_len=max_len,
+        field_label=field_label, order_label=order_label,
+        sno_header=sno_header, grid_name_header=grid_name_header or field_label,
+        grid_order_header=grid_order_header or order_label
+    )
 
 @establishment_bp.route('/marital_status_master', methods=['GET', 'POST'])
 @permission_required('Marital Status Master')
 def marital_status_master():
-    return manage_standard_master('marital_status', 'Marital Status Master', 'GIS_Marital_Status_Mst', 'PK_MS_ID', 'Marital_Status')
+    return manage_standard_master(
+        'marital_status', 'Marital Status Master', 'GIS_Marital_Status_Mst', 'PK_MS_ID', 'Marital_Status',
+        field_label='Marital Status', sno_header='S.No.', grid_name_header='Marital Status',
+        list_heading='List of Marital Status', max_len=10
+    )
 
 @establishment_bp.route('/fund_sponsor_master', methods=['GET', 'POST'])
 @permission_required('Funds Sponsor Master')
 def fund_sponsor_master():
-    return manage_standard_master('fund_sponsor', 'Funds Sponsor Master', 'SAL_FundSponsor_Mst', 'PK_FSponsor_Id', 'FName', 'DisplayOrder')
+    return manage_standard_master(
+        'fund_sponsor', 'Fund Sponsor Master', 'SAL_FundSponsor_Mst', 'PK_FSponsor_Id', 'FName', 'DisplayOrder',
+        field_label='Name', order_label='Display Order', sno_header='S.No.', grid_name_header='Name',
+        list_heading='List of Orders', max_len=100, order_required=True, show_order_in_grid=False, has_audit=True
+    )
 
 @establishment_bp.route('/exam_type_master', methods=['GET', 'POST'])
 @permission_required('ExamType Master')
 def exam_type_master():
-    return manage_standard_master('exam_type', 'ExamType Master', 'SAL_ExamType_Mst', 'PK_EType_Id', 'ExamType', 'DisplayOrder')
+    return manage_standard_master(
+        'exam_type', 'Exam Type Master', 'SAL_ExamType_Mst', 'PK_EType_Id', 'ExamType', 'DisplayOrder',
+        field_label='Exam Type', order_label='Order', sno_header='S. No.', grid_name_header='Exam Type',
+        grid_order_header='Order', list_heading='List of Exam Types', max_len=100, order_required=False,
+        show_order_in_grid=True, has_audit=True
+    )
 
     def nval(v):
         v = (v or '').strip()
@@ -3400,221 +4437,69 @@ def exam_type_master():
 @establishment_bp.route('/designation_category', methods=['GET', 'POST'])
 @permission_required('Designation Category Master')
 def designation_category_master():
-    perm = session.get('permissions', {}).get('Designation Category Master', {})
+    from app.security import safe_int
+    perm = request.page_perms
     user_id = session.get('user_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
+    loc_id = session.get('selected_loc')
+    edit_id = safe_int(request.args.get('edit_id'), 0)
 
-    if delete_id and perm.get('AllowDelete'):
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        if action == 'RESET':
+            return redirect(url_for('establishment.designation_category_master'))
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+            else:
+                try:
+                    DesignationCategoryModel.delete(request.form.get('delete_id'))
+                    flash('Record Deleted Successfully !', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.designation_category_master'))
+
+        post_edit_id = safe_int(request.form.get('edit_id'), 0) or edit_id
+        if post_edit_id and not perm.get('AllowUpdate'):
+            flash('You do not have permission to update.', 'danger')
+            return redirect(url_for('establishment.designation_category_master'))
+        if not post_edit_id and not perm.get('AllowAdd'):
+            flash('You do not have permission to add.', 'danger')
+            return redirect(url_for('establishment.designation_category_master'))
+
+        data = {
+            'description': (request.form.get('description') or '').strip(),
+            'order_no': (request.form.get('order_no') or '').strip(),
+            'using_recruitment': 1 if request.form.get('using_recruitment') else 0,
+        }
         try:
-            DesignationCategoryModel.delete(delete_id)
-            flash('Record Deleted Successfully !', 'success')
+            if post_edit_id:
+                DesignationCategoryModel.update(post_edit_id, data, user_id)
+                flash('Record Updated Successfully !', 'success')
+            else:
+                DesignationCategoryModel.save(data, user_id, loc_id=loc_id)
+                flash('Record Saved Successfully !', 'success')
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
         return redirect(url_for('establishment.designation_category_master'))
 
-    if request.method == 'POST':
-        action = request.form.get('action')
-        if action == 'RESET':
-            return redirect(url_for('establishment.designation_category_master'))
-        
-        data = {
-            'description': request.form.get('description', '').strip(),
-            'order_no': request.form.get('order_no', '').strip(),
-            'using_recruitment': 1 if request.form.get('using_recruitment') else 0
-        }
-
-        try:
-            if edit_id:
-                DesignationCategoryModel.update(edit_id, data, user_id)
-                flash('Record Updated Successfully !', 'success')
-            else:
-                DesignationCategoryModel.save(data, user_id)
-                flash('Record Saved Successfully !', 'success')
-            return redirect(url_for('establishment.designation_category_master'))
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-
-    edit_data = None
-    if edit_id:
-        edit_data = DesignationCategoryModel.get_by_id(edit_id)
-
+    edit_data = DesignationCategoryModel.get_by_id(edit_id) if edit_id else None
     categories = DesignationCategoryModel.get_all()
     return render_template('establishment/designation_category.html', categories=categories, edit_data=edit_data, perm=perm)
 
 @establishment_bp.route('/earned_leave_details', methods=['GET', 'POST'])
 @permission_required('Earned Leave Details')
 def earned_leave_details():
-    user_id = session.get('user_id')
-    loc_id = session.get('selected_loc')
-    perm = NavModel.check_permission(user_id, loc_id, 'Earned Leave Details')
-    emp_id = request.args.get('emp_id')
-
-    if request.method == 'POST':
-        action = request.form.get('action')
-        if action == 'RESET':
-            return redirect(url_for('establishment.earned_leave_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
-        if not target_emp_id:
-            flash('Please select an employee first.', 'warning')
-            return redirect(url_for('establishment.earned_leave_details'))
-
-        # Basic save logic (actual calculation logic might be complex)
-        data = {
-            'emp_id': target_emp_id,
-            'duty_from': request.form.get('duty_from'),
-            'duty_to': request.form.get('duty_to'),
-            'total_days': request.form.get('total_days') or 0,
-            'duty_days': request.form.get('duty_days') or 0,
-            'el_earned': request.form.get('el_earned') or 0,
-            'el_total': request.form.get('el_total') or 0,
-            'leave_from': request.form.get('leave_from'),
-            'leave_to': request.form.get('leave_to'),
-            'leave_days': request.form.get('leave_days') or 0,
-            'el_balance': request.form.get('el_balance') or 0
-        }
-
-        try:
-            EarnedLeaveModel.save(data, user_id)
-            flash('Record Saved Successfully !', 'success')
-            return redirect(url_for('establishment.earned_leave_details', emp_id=target_emp_id))
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-
-    employee_info = None
-    el_list = []
-    if emp_id:
-        employee_info = EmployeeModel.get_employee_full_details(emp_id)
-        el_list = EarnedLeaveModel.get_employee_el_details(emp_id)
-
-    from app.models import LeaveModel
-    leave_types = LeaveModel.get_leave_types()
-
-    return render_template('establishment/earned_leave_details.html', 
-                          employee_info=employee_info, el_list=el_list, 
-                          leave_types=leave_types, perm=perm, emp_id=emp_id)
+    return redirect(url_for('establishment.employee_earned_leave_details', emp_id=request.args.get('emp_id')))
 
 @establishment_bp.route('/employee_dept_exam_details', methods=['GET', 'POST'])
 @permission_required('Employee Departmental Exam Details')
 def employee_dept_exam_details():
-    user_id = session.get('user_id')
-    loc_id = session.get('selected_loc')
-    perm = NavModel.check_permission(user_id, loc_id, 'Employee Departmental Exam Details')
-    emp_id = request.args.get('emp_id')
-    edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            DeptExamModel.delete(delete_id)
-            flash('Record Deleted Successfully !', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.employee_dept_exam_details', emp_id=emp_id))
-
-    if request.method == 'POST':
-        action = request.form.get('action')
-        if action == 'RESET':
-            return redirect(url_for('establishment.employee_dept_exam_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
-        if not target_emp_id:
-            flash('Please select an employee first.', 'warning')
-            return redirect(url_for('establishment.employee_dept_exam_details'))
-
-        data = {
-            'emp_id': target_emp_id,
-            'type_id': request.form.get('type_id'),
-            'examname': request.form.get('examname', '').strip(),
-            'rollno': request.form.get('rollno', '').strip(),
-            'passingyear': request.form.get('passingyear'),
-            'subject': request.form.get('subject', '').strip(),
-            'orderno': request.form.get('orderno', '').strip(),
-            'remarks': request.form.get('remarks', '').strip()
-        }
-
-        try:
-            if edit_id:
-                DeptExamModel.update(edit_id, data, user_id)
-                flash('Record Updated Successfully !', 'success')
-            else:
-                DeptExamModel.save(data, user_id)
-                flash('Record Saved Successfully !', 'success')
-            return redirect(url_for('establishment.employee_dept_exam_details', emp_id=target_emp_id))
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-
-    employee_info = None
-    exams = []
-    if emp_id:
-        employee_info = EmployeeModel.get_employee_full_details(emp_id)
-        exams = DeptExamModel.get_employee_exams(emp_id)
-
-    edit_data = None
-    if edit_id:
-        edit_data = DeptExamModel.get_exam_by_id(edit_id)
-
-    lookups = {
-        'exam_types': DeptExamModel.get_exam_types()
-    }
-
-    return render_template('establishment/employee_dept_exam_details.html', 
-                          employee_info=employee_info, exams=exams, 
-                          edit_data=edit_data, lookups=lookups, perm=perm, emp_id=emp_id)
+    return redirect(url_for('establishment.employee_departmental_exam_details', emp_id=request.args.get('emp_id')))
 
 @establishment_bp.route('/disciplinary_action_details', methods=['GET', 'POST'])
 @permission_required('Disciplinary Action/Reward Details')
 def disciplinary_action_details():
-    user_id = session.get('user_id')
-    loc_id = session.get('selected_loc')
-    perm = NavModel.check_permission(user_id, loc_id, 'Disciplinary Action/Reward Details')
-    emp_id = request.args.get('emp_id')
-    delete_id = request.args.get('delete_id')
-
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            DisciplinaryModel.delete(delete_id)
-            flash('Record Deleted Successfully !', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.disciplinary_action_details', emp_id=emp_id))
-
-    if request.method == 'POST':
-        action = request.form.get('action')
-        if action == 'RESET':
-            return redirect(url_for('establishment.disciplinary_action_details'))
-        
-        target_emp_id = request.form.get('target_emp_id')
-        if not target_emp_id:
-            flash('Please select an employee first.', 'warning')
-            return redirect(url_for('establishment.disciplinary_action_details'))
-
-        data = {
-            'emp_id': target_emp_id,
-            'type': request.form.get('type', '').strip(),
-            'description': request.form.get('description', '').strip(),
-            'date': request.form.get('date'),
-            'authority': request.form.get('authority', '').strip(),
-            'remarks': request.form.get('remarks', '').strip()
-        }
-
-        try:
-            DisciplinaryModel.save(data, user_id)
-            flash('Record Saved Successfully !', 'success')
-            return redirect(url_for('establishment.disciplinary_action_details', emp_id=target_emp_id))
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-
-    employee_info = None
-    records = []
-    if emp_id:
-        employee_info = EmployeeModel.get_employee_full_details(emp_id)
-        records = DisciplinaryModel.get_employee_records(emp_id)
-
-    return render_template('establishment/disciplinary_action_details.html', 
-                          employee_info=employee_info, records=records, 
-                          perm=perm, emp_id=emp_id)
+    return redirect(url_for('establishment.employee_disciplinary_details', emp_id=request.args.get('emp_id')))
 
 
 # --- INCREMENT / PROMOTION (LIVE TEMPLATE MIMIC) ---
@@ -3622,39 +4507,89 @@ def disciplinary_action_details():
 @establishment_bp.route('/appointing_authority', methods=['GET', 'POST'])
 @permission_required('Appointing Authority')
 def appointing_authority():
+    from datetime import datetime
+    from flask import make_response
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
     emp_id = request.args.get('emp_id')
     edit_id = request.args.get('edit_id')
-    delete_id = request.args.get('delete_id')
     status_filter = (request.args.get('status_filter') or '').strip()
 
-    if delete_id and perm.get('AllowDelete'):
-        try:
-            AppointingAuthorityModel.delete(delete_id)
-            flash('Record deleted successfully.', 'success')
-        except Exception as e:
-            flash(f'Error: {str(e)}', 'danger')
-        return redirect(url_for('establishment.appointing_authority'))
+    if (request.args.get('export') or '').lower() == 'pdf':
+        from app.report_engine import generate_crystal_pdf
+        single_auth_id = (request.args.get('auth_id') or '').strip()
+        recs = AppointingAuthorityModel.list_records(status_filter or None, limit=500)
+        if single_auth_id:
+            recs = [r for r in recs if str(r.get('auth_id')) == single_auth_id]
+        headers = ['S. No.', 'Order No', 'Order Date', 'Employee Name', 'Emp Code', 'Status', 'Designation', 'Department', 'New Department']
+        rows = [
+            [
+                i + 1,
+                r.get('OrderNo') or '-',
+                r.get('order_date_fmt') or '-',
+                r.get('empname') or '-',
+                r.get('EmpCode') or '-',
+                r.get('Status') or '-',
+                r.get('designation') or '-',
+                r.get('dept_name') or '-',
+                r.get('new_dept_name') or '-',
+            ]
+            for i, r in enumerate(recs)
+        ]
+        buf = generate_crystal_pdf(
+            title='APPOINTING AUTHORITY ORDER DETAILS',
+            subtitle='CCS HAU Establishment — Office Order / Transfer & Promotion Register',
+            filters_meta={'Status Filter': status_filter or 'All', 'Total Orders': len(rows)},
+            headers=headers,
+            rows=rows,
+            landscape_mode=True,
+            signature_labels=['Prepared By', 'Verified By', 'Appointing Authority'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="appointing_authority.pdf"'
+        return resp
 
     edit_data = AppointingAuthorityModel.get_by_id(edit_id) if edit_id else None
     if edit_data and not emp_id:
         emp_id = edit_data.get('fk_EmpId')
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.appointing_authority'))
 
-        target_emp_id = request.form.get('target_emp_id') or emp_id
+        if action == 'DELETE':
+            if not perm.get('AllowDelete'):
+                flash('You do not have permission to delete.', 'danger')
+                return redirect(url_for('establishment.appointing_authority', status_filter=status_filter or None))
+            del_id = safe_str(request.form.get('delete_id'), 20)
+            if del_id:
+                try:
+                    AppointingAuthorityModel.delete(del_id)
+                    flash('Record deleted successfully.', 'success')
+                except Exception as e:
+                    flash(f'Error: {str(e)}', 'danger')
+            return redirect(url_for('establishment.appointing_authority', status_filter=status_filter or None))
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 20)
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.appointing_authority'))
+
+        auth_id = safe_str(request.form.get('auth_id'), 20)
+        if auth_id and not perm.get('AllowUpdate'):
+            flash('You do not have permission to update.', 'danger')
+            return redirect(url_for('establishment.appointing_authority', emp_id=target_emp_id))
+        if not auth_id and not perm.get('AllowAdd'):
+            flash('You do not have permission to add.', 'danger')
+            return redirect(url_for('establishment.appointing_authority', emp_id=target_emp_id))
 
         try:
             data = request.form.to_dict()
             data['emp_id'] = target_emp_id
             AppointingAuthorityModel.save(data, user_id)
-            flash('Data saved successfully.', 'success')
+            flash('Data updated successfully.' if auth_id else 'Data saved successfully.', 'success')
             return redirect(url_for('establishment.appointing_authority', emp_id=target_emp_id))
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
@@ -3664,16 +4599,22 @@ def appointing_authority():
     lookups = EmployeeModel.get_full_lookups()
     records = AppointingAuthorityModel.list_records(status_filter or None)
 
-    def to_date_str(v):
+    def to_dmy_str(v):
         if not v:
             return ''
         if hasattr(v, 'strftime'):
-            return v.strftime('%Y-%m-%d')
-        s = str(v)
-        return s[:10] if len(s) >= 10 else s
+            return v.strftime('%d/%m/%Y')
+        s = str(v).strip()
+        for fmt in ('%Y-%m-%d', '%d/%m/%Y'):
+            try:
+                return datetime.strptime(s[:10], fmt).strftime('%d/%m/%Y')
+            except Exception:
+                continue
+        return s[:10]
 
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
     if edit_data:
-        edit_data['order_date_value'] = to_date_str(edit_data.get('OrderDate'))
+        edit_data['order_date_fmt'] = to_dmy_str(edit_data.get('OrderDate'))
 
     return render_template(
         'establishment/appointing_authority.html',
@@ -3684,21 +4625,27 @@ def appointing_authority():
         perm=perm,
         emp_id=emp_id,
         status_filter=status_filter,
+        today_dmy=today_dmy,
     )
 
 
 @establishment_bp.route('/controlling_ddo_department_reliving', methods=['GET', 'POST'])
 @permission_required('Controlling DDO Department Reliving')
 def controlling_ddo_department_reliving():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
     emp_id = request.args.get('emp_id')
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SUBMIT').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.controlling_ddo_department_reliving'))
 
-        target_emp_id = request.form.get('target_emp_id') or emp_id
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('You do not have permission to submit relieving details.', 'danger')
+            return redirect(url_for('establishment.controlling_ddo_department_reliving'))
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 20)
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.controlling_ddo_department_reliving'))
@@ -3715,10 +4662,15 @@ def controlling_ddo_department_reliving():
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     lookups = EmployeeModel.get_full_lookups()
+    all_auth = AppointingAuthorityModel.list_records(limit=200)
+    pending_list = [r for r in all_auth if not r.get('relieving_date_fmt')]
+    approved_list = [r for r in all_auth if r.get('relieving_date_fmt')]
     return render_template(
         'establishment/controlling_ddo_department_reliving.html',
         employee_info=employee_info,
         lookups=lookups,
+        pending_list=pending_list,
+        approved_list=approved_list,
         perm=perm,
         emp_id=emp_id,
     )
@@ -3727,15 +4679,20 @@ def controlling_ddo_department_reliving():
 @establishment_bp.route('/controlling_ddo_department_joining', methods=['GET', 'POST'])
 @permission_required('Controlling DDO Department Joining')
 def controlling_ddo_department_joining():
+    from app.security import safe_str
     user_id = session.get('user_id'); perm = request.page_perms
     emp_id = request.args.get('emp_id')
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or 'SUBMIT').strip().upper()
         if action == 'RESET':
             return redirect(url_for('establishment.controlling_ddo_department_joining'))
 
-        target_emp_id = request.form.get('target_emp_id') or emp_id
+        if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
+            flash('You do not have permission to submit joining details.', 'danger')
+            return redirect(url_for('establishment.controlling_ddo_department_joining'))
+
+        target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 20)
         if not target_emp_id:
             flash('Please select an employee first.', 'warning')
             return redirect(url_for('establishment.controlling_ddo_department_joining'))
@@ -3754,9 +4711,31 @@ def controlling_ddo_department_joining():
 
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     lookups = EmployeeModel.get_full_lookups()
+    all_auth = AppointingAuthorityModel.list_records(limit=200)
+    pending_list = [r for r in all_auth if not r.get('approve_date_fmt')]
+    approved_list = [r for r in all_auth if r.get('approve_date_fmt')]
+    latest_auth = None
+    if emp_id:
+        latest_auth = DB.fetch_one("""
+            SELECT TOP 1 CONVERT(varchar, A.OrderDate, 103) as order_date_fmt,
+                   NC.description as new_ctrl_name, NDDO.Description as new_ddo_name,
+                   NDP.description as new_dept_name, NS.description as new_section_name,
+                   NDS.designation as new_desg_name
+            FROM SAL_Appointing_Authority A
+            LEFT JOIN Sal_ControllingOffice_Mst NC ON A.New_fk_controllingid = NC.pk_Controllid
+            LEFT JOIN DDO_Mst NDDO ON A.New_fk_ddoid = NDDO.pk_ddoid
+            LEFT JOIN Department_Mst NDP ON A.New_fk_deptid = NDP.pk_deptid
+            LEFT JOIN SAL_Section_Mst NS ON A.New_fk_sectionid = NS.pk_sectionid
+            LEFT JOIN SAL_Designation_Mst NDS ON A.New_fk_desgid = NDS.pk_desgid
+            WHERE A.fk_EmpId = ?
+            ORDER BY A.Pk_AuthId DESC
+        """, [emp_id])
     return render_template(
         'establishment/controlling_ddo_department_joining.html',
         employee_info=employee_info,
+        latest_auth=latest_auth,
+        pending_list=pending_list,
+        approved_list=approved_list,
         lookups=lookups,
         perm=perm,
         emp_id=emp_id,
@@ -3773,8 +4752,8 @@ def non_teaching_promotion_verification():
         row_id = request.form.get('row_id')
         new_status = request.form.get('new_status')
         try:
-            NonTeachingPromotionModel.set_verify_status(row_id, new_status)
-            flash('Status updated successfully.', 'success')
+            _ok, _cat, _msg = NonTeachingPromotionModel.set_verify_status(row_id, new_status)
+            flash(_msg, _cat)
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
         return redirect(url_for('establishment.non_teaching_promotion_verification', status_filter=status_filter))
@@ -3809,8 +4788,8 @@ def non_teaching_promotion_approval():
         row_id = request.form.get('row_id')
         new_status = request.form.get('new_status')
         try:
-            NonTeachingPromotionModel.set_approval_status(row_id, new_status)
-            flash('Status updated successfully.', 'success')
+            _ok, _cat, _msg = NonTeachingPromotionModel.set_approval_status(row_id, new_status)
+            flash(_msg, _cat)
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
         return redirect(url_for('establishment.non_teaching_promotion_approval', status_filter=status_filter))
@@ -3845,8 +4824,8 @@ def non_teaching_vc_promotion_approval():
         row_id = request.form.get('row_id')
         new_status = request.form.get('new_status')
         try:
-            NonTeachingPromotionModel.set_vc_approval_status(row_id, new_status)
-            flash('Status updated successfully.', 'success')
+            _ok, _cat, _msg = NonTeachingPromotionModel.set_vc_approval_status(row_id, new_status)
+            flash(_msg, _cat)
         except Exception as e:
             flash(f'Error: {str(e)}', 'danger')
         return redirect(url_for('establishment.non_teaching_vc_promotion_approval', status_filter=status_filter))
@@ -3870,3 +4849,7 @@ def non_teaching_vc_promotion_approval():
         rows=rows,
         status_filter=status_filter,
     )
+
+# Register all 12 extended Establishment live-parity routes (Masters, Transactions, Reports)
+from app.blueprints.establishment_ext import register_establishment_ext_routes
+register_establishment_ext_routes(establishment_bp, permission_required)

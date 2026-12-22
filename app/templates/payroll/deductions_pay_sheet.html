@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Monthly Deductions Pay Sheet (GPF, NPS, GIS, IT)</span>
+    </div>
+
+    <table class="table-grid-view" style="width: 100%; margin-top: 15px;">
+        <thead>
+            <tr class="header-style">
+                <th style="width: 40px; text-align: center;">S.No.</th>
+                <th>Employee Name</th>
+                <th>Department</th>
+                <th style="text-align: right;">Basic Pay (Rs.)</th>
+                <th style="text-align: right;">Total Deductions (Rs.)</th>
+                <th style="text-align: right;">Net Salary (Rs.)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in records %}
+            <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                <td style="text-align: center;">{{ loop.index }}</td>
+                <td><strong>{{ r.EmpName }}</strong></td>
+                <td>{{ r.Department }}</td>
+                <td style="text-align: right;">{{ "{:,.2f}".format(r.BasicPay or 0) }}</td>
+                <td style="text-align: right; color: #c0392b; font-weight: bold;">{{ "{:,.2f}".format(r.TotalDeductions or 0) }}</td>
+                <td style="text-align: right; color: #2d5a27; font-weight: bold;">{{ "{:,.2f}".format(r.NetSalary or 0) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

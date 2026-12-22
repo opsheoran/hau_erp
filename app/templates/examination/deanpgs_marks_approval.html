@@ -102,8 +102,15 @@
         </table>
     </form>
 
-    <form method="post" action="{{ url_for('examination.deanpgs_marks_approval', **filters) }}" id="approveForm">
+    <form method="post" action="{{ url_for('examination.deanpgs_marks_approval') }}" id="approveForm" onsubmit="syncApproveFilters()">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="APPROVE">
+        <input type="hidden" name="college_id" id="hdnCollege" value="{{ filters.college_id }}">
+        <input type="hidden" name="session_id" id="hdnSession" value="{{ filters.session_id }}">
+        <input type="hidden" name="degree_id" id="hdnDegree" value="{{ filters.degree_id }}">
+        <input type="hidden" name="class_id" id="hdnClass" value="{{ filters.class_id }}">
+        <input type="hidden" name="exam_type" id="hdnExamType" value="{{ filters.exam_type }}">
+        <input type="hidden" name="exam_category" id="hdnExamCategory" value="{{ filters.exam_category }}">
         <div style="margin-top:20px; display:none;" id="gridsContainer">
             <div id="divPending" style="display:block;">
                 <table class="table" border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -165,25 +172,57 @@
 <script>
 let currentData = { pending: [], approved: [] };
 
-function loadCourses() {
-    var coll = document.getElementById('ddlCollege').value;
-    var sess = document.getElementById('ddlSession').value;
-    var deg = document.getElementById('ddlDegree').value;
-    var cls = document.getElementById('ddlSemester').value;
-    var etype = document.getElementById('ddlExamType').value;
-    
+function syncApproveFilters() {
+    document.getElementById('hdnCollege').value = document.getElementById('ddlCollege').value;
+    document.getElementById('hdnSession').value = document.getElementById('ddlSession').value;
+    document.getElementById('hdnDegree').value = document.getElementById('ddlDegree').value;
+    document.getElementById('hdnClass').value = document.getElementById('ddlSemester').value;
+    document.getElementById('hdnExamType').value = document.getElementById('ddlExamType').value;
     var catRadios = document.getElementsByName('exam_category');
     var cat = '1';
     for (var i = 0; i < catRadios.length; i++) {
         if (catRadios[i].checked) cat = catRadios[i].value;
     }
+    document.getElementById('hdnExamCategory').value = cat;
+}
+
+function ajaxLoadDegrees(collegeId) {
+    var ddl = document.getElementById('ddlDegree');
+    ddl.textContent = '';
+    var d0 = document.createElement('option');
+    d0.value = '';
+    d0.textContent = '-- Select Degree --';
+    ddl.appendChild(d0);
+    if (!collegeId) return;
+    fetch(`{{ url_for('examination.api_ext_degrees') }}?college_id=${encodeURIComponent(collegeId)}&degree_type=PG`)
+        .then(r => r.json())
+        .then(rows => {
+            rows.forEach(d => {
+                var o = document.createElement('option');
+                o.value = d.id;
+                o.textContent = d.name;
+                ddl.appendChild(o);
+            });
+        });
+}
+
+function ajaxLoadBranches() {}
+
+function loadCourses() {
+    syncApproveFilters();
+    var coll = document.getElementById('ddlCollege').value;
+    var sess = document.getElementById('ddlSession').value;
+    var deg = document.getElementById('ddlDegree').value;
+    var cls = document.getElementById('ddlSemester').value;
+    var etype = document.getElementById('ddlExamType').value;
+    var cat = document.getElementById('hdnExamCategory').value;
 
     if(!coll || !sess || !cls) {
-        alert("Please select all required fields (College, Session, Class).");
+        alert("Please select all required fields (College, Session, Semester).");
         return;
     }
 
-    var url = `{{ url_for('examination.get_deanpgs_courses') }}?college_id=${coll}&session_id=${sess}&degree_id=${deg}&class_id=${cls}&exam_type=${etype}&exam_category=${cat}`;
+    var url = `{{ url_for('examination.get_deanpgs_courses') }}?college_id=${encodeURIComponent(coll)}&session_id=${encodeURIComponent(sess)}&degree_id=${encodeURIComponent(deg)}&class_id=${encodeURIComponent(cls)}&exam_type=${encodeURIComponent(etype)}&exam_category=${encodeURIComponent(cat)}`;
     
     fetch(url)
         .then(r => r.json())
@@ -193,6 +232,15 @@ function loadCourses() {
             document.getElementById('gridsContainer').style.display = 'block';
         });
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    var coll = document.getElementById('ddlCollege').value;
+    var sess = document.getElementById('ddlSession').value;
+    var cls = document.getElementById('ddlSemester').value;
+    if (coll && sess && cls) {
+        loadCourses();
+    }
+});
 
 function renderGrids() {
     renderGrid('pendingBody', currentData.pending, false);
@@ -242,7 +290,7 @@ function renderGrid(bodyId, data, isApproved) {
         `;
         
         if (!isApproved) {
-            html += `<td align="center"><input type="checkbox" name="chkselectCourse" value="${c.pk_courseid}|${c.semester_id}|${c.year_id}" class="chk-pending"></td>`;
+            html += `<td align="center"><input type="checkbox" name="chkselectCourse" value="${c.pk_courseid}|${c.semester_id}|${c.year_id}|${c.degree_id}" class="chk-pending"></td>`;
         }
 
         tr.innerHTML = html;

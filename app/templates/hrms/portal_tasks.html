@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">Employee Task List</div>
+        <div class="portal-body">
+            {% if emp %}
+            <div class="portal-emp-banner">
+                <table>
+                    <tr>
+                        <td class="vtext" width="16%">Employee Name</td><td width="2%">:</td><td width="32%"><b>{{ emp.empname }}</b></td>
+                        <td class="vtext" width="16%">Employee Code</td><td width="2%">:</td><td width="32%"><b>{{ emp.empcode }}</b></td>
+                    </tr>
+                </table>
+            </div>
+            {% endif %}
+
+            <div class="tablesubheading">Create New Task</div>
+            <form method="POST" action="{{ url_for('hrms.task_list') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="ADD">
+                <table class="portal-form-table">
+                    <tr>
+                        <td class="vtext">Task Title <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="tasktitle" class="textbox w-250" required></td>
+                        <td class="vtext">Priority</td><td class="colon">:</td>
+                        <td>
+                            <select name="priority" class="dropdown w-150">
+                                <option value="H">High</option>
+                                <option value="M" selected>Medium</option>
+                                <option value="L">Low</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Start Date</td><td class="colon">:</td>
+                        <td><input type="text" name="startdate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                        <td class="vtext">Due Date</td><td class="colon">:</td>
+                        <td><input type="text" name="enddate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Task Details</td><td class="colon">:</td>
+                        <td colspan="4"><textarea name="taskdetail" class="textbox" placeholder="Describe task deliverables..."></textarea></td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" class="button-common portal-btn-green">ADD TASK</button>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">Assigned &amp; Personal Tasks</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S.No.</th><th>Title</th><th>Details</th><th>Period</th><th>Priority</th><th>Status</th><th>Update Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in tasks %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ t.tasktitle }}</b></td>
+                            <td>{{ t.taskdetail or '-' }}</td>
+                            <td align="center">{{ t.start_date or '-' }} to {{ t.end_date or '-' }}</td>
+                            <td align="center">{{ t.priority or 'M' }}</td>
+                            <td align="center">
+                                <span class="portal-badge {{ 'portal-badge-ok' if t.status == 'Completed' else 'portal-badge-warn' }}">{{ t.status }}</span>
+                            </td>
+                            <td>
+                                <form method="POST" action="{{ url_for('hrms.task_list') }}" class="d-flex gap-1 align-items-center">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="action" value="UPDATE_STATUS">
+                                    <input type="hidden" name="task_id" value="{{ t.pk_tasklistid }}">
+                                    <select name="status" class="dropdown" style="width:110px;">
+                                        <option value="Pending" {% if t.status == 'Pending' %}selected{% endif %}>Pending</option>
+                                        <option value="In Progress" {% if t.status == 'In Progress' %}selected{% endif %}>In Progress</option>
+                                        <option value="Completed" {% if t.status == 'Completed' %}selected{% endif %}>Completed</option>
+                                    </select>
+                                    <button type="submit" class="button-common" style="padding:2px 8px; font-size:10px;">Save</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="portal-empty">No tasks found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

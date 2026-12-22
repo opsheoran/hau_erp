@@ -340,7 +340,11 @@ function fetchCourses() {
     const ddlCourse = document.getElementById('ddlCourse');
     
     // Clear current options
-    ddlCourse.innerHTML = '<option value="">-- Loading... --</option>';
+    ddlCourse.textContent = '';
+    const loadOpt = document.createElement('option');
+    loadOpt.value = '';
+    loadOpt.textContent = '-- Loading... --';
+    ddlCourse.appendChild(loadOpt);
     
     fetch('{{ url_for("student_portal.course_addition_withdrawal") }}', {
         method: 'POST',
@@ -353,7 +357,13 @@ function fetchCourses() {
     })
     .then(response => response.json())
     .then(data => {
-        ddlCourse.innerHTML = '<option value="" data-th="0" data-pr="0">-- Select Course --</option>';
+        ddlCourse.textContent = '';
+        const defOpt = document.createElement('option');
+        defOpt.value = '';
+        defOpt.setAttribute('data-th', '0');
+        defOpt.setAttribute('data-pr', '0');
+        defOpt.textContent = '-- Select Course --';
+        ddlCourse.appendChild(defOpt);
         data.courses.forEach(course => {
             const option = document.createElement('option');
             option.value = course.id;
@@ -367,7 +377,11 @@ function fetchCourses() {
     })
     .catch(error => {
         console.error('Error fetching courses:', error);
-        ddlCourse.innerHTML = '<option value="">-- Error loading courses --</option>';
+        ddlCourse.textContent = '';
+        const errOpt = document.createElement('option');
+        errOpt.value = '';
+        errOpt.textContent = '-- Error loading courses --';
+        ddlCourse.appendChild(errOpt);
     });
 }
 

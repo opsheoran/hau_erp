@@ -7,6 +7,7 @@
 
     <div style="padding: 15px;">
         <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <table class="form-table" width="100%">
                 <tr>
                     <td class="vtext" width="15%">College</td>
@@ -67,7 +68,8 @@
                     <td class="vtext">Report Format</td>
                     <td class="colon">:</td>
                     <td colspan="4" style="font-size:11px;">
-                        <label><input type="radio" name="rpt_format" value="Excel"> Excel Format</label>
+                        <label><input type="radio" name="rpt_format" value="Word"> Word Format</label>
+                        <label style="margin-left:15px;"><input type="radio" name="rpt_format" value="Excel"> Excel Format</label>
                         <label style="margin-left:15px;"><input type="radio" name="rpt_format" value="PDF" checked> PDF Format</label>
                     </td>
                 </tr>
@@ -88,9 +90,13 @@ function loadSpecializations() {
     var collegeId = document.getElementById('ddlCollege').value;
     var degreeId  = document.getElementById('ddlDegree').value;
     var ddl = document.getElementById('ddlBranch');
-    ddl.innerHTML = '<option value="0">--Select Specialization--</option>';
+    ddl.replaceChildren();
+    var o0 = document.createElement('option');
+    o0.value = '0';
+    o0.textContent = '--Select Specialization--';
+    ddl.appendChild(o0);
     if (!collegeId || collegeId === '0' || !degreeId || degreeId === '0') return;
-    fetch('/academics/api/college/' + collegeId + '/degree/' + degreeId + '/specializations')
+    fetch('/academics/api/college/' + encodeURIComponent(collegeId) + '/degree/' + encodeURIComponent(degreeId) + '/specializations')
         .then(function(r){ return r.json(); })
         .then(function(data){
             data.forEach(function(item) {

@@ -146,64 +146,64 @@
 </div>
 
 <script>
+function setSingleOpt(sel, val, txt) {
+    if (!sel) return;
+    sel.replaceChildren();
+    var o = document.createElement('option'); o.value = val; o.textContent = txt; sel.appendChild(o);
+}
+
 function resetStudentAndCourses() {
     var ddlStudent = document.getElementById('ddlStudent');
     if (ddlStudent) {
-        ddlStudent.innerHTML = '<option value=\"\">--Select Student--</option>';
+        setSingleOpt(ddlStudent, '', '--Select Student--');
         ddlStudent.disabled = true;
     }
 }
 
 function loadDegrees() {
     var cid = document.getElementById('ddlCollege').value;
-    // Reset everything on college change (live behavior).
     document.getElementById('ddlSession').value = '';
-    document.getElementById('ddlDegree').innerHTML = '<option value=\"\">--Select Degree--</option>';
+    setSingleOpt(document.getElementById('ddlDegree'), '', '--Select Degree--');
     var branch = document.getElementById('ddlBranch');
-    branch.innerHTML = '<option value=\"0\">-- Select Department --</option>';
+    setSingleOpt(branch, '0', '-- Select Department --');
     branch.disabled = true;
     document.getElementById('ddlSemester').value = '';
     resetStudentAndCourses();
 
     if (!cid) return;
-    fetch('/academics/api/college/' + cid + '/degrees')
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
         .then(r => r.json())
         .then(data => {
             var ddl = document.getElementById('ddlDegree');
-            ddl.innerHTML = '<option value=\"\">--Select Degree--</option>';
-            data.forEach(function(d) {
-                var o = document.createElement('option');
-                o.value = d.id;
-                o.textContent = d.name;
-                ddl.appendChild(o);
+            setSingleOpt(ddl, '', '--Select Degree--');
+            (data || []).forEach(function(d) {
+                var o = document.createElement('option'); o.value = d.id; o.textContent = d.name; ddl.appendChild(o);
             });
-            document.getElementById('ddlBranch').innerHTML = '<option value=\"0\">-- Select Department --</option>';
+            setSingleOpt(document.getElementById('ddlBranch'), '0', '-- Select Department --');
         });
 }
 
 function onDegreeChange() {
     var did = document.getElementById('ddlDegree').value;
     var cid = document.getElementById('ddlCollege').value;
-    // Reset dependent fields when degree changes.
     var ddlBranch = document.getElementById('ddlBranch');
-    ddlBranch.innerHTML = '<option value=\"0\">-- Select Department --</option>';
+    setSingleOpt(ddlBranch, '0', '-- Select Department --');
     ddlBranch.disabled = true;
     document.getElementById('ddlSemester').value = '';
     resetStudentAndCourses();
 
     if (!did || !cid) return;
-    fetch('/academics/api/degree/' + did + '/branches')
+    fetch('/academics/api/degree/' + encodeURIComponent(did) + '/branches')
         .then(r => r.json())
         .then(data => {
             var ddl = document.getElementById('ddlBranch');
-            ddl.innerHTML = '<option value=\"0\">-- Select Department --</option>';
-            data.forEach(function(b) {
+            setSingleOpt(ddl, '0', '-- Select Department --');
+            (data || []).forEach(function(b) {
                 var o = document.createElement('option');
                 o.value = b.id || b.pk_branchid;
                 o.textContent = b.name || b.Branchname;
                 ddl.appendChild(o);
             });
-            // Department is optional; enable only if any options are returned.
             ddl.disabled = (data.length === 0);
         });
 }

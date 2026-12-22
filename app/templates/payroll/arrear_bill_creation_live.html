@@ -1,0 +1,373 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmArrearBill" action="{{ url_for('payroll.arrear_bill_creation') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="delete_bill_id" id="ab_delete_bill_id" value="">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Controlling Office</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%">
+                        <select name="controlling_id" id="ab_controlling" class="dropdown w-250" required>
+                            <option value="">--Select Controlling Office--</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {% if filters.controlling_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Fund Type</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%">
+                        <select name="fund_id" id="ab_fund" class="dropdown w-250" {% if fetched %}disabled{% else %}required{% endif %}>
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if fetched %}<input type="hidden" name="fund_id" value="{{ filters.fund_id }}">{% endif %}
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td>
+                        <select name="ddo_id" id="ab_ddo" class="dropdown w-250" {% if fetched %}disabled{% endif %}>
+                            <option value="">--Select DDO--</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if fetched %}<input type="hidden" name="ddo_id" value="{{ filters.ddo_id }}">{% endif %}
+                    </td>
+                    <td class="vtext">Scheme Group</td><td class="colon">:</td>
+                    <td>
+                        <select name="scheme_group_id" id="ab_scheme_group" class="dropdown w-250" {% if fetched %}disabled{% endif %}>
+                            <option value="">--Select Scheme Group--</option>
+                            {% for sg in lookups.scheme_groups %}
+                            <option value="{{ sg.id }}" {% if filters.scheme_group_id|string == sg.id|string %}selected{% endif %}>{{ sg.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if fetched %}<input type="hidden" name="scheme_group_id" value="{{ filters.scheme_group_id }}">{% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="month" id="ab_month" class="dropdown w-250" {% if fetched %}disabled{% else %}required{% endif %}>
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if fetched %}<input type="hidden" name="month" value="{{ filters.month }}">{% endif %}
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
+                    <td>
+                        <select name="scheme_id" id="ab_scheme" class="dropdown w-250" {% if fetched %}disabled{% endif %}>
+                            <option value="">-- Select Scheme --</option>
+                            {% for sc in lookups.schemes %}
+                            <option value="{{ sc.id }}" {% if filters.scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if fetched %}<input type="hidden" name="scheme_id" value="{{ filters.scheme_id }}">{% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="year" id="ab_year" class="dropdown w-250" {% if fetched %}disabled{% else %}required{% endif %}>
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if fetched %}<input type="hidden" name="year" value="{{ filters.year }}">{% endif %}
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Budget Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="budget_ddo_id" id="ab_budget_ddo" class="dropdown w-250" required>
+                            <option value="">-- Select Department --</option>
+                            {% for bd in lookups.budget_ddos %}
+                            <option value="{{ bd.id }}" {% if filters.budget_ddo_id == bd.id %}selected{% endif %}>{{ bd.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Arrear Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="arrear_type" id="ab_arrear_type" class="dropdown w-250" {% if fetched %}disabled{% else %}required{% endif %}>
+                            <option value="D" {% if filters.arrear_type == 'D' %}selected{% endif %}>DA Arrear</option>
+                            <option value="I" {% if filters.arrear_type == 'I' %}selected{% endif %}>Other Arrear</option>
+                        </select>
+                        {% if fetched %}<input type="hidden" name="arrear_type" value="{{ filters.arrear_type }}">{% endif %}
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Sub-Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="sub_dept_id" id="ab_sub_dept" class="dropdown w-250" required>
+                            <option value="">-- Select Sub-Department --</option>
+                            {% for sd in lookups.sub_departments %}
+                            <option value="{{ sd.id }}" {% if filters.sub_dept_id|string == sd.id|string %}selected{% endif %}>{{ sd.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Arrear Reason</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="arrear_reason" id="ab_arrear_reason" class="dropdown w-250" required>
+                            <option value="">-- Select --</option>
+                            {% for ar in lookups.arrear_reasons %}
+                            <option value="{{ ar.id }}" {% if filters.arrear_reason|string == ar.id|string %}selected{% endif %}>{{ ar.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Budget Fund Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="budget_fund_id" id="ab_budget_fund" class="dropdown w-250" required>
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.budget_fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="3"></td>
+                    <td class="vtext">Budget Scheme</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="budget_anc_id" id="ab_budget_anc" class="dropdown w-250" required>
+                            <option value="">-- Select Scheme --</option>
+                            {% for bs in lookups.budget_schemes %}
+                            <option value="{{ bs.id }}" {% if filters.budget_anc_id|string == bs.id|string %}selected{% endif %}>{{ bs.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+
+            <div style="margin-top:10px;">
+                <input type="submit" name="action" value="VIEW" class="button-common">
+                <input type="submit" name="action" value="RESET ALL" class="button-common" style="margin-left:8px;" formnovalidate>
+                <span id="lblAbMsg" style="margin-left:12px; color:#c00000; font-weight:bold;">{{ status_msg }}</span>
+            </div>
+
+            <!-- Grid 1: List of Employee (Arrear Processed) -->
+            <div style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee (Arrear Processed)</span></div>
+                <div style="width:100%; min-height:90px; max-height:220px; overflow:auto; border:1px solid #8ea6c1; background:#fff;">
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="gvEmpDtls">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="6%"><label style="cursor:pointer;"><input type="checkbox" id="chkAbAllEmp" checked onclick="abToggle('.chkAbEmp', this.checked)"> All</label></th>
+                                <th width="5%">S.No.</th>
+                                <th width="11%">Code</th>
+                                <th width="19%">Name</th>
+                                <th width="18%">Designation</th>
+                                <th width="9%">FundType</th>
+                                <th width="8%">Scheme</th>
+                                <th width="8%">Gross Amount</th>
+                                <th width="8%">Total Deductions</th>
+                                <th width="8%">NetPay</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in emp_rows %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                <td align="center"><input type="checkbox" class="chkAbEmp" name="arrear_ids" value="{{ r.pk_arrearid }}" checked></td>
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="center">{{ r.empcode }}</td>
+                                <td align="left">{{ r.empname }}</td>
+                                <td align="left">{{ r.designation }}</td>
+                                <td align="left">{{ r.fund_type }}</td>
+                                <td align="center">{{ r.scheme_code }}</td>
+                                <td align="right">{{ "%.2f"|format(r.gross) }}</td>
+                                <td align="right">{{ "%.2f"|format(r.deductions) }}</td>
+                                <td align="right">{{ "%.2f"|format(r.net_pay) }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="10" align="center" style="padding:10px;">{% if fetched %}Record Not Found!{% else %}Click VIEW to load processed arrear employees.{% endif %}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if fetched %}
+                <div style="margin:4px 0 8px; font-weight:bold; color:#c00000; font-size:12px;" id="lblCount1">
+                    Total {{ emp_rows|length }} Employee Found!
+                </div>
+                {% endif %}
+            </div>
+
+            <div style="margin-top:8px;">
+                <input type="submit" name="action" value="Create Arrear Bills" class="button-common" {% if not fetched %}disabled{% endif %}>
+                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+            </div>
+
+            <!-- Grid 2: List of Arrear Bills (Not Sent for Approval) -->
+            <div style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Arrear Bills (Not Sent for Approval)</span></div>
+                <div style="color:#c00000; font-weight:bold; font-size:12px; margin:4px 0 6px;">*Note: Red Color Bill Numbers are rejected by Department.</div>
+                <div style="width:100%; min-height:90px; max-height:220px; overflow:auto; border:1px solid #8ea6c1; background:#fff;">
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="gvBillCreated">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="5%"><label style="cursor:pointer;"><input type="checkbox" id="chkAbAllBills" onclick="abToggle('.chkAbBill', this.checked)"> All</label></th>
+                                <th width="5%">S.No.</th>
+                                <th width="22%">Auto Generated Bill No.</th>
+                                <th width="7%">Scheme</th>
+                                <th width="14%">Manual Bill No.</th>
+                                <th width="14%">Bill Date</th>
+                                <th width="9%">Gross Amount</th>
+                                <th width="9%">Total Deductions</th>
+                                <th width="9%">Net Pay</th>
+                                <th width="6%">DELETE</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in bill_rows %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                <td align="center"><input type="checkbox" class="chkAbBill" name="bill_ids" value="{{ b.pk_billid }}"></td>
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="left">
+                                    <span style="font-weight:bold; color:{{ '#c00000' if b.is_reject else '#0b5394' }};">{{ b.billno }}</span>
+                                </td>
+                                <td align="center">{{ b.scheme_code }}</td>
+                                <td align="center">
+                                    <input type="text" class="textbox" name="manual_bill_{{ b.pk_billid }}" value="{{ b.manualbillno }}" maxlength="50" style="width:92%;">
+                                </td>
+                                <td align="center" style="white-space:nowrap;">
+                                    <input type="text" class="textbox datepicker" id="ab_bdt_{{ loop.index }}" name="bill_date_{{ b.pk_billid }}" value="{{ b.bill_date }}" maxlength="10" style="width:82px;" autocomplete="off">
+                                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="ab_bdt_{{ loop.index }}" style="vertical-align:middle; cursor:pointer; margin-left:2px;">
+                                </td>
+                                <td align="right">{{ "%.2f"|format(b.gross) }}</td>
+                                <td align="right">{{ "%.2f"|format(b.deductions) }}</td>
+                                <td align="right">{{ "%.2f"|format(b.net_pay) }}</td>
+                                <td align="center">
+                                    <button type="submit" name="action" value="DELETE_BILL" class="crud-icon" title="Delete Bill"
+                                            style="background:none; border:none; padding:0; cursor:pointer;"
+                                            onclick="if(!confirm('Are you sure you want to delete this Arrear Bill?')) return false; document.getElementById('ab_delete_bill_id').value='{{ b.pk_billid }}';">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="10" align="center" style="padding:10px;">No arrear bills found.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if fetched %}
+                <div style="margin:4px 0 8px; font-weight:bold; color:#c00000; font-size:12px;" id="lblCount2">
+                    Total {{ bill_rows|length }} Arrear Bill Created!
+                </div>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+const AB_API_DDOS = {{ url_for('payroll.api_ddos')|tojson }};
+const AB_API_GROUPS = {{ url_for('payroll.api_scheme_groups')|tojson }};
+const AB_API_SCHEMES = {{ url_for('payroll.api_scheme_codes')|tojson }};
+const AB_API_SUBDEPTS = {{ url_for('payroll.api_budget_sub_departments')|tojson }};
+
+function abToggle(sel, checked) {
+    document.querySelectorAll(sel).forEach(function(cb) { cb.checked = checked; });
+}
+
+function abSetOptions(sel, items, placeholder, keepVal) {
+    if (!sel) return;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = placeholder;
+    sel.appendChild(ph);
+    (items || []).forEach(function(it) {
+        const opt = document.createElement('option');
+        opt.value = String(it.id);
+        opt.textContent = String(it.name);
+        if (keepVal && String(it.id) === String(keepVal)) opt.selected = true;
+        sel.appendChild(opt);
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const ctrlSel = document.getElementById('ab_controlling');
+    const ddoSel = document.getElementById('ab_ddo');
+    const fundSel = document.getElementById('ab_fund');
+    const grpSel = document.getElementById('ab_scheme_group');
+    const scSel = document.getElementById('ab_scheme');
+    const bddoSel = document.getElementById('ab_budget_ddo');
+    const subSel = document.getElementById('ab_sub_dept');
+    const bfundSel = document.getElementById('ab_budget_fund');
+    const bancSel = document.getElementById('ab_budget_anc');
+
+    if (ctrlSel) {
+        ctrlSel.addEventListener('change', async function() {
+            const cid = this.value;
+            if (!cid) { abSetOptions(ddoSel, [], '--Select DDO--', ''); return; }
+            const items = await fetch(AB_API_DDOS + '?controlling_id=' + encodeURIComponent(cid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+            abSetOptions(ddoSel, items, '--Select DDO--', '');
+        });
+    }
+    if (fundSel) {
+        fundSel.addEventListener('change', async function() {
+            const fid = this.value;
+            if (!fid) { abSetOptions(grpSel, [], '--Select Scheme Group--', ''); abSetOptions(scSel, [], '-- Select Scheme --', ''); return; }
+            const [grps, scs] = await Promise.all([
+                fetch(AB_API_GROUPS + '?fund_id=' + encodeURIComponent(fid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []),
+                fetch(AB_API_SCHEMES + '?fund_id=' + encodeURIComponent(fid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []),
+            ]);
+            abSetOptions(grpSel, grps, '--Select Scheme Group--', '');
+            abSetOptions(scSel, scs, '-- Select Scheme --', '');
+        });
+    }
+    if (grpSel) {
+        grpSel.addEventListener('change', async function() {
+            const fid = fundSel ? fundSel.value : '';
+            const gid = this.value;
+            if (!fid) return;
+            const url = AB_API_SCHEMES + '?fund_id=' + encodeURIComponent(fid) + (gid ? '&group_id=' + encodeURIComponent(gid) : '');
+            const scs = await fetch(url, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+            abSetOptions(scSel, scs, '-- Select Scheme --', '');
+        });
+    }
+    if (bddoSel) {
+        bddoSel.addEventListener('change', async function() {
+            const bid = this.value;
+            if (!bid) { abSetOptions(subSel, [], '-- Select Sub-Department --', ''); return; }
+            const items = await fetch(AB_API_SUBDEPTS + '?budget_ddo_id=' + encodeURIComponent(bid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+            abSetOptions(subSel, items, '-- Select Sub-Department --', '');
+        });
+    }
+    if (bfundSel) {
+        bfundSel.addEventListener('change', async function() {
+            const bfid = this.value;
+            if (!bfid) { abSetOptions(bancSel, [], '-- Select Scheme --', ''); return; }
+            const items = await fetch(AB_API_SCHEMES + '?fund_id=' + encodeURIComponent(bfid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+            abSetOptions(bancSel, items, '-- Select Scheme --', '');
+        });
+    }
+
+    document.querySelectorAll('.cal-trigger').forEach(function(img) {
+        img.addEventListener('click', function() {
+            const el = document.getElementById(this.dataset.target);
+            if (el && el._flatpickr) el._flatpickr.open();
+            else if (el) el.focus();
+        });
+    });
+});
+</script>
+{% endblock %}

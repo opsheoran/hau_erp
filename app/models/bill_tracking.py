@@ -1,0 +1,2006 @@
+from datetime import datetime
+from app.db import DB
+from app.security import safe_int, safe_float, safe_str, safe_date_iso
+
+
+class BillTrackingModel:
+    """Data access layer for Bill Tracking (Module 82) backed by live HAU Acct_* / BMS_* tables."""
+
+    # ------------------------------------------------------------------
+    # DASHBOARD CHARTS (2 LIVE HIGHCHARTS CARDS ON Admin_Home.aspx?MID=ODI=)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def get_default_dashboard_fin_id():
+        row = DB.fetch_one("""
+            SELECT TOP 1 B.Fk_FinId AS id
+            FROM Acct_Bill_Master B
+            INNER JOIN SAL_Financial_Year FY ON B.Fk_FinId = FY.pk_finid
+            ORDER BY FY.date1 DESC
+        """)
+        if row:
+            return row['id']
+        return BillTrackingModel.get_active_fin_year()['id']
+
+    @staticmethod
+    def get_user_default_ddo(user_id=None):
+        if user_id:
+            ddo = DB.fetch_scalar("""
+                SELECT TOP 1 E.fk_ddoid FROM UM_Users_Mst U
+                INNER JOIN SAL_Employee_Mst E ON U.fk_empId = E.pk_empid
+                WHERE U.pk_userId = ? AND ISNULL(E.fk_ddoid, '') <> ''
+            """, [safe_str(user_id, 30)])
+            if ddo:
+                return ddo
+        return DB.fetch_scalar("SELECT TOP 1 pk_ddoid FROM DDO_Mst WHERE Description = 'Comptroller'") or 'VC-37'
+
+    @staticmethod
+    def get_dashboard_bill_details(fin_id='', ddo_id='', sector_id='', month=''):
+        where, params = "WHERE 1=1", []
+        if fin_id:
+            where += " AND B.Fk_FinId = ?"
+            params.append(fin_id)
+        if ddo_id:
+            where += " AND B.Fk_ddoId = ?"
+            params.append(ddo_id)
+        if sector_id:
+            where += " AND ISNULL(B.Fk_SectorId, 1) = ?"
+            params.append(safe_int(sector_id, 1))
+        if month:
+            where += " AND MONTH(B.BillDate) = ?"
+            params.append(safe_int(month, 0))
+        rows = DB.fetch_all(f"""
+            SELECT ISNULL(BT.Billtype, 'Other') AS bill_type, COUNT(*) AS cnt
+            FROM Acct_Bill_Master B
+            LEFT JOIN Acct_BillType_Mst BT ON B.Fk_BillTypeId = BT.pk_billTypeId
+            {where}
+            GROUP BY ISNULL(BT.Billtype, 'Other')
+            ORDER BY bill_type ASC
+        """, params)
+        return {
+            'categories': [r['bill_type'] for r in rows],
+            'counts': [int(r['cnt'] or 0) for r in rows],
+        }
+
+    @staticmethod
+    def get_dashboard_bill_process(fin_id='', ddo_id='', sector_id='', bill_type_id=''):
+        where, params = "WHERE 1=1", []
+        if fin_id:
+            where += " AND B.Fk_FinId = ?"
+            params.append(fin_id)
+        if ddo_id:
+            where += " AND B.Fk_ddoId = ?"
+            params.append(ddo_id)
+        if sector_id:
+            where += " AND ISNULL(B.Fk_SectorId, 1) = ?"
+            params.append(safe_int(sector_id, 1))
+        if bill_type_id:
+            where += " AND B.Fk_BillTypeId = ?"
+            params.append(safe_int(bill_type_id, 0))
+        r = DB.fetch_one(f"""
+            SELECT
+                SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 THEN 1 ELSE 0 END) AS submitted,
+                SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 0 THEN 1 ELSE 0 END) AS pendings,
+                SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 AND ISNULL(B.IsReject, 0) = 0 AND ISNULL(B.IsSenttoAcc, 0) = 0 AND IA.has_pend = 1 THEN 1 ELSE 0 END) AS internal_aud,
+                SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 AND ISNULL(B.IsReject, 0) = 0 AND ISNULL(B.IsSenttoAcc, 0) = 0 AND EA.has_pend = 1 THEN 1 ELSE 0 END) AS external_aud,
+                SUM(CASE WHEN ISNULL(B.IsReject, 0) = 1 THEN 1 ELSE 0 END) AS rejected,
+                SUM(CASE WHEN ISNULL(B.IsSenttoAcc, 0) = 1 THEN 1 ELSE 0 END) AS sent_to_acct
+            FROM Acct_Bill_Master B
+            OUTER APPLY (
+                SELECT TOP 1 1 AS has_pend FROM Acct_BillApproval_Detail AD
+                WHERE AD.fk_billId = B.Pk_BillId AND AD.ApprovedStatus = 'P'
+            ) IA
+            OUTER APPLY (
+                SELECT TOP 1 1 AS has_pend FROM Acct_AuditorApproval_Details AU
+                WHERE AU.Fk_BillId = B.Pk_BillId AND AU.BillStatus = 'P'
+            ) EA
+            {where}
+        """, params) or {}
+        cats = ['Submitted', 'Pendings', 'InternalAuditor', 'ExternalAuditor', 'Rejected', 'SentToAccount']
+        vals = [
+            int(r.get('submitted') or 0),
+            int(r.get('pendings') or 0),
+            int(r.get('internal_aud') or 0),
+            int(r.get('external_aud') or 0),
+            int(r.get('rejected') or 0),
+            int(r.get('sent_to_acct') or 0),
+        ]
+        return {'categories': cats, 'counts': vals}
+
+    @staticmethod
+    def search_users(q='', limit=100):
+        q = safe_str(q, 80)
+        if q:
+            return DB.fetch_all(f"""
+                SELECT TOP {int(limit)} U.pk_userId AS id, U.loginname,
+                       U.loginname + CASE WHEN ISNULL(U.name, '') <> '' THEN ' - ' + U.name ELSE '' END AS name,
+                       ISNULL(U.name, U.loginname) AS emp_name
+                FROM UM_Users_Mst U
+                WHERE ISNULL(U.active, 1) = 1 AND (U.loginname LIKE ? OR ISNULL(U.name, '') LIKE ?)
+                ORDER BY U.loginname
+            """, [f'%{q}%', f'%{q}%'])
+        return DB.fetch_all(f"""
+            SELECT TOP {int(limit)} U.pk_userId AS id, U.loginname,
+                   U.loginname + CASE WHEN ISNULL(U.name, '') <> '' THEN ' - ' + U.name ELSE '' END AS name,
+                   ISNULL(U.name, U.loginname) AS emp_name
+            FROM UM_Users_Mst U WHERE ISNULL(U.active, 1) = 1 ORDER BY U.loginname
+        """)
+
+    @staticmethod
+    def get_approval_levels_filtered(ddo_id='', sector_id='', bill_type_id=''):
+        where, params = "WHERE 1=1", []
+        if ddo_id:
+            where += " AND A.Fk_ddoId = ?"
+            params.append(ddo_id)
+        if sector_id:
+            where += " AND ISNULL(A.Fk_sectorId, 1) = ?"
+            params.append(safe_int(sector_id, 1))
+        if bill_type_id:
+            where += " AND A.Fk_billTypeId = ?"
+            params.append(safe_int(bill_type_id, 0))
+        return DB.fetch_all(f"""
+            SELECT A.Pk_Id AS id,
+                   CAST(A.LevelOrder AS VARCHAR(5)) + '-' + ISNULL(A.LevelName, '') AS name,
+                   A.Fk_ddoId AS ddo_id, A.Fk_sectorId AS sector_id, A.Fk_billTypeId AS bt_id,
+                   A.LevelName, A.LevelOrder
+            FROM Acct_ApprovalLevel_Master A
+            {where}
+            ORDER BY A.LevelOrder ASC, A.LevelName ASC
+        """, params)
+
+    # ------------------------------------------------------------------
+    # LOOKUPS & LIVE BUDGET COUNTERS
+    # ------------------------------------------------------------------
+    @staticmethod
+    def get_fin_years():
+        return DB.fetch_all("""
+            SELECT pk_finid AS id,
+                   CAST(YEAR(date1) AS VARCHAR(4)) + '-' + CAST(YEAR(date2) AS VARCHAR(4)) AS name,
+                   CONVERT(VARCHAR(10), date1, 103) AS from_dmy,
+                   CONVERT(VARCHAR(10), date2, 103) AS to_dmy,
+                   ISNULL(active, 'N') AS active
+            FROM SAL_Financial_Year
+            ORDER BY date1 DESC
+        """)
+
+    @staticmethod
+    def get_active_fin_year(user_id=None):
+        if user_id:
+            u_fin = DB.fetch_one("""
+                SELECT TOP 1 F.pk_finid AS id,
+                       CAST(YEAR(F.date1) AS VARCHAR(4)) + '-' + CAST(YEAR(F.date2) AS VARCHAR(4)) AS name,
+                       CONVERT(VARCHAR(10), F.date1, 103) AS from_dmy,
+                       CONVERT(VARCHAR(10), F.date2, 103) AS to_dmy
+                FROM Acct_User_Configuration C
+                INNER JOIN SAL_Financial_Year F ON C.finid = F.pk_finid
+                WHERE C.userid = ?
+            """, [safe_str(user_id, 30)])
+            if u_fin:
+                return u_fin
+        row = DB.fetch_one("""
+            SELECT TOP 1 pk_finid AS id,
+                   CAST(YEAR(date1) AS VARCHAR(4)) + '-' + CAST(YEAR(date2) AS VARCHAR(4)) AS name,
+                   CONVERT(VARCHAR(10), date1, 103) AS from_dmy,
+                   CONVERT(VARCHAR(10), date2, 103) AS to_dmy
+            FROM SAL_Financial_Year
+            ORDER BY CASE WHEN ISNULL(active, 'N') = 'Y' THEN 0 ELSE 1 END, date1 DESC
+        """)
+        return row or {'id': '', 'name': '2025-2026', 'from_dmy': '01/04/2025', 'to_dmy': '31/03/2026'}
+
+    @staticmethod
+    def get_ddos():
+        return DB.fetch_all("""
+            SELECT pk_ddoid AS id,
+                   CASE WHEN ISNULL(Code, '') <> '' THEN '[' + LTRIM(RTRIM(Code)) + '] ' + Description ELSE Description END AS name,
+                   Description AS short_name
+            FROM DDO_Mst ORDER BY Description
+        """)
+
+    @staticmethod
+    def get_sectors():
+        return DB.fetch_all("SELECT Pk_SectorId AS id, Description AS name FROM BMS_Sector_Mst ORDER BY Description")
+
+    @staticmethod
+    def get_fund_types():
+        return DB.fetch_all("SELECT pk_fundid AS id, fundtype AS name FROM fundtype_master ORDER BY ISNULL(OrderNo, 99), fundtype")
+
+    @staticmethod
+    def get_schemes(fund_id=None):
+        if fund_id:
+            rows = DB.fetch_all("""
+                SELECT pk_anc AS id,
+                       CASE WHEN ISNULL(Headcode, '') <> '' THEN Headcode + ' - ' + HeadDescription ELSE HeadDescription END AS name
+                FROM Acct_HeadCode
+                WHERE fk_fundid = ? AND ISNULL(Active, 1) = 1
+                ORDER BY Headcode, HeadDescription
+            """, [safe_str(fund_id, 20)])
+            if rows:
+                return rows
+        return DB.fetch_all("""
+            SELECT TOP 400 pk_anc AS id,
+                   CASE WHEN ISNULL(Headcode, '') <> '' THEN Headcode + ' - ' + HeadDescription ELSE HeadDescription END AS name
+            FROM Acct_HeadCode
+            WHERE ISNULL(Active, 1) = 1
+            ORDER BY Headcode, HeadDescription
+        """)
+
+    @staticmethod
+    def get_soes():
+        return DB.fetch_all("""
+            SELECT Pk_BudgetHeadId AS id,
+                   CASE WHEN ISNULL(BudgetHeadCode, '') <> '' THEN BudgetHeadCode + ' - ' + Description ELSE Description END AS name
+            FROM BMS_BudgetHead_Mst ORDER BY BudgetHeadCode, Description
+        """)
+
+    @staticmethod
+    def get_bill_types(active_only=True):
+        where = "WHERE ISNULL(Active, 1) = 1" if active_only else ""
+        return DB.fetch_all(f"SELECT pk_billTypeId AS id, Billtype AS name, Description, Alias FROM Acct_BillType_Mst {where} ORDER BY Billtype")
+
+    @staticmethod
+    def get_party_categories():
+        return DB.fetch_all("SELECT pk_partyCatId AS id, Description AS name, ISNULL(Type, '') AS type, ISNULL(AdvanceType, '') AS adv_type FROM Acct_Party_Category_Mst ORDER BY Description")
+
+    @staticmethod
+    def get_parties(cat_id=None, limit=300):
+        where = "WHERE 1=1"
+        params = []
+        if cat_id:
+            where += " AND fk_partyCatId = ?"
+            params.append(safe_int(cat_id, 0))
+        return DB.fetch_all(f"""
+            SELECT TOP {int(limit)} pk_partyid AS id, [Party Name] AS name, fk_partyCatId AS cat_id,
+                   ISNULL([Acc No], '') AS acc_no, ISNULL([Ifsc Code], '') AS ifsc, ISNULL([Bank Name], '') AS bank_name
+            FROM Acct_Party_Mst {where} ORDER BY [Party Name]
+        """, params)
+
+    @staticmethod
+    def get_groups():
+        return DB.fetch_all("SELECT pk_grid AS id, GroupName AS name FROM Acct_Group_Master ORDER BY GroupName")
+
+    @staticmethod
+    def get_ledgers(group_id=None):
+        if group_id:
+            return DB.fetch_all("SELECT pk_lid AS id, LedgerName AS name FROM Acct_Ledger_Master WHERE fk_grid = ? ORDER BY LedgerName", [safe_str(group_id, 25)])
+        return DB.fetch_all("SELECT TOP 500 pk_lid AS id, LedgerName AS name FROM Acct_Ledger_Master ORDER BY LedgerName")
+
+    @staticmethod
+    def get_auditors(auditor_type=None):
+        where = "WHERE ISNULL(A.IsActive, 1) = 1"
+        params = []
+        if auditor_type:
+            where += " AND LOWER(ISNULL(A.AuditorType, '')) = LOWER(?)"
+            params.append(safe_str(auditor_type, 20))
+        return DB.fetch_all(f"""
+            SELECT A.Pk_auditorId AS id,
+                   ISNULL(A.LevelName, '') + ' (' + ISNULL(U.loginname, CAST(A.Fk_userId AS VARCHAR(20))) + ')' AS name,
+                   A.AuditorType, A.LevelName, A.Fk_userId
+            FROM Acct_Auditor_Mst A
+            LEFT JOIN UM_Users_Mst U ON A.Fk_userId = U.pk_userId
+            {where} ORDER BY A.AuditorType, A.LevelName
+        """, params)
+
+    @staticmethod
+    def get_paycells():
+        return DB.fetch_all("""
+            SELECT P.Pk_PayId AS id, ISNULL(P.LevelName, 'Pay Cell') AS name, P.Fk_userId
+            FROM Acct_PayCell_Mst P WHERE ISNULL(P.IsActive, 1) = 1 ORDER BY P.LevelName
+        """)
+
+    @staticmethod
+    def get_users():
+        return DB.fetch_all("""
+            SELECT TOP 1000 U.pk_userId AS id,
+                   U.loginname + CASE WHEN ISNULL(U.name, '') <> '' THEN ' ~ ' + U.name ELSE '' END AS name,
+                   U.loginname, U.name AS full_name
+            FROM UM_Users_Mst U WHERE ISNULL(U.active, 1) = 1 ORDER BY U.loginname
+        """)
+
+    @staticmethod
+    def get_taxes():
+        return DB.fetch_all("""
+            SELECT T.pk_Id AS id, T.Description AS name, ISNULL(T.Percentage, 0) AS pct,
+                   ISNULL(T.IsAdd, 0) AS is_add, ISNULL(T.IsDiscount, 0) AS is_disc,
+                   ISNULL(L.LedgerName, '') AS ledger_name, ISNULL(G.GroupName, '') AS group_name,
+                   T.fk_lid, T.fk_PartyId
+            FROM Acct_Tax_Mst T
+            LEFT JOIN Acct_Ledger_Master L ON T.fk_lid = L.pk_lid
+            LEFT JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
+            ORDER BY T.Description
+        """)
+
+    @staticmethod
+    def get_budget_counters(fin_id, ddo_id, sector_id=None, fund_id=None, anc_id=None, soe_id=None):
+        """Live Allotted Budget, Expenditure Consumed, Advance Consumed, Provision, Balance."""
+        if not (fin_id and ddo_id):
+            return {'allotted': 0.0, 'expense': 0.0, 'advance': 0.0, 'provision': 0.0, 'balance': 0.0}
+        # Allotted from BMS_BudgetSanctionUpdate_dtl / BMS_Budget_Dtl (via BMS_Budget_Mst / BMS_BudgetConsolidate)
+        allotted = 0.0
+        try:
+            b_sql = """
+                SELECT ISNULL(SUM(ISNULL(D.SanctionAmount, ISNULL(D.ApprovReqAmount, D.Amount))), 0)
+                FROM BMS_Budget_Dtl D
+                INNER JOIN BMS_Budget_Mst M ON D.fk_budgetID = M.pk_budgetID
+                LEFT JOIN BMS_Budget_Scheme_Dtl S ON S.fk_budgetid = M.pk_budgetID
+                WHERE M.fk_finid = ? AND M.fk_ddoID = ?
+            """
+            bp = [fin_id, ddo_id]
+            if sector_id:
+                b_sql += " AND M.fk_SectorID = ?"
+                bp.append(safe_int(sector_id, 0))
+            if fund_id:
+                b_sql += " AND M.fk_fundType = ?"
+                bp.append(fund_id)
+            if anc_id:
+                b_sql += " AND S.fk_anc = ?"
+                bp.append(safe_int(anc_id, 0))
+            if soe_id:
+                b_sql += " AND D.fk_budgetheadid = ?"
+                bp.append(safe_int(soe_id, 0))
+            allotted = float(DB.fetch_scalar(b_sql, bp) or 0)
+        except Exception:
+            allotted = 0.0
+
+        exp_sql = "SELECT ISNULL(SUM(ISNULL(GrossBillAmount, BillAmount)), 0) FROM Acct_Bill_Master WHERE Fk_FinId = ? AND Fk_ddoId = ? AND ISNULL(IsReject, 0) = 0"
+        ep = [fin_id, ddo_id]
+        if sector_id:
+            exp_sql += " AND Fk_SectorId = ?"
+            ep.append(safe_int(sector_id, 0))
+        if fund_id:
+            exp_sql += " AND Fk_FundId = ?"
+            ep.append(fund_id)
+        if anc_id:
+            exp_sql += " AND Fk_Anc = ?"
+            ep.append(safe_int(anc_id, 0))
+        if soe_id:
+            exp_sql += " AND Fk_BudgetHeadId = ?"
+            ep.append(safe_int(soe_id, 0))
+        expense = float(DB.fetch_scalar(exp_sql, ep) or 0)
+        advance = float(DB.fetch_scalar(exp_sql + " AND ISNULL(IsTempAdvance, 0) = 1", ep) or 0)
+
+        p_sql = "SELECT ISNULL(SUM(ISNULL(Amount, 0)), 0) FROM Acct_Expenditure_Provision WHERE fk_finId = ? AND fk_ddoId = ?"
+        pp = [fin_id, ddo_id]
+        if soe_id:
+            p_sql += " AND Fk_BudgetHeadId = ?"
+            pp.append(safe_int(soe_id, 0))
+        provision = float(DB.fetch_scalar(p_sql, pp) or 0)
+        balance = round(allotted - expense - provision, 2)
+        return {'allotted': round(allotted, 2), 'expense': round(expense, 2), 'advance': round(advance, 2), 'provision': round(provision, 2), 'balance': balance}
+
+    # ------------------------------------------------------------------
+    # MASTERS CRUD (14 PAGES + BILL CONFIGURATION)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def get_approval_levels(page=1, per_page=15, ddo_id='', bill_type_id=''):
+        offset = max(0, (page - 1) * per_page)
+        where = "WHERE 1=1"
+        params = []
+        if ddo_id:
+            where += " AND A.Fk_ddoId = ?"
+            params.append(ddo_id)
+        if bill_type_id:
+            where += " AND A.Fk_billTypeId = ?"
+            params.append(safe_int(bill_type_id, 0))
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_ApprovalLevel_Master A {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT A.Pk_Id AS id, A.Fk_ddoId, ISNULL(D.Description, A.Fk_ddoId) AS ddo_name,
+                   A.Fk_sectorId, ISNULL(S.Description, '-') AS sector_name,
+                   A.Fk_billTypeId, ISNULL(BT.Billtype, '') AS bill_type,
+                   A.LevelName, A.LevelOrder, ISNULL(A.IsRAO, 0) AS is_rao,
+                   ISNULL(A.IsRSA, 0) AS is_rsa, ISNULL(A.IsJD, 0) AS is_jd
+            FROM Acct_ApprovalLevel_Master A
+            LEFT JOIN DDO_Mst D ON A.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN BMS_Sector_Mst S ON A.Fk_sectorId = S.Pk_SectorId
+            LEFT JOIN Acct_BillType_Mst BT ON A.Fk_billTypeId = BT.pk_billTypeId
+            {where}
+            ORDER BY D.Description, BT.Billtype, A.LevelOrder, A.Pk_Id
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def save_approval_level(data, user_id):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        ddo_id = safe_str(data.get('ddo_id'), 20)
+        sector_id = safe_int(data.get('sector_id'), 0) or None
+        bt_id = safe_int(data.get('bill_type_id'), 0)
+        lvl_name = safe_str(data.get('level_name'), 100)
+        lvl_ord = safe_int(data.get('level_order'), 1, 1, 50)
+        ltype = safe_str(data.get('level_type'), 10).upper()
+        is_rao = 1 if ltype == 'RAO' else 0
+        is_rsa = 1 if ltype == 'RSA' else 0
+        is_jd = 1 if ltype == 'JD' else 0
+        if not (ddo_id and bt_id and lvl_name):
+            return False, 'Department/DDO, Bill Type, and Level Name are required.'
+        uid = safe_str(user_id, 20)
+        if pk_id:
+            DB.execute("""
+                UPDATE Acct_ApprovalLevel_Master
+                SET Fk_ddoId=?, Fk_sectorId=?, Fk_billTypeId=?, LevelName=?, LevelOrder=?,
+                    IsRAO=?, IsRSA=?, IsJD=?, Fk_updUserId=?, ModifyTime=GETDATE()
+                WHERE Pk_Id=?
+            """, [ddo_id, sector_id, bt_id, lvl_name, lvl_ord, is_rao, is_rsa, is_jd, uid, pk_id])
+            return True, 'Approval level updated successfully.'
+        DB.execute("""
+            INSERT INTO Acct_ApprovalLevel_Master
+                (Fk_ddoId, Fk_sectorId, Fk_billTypeId, LevelName, LevelOrder, IsActive, IsRAO, IsRSA, IsJD, Fk_insUserId, InsertedTime)
+            VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, GETDATE())
+        """, [ddo_id, sector_id, bt_id, lvl_name, lvl_ord, is_rao, is_rsa, is_jd, uid])
+        return True, 'Approval level saved successfully.'
+
+    @staticmethod
+    def delete_approval_level(pk_id):
+        return DB.execute("DELETE FROM Acct_ApprovalLevel_Master WHERE Pk_Id = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_approval_emp_mappings(page=1, per_page=15, ddo_id='', bill_type_id=''):
+        offset = max(0, (page - 1) * per_page)
+        where = "WHERE 1=1"
+        params = []
+        if ddo_id:
+            where += " AND A.Fk_ddoId = ?"
+            params.append(ddo_id)
+        if bill_type_id:
+            where += " AND A.Fk_billTypeId = ?"
+            params.append(safe_int(bill_type_id, 0))
+        total = DB.fetch_scalar(f"""
+            SELECT COUNT(*) FROM Acct_ApprovalLevel_UserMapping M
+            INNER JOIN Acct_ApprovalLevel_Master A ON M.Fk_appId = A.Pk_Id {where}
+        """, params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT M.Pk_Id AS id, M.Fk_appId, M.Fk_UserId,
+                   A.Fk_ddoId AS ddo_id, A.Fk_sectorId AS sector_id, A.Fk_billTypeId AS bill_type_id,
+                   ISNULL(D.Description, A.Fk_ddoId) AS ddo_name,
+                   ISNULL(S.Description, '-') AS sector_name,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   CAST(A.LevelOrder AS VARCHAR(5)) + '-' + ISNULL(A.LevelName, '') AS level_label,
+                   ISNULL(U.loginname, CAST(M.Fk_UserId AS VARCHAR(20))) AS user_name,
+                   ISNULL(U.name, '') AS emp_name
+            FROM Acct_ApprovalLevel_UserMapping M
+            INNER JOIN Acct_ApprovalLevel_Master A ON M.Fk_appId = A.Pk_Id
+            LEFT JOIN DDO_Mst D ON A.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN BMS_Sector_Mst S ON A.Fk_sectorId = S.Pk_SectorId
+            LEFT JOIN Acct_BillType_Mst BT ON A.Fk_billTypeId = BT.pk_billTypeId
+            LEFT JOIN UM_Users_Mst U ON M.Fk_UserId = U.pk_userId
+            {where}
+            ORDER BY D.Description ASC, ISNULL(S.Description, '-') ASC, BT.Billtype ASC, A.LevelOrder ASC, M.Pk_Id ASC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def save_approval_emp_mapping(data):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        app_id = safe_int(data.get('app_id'), 0)
+        uid = safe_str(data.get('map_user_id'), 25)
+        if not (app_id and uid):
+            return False, 'Approval Level and User Name are required.'
+        if pk_id:
+            DB.execute("UPDATE Acct_ApprovalLevel_UserMapping SET Fk_appId=?, Fk_UserId=? WHERE Pk_Id=?", [app_id, uid, pk_id])
+            return True, 'Approval Level & Employee mapping updated successfully.'
+        dup = DB.fetch_scalar("SELECT COUNT(*) FROM Acct_ApprovalLevel_UserMapping WHERE Fk_appId=? AND Fk_UserId=?", [app_id, uid])
+        if dup:
+            return False, 'This user is already mapped to the selected approval level.'
+        DB.execute("INSERT INTO Acct_ApprovalLevel_UserMapping (Fk_appId, Fk_UserId, IsActive) VALUES (?, ?, 1)", [app_id, uid])
+        return True, 'Approval Level & Employee mapping saved successfully.'
+
+    @staticmethod
+    def delete_approval_emp_mapping(pk_id):
+        return DB.execute("DELETE FROM Acct_ApprovalLevel_UserMapping WHERE Pk_Id = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def save_party_category(data):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        desc = safe_str(data.get('description'), 100)
+        is_adv = safe_str(data.get('is_advance'), 20)
+        adv_for = safe_str(data.get('advance_for'), 50)
+        if not desc:
+            return False, 'Party Category Name is required.'
+        if pk_id:
+            DB.execute("UPDATE Acct_Party_Category_Mst SET Description=?, Type=?, AdvanceType=? WHERE pk_partyCatId=?", [desc, is_adv, adv_for, pk_id])
+            return True, 'Party Category updated successfully.'
+        DB.execute("INSERT INTO Acct_Party_Category_Mst (Description, Type, AdvanceType) VALUES (?, ?, ?)", [desc, is_adv, adv_for])
+        return True, 'Party Category saved successfully.'
+
+    @staticmethod
+    def delete_party_category(pk_id):
+        return DB.execute("DELETE FROM Acct_Party_Category_Mst WHERE pk_partyCatId = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_parties_paginated(page=1, per_page=15, search_name='', cat_id='', pan='', tin=''):
+        offset = max(0, (page - 1) * per_page)
+        where = "WHERE 1=1"
+        params = []
+        if search_name:
+            where += " AND P.[Party Name] LIKE ?"
+            params.append(f"%{search_name}%")
+        if cat_id:
+            where += " AND P.fk_partyCatId = ?"
+            params.append(safe_int(cat_id, 0))
+        if pan:
+            where += " AND P.[Pan No] LIKE ?"
+            params.append(f"%{pan}%")
+        if tin:
+            where += " AND P.TinNo LIKE ?"
+            params.append(f"%{tin}%")
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Party_Mst P {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT P.pk_partyid AS id, P.fk_partyCatId AS cat_id,
+                   ISNULL(C.Description, '') AS cat_name,
+                   ISNULL(P.[Party Name], '') AS party_name,
+                   ISNULL(P.[Party Address], '') AS address,
+                   ISNULL(P.[Contact No], '') AS contact1,
+                   ISNULL(P.ContactNo2, '') AS contact2,
+                   ISNULL(P.EmailId, '') AS email,
+                   ISNULL(P.[Bank Name], '') AS bank_name,
+                   ISNULL(P.[Branch Name], '') AS branch_name,
+                   ISNULL(P.[Acc No], '') AS acc_no,
+                   ISNULL(P.[Ifsc Code], '') AS ifsc,
+                   ISNULL(P.[Pan No], '') AS pan,
+                   ISNULL(P.TinNo, '') AS tin,
+                   ISNULL(P.GST_No, '') AS gst,
+                   P.fk_lid AS ledger_id, L.fk_grid AS group_id,
+                   ISNULL(L.LedgerName, '') AS ledger_name,
+                   ISNULL(G.GroupName, '') AS group_name
+            FROM Acct_Party_Mst P
+            LEFT JOIN Acct_Party_Category_Mst C ON P.fk_partyCatId = C.pk_partyCatId
+            LEFT JOIN Acct_Ledger_Master L ON P.fk_lid = L.pk_lid
+            LEFT JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
+            {where}
+            ORDER BY P.[Party Name] ASC, P.pk_partyid ASC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def get_party_ledger_mappings_paginated(page=1, per_page=10, group_q='', ledger_q='', cat_q='', party_q=''):
+        offset = max(0, (page - 1) * per_page)
+        where = "WHERE P.fk_lid IS NOT NULL AND LTRIM(RTRIM(P.fk_lid)) <> ''"
+        params = []
+        if group_q:
+            where += " AND ISNULL(G.GroupName, '') LIKE ?"
+            params.append(f"%{group_q}%")
+        if ledger_q:
+            where += " AND ISNULL(L.LedgerName, '') LIKE ?"
+            params.append(f"%{ledger_q}%")
+        if cat_q:
+            where += " AND ISNULL(C.Description, '') LIKE ?"
+            params.append(f"%{cat_q}%")
+        if party_q:
+            where += " AND ISNULL(P.[Party Name], '') LIKE ?"
+            params.append(f"%{party_q}%")
+        total = DB.fetch_scalar(f"""
+            SELECT COUNT(*) FROM Acct_Party_Mst P
+            LEFT JOIN Acct_Party_Category_Mst C ON P.fk_partyCatId = C.pk_partyCatId
+            LEFT JOIN Acct_Ledger_Master L ON P.fk_lid = L.pk_lid
+            LEFT JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid {where}
+        """, params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT P.pk_partyid AS id, P.fk_partyCatId AS cat_id,
+                   ISNULL(C.Description, '') AS cat_name,
+                   ISNULL(P.[Party Name], '') AS party_name,
+                   P.fk_lid AS ledger_id, L.fk_grid AS group_id,
+                   ISNULL(L.LedgerName, '') AS ledger_name,
+                   ISNULL(G.GroupName, '') AS group_name
+            FROM Acct_Party_Mst P
+            LEFT JOIN Acct_Party_Category_Mst C ON P.fk_partyCatId = C.pk_partyCatId
+            LEFT JOIN Acct_Ledger_Master L ON P.fk_lid = L.pk_lid
+            LEFT JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
+            {where}
+            ORDER BY P.pk_partyid ASC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def delete_party_ledger_map(party_id):
+        return DB.execute("UPDATE Acct_Party_Mst SET fk_lid = NULL WHERE pk_partyid = ?", [safe_int(party_id, 0)])
+
+    @staticmethod
+    def save_party(data, loc_id=''):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        cat_id = safe_int(data.get('cat_id'), 0)
+        name = safe_str(data.get('party_name'), 150)
+        if not (cat_id and name):
+            return False, 'Party Category and Party Name are required.'
+        vals = [
+            cat_id, name, safe_str(data.get('address'), 250), safe_str(data.get('contact1'), 30),
+            safe_str(data.get('contact2'), 30), safe_str(data.get('email'), 100),
+            safe_str(data.get('bank_name'), 100), safe_str(data.get('branch_name'), 100),
+            safe_str(data.get('acc_no'), 50), safe_str(data.get('ifsc'), 30),
+            safe_str(data.get('pan'), 30), safe_str(data.get('tin'), 30), safe_str(data.get('gst'), 30),
+        ]
+        if pk_id:
+            DB.execute("""
+                UPDATE Acct_Party_Mst
+                SET fk_partyCatId=?, [Party Name]=?, [Party Address]=?, [Contact No]=?, ContactNo2=?, EmailId=?,
+                    [Bank Name]=?, [Branch Name]=?, [Acc No]=?, [Ifsc Code]=?, [Pan No]=?, TinNo=?, GST_No=?
+                WHERE pk_partyid=?
+            """, vals + [pk_id])
+            return True, 'Party updated successfully.'
+        DB.execute("""
+            INSERT INTO Acct_Party_Mst
+                (fk_partyCatId, [Party Name], [Party Address], [Contact No], ContactNo2, EmailId,
+                 [Bank Name], [Branch Name], [Acc No], [Ifsc Code], [Pan No], TinNo, GST_No, fk_locid)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, vals + [safe_str(loc_id, 20)])
+        return True, 'Party saved successfully.'
+
+    @staticmethod
+    def delete_party(pk_id):
+        return DB.execute("DELETE FROM Acct_Party_Mst WHERE pk_partyid = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def save_party_ledger_map(party_id, ledger_id):
+        pid = safe_int(party_id, 0)
+        lid = safe_str(ledger_id, 25)
+        if not (pid and lid):
+            return False, 'Party and Ledger are required.'
+        DB.execute("UPDATE Acct_Party_Mst SET fk_lid = ? WHERE pk_partyid = ?", [lid, pid])
+        return True, 'Party mapped to ledger successfully.'
+
+    @staticmethod
+    def save_auditor(data, loc_id=''):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        atype = safe_str(data.get('auditor_type') or 'Internal', 20)
+        lvl = safe_str(data.get('level_name'), 100)
+        uid = safe_str(data.get('map_user_id'), 25)
+        active = 1 if data.get('is_active') else 0
+        if not (lvl and uid):
+            return False, 'Level Name and User Name are required.'
+        if pk_id:
+            DB.execute("UPDATE Acct_Auditor_Mst SET AuditorType=?, LevelName=?, Fk_userId=?, IsActive=? WHERE Pk_auditorId=?", [atype, lvl, uid, active, pk_id])
+            return True, 'Auditor updated successfully.'
+        DB.execute("INSERT INTO Acct_Auditor_Mst (AuditorType, LevelName, Fk_userId, IsActive, fk_locid) VALUES (?, ?, ?, ?, ?)", [atype, lvl, uid, active, safe_str(loc_id, 20)])
+        return True, 'Auditor saved successfully.'
+
+    @staticmethod
+    def delete_auditor(pk_id):
+        return DB.execute("DELETE FROM Acct_Auditor_Mst WHERE Pk_auditorId = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_stations():
+        return DB.fetch_all("SELECT pk_stid AS id, st_name AS name FROM Station_Master ORDER BY st_name")
+
+    @staticmethod
+    def save_station(data):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        name = safe_str(data.get('st_name'), 100)
+        if not name:
+            return False, 'Station Name is required.'
+        if pk_id:
+            DB.execute("UPDATE Station_Master SET st_name = ? WHERE pk_stid = ?", [name, pk_id])
+            return True, 'Station updated successfully.'
+        DB.execute("INSERT INTO Station_Master (st_name) VALUES (?)", [name])
+        return True, 'Station saved successfully.'
+
+    @staticmethod
+    def delete_station(pk_id):
+        return DB.execute("DELETE FROM Station_Master WHERE pk_stid = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def change_user_fin_year(user_id, fin_id):
+        uid = safe_str(user_id, 30)
+        fid = safe_str(fin_id, 20)
+        if not (uid and fid):
+            return False, 'Financial Year is required.'
+        exists = DB.fetch_scalar("SELECT COUNT(*) FROM Acct_User_Configuration WHERE userid = ?", [uid])
+        if exists:
+            DB.execute("UPDATE Acct_User_Configuration SET finid = ? WHERE userid = ?", [fid, uid])
+        else:
+            DB.execute("INSERT INTO Acct_User_Configuration (userid, finid) VALUES (?, ?)", [uid, fid])
+        return True, 'Financial Year updated successfully.'
+
+    @staticmethod
+    def save_tax(data):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        desc = safe_str(data.get('description'), 100)
+        lid = safe_str(data.get('ledger_id'), 25) or None
+        pid = safe_int(data.get('party_id'), 0) or None
+        pct = safe_float(data.get('percentage'), 0.0, 0.0, 100.0)
+        is_add = 1 if data.get('nature') == 'ADD' else 0
+        is_disc = 1 if data.get('nature') == 'DED' else 0
+        calc = safe_str(data.get('calculation'), 30)
+        if not desc:
+            return False, 'Description is required.'
+        if pk_id:
+            DB.execute("UPDATE Acct_Tax_Mst SET Description=?, fk_lid=?, fk_PartyId=?, Percentage=?, IsAdd=?, IsDiscount=?, Calculate_Tax=? WHERE pk_Id=?",
+                       [desc, lid, pid, pct, is_add, is_disc, calc, pk_id])
+            return True, 'Tax/Deduction master updated successfully.'
+        DB.execute("INSERT INTO Acct_Tax_Mst (Description, fk_lid, fk_PartyId, Percentage, IsAdd, IsDiscount, Calculate_Tax) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   [desc, lid, pid, pct, is_add, is_disc, calc])
+        return True, 'Tax/Deduction master saved successfully.'
+
+    @staticmethod
+    def delete_tax(pk_id):
+        return DB.execute("DELETE FROM Acct_Tax_Mst WHERE pk_Id = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_hierarchies(page=1, per_page=15, is_metacon=False, ddo_id='', bill_type_id=''):
+        offset = max(0, (page - 1) * per_page)
+        tbl = 'Acct_BillApprovalFor_MTC_Hierarchy' if is_metacon else 'Acct_BillApproval_Hierarchy'
+        where = "WHERE 1=1"
+        params = []
+        if ddo_id:
+            where += " AND H.fk_ddoid = ?"
+            params.append(ddo_id)
+        if bill_type_id:
+            where += " AND H.fk_billtypeid = ?"
+            params.append(safe_int(bill_type_id, 0))
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM {tbl} H {where}", params) or 0
+        extra_cols = ", H.fk_Billddoid AS bill_ddo_id, H.fk_BillSectorid AS bill_sector_id, ISNULL(BD.Description, '') AS bill_ddo_name, ISNULL(BS.Description, '') AS bill_sector_name, ISNULL(H.IsExternal, 0) AS is_external_bit, CASE WHEN ISNULL(H.IsExternal, 0) = 1 THEN 'YES' ELSE 'NO' END AS is_external_txt" if is_metacon else ""
+        extra_joins = "LEFT JOIN DDO_Mst BD ON H.fk_Billddoid = BD.pk_ddoid LEFT JOIN BMS_Sector_Mst BS ON CAST(BS.Pk_SectorId AS VARCHAR(20)) = CAST(H.fk_BillSectorid AS VARCHAR(20))" if is_metacon else ""
+        rows = DB.fetch_all(f"""
+            SELECT H.pkid AS id, H.fk_ddoid AS ddo_id, H.fk_sectorid AS sector_id,
+                   H.fk_billtypeid AS bill_type_id, H.fk_appid AS app_id,
+                   H.fk_auditorid AS auditor_id, H.fk_paycellid AS paycell_id,
+                   ISNULL(H.IsSentToAcct, 0) AS is_sent_bit,
+                   ISNULL(D.Description, H.fk_ddoid) AS ddo_name,
+                   ISNULL(S.Description, '-') AS sector_name,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   H.LevelOrder,
+                   ISNULL(AL.LevelName, '') AS approval_level,
+                   ISNULL(AU.LevelName, '') AS auditor_name,
+                   ISNULL(PC.LevelName, '') AS paycell_name,
+                   CASE WHEN ISNULL(H.IsSentToAcct, 0) = 1 THEN 'YES' ELSE 'NO' END AS sent_to_acct
+                   {extra_cols}
+            FROM {tbl} H
+            LEFT JOIN DDO_Mst D ON H.fk_ddoid = D.pk_ddoid
+            LEFT JOIN BMS_Sector_Mst S ON H.fk_sectorid = S.Pk_SectorId
+            LEFT JOIN Acct_BillType_Mst BT ON H.fk_billtypeid = BT.pk_billTypeId
+            LEFT JOIN Acct_ApprovalLevel_Master AL ON H.fk_appid = AL.Pk_Id
+            LEFT JOIN Acct_Auditor_Mst AU ON H.fk_auditorid = AU.Pk_auditorId
+            LEFT JOIN Acct_PayCell_Mst PC ON H.fk_paycellid = PC.Pk_PayId
+            {extra_joins}
+            {where}
+            ORDER BY D.Description, BT.Billtype, H.LevelOrder, H.pkid
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def save_hierarchy(data, user_id, is_metacon=False):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        ddo_id = safe_str(data.get('ddo_id'), 20)
+        sec_id = safe_int(data.get('sector_id'), 0) or None
+        bt_id = safe_int(data.get('bill_type_id'), 0)
+        lvl_ord = safe_int(data.get('level_order'), 1, 1, 50)
+        app_id = safe_int(data.get('app_id'), 0) or None
+        aud_id = safe_int(data.get('auditor_id'), 0) or None
+        pc_id = safe_int(data.get('paycell_id'), 0) or None
+        sent = 1 if data.get('is_sent_to_acct') else 0
+        uid = safe_str(user_id, 20)
+        if not (ddo_id and bt_id):
+            return False, 'Department and Bill Type are required.'
+        if is_metacon:
+            bddo = safe_str(data.get('bill_ddo_id'), 20) or ddo_id
+            bsec = safe_str(data.get('bill_sector_id'), 20) or None
+            is_ext = 1 if data.get('is_external') else 0
+            if pk_id:
+                DB.execute("""
+                    UPDATE Acct_BillApprovalFor_MTC_Hierarchy
+                    SET fk_ddoid=?, fk_sectorid=?, fk_Billddoid=?, fk_BillSectorid=?, fk_billtypeid=?,
+                        LevelOrder=?, fk_appid=?, fk_auditorid=?, fk_paycellid=?, IsSentToAcct=?, IsExternal=?
+                    WHERE pkid=?
+                """, [ddo_id, sec_id, bddo, bsec, bt_id, lvl_ord, app_id, aud_id, pc_id, sent, is_ext, pk_id])
+                return True, 'METACON Approval hierarchy updated successfully.'
+            DB.execute("""
+                INSERT INTO Acct_BillApprovalFor_MTC_Hierarchy
+                    (fk_ddoid, fk_sectorid, fk_Billddoid, fk_BillSectorid, fk_billtypeid, LevelOrder,
+                     fk_appid, fk_auditorid, fk_paycellid, IsSentToAcct, IsExternal, InsUserid, InsDate)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE())
+            """, [ddo_id, sec_id, bddo, bsec, bt_id, lvl_ord, app_id, aud_id, pc_id, sent, is_ext, uid])
+        else:
+            if pk_id:
+                DB.execute("""
+                    UPDATE Acct_BillApproval_Hierarchy
+                    SET fk_ddoid=?, fk_sectorid=?, fk_billtypeid=?, LevelOrder=?,
+                        fk_appid=?, fk_auditorid=?, fk_paycellid=?, IsSentToAcct=?
+                    WHERE pkid=?
+                """, [ddo_id, sec_id, bt_id, lvl_ord, app_id, aud_id, pc_id, sent, pk_id])
+                return True, 'Approval hierarchy updated successfully.'
+            DB.execute("""
+                INSERT INTO Acct_BillApproval_Hierarchy
+                    (fk_ddoid, fk_sectorid, fk_billtypeid, LevelOrder, fk_appid, fk_auditorid, fk_paycellid, IsSentToAcct, InsUserid, InsDate)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE())
+            """, [ddo_id, sec_id, bt_id, lvl_ord, app_id, aud_id, pc_id, sent, uid])
+        return True, 'Approval hierarchy saved successfully.'
+
+    @staticmethod
+    def delete_hierarchy(pk_id, is_metacon=False):
+        tbl = 'Acct_BillApprovalFor_MTC_Hierarchy' if is_metacon else 'Acct_BillApproval_Hierarchy'
+        return DB.execute(f"DELETE FROM {tbl} WHERE pkid = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_da_rates():
+        return DB.fetch_all("SELECT Pk_id AS id, GradeType AS grade, In_Haryana AS in_haryana, Outside_Haryana AS out_haryana FROM Acct_DARate_Mst ORDER BY Pk_id")
+
+    @staticmethod
+    def save_da_rate(data):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        grade = safe_str(data.get('grade'), 50)
+        in_hr = safe_float(data.get('in_haryana'), 0.0, 0.0)
+        out_hr = safe_float(data.get('out_haryana'), 0.0, 0.0)
+        if not grade:
+            return False, 'Grade is required.'
+        if pk_id:
+            DB.execute("UPDATE Acct_DARate_Mst SET GradeType=?, In_Haryana=?, Outside_Haryana=? WHERE Pk_id=?", [grade, in_hr, out_hr, pk_id])
+            return True, 'DA Rate updated successfully.'
+        DB.execute("INSERT INTO Acct_DARate_Mst (GradeType, In_Haryana, Outside_Haryana) VALUES (?, ?, ?)", [grade, in_hr, out_hr])
+        return True, 'DA Rate saved successfully.'
+
+    @staticmethod
+    def delete_da_rate(pk_id):
+        return DB.execute("DELETE FROM Acct_DARate_Mst WHERE Pk_id = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_stipend_marked_students(degree_id=0, page=1, per_page=20):
+        offset = max(0, (page - 1) * per_page)
+        where = "WHERE ISNULL(M.IsActive, 1) = 1"
+        params = []
+        if degree_id:
+            where += " AND S.fk_degreeid = ?"
+            params.append(safe_int(degree_id, 0))
+        total = DB.fetch_scalar(f"""
+            SELECT COUNT(*) FROM ACCT_StudentDetail_Mst M
+            INNER JOIN SMS_Student_Mst S ON M.fk_SID = S.pk_sid {where}
+        """, params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT M.Pk_ACsid AS id,
+                   COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), S.AdmissionNo) AS reg_no,
+                   ISNULL(S.fullname, M.stu_name) AS student_name,
+                   ISNULL(C.collegename, '') AS college_name,
+                   ISNULL(B.Branchname, '') AS dept_name,
+                   ISNULL(ST.Description, 'Haryana') AS domicile,
+                   ISNULL(D.degreename, '') AS degree_name
+            FROM ACCT_StudentDetail_Mst M
+            INNER JOIN SMS_Student_Mst S ON M.fk_SID = S.pk_sid
+            LEFT JOIN SMS_College_Mst C ON S.fk_collegeid = C.pk_collegeid
+            LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
+            LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
+            LEFT JOIN Common_State_mst ST ON S.fk_stateid = ST.pk_StateID
+            {where}
+            ORDER BY M.Pk_ACsid DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def get_students_for_stipend_marking(degree_id):
+        did = safe_int(degree_id, 0)
+        if not did:
+            return []
+        return DB.fetch_all("""
+            SELECT TOP 500 S.pk_sid AS sid,
+                   COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), ISNULL(S.AdmissionNo, '')) AS reg_no,
+                   ISNULL(S.fullname, '') AS student_name,
+                   ISNULL(S.fname, '') AS father_name,
+                   ISNULL(D.degreename, '') AS degree_name,
+                   ISNULL(C.collegename, '') AS college_name,
+                   CASE WHEN EXISTS (SELECT 1 FROM ACCT_StudentDetail_Mst M WHERE M.fk_SID = S.pk_sid AND ISNULL(M.IsActive, 1) = 1) THEN 1 ELSE 0 END AS is_marked
+            FROM SMS_Student_Mst S
+            LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
+            LEFT JOIN SMS_College_Mst C ON S.fk_collegeid = C.pk_collegeid
+            WHERE S.fk_degreeid = ? AND ISNULL(S.IsRegCancel, 0) = 0
+            ORDER BY S.enrollmentno ASC, S.fullname ASC
+        """, [did])
+
+    @staticmethod
+    def save_stipend_markings(student_ids, user_id):
+        sids = [safe_int(x, 0) for x in student_ids if safe_int(x, 0)]
+        if not sids:
+            return False, 'Please select at least one student to mark for stipend.'
+        added = 0
+        for sid in sids:
+            ex = DB.fetch_one("SELECT Pk_ACsid FROM ACCT_StudentDetail_Mst WHERE fk_SID = ?", [sid])
+            if ex:
+                DB.execute("UPDATE ACCT_StudentDetail_Mst SET IsActive = 1 WHERE Pk_ACsid = ?", [ex['Pk_ACsid']])
+            else:
+                stu = DB.fetch_one("SELECT fullname FROM SMS_Student_Mst WHERE pk_sid = ?", [sid])
+                DB.execute("INSERT INTO ACCT_StudentDetail_Mst (fk_SID, stu_name, IsActive) VALUES (?, ?, 1)", [sid, (stu['fullname'] if stu else '')[:100]])
+            added += 1
+        return True, f'Marked {added} student(s) for stipend successfully.'
+
+    @staticmethod
+    def delete_stipend_student(pk_id):
+        return DB.execute("UPDATE ACCT_StudentDetail_Mst SET IsActive = 0 WHERE Pk_ACsid = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_bill_configs():
+        return DB.fetch_all("""
+            SELECT R.Pk_Id AS id, ISNULL(D.Description, R.Fk_DdoId) AS ddo_name,
+                   ISNULL(S.Description, '-') AS sector_name,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   ISNULL(U.loginname, CAST(R.Fk_UserID AS VARCHAR(20))) AS user_name
+            FROM Acct_Bill_RoleConfiguration R
+            LEFT JOIN DDO_Mst D ON R.Fk_DdoId = D.pk_ddoid
+            LEFT JOIN BMS_Sector_Mst S ON R.Fk_SectorId = S.Pk_SectorId
+            LEFT JOIN Acct_BillType_Mst BT ON R.Fk_BillTypeId = BT.pk_billTypeId
+            LEFT JOIN UM_Users_Mst U ON R.Fk_UserID = U.pk_userId
+            ORDER BY R.Pk_Id DESC
+        """)
+
+    @staticmethod
+    def save_bill_config(data, fin_id):
+        ddo_id = safe_str(data.get('ddo_id'), 20)
+        sec_id = safe_int(data.get('sector_id'), 0) or None
+        bt_id = safe_int(data.get('bill_type_id'), 0)
+        uid = safe_str(data.get('map_user_id'), 25)
+        if not (ddo_id and bt_id and uid):
+            return False, 'DDO/Department, Bill Type, and User Name are required.'
+        DB.execute("""
+            INSERT INTO Acct_Bill_RoleConfiguration (Fk_FinId, Fk_BillTypeId, Fk_UserID, Fk_SectorId, Fk_DdoId)
+            VALUES (?, ?, ?, ?, ?)
+        """, [fin_id, bt_id, uid, sec_id, ddo_id])
+        return True, 'Bill Configuration saved successfully.'
+
+    @staticmethod
+    def delete_bill_config(pk_id):
+        return DB.execute("DELETE FROM Acct_Bill_RoleConfiguration WHERE Pk_Id = ?", [safe_int(pk_id, 0)])
+
+    # ------------------------------------------------------------------
+    # BILL TRANSACTIONS (ALL 21 LIVE BILL TYPES)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def get_bills(filters, bill_type_ids=None, page=1, per_page=15):
+        offset = max(0, (page - 1) * per_page)
+        where = "WHERE 1=1"
+        params = []
+        if bill_type_ids:
+            placeholders = ','.join(['?'] * len(bill_type_ids))
+            where += f" AND M.Fk_BillTypeId IN ({placeholders})"
+            params.extend(bill_type_ids)
+        if filters.get('fin_id'):
+            where += " AND M.Fk_FinId = ?"
+            params.append(filters['fin_id'])
+        if filters.get('ddo_id'):
+            where += " AND M.Fk_ddoId = ?"
+            params.append(filters['ddo_id'])
+        if filters.get('sector_id'):
+            where += " AND M.Fk_SectorId = ?"
+            params.append(safe_int(filters['sector_id'], 0))
+        if filters.get('fund_id'):
+            where += " AND M.Fk_FundId = ?"
+            params.append(filters['fund_id'])
+        if filters.get('anc_id'):
+            where += " AND M.Fk_Anc = ?"
+            params.append(safe_int(filters['anc_id'], 0))
+        if filters.get('soe_id'):
+            where += " AND M.Fk_BudgetHeadId = ?"
+            params.append(safe_int(filters['soe_id'], 0))
+        if filters.get('bill_type_id'):
+            where += " AND M.Fk_BillTypeId = ?"
+            params.append(safe_int(filters['bill_type_id'], 0))
+        if filters.get('from_date'):
+            fd = safe_date_iso(filters['from_date'])
+            if fd:
+                where += " AND M.BillDate >= ?"
+                params.append(fd)
+        if filters.get('to_date'):
+            td = safe_date_iso(filters['to_date'])
+            if td:
+                where += " AND M.BillDate <= DATEADD(day, 1, CAST(? AS DATE))"
+                params.append(td)
+        if filters.get('bill_no'):
+            where += " AND (M.AutogenerateBillNo LIKE ? OR M.ManualBillNo LIKE ?)"
+            params.extend([f"%{filters['bill_no']}%", f"%{filters['bill_no']}%"])
+        if filters.get('manual_bill_no'):
+            where += " AND M.ManualBillNo LIKE ?"
+            params.append(f"%{filters['manual_bill_no']}%")
+        if filters.get('scroll_no'):
+            where += " AND (M.scroll_no LIKE ? OR M.ManualVoucherNo LIKE ?)"
+            params.extend([f"%{filters['scroll_no']}%", f"%{filters['scroll_no']}%"])
+        if filters.get('gross_amt'):
+            ga = safe_float(filters['gross_amt'], -1.0)
+            if ga >= 0:
+                where += " AND ROUND(ISNULL(M.GrossBillAmount, M.BillAmount), 2) = ROUND(?, 2)"
+                params.append(ga)
+        if filters.get('net_amt'):
+            na = safe_float(filters['net_amt'], -1.0)
+            if na >= 0:
+                where += " AND ROUND(ISNULL(M.BillAmount, 0), 2) = ROUND(?, 2)"
+                params.append(na)
+        if filters.get('party_id'):
+            where += " AND EXISTS (SELECT 1 FROM Acct_Fvc_Bill FB WHERE FB.fk_billId = M.Pk_BillId AND FB.fk_partyId = ?)"
+            params.append(safe_int(filters['party_id'], 0))
+        elif filters.get('party_cat_id'):
+            where += " AND EXISTS (SELECT 1 FROM Acct_Fvc_Bill FB INNER JOIN Acct_Party_Mst P ON FB.fk_partyId = P.pk_partyid WHERE FB.fk_billId = M.Pk_BillId AND P.fk_pcatid = ?)"
+            params.append(safe_int(filters['party_cat_id'], 0))
+        if filters.get('auditor_type'):
+            at = filters['auditor_type'].strip().lower()
+            if at == 'external':
+                where += " AND ISNULL(M.IsExternalAuditor, 0) = 1"
+            elif at == 'internal':
+                where += " AND ISNULL(M.IsExternalAuditor, 0) = 0"
+        if filters.get('sent_to_acct') == 'Yes':
+            where += " AND ISNULL(M.IsSenttoAcc, 0) = 1"
+        elif filters.get('sent_to_acct') == 'No':
+            where += " AND ISNULL(M.IsSenttoAcc, 0) = 0"
+        if filters.get('status') == 'P':
+            where += " AND ISNULL(M.IsFinalApproved, 0) = 0 AND ISNULL(M.IsReject, 0) = 0"
+        elif filters.get('status') == 'A':
+            where += " AND (ISNULL(M.IsFinalApproved, 0) = 1 OR ISNULL(M.isapproved, 0) = 1 OR M.approvedstatus = 'A')"
+        elif filters.get('status') == 'R':
+            where += " AND ISNULL(M.IsReject, 0) = 1"
+
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Bill_Master M {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT M.Pk_BillId AS id,
+                   CONVERT(VARCHAR(10), ISNULL(M.CreateBillDate, M.CreatedTime), 103) AS create_date,
+                   CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   CONVERT(VARCHAR(10), ISNULL(M.AuditorApprovedTime, M.ModifiedTime), 103) AS approved_date,
+                   ISNULL(M.AutogenerateBillNo, '') AS bill_no,
+                   ISNULL(M.ManualBillNo, '') AS manual_bill_no,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   ISNULL(D.Description, M.Fk_ddoId) AS ddo_name,
+                   ISNULL(F.fundtype, '') AS fund_type,
+                   ISNULL(H.Headcode, '') AS scheme_code,
+                   ISNULL(BH.Description, '') AS soe_name,
+                   ISNULL(M.GrossBillAmount, M.BillAmount) AS gross_amt,
+                   ISNULL(M.BillAmount, 0) AS net_amt,
+                   ISNULL(M.TaxTotal, 0) AS tax_amt,
+                   ISNULL(M.InFavourOf, '') AS in_favour_of,
+                   ISNULL(M.Remarks, '') AS remarks,
+                   ISNULL(M.IsBillSubmit, 0) AS is_submit,
+                   ISNULL(M.IsFinalApproved, 0) AS is_final,
+                   ISNULL(M.IsReject, 0) AS is_reject,
+                   ISNULL(M.IsSenttoAcc, 0) AS is_sent_acct,
+                   ISNULL(M.AuditorStatus, '') AS auditor_status
+            FROM Acct_Bill_Master M
+            LEFT JOIN Acct_BillType_Mst BT ON M.Fk_BillTypeId = BT.pk_billTypeId
+            LEFT JOIN DDO_Mst D ON M.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN fundtype_master F ON M.Fk_FundId = F.pk_fundid
+            LEFT JOIN Acct_HeadCode H ON M.Fk_Anc = H.pk_anc
+            LEFT JOIN BMS_BudgetHead_Mst BH ON M.Fk_BudgetHeadId = BH.Pk_BudgetHeadId
+            {where}
+            ORDER BY M.BillDate DESC, M.Pk_BillId DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def save_bill(data, bill_type_id, user_id, loc_id=''):
+        ddo_id = safe_str(data.get('ddo_id'), 20)
+        fin_id = safe_str(data.get('fin_id'), 20)
+        sector_id = safe_int(data.get('sector_id'), 0) or None
+        fund_id = safe_str(data.get('fund_id'), 20) or None
+        anc_id = safe_int(data.get('anc_id'), 0) or None
+        soe_id = safe_int(data.get('soe_id'), 0) or None
+        bill_dt = safe_date_iso(data.get('bill_date')) or datetime.now().strftime('%Y-%m-%d')
+        manual_no = safe_str(data.get('manual_bill_no'), 80)
+        gross_amt = safe_float(data.get('gross_amt') or data.get('bill_amount'), 0.0, 0.0)
+        tax_amt = safe_float(data.get('tax_amt'), 0.0, 0.0)
+        net_amt = max(0.0, round(gross_amt - tax_amt, 2))
+        remarks = safe_str(data.get('remarks'), 500)
+        in_favour = safe_str(data.get('in_favour_of'), 200)
+        accorded = safe_str(data.get('accorded_by'), 150)
+        vide_no = safe_str(data.get('vide_no'), 80)
+        vide_dt = safe_date_iso(data.get('vide_date'))
+        auditor_id = safe_int(data.get('auditor_id'), 0) or None
+        is_ext = 1 if safe_str(data.get('auditor_type'), 20).lower() == 'external' else 0
+        is_submit = 1 if data.get('submit_bill') else 0
+        is_bank_scroll = 1 if safe_str(data.get('payment_type'), 20).lower() == 'bank scroll' else 0
+        party_id = safe_int(data.get('party_id'), 0) or None
+        firm_bill_no = safe_str(data.get('firm_bill_no'), 60)
+        firm_bill_dt = safe_date_iso(data.get('firm_bill_date'))
+        if not (ddo_id and gross_amt > 0):
+            return False, 'Budget Department/DDO and non-zero Bill Amount are required.', None
+
+        bt = DB.fetch_one("SELECT Alias FROM Acct_BillType_Mst WHERE pk_billTypeId = ?", [bill_type_id]) or {}
+        alias = (bt.get('Alias') or 'BIL').strip()
+        seq = (DB.fetch_scalar("SELECT COUNT(*) + 1 FROM Acct_Bill_Master") or 1)
+        yr_tag = datetime.now().strftime('%y%m')
+        new_bill_id = f"BT-{datetime.now().strftime('%y%m%d%H%M%S')}"
+        auto_no = f"{alias}/{yr_tag}/{seq}"
+        if not manual_no:
+            manual_no = auto_no
+        uid = safe_str(user_id, 20)
+        DB.execute("""
+            INSERT INTO Acct_Bill_Master
+                (Pk_BillId, Fk_BillTypeId, Fk_FundId, Fk_Anc, fk_locid, Fk_FinId, Fk_SectorId, Fk_ddoId, Fk_BudgetHeadId,
+                 Remarks, ManualBillNo, BillDate, CreateBillDate, BillAmount, GrossBillAmount, TaxTotal,
+                 Fk_InsUserId, CreatedTime, AutogenerateBillNo, IsBillSubmit, IsExternalAuditor, AuditorId,
+                 AccordedBy, VideDate, VideNo, InFavourOf, IsBankScroll, IsFinalApproved, IsReject, IsSenttoAcc)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, ?, ?, ?, GETDATE(), ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)
+        """, [new_bill_id, bill_type_id, fund_id, anc_id, safe_str(loc_id, 20), fin_id, sector_id, ddo_id, soe_id,
+              remarks, manual_no, bill_dt, net_amt, gross_amt, tax_amt, uid, auto_no, is_submit,
+              is_ext, auditor_id, accorded, vide_dt, vide_no, in_favour, is_bank_scroll])
+        bill_id = new_bill_id
+        if bill_id and soe_id:
+            DB.execute("INSERT INTO Acct_BillBudgetHead_Trn (fk_billid, fk_budgetheadid, Amount, Is_CalCulate) VALUES (?, ?, ?, 1)", [bill_id, soe_id, gross_amt])
+        if bill_id and party_id:
+            DB.execute("""
+                INSERT INTO Acct_Fvc_Bill (fk_billId, fk_partyId, Description, FarmBillNo, FarmBillDate, Amount, InFavourOf)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, [bill_id, party_id, remarks or 'Bill Details', firm_bill_no, firm_bill_dt, gross_amt, in_favour])
+        return True, f"Bill saved successfully. Bill No: {auto_no}", bill_id
+
+    @staticmethod
+    def delete_bill(bill_id):
+        bid = safe_str(bill_id, 40)
+        if not bid:
+            return False, 'Invalid Bill ID.'
+        row = DB.fetch_one("SELECT ISNULL(IsBillSubmit, 0) AS sub, ISNULL(IsFinalApproved, 0) AS fin FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
+        if not row:
+            return False, 'Bill not found.'
+        if row['fin'] or row['sub']:
+            return False, 'Cannot delete a submitted or approved bill. Undo Submit first.'
+        DB.execute("DELETE FROM Acct_Bill_Mst_Tax WHERE fk_billId = ?", [bid])
+        DB.execute("DELETE FROM Acct_Fvc_Bill WHERE fk_billId = ?", [bid])
+        DB.execute("DELETE FROM Acct_BillBudgetHead_Trn WHERE fk_billid = ?", [bid])
+        DB.execute("DELETE FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
+        return True, 'Bill deleted successfully.'
+
+    @staticmethod
+    def undo_submit_bill(bill_id):
+        bid = safe_str(bill_id, 40)
+        if not bid:
+            return False, 'Invalid Bill ID.'
+        row = DB.fetch_one("SELECT ISNULL(IsBillSubmit, 0) AS sub, ISNULL(IsFinalApproved, 0) AS fin, ISNULL(IsSenttoAcc, 0) AS acc FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
+        if not row:
+            return False, 'Bill not found.'
+        if row['fin'] or row['acc']:
+            return False, 'Cannot undo submit on an already approved or accounts-posted bill.'
+        if not row['sub']:
+            return False, 'Bill is not currently submitted.'
+        DB.execute("UPDATE Acct_Bill_Master SET IsBillSubmit = 0 WHERE Pk_BillId = ?", [bid])
+        return True, 'Bill submission undone successfully.'
+
+    @staticmethod
+    def get_objection_bills(ddo_id='', bill_type_ids=None):
+        where, params = "WHERE ISNULL(IsReject, 0) = 1", []
+        if ddo_id:
+            where += " AND Fk_ddoId = ?"
+            params.append(ddo_id)
+        if bill_type_ids:
+            ph = ','.join(['?'] * len(bill_type_ids))
+            where += f" AND Fk_BillTypeId IN ({ph})"
+            params.extend(bill_type_ids)
+        return DB.fetch_all(f"SELECT TOP 100 Pk_BillId AS id, ISNULL(AutogenerateBillNo, ManualBillNo) AS name FROM Acct_Bill_Master {where} ORDER BY BillDate DESC", params)
+
+    @staticmethod
+    def get_provision_files(ddo_id='', fin_id=''):
+        where, params = "WHERE 1=1", []
+        if ddo_id:
+            where += " AND fk_ddoId = ?"
+            params.append(ddo_id)
+        if fin_id:
+            where += " AND fk_finId = ?"
+            params.append(fin_id)
+        return DB.fetch_all(f"SELECT TOP 100 pkid AS id, ISNULL(FileNo, '') + CASE WHEN ISNULL(FileName,'')<>'' THEN ' - ' + FileName ELSE '' END AS name FROM Acct_Expenditure_Provision {where} ORDER BY pkid DESC", params)
+
+    @staticmethod
+    def get_imprest_advances_paginated(fin_id='', page=1, per_page=10):
+        offset = max(0, (page - 1) * per_page)
+        where, params = "WHERE 1=1", []
+        if fin_id:
+            fin_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM Acct_PermanentAdvance_Mst WHERE Fk_finId = ?", [fin_id]) or 0
+            if fin_cnt > 0:
+                where += " AND M.Fk_finId = ?"
+                params.append(fin_id)
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_PermanentAdvance_Mst M {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT M.Pk_PerId AS id,
+                   CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   ISNULL(M.BillNo, '') AS bill_no,
+                   ISNULL((SELECT SUM(ISNULL(T.Amount, 0)) FROM Acct_PermanentAdvance_Trn T WHERE T.Fk_perId = M.Pk_PerId), 0) AS net_amt,
+                   ISNULL((SELECT TOP 1 T.Fk_partyId FROM Acct_PermanentAdvance_Trn T WHERE T.Fk_perId = M.Pk_PerId), 0) AS party_id,
+                   ISNULL((SELECT TOP 1 T.Description FROM Acct_PermanentAdvance_Trn T WHERE T.Fk_perId = M.Pk_PerId), '') AS remarks
+            FROM Acct_PermanentAdvance_Mst M
+            {where}
+            ORDER BY M.BillDate DESC, M.Pk_PerId DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        seq = (DB.fetch_scalar("SELECT COUNT(*) + 1 FROM Acct_PermanentAdvance_Mst") or 1)
+        yr = datetime.now().strftime('%y')
+        next_no = f"CO/IMPR/{yr}{int(yr)+1:02d}-{seq}"
+        return rows, int(total), next_no
+
+    @staticmethod
+    def save_imprest_advance(data, user_id, loc_id, fin_id):
+        pk_id = safe_str(data.get('pk_id'), 40)
+        bill_dt = safe_date_iso(data.get('bill_date')) or datetime.now().strftime('%Y-%m-%d')
+        party_id = safe_int(data.get('party_id'), 0)
+        amt = safe_float(data.get('gross_amt') or data.get('amount'), 0.0, 0.0)
+        remarks = safe_str(data.get('remarks'), 300)
+        if amt <= 0:
+            return False, 'Amount must be greater than zero.'
+        uid = safe_str(user_id, 25)
+        if pk_id:
+            DB.execute("UPDATE Acct_PermanentAdvance_Mst SET BillDate = ?, Fk_updUserId = ? WHERE Pk_PerId = ?", [bill_dt, uid, pk_id])
+            DB.execute("UPDATE Acct_PermanentAdvance_Trn SET Fk_partyId = ?, Description = ?, Amount = ? WHERE Fk_perId = ?", [party_id or None, remarks, amt, pk_id])
+            return True, 'Imprest Advance Bill updated successfully.'
+        seq = (DB.fetch_scalar("SELECT COUNT(*) + 1 FROM Acct_PermanentAdvance_Mst") or 1)
+        yr = datetime.now().strftime('%y')
+        bill_no = safe_str(data.get('auto_bill_no'), 40) or f"CO/IMPR/{yr}{int(yr)+1:02d}-{seq}"
+        new_id = f"PA-{datetime.now().strftime('%y%m%d%H%M%S')}"
+        DB.execute("""
+            INSERT INTO Acct_PermanentAdvance_Mst (Pk_PerId, BillNo, BillDate, Fk_locId, Fk_finId, Fk_insUserId)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, [new_id, bill_no, bill_dt, safe_str(loc_id, 20), fin_id, uid])
+        DB.execute("""
+            INSERT INTO Acct_PermanentAdvance_Trn (Fk_perId, Fk_partyId, Description, Amount)
+            VALUES (?, ?, ?, ?)
+        """, [new_id, party_id or None, remarks, amt])
+        return True, f'Imprest Advance Bill saved successfully ({bill_no}).'
+
+    @staticmethod
+    def delete_imprest_advance(pk_id):
+        pid = safe_str(pk_id, 40)
+        if not pid:
+            return False, 'Invalid ID.'
+        DB.execute("DELETE FROM Acct_PermanentAdvance_Trn WHERE Fk_perId = ?", [pid])
+        DB.execute("DELETE FROM Acct_PermanentAdvance_Mst WHERE Pk_PerId = ?", [pid])
+        return True, 'Imprest Advance Bill deleted.'
+
+    @staticmethod
+    def get_expenditure_provisions(filters, page=1, per_page=10):
+        offset = max(0, (page - 1) * per_page)
+        where, params = "WHERE 1=1", []
+        if filters.get('ddo_id'):
+            where += " AND P.fk_ddoId = ?"
+            params.append(filters['ddo_id'])
+        if filters.get('sector_id'):
+            where += " AND P.fk_sectorId = ?"
+            params.append(safe_int(filters['sector_id'], 0))
+        if filters.get('fund_id'):
+            where += " AND P.fk_fundTypeId = ?"
+            params.append(filters['fund_id'])
+        if filters.get('anc_id'):
+            where += " AND P.fk_anc = ?"
+            params.append(safe_int(filters['anc_id'], 0))
+        if filters.get('soe_id'):
+            where += " AND P.Fk_BudgetHeadId = ?"
+            params.append(safe_int(filters['soe_id'], 0))
+        if filters.get('file_no'):
+            where += " AND P.FileNo LIKE ?"
+            params.append(f"%{filters['file_no']}%")
+        if filters.get('file_name'):
+            where += " AND P.FileName LIKE ?"
+            params.append(f"%{filters['file_name']}%")
+        if filters.get('from_date'):
+            fd = safe_date_iso(filters['from_date'])
+            if fd:
+                where += " AND P.FileDate >= ?"
+                params.append(fd)
+        if filters.get('to_date'):
+            td = safe_date_iso(filters['to_date'])
+            if td:
+                where += " AND P.FileDate <= DATEADD(day, 1, CAST(? AS DATE))"
+                params.append(td)
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Expenditure_Provision P {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT P.pkid AS id, P.FileNo AS file_no, P.FileName AS file_name,
+                   CONVERT(VARCHAR(10), P.FileDate, 103) AS file_date,
+                   ISNULL(P.Amount, 0) AS amount, ISNULL(P.Remarks, '') AS remarks,
+                   ISNULL(D.Description, P.fk_ddoId) AS ddo_name,
+                   ISNULL(F.fundtype, '') AS fund_type,
+                   ISNULL(H.Headcode, '') AS scheme_code,
+                   ISNULL(BH.Description, '') AS soe_name
+            FROM Acct_Expenditure_Provision P
+            LEFT JOIN DDO_Mst D ON P.fk_ddoId = D.pk_ddoid
+            LEFT JOIN fundtype_master F ON P.fk_fundTypeId = F.pk_fundid
+            LEFT JOIN Acct_HeadCode H ON P.fk_anc = H.pk_anc
+            LEFT JOIN BMS_BudgetHead_Mst BH ON P.Fk_BudgetHeadId = BH.Pk_BudgetHeadId
+            {where}
+            ORDER BY P.pkid DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        seq = (DB.fetch_scalar("SELECT ISNULL(MAX(pkid), 0) + 1 FROM Acct_Expenditure_Provision") or 1)
+        yr = datetime.now().strftime('%y')
+        next_file_no = f"CO/FN/{yr}{int(yr)+1:02d}-{seq}"
+        return rows, int(total), next_file_no
+
+    @staticmethod
+    def save_expenditure_provision(data, user_id, loc_id, fin_id):
+        ddo_id = safe_str(data.get('ddo_id'), 20)
+        sec_id = safe_int(data.get('sector_id'), 0) or None
+        fund_id = safe_str(data.get('fund_id'), 20)
+        anc_id = safe_int(data.get('anc_id'), 0) or None
+        soe_id = safe_int(data.get('soe_id'), 0) or None
+        file_dt = safe_date_iso(data.get('file_date')) or datetime.now().strftime('%Y-%m-%d')
+        file_name = safe_str(data.get('file_name'), 150)
+        amt = safe_float(data.get('gross_amt') or data.get('amount'), 0.0, 0.0)
+        remarks = safe_str(data.get('remarks'), 400)
+        if not (ddo_id and file_name and amt > 0):
+            return False, 'Department, File Name, and positive Amount are required.'
+        seq = (DB.fetch_scalar("SELECT ISNULL(MAX(pkid), 0) + 1 FROM Acct_Expenditure_Provision") or 1)
+        yr = datetime.now().strftime('%y')
+        file_no = safe_str(data.get('file_no'), 40) or f"CO/FN/{yr}{int(yr)+1:02d}-{seq}"
+        uid = safe_str(user_id, 25)
+        DB.execute("""
+            INSERT INTO Acct_Expenditure_Provision
+                (fk_locId, fk_ddoId, fk_sectorId, fk_finId, fk_fundTypeId, fk_anc, Fk_BudgetHeadId,
+                 FileNo, FileDate, FileCreatedDate, FileName, Amount, Remarks, fk_insUserId, CreatedTime)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, ?, ?, ?, GETDATE())
+        """, [safe_str(loc_id, 20), ddo_id, sec_id, fin_id, fund_id, anc_id, soe_id, file_no, file_dt, file_name, amt, remarks, uid])
+        return True, f'Expenditure Provision saved ({file_no}).'
+
+    @staticmethod
+    def get_bill_transfers(fin_id='', is_exp_transfer=False, page=1, per_page=10):
+        offset = max(0, (page - 1) * per_page)
+        where, params = "WHERE 1=1", []
+        if fin_id:
+            where += " AND T.Fk_FromFinId = ?"
+            params.append(fin_id)
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_TransferBill_Mst T {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT T.Pk_TransferId AS id,
+                   CAST(YEAR(FY.date1) AS VARCHAR(4)) + '-' + CAST(YEAR(FY.date2) AS VARCHAR(4)) AS fin_year,
+                   CONVERT(VARCHAR(10), T.Transfer_Date, 103) AS transfer_date,
+                   ISNULL(FF.fundtype, '') AS from_fund,
+                   ISNULL(FS.Description, '-') + ' / ' + ISNULL(FD.Description, '') + ' / ' + ISNULL(FH.Headcode, '') AS from_desc,
+                   ISNULL(FBH.Description, '') AS from_soe,
+                   ISNULL(TF.fundtype, '') AS to_fund,
+                   ISNULL(TS.Description, '-') + ' / ' + ISNULL(TD.Description, '') + ' / ' + ISNULL(TH.Headcode, '') AS to_desc,
+                   ISNULL(TBH.Description, '') AS to_soe,
+                   ISNULL(T.Total_TransferAmt, 0) AS amount,
+                   ISNULL(T.Reason, '') AS reason
+            FROM Acct_TransferBill_Mst T
+            LEFT JOIN SAL_Financial_Year FY ON T.Fk_FromFinId = FY.pk_finid
+            LEFT JOIN fundtype_master FF ON T.Fk_FromFundId = FF.pk_fundid
+            LEFT JOIN fundtype_master TF ON T.Fk_ToFundId = TF.pk_fundid
+            LEFT JOIN DDO_Mst FD ON T.Fk_FromDDOId = FD.pk_ddoid
+            LEFT JOIN DDO_Mst TD ON T.Fk_ToDDOId = TD.pk_ddoid
+            LEFT JOIN BMS_Sector_Mst FS ON T.Fk_FromSectorId = FS.Pk_SectorId
+            LEFT JOIN BMS_Sector_Mst TS ON T.Fk_ToSectorId = TS.Pk_SectorId
+            LEFT JOIN Acct_HeadCode FH ON T.Fk_FromAnc = FH.pk_anc
+            LEFT JOIN Acct_HeadCode TH ON T.Fk_ToAnc = TH.pk_anc
+            LEFT JOIN BMS_BudgetHead_Mst FBH ON T.Fk_FromSOE = FBH.Pk_BudgetHeadId
+            LEFT JOIN BMS_BudgetHead_Mst TBH ON T.Fk_ToSOE = TBH.Pk_BudgetHeadId
+            {where}
+            ORDER BY T.Pk_TransferId DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def save_bill_transfer(data, user_id, loc_id, fin_id):
+        trf_no = safe_str(data.get('transfer_no'), 60)
+        trf_dt = safe_date_iso(data.get('bill_date')) or datetime.now().strftime('%Y-%m-%d')
+        from_ddo = safe_str(data.get('from_ddo_id'), 20)
+        to_ddo = safe_str(data.get('to_ddo_id'), 20)
+        from_fund = safe_str(data.get('from_fund_id'), 20)
+        to_fund = safe_str(data.get('to_fund_id'), 20)
+        from_sec = safe_int(data.get('from_sector_id'), 1)
+        to_sec = safe_int(data.get('to_sector_id'), 1)
+        from_anc = safe_int(data.get('from_anc_id'), 0) or None
+        to_anc = safe_int(data.get('to_anc_id'), 0) or None
+        from_soe = safe_int(data.get('from_soe_id'), 0) or None
+        to_soe = safe_int(data.get('to_soe_id'), 0) or None
+        amt = safe_float(data.get('gross_amt') or data.get('amount'), 0.0, 0.0)
+        reason = safe_str(data.get('remarks'), 400)
+        if not (trf_no and from_ddo and to_ddo and amt > 0):
+            return False, 'Transfer No., From/To Department, and positive Transfer Amount are required.'
+        new_id = f"TR-{datetime.now().strftime('%y%m%d%H%M%S')}"
+        uid = safe_str(user_id, 25)
+        DB.execute("""
+            INSERT INTO Acct_TransferBill_Mst
+                (Pk_TransferId, Transfer_No, Fk_LocId, Fk_FromFundId, Fk_FromFinId, Fk_FromSectorId, Fk_FromAnc, Fk_FromDDOId, Fk_FromSOE,
+                 Fk_ToFundId, Fk_ToFinId, Fk_ToSectorId, Fk_ToAnc, Fk_ToDDOId, Fk_ToSOE, Reason, Fk_InsUserID, Transfer_Date, Total_TransferAmt, CreateDate)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE())
+        """, [new_id, trf_no, safe_str(loc_id, 20), from_fund, fin_id, from_sec, from_anc, from_ddo, from_soe,
+              to_fund, fin_id, to_sec, to_anc, to_ddo, to_soe, reason, uid, trf_dt, amt])
+        return True, f'Transfer saved successfully ({trf_no}).'
+
+    @staticmethod
+    def search_employees(code='', name='', loc_id='', dept_id='', desig_id='', limit=50):
+        where, params = "WHERE 1=1", []
+        if code:
+            where += " AND E.empcode LIKE ?"
+            params.append(f"%{safe_str(code, 30)}%")
+        if name:
+            where += " AND E.empname LIKE ?"
+            params.append(f"%{safe_str(name, 80)}%")
+        if loc_id:
+            where += " AND E.fk_locid = ?"
+            params.append(safe_str(loc_id, 20))
+        if dept_id:
+            where += " AND E.fk_deptid = ?"
+            params.append(safe_str(dept_id, 20))
+        if desig_id:
+            where += " AND E.fk_desgid = ?"
+            params.append(safe_str(desig_id, 20))
+        return DB.fetch_all(f"""
+            SELECT TOP {int(limit)} E.pk_empid AS id, ISNULL(E.empcode, '') AS empcode,
+                   ISNULL(E.empname, '') AS empname, ISNULL(D.designation, '') AS designation,
+                   ISNULL(DP.description, '') AS dept_name, ISNULL(L.locname, '') AS loc_name
+            FROM SAL_Employee_Mst E
+            LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            LEFT JOIN Location_Mst L ON E.fk_locid = L.pk_locid
+            {where}
+            ORDER BY E.empname ASC
+        """, params)
+
+    @staticmethod
+    def get_locations():
+        return DB.fetch_all("SELECT pk_locid AS id, locname AS name FROM Location_Mst ORDER BY locname")
+
+    @staticmethod
+    def get_departments():
+        return DB.fetch_all("SELECT pk_deptid AS id, description AS name FROM Department_Mst ORDER BY description")
+
+    @staticmethod
+    def get_deduction_heads():
+        return DB.fetch_all("SELECT pk_headid AS id, description AS name FROM SAL_Head_Mst WHERE headtype = 'D' ORDER BY description")
+
+    @staticmethod
+    def get_academic_sessions():
+        return DB.fetch_all("SELECT pk_sessionid AS id, sessionname AS name FROM SMS_AcademicSession_Mst ORDER BY sessionname DESC")
+
+    @staticmethod
+    def get_pending_deduction_bills(ddo_id='', tax_keyword='', limit=40):
+        where, params = "WHERE ISNULL(M.IsReject, 0) = 0", []
+        if ddo_id:
+            where += " AND M.Fk_ddoId = ?"
+            params.append(ddo_id)
+        if tax_keyword:
+            where += " AND T.Description LIKE ?"
+            params.append(f"%{tax_keyword}%")
+        return DB.fetch_all(f"""
+            SELECT TOP {int(limit)} M.Pk_BillId AS bill_id,
+                   ISNULL(M.AutogenerateBillNo, M.ManualBillNo) AS bill_no,
+                   CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   ISNULL(T.Description, '') AS tax_name,
+                   ISNULL(X.amount, 0) AS amount,
+                   ISNULL(P.[Party Name], ISNULL(M.InFavourOf, '')) AS party_name
+            FROM Acct_Bill_Mst_Tax X
+            INNER JOIN Acct_Bill_Master M ON X.fk_billId = M.Pk_BillId
+            LEFT JOIN Acct_Tax_Mst T ON X.fk_taxId = T.pk_Id
+            LEFT JOIN Acct_Party_Mst P ON T.fk_PartyId = P.pk_partyid
+            {where}
+            ORDER BY M.BillDate DESC
+        """, params)
+
+    @staticmethod
+    def get_bill_full_detail(bill_id):
+        bid = safe_str(bill_id, 40)
+        if not bid:
+            return None
+        mst = DB.fetch_one("""
+            SELECT M.*, CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date_fmt,
+                   CONVERT(VARCHAR(10), M.VideDate, 103) AS vide_date_fmt,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   ISNULL(D.Description, M.Fk_ddoId) AS ddo_name,
+                   ISNULL(S.Description, '-') AS sector_name,
+                   ISNULL(F.fundtype, '') AS fund_type,
+                   ISNULL(H.Headcode, '') + ' ' + ISNULL(H.HeadDescription, '') AS scheme_name,
+                   ISNULL(BH.Description, '') AS soe_name,
+                   CAST(YEAR(FY.date1) AS VARCHAR(4)) + '-' + CAST(YEAR(FY.date2) AS VARCHAR(4)) AS fin_year
+            FROM Acct_Bill_Master M
+            LEFT JOIN Acct_BillType_Mst BT ON M.Fk_BillTypeId = BT.pk_billTypeId
+            LEFT JOIN DDO_Mst D ON M.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN BMS_Sector_Mst S ON M.Fk_SectorId = S.Pk_SectorId
+            LEFT JOIN fundtype_master F ON M.Fk_FundId = F.pk_fundid
+            LEFT JOIN Acct_HeadCode H ON M.Fk_Anc = H.pk_anc
+            LEFT JOIN BMS_BudgetHead_Mst BH ON M.Fk_BudgetHeadId = BH.Pk_BudgetHeadId
+            LEFT JOIN SAL_Financial_Year FY ON M.Fk_FinId = FY.pk_finid
+            WHERE M.Pk_BillId = ?
+        """, [bid])
+        if not mst:
+            return None
+        fvc = DB.fetch_all("""
+            SELECT F.pkId, ISNULL(P.[Party Name], F.InFavourOf) AS party_name, F.Description,
+                   F.FarmBillNo, CONVERT(VARCHAR(10), F.FarmBillDate, 103) AS firm_date, ISNULL(F.Amount, 0) AS amount
+            FROM Acct_Fvc_Bill F LEFT JOIN Acct_Party_Mst P ON F.fk_partyId = P.pk_partyid
+            WHERE F.fk_billId = ?
+        """, [bid])
+        taxes = DB.fetch_all("""
+            SELECT T.Description AS tax_name, ISNULL(X.amount, 0) AS amount, ISNULL(X.Percentage, 0) AS pct
+            FROM Acct_Bill_Mst_Tax X LEFT JOIN Acct_Tax_Mst T ON X.fk_taxId = T.pk_Id
+            WHERE X.fk_billId = ?
+        """, [bid])
+        approvals = DB.fetch_all("""
+            SELECT ISNULL(AL.LevelName, 'Level') AS level_name, A.ApprovedStatus,
+                   ISNULL(A.ApprovedRemark, '') AS remark, ISNULL(U.loginname, CAST(A.fk_userId AS VARCHAR(20))) AS by_user,
+                   CONVERT(VARCHAR(10), A.ApprovalDate, 103) AS app_date
+            FROM Acct_BillApproval_Detail A
+            LEFT JOIN Acct_ApprovalLevel_Master AL ON A.fk_appId = AL.Pk_Id
+            LEFT JOIN UM_Users_Mst U ON A.fk_userId = U.pk_userId
+            WHERE A.fk_billId = ? ORDER BY A.pkId
+        """, [bid])
+        return {'mst': mst, 'fvc': fvc, 'taxes': taxes, 'approvals': approvals}
+
+    # ------------------------------------------------------------------
+    # APPROVAL PROCESS (ALL 5 LIVE PAGES)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def approve_bill(bill_id, stage, status, remarks, user_id, send_to_acct=False):
+        bid = safe_str(bill_id, 40)
+        if not bid:
+            return False, 'warning', 'Invalid Bill ID.'
+        st = (safe_str(status, 2) or 'A').upper()[:1]
+        if st not in ('A', 'R', 'P'):
+            st = 'A'
+        rem = safe_str(remarks, 300)
+        uid = safe_str(user_id, 25)
+        bill = DB.fetch_one("SELECT Pk_BillId, ISNULL(IsFinalApproved, 0) AS fin, ISNULL(IsReject, 0) AS rej, ISNULL(IsSenttoAcc, 0) AS sent FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
+        if not bill:
+            return False, 'warning', 'Bill not found.'
+        if st == 'A' and bill['fin'] and stage != 'paycell':
+            return False, 'warning', 'This bill is already finally approved.'
+        if st == 'R' and bill['rej']:
+            return False, 'warning', 'This bill is already marked as Objection/Rejected.'
+
+        if stage == 'paycell':
+            DB.execute("""
+                INSERT INTO Acct_PayCellApproval_Details (Fk_BillId, BillStatus, Remarks, Status_Date, fk_PayId)
+                VALUES (?, ?, ?, GETDATE(), (SELECT TOP 1 Pk_PayId FROM Acct_PayCell_Mst WHERE ISNULL(IsActive, 1) = 1))
+            """, [bid, st, rem])
+            if send_to_acct or st == 'A':
+                DB.execute("UPDATE Acct_Bill_Master SET IsSenttoAcc = 1, SentToAccDate = GETDATE(), IsFinalApproved = 1, IsReject = 0 WHERE Pk_BillId = ?", [bid])
+            elif st == 'R':
+                DB.execute("UPDATE Acct_Bill_Master SET IsReject = 1, Remarks = ? WHERE Pk_BillId = ?", [rem, bid])
+            return True, 'success', f"Pay Cell action ({'Approved & Sent to Accounts' if st == 'A' else 'Objection'}) saved for Bill #{bid}."
+
+        if stage in ('internal', 'rsa', 'external'):
+            DB.execute("""
+                INSERT INTO Acct_AuditorApproval_Details (Fk_BillId, BillStatus, Auditor_Remarks, Status_Date)
+                VALUES (?, ?, ?, GETDATE())
+            """, [bid, st, rem])
+            DB.execute("UPDATE Acct_Bill_Master SET AuditorStatus = ?, AuditorRemarks = ?, AuditorApprovedTime = GETDATE(), IsReject = ? WHERE Pk_BillId = ?",
+                       [st, rem, 1 if st == 'R' else 0, bid])
+            return True, 'success', f"Auditor status ({'Approved' if st == 'A' else 'Objection'}) updated for Bill #{bid}."
+
+        # Standard Approval Bills
+        DB.execute("""
+            INSERT INTO Acct_BillApproval_Detail (fk_billId, ApprovedStatus, ApprovedRemark, fk_userId, ApprovalDate)
+            VALUES (?, ?, ?, ?, GETDATE())
+        """, [bid, st, rem, uid])
+        if st == 'A':
+            DB.execute("UPDATE Acct_Bill_Master SET isapproved = 1, approvedstatus = 'A', IsFinalApproved = 1, IsReject = 0 WHERE Pk_BillId = ?", [bid])
+        elif st == 'R':
+            DB.execute("UPDATE Acct_Bill_Master SET approvedstatus = 'R', IsReject = 1 WHERE Pk_BillId = ?", [bid])
+        return True, 'success', f"Bill #{bid} {'Approved' if st == 'A' else 'marked Objection'} successfully."
+
+    # ------------------------------------------------------------------
+    # BILL TRACKING REPORTS (ALL 7 LIVE PAGES)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def get_budget_register(filters):
+        """Exact 11-column Budget Register ledger (Budget_Register.aspx): sanction banner + running expenditure/balance."""
+        fin_id = filters.get('fin_id') or ''
+        ddo_id = filters.get('ddo_id') or ''
+        sector_id = safe_int(filters.get('sector_id'), 0)
+        fund_id = filters.get('fund_id') or ''
+        anc_id = safe_int(filters.get('anc_id'), 0)
+        soe_id = safe_int(filters.get('soe_id'), 0)
+
+        sanction = 0.0
+        if ddo_id and fund_id and anc_id and soe_id:
+            try:
+                s_row = DB.fetch_one("""
+                    SELECT SUM(ISNULL(D.SanctionAmount, ISNULL(D.ProposedAmount, 0))) AS amt
+                    FROM BMS_Budget_Mst B
+                    INNER JOIN BMS_Budget_Scheme_Dtl S ON B.Pk_BudgetId = S.Fk_BudgetId
+                    INNER JOIN BMS_Budget_Dtl D ON S.Pk_BSchId = D.Fk_BSchId
+                    WHERE (? = '' OR B.Fk_FinId = ?) AND B.Fk_ddoId = ?
+                      AND (? = 0 OR ISNULL(B.Fk_SectorId, 1) = ?)
+                      AND B.Fk_FundId = ? AND S.Fk_Anc = ? AND D.Fk_BudgetHeadId = ?
+                """, [fin_id, fin_id, ddo_id, sector_id, sector_id, fund_id, anc_id, soe_id])
+                sanction = float((s_row or {}).get('amt') or 0)
+            except Exception:
+                sanction = 0.0
+
+        where = "WHERE ISNULL(M.IsReject, 0) = 0"
+        params = []
+        if ddo_id:
+            where += " AND M.Fk_ddoId = ?"
+            params.append(ddo_id)
+        if sector_id:
+            where += " AND M.Fk_SectorId = ?"
+            params.append(sector_id)
+        if fund_id:
+            where += " AND M.Fk_FundId = ?"
+            params.append(fund_id)
+        if anc_id:
+            where += " AND M.Fk_Anc = ?"
+            params.append(anc_id)
+        if soe_id:
+            where += " AND M.Fk_BudgetHeadId = ?"
+            params.append(soe_id)
+        if filters.get('from_date'):
+            fd = safe_date_iso(filters['from_date'])
+            if fd:
+                where += " AND M.BillDate >= ?"
+                params.append(fd)
+        if filters.get('to_date'):
+            td = safe_date_iso(filters['to_date'])
+            if td:
+                where += " AND M.BillDate <= DATEADD(day, 1, CAST(? AS DATE))"
+                params.append(td)
+
+        raw = DB.fetch_all(f"""
+            SELECT TOP 500
+                   CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   ISNULL(M.AutogenerateBillNo, ISNULL(M.ManualBillNo, '')) AS bill_no,
+                   ISNULL(M.Remarks, '') AS remarks,
+                   ISNULL(M.GrossBillAmount, M.BillAmount) AS gross_amt,
+                   ISNULL(M.BillAmount, 0) AS net_amt,
+                   ISNULL(M.InFavourOf, '') AS narration,
+                   CASE WHEN ISNULL(M.IsBillTransfer, 0) = 1 THEN 'Transferred' ELSE '' END AS transfer_info,
+                   CASE WHEN ISNULL(M.IsBillSubmit, 0) = 1 THEN 'True' ELSE 'False' END AS is_submitted
+            FROM Acct_Bill_Master M
+            {where}
+            ORDER BY M.BillDate ASC, M.Pk_BillId ASC
+        """, params)
+
+        running_exp = 0.0
+        rows = []
+        for r in raw:
+            g = float(r.get('gross_amt') or 0)
+            running_exp += g
+            bal = sanction - running_exp
+            r['total_exp'] = round(running_exp, 2)
+            r['balance'] = round(bal, 2)
+            rows.append(r)
+        return {'sanction': round(sanction, 2), 'rows': rows}
+
+    @staticmethod
+    def get_bill_approval_report(filters):
+        """Exact 14 live columns of Acct_MasterBill_Report.aspx."""
+        where = "WHERE 1=1"
+        params = []
+        if filters.get('fin_id'):
+            where += " AND M.Fk_FinId = ?"
+            params.append(filters['fin_id'])
+        if filters.get('ddo_id'):
+            where += " AND M.Fk_ddoId = ?"
+            params.append(filters['ddo_id'])
+        if filters.get('sector_id'):
+            where += " AND M.Fk_SectorId = ?"
+            params.append(safe_int(filters['sector_id'], 0))
+        if filters.get('fund_id'):
+            where += " AND M.Fk_FundId = ?"
+            params.append(filters['fund_id'])
+        if filters.get('anc_id'):
+            where += " AND M.Fk_Anc = ?"
+            params.append(safe_int(filters['anc_id'], 0))
+        if filters.get('soe_id'):
+            where += " AND M.Fk_BudgetHeadId = ?"
+            params.append(safe_int(filters['soe_id'], 0))
+        if filters.get('bill_type_id'):
+            where += " AND M.Fk_BillTypeId = ?"
+            params.append(safe_int(filters['bill_type_id'], 0))
+        if filters.get('party_id'):
+            where += " AND EXISTS (SELECT 1 FROM Acct_Fvc_Bill FB WHERE FB.fk_billId = M.Pk_BillId AND FB.fk_partyId = ?)"
+            params.append(safe_int(filters['party_id'], 0))
+        elif filters.get('party_cat_id'):
+            where += " AND EXISTS (SELECT 1 FROM Acct_Fvc_Bill FB INNER JOIN Acct_Party_Mst P ON FB.fk_partyId = P.pk_partyid WHERE FB.fk_billId = M.Pk_BillId AND P.fk_pcatid = ?)"
+            params.append(safe_int(filters['party_cat_id'], 0))
+        if filters.get('from_date'):
+            fd = safe_date_iso(filters['from_date'])
+            if fd:
+                where += " AND M.BillDate >= ?"
+                params.append(fd)
+        if filters.get('to_date'):
+            td = safe_date_iso(filters['to_date'])
+            if td:
+                where += " AND M.BillDate <= DATEADD(day, 1, CAST(? AS DATE))"
+                params.append(td)
+        if filters.get('bill_no'):
+            where += " AND (M.AutogenerateBillNo LIKE ? OR M.ManualBillNo LIKE ?)"
+            params.extend([f"%{filters['bill_no']}%", f"%{filters['bill_no']}%"])
+        if filters.get('manual_bill_no'):
+            where += " AND M.ManualBillNo LIKE ?"
+            params.append(f"%{filters['manual_bill_no']}%")
+        if filters.get('scroll_no'):
+            where += " AND M.scroll_no LIKE ?"
+            params.append(f"%{filters['scroll_no']}%")
+        if filters.get('gross_amt'):
+            ga = safe_float(filters['gross_amt'], -1.0)
+            if ga >= 0:
+                where += " AND ROUND(ISNULL(M.GrossBillAmount, M.BillAmount), 2) = ROUND(?, 2)"
+                params.append(ga)
+        if filters.get('net_amt'):
+            na = safe_float(filters['net_amt'], -1.0)
+            if na >= 0:
+                where += " AND ROUND(ISNULL(M.BillAmount, 0), 2) = ROUND(?, 2)"
+                params.append(na)
+        if filters.get('is_paycell'):
+            where += " AND EXISTS (SELECT 1 FROM Acct_PayCellApproval_Details PC WHERE PC.Fk_BillId = M.Pk_BillId)"
+        return DB.fetch_all(f"""
+            SELECT TOP 300 M.Pk_BillId AS id,
+                   ISNULL(D.Description, M.Fk_ddoId) AS budget_dept,
+                   CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   ISNULL(M.AutogenerateBillNo, M.ManualBillNo) AS bill_no,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   COALESCE(NULLIF(M.InFavourOf, ''), (SELECT TOP 1 P.[Party Name] FROM Acct_Fvc_Bill FB JOIN Acct_Party_Mst P ON P.pk_partyid = FB.fk_partyId WHERE FB.fk_billId = M.Pk_BillId), '') AS party_name,
+                   ISNULL(BD.Description, ISNULL(D.Description, '-')) AS bill_dept,
+                   CASE WHEN ISNULL(M.isapproved, 0) = 1 THEN 'A' WHEN ISNULL(M.IsReject, 0) = 1 THEN 'R' ELSE 'P' END AS ddo_st,
+                   CASE WHEN ISNULL(M.IsRAO_Status, 0) = 1 OR ISNULL(M.IsFinalApproved, 0) = 1 THEN 'A' ELSE 'P' END AS rao_st,
+                   ISNULL(NULLIF(LTRIM(RTRIM(M.AuditorStatus)), ''), CASE WHEN ISNULL(M.IsFinalApproved, 0) = 1 THEN 'A' ELSE 'P' END) AS auditor_st,
+                   CASE WHEN EXISTS (SELECT 1 FROM Acct_PayCellApproval_Details PC WHERE PC.Fk_BillId = M.Pk_BillId AND PC.BillStatus = 'A') THEN 'A' ELSE 'P' END AS paycell_st,
+                   ISNULL((SELECT TOP 1 CAST(CV.Cvoucherno AS VARCHAR(25)) + '-A' FROM Acct_Comp_Voucher_Mst CV WHERE CV.fk_billid = M.Pk_BillId ORDER BY CV.pk_vnoid DESC), 'N/A') AS voucher_marking,
+                   ISNULL((SELECT TOP 1 VP.Instno FROM Acct_Voucher_BillDetail VB JOIN Acct_Voucher_PaymentDetail VP ON VP.fk_voucherid = VB.fk_voucherid WHERE VB.fk_billid = M.Pk_BillId ORDER BY VP.Pk_PDID DESC), 'N/A') AS cheque_marking,
+                   CASE WHEN ISNULL(M.IsSenttoAcc, 0) = 1 THEN 'A' ELSE 'P' END AS bill_posting,
+                   ISNULL(M.GrossBillAmount, M.BillAmount) AS gross_amt,
+                   ISNULL(M.BillAmount, 0) AS net_amt
+            FROM Acct_Bill_Master M
+            LEFT JOIN Acct_BillType_Mst BT ON M.Fk_BillTypeId = BT.pk_billTypeId
+            LEFT JOIN DDO_Mst D ON M.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN DDO_Mst BD ON M.fk_BillBepartment_Id = BD.pk_ddoid
+            {where}
+            ORDER BY M.BillDate ASC, M.Pk_BillId ASC
+        """, params)
+
+    @staticmethod
+    def get_designations():
+        return DB.fetch_all("SELECT pk_desgid AS id, designation AS name FROM SAL_Designation_Mst ORDER BY designation")
+
+    @staticmethod
+    def get_medical_register(filters):
+        """Exact 6-column Employee-Wise aggregated Medical Bill Register (Acct_Medical_YearReport.aspx)."""
+        where = "WHERE 1=1"
+        params = []
+        if filters.get('ddo_id'):
+            where += " AND M.Fk_ddoId = ?"
+            params.append(filters['ddo_id'])
+        if filters.get('sector_id'):
+            where += " AND M.Fk_SectorId = ?"
+            params.append(safe_int(filters['sector_id'], 0))
+        if filters.get('fund_id'):
+            where += " AND M.Fk_FundId = ?"
+            params.append(filters['fund_id'])
+        if filters.get('anc_id'):
+            where += " AND M.Fk_Anc = ?"
+            params.append(safe_int(filters['anc_id'], 0))
+        if filters.get('soe_id'):
+            where += " AND M.Fk_BudgetHeadId = ?"
+            params.append(safe_int(filters['soe_id'], 0))
+        if filters.get('desig_id'):
+            where += " AND E.fk_desgid = ?"
+            params.append(filters['desig_id'])
+        if filters.get('emp_code'):
+            where += " AND E.empcode LIKE ?"
+            params.append(f"%{filters['emp_code']}%")
+        if filters.get('emp_name'):
+            where += " AND E.empname LIKE ?"
+            params.append(f"%{filters['emp_name']}%")
+        if filters.get('from_date'):
+            fd = safe_date_iso(filters['from_date'])
+            if fd:
+                where += " AND M.BillDate >= ?"
+                params.append(fd)
+        if filters.get('to_date'):
+            td = safe_date_iso(filters['to_date'])
+            if td:
+                where += " AND M.BillDate <= DATEADD(day, 1, CAST(? AS DATE))"
+                params.append(td)
+        return DB.fetch_all(f"""
+            SELECT TOP 300
+                   ISNULL(E.pk_empid, '') AS emp_id,
+                   ISNULL(E.empcode, '') AS empcode,
+                   ISNULL(E.empname, '') AS empname,
+                   ISNULL(DS.designation, '') AS designation,
+                   SUM(ISNULL(MB.Amount, 0)) AS total_amount
+            FROM Acct_Medical_Bill MB
+            INNER JOIN Acct_Bill_Master M ON MB.fk_billId = M.Pk_BillId
+            LEFT JOIN SAL_Employee_Mst E ON MB.fk_empId = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            {where}
+            GROUP BY E.pk_empid, E.empcode, E.empname, DS.designation
+            ORDER BY E.empname ASC, E.empcode ASC
+        """, params)
+
+    @staticmethod
+    def get_medical_employee_bills(emp_id, from_date='', to_date=''):
+        where, params = "WHERE MB.fk_empId = ?", [safe_str(emp_id, 30)]
+        if from_date:
+            fd = safe_date_iso(from_date)
+            if fd:
+                where += " AND M.BillDate >= ?"
+                params.append(fd)
+        if to_date:
+            td = safe_date_iso(to_date)
+            if td:
+                where += " AND M.BillDate <= DATEADD(day, 1, CAST(? AS DATE))"
+                params.append(td)
+        return DB.fetch_all(f"""
+            SELECT CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   ISNULL(M.AutogenerateBillNo, M.ManualBillNo) AS bill_no,
+                   ISNULL(E.empcode, '') AS empcode, ISNULL(E.empname, '') AS empname,
+                   ISNULL(DS.designation, '') AS designation,
+                   CONVERT(VARCHAR(10), MB.Fromdate, 103) AS from_date,
+                   CONVERT(VARCHAR(10), MB.Todate, 103) AS to_date,
+                   ISNULL(MB.Amount, 0) AS amount, ISNULL(MB.Description, MB.remarks) AS remarks
+            FROM Acct_Medical_Bill MB
+            INNER JOIN Acct_Bill_Master M ON MB.fk_billId = M.Pk_BillId
+            LEFT JOIN SAL_Employee_Mst E ON MB.fk_empId = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            {where}
+            ORDER BY M.BillDate ASC
+        """, params)
+
+    # ------------------------------------------------------------------
+    # TTP / RTP TOUR DIARY (ALL 9 LIVE PAGES)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def get_tour_programs(filters=None, page=1, per_page=15):
+        filters = filters or {}
+        offset = max(0, (page - 1) * per_page)
+        where = "WHERE 1=1"
+        params = []
+        if filters.get('fin_id'):
+            where += " AND M.Fk_FinId = ?"
+            params.append(filters['fin_id'])
+        if filters.get('dept_id'):
+            where += " AND E.fk_deptid = ?"
+            params.append(filters['dept_id'])
+        if filters.get('status') == 'A':
+            where += " AND ISNULL(M.IsFinalApproved, 0) = 1"
+        elif filters.get('status') == 'R':
+            where += " AND ISNULL(M.IsReject, 0) = 1"
+        elif filters.get('status') == 'P':
+            where += " AND ISNULL(M.IsFinalApproved, 0) = 0 AND ISNULL(M.IsReject, 0) = 0"
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Tour_Progrm_Mst M LEFT JOIN SAL_Employee_Mst E ON M.Fk_EmpId = E.pk_empid {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT M.Pk_Id AS id, ISNULL(M.Auto_Generate_No, '') AS tour_no,
+                   ISNULL(E.empcode, '') AS empcode, ISNULL(E.empname, '') AS empname,
+                   ISNULL(DP.description, '') AS dept_name,
+                   M.Month, M.Year, CONVERT(VARCHAR(10), M.CreatedDate, 103) AS created_date,
+                   ISNULL(M.IsSubmit, 0) AS is_submit, ISNULL(M.IsFinalApproved, 0) AS is_approved, ISNULL(M.IsReject, 0) AS is_reject,
+                   (SELECT TOP 1 ISNULL(D.From_Station, '') + ' -> ' + ISNULL(D.To_Station, '') FROM Acct_Tour_Progrm_Details D WHERE D.Fk_Tour_PrgmId = M.Pk_Id) AS route_summary
+            FROM Acct_Tour_Progrm_Mst M
+            LEFT JOIN SAL_Employee_Mst E ON M.Fk_EmpId = E.pk_empid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            {where}
+            ORDER BY M.Pk_Id DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def save_tour_program(data, emp_id, user_id, fin_id):
+        month = safe_int(data.get('month'), datetime.now().month, 1, 12)
+        year = safe_int(data.get('year'), datetime.now().year, 2000, 2099)
+        from_st = safe_str(data.get('from_station'), 100)
+        to_st = safe_str(data.get('to_station'), 100)
+        from_dt = safe_date_iso(data.get('from_date')) or datetime.now().strftime('%Y-%m-%d')
+        to_dt = safe_date_iso(data.get('to_date')) or from_dt
+        mode = safe_str(data.get('mode_journey'), 50)
+        purpose = safe_str(data.get('purpose'), 300)
+        work_done = safe_str(data.get('work_done'), 300)
+        dist = safe_float(data.get('distance'), 0.0, 0.0)
+        ta_da = safe_str(data.get('ta_da') or 'No', 10)
+        is_sub = 1 if data.get('submit_tour') else 0
+        if not (from_st and to_st):
+            return False, 'From Station and To Station are required.'
+        seq = (DB.fetch_scalar("SELECT ISNULL(MAX(Pk_Id), 0) + 1 FROM Acct_Tour_Progrm_Mst") or 1)
+        auto_no = f"RTP/{year}/{seq}"
+        uid = safe_str(user_id, 20)
+        eid = safe_str(emp_id or user_id, 20)
+        DB.execute("""
+            INSERT INTO Acct_Tour_Progrm_Mst (Fk_EmpId, Fk_UserId, IsSubmit, IsReject, IsFinalApproved, Auto_Generate_No, CreatedDate, Fk_FinId, TA_DA, Month, Year, Fk_InsUserID)
+            VALUES (?, ?, ?, 0, 0, ?, GETDATE(), ?, ?, ?, ?, ?)
+        """, [eid, uid, is_sub, auto_no, fin_id, ta_da, month, year, uid])
+        tid = DB.fetch_scalar("SELECT MAX(Pk_Id) FROM Acct_Tour_Progrm_Mst WHERE Auto_Generate_No = ?", [auto_no])
+        if tid:
+            DB.execute("""
+                INSERT INTO Acct_Tour_Progrm_Details (Fk_Tour_PrgmId, FromDate, ToDate, ModeJourney, Purpose, Work_Done, From_Station, To_Station, Distance, TA_DA, Is_Submit, Is_Reject)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+            """, [tid, from_dt, to_dt, mode, purpose, work_done, from_st, to_st, dist, ta_da, is_sub])
+        return True, f"Tour Program saved successfully ({auto_no})."
+
+    @staticmethod
+    def approve_tour_program(tour_id, level_label, status, remarks, user_id):
+        tid = safe_int(tour_id, 0)
+        st = (safe_str(status, 2) or 'A').upper()[:1]
+        rem = safe_str(remarks, 300)
+        uid = safe_str(user_id, 25)
+        row = DB.fetch_one("SELECT Pk_Id, ISNULL(IsFinalApproved, 0) AS fin, ISNULL(IsReject, 0) AS rej FROM Acct_Tour_Progrm_Mst WHERE Pk_Id = ?", [tid])
+        if not row:
+            return False, 'warning', 'Tour program not found.'
+        if st == 'A' and row['fin']:
+            return False, 'warning', 'This tour program is already approved.'
+        DB.execute("""
+            INSERT INTO Acct_High_Lvl_Approval_Details (Fk_Tour_PrgmId, BillStatus, Remarks, Status_Date, Level_Type, Fk_UserId)
+            VALUES (?, ?, ?, GETDATE(), ?, ?)
+        """, [tid, st, rem, safe_str(level_label, 30), uid])
+        if st == 'A':
+            DB.execute("UPDATE Acct_Tour_Progrm_Mst SET IsFinalApproved = 1, IsReject = 0 WHERE Pk_Id = ?", [tid])
+        elif st == 'R':
+            DB.execute("UPDATE Acct_Tour_Progrm_Mst SET IsReject = 1 WHERE Pk_Id = ?", [tid])
+        return True, 'success', f"Tour Program #{tid} {'Approved' if st == 'A' else 'Rejected'} ({level_label})."
+
+    @staticmethod
+    def get_td_levels(page=1, per_page=10):
+        offset = max(0, (page - 1) * per_page)
+        total = DB.fetch_scalar("SELECT COUNT(*) FROM Acct_TD_Aprvl_lvl_Mst WHERE ISNULL(IsActive, 1) = 1") or 0
+        rows = DB.fetch_all(f"""
+            SELECT L.Pk_Id AS id, L.Fk_deptId AS dept_id,
+                   ISNULL(D.description, CAST(L.Fk_deptId AS VARCHAR(20))) AS dept_name,
+                   L.LevelName, L.LevelOrder
+            FROM Acct_TD_Aprvl_lvl_Mst L
+            LEFT JOIN Department_Mst D ON L.Fk_deptId = D.pk_deptid
+            WHERE ISNULL(L.IsActive, 1) = 1
+            ORDER BY L.Pk_Id ASC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """)
+        return rows, int(total)
+
+    @staticmethod
+    def save_td_level(data, user_id):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        dept_id = safe_str(data.get('dept_id'), 20)
+        lname = safe_str(data.get('level_name'), 100)
+        lord = safe_int(data.get('level_order'), 1, 1, 99)
+        if not (dept_id and lname):
+            return False, 'Department and Level Name are required.'
+        if pk_id:
+            DB.execute("UPDATE Acct_TD_Aprvl_lvl_Mst SET Fk_deptId = ?, LevelName = ?, LevelOrder = ? WHERE Pk_Id = ?", [dept_id, lname, lord, pk_id])
+            return True, 'Approval Level updated successfully.'
+        DB.execute("INSERT INTO Acct_TD_Aprvl_lvl_Mst (Fk_deptId, LevelName, LevelOrder, IsActive) VALUES (?, ?, ?, 1)", [dept_id, lname, lord])
+        return True, 'Approval Level saved successfully.'
+
+    @staticmethod
+    def delete_td_level(pk_id):
+        return DB.execute("UPDATE Acct_TD_Aprvl_lvl_Mst SET IsActive = 0 WHERE Pk_Id = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_td_user_maps():
+        return DB.fetch_all("""
+            SELECT M.Pk_Id AS id, L.Fk_deptId AS dept_id, M.Fk_appId AS app_id, M.Fk_UserId AS user_id,
+                   ISNULL(D.description, '') AS dept_name,
+                   ISNULL(L.LevelName, '') AS level_name,
+                   ISNULL(U.loginname, CAST(M.Fk_UserId AS VARCHAR(20))) AS user_name
+            FROM Acct_TD_Aprvl_Lvl_UserMapping M
+            LEFT JOIN Acct_TD_Aprvl_lvl_Mst L ON M.Fk_appId = L.Pk_Id
+            LEFT JOIN Department_Mst D ON L.Fk_deptId = D.pk_deptid
+            LEFT JOIN UM_Users_Mst U ON M.Fk_UserId = U.pk_userId
+            WHERE ISNULL(M.IsActive, 1) = 1 ORDER BY M.Pk_Id DESC
+        """)
+
+    @staticmethod
+    def save_td_user_map(data):
+        pk_id = safe_int(data.get('pk_id'), 0)
+        app_id = safe_int(data.get('app_id'), 0)
+        uid = safe_str(data.get('map_user_id'), 30)
+        if not (app_id and uid):
+            return False, 'Approval Level and User Name are required.'
+        if pk_id:
+            DB.execute("UPDATE Acct_TD_Aprvl_Lvl_UserMapping SET Fk_appId = ?, Fk_UserId = ? WHERE Pk_Id = ?", [app_id, uid, pk_id])
+            return True, 'User mapping updated successfully.'
+        DB.execute("INSERT INTO Acct_TD_Aprvl_Lvl_UserMapping (Fk_appId, Fk_UserId, IsActive) VALUES (?, ?, 1)", [app_id, uid])
+        return True, 'User mapping saved successfully.'
+
+    @staticmethod
+    def delete_td_user_map(pk_id):
+        return DB.execute("UPDATE Acct_TD_Aprvl_Lvl_UserMapping SET IsActive = 0 WHERE Pk_Id = ?", [safe_int(pk_id, 0)])
+
+    @staticmethod
+    def get_specializations():
+        return DB.fetch_all("SELECT Pk_BranchId AS id, Branchname AS name FROM SMS_BranchMst WHERE ISNULL(Branchname,'') <> '' ORDER BY Branchname")
+
+    @staticmethod
+    def get_adfas_mappings():
+        return DB.fetch_all("""
+            SELECT MIN(C.Pk_Id) AS id, C.Fk_SpecId AS spec_id, C.Fk_empid AS emp_id,
+                   ISNULL(B.Branchname, '') AS branch_name,
+                   ISNULL(E.empname, CAST(C.Fk_empid AS VARCHAR(20))) AS emp_name,
+                   COUNT(DISTINCT C.Fk_DeptId) AS dept_count
+            FROM Acct_TD_ComptApproval_Process C
+            LEFT JOIN SMS_BranchMst B ON C.Fk_SpecId = B.Pk_BranchId
+            LEFT JOIN SAL_Employee_Mst E ON C.Fk_empid = E.pk_empid
+            GROUP BY C.Fk_SpecId, C.Fk_empid, B.Branchname, E.empname
+            ORDER BY B.Branchname ASC, E.empname ASC
+        """)
+
+    @staticmethod
+    def save_adfas_mapping(data):
+        spec_id = safe_int(data.get('spec_id'), 0)
+        emp_id = safe_str(data.get('emp_id'), 30)
+        dept_ids = [safe_str(d, 20) for d in data.getlist('dept_ids') if safe_str(d, 20)] if hasattr(data, 'getlist') else []
+        if not (spec_id and emp_id and dept_ids):
+            return False, 'Specialization, Employee, and at least one Department are required.'
+        DB.execute("DELETE FROM Acct_TD_ComptApproval_Process WHERE Fk_SpecId = ? AND Fk_empid = ?", [spec_id, emp_id])
+        for did in dept_ids:
+            DB.execute("INSERT INTO Acct_TD_ComptApproval_Process (Fk_SpecId, Fk_empid, Fk_DeptId) VALUES (?, ?, ?)", [spec_id, emp_id, did])
+        return True, f'AD(FAS) Mapping saved for {len(dept_ids)} department(s).'
+
+    @staticmethod
+    def delete_adfas_mapping(pk_id):
+        row = DB.fetch_one("SELECT Fk_SpecId, Fk_empid FROM Acct_TD_ComptApproval_Process WHERE Pk_Id = ?", [safe_int(pk_id, 0)])
+        if not row:
+            return False
+        return DB.execute("DELETE FROM Acct_TD_ComptApproval_Process WHERE Fk_SpecId = ? AND Fk_empid = ?", [row['Fk_SpecId'], row['Fk_empid']])

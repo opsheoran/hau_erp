@@ -150,8 +150,6 @@
                 </tbody>
             </table>
         </form>
-
-        </form>
         </div>
 
         <!-- LIST OF ADVISORS (TOGGLEABLE) -->
@@ -298,32 +296,44 @@
 </div>
 
 <script>
+const EDIT_ICON_URL = "{{ url_for('static', filename='images/Edit.gif') }}";
+const DEL_ICON_URL = "{{ url_for('static', filename='images/Delete.gif') }}";
+
+function resetDdl(ddl, val, txt) {
+    if (!ddl) return;
+    ddl.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val; o.textContent = txt;
+    ddl.appendChild(o);
+}
+
 function showAdvisorStudents(empId) {
-    if(!empId) return;
+    if (!empId) return;
     const sessionId = document.querySelector('select[name="session_id"]').value;
-    
-    fetch('/academics/api/advisor/' + empId + '/students?session_id=' + sessionId)
+    fetch('/academics/api/advisor/' + encodeURIComponent(empId) + '/students?session_id=' + encodeURIComponent(sessionId))
         .then(res => res.json())
         .then(data => {
             const tbody = document.querySelector('#advisorStudentsTable tbody');
-            tbody.innerHTML = "";
-            
-            if(data && data.length > 0) {
-                let html = '';
+            tbody.replaceChildren();
+            if (data && data.length > 0) {
                 data.forEach((s, index) => {
-                    let c = (index + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
-                    html += `<tr class="${c}" align="center">
-                        <td>${index + 1}</td>
-                        <td align="left">${s.fullname || ''}</td>
-                        <td align="left">${s.AdmissionNo || ''}</td>
-                        <td align="left">${s.enrollmentno || ''}</td>
-                        <td align="left">${s.degreename || ''}</td>
-                        <td align="left">${s.Branchname || ''}</td>
-                    </tr>`;
+                    const tr = document.createElement('tr');
+                    tr.className = (index + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
+                    tr.align = 'center';
+                    [String(index + 1), s.fullname || '', s.AdmissionNo || '', s.enrollmentno || '', s.degreename || '', s.Branchname || ''].forEach((v, ci) => {
+                        const td = document.createElement('td');
+                        if (ci > 0) td.align = 'left';
+                        td.textContent = v;
+                        tr.appendChild(td);
+                    });
+                    tbody.appendChild(tr);
                 });
-                tbody.innerHTML = html;
             } else {
-                tbody.innerHTML = '<tr class="item-style"><td colspan="6" align="center" style="padding:15px; color:#999;">No students allocated to this advisor for the selected session.</td></tr>';
+                const tr = document.createElement('tr'); tr.className = 'item-style';
+                const td = document.createElement('td'); td.colSpan = 6; td.align = 'center';
+                td.style.cssText = 'padding:15px; color:#999;';
+                td.textContent = 'No students allocated to this advisor for the selected session.';
+                tr.appendChild(td); tbody.appendChild(tr);
             }
             document.getElementById('advisorStudentsModal').style.display = 'block';
         })
@@ -332,30 +342,27 @@ function showAdvisorStudents(empId) {
 
 function localLoadDegrees(collegeId, targetId) {
     if (!collegeId || collegeId === '0') return;
-    fetch('/academics/api/college/' + collegeId + '/degrees?is_pg_phd=1')
+    fetch('/academics/api/college/' + encodeURIComponent(collegeId) + '/degrees?is_pg_phd=1')
         .then(res => res.json())
         .then(data => {
-            let ddl = document.getElementById(targetId);
-            ddl.innerHTML = '<option value="0">--Select Degree--</option>';
-            data.forEach(d => {
-                ddl.innerHTML += `<option value="${d.id}">${d.name}</option>`;
+            const ddl = document.getElementById(targetId);
+            resetDdl(ddl, '0', '--Select Degree--');
+            (data || []).forEach(d => {
+                const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; ddl.appendChild(o);
             });
         });
 }
 
 function localLoadBranches(degreeId, targetId) {
     if (!degreeId || degreeId === '0') return;
-    const url = '/academics/api/degree/' + degreeId + '/branches';
-    fetch(url)
+    fetch('/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches')
         .then(res => res.json())
         .then(data => {
-            let ddl = document.getElementById(targetId);
-            ddl.innerHTML = '<option value="0">--Select Specialization--</option>';
-            if (data && data.length > 0) {
-                data.forEach(b => {
-                    ddl.innerHTML += `<option value="${b.id}">${b.name}</option>`;
-                });
-            }
+            const ddl = document.getElementById(targetId);
+            resetDdl(ddl, '0', '--Select Specialization--');
+            (data || []).forEach(b => {
+                const o = document.createElement('option'); o.value = b.id; o.textContent = b.name; ddl.appendChild(o);
+            });
         });
 }
 
@@ -369,12 +376,11 @@ let currentCommittee = [];
 function editMinorAdvisor(sid) {
     document.querySelector('select[name="sid"]').value = sid;
     document.getElementById('editSection').style.display = 'block';
-    
-    // Fetch student basic profile to populate filters
-    fetch('/academics/api/student/' + sid + '/advisory_committee')
+
+    fetch('/academics/api/student/' + encodeURIComponent(sid) + '/advisory_committee')
         .then(res => res.json())
         .then(data => {
-            if(!data.error) {
+            if (!data.error) {
                 const ddlCollege = document.getElementById('ddlCollege');
                 const ddlSession = document.querySelector('select[name="session_id"]');
                 const ddlDegree = document.getElementById('ddlDegree');
@@ -384,36 +390,31 @@ function editMinorAdvisor(sid) {
                 if (ddlSession && data.fk_adm_session) ddlSession.value = data.fk_adm_session;
 
                 if (data.fk_collegeid) {
-                    fetch(`/academics/api/college/${data.fk_collegeid}/degrees?is_pg_phd=1`)
+                    fetch(`/academics/api/college/${encodeURIComponent(data.fk_collegeid)}/degrees?is_pg_phd=1`)
                         .then(r => r.json())
                         .then(degrees => {
                             if (ddlDegree) {
-                                ddlDegree.innerHTML = '<option value="0">--Select Degree--</option>';
+                                resetDdl(ddlDegree, '0', '--Select Degree--');
                                 degrees.forEach(d => {
-                                    const opt = document.createElement('option');
-                                    opt.value = d.id;
-                                    opt.textContent = d.name;
-                                    ddlDegree.appendChild(opt);
+                                    const opt = document.createElement('option'); opt.value = d.id; opt.textContent = d.name; ddlDegree.appendChild(opt);
                                 });
                                 ddlDegree.value = data.fk_degreeid || '0';
                             }
                             if (data.fk_degreeid) {
-                                let branchUrl = `/academics/api/degree/${data.fk_degreeid}/branches`;
+                                let branchUrl = `/academics/api/degree/${encodeURIComponent(data.fk_degreeid)}/branches`;
                                 {% if user_dept %}
                                 branchUrl += `?dept_id={{ user_dept }}`;
                                 {% endif %}
                                 return fetch(branchUrl);
                             }
-                            return null;                        })
+                            return null;
+                        })
                         .then(r => r ? r.json() : null)
                         .then(branches => {
                             if (branches && ddlBranch) {
-                                ddlBranch.innerHTML = '<option value="0">--Select Specialization--</option>';
+                                resetDdl(ddlBranch, '0', '--Select Specialization--');
                                 branches.forEach(b => {
-                                    const opt = document.createElement('option');
-                                    opt.value = b.id;
-                                    opt.textContent = b.name;
-                                    ddlBranch.appendChild(opt);
+                                    const opt = document.createElement('option'); opt.value = b.id; opt.textContent = b.name; ddlBranch.appendChild(opt);
                                 });
                                 ddlBranch.value = data.fk_branchid || '0';
                             }
@@ -423,40 +424,53 @@ function editMinorAdvisor(sid) {
         });
 
     loadCommittee(sid);
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 
 function loadCommittee(sid) {
-    if(!sid || sid === '0') {
+    const tbody = document.querySelector('#committee_table tbody');
+    if (!sid || sid === '0') {
         currentCommittee = [];
         document.getElementById('btnViewReport').disabled = true;
-        document.getElementById('committee_table').innerHTML = '';
+        if (tbody) tbody.replaceChildren();
         document.getElementById('agreementRow').style.display = 'none';
         return;
     }
-    
-    fetch('/academics/api/student/' + sid + '/committee?type=minor')
+
+    fetch('/academics/api/student/' + encodeURIComponent(sid) + '/committee?type=minor')
         .then(res => res.json())
         .then(data => {
-            currentCommittee = data;
-            const tbody = document.querySelector('#committee_table tbody');
-            tbody.innerHTML = '';
-            if(data && data.length > 0) {
+            currentCommittee = data || [];
+            if (tbody) tbody.replaceChildren();
+            if (currentCommittee.length > 0) {
                 document.getElementById('btnViewReport').disabled = false;
-                data.forEach((member, index) => {
+                currentCommittee.forEach((member, index) => {
                     const row = tbody.insertRow();
                     row.className = index % 2 === 0 ? 'item-style' : 'item-style-alt';
                     row.align = 'center';
-                    let html = '<td>' + (index + 1) + '</td>';
-                    html += '<td align="left">' + (member.student_name || '-') + '</td>';
-                    html += '<td>' + member.role_name + '</td>';
-                    html += '<td align="left"><a href="javascript:void(0);" onclick="showAdvisorStudents(\'' + member.fk_empid + '\')"><b>' + member.advisor_name + '</b></a></td>';
-                    html += '<td align="left">' + (member.designation || '-') + '</td>';
-                    html += '<td align="left">' + (member.department || '-') + '</td>';
-                    html += '<td align="left">' + (member.specialization || '-') + '</td>';
-                    html += '<td><img src="/static/images/Edit.gif" style="cursor:pointer" onclick="fillForm(\'' + member.fk_statusid + '\', \'' + member.fk_empid + '\')"></td>';
-                    html += '<td><img src="/static/images/Delete.gif" style="cursor:pointer"></td>';
-                    row.innerHTML = html;
+
+                    const td0 = document.createElement('td'); td0.textContent = String(index + 1); row.appendChild(td0);
+                    const td1 = document.createElement('td'); td1.align = 'left'; td1.textContent = member.student_name || '-'; row.appendChild(td1);
+                    const td2 = document.createElement('td'); td2.textContent = member.role_name || '-'; row.appendChild(td2);
+
+                    const td3 = document.createElement('td'); td3.align = 'left';
+                    const a = document.createElement('a'); a.href = 'javascript:void(0);';
+                    a.addEventListener('click', () => showAdvisorStudents(member.fk_empid));
+                    const b = document.createElement('b'); b.textContent = member.advisor_name || '-';
+                    a.appendChild(b); td3.appendChild(a); row.appendChild(td3);
+
+                    [member.designation || '-', member.department || '-', member.specialization || '-'].forEach(v => {
+                        const td = document.createElement('td'); td.align = 'left'; td.textContent = v; row.appendChild(td);
+                    });
+
+                    const tdE = document.createElement('td');
+                    const imgE = document.createElement('img'); imgE.src = EDIT_ICON_URL; imgE.style.cursor = 'pointer';
+                    imgE.addEventListener('click', () => fillForm(member.fk_statusid, member.fk_empid));
+                    tdE.appendChild(imgE); row.appendChild(tdE);
+
+                    const tdD = document.createElement('td');
+                    const imgD = document.createElement('img'); imgD.src = DEL_ICON_URL; imgD.style.cursor = 'pointer';
+                    tdD.appendChild(imgD); row.appendChild(tdD);
                 });
                 document.getElementById('gvdtl').style.display = 'table-row';
                 document.getElementById('agreementRow').style.display = 'table-row';
@@ -468,58 +482,36 @@ function loadCommittee(sid) {
         });
 }
 
-
-// Define employee arrays globally for dynamic swapping
-const allEmployees = [
-    {% for e in lookups.employees %}
-    {id: '{{ e.id }}', name: '{{ e.name|replace("'", "\'") }}'}{% if not loop.last %},{% endif %}
-    {% endfor %}
-];
-
-const deptEmployees = [
-    {% for e in lookups.dept_employees %}
-    {id: '{{ e.id }}', name: '{{ e.name|replace("'", "\'") }}'}{% if not loop.last %},{% endif %}
-    {% endfor %}
-];
+const allEmployees = {{ lookups.employees|default([])|tojson }};
+const deptEmployees = {{ lookups.dept_employees|default([])|tojson }};
 
 function fillAdvisorByRole(roleId) {
     const ddlAdvisor = document.getElementById('ddlAdvisor');
-    ddlAdvisor.innerHTML = '<option value="">--Select Advisor Name--</option>';
-    
-    let targetList = allEmployees;
-    if (roleId === '6') { // Member From Major Subject
-        targetList = deptEmployees;
-    }
-    
-    targetList.forEach(e => {
-        ddlAdvisor.innerHTML += `<option value="${e.id}">${e.name}</option>`;
+    resetDdl(ddlAdvisor, '', '--Select Advisor Name--');
+    const targetList = (roleId === '6') ? deptEmployees : allEmployees;
+    (targetList || []).forEach(e => {
+        const o = document.createElement('option');
+        o.value = e.id; o.textContent = e.name;
+        ddlAdvisor.appendChild(o);
     });
-
-    if(!roleId) return;
-    const member = currentCommittee.find(m => m.fk_statusid == roleId);
-    if(member) {
-        ddlAdvisor.value = member.fk_empid;
-    }
+    if (!roleId) return;
+    const member = currentCommittee.find(m => String(m.fk_statusid) === String(roleId));
+    if (member) ddlAdvisor.value = member.fk_empid;
 }
-
 
 function fillForm(roleId, empId) {
     document.getElementById('ddlRole').value = roleId;
+    fillAdvisorByRole(String(roleId));
     document.getElementById('ddlAdvisor').value = empId;
-    
     document.getElementById('btnAdd').style.display = 'none';
     document.getElementById('btnUpdate').style.display = 'inline-block';
-    
-    // Scroll to the Committee Details section
     const target = document.getElementById('ddlRole').closest('tr').previousElementSibling;
-    if(target) target.scrollIntoView({behavior: 'smooth'});
+    if (target) target.scrollIntoView({behavior: 'smooth'});
 }
 
 function generateReport() {
-    let sid = document.querySelector('select[name="sid"]').value;
-    if (sid) {
-        window.open('/academics/minor_advisor_report/' + sid, '_blank');
-    }
+    const sid = document.querySelector('select[name="sid"]').value;
+    if (sid) window.open('/academics/minor_advisor_report/' + encodeURIComponent(sid), '_blank');
 }
 </script>
 {% endblock %}

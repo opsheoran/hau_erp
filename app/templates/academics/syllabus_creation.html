@@ -6,6 +6,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jodit@3/build/jodit.min.js"></script>
 
 <form method="POST" id="syllabusForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
@@ -88,6 +89,7 @@
         <div class="popupbox">
             <div class="close" onclick="closeSyllabusPopup()">X</div>
             <form method="POST" id="popupForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="SAVE">
                 <input type="hidden" name="course_id" id="pop_course_id">
                 <input type="hidden" name="degree_id" id="pop_degree_id">
@@ -152,21 +154,30 @@ document.addEventListener('DOMContentLoaded', function() {
     const btnGetCourses = document.getElementById('btnGetCourses');
     const btnReset      = document.getElementById('btnReset');
 
+    function resetSelect(sel, val, label) {
+        sel.replaceChildren();
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = label;
+        sel.appendChild(o);
+    }
+
     ddlDegree.addEventListener('change', function() {
         const degreeId = this.value;
         if (!degreeId) { resetCascading(); return; }
         fetch(`/academics/api/get_degree_details/${degreeId}`)
             .then(r => r.json())
             .then(data => {
-                if (data.minsem !== undefined && data.maxsem !== undefined) {
-                    fetch(`/academics/api/get_semesters_range/${data.minsem}/${data.maxsem}`)
+                const semLimit = parseInt(data.minsem, 10) || parseInt(data.maxsem, 10) || 0;
+                if (semLimit > 0) {
+                    fetch(`/academics/api/get_semesters_range/1/${semLimit}`)
                         .then(r => r.json())
                         .then(sems => {
-                            ddlSemester.innerHTML = '<option value=""> -- Select Class -- </option>';
+                            resetSelect(ddlSemester, '', ' -- Select Class -- ');
                             sems.forEach(s => {
                                 const o = document.createElement('option');
                                 o.value = s.pk_semesterid;
-                                o.textContent = s.semester_roman.trim();
+                                o.textContent = (s.semester_roman || '').trim();
                                 ddlSemester.appendChild(o);
                             });
                             ddlSemester.disabled = false;
@@ -176,7 +187,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     fetch('/academics/api/get_all_departments')
                         .then(r => r.json())
                         .then(depts => {
-                            ddlBranch.innerHTML = '<option value="0">--Select Department--</option>';
+                            resetSelect(ddlBranch, '0', '--Select Department--');
                             depts.forEach(d => {
                                 const o = document.createElement('option');
                                 o.value = d.id;
@@ -186,13 +197,13 @@ document.addEventListener('DOMContentLoaded', function() {
                             ddlBranch.disabled = false;
                         });
                 } else {
-                    ddlBranch.innerHTML = '<option value="0">--Select Department--</option>';
+                    resetSelect(ddlBranch, '0', '--Select Department--');
                     ddlBranch.disabled = true;
                 }
             });
-        ddlSemester.innerHTML = '<option value=""> -- Select Class -- </option>';
+        resetSelect(ddlSemester, '', ' -- Select Class -- ');
         ddlSemester.disabled = true;
-        ddlYear.innerHTML = '<option value="1">First</option>';
+        resetSelect(ddlYear, '1', 'First');
         ddlYear.disabled = true;
     });
 
@@ -202,7 +213,7 @@ document.addEventListener('DOMContentLoaded', function() {
         fetch(`/academics/api/get_semester_year/${semId}`)
             .then(r => r.json())
             .then(data => {
-                ddlYear.innerHTML = '';
+                ddlYear.replaceChildren();
                 if (data.degreeyear_char) {
                     const o = document.createElement('option');
                     o.value = data.pk_degreeyearid;
@@ -231,7 +242,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         fetch('/academics/api/get_syllabus_courses', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
             body: JSON.stringify({ session_from: sessionFrom, session_to: sessionTo, degree_id: degree, semester_id: semester, dept_id: dept })
         })
         .then(r => r.json())
@@ -242,69 +253,134 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function renderCourses(courses) {
         const container = document.getElementById('courseContainer');
+        container.replaceChildren();
         if (!courses || courses.length === 0) {
-            container.innerHTML = '<div style="padding:20px;color:#999;text-align:center;font-size:11px;">No courses found for the selected criteria.</div>';
+            const empty = document.createElement('div');
+            empty.style.cssText = 'padding:20px;color:#999;text-align:center;font-size:11px;';
+            empty.textContent = 'No courses found for the selected criteria.';
+            container.appendChild(empty);
             return;
         }
-        let html = `
-            <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-                <tbody>
-                    <tr>
-                        <td class="tablesubheading" colspan="6">
-                            <span class="subheadingborderbottom">List of Courses</span>
-                        </td>
-                    </tr>
-                    <tr><td colspan="6" height="10"></td></tr>
-                    <tr>
-                        <td colspan="6">
-                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" rules="all" border="1" style="border:1px solid #D4D4D4;border-collapse:collapse;">
-                                <thead>
-                                    <tr class="header-style">
-                                        <th width="5%">S.No.</th>
-                                        <th width="50%" align="left">Course Name</th>
-                                        <th width="30%">Create Syllabus</th>
-                                        <th width="10%">View</th>
-                                    </tr>
-                                </thead>
-                                <tbody>`;
-        courses.forEach((c, i) => {
-            const rc = i % 2 === 0 ? 'item-style' : 'item-style-alt';
-            const label = c.syllabus ? 'Edit Syllabus' : 'Create Syllabus';
-            const dn = (c.display_name || '').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
-            html += `<tr class="${rc}">
-                <td align="center">${i + 1}</td>
-                <td align="left">${c.display_name || ''}</td>
-                <td align="center">
-                    <a href="javascript:void(0)" class="GridLink"
-                       data-cid="${c.id}" data-cname="${dn}"
-                       onclick="openSyllabusPopup(this)">${label}</a>
-                </td>
-                <td align="center">
-                    ${c.syllabus ? `<a href="javascript:void(0)" class="GridLink" data-cid="${c.id}" onclick="viewSyllabus(this)">View</a>` : '-'}
-                </td>
-            </tr>`;
+
+        const outerTbl = document.createElement('table');
+        outerTbl.className = 'form-table';
+        outerTbl.width = '100%';
+        outerTbl.cellSpacing = '0';
+        outerTbl.cellPadding = '0';
+        const outerBody = document.createElement('tbody');
+
+        const trHdr = document.createElement('tr');
+        const tdHdr = document.createElement('td');
+        tdHdr.className = 'tablesubheading';
+        tdHdr.colSpan = 6;
+        const spanHdr = document.createElement('span');
+        spanHdr.className = 'subheadingborderbottom';
+        spanHdr.textContent = 'List of Courses';
+        tdHdr.appendChild(spanHdr);
+        trHdr.appendChild(tdHdr);
+        outerBody.appendChild(trHdr);
+
+        const trSp = document.createElement('tr');
+        const tdSp = document.createElement('td');
+        tdSp.colSpan = 6;
+        tdSp.height = '10';
+        trSp.appendChild(tdSp);
+        outerBody.appendChild(trSp);
+
+        const trGrid = document.createElement('tr');
+        const tdGrid = document.createElement('td');
+        tdGrid.colSpan = 6;
+
+        const gridTbl = document.createElement('table');
+        gridTbl.className = 'table-grid-view';
+        gridTbl.width = '100%';
+        gridTbl.cellSpacing = '1';
+        gridTbl.cellPadding = '1';
+        gridTbl.border = '1';
+        gridTbl.style.cssText = 'border:1px solid #D4D4D4;border-collapse:collapse;';
+
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        headRow.className = 'header-style';
+        [
+            ['S.No.', '5%', 'center'],
+            ['Course Name', '50%', 'left'],
+            ['Create Syllabus', '30%', 'center'],
+            ['View', '10%', 'center']
+        ].forEach(([txt, w, al]) => {
+            const th = document.createElement('th');
+            th.width = w;
+            th.align = al;
+            th.textContent = txt;
+            headRow.appendChild(th);
         });
-        html += `           </tbody>
-                            </table>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>`;
-        container.innerHTML = html;
+        thead.appendChild(headRow);
+        gridTbl.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        courses.forEach((c, i) => {
+            const tr = document.createElement('tr');
+            tr.className = i % 2 === 0 ? 'item-style' : 'item-style-alt';
+
+            const td1 = document.createElement('td');
+            td1.align = 'center';
+            td1.textContent = String(i + 1);
+            tr.appendChild(td1);
+
+            const td2 = document.createElement('td');
+            td2.align = 'left';
+            td2.textContent = c.display_name || '';
+            tr.appendChild(td2);
+
+            const td3 = document.createElement('td');
+            td3.align = 'center';
+            const aEdit = document.createElement('a');
+            aEdit.href = 'javascript:void(0)';
+            aEdit.className = 'GridLink';
+            aEdit.dataset.cid = String(c.id);
+            aEdit.dataset.cname = c.display_name || '';
+            aEdit.textContent = c.syllabus ? 'Edit Syllabus' : 'Create Syllabus';
+            aEdit.addEventListener('click', () => window.openSyllabusPopup(aEdit));
+            td3.appendChild(aEdit);
+            tr.appendChild(td3);
+
+            const td4 = document.createElement('td');
+            td4.align = 'center';
+            if (c.syllabus) {
+                const aView = document.createElement('a');
+                aView.href = 'javascript:void(0)';
+                aView.className = 'GridLink';
+                aView.dataset.cid = String(c.id);
+                aView.textContent = 'View';
+                aView.addEventListener('click', () => window.viewSyllabus(aView));
+                td4.appendChild(aView);
+            } else {
+                td4.textContent = '-';
+            }
+            tr.appendChild(td4);
+
+            tbody.appendChild(tr);
+        });
+        gridTbl.appendChild(tbody);
+        tdGrid.appendChild(gridTbl);
+        trGrid.appendChild(tdGrid);
+        outerBody.appendChild(trGrid);
+        outerTbl.appendChild(outerBody);
+        container.appendChild(outerTbl);
     }
 
     btnReset.addEventListener('click', function() {
         document.getElementById('syllabusForm').reset();
         resetCascading();
-        document.getElementById('courseContainer').innerHTML = '';
+        document.getElementById('courseContainer').replaceChildren();
     });
 
     function resetCascading() {
-        ddlSemester.innerHTML = '<option value=""> -- Select Class -- </option>';
+        resetSelect(ddlSemester, '', ' -- Select Class -- ');
         ddlSemester.disabled = true;
-        ddlBranch.innerHTML = '<option value="0">--Select Department--</option>';
+        resetSelect(ddlBranch, '0', '--Select Department--');
         ddlBranch.disabled = true;
-        ddlYear.innerHTML = '<option value="">-- Select Year --</option>';
+        resetSelect(ddlYear, '', '-- Select Year --');
         ddlYear.disabled = true;
     }
 
@@ -333,7 +409,7 @@ window.openSyllabusPopup = function(el) {
 
     fetch('/academics/api/get_syllabus', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
         body: JSON.stringify({ course_id: courseId, degree_id: degreeId, session_from: sessionFrom, session_to: sessionTo })
     })
     .then(r => r.json())
@@ -344,6 +420,25 @@ window.closeSyllabusPopup = function() {
     document.getElementById('SearchDiv').style.display = 'none';
 };
 
+function sanitizeSyllabusFragment(htmlStr, targetDoc) {
+    const parser = new DOMParser();
+    const parsed = parser.parseFromString(htmlStr || '', 'text/html');
+    const blocked = ['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'BASE', 'FORM'];
+    blocked.forEach(tag => parsed.body.querySelectorAll(tag).forEach(el => el.remove()));
+    parsed.body.querySelectorAll('*').forEach(el => {
+        Array.from(el.attributes).forEach(attr => {
+            const nm = attr.name.toLowerCase();
+            const val = (attr.value || '').trim().toLowerCase();
+            if (nm.startsWith('on') || val.startsWith('javascript:') || val.startsWith('vbscript:')) {
+                el.removeAttribute(attr.name);
+            }
+        });
+    });
+    const frag = targetDoc.createDocumentFragment();
+    Array.from(parsed.body.childNodes).forEach(n => frag.appendChild(targetDoc.importNode(n, true)));
+    return frag;
+}
+
 window.viewSyllabus = function(el) {
     const courseId    = el.dataset.cid;
     const sessionFrom = document.getElementById('ddlFromSession').value;
@@ -352,17 +447,30 @@ window.viewSyllabus = function(el) {
 
     fetch('/academics/api/get_syllabus', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
         body: JSON.stringify({ course_id: courseId, degree_id: degreeId, session_from: sessionFrom, session_to: sessionTo })
     })
     .then(r => r.json())
     .then(data => {
         const win = window.open('', '_blank', 'width=900,height=700');
-        win.document.write('<html><head><title>Syllabus</title><style>body{font-family:Calibri,Arial,sans-serif;font-size:12pt;margin:30px;}h2{border-bottom:1px solid #ccc;padding-bottom:6px;}</style></head><body>');
-        win.document.write('<h2>Syllabus</h2>');
-        win.document.write(data.syllabus || '<p><i>No syllabus content.</i></p>');
-        win.document.write('</body></html>');
-        win.document.close();
+        if (!win) return;
+        const d = win.document;
+        d.title = 'Syllabus';
+        d.body.replaceChildren();
+        d.body.style.cssText = 'font-family:Calibri,Arial,sans-serif;font-size:12pt;margin:30px;';
+        const h2 = d.createElement('h2');
+        h2.textContent = 'Syllabus';
+        h2.style.cssText = 'border-bottom:1px solid #ccc;padding-bottom:6px;';
+        d.body.appendChild(h2);
+        if (data.syllabus) {
+            d.body.appendChild(sanitizeSyllabusFragment(data.syllabus, d));
+        } else {
+            const p = d.createElement('p');
+            const em = d.createElement('i');
+            em.textContent = 'No syllabus content.';
+            p.appendChild(em);
+            d.body.appendChild(p);
+        }
     });
 };
 </script>

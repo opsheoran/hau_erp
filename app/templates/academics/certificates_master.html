@@ -11,6 +11,7 @@
     <div class="tablesubheading">Certificates Master</div>
     <div style="padding: 15px;">
         <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="cert_id">
             <table class="form-table">
@@ -58,6 +59,7 @@
                         </td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this certificate?')">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ item.id }}">
                                 <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}">

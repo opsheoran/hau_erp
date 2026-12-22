@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
+
+<div class="leave-page">
+    <div class="tableheading">Add Joining Date (From Admin)</div>
+
+    <div class="hau-card">
+        <form method="GET">
+            <table class="form-table">
+                <tr>
+                    <td class="vtext">Empcode</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="emp_code" class="textbox w-200" value="{{ filters.emp_code }}" placeholder="Emp Code or Name"></td>
+                    <td class="vtext">Status</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="status" class="dropdown w-200">
+                            <option value="pending" {% if filters.status == 'pending' %}selected{% endif %}>Pending Joining</option>
+                            <option value="submitted" {% if filters.status == 'submitted' %}selected{% endif %}>Joined / Submitted</option>
+                            <option value="all" {% if filters.status == 'all' %}selected{% endif %}>All Approved Leaves</option>
+                        </select>
+                    </td>
+                    <td>
+                        <button type="submit" class="button-common">SEARCH</button>
+                        <a href="{{ url_for('leave.service_joining_admin') }}" class="button-common button-secondary" style="margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+
+    {% if selected_req %}
+    <div id="admin_joining_panel">
+        <div class="tablesubheading">Enter / Update Joining Date &mdash; {{ selected_req.RequesterName }} ({{ selected_req.RequesterCode }})</div>
+        <div class="hau-card">
+            <form method="POST">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="req_id" value="{{ selected_req.pk_leavereqid }}">
+                <input type="hidden" name="emp_code" value="{{ filters.emp_code }}">
+                <input type="hidden" name="status" value="{{ filters.status }}">
+                <table class="form-table">
+                    <tr>
+                        <td class="vtext">Leave Type</td>
+                        <td class="colon">:</td>
+                        <td><strong>{{ selected_req.LeaveTypeName }}</strong></td>
+                        <td class="vtext">Leave Period</td>
+                        <td class="colon">:</td>
+                        <td>{{ selected_req.fromdate.strftime('%d/%m/%Y') if selected_req.fromdate else '' }} to {{ selected_req.todate.strftime('%d/%m/%Y') if selected_req.todate else '' }} ({{ selected_req.totalleavedays }} days)</td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Joining Date</td>
+                        <td class="colon">:</td>
+                        <td class="required">
+                            <input type="text" name="joining_date" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" value="{{ selected_req.JoiningDate.strftime('%Y-%m-%d') if selected_req.JoiningDate else '' }}" required> *
+                        </td>
+                        <td class="vtext">Session</td>
+                        <td class="colon">:</td>
+                        <td class="required">
+                            <select name="joining_period" class="dropdown w-150" required>
+                                <option value="1" {% if selected_req.ANFNJoining != '2' %}selected{% endif %}>FN (Forenoon)</option>
+                                <option value="2" {% if selected_req.ANFNJoining == '2' %}selected{% endif %}>AN (Afternoon)</option>
+                            </select> *
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Joining Remarks</td>
+                        <td class="colon">:</td>
+                        <td colspan="4"><textarea name="joining_remark" class="textbox w-300" rows="2">{{ selected_req.JoiningRemark or '' }}</textarea></td>
+                    </tr>
+                    <tr>
+                        <td colspan="2"></td>
+                        <td colspan="4" style="padding-top:8px;">
+                            <button type="submit" class="button-common button-success">SAVE JOINING</button>
+                            <a href="{{ url_for('leave.service_joining_admin', emp_code=filters.emp_code, status=filters.status) }}" class="button-common button-secondary" style="margin-left:8px;">CANCEL</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="tablesubheading">List of Leaves</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:45px;">S.No.</th>
+                        <th>Employee Name</th>
+                        <th>EMP Code</th>
+                        <th>Leave Type</th>
+                        <th>Requested Date</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Current Status</th>
+                        <th>Joining Date</th>
+                        <th>Contact No.</th>
+                        <th style="width:90px;">Response</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ r.EmployeeName }}</td>
+                        <td align="center">{{ r.empcode }}</td>
+                        <td>{{ r.LeaveType }}</td>
+                        <td align="center">{{ r.RequestedDate }}</td>
+                        <td align="center">{{ r.FromDate }}</td>
+                        <td align="center">{{ r.ToDate }}</td>
+                        <td align="right">{{ "{:,.2f}".format(r.Days|float) }}</td>
+                        <td align="center">
+                            <span class="status-badge {% if r.CurrentStatus == 'Joined' %}status-approved{% else %}status-pending{% endif %}">{{ r.CurrentStatus }}</span>
+                        </td>
+                        <td align="center">{{ r.JoiningDateFmt or '-' }}{% if r.JoiningDateFmt %} ({{ r.JoiningSession }}){% endif %}</td>
+                        <td align="center">{{ r.contactno }}</td>
+                        <td align="center">
+                            <a href="{{ url_for('leave.service_joining_admin', req_id=r.RequestID, emp_code=filters.emp_code, status=filters.status, page=pagination.page) }}#admin_joining_panel" title="Add/Edit Joining Date">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
+                            </a>
+                            {% if r.JoiningDateFmt %}
+                            &nbsp;
+                            <a href="{{ url_for('leave.download_joining_report', req_id=r.RequestID) }}" title="Joining Report PDF">
+                                <img src="{{ url_for('static', filename='images/print.gif') }}" alt="PDF" class="crud-icon">
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="12" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "includes/pagination.html" %}
+    </div>
+</div>
+{% endblock %}

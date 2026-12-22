@@ -43,7 +43,8 @@ def login():
             session['student_id']         = student_data['pk_sid']
             session['student_name']        = student_data['fullname']
             session['student_enrollment']  = student_data['enrollmentno']
-            session['student_photo']       = student_data.get('photoimage') or ''
+            raw_photo = student_data.get('photoimage')
+            session['student_photo']       = raw_photo if isinstance(raw_photo, str) else ''
             session['last_login']          = prev_login
             session['current_login']       = datetime.datetime.now().strftime('%d-%b-%Y %I:%M %p')
             return redirect(url_for('student_portal.dashboard'))

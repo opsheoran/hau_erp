@@ -1,121 +1,188 @@
 {% extends "base.html" %}
-
 {% block content %}
-{% block extra_head %}
-<style>
-    .tablesubheading { 
-        background-color: #2d5a27 !important; 
-        color: #ffffff !important; 
-        font-weight: bold; 
-        padding: 5px 10px; 
-        font-size: 12px; 
-        border: 1px solid #1e3d1a; 
-        display: block; 
-        width: 100%;
-        box-sizing: border-box;
-    }
-</style>
-{% endblock %}
-<div class="tablesubheading">Employee Leave Details Report</div>
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
 
-<div class="card mb-4">
-    <div class="card-body">
-        <form method="get" class="row g-3">
-            <div class="col-md-4">
-                <label class="form-label vtext">Search Employee</label>
-                <div class="input-group">
-                    <input type="text" id="emp_search" class="textbox w-250" placeholder="Type name or code..." autocomplete="off">
-                    <input type="hidden" name="emp_id" id="emp_id_val" value="{{ selected_emp or '' }}">
-                </div>
-            </div>
-            <div class="col-md-4 d-flex align-items-end">
-                <button type="submit" class="button-common">Search</button>
-            </div>
+<div class="leave-page">
+    <div class="tableheading">Employee Leave Details</div>
+
+    <div class="hau-card no-print">
+        <form method="GET">
+            <input type="hidden" name="view" value="1">
+            <table class="form-table">
+                <tr>
+                    <td class="vtext">Controlling Officer</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="controlling_id" class="dropdown w-250">
+                            <option value="">-- Select Controlling Officer --</option>
+                            {% for c in lookups.controlling_officers %}
+                            <option value="{{ c.id }}" {% if filters.controlling_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">DDO</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="ddo_id" class="dropdown w-250">
+                            <option value="">-- Select DDO --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.ddo_id == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="dept_id" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for dp in lookups.departments %}
+                            <option value="{{ dp.id }}" {% if filters.dept_id == dp.id|string %}selected{% endif %}>{{ dp.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Section</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="section_id" class="dropdown w-250">
+                            <option value="">-- Select Section --</option>
+                            {% for sc in lookups.sections %}
+                            <option value="{{ sc.id }}" {% if filters.section_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Date</td>
+                    <td class="colon">:</td>
+                    <td class="required"><input type="text" name="from_date" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" value="{{ filters.from_date }}" required> *</td>
+                    <td class="vtext">To Date</td>
+                    <td class="colon">:</td>
+                    <td class="required"><input type="text" name="to_date" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" value="{{ filters.to_date }}" required> *</td>
+                </tr>
+                <tr>
+                    <td class="vtext">Type</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="type" class="dropdown w-200" required>
+                            <option value="Leave" {% if filters.type == 'Leave' %}selected{% endif %}>Leave</option>
+                            <option value="Balance" {% if filters.type == 'Balance' %}selected{% endif %}>Balance</option>
+                        </select> *
+                    </td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:8px;">
+                        <button type="submit" class="button-common">VIEW</button>
+                        <a href="{{ url_for('leave.employee_leave_details') }}" class="button-common button-secondary" style="margin-left:8px;">RESET</a>
+                        <a href="{{ url_for('leave.employee_leave_details_pdf', controlling_id=filters.controlling_id, ddo_id=filters.ddo_id, dept_id=filters.dept_id, section_id=filters.section_id, from_date=filters.from_date, to_date=filters.to_date, type=filters.type) }}" target="_blank" class="button-common button-success" style="margin-left:8px; text-decoration:none;">PRINT PDF</a>
+                    </td>
+                </tr>
+            </table>
         </form>
     </div>
+
+    {% if searched %}
+        {% if filters.type == 'Balance' %}
+        <div class="tablesubheading">Employee Leave Balance Details &mdash; {{ rows|length }} Record(s)</div>
+        <div class="hau-card">
+            <div class="grid-scroll">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th>
+                            <th>Emp Code</th>
+                            <th>Employee Name</th>
+                            <th>Department</th>
+                            <th>Designation</th>
+                            <th>Leave Type</th>
+                            <th>Total Leaves</th>
+                            <th>Availed Leaves</th>
+                            <th>Balance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ r.empcode }}</td>
+                            <td>{{ r.empname }}</td>
+                            <td>{{ r.department }}</td>
+                            <td>{{ r.designation }}</td>
+                            <td>{{ r.leavetype }}</td>
+                            <td align="right">{{ "%.2f"|format((r.total_leaves or 0)|float) }}</td>
+                            <td align="right">{{ "%.2f"|format((r.availed_leaves or 0)|float) }}</td>
+                            <td align="right"><b>{{ "%.3f"|format((r.balance or 0)|float) }}</b></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="9" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% else %}
+        <div class="tablesubheading">Approved Leave Requests &mdash; {{ rows|length }} Record(s)</div>
+        <div class="hau-card">
+            <div class="grid-scroll">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th>
+                            <th>Employee Name</th>
+                            <th>Department</th>
+                            <th>Leave Type</th>
+                            <th>Request DateTime</th>
+                            <th>From Date</th>
+                            <th>To Date</th>
+                            <th>Station From Date</th>
+                            <th>Station To Date</th>
+                            <th>Total Leave Days</th>
+                            <th>Contact No.</th>
+                            <th>Reason for Leave</th>
+                            <th>Comments</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ r.empname }} ({{ r.empcode }})</td>
+                            <td>{{ r.department }}</td>
+                            <td>{{ r.leavetype }}</td>
+                            <td align="center">{{ r.req_datetime or r.req_date_fmt }}</td>
+                            <td align="center">{{ r.from_fmt }}</td>
+                            <td align="center">{{ r.to_fmt }}</td>
+                            <td align="center">{{ r.sfrom_fmt }}</td>
+                            <td align="center">{{ r.sto_fmt }}</td>
+                            <td align="right"><b>{{ "%.2f"|format((r.totalleavedays or 0)|float) }}</b></td>
+                            <td align="center">{{ r.contactno }}</td>
+                            <td>{{ r.reasonforleave }}</td>
+                            <td>{{ r.comments }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="13" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    {% endif %}
 </div>
-
-{% if selected_emp %}
-<div class="tablesubheading mt-4">Current Leave Summary</div>
-<table class="table-grid-view">
-    <thead>
-        <tr class="header-style">
-            <th>Leave Type</th>
-            <th>Opening</th>
-            <th>Entitled</th>
-            <th>Taken</th>
-            <th>Balance</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for s in summary %}
-        <tr class="item-style text-center">
-            <td>{{ s.LeaveTypeName }}</td>
-            <td>{{ s.OpeningBal }}</td>
-            <td>{{ s.Entitled }}</td>
-            <td>{{ s.Taken }}</td>
-            <td>{{ s.Balance }}</td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-
-<div class="tablesubheading mt-4">Leave History</div>
-<table class="table-grid-view">
-    <thead>
-        <tr class="header-style">
-            <th>S.No</th>
-            <th>Leave Type</th>
-            <th>From Date</th>
-            <th>To Date</th>
-            <th>Days</th>
-            <th>Status</th>
-            <th>Applied On</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for h in details %}
-        <tr class="item-style text-center">
-            <td>{{ loop.index }}</td>
-            <td>{{ h.LeaveTypeName }}</td>
-            <td>{{ h.fromdate.strftime('%d/%m/%Y') if h.fromdate else '-' }}</td>
-            <td>{{ h.todate.strftime('%d/%m/%Y') if h.todate else '-' }}</td>
-            <td>{{ h.totalleavedays }}</td>
-            <td>
-                {% if h.leavestatus == 'A' %}<span class="text-success fw-bold">Approved</span>
-                {% elif h.leavestatus == 'R' %}<span class="text-danger fw-bold">Rejected</span>
-                {% else %}<span class="text-primary fw-bold">Pending</span>
-                {% endif %}
-            </td>
-            <td>{{ h.requestdate.strftime('%d/%m/%Y') if h.requestdate else '-' }}</td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-{% else %}
-<div class="alert alert-info mt-4">Please select an employee to view their leave details.</div>
-{% endif %}
-
+<script src="{{ url_for('static', filename='leave_cascade.js') }}"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const searchInput = document.getElementById('emp_search');
-        const idInput = document.getElementById('emp_id_val');
-
-        if (searchInput) {
-            searchInput.addEventListener('input', async function() {
-                const term = this.value;
-                if (term.length < 2) return;
-                
-                const res = await fetch(`/leave/api/employee/search?term=${term}`);
-                const data = await res.json();
-                
-                // Simplified UI: using a datalist or dropdown would be better
-                // For now, let's assume we pick the first match if user continues
-                if (data.length > 0) {
-                    // Update hidden ID when a selection is made (should be handled via UI click)
-                }
-            });
-        }
-    });
+document.addEventListener('DOMContentLoaded', function() {
+    if (window.initLeaveCascade) {
+        window.initLeaveCascade({
+            ctrlSelector: 'select[name="controlling_id"]',
+            ddoSelector: 'select[name="ddo_id"]',
+            deptSelector: 'select[name="dept_id"]',
+            emptyIfNoDdo: false
+        });
+    }
+});
 </script>
 {% endblock %}

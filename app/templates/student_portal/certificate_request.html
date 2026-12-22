@@ -1,0 +1,82 @@
+{% extends "student_portal/base.html" %}
+{% block title %}Certificate Request{% endblock %}
+{% block extra_css %}
+<style>
+.sp-card{background:#fff;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.05);padding:20px;margin-bottom:20px}
+.sp-heading{font-size:17px;font-weight:600;color:#2d5a27;border-bottom:2px solid #2d5a27;padding-bottom:8px;margin-bottom:14px}
+.form-row{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.form-row label{font-size:13px;color:#555;font-weight:500}
+.form-row select,.form-row textarea{padding:8px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;width:100%;max-width:400px}
+.btn-send{background:#2d5a27;color:#fff;border:none;padding:9px 24px;border-radius:4px;cursor:pointer;font-size:13px}
+.sp-table{width:100%;border-collapse:collapse;font-size:13px}
+.sp-table th{background:#2d5a27;color:#fff;padding:8px 10px;text-align:center}
+.sp-table td{padding:8px 10px;border-bottom:1px solid #eee;text-align:center}
+.sp-table td.left{text-align:left}
+.badge-pending{background:#fff3cd;color:#856404;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.badge-approved{background:#d4edda;color:#155724;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.badge-closed{background:#e2e3e5;color:#383d41;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+
+/* ── Responsive additions ── */
+@media (max-width:600px){
+  .form-row{flex-direction:column}
+  .form-row select,.form-row textarea{max-width:100%;width:100%;box-sizing:border-box}
+  .btn-send{width:100%;display:block;text-align:center;padding:12px 0;box-sizing:border-box}
+  .sp-card{padding:14px}
+}
+@media (max-width:480px){
+  /* iOS zoom fix */
+  input,select,textarea{font-size:16px!important}
+  .sp-table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:11px}
+  .sp-table th,.sp-table td{padding:5px 6px;white-space:nowrap}
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="sp-card">
+  <div class="sp-heading">New Certificate / Document Request</div>
+  <p style="font-size:13px;color:#777;margin-bottom:16px">Student: <strong>{{student.fullname}}</strong> | Admission No.: <strong>{{student.AdmissionNo or 'N/A'}}</strong></p>
+  <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <div class="form-row">
+      <label>Select Document Type *</label>
+      <select name="certificate_id" required>
+        <option value="">-- Select Document --</option>
+        {% for c in cert_types %}
+        <option value="{{c.id}}">{{c.name}}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label>Purpose / Note</label>
+      <textarea name="note" rows="3" placeholder="Enter purpose or any note for this request..."></textarea>
+    </div>
+    <button type="submit" class="btn-send">📤 Send Request</button>
+  </form>
+</div>
+<div class="sp-card">
+  <div class="sp-heading">My Requests</div>
+  {% if existing_requests %}
+  <table class="sp-table">
+    <thead><tr><th>#</th><th style="text-align:left">Document</th><th style="text-align:left">Note</th><th>Request Date</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for r in existing_requests %}
+      <tr>
+        <td>{{loop.index}}</td>
+        <td class="left">{{r.certificatename}}</td>
+        <td class="left" style="max-width:200px;word-wrap:break-word">{{r.get('Note','')}}</td>
+        <td>{{r.get('RequestDate','')}}</td>
+        <td>
+          {% set st = r.get('Status','Pending') %}
+          {% if st == 'Approved' %}<span class="badge-approved">Approved</span>
+          {% elif st == 'Closed' %}<span class="badge-closed">Closed</span>
+          {% else %}<span class="badge-pending">Pending</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:#999;text-align:center;padding:30px">No requests submitted yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

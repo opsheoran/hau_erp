@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">{{ heading }}</div>
+  <div style="padding:10px;">
+    <form method="GET" id="penRptForm">
+      <input type="hidden" name="view" value="1">
+      <input type="hidden" name="export" id="penExp" value="">
+      <table class="form-table" width="100%">
+        {% if slug == 'download_forms' %}
+        <tr>
+          <td class="vtext" width="20%">Employee Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="emp_id" class="dropdown w-300" required><option value="">-- Select Employee Name --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td>
+        </tr>
+        {% elif slug == 'gratuity_approval_cycle' %}
+        <tr>
+          <td class="vtext" width="18%">Employee</td><td class="colon">:</td><td><select name="emp_code" class="dropdown w-250"><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.emp_code }}" {% if filters.get('emp_code')==e.emp_code %}selected{% endif %}>{{ e.label }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Bill Type</td><td class="colon">:</td><td><select name="bill_type" class="dropdown w-200"><option value="">-- Select Bill Type --</option><option value="Pension Set" {% if filters.get('bill_type')=='Pension Set' %}selected{% endif %}>Pension Set</option><option value="Gratuity" {% if filters.get('bill_type')=='Gratuity' %}selected{% endif %}>Gratuity</option></select></td>
+        </tr>
+        {% else %}
+        {% if slug == 'pension_reports' %}
+        <tr>
+          <td class="vtext" width="16%">Report Type <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <select name="report_type" class="dropdown w-300">
+              {% for rt in ['Monthly Pension Register','Monthly Pension Register PayModeWise','Pension Payment Bill','Pension Payment Order','Pension IT Register'] %}
+              <option value="{{ rt }}" {% if filters.get('report_type')==rt %}selected{% endif %}>{{ rt }}</option>
+              {% endfor %}
+            </select>
+          </td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td class="vtext" width="16%">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month</td><td class="colon">:</td><td><select name="month" class="dropdown w-200"><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Year</td><td class="colon">:</td><td><select name="year" class="dropdown w-150"><option value="">-- Select Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        {% if slug in ('pension_bank_list', 'calculation_stmt', 'pension_summary') %}
+        <tr>
+          <td class="vtext">Pay Mode</td><td class="colon">:</td><td><select name="pay_mode" class="dropdown w-150">{% for pm in ['All','Bank','Cheque','Draft','Cash'] %}<option value="{{ pm }}" {% if filters.get('pay_mode')==pm %}selected{% endif %}>{{ pm }}</option>{% endfor %}</select></td>
+          {% if slug == 'pension_bank_list' %}
+          <td class="vtext">Bank</td><td class="colon">:</td><td><select name="bank_id" class="dropdown w-250"><option value="">-- Select Bank --</option>{% for b in banks %}<option value="{{ b.id }}" {% if filters.get('bank_id')==b.id %}selected{% endif %}>{{ b.bank_name }}</option>{% endfor %}</select></td>
+          {% else %}<td colspan="3"></td>{% endif %}
+        </tr>
+        {% endif %}
+        {% endif %}
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:6px;">
+            <button type="button" class="button-common" onclick="runPenRpt('', false)">VIEW</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="runPenRpt('pdf', true)">PRINT PDF</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="runPenRpt('excel', false)">EXPORT EXCEL</button>
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {% if viewed %}
+    <div class="tablesubheading" style="margin-top:10px;">{{ heading }} ({{ data|length }} Records)</div>
+    <div style="overflow-x:auto;">
+      <table class="table-grid-view">
+        <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in data %}
+          <tr>{% for c in row %}<td {% if loop.first %}align="center"{% elif c is string and '.' in c and ',' in c %}align="right"{% endif %}>{{ c }}</td>{% endfor %}</tr>
+          {% else %}<tr><td colspan="{{ headers|length or 1 }}" align="center">No Record Found!</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+<script>
+function runPenRpt(mode, newTab) {
+  const f = document.getElementById('penRptForm');
+  if (!f || !f.reportValidity()) return;
+  document.getElementById('penExp').value = mode;
+  f.target = newTab ? '_blank' : '_self';
+  f.submit();
+  f.target = '_self';
+}
+</script>
+{% endblock %}

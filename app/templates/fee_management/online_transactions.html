@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Student Online Transactions</span></div>
+    <div style="padding:10px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">Student Pay Details</span></div>
+        <form method="GET" style="margin-top:10px;">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="20%">Enter Enrollment No.</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="enroll_no" value="{{ enroll_no }}" class="textbox w-250" required> <span class="required-star">*</span>
+                        <input type="submit" value="View" class="button-common" style="margin-left:8px;">
+                        <a href="{{ url_for('fee.online_transactions') }}" class="button-common" style="margin-left:6px; text-decoration:none; color:#000; display:inline-block;">Reset</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+        {% if student %}
+        <div style="margin-top:15px; overflow-x:auto;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Student Pay Details &mdash; {{ student.fullname }} ({{ student.admission_no }}) ({{ txns|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="4%">S.No.</th>
+                        <th>Full Name</th>
+                        <th>Degree Name</th>
+                        <th>College Name</th>
+                        <th width="8%">Amount</th>
+                        <th>Response Message</th>
+                        <th width="8%">PayReqNo</th>
+                        <th width="12%">Initiate Time</th>
+                        <th width="12%">Respond Time</th>
+                        <th width="11%">Transaction Id</th>
+                        <th width="10%">MerchantRefNo</th>
+                        <th width="8%">Check Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in txns %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td>
+                        <td align="left"><b>{{ student.fullname }}</b></td>
+                        <td align="left">{{ student.degreename }}</td>
+                        <td align="left">{{ student.collegename }}</td>
+                        <td align="right">{{ '%.2f'|format(t.amount or 0) }}</td>
+                        <td align="left" style="color:{{ '#1b5e20' if 'success' in (t.resp_msg or '')|lower else '#c0392b' }}; font-weight:bold;">{{ t.resp_msg or t.resp_code }}</td>
+                        <td>{{ t.pay_req_no }}</td>
+                        <td style="font-size:10px;">{{ t.initiate_time or t.created_at }}</td>
+                        <td style="font-size:10px;">{{ t.respond_time or '' }}</td>
+                        <td><b>{{ t.txn_id }}</b></td>
+                        <td>{{ t.ref_no }}</td>
+                        <td>
+                            {% if t.receipt_id %}
+                            <a href="{{ url_for('fee.receipt_pdf', col_id=t.receipt_id) }}" target="_blank" style="color:#1b5e20; font-weight:bold; text-decoration:underline;">Receipt</a>
+                            {% else %}
+                            <span style="color:#777; font-size:10px;">{{ t.resp_code or '-' }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="12" align="center" style="padding:12px;">No online transactions found for this student.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif enroll_no %}
+        <div style="margin-top:15px; color:#b71c1c;">No student found with Enrollment No. "{{ enroll_no }}".</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

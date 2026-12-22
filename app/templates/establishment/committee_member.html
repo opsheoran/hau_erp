@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <form method="POST" action="{{ url_for('establishment.committee_member') }}" id="committeeForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="pk_Commid" value="{{ edit_data.master.pk_Commid if edit_data else '' }}">
+        <table class="form-table" width="100%">
+            <tr>
+                <td colspan="6" class="tableheading"><span class="mainheadingborderbottom">Create Committee Member</span></td>
+            </tr>
+            <tr><td colspan="6" height="8"></td></tr>
+            <tr>
+                <td class="vtext" style="width:16%; text-align:right;">Committee Type</td>
+                <td class="colon">:</td>
+                <td style="width:32%;">
+                    <input type="text" name="CommitteeType" class="textbox w-250" maxlength="500" value="{{ edit_data.master.CommitteeType if edit_data else '' }}" required>
+                    <span class="required">*</span>
+                </td>
+                <td class="vtext" style="width:16%; text-align:right;">Remarks</td>
+                <td class="colon">:</td>
+                <td>
+                    <textarea name="Remarks" class="textbox w-250" rows="2" maxlength="500">{{ edit_data.master.Remarks if edit_data and edit_data.master.Remarks else '' }}</textarea>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext" style="text-align:right;">Employee Code/Name</td>
+                <td class="colon">:</td>
+                <td colspan="4">
+                    <input type="text" id="txtEmpCodeName_Search" class="textbox w-150" placeholder="Search code/name..." onkeyup="filterCommitteeEmp(this.value)" style="margin-right:6px;">
+                    <select id="ddlMemberEmp" class="dropdown w-250">
+                        <option value="">-- Select Employee --</option>
+                        {% for e in employees %}
+                        <option value="{{ e.id }}">{{ e.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <label style="margin-left:14px; font-weight:bold;">
+                        <input type="checkbox" id="chkIsChairman"> Is Chairman
+                    </label>
+                    <button type="button" class="button-common" style="margin-left:12px; background:#2d5a27; border-color:#1e4219;" onclick="addCommitteeMember()">ADD</button>
+                </td>
+            </tr>
+            <tr><td colspan="6" height="6"></td></tr>
+        </table>
+
+        <div class="tablesubheading" style="background:#2d5a27; color:#fff;">Committee Members</div>
+        <table class="table-grid-view" id="membersGrid">
+            <thead>
+                <tr class="header-style">
+                    <th width="70">S. No.</th>
+                    <th>Employee</th>
+                    <th width="130">Is Chairman</th>
+                    <th width="80">EDIT</th>
+                    <th width="90">DELETE</th>
+                </tr>
+            </thead>
+            <tbody id="membersBody">
+                {% if edit_data and edit_data.members %}
+                    {% for m in edit_data.members %}
+                    <tr class="member-row {{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                        <td align="center" class="m-sno">{{ loop.index }}</td>
+                        <td>
+                            {{ m.empname }} | {{ m.empcode }}
+                            <input type="hidden" name="member_emp_id[]" value="{{ m.fk_empid }}">
+                        </td>
+                        <td align="center">
+                            {{ 'Yes' if m.IsChairman else 'No' }}
+                            <input type="hidden" name="member_is_chair[]" value="{{ '1' if m.IsChairman else '0' }}">
+                        </td>
+                        <td align="center">
+                            <button type="button" style="background:none; border:none; cursor:pointer; padding:0;" onclick="editMemberRow(this)">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
+                            </button>
+                        </td>
+                        <td align="center">
+                            <button type="button" style="background:none; border:none; cursor:pointer; padding:0;" onclick="removeMemberRow(this)">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+
+        <div style="margin:14px 0 22px; text-align:center;">
+            {% if perm.AllowAdd or perm.AllowUpdate %}
+            <button type="submit" name="action" value="SAVE" class="button-common">{{ 'UPDATE COMMITTEE' if edit_data else 'SAVE' }}</button>
+            {% endif %}
+            <button type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px; background:#eee; color:#333; border-color:#ccc;" formnovalidate>RESET</button>
+        </div>
+    </form>
+
+    <div class="tablesubheading" style="background:#2d5a27; color:#fff;">List of Committee Type ({{ committees|length }})</div>
+    <table class="table-grid-view">
+        <thead>
+            <tr class="header-style">
+                <th width="60">S. No.</th>
+                <th>Committee Type</th>
+                <th>Chairman</th>
+                <th width="100">Members</th>
+                <th>Remarks</th>
+                <th width="70">EDIT</th>
+                <th width="80">DELETE</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in committees %}
+            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                <td align="center">{{ loop.index }}</td>
+                <td><b>{{ c.CommitteeType }}</b></td>
+                <td>{{ c.chairman_name or '-' }}</td>
+                <td align="center">{{ c.member_count or 0 }}</td>
+                <td>{{ c.Remarks or '-' }}</td>
+                <td align="center">
+                    <a href="{{ url_for('establishment.committee_member', edit_id=c.pk_Commid) }}">
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" border="0">
+                    </a>
+                </td>
+                <td align="center">
+                    {% if perm.AllowDelete %}
+                    <form method="POST" action="{{ url_for('establishment.committee_member') }}" style="display:inline;" onsubmit="return confirm('Delete this committee and its members?');">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="action" value="DELETE">
+                        <input type="hidden" name="delete_id" value="{{ c.pk_Commid }}">
+                        <button type="submit" style="background:none; border:none; cursor:pointer; padding:0;">
+                            <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" border="0">
+                        </button>
+                    </form>
+                    {% else %}-{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" align="center" style="padding:18px; color:#777;">No committee types found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+function filterCommitteeEmp(term) {
+    var sel = document.getElementById('ddlMemberEmp');
+    var q = (term || '').toLowerCase();
+    for (var i = 1; i < sel.options.length; i++) {
+        sel.options[i].style.display = (!q || sel.options[i].text.toLowerCase().indexOf(q) !== -1) ? '' : 'none';
+    }
+}
+function editMemberRow(btn) {
+    var tr = btn.closest('tr');
+    var empVal = tr.querySelector('input[name="member_emp_id[]"]').value;
+    var chVal = tr.querySelector('input[name="member_is_chair[]"]').value === '1';
+    document.getElementById('ddlMemberEmp').value = empVal;
+    document.getElementById('chkIsChairman').checked = chVal;
+    removeMemberRow(btn);
+}
+function addCommitteeMember() {
+    var sel = document.getElementById('ddlMemberEmp');
+    var empId = sel.value;
+    if (!empId) { alert('Please select an employee.'); return; }
+    var existing = document.querySelectorAll('#membersBody input[name="member_emp_id[]"]');
+    for (var i = 0; i < existing.length; i++) {
+        if (existing[i].value === empId) { alert('Employee already added.'); return; }
+    }
+    var empName = sel.options[sel.selectedIndex].text;
+    var isChair = document.getElementById('chkIsChairman').checked;
+    var tbody = document.getElementById('membersBody');
+    var tr = document.createElement('tr');
+    tr.className = 'member-row item-style';
+
+    var td0 = document.createElement('td'); td0.align = 'center'; td0.className = 'm-sno'; td0.textContent = tbody.querySelectorAll('tr').length + 1;
+    var td1 = document.createElement('td'); td1.textContent = empName;
+    var hEmp = document.createElement('input'); hEmp.type = 'hidden'; hEmp.name = 'member_emp_id[]'; hEmp.value = empId;
+    td1.appendChild(hEmp);
+
+    var td2 = document.createElement('td'); td2.align = 'center'; td2.textContent = isChair ? 'Yes' : 'No';
+    var hCh = document.createElement('input'); hCh.type = 'hidden'; hCh.name = 'member_is_chair[]'; hCh.value = isChair ? '1' : '0';
+    td2.appendChild(hCh);
+
+    var td3 = document.createElement('td'); td3.align = 'center';
+    var ebtn = document.createElement('button'); ebtn.type = 'button'; ebtn.style.cssText = 'background:none;border:none;cursor:pointer;padding:0;';
+    var eimg = document.createElement('img'); eimg.src = "{{ url_for('static', filename='images/Edit.gif') }}"; eimg.className = 'crud-icon'; eimg.alt = 'Edit';
+    ebtn.appendChild(eimg);
+    ebtn.addEventListener('click', function() { editMemberRow(ebtn); });
+    td3.appendChild(ebtn);
+
+    var td4 = document.createElement('td'); td4.align = 'center';
+    var btn = document.createElement('button'); btn.type = 'button'; btn.style.cssText = 'background:none;border:none;cursor:pointer;padding:0;';
+    var dimg = document.createElement('img'); dimg.src = "{{ url_for('static', filename='images/Delete.gif') }}"; dimg.className = 'crud-icon'; dimg.alt = 'Delete';
+    btn.appendChild(dimg);
+    btn.addEventListener('click', function() { removeMemberRow(btn); });
+    td4.appendChild(btn);
+
+    tr.append(td0, td1, td2, td3, td4);
+    tbody.appendChild(tr);
+    sel.value = '';
+    document.getElementById('chkIsChairman').checked = false;
+}
+function removeMemberRow(btn) {
+    btn.closest('tr').remove();
+    document.querySelectorAll('#membersBody .m-sno').forEach(function(el, idx) { el.textContent = idx + 1; });
+}
+</script>
+{% endblock %}

@@ -79,6 +79,7 @@
             <span class="subheadingborderbottom">Upload New Question Paper</span>
         </div>
         <form method="POST" enctype="multipart/form-data" onsubmit="return validateUpload()">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="college_id" value="{{ filters.college_id }}">
             <input type="hidden" name="session_id" value="{{ filters.session_id }}">
             <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
@@ -141,7 +142,7 @@
                     <td align="center">{{ item.Date }}</td>
                     <td align="center">
                         <a href="{{ url_for('static', filename=item.FilePath) }}" target="_blank">
-                            <img src="{{ url_for('static', filename='images/download.png') }}" alt="Download">
+                            <i class="fas fa-download" style="color:#2d5a27;" title="Download"></i>
                         </a>
                     </td>
                 </tr>
@@ -207,7 +208,8 @@ function loadCourses() {
         .then(r => r.json())
         .then(data => {
             var select = document.getElementById('ddlCourse');
-            select.innerHTML = '<option value="0">--Select Course--</option>';
+            select.replaceChildren();
+            var o0 = document.createElement('option'); o0.value = '0'; o0.textContent = '--Select Course--'; select.appendChild(o0);
             data.forEach(c => {
                 var o = document.createElement('option');
                 o.value = c.pk_courseid || c.id;
@@ -222,7 +224,8 @@ function loadCourses() {
 }
 
 function setOptions(dropdown, data, defaultText) {
-    dropdown.innerHTML = '<option value="">' + defaultText + '</option>';
+    dropdown.replaceChildren();
+    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = defaultText; dropdown.appendChild(o0);
     data.forEach(function(item) {
         var opt = document.createElement('option');
         opt.value = item.id || item.pk_branchid;

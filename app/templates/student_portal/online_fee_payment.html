@@ -1,0 +1,124 @@
+{% extends "student_portal/base.html" %}
+{% block title %}Online Fee Payment{% endblock %}
+{% block extra_css %}
+<style>
+.sp-card { background:#fff; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:20px; margin-bottom:20px; }
+.sp-heading { font-size:15px; font-weight:700; color:#fff; background:#2d5a27; padding:7px 12px; margin-bottom:12px; border-radius:4px; }
+.sp-info-row { display:flex; gap:16px; margin-bottom:14px; font-size:13px; color:#555; flex-wrap:wrap; }
+.sp-info-row span strong { color:#333; }
+.sp-table { width:100%; border-collapse:collapse; font-size:12.5px; min-width:500px; }
+.sp-table th { background:#2d5a27; color:#fff; padding:9px 10px; text-align:left; white-space:nowrap; }
+.sp-table td { padding:8px 10px; border-bottom:1px solid #eee; vertical-align:middle; }
+.sp-table tr:hover td { background:#f5faf5; }
+.sp-table td.right { text-align:right; }
+.badge-online { background:#e3f2fd; color:#1565c0; display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; }
+.info-box { background:#d1ecf1; border-left:4px solid #0c5460; padding:14px 16px; border-radius:4px; color:#0c5460; font-size:13px; }
+.total-bar { background:#f0f7ef; border-radius:6px; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; font-size:14px; font-weight:600; color:#2d5a27; margin-bottom:16px; }
+@media (max-width:480px) { .sp-info-row { gap:8px; } }
+</style>
+{% endblock %}
+{% block content %}
+
+<div class="sp-heading" style="border-radius:4px;"><i class="fas fa-credit-card"></i> Online Fee Payment</div>
+
+<div class="sp-card" style="padding:12px 16px; margin-bottom:16px;">
+  <div class="sp-info-row">
+    <span><strong>Student:</strong> {{ student.fullname }} ({{ student.enrollmentno }})</span>
+    <span><strong>Degree:</strong> {{ student.degreename or '-' }}</span>
+    <span><strong>Session:</strong> {{ student.sessionname or '-' }}</span>
+    <span><strong>Semester:</strong> {{ (student.semester_roman or '-')|trim }}</span>
+  </div>
+</div>
+
+{# ─── Fee Structure ─── #}
+{% if fee_structure %}
+<div class="sp-card">
+  <div class="sp-heading"><i class="fas fa-list-alt"></i> Fee Structure (Current Session)</div>
+  <div style="overflow-x:auto;">
+    <table class="sp-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Fee Head</th>
+          <th>Type</th>
+          <th>Semester</th>
+          <th style="text-align:right;">Amount (₹)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% set ns = namespace(total=0) %}
+        {% for f in fee_structure %}
+        {% set ns.total = ns.total + (f.Amount|float) %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><strong>{{ f.HeadName }}</strong></td>
+          <td style="color:#888; font-size:11px;">{{ f.FeeType }}</td>
+          <td>{{ (f.semester or '')|trim }}</td>
+          <td class="right">₹{{ "%.0f"|format(f.Amount|float) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr style="background:#f0f7ef; font-weight:700;">
+          <td colspan="4" style="text-align:right; padding:9px 10px;">Total Fee Due</td>
+          <td class="right" style="padding:9px 10px; color:#2d5a27;">₹{{ "%.0f"|format(ns.total) }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{# ─── Online Receipts ─── #}
+{% if online_receipts %}
+<div class="sp-card">
+  <div class="sp-heading"><i class="fas fa-history"></i> Online Payment History</div>
+  {% if total_online_paid > 0 %}
+  <div class="total-bar">
+    <span><i class="fas fa-check-circle"></i> Total Paid Online</span>
+    <span>₹{{ "%.0f"|format(total_online_paid) }}</span>
+  </div>
+  {% endif %}
+  <div style="overflow-x:auto;">
+    <table class="sp-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Receipt No.</th>
+          <th>Date</th>
+          <th>Session</th>
+          <th>Sem.</th>
+          <th style="text-align:right;">Due (₹)</th>
+          <th style="text-align:right;">Paid (₹)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in online_receipts %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><span class="badge-online">{{ r.ReceptNo or 'N/A' }}</span></td>
+          <td style="white-space:nowrap;">{{ r.Paydate.strftime('%d-%b-%Y') if r.Paydate else 'N/A' }}</td>
+          <td>{{ r.sessionname }}</td>
+          <td>{{ (r.semester or '')|trim }}</td>
+          <td class="right">{{ "%.0f"|format(r.Dueamt|float) }}</td>
+          <td class="right" style="font-weight:600; color:#2ecc71;">{{ "%.0f"|format(r.Payamt|float) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{# ─── No data ─── #}
+{% if not fee_structure and not online_receipts %}
+<div class="sp-card">
+  <div class="info-box">
+    <strong><i class="fas fa-info-circle"></i> Online Fee Payment</strong><br><br>
+    No fee structure or online payment records found for your account.
+    For fee-related queries, please contact the <strong>Accounts Section</strong> or visit the Finance Office.
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

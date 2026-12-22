@@ -1,20 +1,22 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="hau-card ajax-card">
-    <div class="tablesubheading">Loan Apply</div>
+    <div class="tableheading">Loan Apply</div>
     <div style="padding: 15px;">
         <form method="POST">
-            <div class="tablesubheading" style="background:#eee; color:#333; margin-bottom:15px;">Application Detail</div>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="edit_apply_id" value="{{ edit_loan.pk_applyid if edit_loan else '' }}">
+            <div class="tablesubheading" style="margin-top:0; margin-bottom:12px;">Application Detail</div>
             <table class="form-table">
                 <tr>
-                    <td class="vtext" width="15%">Employee Code</td><td class="colon">:</td>
-                    <td width="34%">{{ e.empcode }}</td>
-                    <td class="vtext" width="15%">DDO</td><td class="colon">:</td>
+                    <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td>
+                    <td width="34%"><b>{{ e.empcode }}</b></td>
+                    <td class="vtext" width="16%">DDO</td><td class="colon">:</td>
                     <td>{{ e.ddo_name }}</td>
                 </tr>
                 <tr>
                     <td class="vtext">Employee Name</td><td class="colon">:</td>
-                    <td>{{ e.empname }}</td>
+                    <td><b>{{ e.empname }}</b></td>
                     <td class="vtext">Department</td><td class="colon">:</td>
                     <td>{{ e.dept_name }}</td>
                 </tr>
@@ -22,67 +24,73 @@
                     <td class="vtext">Designation</td><td class="colon">:</td>
                     <td>{{ e.designation }}</td>
                     <td class="vtext">PF Type</td><td class="colon">:</td>
-                    <td>GPF</td>
+                    <td><b>{{ e.pf_type or 'GPF' }}</b></td>
                 </tr>
-                <tr><td colspan="6"><hr style="border:none; border-top:1px dashed #ccc; margin:10px 0;"></td></tr>
+                <tr><td colspan="6"><hr style="border:none; border-top:1px dashed #ccc; margin:8px 0;"></td></tr>
                 <tr>
                     <td class="vtext">Loan/Adv. Type</td><td class="colon">:</td>
                     <td>
-                        <select name="loan_type" class="dropdown" required style="width: 200px;">
+                        <select name="loan_type" class="dropdown w-220" required>
                             <option value="">-- Select Loan/Adv. Type --</option>
-                            {% for t in types %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
-                        </select> <span class="required">*</span>
+                            {% for t in types %}
+                            <option value="{{ t.id }}" {% if edit_loan and edit_loan.fk_headid|string == t.id|string %}selected{% endif %}>{{ t.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Dated</td><td class="colon">:</td>
-                    <td><input type="text" value="{{ today }}" readonly class="textbox" style="width: 100px; background: #eee;"></td>
+                    <td><input type="text" name="dated" value="{{ today }}" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" required> <span class="required-star">*</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Loan/Adv. Nature</td><td class="colon">:</td>
                     <td>
-                        <select name="nature" class="dropdown" required style="width: 200px;">
+                        <select name="nature" id="ddlLoanNature" class="dropdown w-220" required onchange="filterLoanPurposes()">
                             <option value="">-- Select Loan/Adv. Nature --</option>
-                            {% for n in natures %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}
-                        </select> <span class="required">*</span>
+                            {% for n in natures %}
+                            <option value="{{ n.id }}" {% if edit_loan and edit_loan.fk_lnatureid|string == n.id|string %}selected{% endif %}>{{ n.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Amount</td><td class="colon">:</td>
-                    <td><input type="number" name="amount" class="textbox" step="0.01" required style="width: 120px;"> <span class="required">*</span></td>
+                    <td><input type="number" name="amount" class="textbox w-150" step="0.01" value="{{ edit_loan.amount if edit_loan else '' }}" required> <span class="required-star">*</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Loan Purpose</td><td class="colon">:</td>
                     <td>
-                        <select name="purpose" class="dropdown" required style="width: 200px;">
+                        <select name="purpose" id="ddlLoanPurpose" class="dropdown w-220" required>
                             <option value="">--Select Loan Purpose--</option>
-                            {% for p in purposes %}<option value="{{ p.name }}">{{ p.name }}</option>{% endfor %}
-                        </select> <span class="required">*</span>
+                            {% for p in purposes %}
+                            <option value="{{ p.id }}" data-nature="{{ p.fk_lnatureid or '' }}" {% if edit_loan and (edit_loan.LoanPurpose|string == p.id|string or edit_loan.LoanPurpose == p.name) %}selected{% endif %}>{{ p.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Remarks</td><td class="colon">:</td>
-                    <td><textarea name="remarks" class="textbox" style="width:300px; height:40px;"></textarea></td>
+                    <td><textarea name="remarks" class="textbox w-250" rows="2">{{ edit_loan.remarks if edit_loan and edit_loan.remarks else '' }}</textarea></td>
                 </tr>
                 <tr>
                     <td class="vtext">Send To</td><td class="colon">:</td>
                     <td colspan="4">
-                        <select name="send_to" class="dropdown" required style="width: 350px;">
-                            <option value="">-- Select Employee --</option>
-                            {% for emp in employees %}<option value="{{ emp.id }}">{{ emp.name }}</option>{% endfor %}
-                        </select> <span class="required">*</span>
+                        <input type="hidden" name="send_to" id="loan_send_to_id" value="{{ ro.id if ro else '' }}" required>
+                        <input type="text" id="loan_send_to_name" class="textbox w-300" value="{{ ro.name if ro else '' }}" readonly required placeholder="-- Search Officer --">
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" style="cursor:pointer; vertical-align:middle; margin-left:4px;" title="Search Approving Officer" onclick="openEmpSearch('loan_send_to_id', 'loan_send_to_name')">
+                        <span class="required-star">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4" style="padding-top: 20px;">
-                        <input type="submit" value="SUBMIT" class="button-common" style="background:#2d5a27; color:white; padding: 5px 30px; border:1px solid #1e3d1a;">
-                        <input type="reset" value="RESET" class="button-common" style="margin-left:10px; background:#eee; color:#333; border:1px solid #ccc;">
+                    <td colspan="4" style="padding-top: 14px;">
+                        <button type="submit" class="button-common" style="background:#2d5a27; border-color:#1e3d1a;">{{ 'UPDATE' if edit_loan else 'SAVE' }}</button>
+                        <a href="{{ url_for('hrms.loan_apply') }}" class="button-common" style="margin-left:8px; background:#eee; color:#333; border:1px solid #ccc; text-decoration:none;">RESET</a>
                     </td>
                 </tr>
             </table>
         </form>
 
-        <div style="margin-top: 40px;">
-            <div class="tablesubheading" style="background:#eee; color:#333; margin-bottom:10px;">List of Employee (Applied For Loan)</div>
+        <div style="margin-top: 28px;">
+            <div class="tablesubheading">List of Employee (Applied For Loan)</div>
             <table class="table-grid-view">
                 <thead>
                     <tr class="header-style">
-                        <td>S. No.</td><td>Loan/Adv.Type</td><td>Loan/Adv.Nature</td><td>Dated</td><td>Amount</td><td>Print</td><td>EDIT</td><td>DELETE</td>
+                        <th>S. No.</th><th>Loan/Adv.Type</th><th>Loan/Adv.Nature</th><th>Dated</th><th>Amount</th><th>Print</th><th>EDIT</th><th>DELETE</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -92,31 +100,48 @@
                         <td>{{ h.LoanType }}</td>
                         <td align="center">{{ h.loanNature }}</td>
                         <td align="center">{{ h.ApplyDate }}</td>
-                        <td align="right">{{ "{:,.2f}".format(h.amount) }}</td>
+                        <td align="right">{{ "{:,.2f}".format((h.amount or 0)|float) }}</td>
                         <td align="center">
-                            <a href="{{ url_for('hrms.download_loan_report', apply_id=h.pk_applyid) }}" target="_blank">
-                                <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" title="Print Application">
+                            <a href="{{ url_for('hrms.download_loan_report', apply_id=h.pk_applyid) }}" target="_blank" title="Print Application">
+                                <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
                             </a>
                         </td>
                         <td align="center">
-                            <a href="#"><img src="{{ url_for('static', filename='images/Edit.gif') }}"></a>
+                            <a href="{{ url_for('hrms.loan_apply', edit_id=h.pk_applyid) }}" title="Edit">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
+                            </a>
                         </td>
                         <td align="center">
-                            <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this loan application?')">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="apply_id" value="{{ h.pk_applyid }}">
-                                <button type="submit" style="background:none; border:none; padding:0; cursor:pointer;">
-                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}">
+                                <button type="submit" class="crud-icon-btn" title="Delete">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
                                 </button>
                             </form>
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="8" align="center" style="padding:20px;">No Record Found!</td></tr>
+                    <tr><td colspan="8" align="center" style="padding:16px; color:#777;">No Record Found!</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
     </div>
 </div>
+<script>
+function filterLoanPurposes() {
+    var nat = document.getElementById('ddlLoanNature') ? document.getElementById('ddlLoanNature').value : '';
+    var sel = document.getElementById('ddlLoanPurpose');
+    if (!sel) return;
+    Array.from(sel.options).forEach(function(opt) {
+        if (!opt.value) return;
+        var dn = opt.getAttribute('data-nature') || '';
+        opt.hidden = !!(nat && dn && dn !== nat);
+    });
+    if (sel.selectedIndex > 0 && sel.options[sel.selectedIndex].hidden) sel.value = '';
+}
+document.addEventListener('DOMContentLoaded', filterLoanPurposes);
+</script>
 {% endblock %}

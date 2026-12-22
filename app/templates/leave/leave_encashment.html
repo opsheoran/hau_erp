@@ -1,127 +1,227 @@
 {% extends "base.html" %}
 {% block content %}
-{% block extra_head %}
-<style>
-    .tablesubheading { 
-        background-color: #2d5a27 !important; 
-        color: #ffffff !important; 
-        font-weight: bold; 
-        padding: 5px 10px; 
-        font-size: 12px; 
-        border: 1px solid #1e3d1a; 
-        display: block; 
-        width: 100%;
-        box-sizing: border-box;
-    }
-</style>
-{% endblock %}
-<div class="hau-card ajax-card">
-    <div class="tablesubheading">Leave Encashment Processing</div>
-    <div style="padding: 15px;">
-        <!-- Search Area -->
-        <form method="GET">
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
+
+<div class="leave-page">
+    <div class="tableheading">Leave Encashment</div>
+
+    <div class="hau-card">
+        <form method="POST" id="encashForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="pk_id" value="{{ edit_rec.pk_encashmentid if edit_rec else '' }}">
+            <input type="hidden" name="emp_id" id="enc_emp_id" value="{{ emp_profile.pk_empid if emp_profile else '' }}">
+
             <table class="form-table">
                 <tr>
-                    <td class="vtext" width="15%">Search Employee</td><td class="colon">:</td>
-                    <td>
-                        <input type="hidden" name="emp_id" id="emp_id" value="{{ selected_emp or '' }}">
-                        <input type="text" id="emp_name" class="textbox" style="width: 250px;" readonly placeholder="Select employee...">
-                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" onclick="ShowSearch('emp')" style="cursor:pointer; vertical-align:middle;">
-                        <input type="submit" value="FETCH BALANCES" class="button-common" style="margin-left:10px;">
+                    <td class="vtext">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td colspan="4" class="required">
+                        <input type="text" id="txtEmployeeName" class="textbox w-250" value="{{ (emp_profile.empname ~ ' | ' ~ emp_profile.empcode) if emp_profile else '' }}" readonly required>
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="emp-search-btn" title="Search Employee" onclick="openEmpSearch('enc_emp_id', 'txtEmployeeName', onEncEmpSelected)"> *
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" id="txtDDO" class="textbox w-250" value="{{ emp_profile.ddo_name if emp_profile else '' }}" readonly></td>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" id="txtDepartment" class="textbox w-250" value="{{ emp_profile.dept_name if emp_profile else '' }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" id="txtDesignation" class="textbox w-250" value="{{ emp_profile.desg_name if emp_profile else '' }}" readonly></td>
+                    <td class="vtext">Employee Category</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" id="txtCategory" class="textbox w-200" value="{{ emp_profile.emp_category if emp_profile else '' }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Leave Type</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="leave_id" id="ddlLeaveType" class="dropdown w-250" required onchange="refreshEncashProfile()">
+                            <option value="">-- Select Leave Type --</option>
+                            {% for lt in leave_types %}
+                            <option value="{{ lt.id }}" {% if (edit_rec and edit_rec.fk_leaveid|string == lt.id|string) or (not edit_rec and lt.id|string == '2') %}selected{% endif %}>{{ lt.name }}</option>
+                            {% endfor %}
+                        </select> *
+                    </td>
+                    <td class="vtext">Encashment Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="encash_date" id="txtEncashDate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" value="{{ edit_rec.encashdate_fmt if edit_rec else '' }}" required> *
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Leave Balance</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" id="txtBalance" class="textbox w-150" value="{{ '%.3f'|format(emp_profile.leave_balance) if emp_profile else '0.000' }}" readonly></td>
+                    <td class="vtext">Cashable Leaves</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" id="txtCashable" class="textbox w-150" value="{{ '%.2f'|format(emp_profile.cashable_leaves) if emp_profile else '0.00' }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Leaves to be Encashed</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.5" name="days" id="txtEncashed" class="textbox w-100" value="{{ edit_rec.encashedleaves if edit_rec else '' }}" required> *
+                        <button type="button" class="button-common" style="margin-left: 6px; text-transform:none;" onclick="calcEncashment()">Click to Calculate</button>
+                    </td>
+                    <td class="vtext">Encashment Amount</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.01" name="totalamount" id="txtAmount" class="textbox w-150" value="{{ edit_rec.totalamount if edit_rec else '0' }}" required> *
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Income Tax (%)</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.01" name="tax_pct" id="txtIncomePer" class="textbox w-150" value="{{ edit_rec.IncomTaxPercent if edit_rec else '0' }}" oninput="recalcTaxNet()" required> *
+                    </td>
+                    <td class="vtext">Income Tax Amount</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.01" name="tax_amt" id="txtIncomeTax" class="textbox w-150" value="{{ edit_rec.IncomeTax if edit_rec else '0' }}" oninput="recalcNetOnly()" required> *
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Pay Amount</td>
+                    <td class="colon">:</td>
+                    <td><input type="number" step="0.01" name="payamount" id="payamount" class="textbox w-150" value="{{ edit_rec.payamount if edit_rec else '0' }}" readonly></td>
+                    <td class="vtext">DA Amount</td>
+                    <td class="colon">:</td>
+                    <td><input type="number" step="0.01" name="daamount" id="daamount" class="textbox w-150" value="{{ edit_rec.daamount if edit_rec else '0' }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Net Amount</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.01" name="net_amt" id="txtNetPay" class="textbox w-150" value="{{ edit_rec.NetPayment if edit_rec else '0' }}" style="font-weight:bold;" required> *
+                    </td>
+                    <td class="vtext">Remarks</td>
+                    <td class="colon">:</td>
+                    <td><textarea name="remarks" id="txtRemarks" class="textbox w-250" rows="2">{{ edit_rec.remarks if edit_rec and edit_rec.remarks else '' }}</textarea></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top: 10px;">
+                        <button type="submit" class="button-common">{{ 'UPDATE' if edit_rec else 'SAVE' }}</button>
+                        <a href="{{ url_for('leave.leave_encashment') }}" class="button-common button-secondary" style="margin-left: 8px;">RESET</a>
                     </td>
                 </tr>
             </table>
         </form>
+    </div>
 
-        {% if selected_emp %}
-        <div style="display: flex; gap: 30px; margin-top: 25px;">
-            <!-- Balances and Entry -->
-            <div style="flex: 1;">
-                <div class="tablesubheading" style="margin-bottom:10px;">Current Balances</div>
-                <table class="table-grid-view">
-                    <thead><tr class="header-style"><td>Leave Type</td><td>Balance</td></tr></thead>
-                    <tbody>
-                        {% for b in balances %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td>{{ b.leavetype }}</td>
-                            <td align="center"><b>{{ "{:,.2f}".format(b.balance|float) }}</b></td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-
-                <div class="tablesubheading" style="margin-top:25px; margin-bottom:10px;">Encashment Form</div>
-                <form method="POST">
-                    <input type="hidden" name="emp_id" value="{{ selected_emp }}">
-                    <table class="form-table" style="background:#f9f9f9; border:1px solid #ddd !important;">
-                        <tr>
-                            <td class="vtext">Leave Type</td><td class="colon">:</td>
-                            <td>
-                                <select name="leave_id" class="dropdown" style="width: 100%;" required>
-                                    {% for b in balances %}<option value="{{ b.pk_leaveid }}">{{ b.leavetype }}</option>{% endfor %}
-                                </select>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td class="vtext">Encashed Days</td><td class="colon">:</td>
-                            <td><input type="number" name="days" class="textbox" style="width: 100%;" required></td>
-                        </tr>
-                        <tr>
-                            <td class="vtext">Basic Pay</td><td class="colon">:</td>
-                            <td><input type="number" name="basic" class="textbox" style="width: 100%;" value="0"></td>
-                        </tr>
-                        <tr>
-                            <td class="vtext">Net Payment</td><td class="colon">:</td>
-                            <td><input type="number" name="amount" class="textbox" style="width: 100%;" value="0"></td>
-                        </tr>
-                        <tr>
-                            <td class="vtext">Remarks</td><td class="colon">:</td>
-                            <td><textarea name="remarks" class="textbox" style="width: 100%; height: 40px;"></textarea></td>
-                        </tr>
-                        <tr>
-                            <td colspan="2"></td>
-                            <td style="padding-top:10px;">
-                                <input type="submit" value="PROCESS ENCASHMENT" class="button-common" style="background:#3c8dbc; color:white; width:100%;">
-                            </td>
-                        </tr>
-                    </table>
-                </form>
-            </div>
-
-            <!-- History -->
-            <div style="flex: 2;">
-                <div class="tablesubheading" style="margin-bottom:10px;">Encashment History</div>
-                <table class="table-grid-view">
-                    <thead>
-                        <tr class="header-style">
-                            <td>Date</td><td>Leave Type</td><td>Days</td><td>Amount</td><td>Remarks</td>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for h in history %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td align="center">{{ h.encashdate.strftime('%d/%m/%Y') if h.encashdate else '' }}</td>
-                            <td>{{ h.leavetype }}</td>
-                            <td align="center">{{ "{:,.2f}".format(h.encashedleaves|float) }}</td>
-                            <td align="right">{{ "{:,.2f}".format(h.NetPayment|float) }}</td>
-                            <td>{{ h.remarks or '' }}</td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="5" align="center" style="padding:20px;">No history found.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+    <div class="tablesubheading">List of Leave Encashment Details</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width: 50px;">S. No.</th>
+                        <th>Employee Name</th>
+                        <th>Leave Type</th>
+                        <th>Encash. Date</th>
+                        <th>Encash. Leaves</th>
+                        <th>Encash. Amt</th>
+                        <th>Income Tax</th>
+                        <th>Net Amount</th>
+                        <th style="width: 65px;">EDIT</th>
+                        <th style="width: 65px;">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in history %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ h.empname }} ({{ h.empcode }})</td>
+                        <td>{{ h.leavetype }}</td>
+                        <td align="center">{{ h.encashdate_fmt }}</td>
+                        <td align="center">{{ "%.2f"|format(h.encashedleaves|float) }}</td>
+                        <td align="right">{{ "%.2f"|format(h.totalamount|float) }}</td>
+                        <td align="right">{{ "%.2f"|format(h.IncomeTax|float) }}</td>
+                        <td align="right"><strong>{{ "%.2f"|format(h.NetPayment|float) }}</strong></td>
+                        <td align="center">
+                            <a href="{{ url_for('leave.leave_encashment', edit_id=h.pk_encashmentid, emp_id=h.fk_empid) }}" title="Edit">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
+                            </a>
+                        </td>
+                        <td align="center">
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this Leave Encashment entry?')">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="pk_id" value="{{ h.pk_encashmentid }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" align="center" style="padding: 16px; color: #777;">No Record Found!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
-                {% endif %}
-            </div>
-        </div>
-        
-        <script>
-        function selectEmployee(id, name) {
-            document.getElementById('emp_id').value = id;
-            document.getElementById('emp_name').value = name;
-        }
-        </script>
-        {% endblock %}
-        
+        {% include "includes/pagination.html" %}
+    </div>
+</div>
+
+<script>
+function onEncEmpSelected(id) {
+    window.location.href = `{{ url_for('leave.leave_encashment') }}?emp_id=${encodeURIComponent(id)}`;
+}
+
+function refreshEncashProfile() {
+    const eid = document.getElementById('enc_emp_id').value;
+    const lid = document.getElementById('ddlLeaveType').value || '2';
+    if (!eid) return;
+    fetch(`/leave/api/encashment/profile/${encodeURIComponent(eid)}?leave_id=${encodeURIComponent(lid)}`)
+        .then(r => r.json())
+        .then(p => {
+            if (p.error) return;
+            document.getElementById('txtDDO').value = p.ddo_name || '';
+            document.getElementById('txtDepartment').value = p.dept_name || '';
+            document.getElementById('txtDesignation').value = p.desg_name || '';
+            document.getElementById('txtCategory').value = p.emp_category || '';
+            document.getElementById('txtBalance').value = parseFloat(p.leave_balance || 0).toFixed(3);
+            document.getElementById('txtCashable').value = parseFloat(p.cashable_leaves || 0).toFixed(2);
+        });
+}
+
+function calcEncashment() {
+    const eid = document.getElementById('enc_emp_id').value;
+    const lid = document.getElementById('ddlLeaveType').value || '2';
+    const days = document.getElementById('txtEncashed').value;
+    const taxPct = document.getElementById('txtIncomePer').value || '0';
+    if (!eid) { alert('Please select an Employee first.'); return; }
+    if (!days || parseFloat(days) <= 0) { alert('Please enter Leaves to be Encashed.'); return; }
+    fetch(`/leave/api/encashment/calc?emp_id=${encodeURIComponent(eid)}&leave_id=${encodeURIComponent(lid)}&days=${encodeURIComponent(days)}&tax_pct=${encodeURIComponent(taxPct)}`)
+        .then(r => r.json())
+        .then(d => {
+            if (d.error) { alert(d.error); return; }
+            document.getElementById('payamount').value = d.payamount.toFixed(2);
+            document.getElementById('daamount').value = d.daamount.toFixed(2);
+            document.getElementById('txtAmount').value = d.totalamount.toFixed(2);
+            document.getElementById('txtIncomeTax').value = d.incometax.toFixed(2);
+            document.getElementById('txtNetPay').value = d.netpayment.toFixed(2);
+        });
+}
+
+function recalcTaxNet() {
+    const amt = parseFloat(document.getElementById('txtAmount').value || 0);
+    const pct = parseFloat(document.getElementById('txtIncomePer').value || 0);
+    const tax = Math.round(amt * pct / 100);
+    document.getElementById('txtIncomeTax').value = tax.toFixed(2);
+    document.getElementById('txtNetPay').value = (amt - tax).toFixed(2);
+}
+
+function recalcNetOnly() {
+    const amt = parseFloat(document.getElementById('txtAmount').value || 0);
+    const tax = parseFloat(document.getElementById('txtIncomeTax').value || 0);
+    document.getElementById('txtNetPay').value = (amt - tax).toFixed(2);
+}
+</script>
+{% endblock %}

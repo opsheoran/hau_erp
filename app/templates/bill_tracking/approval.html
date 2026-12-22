@@ -1,0 +1,304 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+    <span class="mainheadingborderbottom">{{ heading }}</span>
+    <span style="font-size:11px; font-weight:bold; color:#fff;">F.Y ({{ fy.name }})</span>
+  </div>
+  <div style="padding:10px;">
+    <form method="GET" id="apSearchForm">
+      <input type="hidden" name="searched" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">From Date <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%">
+            <input type="text" id="apFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('apFrom'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+          <td class="vtext" width="16%">To Date <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%">
+            <input type="text" id="apTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('apTo'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">DDO/Department {% if stage == 'bills' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td>
+            <select name="ddo_id" id="ap_ddo" class="dropdown w-250" {% if stage == 'bills' %}required onchange="cascadeApLevels()"{% endif %}>
+              <option value="">-- Select DDO --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Sub-Department {% if stage == 'bills' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td>
+            <select name="sector_id" id="ap_sec" class="dropdown w-200" {% if stage == 'bills' %}required onchange="cascadeApLevels()"{% endif %}>
+              <option value="">-- Select Sub-Department --</option>
+              {% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td>
+          <td>
+            <select name="fund_id" id="ap_fund" class="dropdown w-200" onchange="cascadeApSchemes()">
+              <option value="">-- Select Fund Type --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Scheme</td><td class="colon">:</td>
+          <td>
+            <select name="anc_id" id="ap_scheme" class="dropdown w-250">
+              <option value="">-- Select Scheme --</option>
+              {% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">SOE</td><td class="colon">:</td>
+          <td>
+            <select name="soe_id" class="dropdown w-250">
+              <option value="">-- Select SOE --</option>
+              {% for so in soes %}<option value="{{ so.id }}" {% if filters.soe_id|string == so.id|string %}selected{% endif %}>{{ so.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Bill Type {% if stage in ('bills', 'internal') %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td>
+            <select name="bill_type_id" id="ap_bt" class="dropdown w-200" {% if stage in ('bills', 'internal') %}required{% endif %} {% if stage == 'bills' %}onchange="cascadeApLevels()"{% endif %}>
+              <option value="">-- Select Bill Type --</option>
+              {% for b in bill_types %}<option value="{{ b.id }}" {% if filters.bill_type_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Status</td><td class="colon">:</td>
+          <td>
+            {% if stage == 'bills' %}
+            <select name="status_disp" class="dropdown w-150" disabled>
+              <option value="A" selected>Approved</option>
+              <option value="P">Pending</option>
+              <option value="R">Objection</option>
+            </select>
+            <input type="hidden" name="status" value="A">
+            {% else %}
+            <select name="status" class="dropdown w-150">
+              <option value="P" {% if filters.status == 'P' %}selected{% endif %}>Pending</option>
+              <option value="A" {% if filters.status == 'A' %}selected{% endif %}>Approved</option>
+              <option value="R" {% if filters.status == 'R' %}selected{% endif %}>Objection</option>
+            </select>
+            {% endif %}
+          </td>
+          {% if stage == 'bills' %}
+          <td class="vtext">Approval Level <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="approval_level_id" id="ap_lvl" class="dropdown w-200" required>
+              <option value="">-- Select Approval Level --</option>
+              {% for lv in levels %}<option value="{{ lv.id }}" {% if filters.approval_level_id|string == lv.id|string %}selected{% endif %}>{{ lv.name }}</option>{% endfor %}
+            </select>
+          </td>
+          {% elif stage == 'paycell' %}
+          <td class="vtext">Pay Cell <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="pay_cell_id" class="dropdown w-200" required>
+              <option value="">-- Select Pay Cell --</option>
+              {% for pc in paycells %}<option value="{{ pc.id }}" {% if filters.pay_cell_id|string == pc.id|string %}selected{% endif %}>{{ pc.name }}</option>{% endfor %}
+            </select>
+          </td>
+          {% else %}
+          <td class="vtext">Bill Receipt No</td><td class="colon">:</td>
+          <td><input type="text" name="scroll_no" value="{{ filters.scroll_no }}" class="textbox w-200"></td>
+          {% endif %}
+        </tr>
+        {% if stage == 'bills' %}
+        <tr>
+          <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
+          <td><input type="text" name="manual_bill_no" value="{{ filters.manual_bill_no }}" class="textbox w-200"></td>
+          <td class="vtext">Scroll No</td><td class="colon">:</td>
+          <td><input type="text" name="scroll_no" value="{{ filters.scroll_no }}" class="textbox w-200"></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="vtext">Bill No.</td><td class="colon">:</td>
+          <td><input type="text" name="bill_no" value="{{ filters.bill_no }}" class="textbox w-200"></td>
+          <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
+          <td><input type="text" name="manual_bill_no" value="{{ filters.manual_bill_no }}" class="textbox w-200"></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td class="vtext">Gross Amount</td><td class="colon">:</td>
+          <td><input type="text" name="gross_amt" value="{{ filters.gross_amt }}" class="textbox w-150"></td>
+          <td class="vtext">Net Amount</td><td class="colon">:</td>
+          <td><input type="text" name="net_amt" value="{{ filters.net_amt }}" class="textbox w-150"></td>
+        </tr>
+        {% if stage == 'paycell' %}
+        <tr>
+          <td class="vtext">Bill Receipt No</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="scroll_no" value="{{ filters.scroll_no }}" class="textbox w-200"></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="SEARCH" class="button-common">
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ===== SCROLLABLE LIVE GRID BOX (EMPTY ON LOAD UNTIL SEARCH) ===== #}
+    <form method="POST" id="apActionForm" style="margin-top:12px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="bill_id" id="singleBillId" value="">
+      <div style="min-height:90px; max-height:360px; overflow:auto; border:1px solid #c5d6c5; background:#fff;">
+        {% if searched %}
+        <table class="table-grid-view" width="100%" style="margin:0;">
+          <thead>
+            <tr class="header-style">
+              {% if stage != 'bills' %}<th width="3%"><input type="checkbox" onclick="document.querySelectorAll('.chk-bill').forEach(c=>c.checked=this.checked)"></th>{% endif %}
+              <th width="4%">S.No.</th>
+              <th>DDO/Department</th>
+              <th width="9%">Bill Creation Date</th>
+              <th width="9%">Bill Date</th>
+              <th width="9%">Approved Date</th>
+              <th width="14%">Bill No.</th>
+              <th width="10%">Bill Type</th>
+              <th width="12%">Manual Bill No.</th>
+              <th width="9%">Gross Amount</th>
+              <th width="9%">Net Amount</th>
+              <th width="8%">Set Status</th>
+              <th width="7%">PRINT</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+              {% if stage != 'bills' %}<td><input type="checkbox" class="chk-bill" name="bill_ids" value="{{ r.id }}"></td>{% endif %}
+              <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+              <td align="left">{{ r.ddo_name }}</td>
+              <td>{{ r.create_date or r.bill_date }}</td>
+              <td>{{ r.bill_date }}</td>
+              <td>{{ r.approved_date or r.bill_date }}</td>
+              <td><b>{{ r.bill_no or r.manual_bill_no }}</b></td>
+              <td>{{ r.bill_type }}</td>
+              <td>{{ r.manual_bill_no or '' }}</td>
+              <td align="right">{{ '%.2f'|format(r.gross_amt or 0) }}</td>
+              <td align="right"><b>{{ '%.2f'|format(r.net_amt or 0) }}</b></td>
+              <td><a href="javascript:void(0)" onclick="openSetStatus('{{ r.id }}', '{{ (r.bill_no or r.manual_bill_no)|e }}')" style="color:#1b5e20; font-weight:bold;">Set Status</a></td>
+              <td>
+                <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id) }}" target="_blank" title="Print Bill" style="text-decoration:none; color:#1b5e20;">
+                  <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;"> Print
+                </a>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="13" align="center" style="padding:18px; color:#666;">No record found!</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+      </div>
+
+      {# ===== INLINE SET STATUS BOX (FOR APPROVAL BILLS / AUDITORS) ===== #}
+      {% if stage != 'paycell' %}
+      <div id="setStatusPanel" style="display:{{ 'block' if (searched and rows and stage != 'bills') else 'none' }}; margin-top:10px; background:#f8fbf8; padding:10px; border:1px solid #c5d6c5;">
+        <div id="setStatusTitle" style="font-weight:bold; color:#1b5e20; margin-bottom:6px;">Update Bill Status</div>
+        <table class="form-table" width="100%">
+          <tr>
+            <td class="vtext" width="14%">Status</td><td class="colon">:</td>
+            <td width="30%">
+              <select name="action_status" class="dropdown w-150">
+                <option value="A">Approved</option>
+                <option value="R">Objection</option>
+                <option value="P">Pending</option>
+              </select>
+            </td>
+            <td class="vtext" width="14%">Remarks</td><td class="colon">:</td>
+            <td><input type="text" name="remarks" class="textbox w-250" placeholder="Remarks"></td>
+          </tr>
+          <tr>
+            <td colspan="2"></td>
+            <td colspan="4" style="padding-top:6px;">
+              <input type="submit" value="SUBMIT" class="button-common">
+              <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="document.getElementById('setStatusPanel').style.display='none'; document.getElementById('singleBillId').value='';">CLOSE</button>
+            </td>
+          </tr>
+        </table>
+      </div>
+      {% endif %}
+
+      {# ===== ALWAYS-VISIBLE BOTTOM ACTION PANEL ON PAY CELL APPROVAL (EXACT LIVE) ===== #}
+      {% if stage == 'paycell' %}
+      <div style="margin-top:12px; padding:10px; border:1px solid #c5d6c5; background:#f8fbf8;">
+        <table class="form-table" width="100%">
+          <tr>
+            <td class="vtext" width="16%">Remarks</td><td class="colon">:</td>
+            <td colspan="4"><textarea name="remarks" rows="2" class="textbox" style="width:420px;"></textarea></td>
+          </tr>
+          <tr>
+            <td class="vtext">Status</td><td class="colon">:</td>
+            <td width="34%">
+              <select name="action_status" class="dropdown w-150">
+                <option value="A" selected>Approved</option>
+                <option value="R">Objection</option>
+                <option value="P">Pending</option>
+              </select>
+            </td>
+            <td class="vtext" width="18%">Send To Account</td><td class="colon">:</td>
+            <td>
+              <input type="checkbox" name="send_to_acct" value="1">
+              <span style="margin-left:14px;">Send To Account Date :</span>
+              <input type="text" id="pcAcctDt" name="send_to_acct_date" value="{{ today_dmy }}" class="textbox datepicker" style="width:110px; margin-left:4px;">
+              <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('pcAcctDt'); if(el && el._flatpickr) el._flatpickr.open();">
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2"></td>
+            <td colspan="4" style="padding-top:8px;">
+              <input type="submit" value="SUBMIT" class="button-common">
+              <button type="reset" class="button-common" style="background:#6c757d; margin-left:4px;">RESET</button>
+            </td>
+          </tr>
+        </table>
+      </div>
+      {% endif %}
+    </form>
+
+    {% if searched and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+  </div>
+</div>
+
+<script>
+function cascadeApSchemes() {
+  const f = document.getElementById('ap_fund')?.value || '';
+  const sc = document.getElementById('ap_scheme');
+  if (!sc) return;
+  fetch('/bill_tracking/api/schemes?fund_id=' + encodeURIComponent(f)).then(r => r.json()).then(list => {
+    sc.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Scheme --'; sc.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sc.appendChild(o); });
+  });
+}
+function cascadeApLevels() {
+  const lv = document.getElementById('ap_lvl');
+  if (!lv) return;
+  const p = new URLSearchParams({
+    ddo_id: document.getElementById('ap_ddo')?.value || '',
+    sector_id: document.getElementById('ap_sec')?.value || '',
+    bill_type_id: document.getElementById('ap_bt')?.value || '',
+  });
+  fetch('/bill_tracking/api/approval_levels?' + p.toString()).then(r => r.json()).then(list => {
+    lv.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Approval Level --'; lv.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; lv.appendChild(o); });
+  });
+}
+function openSetStatus(billId, billNo) {
+  const p = document.getElementById('setStatusPanel');
+  const hid = document.getElementById('singleBillId');
+  const tit = document.getElementById('setStatusTitle');
+  if (hid) hid.value = billId;
+  if (tit) tit.textContent = 'Set Status for Bill: ' + billNo;
+  if (p) { p.style.display = 'block'; p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+</script>
+{% endblock %}

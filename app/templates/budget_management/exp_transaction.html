@@ -1,0 +1,1068 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  {% if cfg.layout in ('app_dept', 'app_stream', 'app_cons') %}
+  {# 1. TOP UN-APPROVED / PENDING QUEUE (Exact live order: Un-Approved list -> Form -> Approved list -> Rejected list) #}
+  <div class="tableheading">{{ cfg.unapproved_heading }}</div>
+  <div class="card-body" style="padding-bottom:8px;">
+    {% if unapproved_rows %}
+    <div style="overflow-x:auto; max-height:260px; overflow-y:auto;">
+      <table class="table-grid-view" id="bmsUnapprovedGrid">
+        <thead>
+          <tr>
+            <th style="width:45px;">S.No.</th>
+            <th>Budget Code</th>
+            <th>Financial Year</th>
+            <th>Department</th>
+            <th>Fund Type</th>
+            <th>Sub-Department</th>
+            <th>Scheme</th>
+            <th style="width:60px;text-align:center;">PRINT</th>
+            <th style="width:65px;text-align:center;">SELECT</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in unapproved_rows %}
+          <tr>
+            <td align="center">{{ loop.index }}</td>
+            <td><strong>{{ r.budget_code or r.id }}</strong></td>
+            <td align="center">{{ r.fin_year }}</td>
+            <td>{{ r.ddo_name }}</td>
+            <td>{{ r.fund_type }}</td>
+            <td>{{ r.sector_name }}</td>
+            <td>{{ r.scheme_name }}</td>
+            <td align="center">
+              <a class="bms-print-link" data-base-href="{{ url_for('budget.budget_print_pdf', budget_id=r.id, consolidated='1' if mode=='consolidated' else None) }}" href="{{ url_for('budget.budget_print_pdf', budget_id=r.id, consolidated='1' if mode=='consolidated' else None) }}" target="_blank" title="Print">
+                <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;">
+              </a>
+            </td>
+            <td align="center">
+              <a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="selectApprovalRow(this)" title="Select for Approval">
+                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Select" style="border:none; cursor:pointer;">
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="tableheading">{{ cfg.form_heading }}</div>
+  <div class="card-body">
+
+    {# ==================== LAYOUT A: CREATION / REVISION ENTRY (Pages 1, 2, 9) ==================== #}
+    {% if cfg.layout == 'entry' %}
+    <form method="POST" id="bmsExpForm" action="{{ url_for('budget.transaction_page', slug=slug) }}" style="margin-bottom:10px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="pk_id" id="exp_pk_id" value="">
+      <input type="hidden" name="submit_mode" id="exp_submit_mode" value="SAVE">
+      <input type="hidden" name="fin_id_hid" id="e_fin_hid" value="">
+      <input type="hidden" name="ddo_id_hid" id="e_ddo_hid" value="">
+      <input type="hidden" name="fund_id_hid" id="e_fund_hid" value="">
+      <input type="hidden" name="sector_id_hid" id="e_sec_hid" value="">
+      <input type="hidden" name="anc_id_hid" id="e_anc_hid" value="">
+
+      <table class="form-table">
+        <tr>
+          <td class="vtext">Budget Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select id="e_btype" class="dropdown w-200" disabled>
+              <option value="">--Select Budget Type--</option>
+              <option value="1" {% if btype_id == 1 %}selected{% endif %}>Estimated</option>
+              <option value="3" {% if btype_id == 3 %}selected{% endif %}>Revised</option>
+              <option value="7" {% if btype_id == 7 %}selected{% endif %}>Actual</option>
+            </select>
+          </td>
+          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fin_id" id="e_fin" class="dropdown w-200" required onchange="syncExpBudgetCode(); cascadeExpSectors('e_ddo','e_fin','e_sec','e_fund','e_anc');">
+              <option value="">-- Select Financial Year --</option>
+              {% for f in fin_years %}<option value="{{ f.id }}" data-name="{{ f.name }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Budget Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <span id="e_bcode_lbl" style="color:#c62828; font-weight:bold;">CU/{{ 'ACT' if btype_id == 7 else ('REV' if btype_id == 3 else 'EST') }} {{ fy.name }}</span> <span class="required">*</span>
+          </td>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="ddo_id" id="e_ddo" class="dropdown w-250" required onchange="cascadeExpSectors('e_ddo','e_fin','e_sec','e_fund','e_anc');">
+              <option value="">-- Select Department --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fund_id" id="e_fund" class="dropdown w-200" required onchange="cascadeExpSchemes('e_ddo','e_fin','e_fund','e_sec','e_anc');">
+              <option value="">-- Select Fund Type --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="sector_id" id="e_sec" class="dropdown w-250" required onchange="cascadeExpSchemes('e_ddo','e_fin','e_fund','e_sec','e_anc');">
+              <option value="">-- Select Sub-Department --</option>
+              {% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">{{ cfg.scheme_label }} <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="anc_id" id="e_anc" class="dropdown w-250" required>
+              <option value="">--Select Scheme--</option>
+            </select>
+          </td>
+          {% if cfg.has_manual_code %}
+          <td class="vtext">Manual Budget Code</td><td class="colon">:</td>
+          <td><input type="text" name="manual_code" id="e_mcode" class="textbox w-200"></td>
+          {% else %}
+          <td class="vtext"></td><td class="colon"></td><td><input type="hidden" name="manual_code" id="e_mcode" value=""></td>
+          {% endif %}
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:6px; padding-bottom:6px;">
+            <button type="button" id="btnExpCreate" class="button-common" onclick="loadExpSoeGridForNew()">CREATE</button>
+            <a href="{{ url_for('budget.transaction_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+            {% if cfg.has_undo_btn %}
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="const r=document.getElementById('expUndoPanelRow'); r.style.display=(r.style.display==='none'?'':'none');">UNDO SUBMIT</button>
+            {% endif %}
+          </td>
+        </tr>
+
+        {% if cfg.has_undo_btn %}
+        <tr id="expUndoPanelRow" style="display:none;">
+          <td colspan="6" style="padding-top:6px;">
+            <div style="border:1px solid #d5e2d5; background:#f9fbf9; padding:8px;">
+              <div class="tablesubheading" style="margin-bottom:6px;">Submitted Budgets Eligible for Undo Submit</div>
+              <table class="table-grid-view" style="margin:0;">
+                <thead><tr><th>S.No.</th><th>Budget Code</th><th>Financial Year</th><th>Department</th><th>Fund Type</th><th>Scheme</th><th style="text-align:center;">ACTION</th></tr></thead>
+                <tbody>
+                  {% for u in undo_submit_rows %}
+                  <tr>
+                    <td align="center">{{ loop.index }}</td>
+                    <td><strong>{{ u.budget_code }}</strong></td>
+                    <td align="center">{{ u.fin_year }}</td>
+                    <td>{{ u.ddo_name }}</td>
+                    <td>{{ u.fund_type }}</td>
+                    <td>{{ u.scheme_name }}</td>
+                    <td align="center"><button type="button" class="button-common" style="padding:2px 8px;" onclick="if(confirm('Undo submit for {{ u.budget_code }}?')) postExpAction('UNDO_SUBMIT', {{ u.id }})">UNDO SUBMIT</button></td>
+                  </tr>
+                  {% else %}
+                  <tr><td colspan="7" align="center" style="color:#777;padding:8px;">No submitted un-approved budgets available to unlock.</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </td>
+        </tr>
+        {% endif %}
+
+        {# INLINE MULTI-SOE ENTRY / EDIT GRID (7 cols for Actual, 9 cols for Estimated / Revised) #}
+        <tr id="expSoeGridRow" style="display:none;">
+          <td colspan="6" style="padding-top:8px;">
+            <div style="overflow-x:auto;">
+              <table class="table-grid-view" id="expSoeEntryTable" style="margin:0;">
+                <thead>
+                  {% if btype_id == 7 %}
+                  <tr>
+                    <th style="width:45px;text-align:center;">S.No.</th>
+                    <th>Budget Nature</th>
+                    <th>SOE Group Code</th>
+                    <th>SOE Group</th>
+                    <th>SOE Code</th>
+                    <th>SOE</th>
+                    <th style="text-align:right;width:165px;">Actual Amount (Rs. In Lacs)</th>
+                  </tr>
+                  {% else %}
+                  <tr>
+                    <th style="width:45px;text-align:center;">S.No.</th>
+                    <th>SOE Group Code</th>
+                    <th>SOE Group</th>
+                    <th>SOE Code</th>
+                    <th>SOE</th>
+                    <th id="thExpRev" style="text-align:right;width:125px;">Revised Budget in Rs.</th>
+                    <th id="thExpOrig" style="text-align:right;width:125px;">Original Provision in Rs.</th>
+                    <th id="thExpEst" style="text-align:right;width:140px;">Budget Estimates in Rs.</th>
+                    <th style="width:170px;">Justification/Remarks</th>
+                  </tr>
+                  {% endif %}
+                </thead>
+                <tbody id="expSoeEntryBody"></tbody>
+                <tfoot>
+                  <tr style="background:#f0f6f0; font-weight:bold;">
+                    {% if btype_id == 7 %}
+                    <td colspan="6" align="right">Grand Total</td>
+                    <td align="right" id="expGrandTotalCell">0.00</td>
+                    {% else %}
+                    <td colspan="7" align="right">Grand Total</td>
+                    <td align="right" id="expGrandTotalCell">0.00</td>
+                    <td></td>
+                    {% endif %}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+              <button type="submit" id="btnExpSave" class="button-common" onclick="document.getElementById('exp_submit_mode').value='SAVE';">SAVE</button>
+              <button type="submit" id="btnExpSaveSubmit" class="button-common" onclick="document.getElementById('exp_submit_mode').value='SUBMIT';">SAVE &amp; SUBMIT</button>
+              <button type="button" class="button-common" style="background:#6c757d;" onclick="cancelExpEdit()">RESET</button>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ==================== LAYOUT B: UPDATE BUDGET SANCTION AMOUNT (Page 16) ==================== #}
+    {% elif cfg.layout == 'update_sanction' %}
+    <form method="POST" id="bmsSancUpdForm" action="{{ url_for('budget.transaction_page', slug=slug) }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SANCTION_UPDATE_SOE">
+      <input type="hidden" name="budget_id" id="su_budget_id" value="">
+      <table class="form-table">
+        <tr>
+          <td class="vtext">Budget Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select class="dropdown w-200" disabled>
+              <option value="">--Select Budget Type--</option>
+              <option value="1" selected>Estimated</option>
+              <option value="3">Revised</option>
+              <option value="7">Actual</option>
+            </select>
+          </td>
+          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fin_id" id="e_fin" class="dropdown w-200" required onchange="syncExpBudgetCode(); cascadeExpSectors('e_ddo','e_fin','e_sec','e_fund','e_anc');">
+              <option value="">-- Select Financial Year --</option>
+              {% for f in fin_years %}<option value="{{ f.id }}" data-name="{{ f.name }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Budget Code <span class="required">*</span></td><td class="colon">:</td>
+          <td><span id="e_bcode_lbl" style="color:#c62828; font-weight:bold;">CU/EST {{ fy.name }}</span> <span class="required">*</span></td>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="ddo_id" id="e_ddo" class="dropdown w-250" required onchange="cascadeExpSectors('e_ddo','e_fin','e_sec','e_fund','e_anc');">
+              <option value="">-- Select Department --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fund_id" id="e_fund" class="dropdown w-200" required onchange="cascadeExpSchemes('e_ddo','e_fin','e_fund','e_sec','e_anc');">
+              <option value="">-- Select Fund Type --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="sector_id" id="e_sec" class="dropdown w-250" required onchange="cascadeExpSchemes('e_ddo','e_fin','e_fund','e_sec','e_anc');">
+              <option value="">-- Select Sub-Department --</option>
+              {% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="anc_id" id="e_anc" class="dropdown w-250" required>
+              <option value="">--Select Scheme--</option>
+            </select>
+          </td>
+          <td class="vtext">Letter No <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="letter_no" id="su_letter" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:6px;">
+            <button type="button" class="button-common" onclick="loadSanctionUpdateGrid()">CREATE</button>
+            <a href="{{ url_for('budget.transaction_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+          </td>
+        </tr>
+        <tr id="suSoeGridRow" style="display:none;">
+          <td colspan="6" style="padding-top:10px;">
+            <div style="overflow-x:auto;">
+              <table class="table-grid-view" style="margin:0;">
+                <thead>
+                  <tr>
+                    <th style="width:45px;text-align:center;">S.No.</th>
+                    <th>SOE Group Code</th>
+                    <th>SOE Group</th>
+                    <th>SOE Code</th>
+                    <th>SOE</th>
+                    <th style="text-align:right;width:130px;">Proposed (Rs.)</th>
+                    <th style="text-align:right;width:130px;">Approved (Rs.)</th>
+                    <th style="text-align:right;width:160px;">Sanction Amount (Rs.)</th>
+                  </tr>
+                </thead>
+                <tbody id="suSoeBody"></tbody>
+                <tfoot>
+                  <tr style="background:#f0f6f0; font-weight:bold;">
+                    <td colspan="7" align="right">Grand Total</td>
+                    <td align="right" id="suGrandTotalCell">0.00</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div style="margin-top:8px;">
+              <button type="submit" class="button-common">UPDATE SANCTION AMOUNT</button>
+              <a href="{{ url_for('budget.transaction_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ==================== LAYOUT C: APPROVAL / SANCTION FORMS (Pages 3-8, 10-15) ==================== #}
+    {% else %}
+    <form method="POST" id="bmsExpAppForm" action="{{ url_for('budget.transaction_page', slug=slug, **filters) }}" style="margin-bottom:10px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="APPROVE_EXP">
+      <input type="hidden" name="budget_id" id="app_budget_id" value="">
+      <table class="form-table">
+        <tr>
+          <td class="vtext">Budget Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select class="dropdown w-200" disabled>
+              <option value="">--Select Budget Type--</option>
+              <option value="1" {% if btype_id == 1 %}selected{% endif %}>Estimated</option>
+              <option value="3" {% if btype_id == 3 %}selected{% endif %}>Revised</option>
+              <option value="7" {% if btype_id == 7 %}selected{% endif %}>Actual</option>
+            </select>
+          </td>
+          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select id="e_fin" class="dropdown w-200" onchange="if(document.getElementById('e_ddo')) cascadeExpSectors('e_ddo','e_fin','e_sec','e_fund','e_anc');">
+              <option value="">-- Select Financial Year --</option>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        {% if cfg.layout == 'app_dept' %}
+        <tr>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select id="e_ddo" class="dropdown w-250" onchange="cascadeExpSectors('e_ddo','e_fin','e_sec','e_fund','e_anc');">
+              <option value="">-- Select Department --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select id="e_fund" class="dropdown w-200" onchange="cascadeExpSchemes('e_ddo','e_fin','e_fund','e_sec','e_anc');">
+              <option value="">-- Select Fund Type --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select id="e_sec" class="dropdown w-250" onchange="cascadeExpSchemes('e_ddo','e_fin','e_fund','e_sec','e_anc');">
+              <option value="">-- Select Sub-Department --</option>
+              {% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select id="e_anc" class="dropdown w-250">
+              <option value="">--Select Scheme--</option>
+            </select>
+          </td>
+        </tr>
+        {% elif cfg.layout == 'app_stream' %}
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <select id="e_fund" class="dropdown w-200">
+              <option value="">-- Select Fund Type --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select id="e_fund" class="dropdown w-200" onchange="cascadeExpSchemes('','e_fin','e_fund','','e_anc');">
+              <option value="">-- Select Fund Type --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Scheme</td><td class="colon">:</td>
+          <td>
+            <select id="e_anc" class="dropdown w-250">
+              <option value="">--Select Scheme--</option>
+            </select>
+          </td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td class="vtext">{{ cfg.status_label }} <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <select name="action_status" id="app_status" class="dropdown w-150" {% if cfg.status_disabled %}disabled{% endif %}>
+              <option value="APPROVE" selected>APPROVE</option>
+              {% if not cfg.status_only_approve %}<option value="REJECT">REJECT</option>{% endif %}
+            </select>
+            {% if cfg.status_disabled %}<input type="hidden" name="action_status" value="APPROVE">{% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">SUBMIT</td><td class="colon">:</td>
+          <td colspan="4"><input type="checkbox" name="is_submit" id="app_submit" value="1" {% if cfg.submit_checked %}checked{% endif %}></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:6px;">
+            <a href="{{ url_for('budget.transaction_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+
+        {# INLINE SOE APPROVAL / SANCTION TABLE (Appears when user clicks Select/Edit on an Un-Approved row) #}
+        <tr id="appSoeGridRow" style="display:none;">
+          <td colspan="6" style="padding-top:8px;">
+            <div class="tablesubheading" id="appSelectedTitle" style="margin-bottom:6px;">SOE Breakup for Approval</div>
+            <div style="overflow-x:auto;">
+              <table class="table-grid-view" style="margin:0;">
+                <thead>
+                  <tr>
+                    <th style="width:45px;text-align:center;">S.No.</th>
+                    <th>SOE Group Code</th>
+                    <th>SOE Group</th>
+                    <th>SOE Code</th>
+                    <th>SOE</th>
+                    <th style="text-align:right;width:130px;">Proposed (Rs.)</th>
+                    <th style="text-align:right;width:150px;">{{ 'Sanction Amt (Rs.)' if mode == 'sanction' else 'Approve Amt (Rs.)' }}</th>
+                    <th style="width:170px;">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody id="appSoeBody"></tbody>
+                <tfoot>
+                  <tr style="background:#f0f6f0; font-weight:bold;">
+                    <td colspan="6" align="right">Grand Total</td>
+                    <td align="right" id="appGrandTotalCell">0.00</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div style="margin-top:8px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <label><strong>Remarks:</strong> <input type="text" name="remarks" class="textbox w-250" placeholder="Approval/Rejection remarks"></label>
+              <button type="submit" class="button-common">{{ 'SANCTION' if mode == 'sanction' else 'APPROVE / SAVE' }}</button>
+              <button type="button" class="button-common" style="background:#6c757d;" onclick="document.getElementById('appSoeGridRow').style.display='none'; document.getElementById('app_budget_id').value='';">CANCEL</button>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </form>
+    {% endif %}
+
+    {# ==================== COLLAPSIBLE SHOW SEARCH (Pages 2, 5, 6, 8) ==================== #}
+    {% if cfg.show_search %}
+    {% set has_exp_flt = filters.get('fin_id') or filters.get('fund_id') or filters.get('co_id') %}
+    <div style="margin:6px 0 8px 0;">
+      <a href="javascript:void(0)" id="lnkExpSearch" onclick="toggleExpSearch()" style="font-weight:bold; color:#0d47a1; text-decoration:underline; font-size:12px;">
+        {{ 'Hide Search' if has_exp_flt else 'Show Search' }}
+      </a>
+      <form id="expSearchBox" method="GET" style="display:{{ 'block' if has_exp_flt else 'none' }}; margin-top:8px; padding:10px; background:#f4f7f4; border:1px solid #d5e2d5;">
+        <div class="tablesubheading" style="margin-bottom:8px;">Search List of Budget</div>
+        <table class="form-table">
+          <tr>
+            <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+            <td>
+              <select name="fin_id" class="dropdown w-200">
+                <option value="">-- Select Financial Year --</option>
+                {% for f in fin_years %}<option value="{{ f.id }}" {% if filters.get('fin_id')==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+              </select>
+            </td>
+            <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+            <td>
+              <select name="fund_id" class="dropdown w-200">
+                <option value="">-- Select Fund Type --</option>
+                {% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id')==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+              </select>
+            </td>
+          </tr>
+          {% if cfg.show_search == 'fy_fund_co' %}
+          <tr>
+            <td class="vtext">Controlling Office</td><td class="colon">:</td>
+            <td colspan="4">
+              <select name="co_id" class="dropdown w-250">
+                <option value="">--Select Controlling Officer--</option>
+                {% for co in controlling_offices %}<option value="{{ co.Controlling_id }}" {% if filters.get('co_id')==co.Controlling_id %}selected{% endif %}>{{ co.name }}</option>{% endfor %}
+              </select>
+            </td>
+          </tr>
+          {% endif %}
+          <tr>
+            <td colspan="2"></td>
+            <td colspan="4" style="padding-top:6px;">
+              <button type="submit" class="button-common">SEARCH</button>
+              <a href="{{ url_for('budget.transaction_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+            </td>
+          </tr>
+        </table>
+      </form>
+    </div>
+    {% endif %}
+
+    {# ==================== MAIN LIST GRID (Not shown on Page 16 Update Sanction Amount) ==================== #}
+    {% if cfg.layout != 'update_sanction' %}
+      {% if cfg.suppress_zero %}
+      <div style="margin:6px 0 6px 0; font-size:12px; text-align:right;">
+        <label style="cursor:pointer; font-weight:bold;">Suppress Zero : <input type="checkbox" id="chkSuppressZero" onchange="syncExpPrintLinks()"></label>
+      </div>
+      {% endif %}
+
+      {% set main_grid_heading = cfg.list_heading if cfg.layout == 'entry' else cfg.approved_heading %}
+      {% set col_count = cfg.list_cols if cfg.layout == 'entry' else cfg.approved_cols %}
+      <div class="tablesubheading">{{ main_grid_heading }}{% if pagination.total %} ({{ pagination.total }} Records){% endif %}</div>
+
+      <div id="expEditingSingleBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin-bottom:6px; font-size:11px;">
+        <strong>Editing Single Proposal</strong> — Modify SOE amounts above and click <strong>UPDATE</strong> or <strong>UPDATE &amp; SUBMIT</strong>, or
+        <a href="javascript:void(0)" onclick="cancelExpEdit()" style="color:#b71c1c; font-weight:bold; text-decoration:underline;">Show All Records</a>.
+      </div>
+
+      {% set is_searched_exp = filters.get('fin_id') or filters.get('ddo_id') or filters.get('fund_id') or filters.get('co_id') %}
+      {% if rows %}
+      <div style="overflow-x:auto;">
+        <table class="table-grid-view" id="bmsExpGrid">
+          <thead>
+            <tr>
+              <th style="width:45px;">S.No.</th>
+              <th>Budget Code</th>
+              {% if col_count in (12, 13) or (cfg.layout == 'entry' and col_count == 11) %}<th>Manual Budget Code</th>{% endif %}
+              <th>Financial Year</th>
+              <th>Department</th>
+              <th>Fund Type</th>
+              <th>Sub-Department</th>
+              <th>Scheme</th>
+              {% if col_count == 13 %}<th>Status</th>{% endif %}
+              {% if col_count in (12, 13) or (cfg.layout != 'entry' and col_count == 11) %}<th>Remarks</th>{% endif %}
+              <th style="width:55px;text-align:center;">PRINT</th>
+              <th style="width:55px;text-align:center;">EDIT</th>
+              <th style="width:65px;text-align:center;">DELETE</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+            <tr>
+              <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+              <td><strong>{{ r.budget_code or r.id }}</strong></td>
+              {% if col_count in (12, 13) or (cfg.layout == 'entry' and col_count == 11) %}<td>{{ r.manual_code }}</td>{% endif %}
+              <td align="center">{{ r.fin_year }}</td>
+              <td>{{ r.ddo_name }}</td>
+              <td>{{ r.fund_type }}</td>
+              <td>{{ r.sector_name }}</td>
+              <td>{{ r.scheme_name }}</td>
+              {% if col_count == 13 %}<td align="center">{{ r.status_txt if r.status_txt and r.status_txt != 'P' else '' }}</td>{% endif %}
+              {% if col_count in (12, 13) or (cfg.layout != 'entry' and col_count == 11) %}
+              <td>{{ r.remarks or ('SUBMITTED' if r.is_submit else '') }}</td>
+              {% endif %}
+              <td align="center">
+                <a class="bms-print-link" data-base-href="{{ url_for('budget.budget_print_pdf', budget_id=r.id, consolidated='1' if mode=='consolidated' else None) }}" href="{{ url_for('budget.budget_print_pdf', budget_id=r.id, consolidated='1' if mode=='consolidated' else None) }}" target="_blank" title="Print">
+                  <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;">
+                </a>
+              </td>
+              <td align="center">
+                {% if cfg.layout == 'entry' and not r.is_submit and not r.is_sanction %}
+                <a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editExpProposalRow(this)" title="Edit">
+                  <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none; cursor:pointer;">
+                </a>
+                {% endif %}
+              </td>
+              <td align="center">
+                {% if cfg.layout == 'entry' and not r.is_submit and not r.is_sanction %}
+                <a href="javascript:void(0)" onclick="if(confirm('Delete draft budget proposal?')) postExpAction('DELETE', {{ r.id }})" title="Delete">
+                  <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none; cursor:pointer;">
+                </a>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+      {% elif is_searched_exp %}
+      <div style="color:#c62828; font-weight:bold; font-size:11.5px; padding:6px 2px;">No Record Found!</div>
+      {% endif %}
+
+      {# ==================== REJECTED LIST (Pages 3, 4, 8, 10, 11, 15) ==================== #}
+      {% if cfg.get('rejected_heading') %}
+      <div class="tablesubheading" style="margin-top:14px;">{{ cfg.rejected_heading }}{% if rejected_rows %} ({{ rejected_rows|length }} Records){% endif %}</div>
+      {% if rejected_rows %}
+      <div style="overflow-x:auto;">
+        <table class="table-grid-view">
+          <thead><tr><th>S.No.</th><th>Budget Code</th><th>Financial Year</th><th>Department</th><th>Fund Type</th><th>Sub-Department</th><th>Scheme</th><th>Remarks</th><th style="text-align:center;">PRINT</th></tr></thead>
+          <tbody>
+            {% for r in rejected_rows %}
+            <tr>
+              <td align="center">{{ loop.index }}</td>
+              <td><strong>{{ r.budget_code or r.id }}</strong></td>
+              <td align="center">{{ r.fin_year }}</td>
+              <td>{{ r.ddo_name }}</td>
+              <td>{{ r.fund_type }}</td>
+              <td>{{ r.sector_name }}</td>
+              <td>{{ r.scheme_name }}</td>
+              <td>{{ r.remarks }}</td>
+              <td align="center">
+                <a class="bms-print-link" data-base-href="{{ url_for('budget.budget_print_pdf', budget_id=r.id, consolidated='1' if mode=='consolidated' else None) }}" href="{{ url_for('budget.budget_print_pdf', budget_id=r.id, consolidated='1' if mode=='consolidated' else None) }}" target="_blank" title="Print">
+                  <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;">
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% endif %}
+
+      {# ==================== APPROVE CONSOLIDATED BUDGET & VIEW DRAFT REPORT (Pages 4, 6, 11, 13) ==================== #}
+      {% if cfg.get('cons_panel') %}
+      {% set cp = cfg.cons_panel %}
+      <div class="tablesubheading" style="margin-top:16px;">APPROVE CONSOLIDATED BUDGET</div>
+      <form method="POST" action="{{ url_for('budget.transaction_page', slug=slug) }}" style="margin-top:6px;">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" id="consActionField" value="FINALIZE_CONS">
+        <table class="form-table">
+          <tr>
+            <td class="vtext">Budget Type <span class="required">*</span></td><td class="colon">:</td>
+            <td>
+              <select name="cons_btype_id" class="dropdown w-200" {% if cp.btype_disabled %}disabled{% endif %}>
+                <option value="">--Select Budget Type--</option>
+                <option value="1" {% if cp.btype_disabled and btype_id == 1 %}selected{% endif %}>Estimated</option>
+                <option value="3" {% if cp.btype_disabled and btype_id == 3 %}selected{% endif %}>Revised</option>
+                <option value="7" {% if cp.btype_disabled and btype_id == 7 %}selected{% endif %}>Actual</option>
+              </select>
+            </td>
+            <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+            <td>
+              <select name="cons_fin_id" id="cons_fin" class="dropdown w-200" required>
+                <option value="">-- Select Financial Year --</option>
+                {% for f in fin_years %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+              </select>
+            </td>
+          </tr>
+          {% if cp.fields == 6 %}
+          <tr>
+            <td class="vtext">Budget Code</td><td class="colon">:</td>
+            <td><span id="cons_bcode_lbl" style="color:#c62828; font-weight:bold;"></span></td>
+            <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+            <td>
+              <select name="cons_fund_id" id="cons_fund" class="dropdown w-200" required onchange="cascadeExpSchemes('','cons_fin','cons_fund','','cons_anc');">
+                <option value="">-- Select Fund Type --</option>
+                {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+              </select>
+            </td>
+          </tr>
+          <tr>
+            <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+            <td>
+              <select name="cons_anc_id" id="cons_anc" class="dropdown w-250" required>
+                <option value="">--Select Scheme--</option>
+              </select>
+            </td>
+            <td class="vtext">Manual Budget Code</td><td class="colon">:</td>
+            <td><input type="text" name="cons_manual_code" class="textbox w-200"></td>
+          </tr>
+          {% else %}
+          <tr>
+            <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+            <td>
+              <select name="cons_fund_id" id="cons_fund" class="dropdown w-200" required onchange="cascadeExpSchemes('','cons_fin','cons_fund','','cons_anc');">
+                <option value="">-- Select Fund Type --</option>
+                {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+              </select>
+            </td>
+            <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+            <td>
+              <select name="cons_anc_id" id="cons_anc" class="dropdown w-250" required>
+                <option value="">--Select Scheme--</option>
+              </select>
+            </td>
+          </tr>
+          {% endif %}
+          <tr>
+            <td colspan="2"></td>
+            <td colspan="4" style="padding-top:6px;">
+              <button type="submit" class="button-common" onclick="document.getElementById('consActionField').value='FINALIZE_CONS';">FINALIZE CONSOLIDATED BUDGET</button>
+              {% if cp.has_undo %}
+              <button type="submit" class="button-common" style="margin-left:6px;" {% if cp.get('undo_disabled') %}disabled{% endif %} onclick="document.getElementById('consActionField').value='UNDO_FINALIZE_CONS';">UNDO FINALIZE CONSOLIDATED BUDGET</button>
+              {% endif %}
+            </td>
+          </tr>
+        </table>
+      </form>
+
+      {% if cp.get('draft_reports') %}
+      <div class="tablesubheading" style="margin-top:14px;">VIEW DRAFT REPORT</div>
+      <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{{ url_for('budget.report_page', slug='consolidated_report') }}" class="button-common" style="text-decoration:none;">CONSOLIDATED SOE WISE REPORT</a>
+        <a href="{{ url_for('budget.report_page', slug='ddo_soe_report') }}" class="button-common" style="text-decoration:none;">DEPARTMENT WISE SOE WISE REPORT</a>
+      </div>
+      {% endif %}
+      {% endif %}
+    {% endif %}
+
+    <form id="expSingleActionForm" method="POST" action="{{ url_for('budget.transaction_page', slug=slug, **filters) }}" style="display:none;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" id="expSingleAct" value="">
+      <input type="hidden" name="id" id="expSingleId" value="">
+    </form>
+  </div>
+</div>
+
+<script>
+const EXP_BTYPE_ID = {{ btype_id | tojson }};
+const EXP_BTYPE_TAG = {{ ('ACT' if btype_id == 7 else ('REV' if btype_id == 3 else 'EST')) | tojson }};
+const EXP_MODE = {{ mode | tojson }};
+
+function syncExpBudgetCode() {
+  const sel = document.getElementById('e_fin');
+  const lbl = document.getElementById('e_bcode_lbl');
+  const pk = document.getElementById('exp_pk_id')?.value || '';
+  if (!sel || !lbl || pk) return;
+  const opt = sel.options[sel.selectedIndex];
+  const fyName = opt ? (opt.getAttribute('data-name') || opt.textContent) : '';
+  lbl.textContent = (fyName && !fyName.startsWith('--')) ? ('CU/' + EXP_BTYPE_TAG + ' ' + fyName) : '';
+}
+
+function toggleExpSearch() {
+  const b = document.getElementById('expSearchBox');
+  const lnk = document.getElementById('lnkExpSearch');
+  if (!b) return;
+  const open = (b.style.display === 'none' || !b.style.display);
+  b.style.display = open ? 'block' : 'none';
+  if (lnk) lnk.textContent = open ? 'Hide Search' : 'Show Search';
+}
+
+function syncExpPrintLinks() {
+  const sz = document.getElementById('chkSuppressZero')?.checked ? '?suppress_zero=1' : '';
+  document.querySelectorAll('.bms-print-link').forEach(a => {
+    a.href = (a.getAttribute('data-base-href') || a.href) + sz;
+  });
+}
+
+function cascadeExpSectors(ddoId, finId, secId, fundId, ancId, preserveSec, preserveAnc) {
+  const ddo = document.getElementById(ddoId)?.value || '';
+  const fin = document.getElementById(finId)?.value || '';
+  const sec = document.getElementById(secId);
+  if (!sec) return;
+  const cur = preserveSec !== undefined ? String(preserveSec || '') : sec.value;
+  fetch('/budget/api/ddo_sectors?ddo_id=' + encodeURIComponent(ddo) + '&fin_id=' + encodeURIComponent(fin))
+    .then(r => r.json())
+    .then(list => {
+      sec.textContent = '';
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Sub-Department --';
+      sec.appendChild(o0);
+      (list || []).forEach(s => {
+        const o = document.createElement('option');
+        o.value = String(s.id); o.textContent = s.name;
+        if (String(s.id) === cur) o.selected = true;
+        sec.appendChild(o);
+      });
+      if (ancId) cascadeExpSchemes(ddoId, finId, fundId, secId, ancId, preserveAnc);
+    });
+}
+
+function cascadeExpSchemes(ddoId, finId, fundId, secId, ancId, preserveAnc) {
+  const anc = document.getElementById(ancId);
+  if (!anc) return;
+  const ddo = ddoId ? (document.getElementById(ddoId)?.value || '') : '';
+  const fin = finId ? (document.getElementById(finId)?.value || '') : '';
+  const fund = fundId ? (document.getElementById(fundId)?.value || '') : '';
+  const sec = secId ? (document.getElementById(secId)?.value || '') : '';
+  const cur = preserveAnc !== undefined ? String(preserveAnc || '') : anc.value;
+  const params = new URLSearchParams({ ddo_id: ddo, fin_id: fin, fund_id: fund, sector_id: sec });
+  fetch('/budget/api/ddo_cascaded_schemes?' + params.toString())
+    .then(r => r.json())
+    .then(list => {
+      anc.textContent = '';
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Scheme--';
+      anc.appendChild(o0);
+      (list || []).forEach(s => {
+        const o = document.createElement('option');
+        o.value = String(s.id); o.textContent = s.name;
+        if (String(s.id) === cur) o.selected = true;
+        anc.appendChild(o);
+      });
+    });
+}
+
+function recalcTotal(inputSelector, cellId) {
+  let tot = 0;
+  document.querySelectorAll(inputSelector).forEach(inp => { tot += (parseFloat(inp.value || '0') || 0); });
+  const cell = document.getElementById(cellId);
+  if (cell) cell.textContent = tot.toFixed(2);
+}
+
+function renderExpSoeGrid(payload) {
+  const wrap = document.getElementById('expSoeGridRow');
+  const tbody = document.getElementById('expSoeEntryBody');
+  if (!wrap || !tbody) return;
+  const lbl = (payload && payload.labels) || {};
+  const rows = (payload && payload.rows) || [];
+  const isAct = (EXP_BTYPE_ID === 7);
+  if (!isAct) {
+    const s = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+    s('thExpRev', 'Revised Budget ' + (lbl.fy_full_prev2 || '') + ' in Rs.');
+    s('thExpOrig', 'Original Provision ' + (lbl.fy_full_prev1 || '') + ' in Rs.');
+    s('thExpEst', (EXP_BTYPE_ID === 3 ? 'Revised Estimates ' : 'Budget Estimates ') + (lbl.fy_full || '') + ' in Rs.');
+  }
+  tbody.textContent = '';
+  wrap.style.display = '';
+  if (!rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = isAct ? 7 : 9; td.align = 'center'; td.style.color = '#777'; td.style.padding = '10px';
+    td.textContent = 'No SOE heads found for the selected criteria.';
+    tr.appendChild(td); tbody.appendChild(tr);
+    return;
+  }
+
+  let prevNat = '', prevGrp = '';
+  rows.forEach((x, idx) => {
+    const tr = document.createElement('tr');
+    const tdSno = document.createElement('td'); tdSno.align = 'center'; tdSno.textContent = String(idx + 1);
+    const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'exp_soe_id'; hid.value = String(x.soe_id);
+    tdSno.appendChild(hid);
+
+    const tdGc = document.createElement('td');
+    const tdGn = document.createElement('td');
+    if (x.group_name !== prevGrp) {
+      tdGc.textContent = x.group_code || '';
+      tdGn.textContent = x.group_name || '';
+      prevGrp = x.group_name;
+    } else {
+      tdGc.textContent = isAct ? (x.group_code || '') : '';
+      tdGn.textContent = '';
+    }
+    const tdSc = document.createElement('td'); tdSc.textContent = x.soe_code || '';
+    const tdSn = document.createElement('td'); tdSn.textContent = x.soe_name || '';
+
+    const tdAmt = document.createElement('td'); tdAmt.align = 'right';
+    const inpAmt = document.createElement('input');
+    inpAmt.type = 'number'; inpAmt.step = '0.01'; inpAmt.min = '0';
+    inpAmt.name = 'exp_amt_' + x.soe_id;
+    inpAmt.className = 'textbox exp-amt-inp';
+    inpAmt.style.width = '120px'; inpAmt.style.textAlign = 'right';
+    inpAmt.value = Number(x.amount || 0).toFixed(2);
+    inpAmt.addEventListener('input', () => recalcTotal('.exp-amt-inp', 'expGrandTotalCell'));
+    tdAmt.appendChild(inpAmt);
+
+    if (isAct) {
+      const tdNat = document.createElement('td');
+      if (x.nature_name !== prevNat) {
+        tdNat.textContent = x.nature_name || '';
+        tdNat.style.fontWeight = 'bold';
+        prevNat = x.nature_name;
+      }
+      tr.append(tdSno, tdNat, tdGc, tdGn, tdSc, tdSn, tdAmt);
+    } else {
+      const tdRev = document.createElement('td'); tdRev.align = 'right'; tdRev.textContent = Number(x.rev_prev2 || 0).toFixed(2);
+      const tdOrg = document.createElement('td'); tdOrg.align = 'right'; tdOrg.textContent = Number(x.orig_prev1 || 0).toFixed(2);
+      const tdRem = document.createElement('td');
+      const inpRem = document.createElement('input');
+      inpRem.type = 'text'; inpRem.name = 'exp_rem_' + x.soe_id;
+      inpRem.className = 'textbox'; inpRem.style.width = '155px';
+      inpRem.value = x.remarks || '';
+      tdRem.appendChild(inpRem);
+      tr.append(tdSno, tdGc, tdGn, tdSc, tdSn, tdRev, tdOrg, tdAmt, tdRem);
+    }
+    tbody.appendChild(tr);
+  });
+  recalcTotal('.exp-amt-inp', 'expGrandTotalCell');
+}
+
+function loadExpSoeGridForNew() {
+  const finId = document.getElementById('e_fin')?.value || '';
+  const ddoId = document.getElementById('e_ddo')?.value || '';
+  const fundId = document.getElementById('e_fund')?.value || '';
+  const secId = document.getElementById('e_sec')?.value || '';
+  const ancId = document.getElementById('e_anc')?.value || '';
+  if (!finId || !ddoId || !fundId || !secId || !ancId) {
+    alert('Please select Financial Year, Department, Fund Type, Sub-Department, and Scheme first.');
+    return;
+  }
+  const b1 = document.getElementById('btnExpSave'), b2 = document.getElementById('btnExpSaveSubmit');
+  if (b1) b1.textContent = 'SAVE';
+  if (b2) b2.textContent = 'SAVE & SUBMIT';
+  const params = new URLSearchParams({ fin_id: finId, ddo_id: ddoId, fund_id: fundId, sector_id: secId, anc_id: ancId, btype_id: String(EXP_BTYPE_ID) });
+  fetch('/budget/api/exp_soe_lines?' + params.toString()).then(r => r.json()).then(renderExpSoeGrid);
+}
+
+function cancelExpEdit() {
+  const pk = document.getElementById('exp_pk_id'); if (pk) pk.value = '';
+  ['e_fin', 'e_ddo', 'e_fund', 'e_sec', 'e_anc', 'btnExpCreate'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = false; });
+  ['e_fin_hid', 'e_ddo_hid', 'e_fund_hid', 'e_sec_hid', 'e_anc_hid'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  const form = document.getElementById('bmsExpForm'); if (form) form.reset();
+  syncExpBudgetCode();
+  const row = document.getElementById('expSoeGridRow'); if (row) row.style.display = 'none';
+  const b1 = document.getElementById('btnExpSave'), b2 = document.getElementById('btnExpSaveSubmit');
+  if (b1) b1.textContent = 'SAVE';
+  if (b2) b2.textContent = 'SAVE & SUBMIT';
+  const ban = document.getElementById('expEditingSingleBanner'); if (ban) ban.style.display = 'none';
+  document.querySelectorAll('#bmsExpGrid tbody tr').forEach(tr => { tr.style.display = ''; tr.style.backgroundColor = ''; });
+}
+
+function editExpProposalRow(btn) {
+  const r = JSON.parse(btn.getAttribute('data-row') || '{}');
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; };
+  setVal('exp_pk_id', r.id);
+  setVal('e_fin', r.fin_id); setVal('e_ddo', r.ddo_id); setVal('e_fund', r.fund_id); setVal('e_mcode', r.manual_code);
+  setVal('e_fin_hid', r.fin_id); setVal('e_ddo_hid', r.ddo_id); setVal('e_fund_hid', r.fund_id);
+  setVal('e_sec_hid', r.sector_id); setVal('e_anc_hid', r.anc_id);
+  const bcLbl = document.getElementById('e_bcode_lbl');
+  if (bcLbl) bcLbl.textContent = r.budget_code || '';
+  cascadeExpSectors('e_ddo', 'e_fin', 'e_sec', 'e_fund', 'e_anc', r.sector_id, r.anc_id);
+  ['e_fin', 'e_ddo', 'e_fund', 'e_sec', 'e_anc', 'btnExpCreate'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = true; });
+  const b1 = document.getElementById('btnExpSave'), b2 = document.getElementById('btnExpSaveSubmit');
+  if (b1) b1.textContent = 'UPDATE';
+  if (b2) b2.textContent = 'UPDATE & SUBMIT';
+  fetch('/budget/api/exp_soe_lines?budget_id=' + encodeURIComponent(r.id) + '&btype_id=' + encodeURIComponent(String(EXP_BTYPE_ID)))
+    .then(resp => resp.json())
+    .then(renderExpSoeGrid);
+  const rowTr = btn.closest('tr');
+  if (rowTr) {
+    document.querySelectorAll('#bmsExpGrid tbody tr').forEach(tr => {
+      if (tr === rowTr) { tr.style.display = ''; tr.style.backgroundColor = '#fffde7'; }
+      else { tr.style.display = 'none'; }
+    });
+    const ban = document.getElementById('expEditingSingleBanner');
+    if (ban) ban.style.display = 'block';
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function selectApprovalRow(btn) {
+  const r = JSON.parse(btn.getAttribute('data-row') || '{}');
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; };
+  setVal('app_budget_id', r.id);
+  setVal('e_fin', r.fin_id); setVal('e_ddo', r.ddo_id); setVal('e_fund', r.fund_id);
+  if (document.getElementById('e_sec')) cascadeExpSectors('e_ddo', 'e_fin', 'e_sec', 'e_fund', 'e_anc', r.sector_id, r.anc_id);
+  const title = document.getElementById('appSelectedTitle');
+  if (title) title.textContent = 'SOE Breakup — ' + (r.budget_code || r.id) + ' (' + (r.ddo_name || '') + ' / ' + (r.scheme_name || '') + ')';
+  const wrap = document.getElementById('appSoeGridRow');
+  const tbody = document.getElementById('appSoeBody');
+  if (!wrap || !tbody) return;
+  wrap.style.display = '';
+  tbody.textContent = '';
+  fetch('/budget/api/exp_soe_lines?budget_id=' + encodeURIComponent(r.id))
+    .then(resp => resp.json())
+    .then(data => {
+      const rows = (data && data.rows) || [];
+      let prevGrp = '';
+      rows.forEach((x, idx) => {
+        const tr = document.createElement('tr');
+        const tdSno = document.createElement('td'); tdSno.align = 'center'; tdSno.textContent = String(idx + 1);
+        const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'exp_soe_id'; hid.value = String(x.soe_id);
+        tdSno.appendChild(hid);
+        const tdGc = document.createElement('td'); const tdGn = document.createElement('td');
+        if (x.group_name !== prevGrp) { tdGc.textContent = x.group_code || ''; tdGn.textContent = x.group_name || ''; prevGrp = x.group_name; }
+        const tdSc = document.createElement('td'); tdSc.textContent = x.soe_code || '';
+        const tdSn = document.createElement('td'); tdSn.textContent = x.soe_name || '';
+        const tdProp = document.createElement('td'); tdProp.align = 'right'; tdProp.textContent = Number(x.amount || 0).toFixed(2);
+        const tdApp = document.createElement('td'); tdApp.align = 'right';
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.step = '0.01'; inp.min = '0';
+        inp.name = 'exp_amt_' + x.soe_id; inp.className = 'textbox app-amt-inp';
+        inp.style.width = '120px'; inp.style.textAlign = 'right';
+        inp.value = Number((EXP_MODE === 'sanction' ? (x.sanc_amt || x.app_amt || x.amount) : (x.app_amt || x.amount)) || 0).toFixed(2);
+        inp.addEventListener('input', () => recalcTotal('.app-amt-inp', 'appGrandTotalCell'));
+        tdApp.appendChild(inp);
+        const tdRem = document.createElement('td');
+        const inpR = document.createElement('input'); inpR.type = 'text'; inpR.name = 'exp_rem_' + x.soe_id;
+        inpR.className = 'textbox'; inpR.style.width = '155px'; inpR.value = x.remarks || '';
+        tdRem.appendChild(inpR);
+        tr.append(tdSno, tdGc, tdGn, tdSc, tdSn, tdProp, tdApp, tdRem);
+        tbody.appendChild(tr);
+      });
+      recalcTotal('.app-amt-inp', 'appGrandTotalCell');
+    });
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function loadSanctionUpdateGrid() {
+  const finId = document.getElementById('e_fin')?.value || '';
+  const ddoId = document.getElementById('e_ddo')?.value || '';
+  const fundId = document.getElementById('e_fund')?.value || '';
+  const secId = document.getElementById('e_sec')?.value || '';
+  const ancId = document.getElementById('e_anc')?.value || '';
+  const letter = (document.getElementById('su_letter')?.value || '').trim();
+  if (!finId || !ddoId || !fundId || !secId || !ancId) {
+    alert('Please select Financial Year, Department, Fund Type, Sub-Department, and Scheme Name first.');
+    return;
+  }
+  if (!letter) {
+    alert('Please enter Letter No first.');
+    return;
+  }
+  const params = new URLSearchParams({ fin_id: finId, ddo_id: ddoId, fund_id: fundId, sector_id: secId, anc_id: ancId });
+  fetch('/budget/api/exp_sanction_update_lines?' + params.toString())
+    .then(r => r.json())
+    .then(data => {
+      const wrap = document.getElementById('suSoeGridRow');
+      const tbody = document.getElementById('suSoeBody');
+      if (!wrap || !tbody) return;
+      document.getElementById('su_budget_id').value = data.budget_id || '';
+      if (data.budget_code) document.getElementById('e_bcode_lbl').textContent = data.budget_code;
+      wrap.style.display = '';
+      tbody.textContent = '';
+      const rows = (data && data.rows) || [];
+      if (!rows.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 8; td.align = 'center'; td.style.color = '#777'; td.style.padding = '10px';
+        td.textContent = 'No Estimated Expense Budget found for this Financial Year / Department / Fund Type / Sub-Department / Scheme.';
+        tr.appendChild(td); tbody.appendChild(tr);
+        recalcTotal('.su-amt-inp', 'suGrandTotalCell');
+        return;
+      }
+      let prevGrp = '';
+      rows.forEach((x, idx) => {
+        const tr = document.createElement('tr');
+        const tdSno = document.createElement('td'); tdSno.align = 'center'; tdSno.textContent = String(idx + 1);
+        const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'upd_soe_id'; hid.value = String(x.soe_id);
+        tdSno.appendChild(hid);
+        const tdGc = document.createElement('td'); const tdGn = document.createElement('td');
+        if (x.group_name !== prevGrp) { tdGc.textContent = x.group_code || ''; tdGn.textContent = x.group_name || ''; prevGrp = x.group_name; }
+        const tdSc = document.createElement('td'); tdSc.textContent = x.soe_code || '';
+        const tdSn = document.createElement('td'); tdSn.textContent = x.soe_name || '';
+        const tdProp = document.createElement('td'); tdProp.align = 'right'; tdProp.textContent = Number(x.amount || 0).toFixed(2);
+        const tdApp = document.createElement('td'); tdApp.align = 'right'; tdApp.textContent = Number(x.app_amt || 0).toFixed(2);
+        const tdSanc = document.createElement('td'); tdSanc.align = 'right';
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.step = '0.01'; inp.min = '0';
+        inp.name = 'upd_sanc_' + x.soe_id; inp.className = 'textbox su-amt-inp';
+        inp.style.width = '125px'; inp.style.textAlign = 'right';
+        inp.value = Number(x.sanc_amt || 0).toFixed(2);
+        inp.addEventListener('input', () => recalcTotal('.su-amt-inp', 'suGrandTotalCell'));
+        tdSanc.appendChild(inp);
+        tr.append(tdSno, tdGc, tdGn, tdSc, tdSn, tdProp, tdApp, tdSanc);
+        tbody.appendChild(tr);
+      });
+      recalcTotal('.su-amt-inp', 'suGrandTotalCell');
+    });
+}
+
+function postExpAction(act, id) {
+  document.getElementById('expSingleAct').value = act;
+  document.getElementById('expSingleId').value = id;
+  document.getElementById('expSingleActionForm').submit();
+}
+</script>
+{% endblock %}

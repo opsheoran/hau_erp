@@ -82,22 +82,28 @@ function loadStudentCourses(sid) {
         document.getElementById('course_grid_area').style.display = 'none';
         return;
     }
-    fetch(`/academics/api/student_courses/${sid}?session_id={{ filters.session_id }}`)
+    fetch('/academics/api/student_courses/' + encodeURIComponent(sid) + '?session_id=' + encodeURIComponent({{ (filters.session_id or '')|tojson }}))
         .then(res => res.json())
         .then(data => {
-            let html = '';
-            data.forEach((c, i) => {
-                const status = c.Teacher_AprrovalStatus === 'A' ? '<span style="color:green; font-weight:bold;">Approved</span>' : '<span style="color:orange; font-weight:bold;">Pending</span>';
-                html += `<tr class="${i % 2 !== 0 ? 'item-style-alt' : 'item-style'}">
-                    <td align="center">${i+1}</td>
-                    <td align="center"><b>${c.CourseCode}</b></td>
-                    <td>${c.CourseName}</td>
-                    <td align="center">${c.crhrth}+${c.crhrpr}</td>
-                    <td align="center">${c.coursetype || ''}</td>
-                    <td align="center">${status}</td>
-                </tr>`;
+            const tbody = document.getElementById('course_body');
+            tbody.textContent = '';
+            (data || []).forEach((c, i) => {
+                const tr = document.createElement('tr');
+                tr.className = (i % 2 !== 0) ? 'item-style-alt' : 'item-style';
+                const td0 = document.createElement('td'); td0.align = 'center'; td0.textContent = String(i + 1); tr.appendChild(td0);
+                const td1 = document.createElement('td'); td1.align = 'center';
+                const b = document.createElement('b'); b.textContent = c.CourseCode || ''; td1.appendChild(b); tr.appendChild(td1);
+                const td2 = document.createElement('td'); td2.textContent = c.CourseName || ''; tr.appendChild(td2);
+                const td3 = document.createElement('td'); td3.align = 'center'; td3.textContent = (c.crhrth || 0) + '+' + (c.crhrpr || 0); tr.appendChild(td3);
+                const td4 = document.createElement('td'); td4.align = 'center'; td4.textContent = c.coursetype || ''; tr.appendChild(td4);
+                const td5 = document.createElement('td'); td5.align = 'center';
+                const sp = document.createElement('span');
+                sp.style.fontWeight = 'bold';
+                if (c.Teacher_AprrovalStatus === 'A') { sp.style.color = 'green'; sp.textContent = 'Approved'; }
+                else { sp.style.color = 'orange'; sp.textContent = 'Pending'; }
+                td5.appendChild(sp); tr.appendChild(td5);
+                tbody.appendChild(tr);
             });
-            document.getElementById('course_body').innerHTML = html;
             document.getElementById('course_grid_area').style.display = 'block';
         });
 }
@@ -107,9 +113,10 @@ function approveAll() {
     if (!sid) return;
     if (confirm('Are you sure you want to approve all courses for this student?')) {
         const formData = new FormData();
+        formData.append('_csrf_token', '{{ csrf_token }}');
         formData.append('student_id', sid);
         formData.append('session_id', '{{ filters.session_id }}');
-        fetch('/academics/api/approve_courses', { method: 'POST', body: formData })
+        fetch('/academics/api/approve_courses', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' }, body: formData })
             .then(res => res.json())
             .then(data => {
                 if (data.success) {

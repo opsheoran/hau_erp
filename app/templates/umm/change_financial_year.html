@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+
+<form method="POST" id="changeFyForm" onsubmit="return confirm('Are you sure you want to change the active Financial Year?');">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="UPDATE">
+
+    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tbody>
+            <tr>
+                <td colspan="3" class="tableheading">
+                    <span class="mainheadingborderbottom">Change Financial Year</span>
+                </td>
+            </tr>
+            <tr><td colspan="3" height="12"></td></tr>
+
+            <tr>
+                <td class="vtext" width="22%">Current Financial Year</td>
+                <td class="colon" width="2%">:</td>
+                <td>
+                    <b style="color:#2d5a27; font-size:12px;">
+                        {% if current_fy and current_fy.datefrom and current_fy.dateto %}
+                        {{ current_fy.datefrom.strftime('%Y') }} - {{ current_fy.dateto.strftime('%Y') }}
+                        {% else %}
+                        Not Set
+                        {% endif %}
+                    </b>
+                </td>
+            </tr>
+
+            <tr><td colspan="3" height="10"></td></tr>
+
+            <tr>
+                <td class="vtext">New Financial Year</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="fin_id" id="ddlNewFinYear" class="dropdown" style="width:220px;" required>
+                        <option value="">-- Select New Financial Year --</option>
+                        {% for fy in fin_years %}
+                        <option value="{{ fy.id }}" {% if fy.isactive %}selected{% endif %}>
+                            {{ fy.datefrom.strftime('%Y') if fy.datefrom else '' }} - {{ fy.dateto.strftime('%Y') if fy.dateto else '' }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <span class="required">*</span>
+                </td>
+            </tr>
+
+            <tr><td colspan="3" height="15"></td></tr>
+            <tr>
+                <td colspan="2"></td>
+                <td>
+                    {% if perm.AllowUpdate or perm.AllowAdd %}
+                    <input type="submit" value="SAVE" id="btnSave" class="button-common">
+                    {% endif %}
+                    <span style="margin-left:10px;"></span>
+                    <a href="{{ url_for('umm.change_financial_year') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; vertical-align:middle;">RESET</a>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</form>
+
+{% endblock %}

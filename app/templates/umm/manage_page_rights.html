@@ -24,6 +24,7 @@
                 <td class="vtext" width="15%">User Name</td>
                 <td class="colon" width="2%">:</td>
                 <td>
+                    <input type="text" id="txtQuickUserSearch" class="textbox" style="width:90px; margin-right:4px;" placeholder="Filter..." onkeyup="filterManageUsers(this.value)">
                     <select name="user_id" id="ctl00_ContentPlaceHolder1_D_ddlUserName" class="dropdownlong" onchange="this.form.submit()">
                         <option value="">-- Select User --</option>
                         {% for u in users %}
@@ -147,7 +148,7 @@
             <tr><td height="20"></td></tr>
             <tr>
                 <td align="center">
-                    <input type="submit" name="action" value="UPDATE" class="button-common" style="height: 30px; font-weight: bold; width: 150px;">
+                    <input type="submit" name="action" value="SAVE" class="button-common" style="height: 30px; font-weight: bold; width: 150px;">
                     <span style="margin-left:15px;"></span>
                     <input type="submit" name="action" value="RESET" class="button-common" style="height: 30px; width: 100px;">
                 </td>
@@ -162,6 +163,16 @@
 {% endif %}
 
 <script>
+function filterManageUsers(term) {
+    const sel = document.getElementById('ctl00_ContentPlaceHolder1_D_ddlUserName');
+    if (!sel) return;
+    const q = (term || '').toLowerCase();
+    for (let i = 1; i < sel.options.length; i++) {
+        const opt = sel.options[i];
+        opt.style.display = (!q || opt.text.toLowerCase().includes(q)) ? '' : 'none';
+    }
+}
+
 function viewModulePages(moduleId) {
     const locId = document.getElementById('ctl00_ContentPlaceHolder1_D_ddlLocation').value;
     const userId = document.getElementById('ctl00_ContentPlaceHolder1_D_ddlUserName').value;

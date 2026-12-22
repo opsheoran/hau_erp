@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card" style="max-width: 900px; margin: 0 auto;">
+    <div class="tableheading" style="text-align: center;">
+        <span class="mainheadingborderbottom" style="font-size: 16px;">CCS HARYANA AGRICULTURAL UNIVERSITY, HISAR</span>
+        <div style="font-size: 12px; color: #555; margin-top: 3px;">MONTHLY SALARY SLIP FOR {{ mst.fk_monthId }}/{{ mst.fk_yearId }}</div>
+    </div>
+
+    {% if mst %}
+    <table class="form-table" style="width: 100%; margin-top: 15px; border: 1px solid #ddd;">
+        <tr>
+            <td class="vtext" style="width: 18%;">Employee Name</td>
+            <td class="colon">:</td>
+            <td style="width: 32%;"><strong>{{ mst.empname }}</strong></td>
+            <td class="vtext" style="width: 18%;">Employee Code</td>
+            <td class="colon">:</td>
+            <td style="width: 32%;">{{ mst.empcode }}</td>
+        </tr>
+        <tr>
+            <td class="vtext">Designation</td>
+            <td class="colon">:</td>
+            <td>{{ mst.designation }}</td>
+            <td class="vtext">Department</td>
+            <td class="colon">:</td>
+            <td>{{ mst.department }}</td>
+        </tr>
+        <tr>
+            <td class="vtext">Bank Account No.</td>
+            <td class="colon">:</td>
+            <td>{{ mst.bankacno or '-' }}</td>
+            <td class="vtext">PAN Number</td>
+            <td class="colon">:</td>
+            <td>{{ mst.panno or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="vtext">Pay Matrix Level</td>
+            <td class="colon">:</td>
+            <td>Level {{ mst.level_name or '1' }} (Cell {{ mst.cell_number or '1' }})</td>
+            <td class="vtext">Basic Pay (Rs.)</td>
+            <td class="colon">:</td>
+            <td><strong>{{ "{:,.2f}".format(mst.basic or 0) }}</strong></td>
+        </tr>
+    </table>
+
+    <table style="width: 100%; margin-top: 20px; border-collapse: collapse;">
+        <tr>
+            <!-- Earnings -->
+            <td style="width: 50%; vertical-align: top; padding-right: 10px;">
+                <div class="tablesubheading" style="background: #2d5a27; color: white; padding: 5px 10px;">
+                    <strong>EARNINGS / ALLOWANCES</strong>
+                </div>
+                <table class="table-grid-view" style="width: 100%;">
+                    <thead>
+                        <tr class="header-style">
+                            <th>Head Description</th>
+                            <th style="text-align: right;">Amount (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Basic Pay</td>
+                            <td style="text-align: right;">{{ "{:,.2f}".format(mst.basic or 0) }}</td>
+                        </tr>
+                        {% for e in earnings %}
+                        {% if e.HeadName != 'Basic Pay' %}
+                        <tr>
+                            <td>{{ e.HeadName }}</td>
+                            <td style="text-align: right;">{{ "{:,.2f}".format(e.Amount or 0) }}</td>
+                        </tr>
+                        {% endif %}
+                        {% endfor %}
+                        <tr style="background: #f1f8e9; font-weight: bold;">
+                            <td>TOTAL GROSS EARNINGS</td>
+                            <td style="text-align: right; color: #2d5a27;">{{ "{:,.2f}".format(mst.EarnGross or 0) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </td>
+
+            <!-- Deductions -->
+            <td style="width: 50%; vertical-align: top; padding-left: 10px;">
+                <div class="tablesubheading" style="background: #c0392b; color: white; padding: 5px 10px;">
+                    <strong>DEDUCTIONS / RECOVERIES</strong>
+                </div>
+                <table class="table-grid-view" style="width: 100%;">
+                    <thead>
+                        <tr class="header-style">
+                            <th>Head Description</th>
+                            <th style="text-align: right;">Amount (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in deductions %}
+                        <tr>
+                            <td>{{ d.HeadName }}</td>
+                            <td style="text-align: right;">{{ "{:,.2f}".format(d.Amount or 0) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="2" style="text-align: center; color: #777;">No standard deductions.</td>
+                        </tr>
+                        {% endfor %}
+                        <tr style="background: #fbe9e7; font-weight: bold;">
+                            <td>TOTAL DEDUCTIONS</td>
+                            <td style="text-align: right; color: #c0392b;">{{ "{:,.2f}".format(mst.TotalDeductions or 0) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <div style="margin-top: 20px; padding: 15px; background: #eaf2f8; border: 1px solid #b9cde3; text-align: center;">
+        <span style="font-size: 16px; font-weight: bold; color: #1a5276;">
+            NET PAYABLE SALARY: Rs. {{ "{:,.2f}".format(mst.NetPay or 0) }}
+        </span>
+    </div>
+    {% else %}
+    <p style="text-align: center; padding: 20px; color: #777;">Salary slip record not found.</p>
+    {% endif %}
+</div>
+{% endblock %}

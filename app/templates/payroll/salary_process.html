@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="GET">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="14%">Month</td><td class="colon">:</td>
+                    <td width="19%"><select name="month" class="dropdown w-150"><option value="">-- Latest --</option>{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="12%">Year</td><td class="colon">:</td>
+                    <td width="19%"><select name="year" class="dropdown w-150"><option value="">-- Latest --</option>{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="12%">DDO</td><td class="colon">:</td>
+                    <td width="24%"><select name="ddo_id" class="dropdown w-200"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td><select name="dept_id" class="dropdown w-200"><option value="">-- Select Department --</option>{% for dp in lookups.departments %}<option value="{{ dp.id }}" {{ 'selected' if filters.dept_id==dp.id else '' }}>{{ dp.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in lookups.fund_types %}<option value="{{ f.id }}" {{ 'selected' if filters.fund_id==f.id else '' }}>{{ f.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Employee</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200" placeholder="Code or Name"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="7" style="padding-top:10px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <a href="{{ request.path }}" class="button-common" style="margin-left:8px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">{{ heading }} Records ({{ rows|length }})</span></div>
+            {% if mode in ('salary_bill', 'arrear_bill') %}
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Bill No</th><th>Manual Bill No</th><th>Date</th><th>Month/Year</th><th>DDO</th><th>Status</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td align="left"><b>{{ r.billno }}</b></td><td>{{ r.manualbillno }}</td>
+                    <td>{{ r.dated }}</td><td>{{ r.fk_monthId }}/{{ r.fk_yearId }}</td>
+                    <td align="left">{{ r.ddo }}</td><td>{{ 'Passed' if r.passed else ('Locked' if r.locked else 'Draft') }}</td>
+                </tr>
+                {% else %}<tr><td colspan="7" align="center" style="padding:15px;">No bill records found.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+            {% elif mode in ('arrear_process', 'arrear_adjust') %}
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Department</th><th>Month/Year</th><th>From - To</th><th>Gross</th><th>IT</th><th>Net Pay</th><th>Status</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td>
+                    <td>{{ r.fk_monthId }}/{{ r.fk_yearId }}</td><td>{{ r.fromdate }} to {{ r.todate }}</td>
+                    <td align="right">{{ "%.2f"|format(r.gross or 0) }}</td><td align="right">{{ "%.2f"|format(r.it_amt or 0) }}</td>
+                    <td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td><td>{{ 'Locked' if r.locked else 'Open' }}</td>
+                </tr>
+                {% else %}<tr><td colspan="10" align="center" style="padding:15px;">No arrear records found.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Designation</th><th>Department</th><th>Basic</th><th>Gross</th><th>Deductions</th><th>Net Pay</th><th>Status</th><th width="6%">SLIP</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.designation }}</td><td align="left">{{ r.department }}</td>
+                    <td align="right">{{ "%.2f"|format(r.basic or 0) }}</td><td align="right">{{ "%.2f"|format(r.gross or 0) }}</td>
+                    <td align="right">{{ "%.2f"|format(r.deductions or 0) }}</td><td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td>
+                    <td>{{ 'Stopped' if r.stopsalary=='Y' else ('Finalized' if r.locked else 'Processed') }}</td>
+                    <td><a href="{{ url_for('payroll.salary_slip', sal_id=r.id) }}" target="_blank" title="Print Salary Slip"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a></td>
+                </tr>
+                {% else %}<tr><td colspan="11" align="center" style="padding:15px;">No salary records found for selected criteria.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

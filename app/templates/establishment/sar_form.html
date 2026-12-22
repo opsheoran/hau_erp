@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Self Assessment Report (SAR) / ACR - Establishment - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Annual Self Assessment Report (SAR / ACR) Submission</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('establishment.sar_form') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="SAVE_SAR">
+        <table class="form-table" style="width: 100%; margin-top: 10px;">
+            <tr>
+                <td class="vtext" style="width: 15%;">Assessment Year <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <select name="fin_id" class="dropdown w-200" required>
+                        {% for f in fin_years %}
+                        <option value="{{ f.id }}" {% if selected_fin == f.id|string %}selected{% endif %}>{{ f.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext" style="width: 15%;">Employee <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <input type="text" class="textbox w-250" value="{{ current_user_emp.name if current_user_emp else session.get('user_id') }}" readonly>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Designation</td>
+                <td class="colon">:</td>
+                <td><input type="text" class="textbox w-200" value="{{ current_user_emp.designation if current_user_emp else '' }}" readonly></td>
+                <td class="vtext">Department</td>
+                <td class="colon">:</td>
+                <td><input type="text" class="textbox w-250" value="{{ current_user_emp.department if current_user_emp else '' }}" readonly></td>
+            </tr>
+            <tr>
+                <td class="vtext">Teaching / Research Duties Assigned</td>
+                <td class="colon">:</td>
+                <td colspan="4">
+                    <textarea name="duties_assigned" class="textbox" style="width: 90%; height: 50px;" placeholder="Brief summary of official duties, courses taught, research experiments..."></textarea>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Achievements & Highlights</td>
+                <td class="colon">:</td>
+                <td colspan="4">
+                    <textarea name="achievements" class="textbox" style="width: 90%; height: 50px;" placeholder="Significant achievements, research publications, extension activities..."></textarea>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Future Plans & Goals</td>
+                <td class="colon">:</td>
+                <td colspan="4">
+                    <textarea name="future_plans" class="textbox" style="width: 90%; height: 50px;" placeholder="Proposed targets for the upcoming academic year..."></textarea>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="6" style="text-align: center; padding-top: 15px;">
+                    <button type="submit" class="button-common" style="min-width: 100px;">Submit SAR / ACR</button>
+                    <a href="{{ url_for('establishment.sar_admin_transaction') }}" class="button-common" style="display:inline-block; line-height:20px; text-decoration:none; color:black; min-width: 90px; margin-left: 5px;">View Status</a>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    {% if sar_records %}
+    <div style="margin-top: 25px;">
+        <div class="tablesubheading">
+            <span class="subheadingborderbottom">Previous SAR / ACR Submissions</span>
+        </div>
+        <table class="table-grid-view" style="width: 100%; margin-top: 10px;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width: 40px; text-align: center;">S.No.</th>
+                    <th>Assessment Year</th>
+                    <th>Submission Date</th>
+                    <th>Reporting Officer Status</th>
+                    <th>Reviewing Officer Status</th>
+                    <th>Final Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in sar_records %}
+                <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                    <td style="text-align: center;">{{ loop.index }}</td>
+                    <td><strong>{{ r.FinYear or r.fin_name }}</strong></td>
+                    <td>{{ r.SubmitDate or r.created_date }}</td>
+                    <td>{{ r.ReportingStatus or 'Pending' }}</td>
+                    <td>{{ r.ReviewingStatus or 'Pending' }}</td>
+                    <td>
+                        {% if r.FinalStatus == 'Approved' %}
+                        <span style="color: #2d5a27; font-weight: bold;">Approved</span>
+                        {% else %}
+                        <span style="color: #f39c12; font-weight: bold;">Under Process</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

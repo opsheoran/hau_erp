@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmArrRpt" action="{{ url_for('payroll.report_arrear') }}">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee Code</td><td class="colon" width="1%">:</td>
+                    <td width="33%"><input type="text" name="emp_code" class="textbox w-200" maxlength="25" value="{{ filters.emp_code }}"></td>
+                    <td class="vtext" width="16%">Controlling Office</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%">
+                        <select name="controlling_id" id="ar_ctrl" class="dropdown w-250" required>
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for co in lookups.controlling_offices %}
+                            <option value="{{ co.id }}" {% if filters.controlling_id == co.id %}selected{% endif %}>{{ co.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_name" class="textbox w-200" maxlength="120" value="{{ filters.emp_name }}"></td>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="fund_id" id="ar_fund" class="dropdown w-250" required>
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Arrear Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="arrear_type" id="ar_atype" class="dropdown w-200">
+                            <option value="D" {% if filters.arrear_type == 'D' %}selected{% endif %}>DA Arrear</option>
+                            <option value="I" {% if filters.arrear_type == 'I' %}selected{% endif %}>Other Arrear</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Month</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="month" id="ar_month" class="dropdown w-200" required>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" class="dropdown w-250">
+                            {% for code, lbl in report_types %}
+                            <option value="{{ code }}" {% if filters.report_type == code %}selected{% endif %}>{{ lbl }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="year" id="ar_year" class="dropdown w-200" required>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill ID</td><td class="colon">:</td>
+                    <td>
+                        <select name="bill_id" id="ar_bill" class="dropdown w-250">
+                            <option value="">-- Select Bill ID --</option>
+                            {% for b in lookups.arrear_bills_filtered %}
+                            <option value="{{ b.id }}" {% if filters.bill_id == b.id %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Supress</td><td class="colon">:</td>
+                    <td>
+                        <label style="font-size:11px; cursor:pointer;">
+                            <input type="checkbox" name="suppress" value="1" {% if filters.suppress == '1' %}checked{% endif %}>
+                            Suppress Zero Net Pay
+                        </label>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="submit" class="button-common">VIEW</button>
+                <a href="{{ url_for('payroll.report_arrear') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+                {% if ran and rows %}
+                <button type="button" id="btnArPdf" class="button-common" style="margin-left:6px;">PREVIEW PDF</button>
+                <button type="button" id="btnArXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                {% endif %}
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">{{ report_type_label }} ({{ arrear_type_label }} — {{ month_label }} {{ filters.year }})</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            {% for h in headers %}<th>{{ h }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for gr in grid_rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            {% for val in gr %}
+                            <td align="{{ 'center' if loop.first else 'left' }}">{{ val }}</td>
+                            {% endfor %}
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="{{ headers|length }}" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if grid_rows and totals %}
+                    <tfoot>
+                        <tr style="font-weight:bold; background:#e8eef3;">
+                            {% for tv in totals %}<td>{{ tv }}</td>{% endfor %}
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const AR_API_BILLS = {{ url_for('payroll.api_arrear_report_bills')|tojson }};
+const AR_BASE_URL  = {{ url_for('payroll.report_arrear')|tojson }};
+function arFill(sel, items, ph) {
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const d = document.createElement('option'); d.value = ''; d.textContent = ph; sel.appendChild(d);
+    (items || []).forEach(it => {
+        const o = document.createElement('option');
+        o.value = String(it.id ?? ''); o.textContent = String(it.name ?? '');
+        sel.appendChild(o);
+    });
+}
+async function arReloadBills() {
+    const qs = new URLSearchParams({
+        month: document.getElementById('ar_month').value,
+        year: document.getElementById('ar_year').value,
+        controlling_id: document.getElementById('ar_ctrl').value,
+        fund_id: document.getElementById('ar_fund').value,
+        arrear_type: document.getElementById('ar_atype').value,
+    });
+    const bills = await fetch(AR_API_BILLS + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+    arFill(document.getElementById('ar_bill'), bills, '-- Select Bill ID --');
+}
+document.addEventListener('DOMContentLoaded', function() {
+    ['ar_ctrl', 'ar_fund', 'ar_atype', 'ar_month', 'ar_year'].forEach(id => document.getElementById(id).addEventListener('change', arReloadBills));
+    function openExp(kind) {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmArrRpt')));
+        qs.set('export', kind);
+        window.open(AR_BASE_URL + '?' + qs.toString(), '_blank');
+    }
+    const bPdf = document.getElementById('btnArPdf');
+    const bXls = document.getElementById('btnArXls');
+    if (bPdf) bPdf.addEventListener('click', () => openExp('pdf'));
+    if (bXls) bXls.addEventListener('click', () => openExp('excel'));
+});
+</script>
+{% endblock %}

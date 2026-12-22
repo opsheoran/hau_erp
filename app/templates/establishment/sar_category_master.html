@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <form method="POST" action="{{ request.path }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="pk_categoryid" value="{{ edit_data.master.pk_categoryid if edit_data else '' }}">
+        <table class="form-table" width="100%">
+            <tr>
+                <td colspan="3" class="tableheading"><span class="mainheadingborderbottom">Category Details</span></td>
+            </tr>
+            <tr><td colspan="3" height="8"></td></tr>
+            <tr>
+                <td class="vtext" style="width:18%; text-align:right;">Category</td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" name="description" class="textbox w-250" maxlength="99" value="{{ edit_data.master.description if edit_data else '' }}" required>
+                    <span class="required">*</span>
+                </td>
+            </tr>
+            <tr><td colspan="3" height="8"></td></tr>
+            <tr>
+                <td colspan="3" class="tablesubheading" style="background:#2d5a27; color:#fff;">Add Designation</td>
+            </tr>
+            <tr><td colspan="3" height="6"></td></tr>
+            <tr>
+                <td class="vtext" style="text-align:right;">Designation</td>
+                <td class="colon">:</td>
+                <td>
+                    <select id="ddlSarDesg" class="dropdown w-250">
+                        <option value="">-- Select Designation --</option>
+                        {% for d in designations %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                    </select>
+                    <button type="button" class="button-common" style="margin-left:8px;" onclick="addSarDesg()">ADD</button>
+                    <button type="button" class="button-common" style="margin-left:6px;" onclick="document.getElementById('ddlSarDesg').value='';">RESET</button>
+                </td>
+            </tr>
+            <tr><td colspan="3" height="6"></td></tr>
+        </table>
+
+        <table class="table-grid-view" id="dgDesig">
+            <thead>
+                <tr class="header-style">
+                    <th width="70">S. No.</th>
+                    <th>Designation</th>
+                    <th width="70">EDIT</th>
+                    <th width="90">DELETE</th>
+                </tr>
+            </thead>
+            <tbody id="sarDesgBody">
+                {% if edit_data and edit_data.designations %}
+                    {% for d in edit_data.designations %}
+                    <tr class="item-style">
+                        <td align="center" class="sd-sno">{{ loop.index }}</td>
+                        <td>{{ d.designation }}<input type="hidden" name="desg_ids[]" value="{{ d.fk_desgid }}"></td>
+                        <td align="center"><button type="button" style="background:none;border:none;cursor:pointer;padding:0;" onclick="editSarDesg(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit"></button></td>
+                        <td align="center"><button type="button" style="background:none;border:none;cursor:pointer;padding:0;" onclick="removeSarDesg(this)"><img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></button></td>
+                    </tr>
+                    {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+
+        <div style="margin:14px 0 20px; text-align:center;">
+            {% if perm.AllowAdd or perm.AllowUpdate %}
+            <button type="submit" name="action" value="SAVE" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
+            {% endif %}
+            <a href="{{ request.path }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+        </div>
+    </form>
+
+    <div class="tablesubheading" style="background:#2d5a27; color:#fff;">List of Category Details</div>
+    <table class="table-grid-view" id="dgDetails">
+        <thead>
+            <tr class="header-style">
+                <th width="70">S. No.</th>
+                <th>Category</th>
+                <th width="70">EDIT</th>
+                <th width="80">DELETE</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in categories %}
+            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                <td align="center">{{ loop.index }}</td>
+                <td>{{ c.description }}</td>
+                <td align="center">
+                    <a href="{{ request.path }}?edit_id={{ c.pk_categoryid }}">
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" border="0">
+                    </a>
+                </td>
+                <td align="center">
+                    {% if perm.AllowDelete %}
+                    <form method="POST" action="{{ request.path }}" style="display:inline;" onsubmit="return confirm('Delete this SAR category?');">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="action" value="DELETE">
+                        <input type="hidden" name="delete_id" value="{{ c.pk_categoryid }}">
+                        <button type="submit" style="background:none; border:none; cursor:pointer; padding:0;">
+                            <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" border="0">
+                        </button>
+                    </form>
+                    {% else %}-{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" align="center" style="padding:14px; color:#777;">No SAR categories found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+function editSarDesg(btn) {
+    var tr = btn.closest('tr');
+    var did = tr.querySelector('input[name="desg_ids[]"]').value;
+    document.getElementById('ddlSarDesg').value = did;
+    removeSarDesg(btn);
+}
+function addSarDesg() {
+    var sel = document.getElementById('ddlSarDesg');
+    var did = sel.value;
+    if (!did) return;
+    var existing = document.querySelectorAll('#sarDesgBody input[name="desg_ids[]"]');
+    for (var i = 0; i < existing.length; i++) {
+        if (existing[i].value === did) { alert('Designation already added.'); return; }
+    }
+    var tbody = document.getElementById('sarDesgBody');
+    var tr = document.createElement('tr'); tr.className = 'item-style';
+    var td0 = document.createElement('td'); td0.align = 'center'; td0.className = 'sd-sno'; td0.textContent = tbody.querySelectorAll('tr').length + 1;
+    var td1 = document.createElement('td'); td1.textContent = sel.options[sel.selectedIndex].text;
+    var h = document.createElement('input'); h.type = 'hidden'; h.name = 'desg_ids[]'; h.value = did;
+    td1.appendChild(h);
+    var td2 = document.createElement('td'); td2.align = 'center';
+    var ebtn = document.createElement('button'); ebtn.type = 'button'; ebtn.style.cssText = 'background:none;border:none;cursor:pointer;padding:0;';
+    var eimg = document.createElement('img'); eimg.src = "{{ url_for('static', filename='images/Edit.gif') }}"; eimg.className = 'crud-icon'; eimg.alt = 'Edit';
+    ebtn.appendChild(eimg); ebtn.addEventListener('click', function() { editSarDesg(ebtn); });
+    td2.appendChild(ebtn);
+    var td3 = document.createElement('td'); td3.align = 'center';
+    var btn = document.createElement('button'); btn.type = 'button'; btn.style.cssText = 'background:none;border:none;cursor:pointer;padding:0;';
+    var dimg = document.createElement('img'); dimg.src = "{{ url_for('static', filename='images/Delete.gif') }}"; dimg.className = 'crud-icon'; dimg.alt = 'Delete';
+    btn.appendChild(dimg); btn.addEventListener('click', function() { removeSarDesg(btn); });
+    td3.appendChild(btn);
+    tr.append(td0, td1, td2, td3);
+    tbody.appendChild(tr);
+    sel.value = '';
+}
+function removeSarDesg(btn) {
+    btn.closest('tr').remove();
+    document.querySelectorAll('#sarDesgBody .sd-sno').forEach(function(el, i) { el.textContent = i + 1; });
+}
+</script>
+{% endblock %}

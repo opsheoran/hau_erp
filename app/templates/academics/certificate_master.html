@@ -7,13 +7,14 @@
 
     <div style="padding: 15px;">
         <form method="POST" id="certForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="pk_id" id="cert_id">
             <table class="form-table" width="100%">
                 <tr>
                     <td class="vtext" width="15%">Certificate Name</td>
                     <td class="colon">:</td>
                     <td width="35%">
-                        <input type="text" name="name" id="cert_name" class="textbox w-250" required> <span class="required">*</span>
+                        <input type="text" name="name" id="cert_name" class="textbox w-250" maxlength="250" required> <span class="required">*</span>
                     </td>
                     <td class="vtext" width="15%">Is Required?</td>
                     <td class="colon">:</td>
@@ -33,29 +34,33 @@
 
         <div style="margin-top: 30px;">
             <div class="tablesubheading">
-                <span class="subheadingborderbottom">Details</span>
+                <span class="subheadingborderbottom">List of Certificates</span>
             </div>
             <table class="table-grid-view" width="100%">
                 <thead>
                     <tr class="header-style">
                         <th width="5%">S.No.</th>
                         <th>Certificate Name</th>
-                        <th width="15%">Required</th>
-                        <th width="10%">Action</th>
+                        <th width="15%">Is Required?</th>
+                        <th width="6%">EDIT</th>
+                        <th width="6%">DELETE</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for item in items %}
                     <tr class="{{ loop.cycle('item-style', 'item-style-alt') }}">
-                        <td align="center">{{ loop.index }}</td>
+                        <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index if pagination else loop.index }}</td>
                         <td>{{ item.certificatename }}</td>
                         <td align="center">{% if item.isrequired %}Yes{% else %}No{% endif %}</td>
                         <td align="center">
-                            <img src="{{ url_for('static', filename='images/edit.gif') }}" style="cursor:pointer" onclick='editCert({{ item|tojson }})'>
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editCert({{ item|tojson }})'>
+                        </td>
+                        <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this certificate?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ item.pk_certificateid }}">
-                                <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}">
+                                <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
                             </form>
                         </td>
                     </tr>

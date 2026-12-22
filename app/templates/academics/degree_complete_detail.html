@@ -34,7 +34,8 @@
                         <td class="vtext" width="15%">Degree Complete Date</td>
                         <td class="colon">:</td>
                         <td class="required">
-                            <input type="text" name="completion_date" value="{{ filters.completion_date }}" class="textbox w-150 datepicker" required>
+                            <input type="text" name="completion_date" id="txt_comp_date" value="{{ filters.completion_date }}" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" required>
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_comp_date').focus();"> *
                         </td>
                     </tr>
                     <tr>
@@ -74,6 +75,7 @@
         <br>
         <div class="tablesubheading" style="margin-top:6px;">List of Student</div>
         <form method="POST" id="saveForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="completion_date" value="{{ filters.completion_date }}">
             
@@ -173,12 +175,14 @@
                         <td class="vtext" width="15%">From Date</td>
                         <td class="colon">:</td>
                         <td class="required">
-                            <input type="text" name="from_date" value="{{ filters.from_date or now.strftime('%Y-%m-%d') }}" class="textbox w-150 datepicker" required>
+                            <input type="text" name="from_date" id="txt_from_date" value="{{ filters.from_date or now.strftime('01/%m/%Y') }}" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" required>
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_from_date').focus();"> *
                         </td>
                         <td class="vtext" width="15%">To Date</td>
                         <td class="colon">:</td>
                         <td class="required">
-                            <input type="text" name="to_date" value="{{ filters.to_date or now.strftime('%Y-%m-%d') }}" class="textbox w-150 datepicker" required>
+                            <input type="text" name="to_date" id="txt_to_date" value="{{ filters.to_date or now.strftime('%d/%m/%Y') }}" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" required>
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_to_date').focus();"> *
                         </td>
                     </tr>
                     <tr><td colspan="6" height="10"></td></tr>
@@ -196,12 +200,20 @@
 </div>
 
 <script>
+function setSingleOpt(sel, val, txt) {
+    sel.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = txt;
+    sel.appendChild(o);
+}
+
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.getElementById('ddlDegree');
     if (!degSelect) return;
-    degSelect.innerHTML = '<option value="">--Select Degree--</option>';
+    setSingleOpt(degSelect, '', '--Select Degree--');
     if (!collegeId || collegeId === '0') return;
-    fetch(`/academics/api/college/${collegeId}/degrees`)
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`)
         .then(r => r.json())
         .then(data => {
             data.forEach(d => {
@@ -215,9 +227,9 @@ function ajaxLoadDegrees(collegeId) {
 function ajaxLoadDegreesRpt(collegeId) {
     const degSelect = document.getElementById('ddlDegreeRpt');
     if (!degSelect) return;
-    degSelect.innerHTML = '<option value="">--Select Degree--</option>';
+    setSingleOpt(degSelect, '', '--Select Degree--');
     if (!collegeId || collegeId === '0') return;
-    fetch(`/academics/api/college/${collegeId}/degrees`)
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`)
         .then(r => r.json())
         .then(data => {
             data.forEach(d => {
@@ -231,34 +243,31 @@ function ajaxLoadDegreesRpt(collegeId) {
 function onDegreeChange(degreeId) {
     const semSelect = document.getElementById('ddlSemester');
     if (!semSelect) return;
-    semSelect.innerHTML = '<option value="">--Select Class--</option>';
+    setSingleOpt(semSelect, '', '--Select Class--');
     semSelect.disabled = true;
     if (!degreeId) return;
-    fetch(`/academics/api/get_degree_details/${degreeId}`)
+    fetch(`/academics/api/get_degree_details/${encodeURIComponent(degreeId)}`)
         .then(r => r.json())
         .then(data => {
             if (data.minsem !== undefined && data.maxsem !== undefined) {
-                let min_class = 4; // default M.Sc / Masters
+                let min_class = 4;
                 let max_class = 8;
-                
+
                 if (data.degreetype === 'Doctorate') {
-                    min_class = 7; // User specified vii to xii
+                    min_class = 7;
                     max_class = 12;
                 } else if (data.degreetype === 'Bachelors' || data.isug === 'B') {
-                    min_class = 8; // User specified viii to xii
+                    min_class = 8;
                     max_class = 12;
-                } else {
-                    min_class = 4; // User specified iv to viii for msc
-                    max_class = 8;
                 }
-                
+
                 fetch(`/academics/api/get_semesters_range/${min_class}/${max_class}`)
                     .then(r => r.json())
                     .then(sems => {
                         sems.forEach(s => {
                             const o = document.createElement('option');
                             o.value = s.pk_semesterid;
-                            o.textContent = s.semester_roman.trim();
+                            o.textContent = (s.semester_roman || '').trim();
                             semSelect.appendChild(o);
                         });
                         semSelect.disabled = false;

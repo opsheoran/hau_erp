@@ -1,0 +1,1098 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmPromoTrans" enctype="multipart/form-data" action="{{ url_for(endpoint) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="p_pk_id" value="">
+            <input type="hidden" name="emp_id" id="p_emp_id" value="{{ emp_id }}">
+            <input type="hidden" name="page" id="p_page" value="{{ pagination.page if pagination else 1 }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="20%">Employee Code</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="29%">
+                        <input type="text" id="p_emp_code" class="textbox w-200" readonly="readonly" required value="{{ emp_ctx.empcode if emp_ctx else '' }}">
+                        <span class="required-star">*</span>
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" id="btnPromoEmpSearch"
+                             alt="Search Employee" title="Search Employee"
+                             style="cursor:pointer; vertical-align:middle; margin-left:4px; height:20px;">
+                    </td>
+                    <td class="vtext" width="20%">Prom./Trans. Code</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="29%">
+                        <input type="text" name="promotioncode" id="p_promo_code" class="textbox w-250" maxlength="50" required value="">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td><td class="colon">:</td>
+                    <td><input type="text" id="p_emp_name" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.empname if emp_ctx else '' }}"></td>
+                    <td class="vtext">Status</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="ptstatus" id="p_status" class="dropdown w-250" required>
+                            {% for code, lbl in statuses %}
+                            <option value="{{ code }}" {% if code == 'P' %}selected{% endif %}>{{ lbl }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Actual Controlling Office</td><td class="colon">:</td>
+                    <td>
+                        <select id="p_old_ctrl" class="dropdown w-250" disabled="disabled">
+                            <option value="">--Select Controlling Office--</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {% if emp_ctx and emp_ctx.ctrl_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">New Actual Controlling Office</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_ctrl_id" id="p_new_ctrl" class="dropdown w-250" required>
+                            <option value="">--Select Controlling Office--</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {% if emp_ctx and emp_ctx.ctrl_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Actual DDO</td><td class="colon">:</td>
+                    <td>
+                        <select id="p_old_ddo" class="dropdown w-250" disabled="disabled">
+                            <option value="">--Select DDO--</option>
+                            {% if emp_ctx %}{% for d in emp_ctx.actual_ddos %}<option value="{{ d.id }}" {% if emp_ctx.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                    </td>
+                    <td class="vtext">New Actual DDO</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_ddo_id" id="p_new_ddo" class="dropdown w-250" required>
+                            <option value="">--Select DDO--</option>
+                            {% if emp_ctx %}{% for d in emp_ctx.actual_ddos %}<option value="{{ d.id }}" {% if emp_ctx.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Actual Department</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_dept" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.dept_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Actual Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_dept_id" id="p_new_dept" class="dropdown w-250" required>
+                            <option value="">--Select New Department--</option>
+                            {% if emp_ctx %}{% for dp in emp_ctx.actual_depts %}<option value="{{ dp.id }}" {% if emp_ctx.dept_id == dp.id %}selected{% endif %}>{{ dp.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Posted Controlling Office</td><td class="colon">:</td>
+                    <td>
+                        <select id="p_old_pctrl" class="dropdown w-250" disabled="disabled">
+                            <option value="">--Select Controlling Office--</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {% if emp_ctx and emp_ctx.pctrl_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">New Posted Controlling Office</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_pctrl_id" id="p_new_pctrl" class="dropdown w-250" required>
+                            <option value="">--Select Controlling Office--</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {% if emp_ctx and emp_ctx.pctrl_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Posted DDO</td><td class="colon">:</td>
+                    <td>
+                        <select id="p_old_pddo" class="dropdown w-250" disabled="disabled">
+                            <option value="">--Select DDO--</option>
+                            {% if emp_ctx %}{% for d in emp_ctx.posted_ddos %}<option value="{{ d.id }}" {% if emp_ctx.pddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                    </td>
+                    <td class="vtext">New Posted DDO</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_pddo_id" id="p_new_pddo" class="dropdown w-250" required>
+                            <option value="">--Select DDO--</option>
+                            {% if emp_ctx %}{% for d in emp_ctx.posted_ddos %}<option value="{{ d.id }}" {% if emp_ctx.pddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Posted Department</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_pdept" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.pdept_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Posted Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_pdept_id" id="p_new_pdept" class="dropdown w-250" required>
+                            <option value="">--Select New Working Department--</option>
+                            {% if emp_ctx %}{% for dp in emp_ctx.posted_depts %}<option value="{{ dp.id }}" {% if emp_ctx.pdept_id == dp.id %}selected{% endif %}>{{ dp.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_desig" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.desig_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Designation</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_desig_id" id="p_new_desig" class="dropdown w-250" required>
+                            <option value="">--Select New Designation--</option>
+                            {% for ds in lookups.designations %}<option value="{{ ds.id }}" {% if emp_ctx and emp_ctx.desig_id == ds.id %}selected{% endif %}>{{ ds.name }}</option>{% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Posted Designation</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_pdesig" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.pdesig_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Posted Designation</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_pdesig_id" id="p_new_pdesig" class="dropdown w-250" required>
+                            <option value="">--Select New Post Designation--</option>
+                            {% for ds in lookups.designations %}<option value="{{ ds.id }}" {% if emp_ctx and emp_ctx.pdesig_id == ds.id %}selected{% endif %}>{{ ds.name }}</option>{% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Grade</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_grade" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.grade_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Grade</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_grade_id" id="p_new_grade" class="dropdown w-250" required>
+                            <option value="">-- Select Grade --</option>
+                            {% for g in lookups.grades %}<option value="{{ g.id }}" {% if emp_ctx and emp_ctx.grade_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Nature</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_nature" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.nature_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Nature</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_nature_id" id="p_new_nature" class="dropdown w-250" required>
+                            <option value="">--Select New Nature--</option>
+                            {% for n in lookups.natures %}<option value="{{ n.id }}" {% if emp_ctx and emp_ctx.nature_id == n.id %}selected{% endif %}>{{ n.name }}</option>{% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Posting City</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_city" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.city_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Posting City</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_city_id" id="p_new_city" class="dropdown w-250" required>
+                            <option value="">-- Select Posting City --</option>
+                            {% for c in lookups.cities %}<option value="{{ c.id }}" {% if emp_ctx and emp_ctx.city_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">{{ 'First Fund Type' if schemewise else 'Fund Type' }}</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_fund" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.fund_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Fund Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_fund_id" id="p_new_fund" class="dropdown w-250" required>
+                            <option value="">--Select New Fund Type--</option>
+                            {% for f in lookups.fund_types %}<option value="{{ f.id }}" {% if emp_ctx and emp_ctx.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">{{ 'First Scheme Group' if schemewise else 'Scheme Group' }}</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_sg" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.sg_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Scheme Group</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_sg_id" id="p_new_sg" class="dropdown w-250" required>
+                            <option value="">--Select Scheme Group--</option>
+                            {% if emp_ctx %}{% for sg in emp_ctx.scheme_groups %}<option value="{{ sg.id }}" {% if emp_ctx.sg_id|string == sg.id|string %}selected{% endif %}>{{ sg.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">{{ 'First Scheme Code' if schemewise else 'Scheme Code' }}</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_anc" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.anc_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Scheme Code</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_anc_id" id="p_new_anc" class="dropdown w-250" required>
+                            <option value="">-- Select Scheme Code --</option>
+                            {% if emp_ctx %}{% for sc in emp_ctx.scheme_codes %}<option value="{{ sc.id }}" {% if emp_ctx.anc_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                {% if schemewise %}
+                <tr>
+                    <td class="vtext">Second Fund Type</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_cfund" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.cfund_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Second Fund Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="new_cfund_id" id="p_new_cfund" class="dropdown w-250">
+                            <option value="">--Select New Second Fund Type--</option>
+                            {% for f in lookups.fund_types %}<option value="{{ f.id }}" {% if emp_ctx and emp_ctx.cfund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Second Scheme Group</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_csg" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.csg_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Second Scheme Group</td><td class="colon">:</td>
+                    <td>
+                        <select name="new_csg_id" id="p_new_csg" class="dropdown w-250">
+                            <option value="">--Select Scheme Group--</option>
+                            {% if emp_ctx and emp_ctx.scheme_groups2 %}{% for sg in emp_ctx.scheme_groups2 %}<option value="{{ sg.id }}" {% if emp_ctx.csg_id|string == sg.id|string %}selected{% endif %}>{{ sg.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Second Scheme Code</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_canc" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.canc_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Second Scheme Code</td><td class="colon">:</td>
+                    <td>
+                        <select name="new_canc_id" id="p_new_canc" class="dropdown w-250">
+                            <option value="">-- Select Scheme Code --</option>
+                            {% if emp_ctx and emp_ctx.scheme_codes2 %}{% for sc in emp_ctx.scheme_codes2 %}<option value="{{ sc.id }}" {% if emp_ctx.canc_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}{% endif %}
+                        </select>
+                    </td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td class="vtext">Discipline Name</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_dis" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.dis_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Discipline Name</td><td class="colon">:</td>
+                    <td>
+                        <select name="new_dis_id" id="p_new_dis" class="dropdown w-250">
+                            <option value="">--Select New Discipline--</option>
+                            {% for d in lookups.disciplines %}<option value="{{ d.id }}" {% if emp_ctx and emp_ctx.dis_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Association</td><td class="colon">:</td>
+                    <td>
+                        <select id="p_old_asso" class="dropdown w-250" disabled="disabled">
+                            <option value="">-- Select Association --</option>
+                            {% for a in lookups.associations %}<option value="{{ a.id }}" {% if emp_ctx and emp_ctx.asso_id|string == a.id|string %}selected{% endif %}>{{ a.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">New Association</td><td class="colon">:</td>
+                    <td>
+                        <select name="new_asso_id" id="p_new_asso" class="dropdown w-250">
+                            <option value="">-- Select New Association --</option>
+                            {% for a in lookups.associations %}<option value="{{ a.id }}" {% if emp_ctx and emp_ctx.asso_id|string == a.id|string %}selected{% endif %}>{{ a.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Work Details</td><td class="colon">:</td>
+                    <td><textarea id="p_old_work" class="textbox w-250" rows="2" disabled="disabled" style="height:auto;">{{ emp_ctx.workdetails if emp_ctx else '' }}</textarea></td>
+                    <td class="vtext">New Work Details</td><td class="colon">:</td>
+                    <td><textarea name="new_work" id="p_new_work" class="textbox w-250" rows="2" maxlength="250" style="height:auto;">{{ emp_ctx.workdetails if emp_ctx else '' }}</textarea></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bank</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_bank" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.bank_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Bank</td><td class="colon">:</td>
+                    <td>
+                        <select name="new_bank_id" id="p_new_bank" class="dropdown w-250">
+                            <option value="">-- Select Bank --</option>
+                            {% for b in lookups.banks %}<option value="{{ b.id }}" {% if emp_ctx and emp_ctx.bank_id == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Account No.</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_accno" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.accountno if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Account No.</td><td class="colon">:</td>
+                    <td><input type="text" name="new_accountno" id="p_new_accno" class="textbox w-250" maxlength="50" value="{{ emp_ctx.accountno if emp_ctx else '' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Current Grade Pay</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_cgrade" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.cgrade_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Current Grade Pay</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_cgrade_id" id="p_new_cgrade" class="dropdown w-250" required>
+                            <option value="">--Select Current Grade--</option>
+                            {% for g in lookups.grades %}<option value="{{ g.id }}" {% if emp_ctx and emp_ctx.cgrade_id == g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Level Type</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_ltype" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.level_type if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Level Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_level_type" id="p_new_ltype" class="dropdown w-250" required>
+                            <option value="">--Select Level--</option>
+                            <option value="ACP" {% if emp_ctx and emp_ctx.level_type == 'ACP' %}selected{% endif %}>ACP Level</option>
+                            <option value="FCP" {% if emp_ctx and emp_ctx.level_type == 'FCP' %}selected{% endif %}>FCP Level</option>
+                            <option value="ACADEMIC" {% if emp_ctx and emp_ctx.level_type == 'ACADEMIC' %}selected{% endif %}>Academic Level</option>
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Level Name</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_lname" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.level_name if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Level Name</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_level_name" id="p_new_lname" class="dropdown w-250" required>
+                            <option value="">--Select Level Number--</option>
+                            <option value="0" {% if emp_ctx and emp_ctx.level_name == '0' %}selected{% endif %}>DL</option>
+                            {% for lv in range(1, 25) %}
+                            <option value="{{ lv }}" {% if emp_ctx and emp_ctx.level_name|string == lv|string %}selected{% endif %}>L{{ lv }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Cell Number</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_cell" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.cell_number if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Cell Number</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="new_cell_number" id="p_new_cell" class="dropdown w-250" required>
+                            <option value="">--Select Cell Number--</option>
+                            {% for cn in range(1, 41) %}
+                            <option value="{{ cn }}" {% if emp_ctx and emp_ctx.cell_number|string == cn|string %}selected{% endif %}>{{ cn }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Basic [Pay Band]</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_basic" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.curbasic_fmt if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Basic [Pay Band]</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="new_basic" id="p_new_basic" class="textbox w-250 promo-num" maxlength="10" required value="{{ emp_ctx.curbasic_fmt if emp_ctx else '' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Grade Pay</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_gp" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.gradepay_fmt if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Grade Pay</td><td class="colon">:</td>
+                    <td><input type="text" name="new_gradepay" id="p_new_gp" class="textbox w-250 promo-num" maxlength="8" value="{{ emp_ctx.gradepay_fmt if emp_ctx else '0.00' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Special Pay</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_sp" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.specialpay_fmt if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Special Pay</td><td class="colon">:</td>
+                    <td><input type="text" name="new_specialpay" id="p_new_sp" class="textbox w-250 promo-num" maxlength="8" value="{{ emp_ctx.specialpay_fmt if emp_ctx else '0.00' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Next Inc. Amt/Per</td><td class="colon">:</td>
+                    <td><input type="text" id="p_old_inc" class="textbox w-250" readonly="readonly" value="{{ emp_ctx.nextinc_fmt if emp_ctx else '' }}"></td>
+                    <td class="vtext">New Next Inc. Amt/Per</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="new_incamt" id="p_new_inc" class="textbox w-250 promo-num" maxlength="8" required value="{{ emp_ctx.nextinc_fmt if emp_ctx else '0.00' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Due Month</td><td class="colon">:</td>
+                    <td>
+                        <select name="due_month" id="p_due_month" class="dropdown w-250">
+                            <option value="0">--Select Due Month--</option>
+                            {% for m in lookups.months %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Is Handicapped?</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="handicap" id="p_handicap" value="1" {% if emp_ctx and emp_ctx.handicap %}checked{% endif %}></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Due Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="due_year" id="p_due_year" class="dropdown w-250">
+                            <option value="0">--Select Due Year--</option>
+                            {% for y in lookups.years %}<option value="{{ y.id }}">{{ y.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Dated</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="dated" id="p_dated" class="textbox datepicker w-120" maxlength="10" autocomplete="off" required value="">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger" alt="Calendar" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('p_dated'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Date</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="from_date" id="p_from_date" class="textbox datepicker w-120" maxlength="10" autocomplete="off" value="">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger" alt="Calendar" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('p_from_date'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                    </td>
+                    <td class="vtext">To Date</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="to_date" id="p_to_date" class="textbox datepicker w-120" maxlength="10" autocomplete="off" value="">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger" alt="Calendar" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('p_to_date'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Document</td><td class="colon">:</td>
+                    <td>
+                        <input type="file" name="document" id="p_doc" class="textbox w-250">
+                        <div style="font-size:11px; color:#555;">[File size should not be more than 5MB]</div>
+                    </td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td><input type="text" name="remarks" id="p_remarks" class="textbox w-250" maxlength="255" value=""></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Probation Completion Date</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="prob_date" id="p_prob_date" class="textbox datepicker w-120" maxlength="10" autocomplete="off" value="">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger" alt="Calendar" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('p_prob_date'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                    </td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">LPC Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="lpc_type" id="p_lpc_type" class="dropdown w-250">
+                            <option value="">-- Select LPC Type --</option>
+                            <option value="PLPC">Provisional LPC</option>
+                            <option value="FLPC">Final LPC</option>
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">LPC Date</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="lpc_date" id="p_lpc_date" class="textbox datepicker w-120" maxlength="10" autocomplete="off" value="">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger" alt="Calendar" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('p_lpc_date'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Promotion Tittle</td><td class="colon">:</td>
+                    <td class="required">
+                        <textarea name="title" id="p_title" class="textbox w-250" rows="2" maxlength="300" style="height:auto;"></textarea>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Promotion Description1</td><td class="colon">:</td>
+                    <td><textarea name="desc1" id="p_desc1" class="textbox w-250" rows="2" maxlength="300" style="height:auto;"></textarea></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Promotion Description2</td><td class="colon">:</td>
+                    <td><textarea name="desc2" id="p_desc2" class="textbox w-250" rows="2" maxlength="300" style="height:auto;"></textarea></td>
+                    <td class="vtext">Promotion Description3</td><td class="colon">:</td>
+                    <td><textarea name="desc3" id="p_desc3" class="textbox w-250" rows="2" maxlength="300" style="height:auto;"></textarea></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Promotion Description4</td><td class="colon">:</td>
+                    <td><textarea name="desc4" id="p_desc4" class="textbox w-250" rows="2" maxlength="300" style="height:auto;"></textarea></td>
+                    <td class="vtext">Promotion Description5</td><td class="colon">:</td>
+                    <td><textarea name="desc5" id="p_desc5" class="textbox w-250" rows="2" maxlength="300" style="height:auto;"></textarea></td>
+                </tr>
+                {% if schemewise %}
+                <tr>
+                    <td class="vtext">Is Parent Scheme?</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="is_parent_scheme" id="p_is_parent" value="1" checked="checked"></td>
+                    <td colspan="3"></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td class="vtext">Due Date of Completion of PP</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="due_date_pp" id="p_due_pp" class="textbox datepicker w-120" maxlength="10" autocomplete="off" value="">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger" alt="Calendar" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('p_due_pp'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Sr. No</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="sr_no" id="p_sr_no" class="textbox w-250" maxlength="10" value="">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                {% endif %}
+            </table>
+
+            <div style="margin-top:10px;">
+                <button type="button" id="btnShowHeads" class="button-common">HEADS</button>
+                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+            </div>
+
+            <!-- Dynamic Earnings & Deductions Head Panel (pnlHead) -->
+            <div id="pnlHead" style="margin-top:14px; {% if not emp_ctx %}display:none;{% endif %}">
+                <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:340px;">
+                        <div class="tablesubheading"><span class="subheadingborderbottom">Earnings Head</span></div>
+                        <div style="max-height:260px; overflow:auto; border:1px solid #8ea6c1; background:#fff;">
+                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgHeadEarnings">
+                                <thead>
+                                    <tr class="header-style">
+                                        <th width="8%">S.No.</th>
+                                        <th width="38%">Description</th>
+                                        <th width="14%">Mapping</th>
+                                        <th width="20%">Amount</th>
+                                        <th width="20%">Effective From</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="earnHeadBody">
+                                    {% if emp_ctx and emp_ctx.heads %}
+                                    {% for h in emp_ctx.heads.earnings %}
+                                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                        <td align="center">{{ loop.index }}</td>
+                                        <td align="left">{{ h.name }}</td>
+                                        <td align="center">{{ h.mapping }}</td>
+                                        <td align="center"><input type="text" name="ehead_amt_{{ h.id }}" value="{{ h.amount }}" class="textbox w-75 earn-amt" maxlength="8" oninput="recalcHeadTotals()"></td>
+                                        <td align="center"><input type="text" name="ehead_dt_{{ h.id }}" value="{{ h.eff_dmy }}" class="textbox w-75" maxlength="10"></td>
+                                    </tr>
+                                    {% endfor %}
+                                    {% endif %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style="margin-top:6px;">
+                            <b>Total Earnings :</b>
+                            <input type="text" id="txtTotEarnings" class="textbox w-120" readonly="readonly" value="{{ emp_ctx.heads.total_earnings if (emp_ctx and emp_ctx.heads) else '0.00' }}">
+                        </div>
+                    </div>
+
+                    <div style="flex:1; min-width:340px;">
+                        <div class="tablesubheading"><span class="subheadingborderbottom">Deductions Head</span></div>
+                        <div style="max-height:260px; overflow:auto; border:1px solid #8ea6c1; background:#fff;">
+                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgHeadDeductions">
+                                <thead>
+                                    <tr class="header-style">
+                                        <th width="8%">S.No.</th>
+                                        <th width="38%">Description</th>
+                                        <th width="14%">Mapping</th>
+                                        <th width="20%">Amount</th>
+                                        <th width="20%">Effective From</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dedHeadBody">
+                                    {% if emp_ctx and emp_ctx.heads %}
+                                    {% for h in emp_ctx.heads.deductions %}
+                                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                        <td align="center">{{ loop.index }}</td>
+                                        <td align="left">{{ h.name }}</td>
+                                        <td align="center">{{ h.mapping }}</td>
+                                        <td align="center"><input type="text" value="{{ h.amount }}" class="textbox w-75" readonly="readonly"></td>
+                                        <td align="center"><input type="text" value="{{ h.eff_dmy }}" class="textbox w-75" readonly="readonly"></td>
+                                    </tr>
+                                    {% endfor %}
+                                    {% endif %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style="margin-top:6px;">
+                            <b>Total Deductions :</b>
+                            <input type="text" id="txtTotDeductions" class="textbox w-120" readonly="readonly" value="{{ emp_ctx.heads.total_deductions if (emp_ctx and emp_ctx.heads) else '0.00' }}">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="margin-top:12px;">
+                    <input type="submit" name="action" id="btnPromoSave" value="SAVE" class="button-common">
+                    <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+                </div>
+            </div>
+        </form>
+
+        <form method="POST" id="frmPromoDelete" style="display:none;" action="{{ url_for(endpoint) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="DELETE">
+            <input type="hidden" name="id" id="del_promo_id" value="">
+            <input type="hidden" name="filter_emp_id" id="del_promo_emp" value="{{ emp_id }}">
+            <input type="hidden" name="page" id="del_promo_page" value="{{ pagination.page if pagination else 1 }}">
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Employees (Promotion/Transfer)</span></div>
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="tblPromoGrid">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th width="26%">Prom./Trans. Code</th>
+                        <th width="14%">Employee Code</th>
+                        <th width="24%">Employee Name</th>
+                        <th width="14%">Dated</th>
+                        <th width="8%">EDIT</th>
+                        <th width="8%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody id="promoGridBody">
+                    {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" id="promo_row_{{ r.id }}">
+                        <td align="center">{{ sno_base + loop.index }}</td>
+                        <td align="left">{{ r.promotioncode }}</td>
+                        <td align="center">{{ r.empcode }}</td>
+                        <td align="left">{{ r.empname }}</td>
+                        <td align="center">{{ r.dated_disp }}</td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                                 onclick="editPromo('{{ r.id }}');">
+                        </td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete"
+                                 onclick="deletePromo('{{ r.id }}', '{{ r.promotioncode|e }}');">
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div id="promoPagerContainer">
+                {% include 'includes/pagination.html' %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Employee Search Modal -->
+<div id="promoSearchModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.45); z-index:9999; overflow:auto;">
+    <div style="background:#fff; width:92%; max-width:960px; margin:30px auto; border:2px solid #2d5a27; border-radius:4px; box-shadow:0 4px 16px rgba(0,0,0,0.3);">
+        <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px;">
+            <span>Employee Search</span>
+            <button type="button" id="btnClosePromoModal" class="button-common" style="padding:2px 8px; min-height:22px;">X</button>
+        </div>
+        <div style="padding:10px;">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code</td><td class="colon" width="1%">:</td>
+                    <td width="31%"><input type="text" id="pm_emp_code" class="textbox w-200" maxlength="25"></td>
+                    <td class="vtext" width="18%">Employee Name</td><td class="colon" width="1%">:</td>
+                    <td width="31%"><input type="text" id="pm_emp_name" class="textbox w-200" maxlength="50"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td>
+                        <select id="pm_ddo" class="dropdown w-200">
+                            <option value="">-- Select DDO --</option>
+                            {% for d in lookups.ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td>
+                        <select id="pm_desig" class="dropdown w-200">
+                            <option value="">-- Select Designation --</option>
+                            {% for ds in lookups.designations %}<option value="{{ ds.id }}">{{ ds.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:8px;">
+                        <button type="button" id="btnPromoModalSearch" class="button-common">SEARCH</button>
+                        <button type="button" id="btnPromoModalDone" class="button-common" style="margin-left:6px;">DONE</button>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin-top:10px;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="6%">S. No.</th><th width="10%">SELECT</th><th width="14%">Employee Code</th>
+                            <th width="22%">Employee Name</th><th width="20%">DDO</th><th width="18%">Designation</th><th width="10%">DOB</th>
+                        </tr>
+                    </thead>
+                    <tbody id="promoModalBody"></tbody>
+                </table>
+                <div id="promoModalPager"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const IS_SCHEMEWISE = {{ 'true' if schemewise else 'false' }};
+const API_REC_SEARCH = {{ url_for('payroll.api_recovery_emp_search')|tojson }};
+const API_PROMO_CTX = {{ url_for('payroll.api_promo_emp_context')|tojson }};
+const API_PROMO_DET_BASE = {{ url_for('payroll.api_promo_detail', pk_pid='__ID__')|tojson }};
+const API_PROMO_PM = {{ url_for('payroll.api_promo_paymatrix_basic')|tojson }};
+const API_PROMO_HEADS = {{ url_for('payroll.api_promo_heads')|tojson }};
+const API_DDOS = {{ url_for('payroll.api_ddos')|tojson }};
+const API_DEPTS = {{ url_for('payroll.api_departments')|tojson }};
+const API_SGROUPS = {{ url_for('payroll.api_scheme_groups')|tojson }};
+const API_SCODES = {{ url_for('payroll.api_scheme_codes')|tojson }};
+const EDIT_ICON = {{ url_for('static', filename='images/Edit.gif')|tojson }};
+const DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+
+function setSelSafe(sel, items, phTxt, selVal) {
+    if (!sel) return;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const ph = document.createElement('option'); ph.value = ''; ph.textContent = phTxt; sel.appendChild(ph);
+    (items || []).forEach(function(it) {
+        const opt = document.createElement('option'); opt.value = String(it.id); opt.textContent = String(it.name); sel.appendChild(opt);
+    });
+    if (selVal) sel.value = String(selVal);
+}
+
+function setDateVal(id, val) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = val || '';
+    if (el._flatpickr && val) el._flatpickr.setDate(val, false, 'd/m/Y');
+}
+
+function recalcHeadTotals() {
+    let te = 0;
+    document.querySelectorAll('.earn-amt').forEach(function(inp) {
+        te += parseFloat(inp.value) || 0;
+    });
+    document.getElementById('txtTotEarnings').value = te.toFixed(2);
+}
+
+function renderHeadsPanel(heads) {
+    const eb = document.getElementById('earnHeadBody');
+    const db = document.getElementById('dedHeadBody');
+    while (eb.firstChild) eb.removeChild(eb.firstChild);
+    while (db.firstChild) db.removeChild(db.firstChild);
+    (heads.earnings || []).forEach(function(h, i) {
+        const tr = document.createElement('tr'); tr.className = ((i + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+        const c1 = document.createElement('td'); c1.align = 'center'; c1.textContent = String(i + 1); tr.appendChild(c1);
+        const c2 = document.createElement('td'); c2.align = 'left'; c2.textContent = h.name || ''; tr.appendChild(c2);
+        const c3 = document.createElement('td'); c3.align = 'center'; c3.textContent = h.mapping || 'NO'; tr.appendChild(c3);
+        const c4 = document.createElement('td'); c4.align = 'center';
+        const ia = document.createElement('input'); ia.type = 'text'; ia.name = 'ehead_amt_' + h.id; ia.value = h.amount || '0.00';
+        ia.className = 'textbox w-75 earn-amt'; ia.maxLength = 8; ia.addEventListener('input', recalcHeadTotals);
+        c4.appendChild(ia); tr.appendChild(c4);
+        const c5 = document.createElement('td'); c5.align = 'center';
+        const idt = document.createElement('input'); idt.type = 'text'; idt.name = 'ehead_dt_' + h.id; idt.value = h.eff_dmy || '';
+        idt.className = 'textbox w-75'; idt.maxLength = 10; c5.appendChild(idt); tr.appendChild(c5);
+        eb.appendChild(tr);
+    });
+    (heads.deductions || []).forEach(function(h, i) {
+        const tr = document.createElement('tr'); tr.className = ((i + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+        const c1 = document.createElement('td'); c1.align = 'center'; c1.textContent = String(i + 1); tr.appendChild(c1);
+        const c2 = document.createElement('td'); c2.align = 'left'; c2.textContent = h.name || ''; tr.appendChild(c2);
+        const c3 = document.createElement('td'); c3.align = 'center'; c3.textContent = h.mapping || 'NO'; tr.appendChild(c3);
+        const c4 = document.createElement('td'); c4.align = 'center';
+        const ia = document.createElement('input'); ia.type = 'text'; ia.value = h.amount || '0.00'; ia.className = 'textbox w-75'; ia.readOnly = true;
+        c4.appendChild(ia); tr.appendChild(c4);
+        const c5 = document.createElement('td'); c5.align = 'center';
+        const idt = document.createElement('input'); idt.type = 'text'; idt.value = h.eff_dmy || ''; idt.className = 'textbox w-75'; idt.readOnly = true;
+        c5.appendChild(idt); tr.appendChild(c5);
+        db.appendChild(tr);
+    });
+    document.getElementById('txtTotEarnings').value = heads.total_earnings || '0.00';
+    document.getElementById('txtTotDeductions').value = heads.total_deductions || '0.00';
+    document.getElementById('pnlHead').style.display = '';
+}
+
+function renderPromoGrid(items, pag, pageRange) {
+    const tbody = document.getElementById('promoGridBody');
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    const snoBase = pag ? ((pag.page - 1) * pag.per_page) : 0;
+    (items || []).forEach(function(r, idx) {
+        const tr = document.createElement('tr'); tr.id = 'promo_row_' + r.id;
+        tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+        [
+            { t: String(snoBase + idx + 1), a: 'center' },
+            { t: r.promotioncode || '', a: 'left' },
+            { t: r.empcode || '', a: 'center' },
+            { t: r.empname || '', a: 'left' },
+            { t: r.dated_disp || '', a: 'center' },
+        ].forEach(function(c) { const td = document.createElement('td'); td.align = c.a; td.textContent = c.t; tr.appendChild(td); });
+        const tdE = document.createElement('td'); tdE.align = 'center';
+        const ie = document.createElement('img'); ie.src = EDIT_ICON; ie.className = 'crud-icon'; ie.alt = 'Edit';
+        ie.addEventListener('click', function() { editPromo(r.id); }); tdE.appendChild(ie); tr.appendChild(tdE);
+        const tdD = document.createElement('td'); tdD.align = 'center';
+        const id = document.createElement('img'); id.src = DEL_ICON; id.className = 'crud-icon'; id.alt = 'Delete';
+        id.addEventListener('click', function() { deletePromo(r.id, r.promotioncode || ''); }); tdD.appendChild(id); tr.appendChild(tdD);
+        tbody.appendChild(tr);
+    });
+}
+
+async function selectPromoEmployee(empId, page) {
+    const url = API_PROMO_CTX + '?emp_id=' + encodeURIComponent(empId) + '&schemewise=' + (IS_SCHEMEWISE ? '1' : '0') + '&page=' + encodeURIComponent(page || 1);
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const e = data.employee || {};
+    document.getElementById('p_pk_id').value = '';
+    document.getElementById('btnPromoSave').value = 'SAVE';
+    document.getElementById('p_emp_id').value = e.id || '';
+    document.getElementById('del_promo_emp').value = e.id || '';
+    document.getElementById('p_emp_code').value = e.empcode || '';
+    document.getElementById('p_emp_name').value = e.empname || '';
+    document.getElementById('p_old_ctrl').value = e.ctrl_id || '';
+    document.getElementById('p_new_ctrl').value = e.ctrl_id || '';
+    setSelSafe(document.getElementById('p_old_ddo'), e.actual_ddos, '--Select DDO--', e.ddo_id);
+    setSelSafe(document.getElementById('p_new_ddo'), e.actual_ddos, '--Select DDO--', e.ddo_id);
+    document.getElementById('p_old_dept').value = e.dept_name || '';
+    setSelSafe(document.getElementById('p_new_dept'), e.actual_depts, '--Select New Department--', e.dept_id);
+    document.getElementById('p_old_pctrl').value = e.pctrl_id || '';
+    document.getElementById('p_new_pctrl').value = e.pctrl_id || '';
+    setSelSafe(document.getElementById('p_old_pddo'), e.posted_ddos, '--Select DDO--', e.pddo_id);
+    setSelSafe(document.getElementById('p_new_pddo'), e.posted_ddos, '--Select DDO--', e.pddo_id);
+    document.getElementById('p_old_pdept').value = e.pdept_name || '';
+    setSelSafe(document.getElementById('p_new_pdept'), e.posted_depts, '--Select New Working Department--', e.pdept_id);
+    document.getElementById('p_old_desig').value = e.desig_name || '';
+    document.getElementById('p_new_desig').value = e.desig_id || '';
+    document.getElementById('p_old_pdesig').value = e.pdesig_name || '';
+    document.getElementById('p_new_pdesig').value = e.pdesig_id || '';
+    document.getElementById('p_old_grade').value = e.grade_name || '';
+    document.getElementById('p_new_grade').value = e.grade_id || '';
+    document.getElementById('p_old_nature').value = e.nature_name || '';
+    document.getElementById('p_new_nature').value = e.nature_id || '';
+    document.getElementById('p_old_city').value = e.city_name || '';
+    document.getElementById('p_new_city').value = e.city_id || '';
+    document.getElementById('p_old_fund').value = e.fund_name || '';
+    document.getElementById('p_new_fund').value = e.fund_id || '';
+    document.getElementById('p_old_sg').value = e.sg_name || '';
+    setSelSafe(document.getElementById('p_new_sg'), e.scheme_groups, '--Select Scheme Group--', e.sg_id);
+    document.getElementById('p_old_anc').value = e.anc_name || '';
+    setSelSafe(document.getElementById('p_new_anc'), e.scheme_codes, '-- Select Scheme Code --', e.anc_id);
+    if (IS_SCHEMEWISE) {
+        document.getElementById('p_old_cfund').value = e.cfund_name || '';
+        document.getElementById('p_new_cfund').value = e.cfund_id || '';
+        document.getElementById('p_old_csg').value = e.csg_name || '';
+        setSelSafe(document.getElementById('p_new_csg'), e.scheme_groups2, '--Select Scheme Group--', e.csg_id);
+        document.getElementById('p_old_canc').value = e.canc_name || '';
+        setSelSafe(document.getElementById('p_new_canc'), e.scheme_codes2, '-- Select Scheme Code --', e.canc_id);
+    }
+    document.getElementById('p_old_dis').value = e.dis_name || '';
+    document.getElementById('p_new_dis').value = e.dis_id || '';
+    document.getElementById('p_old_asso').value = e.asso_id || '';
+    document.getElementById('p_new_asso').value = e.asso_id || '';
+    document.getElementById('p_old_work').value = e.workdetails || '';
+    document.getElementById('p_new_work').value = e.workdetails || '';
+    document.getElementById('p_old_bank').value = e.bank_name || '';
+    document.getElementById('p_new_bank').value = e.bank_id || '';
+    document.getElementById('p_old_accno').value = e.accountno || '';
+    document.getElementById('p_new_accno').value = e.accountno || '';
+    document.getElementById('p_old_cgrade').value = e.cgrade_name || '';
+    document.getElementById('p_new_cgrade').value = e.cgrade_id || '';
+    document.getElementById('p_old_ltype').value = e.level_type || '';
+    document.getElementById('p_new_ltype').value = e.level_type || '';
+    document.getElementById('p_old_lname').value = e.level_name || '';
+    document.getElementById('p_new_lname').value = e.level_name || '';
+    document.getElementById('p_old_cell').value = e.cell_number || '';
+    document.getElementById('p_new_cell').value = e.cell_number || '';
+    document.getElementById('p_old_basic').value = e.curbasic_fmt || '0.00';
+    document.getElementById('p_new_basic').value = e.curbasic_fmt || '0.00';
+    document.getElementById('p_old_gp').value = e.gradepay_fmt || '0.00';
+    document.getElementById('p_new_gp').value = e.gradepay_fmt || '0.00';
+    document.getElementById('p_old_sp').value = e.specialpay_fmt || '0.00';
+    document.getElementById('p_new_sp').value = e.specialpay_fmt || '0.00';
+    document.getElementById('p_old_inc').value = e.nextinc_fmt || '0.00';
+    document.getElementById('p_new_inc').value = e.nextinc_fmt || '0.00';
+    document.getElementById('p_handicap').checked = !!e.handicap;
+
+    if (e.heads) renderHeadsPanel(e.heads);
+    renderPromoGrid(data.items || [], data.pagination, data.page_range || []);
+}
+
+async function editPromo(pkPid) {
+    const url = API_PROMO_DET_BASE.replace('__ID__', encodeURIComponent(pkPid));
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const d = await res.json();
+    document.getElementById('p_pk_id').value = d.id || '';
+    document.getElementById('p_emp_id').value = d.emp_id || '';
+    document.getElementById('p_promo_code').value = d.promotioncode || '';
+    document.getElementById('p_status').value = d.ptstatus || 'P';
+    document.getElementById('p_new_ctrl').value = d.new_ctrl_id || '';
+    setSelSafe(document.getElementById('p_new_ddo'), d.new_actual_ddos, '--Select DDO--', d.new_ddo_id);
+    setSelSafe(document.getElementById('p_new_dept'), d.new_actual_depts, '--Select New Department--', d.new_dept_id);
+    document.getElementById('p_new_pctrl').value = d.new_pctrl_id || '';
+    setSelSafe(document.getElementById('p_new_pddo'), d.new_posted_ddos, '--Select DDO--', d.new_pddo_id);
+    setSelSafe(document.getElementById('p_new_pdept'), d.new_posted_depts, '--Select New Working Department--', d.new_pdept_id);
+    document.getElementById('p_old_desig').value = d.old_desig_name || '';
+    document.getElementById('p_new_desig').value = d.new_desig_id || '';
+    document.getElementById('p_old_pdesig').value = d.old_pdesig_name || '';
+    document.getElementById('p_new_pdesig').value = d.new_pdesig_id || '';
+    document.getElementById('p_old_grade').value = d.old_grade_name || '';
+    document.getElementById('p_new_grade').value = d.new_grade_id || '';
+    document.getElementById('p_new_cgrade').value = d.new_cgrade_id || '';
+    document.getElementById('p_new_nature').value = d.new_nature_id || '';
+    document.getElementById('p_new_city').value = d.new_city_id || '';
+    document.getElementById('p_new_fund').value = d.new_fund_id || '';
+    setSelSafe(document.getElementById('p_new_sg'), d.new_scheme_groups, '--Select Scheme Group--', d.new_sg_id);
+    setSelSafe(document.getElementById('p_new_anc'), d.new_scheme_codes, '-- Select Scheme Code --', d.new_anc_id);
+    if (IS_SCHEMEWISE) {
+        document.getElementById('p_new_cfund').value = d.new_cfund_id || '';
+        setSelSafe(document.getElementById('p_new_csg'), d.new_scheme_groups2, '--Select Scheme Group--', d.new_csg_id);
+        setSelSafe(document.getElementById('p_new_canc'), d.new_scheme_codes2, '-- Select Scheme Code --', d.new_canc_id);
+    }
+    document.getElementById('p_new_dis').value = d.new_dis_id || '';
+    document.getElementById('p_new_asso').value = d.new_asso_id || '';
+    document.getElementById('p_new_work').value = d.new_work || '';
+    document.getElementById('p_new_bank').value = d.new_bank_id || '';
+    document.getElementById('p_new_accno').value = d.new_accno || '';
+    document.getElementById('p_old_ltype').value = d.old_ltype || '';
+    document.getElementById('p_new_ltype').value = d.new_ltype || '';
+    document.getElementById('p_old_lname').value = d.old_lname || '';
+    document.getElementById('p_new_lname').value = d.new_lname || '';
+    document.getElementById('p_old_cell').value = d.old_cell || '';
+    document.getElementById('p_new_cell').value = d.new_cell || '';
+    document.getElementById('p_old_basic').value = d.old_basic_fmt || '0.00';
+    document.getElementById('p_new_basic').value = d.new_basic_fmt || '0.00';
+    document.getElementById('p_old_gp').value = d.old_gp_fmt || '0.00';
+    document.getElementById('p_new_gp').value = d.new_gp_fmt || '0.00';
+    document.getElementById('p_old_sp').value = d.old_sp_fmt || '0.00';
+    document.getElementById('p_new_sp').value = d.new_sp_fmt || '0.00';
+    document.getElementById('p_old_inc').value = d.old_inc_fmt || '0.00';
+    document.getElementById('p_new_inc').value = d.new_inc_fmt || '0.00';
+    document.getElementById('p_due_month').value = String(d.due_month || 0);
+    document.getElementById('p_due_year').value = String(d.due_year || 0);
+    setDateVal('p_dated', d.dated_dmy);
+    setDateVal('p_from_date', d.from_dmy);
+    setDateVal('p_to_date', d.to_dmy);
+    setDateVal('p_prob_date', d.prob_dmy);
+    document.getElementById('p_lpc_type').value = d.lpc_type || '';
+    setDateVal('p_lpc_date', d.lpc_dmy);
+    document.getElementById('p_title').value = d.title || '';
+    document.getElementById('p_desc1').value = d.desc1 || '';
+    document.getElementById('p_desc2').value = d.desc2 || '';
+    document.getElementById('p_desc3').value = d.desc3 || '';
+    document.getElementById('p_desc4').value = d.desc4 || '';
+    document.getElementById('p_desc5').value = d.desc5 || '';
+    document.getElementById('p_remarks').value = d.remarks || '';
+    if (!IS_SCHEMEWISE) {
+        setDateVal('p_due_pp', d.due_pp_dmy);
+        document.getElementById('p_sr_no').value = d.sr_no || '';
+    }
+    if (d.heads) renderHeadsPanel(d.heads);
+    document.getElementById('btnPromoSave').value = 'UPDATE';
+    document.querySelectorAll('#promoGridBody tr').forEach(function(tr) { tr.style.backgroundColor = ''; });
+    const row = document.getElementById('promo_row_' + d.id);
+    if (row) row.style.backgroundColor = '#fff9d7';
+    window.scrollTo(0, 0);
+}
+
+function deletePromo(pkPid, code) {
+    if (!confirm('Are you sure you want to delete Promotion/Transfer record ' + (code || pkPid) + '?')) return;
+    document.getElementById('del_promo_id').value = pkPid;
+    document.getElementById('del_promo_emp').value = document.getElementById('p_emp_id').value || '';
+    document.getElementById('frmPromoDelete').submit();
+}
+
+async function runPromoModalSearch(page) {
+    const params = new URLSearchParams({
+        emp_code: document.getElementById('pm_emp_code').value.trim(),
+        emp_name: document.getElementById('pm_emp_name').value.trim(),
+        ddo_id: document.getElementById('pm_ddo').value,
+        desig_id: document.getElementById('pm_desig').value,
+        page: String(page || 1),
+    });
+    const res = await fetch(API_REC_SEARCH + '?' + params.toString(), { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const tbody = document.getElementById('promoModalBody');
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    const pag = data.pagination;
+    const snoBase = pag ? ((pag.page - 1) * pag.per_page) : 0;
+    if (!data.rows || !data.rows.length) {
+        const tr = document.createElement('tr'); const td = document.createElement('td');
+        td.colSpan = 7; td.align = 'center'; td.textContent = 'Record not found!'; tr.appendChild(td); tbody.appendChild(tr);
+    } else {
+        data.rows.forEach(function(r, idx) {
+            const tr = document.createElement('tr'); tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+            const c0 = document.createElement('td'); c0.align = 'center'; c0.textContent = String(snoBase + idx + 1); tr.appendChild(c0);
+            const c1 = document.createElement('td'); c1.align = 'center';
+            const b = document.createElement('button'); b.type = 'button'; b.className = 'button-common';
+            b.style.padding = '2px 8px'; b.style.minHeight = '22px'; b.textContent = 'SELECT';
+            b.addEventListener('click', function() { selectPromoEmployee(r.id, 1); document.getElementById('promoSearchModal').style.display = 'none'; });
+            c1.appendChild(b); tr.appendChild(c1);
+            [r.empcode, r.empname, r.ddo_name, r.designation, r.dob_dmy].forEach(function(v, i) {
+                const td = document.createElement('td'); td.align = (i === 0 || i === 4) ? 'center' : 'left'; td.textContent = v || ''; tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const modal = document.getElementById('promoSearchModal');
+    document.getElementById('btnPromoEmpSearch').addEventListener('click', function() { modal.style.display = 'block'; });
+    document.getElementById('btnClosePromoModal').addEventListener('click', function() { modal.style.display = 'none'; });
+    document.getElementById('btnPromoModalDone').addEventListener('click', function() { modal.style.display = 'none'; });
+    document.getElementById('btnPromoModalSearch').addEventListener('click', function() { runPromoModalSearch(1); });
+
+    async function jget(u) { const r = await fetch(u, { credentials: 'same-origin' }); return r.ok ? await r.json() : []; }
+
+    document.getElementById('p_new_ctrl').addEventListener('change', async function() {
+        const ddos = this.value ? await jget(API_DDOS + '?controlling_id=' + encodeURIComponent(this.value)) : [];
+        setSelSafe(document.getElementById('p_new_ddo'), ddos, '--Select DDO--', '');
+        setSelSafe(document.getElementById('p_new_dept'), [], '--Select New Department--', '');
+    });
+    document.getElementById('p_new_ddo').addEventListener('change', async function() {
+        const depts = this.value ? await jget(API_DEPTS + '?ddo_id=' + encodeURIComponent(this.value)) : [];
+        setSelSafe(document.getElementById('p_new_dept'), depts, '--Select New Department--', '');
+    });
+    document.getElementById('p_new_pctrl').addEventListener('change', async function() {
+        const ddos = this.value ? await jget(API_DDOS + '?controlling_id=' + encodeURIComponent(this.value)) : [];
+        setSelSafe(document.getElementById('p_new_pddo'), ddos, '--Select DDO--', '');
+        setSelSafe(document.getElementById('p_new_pdept'), [], '--Select New Working Department--', '');
+    });
+    document.getElementById('p_new_pddo').addEventListener('change', async function() {
+        const depts = this.value ? await jget(API_DEPTS + '?ddo_id=' + encodeURIComponent(this.value)) : [];
+        setSelSafe(document.getElementById('p_new_pdept'), depts, '--Select New Working Department--', '');
+    });
+
+    document.getElementById('p_new_fund').addEventListener('change', async function() {
+        const sgs = this.value ? await jget(API_SGROUPS + '?fund_id=' + encodeURIComponent(this.value)) : [];
+        setSelSafe(document.getElementById('p_new_sg'), sgs, '--Select Scheme Group--', '');
+        setSelSafe(document.getElementById('p_new_anc'), [], '-- Select Scheme Code --', '');
+    });
+    document.getElementById('p_new_sg').addEventListener('change', async function() {
+        const fid = document.getElementById('p_new_fund').value;
+        const scs = this.value ? await jget(API_SCODES + '?fund_id=' + encodeURIComponent(fid) + '&group_id=' + encodeURIComponent(this.value)) : [];
+        setSelSafe(document.getElementById('p_new_anc'), scs, '-- Select Scheme Code --', '');
+    });
+
+    if (IS_SCHEMEWISE) {
+        document.getElementById('p_new_cfund').addEventListener('change', async function() {
+            const sgs = this.value ? await jget(API_SGROUPS + '?fund_id=' + encodeURIComponent(this.value)) : [];
+            setSelSafe(document.getElementById('p_new_csg'), sgs, '--Select Scheme Group--', '');
+            setSelSafe(document.getElementById('p_new_canc'), [], '-- Select Scheme Code --', '');
+        });
+        document.getElementById('p_new_csg').addEventListener('change', async function() {
+            const fid = document.getElementById('p_new_cfund').value;
+            const scs = this.value ? await jget(API_SCODES + '?fund_id=' + encodeURIComponent(fid) + '&group_id=' + encodeURIComponent(this.value)) : [];
+            setSelSafe(document.getElementById('p_new_canc'), scs, '-- Select Scheme Code --', '');
+        });
+    }
+
+    async function syncPayMatrix() {
+        const lt = document.getElementById('p_new_ltype').value;
+        const ln = document.getElementById('p_new_lname').value;
+        const cn = document.getElementById('p_new_cell').value;
+        if (!(lt && ln && cn)) return;
+        const res = await fetch(API_PROMO_PM + '?level_type=' + encodeURIComponent(lt) + '&level_name=' + encodeURIComponent(ln) + '&cell_no=' + encodeURIComponent(cn), { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (d.found && d.amount) document.getElementById('p_new_basic').value = d.amount;
+    }
+    ['p_new_ltype', 'p_new_lname', 'p_new_cell'].forEach(function(id) {
+        document.getElementById(id).addEventListener('change', syncPayMatrix);
+    });
+
+    document.getElementById('btnShowHeads').addEventListener('click', async function() {
+        const eid = document.getElementById('p_emp_id').value;
+        if (!eid) { alert('Please select an employee first.'); return; }
+        const nb = document.getElementById('p_new_basic').value || '';
+        let anc = document.getElementById('p_new_anc').value || '';
+        if (IS_SCHEMEWISE && !document.getElementById('p_is_parent').checked) {
+            anc = document.getElementById('p_new_canc').value || '';
+        }
+        const res = await fetch(API_PROMO_HEADS + '?emp_id=' + encodeURIComponent(eid) + '&new_basic=' + encodeURIComponent(nb) + '&anc_id=' + encodeURIComponent(anc), { credentials: 'same-origin' });
+        if (!res.ok) return;
+        renderHeadsPanel(await res.json());
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,2649 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        {% if mode == 'fin_year' %}
+        <form method="POST" id="fyForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="pk_id" id="pk_id" value="">
+            <input type="hidden" name="from_date" id="h_from" value="">
+            <input type="hidden" name="to_date" id="h_to" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="15%">Year</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="33%">
+                        <select name="year" id="f_yr" class="dropdown w-200" required onchange="syncFyDates(this.value);">
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}">{{ y.year_name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Date</td><td class="colon">:</td>
+                    <td class="required"><input type="text" id="f_from" class="textbox w-150" maxlength="10" readonly disabled></td>
+                    <td class="vtext" width="15%">To Date</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="33%"><input type="text" id="f_to" class="textbox w-150" maxlength="10" readonly disabled></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetFyForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Financial Year</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th width="12%">Active</th>
+                        <th width="10%">EDIT</th>
+                        <th width="10%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td>{{ r.date1_disp }}</td>
+                    <td>{{ r.date2_disp }}</td>
+                    <td>{{ 'YES' if r.active == 'Y' else 'NO' }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editFy('{{ r.id }}', '{{ r.start_year }}', '{{ r.date1_dmy }}', '{{ r.date2_dmy }}', '{{ r.date1 }}', '{{ r.date2 }}');">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this Financial Year?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" align="center" style="padding:15px;">No financial years found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include 'includes/pagination.html' %}
+        </div>
+
+        <form method="POST" id="fyChangeForm" style="margin-top:22px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="CHANGE">
+            <div class="tableheading"><span class="mainheadingborderbottom">Change Financial Year</span></div>
+            <div style="padding:10px 6px;">
+                <table class="form-table" cellspacing="0" cellpadding="0">
+                    {% for r in all_fy %}
+                    <tr>
+                        <td style="padding:3px 4px;">
+                            <label style="font-weight:normal; cursor:pointer;">
+                                <input type="radio" name="fin_id" value="{{ r.id }}" {{ 'checked' if r.active == 'Y' else '' }}>
+                                {{ r.date1_disp }} - {{ r.date2_disp }}
+                            </label>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </table>
+            </div>
+
+            <div class="tableheading" style="margin-top:14px;"><span class="mainheadingborderbottom">Change Financial Year For Leave</span></div>
+            <div style="padding:10px 6px;">
+                <table class="form-table" cellspacing="0" cellpadding="0">
+                    <tr>
+                        <td class="vtext" width="12%">Year</td>
+                        <td class="colon" width="2%">:</td>
+                        <td class="required">
+                            <select name="leave_year" id="f_leave_yr" class="dropdown w-200" required>
+                                <option value="">-- Select Year --</option>
+                                {% for y in lookups.years %}
+                                <option value="{{ y.id }}" {{ 'selected' if active_fy and active_fy.Lyear|string == y.id|string else '' }}>{{ y.year_name }}</option>
+                                {% endfor %}
+                            </select>
+                            <span class="required-star">*</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="2"></td>
+                        <td style="padding-top:10px;">
+                            <input type="submit" value="CHANGE" class="button-common">
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </form>
+
+        <script>
+        function syncFyDates(yrStr) {
+            var y = parseInt(yrStr, 10);
+            if (!y || y < 1950 || y > 2100) {
+                document.getElementById('f_from').value = '';
+                document.getElementById('f_to').value = '';
+                document.getElementById('h_from').value = '';
+                document.getElementById('h_to').value = '';
+                return;
+            }
+            document.getElementById('f_from').value = '01/04/' + y;
+            document.getElementById('f_to').value = '31/03/' + (y + 1);
+            document.getElementById('h_from').value = y + '-04-01';
+            document.getElementById('h_to').value = (y + 1) + '-03-31';
+        }
+        function editFy(id, yr, d1dmy, d2dmy, d1iso, d2iso) {
+            document.getElementById('pk_id').value = id;
+            document.getElementById('f_yr').value = yr;
+            document.getElementById('f_from').value = d1dmy;
+            document.getElementById('f_to').value = d2dmy;
+            document.getElementById('h_from').value = d1iso;
+            document.getElementById('h_to').value = d2iso;
+            document.getElementById('btnSave').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        }
+        function resetFyForm() {
+            document.getElementById('pk_id').value = '';
+            document.getElementById('f_from').value = '';
+            document.getElementById('f_to').value = '';
+            document.getElementById('h_from').value = '';
+            document.getElementById('h_to').value = '';
+            document.getElementById('btnSave').value = 'SAVE';
+        }
+        </script>
+
+        {% elif mode == 'change_fy' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Current Financial Year</td>
+                    <td class="colon" width="2%">:</td>
+                    <td><strong>{{ (active_fy.date1_disp ~ ' - ' ~ active_fy.date2_disp) if active_fy else 'Not Set' }}</strong></td>
+                </tr>
+                <tr>
+                    <td class="vtext" style="vertical-align:top; padding-top:6px;">Change Financial Year</td>
+                    <td class="colon" style="vertical-align:top; padding-top:6px;">:</td>
+                    <td>
+                        <table cellspacing="0" cellpadding="0" border="0">
+                            {% for y in items %}
+                            <tr>
+                                <td style="padding:2px 0;">
+                                    <label style="font-weight:normal; cursor:pointer;">
+                                        <input type="radio" name="fin_id" value="{{ y.id }}" {{ 'checked' if y.active == 'Y' else '' }} required>
+                                        {{ y.date1_disp }} - {{ y.date2_disp }}
+                                    </label>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;"><input type="submit" value="CHANGE" class="button-common"></td>
+                </tr>
+            </table>
+        </form>
+
+        {% elif mode == 'year' %}
+        <form method="POST" id="yearMasterForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="orig_id" id="yr_orig_id" value="">
+            <input type="hidden" name="page" value="{{ pagination.page if pagination else 1 }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="12%">Year</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required">
+                        <input type="text" name="year" id="f_year_txt" class="textbox w-200" maxlength="4"
+                               inputmode="numeric" pattern="[0-9]{4}" autocomplete="off" required
+                               onpaste="return false;" ondrop="return false;" ondragstart="return false;"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,4);">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;">
+                        <input type="submit" id="btnYearSave" value="SAVE" class="button-common">
+                        <input type="reset" id="btnYearReset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetYearForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Years</span></div>
+            <table class="table-grid-view" width="100%" id="tblYearMaster">
+                <thead>
+                    <tr class="header-style">
+                        <th width="8%">S.No</th>
+                        <th>Year</th>
+                        <th width="5%">EDIT</th>
+                        <th width="10%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" id="yr_row_{{ r.id }}">
+                    <td align="center">{{ sno_base + loop.index }}</td>
+                    <td align="left">{{ r.year_name }}</td>
+                    <td align="center">
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editYear('{{ r.id }}', '{{ r.year_name }}');">
+                    </td>
+                    <td align="center">
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete Year {{ r.year_name }}?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="hidden" name="page" value="{{ pagination.page if pagination else 1 }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" align="center" style="padding:15px;">No years found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include 'includes/pagination.html' %}
+        </div>
+        <script>
+        function editYear(id, yearName) {
+            document.getElementById('yr_orig_id').value = String(id);
+            const inp = document.getElementById('f_year_txt');
+            inp.value = String(yearName);
+            document.getElementById('btnYearSave').value = 'UPDATE';
+            document.querySelectorAll('#tblYearMaster tbody tr').forEach(function(tr) {
+                tr.style.backgroundColor = '';
+            });
+            const row = document.getElementById('yr_row_' + id);
+            if (row) row.style.backgroundColor = '#fff9d7';
+            inp.focus();
+            window.scrollTo(0, 0);
+        }
+        function resetYearForm() {
+            document.getElementById('yr_orig_id').value = '';
+            document.getElementById('f_year_txt').value = '';
+            document.getElementById('btnYearSave').value = 'SAVE';
+            document.querySelectorAll('#tblYearMaster tbody tr').forEach(function(tr) {
+                tr.style.backgroundColor = '';
+            });
+        }
+        </script>
+
+        {% elif mode == 'ltc_block' %}
+        <form method="POST" id="ltcBlockForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="ltc_pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Year</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="32%">
+                        <select name="year_start" id="ltc_year" class="dropdown w-200" onchange="syncLtcDates();" required>
+                            <option value="">-- Select Year --</option>
+                            {% for yr in lookups.ltc_years %}<option value="{{ yr }}">{{ yr }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td width="16%"></td><td width="2%"></td><td width="32%"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Date</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" id="ltc_from_date" class="textbox w-150" maxlength="10" disabled>
+                    </td>
+                    <td class="vtext">To Date</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" id="ltc_to_date" class="textbox w-150" maxlength="10" disabled>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnLtcSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetLtcForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Financial Year</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="8%">Sr No.</th>
+                        <th width="14%">From Year</th>
+                        <th width="14%">To Year</th>
+                        <th>Description</th>
+                        <th width="12%">Active</th>
+                        <th width="10%">EDIT</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td>{{ r.FromYear }}</td>
+                    <td>{{ r.ToYear }}</td>
+                    <td>{{ r.description }}</td>
+                    <td>{{ 'True' if r.active else 'False' }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             data-id="{{ r.id }}" data-fy="{{ r.FromYear }}" onclick="editLtcBlock(this);">
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="6" align="center" style="padding:12px; color:#666;">No LTC Block Years found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+
+        <div style="margin-top:24px;">
+            <div class="tableheading"><span class="mainheadingborderbottom">Change LTC Year</span></div>
+            <form method="POST" style="padding:10px 4px;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="CHANGE">
+                <div style="margin-bottom:10px;">
+                    {% for r in all_blocks %}
+                    <div style="padding:3px 0;">
+                        <label style="font-weight:normal; cursor:pointer;">
+                            <input type="radio" name="block_id" value="{{ r.id }}" {{ 'checked' if r.active else '' }}>
+                            {{ r.description }}
+                        </label>
+                    </div>
+                    {% endfor %}
+                </div>
+                <input type="submit" id="btnLtcChange" value="CHANGE" class="button-common">
+            </form>
+        </div>
+
+        <script>
+        function syncLtcDates() {
+            var y = document.getElementById('ltc_year').value;
+            var fEl = document.getElementById('ltc_from_date');
+            var tEl = document.getElementById('ltc_to_date');
+            if (!y) {
+                if (fEl) fEl.value = '';
+                if (tEl) tEl.value = '';
+                return;
+            }
+            var yr = parseInt(y, 10);
+            if (fEl) fEl.value = '01/01/' + yr;
+            if (tEl) tEl.value = '31/12/' + (yr + 3);
+        }
+        function editLtcBlock(el) {
+            document.getElementById('ltc_pk_id').value = el.getAttribute('data-id') || '';
+            document.getElementById('ltc_year').value = el.getAttribute('data-fy') || '';
+            syncLtcDates();
+            document.getElementById('btnLtcSave').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        }
+        function resetLtcForm() {
+            document.getElementById('ltcBlockForm').reset();
+            document.getElementById('ltc_pk_id').value = '';
+            document.getElementById('ltc_year').value = '';
+            syncLtcDates();
+            document.getElementById('btnLtcSave').value = 'SAVE';
+        }
+        </script>
+
+        {% elif mode == 'association' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Association Name</td><td class="colon">:</td><td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" required> <span class="required-star">*</span></td>
+                    <td class="vtext" width="18%">Fees</td><td class="colon">:</td><td width="32%"><input type="number" name="fees" id="f_fees" class="textbox w-150" value="0"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" id="f_rem" class="textbox w-250"></td>
+                    <td class="vtext">Used in Pension</td><td class="colon">:</td><td><label><input type="checkbox" name="pension" id="f_pen" value="1"> Yes</label></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').value='SAVE';">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Associations</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Association Name</th><th width="12%">Fees</th><th>Remarks</th><th width="14%">Used in Pension</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td align="right">{{ r.Fees }}</td><td align="left">{{ r.Remarks }}</td>
+                    <td>{{ 'Yes' if r.Pension else 'No' }}</td>
+                    <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" onclick="document.getElementById('pk_id').value='{{ r.id }}';document.getElementById('f_name').value='{{ r.name|e }}';document.getElementById('f_fees').value='{{ r.Fees }}';document.getElementById('f_rem').value='{{ r.Remarks|e }}';document.getElementById('f_pen').checked={{ 'true' if r.Pension else 'false' }};document.getElementById('btnSave').value='UPDATE';window.scrollTo(0,0);"></td>
+                    <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this association?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'nature' %}
+        <form method="POST" id="natureForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="nat_pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="14%">Nature Name</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="84%">
+                        <input type="text" name="nature_name" id="f_nat_name" class="textbox w-250" maxlength="50" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;">
+                        <input type="submit" id="btnNatSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetNatureForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Natures</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th>Nature Name</th>
+                        <th width="10%">EDIT</th>
+                        <th width="10%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td align="left">{{ r.name }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             data-id="{{ r.id }}" data-name="{{ r.name }}" onclick="editNature(this);">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this nature?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="4" align="center" style="padding:12px; color:#666;">No natures found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+        <script>
+        function editNature(el) {
+            document.getElementById('nat_pk_id').value = el.getAttribute('data-id') || '';
+            document.getElementById('f_nat_name').value = el.getAttribute('data-name') || '';
+            document.getElementById('btnNatSave').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        }
+        function resetNatureForm() {
+            document.getElementById('nat_pk_id').value = '';
+            document.getElementById('btnNatSave').value = 'SAVE';
+        }
+        </script>
+
+        {% elif mode == 'formula' %}
+        <table width="100%" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+                <!-- Left: Description / Formula / Order form -->
+                <td valign="top" width="42%">
+                    <form method="POST" id="formulaForm">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="pk_id" id="pk_id" value="">
+                        <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                            <tr>
+                                <td class="vtext" width="26%">Description</td>
+                                <td class="colon" width="4%">:</td>
+                                <td class="required">
+                                    <input type="text" name="formula_desc" id="f_desc" maxlength="100" class="textbox w-250" required>
+                                    <span class="required-star">*</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="vtext">Formula</td>
+                                <td class="colon">:</td>
+                                <td class="required">
+                                    <input type="text" name="formula" id="f_form" maxlength="255" class="textbox w-250" readonly required>
+                                    <span class="required-star">*</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="vtext">Order</td>
+                                <td class="colon">:</td>
+                                <td class="required">
+                                    <input type="text" name="orderlevel" id="f_ord" maxlength="2" class="textbox w-100" pattern="[0-9]{1,2}" required>
+                                    <span class="required-star">*</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td colspan="2"></td>
+                                <td style="padding-top:10px;">
+                                    <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                                    <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetFormulaForm();">
+                                </td>
+                            </tr>
+                        </table>
+                    </form>
+                </td>
+
+                <!-- Center: Live 4x5 Formula Keypad -->
+                <td valign="top" width="20%" style="padding:0 12px;">
+                    <table cellspacing="3" cellpadding="0" border="0">
+                        <tr>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="+" title="+ (Plus)" onclick="appendFormulaSign('+')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="-" title="- (Minus)" onclick="appendFormulaSign('-')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="*" title="* (Multiply)" onclick="appendFormulaSign('*')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="/" title="/ (Divide)" onclick="appendFormulaSign('/')"></td>
+                        </tr>
+                        <tr>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="(" title="(" onclick="appendFormulaSign('(')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value=")" title=")" onclick="appendFormulaSign(')')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="0" title="0" onclick="appendFormulaSign('0')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="1" title="1" onclick="appendFormulaSign('1')"></td>
+                        </tr>
+                        <tr>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="2" title="2" onclick="appendFormulaSign('2')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="3" title="3" onclick="appendFormulaSign('3')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="4" title="4" onclick="appendFormulaSign('4')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="5" title="5" onclick="appendFormulaSign('5')"></td>
+                        </tr>
+                        <tr>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="6" title="6" onclick="appendFormulaSign('6')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="7" title="7" onclick="appendFormulaSign('7')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="8" title="8" onclick="appendFormulaSign('8')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="9" title="9" onclick="appendFormulaSign('9')"></td>
+                        </tr>
+                        <tr>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="." title=". (Dot)" onclick="appendFormulaSign('.')"></td>
+                            <td><input type="button" class="button-common" style="width:36px; min-height:26px; padding:2px 0;" value="Cl" title="Clear Formula One By One" onclick="clearFormulaOne()"></td>
+                            <td colspan="2"><input type="button" class="button-common" style="width:75px; min-height:26px; padding:2px 0;" value="Cl All" title="Clear Whole Formula" onclick="clearFormulaAll()"></td>
+                        </tr>
+                    </table>
+                </td>
+
+                <!-- Right: Clickable Head List (appends "<id>" into Formula) -->
+                <td valign="top" width="38%">
+                    <div class="tablesubheading"><span class="subheadingborderbottom">Head List</span></div>
+                    <div style="max-height:175px; overflow-y:auto; border:1px solid #d4d4d4;">
+                        <table class="table-grid-view" width="100%">
+                            <thead>
+                                <tr class="header-style">
+                                    <th width="14%">S. No.</th>
+                                    <th width="16%">Id</th>
+                                    <th>Description</th>
+                                    <th width="24%">Type</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            {% for h in lookups.heads %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                                <td>{{ loop.index }}</td>
+                                <td>
+                                    <a href="javascript:void(0);" onclick="appendHeadId('{{ h.id }}')" style="font-weight:bold; text-decoration:underline; color:#1d4ed8;" title="Click to add Head {{ h.id }} to Formula">{{ h.id }}</a>
+                                </td>
+                                <td align="left">{{ h.name }}</td>
+                                <td>{{ 'Earnings' if h.headtype == 'E' else 'Deductions' }}</td>
+                            </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </td>
+            </tr>
+        </table>
+
+        <!-- Bottom: Full-Width List of Formula(s) -->
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Formula(s)</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th>Description</th>
+                        <th>Formula</th>
+                        <th width="8%">Order</th>
+                        <th width="8%">EDIT</th>
+                        <th width="8%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td align="left"><b>{{ r.formula_desc }}</b></td>
+                    <td align="left"><code>{{ r.formula }}</code></td>
+                    <td>{{ r.orderlevel }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editFormula('{{ r.id }}', '{{ r.formula_desc|e }}', '{{ r.formula|e }}', '{{ r.orderlevel }}');">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this formula?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" align="center" style="padding:15px;">No formulas found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include 'includes/pagination.html' %}
+        </div>
+
+        <script>
+        function appendFormulaSign(ch) {
+            var el = document.getElementById('f_form');
+            if (el) el.value = (el.value || '') + ch;
+        }
+        function appendHeadId(id) {
+            var el = document.getElementById('f_form');
+            if (el) el.value = (el.value || '') + '"' + id + '"';
+        }
+        function clearFormulaOne() {
+            var el = document.getElementById('f_form');
+            if (!el || !el.value) return;
+            var v = el.value;
+            if (v.endsWith('"')) {
+                var idx = v.lastIndexOf('"', v.length - 2);
+                el.value = idx >= 0 ? v.slice(0, idx) : v.slice(0, -1);
+            } else {
+                el.value = v.slice(0, -1);
+            }
+        }
+        function clearFormulaAll() {
+            var el = document.getElementById('f_form');
+            if (el) el.value = '';
+        }
+        function editFormula(id, desc, form, ord) {
+            document.getElementById('pk_id').value = id;
+            document.getElementById('f_desc').value = desc;
+            document.getElementById('f_form').value = form;
+            document.getElementById('f_ord').value = ord;
+            document.getElementById('btnSave').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        }
+        function resetFormulaForm() {
+            document.getElementById('pk_id').value = '';
+            document.getElementById('f_form').value = '';
+            document.getElementById('btnSave').value = 'SAVE';
+        }
+        </script>
+
+        {% elif mode == 'loan_nature' %}
+        <form method="POST" id="loanNatureForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="ln_pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Loan Nature Name</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="82%">
+                        <input type="text" name="loan_nature" id="f_ln_name" class="textbox w-250" maxlength="50" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Is Refundable?</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="checkbox" name="refundable" id="f_ln_ref" value="Y">
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;">
+                        <input type="submit" id="btnLnSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetLoanNatureForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Loan Natures</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th>Loan Nature Name</th>
+                        <th width="16%">Is Refundable?</th>
+                        <th width="10%">EDIT</th>
+                        <th width="10%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td align="left">{{ r.name }}</td>
+                    <td>{{ 'YES' if (r.refundable or '')|upper == 'Y' else 'NO' }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             data-id="{{ r.id }}" data-name="{{ r.name }}" data-ref="{{ 'Y' if (r.refundable or '')|upper == 'Y' else 'N' }}"
+                             onclick="editLoanNature(this);">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this loan nature?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="5" align="center" style="padding:12px; color:#666;">No loan natures found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+        <script>
+        function editLoanNature(el) {
+            document.getElementById('ln_pk_id').value = el.getAttribute('data-id') || '';
+            document.getElementById('f_ln_name').value = el.getAttribute('data-name') || '';
+            document.getElementById('f_ln_ref').checked = (el.getAttribute('data-ref') === 'Y');
+            document.getElementById('btnLnSave').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        }
+        function resetLoanNatureForm() {
+            document.getElementById('ln_pk_id').value = '';
+            document.getElementById('f_ln_ref').checked = false;
+            document.getElementById('btnLnSave').value = 'SAVE';
+        }
+        </script>
+
+        {% elif mode == 'da_rate' %}
+        <form method="POST" id="daRateForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="da_pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="20%">Define Rate For</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="28%">
+                        <label style="font-weight:normal; cursor:pointer;">
+                            <input type="radio" name="ratedefinedfor" id="f_da_for" value="1" checked> DA
+                        </label>
+                    </td>
+                    <td width="20%"></td><td width="2%"></td><td width="28%"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Paid Rate</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="paidrate" id="f_da_paid" class="textbox w-150" maxlength="6" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Actual Rate</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="actualrate" id="f_da_act" class="textbox w-150" maxlength="6" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Effective From Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="fromdate" id="f_da_from" class="textbox datepicker w-150" maxlength="10" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Effective To Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="todate" id="f_da_to" class="textbox datepicker w-150" maxlength="10" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Formula for Non Teaching</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="formula_nt" id="f_da_fnt" class="dropdown w-200">
+                            <option value="0">---Select Formula---</option>
+                            {% for f in lookups.formulas %}<option value="{{ f.id }}">{{ f.formula_desc }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Formula for Teaching</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="formula_t" id="f_da_ft" class="dropdown w-200">
+                            <option value="0">---Select Formula---</option>
+                            {% for f in lookups.formulas %}<option value="{{ f.id }}">{{ f.formula_desc }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Is Used In Pension</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <input type="checkbox" name="is_pension" id="f_da_pen" value="1">
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnDaSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetDaForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of DA/MA Defined Rate(s)</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S. No.</th>
+                        <th width="11%">Rate Defined For</th>
+                        <th width="9%">Paid Rate</th>
+                        <th width="9%">Actual Rate</th>
+                        <th width="13%">Effective From Date</th>
+                        <th width="13%">Effective To Date</th>
+                        <th width="11%">Non Teaching</th>
+                        <th width="11%">Teaching</th>
+                        <th width="9%">EDIT</th>
+                        <th width="9%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td align="left">{{ r.rate_label }}</td>
+                    <td>{{ r.paidrate_disp }}</td>
+                    <td>{{ r.actualrate_disp }}</td>
+                    <td>{{ r.fromdate_disp }}</td>
+                    <td>{{ r.todate_disp or '' }}</td>
+                    <td>{{ r.f_nt }}</td>
+                    <td>{{ r.f_t }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             data-id="{{ r.id }}"
+                             data-paid="{{ r.paidrate_disp }}"
+                             data-act="{{ r.actualrate_disp }}"
+                             data-from="{{ r.fromdate or '' }}"
+                             data-to="{{ r.todate or '' }}"
+                             data-fnt="{{ r.f_nt or '0' }}"
+                             data-ft="{{ r.f_t or '0' }}"
+                             data-pen="{{ '1' if r.is_pension else '0' }}"
+                             onclick="editDaRate(this);">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this DA rate?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="10" align="center" style="padding:12px; color:#666;">No DA/MA rates defined.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+        <script>
+        function setFpDate(id, isoVal) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            if (el._flatpickr) {
+                if (isoVal) el._flatpickr.setDate(isoVal, true);
+                else el._flatpickr.clear();
+            } else {
+                el.value = isoVal || '';
+            }
+        }
+        function editDaRate(el) {
+            document.getElementById('da_pk_id').value = el.getAttribute('data-id') || '';
+            document.getElementById('f_da_paid').value = el.getAttribute('data-paid') || '';
+            document.getElementById('f_da_act').value = el.getAttribute('data-act') || '';
+            setFpDate('f_da_from', el.getAttribute('data-from') || '');
+            setFpDate('f_da_to', el.getAttribute('data-to') || '');
+            document.getElementById('f_da_fnt').value = el.getAttribute('data-fnt') || '0';
+            document.getElementById('f_da_ft').value = el.getAttribute('data-ft') || '0';
+            document.getElementById('f_da_pen').checked = (el.getAttribute('data-pen') === '1');
+            document.getElementById('btnDaSave').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        }
+        function resetDaForm() {
+            document.getElementById('da_pk_id').value = '';
+            setFpDate('f_da_from', '');
+            setFpDate('f_da_to', '');
+            document.getElementById('f_da_pen').checked = false;
+            document.getElementById('btnDaSave').value = 'SAVE';
+        }
+        </script>
+
+        {% elif mode == 'bank' %}
+        <form method="POST" id="bankForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="bk_pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Bank Name</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="30%">
+                        <input type="text" name="bankname" id="f_bn" class="textbox w-250" maxlength="255" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Branch Name</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="30%">
+                        <input type="text" name="branch_name" id="f_br" class="textbox w-250" maxlength="255" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">City</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="city_name" id="f_city" class="textbox w-250" maxlength="100" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">State</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="state_name" id="f_st" class="textbox w-250" maxlength="100" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">IFSC Code</td><td class="colon">:</td>
+                    <td><input type="text" name="ifsc_code" id="f_ifsc" class="textbox w-250" maxlength="50"></td>
+                    <td class="vtext">MICR Number</td><td class="colon">:</td>
+                    <td><input type="text" name="micr_no" id="f_micr" class="textbox w-250" maxlength="50"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">First Contact Person</td><td class="colon">:</td>
+                    <td><input type="text" name="cp1" id="f_cp1" class="textbox w-250" maxlength="255"></td>
+                    <td class="vtext">First Contact Number</td><td class="colon">:</td>
+                    <td><input type="text" name="cn1" id="f_cn1" class="textbox w-200" maxlength="50" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'');"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Second Contact Person</td><td class="colon">:</td>
+                    <td><input type="text" name="cp2" id="f_cp2" class="textbox w-250" maxlength="255"></td>
+                    <td class="vtext">Second Contact Number</td><td class="colon">:</td>
+                    <td><input type="text" name="cn2" id="f_cn2" class="textbox w-200" maxlength="50" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'');"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Address</td><td class="colon">:</td>
+                    <td><textarea name="address" id="f_addr" rows="2" class="textbox w-250" maxlength="255"></textarea></td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td><textarea name="remarks" id="f_rem" rows="2" class="textbox w-250" maxlength="255"></textarea></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnBankSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetBankForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Banks</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th>Bank Name</th>
+                        <th>Branch Name</th>
+                        <th>City</th>
+                        <th>State</th>
+                        <th>IFSC Code</th>
+                        <th width="6%">EDIT</th>
+                        <th width="6%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                    <td align="left">{{ r.bankname }}</td>
+                    <td align="left">{{ r.branch_name }}</td>
+                    <td align="left">{{ r.city_name }}</td>
+                    <td align="left">{{ r.state_name }}</td>
+                    <td align="left">{{ r.ifsc_code }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editBank('{{ r.id }}');">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this bank?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="8" align="center" style="padding:12px; color:#666;">No banks found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+        <script>
+        function editBank(pkId) {
+            fetch('/payroll/api/bank_detail/' + encodeURIComponent(pkId), { credentials: 'same-origin' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(d) {
+                    if (!d || !d.found || !d.record) return;
+                    var r = d.record;
+                    document.getElementById('bk_pk_id').value = r.id || '';
+                    document.getElementById('f_bn').value = r.bankname || '';
+                    document.getElementById('f_br').value = r.branch_name || '';
+                    document.getElementById('f_city').value = r.city_name || '';
+                    document.getElementById('f_st').value = r.state_name || '';
+                    document.getElementById('f_ifsc').value = r.ifsc_code || '';
+                    document.getElementById('f_micr').value = r.micr_no || '';
+                    document.getElementById('f_cp1').value = r.cp1 || '';
+                    document.getElementById('f_cn1').value = r.cn1 || '';
+                    document.getElementById('f_cp2').value = r.cp2 || '';
+                    document.getElementById('f_cn2').value = r.cn2 || '';
+                    document.getElementById('f_addr').value = r.address || '';
+                    document.getElementById('f_rem').value = r.remarks || '';
+                    document.getElementById('btnBankSave').value = 'UPDATE';
+                    window.scrollTo(0, 0);
+                })
+                .catch(function() {});
+        }
+        function resetBankForm() {
+            document.getElementById('bk_pk_id').value = '';
+            document.getElementById('btnBankSave').value = 'SAVE';
+        }
+        </script>
+
+        {% elif mode == 'salary_head' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Description</td><td class="colon">:</td><td class="required" width="34%"><input type="text" name="description" id="f_desc" class="textbox w-250" required> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Short Description</td><td class="colon">:</td><td width="34%"><input type="text" name="shortdesc" id="f_sh" class="textbox w-200"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Head Type</td><td class="colon">:</td><td><select name="headtype" id="f_ht" class="dropdown w-200"><option value="E">Earnings</option><option value="D">Deductions</option></select></td>
+                    <td class="vtext">Formula</td><td class="colon">:</td><td><select name="fk_formulaid" id="f_fm" class="dropdown w-200"><option value="">-- Fixed/Manual --</option>{% for f in lookups.formulas %}<option value="{{ f.id }}">{{ f.formula_desc }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Display Order</td><td class="colon">:</td><td><input type="number" name="displayorder" id="f_ord" class="textbox w-100" value="1"></td>
+                    <td class="vtext">Options</td><td class="colon">:</td><td><label><input type="checkbox" name="taxable" id="f_tax" value="Y" checked> Taxable</label> &nbsp;<label><input type="checkbox" name="active" id="f_act" value="Y" checked> Active</label></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').value='SAVE';">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Salary Heads ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">ID</th><th>Description</th><th>Short</th><th>Type</th><th>Formula</th><th width="7%">Order</th><th width="7%">Active</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ r.id }}</td><td align="left"><b>{{ r.description }}</b></td><td align="left">{{ r.shortdesc }}</td>
+                    <td>{{ 'Earning' if r.headtype=='E' else 'Deduction' }}</td><td align="left">{{ r.formula_name or '-' }}</td>
+                    <td>{{ r.displayorder }}</td><td>{{ r.active }}</td>
+                    <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" onclick="document.getElementById('pk_id').value='{{ r.id }}';document.getElementById('f_desc').value='{{ r.description|e }}';document.getElementById('f_sh').value='{{ r.shortdesc|e }}';document.getElementById('f_ht').value='{{ r.headtype }}';document.getElementById('f_ord').value='{{ r.displayorder }}';document.getElementById('btnSave').value='UPDATE';window.scrollTo(0,0);"></td>
+                    <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this salary head?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'head_slab' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Head Name</td><td class="colon">:</td><td class="required" width="34%"><select name="head_id" class="dropdown w-250" required><option value="">-- Select --</option>{% for h in lookups.heads %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">City Category</td><td class="colon">:</td><td width="34%"><select name="cc_id" class="dropdown w-200"><option value="">-- Any --</option>{% for c in lookups.city_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Class</td><td class="colon">:</td><td><select name="class_id" class="dropdown w-200"><option value="">-- Any --</option>{% for c in lookups.classes %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Amount / %</td><td class="colon">:</td><td><input type="number" step="0.01" name="amount" class="textbox w-150" value="0"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Amt</td><td class="colon">:</td><td><input type="number" step="0.01" name="fromamt" class="textbox w-150" value="0"></td>
+                    <td class="vtext">To Amt</td><td class="colon">:</td><td><input type="number" step="0.01" name="toamt" class="textbox w-150" value="0"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Head Slab ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Head</th><th>City Cat</th><th>Class</th><th>From</th><th>To</th><th>Amount</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td align="left"><b>{{ r.head_name }}</b></td><td>{{ r.city_cat or '-' }}</td><td>{{ r.class_name or '-' }}</td>
+                    <td align="right">{{ r.fromamt }}</td><td align="right">{{ r.toamt }}</td><td align="right">{{ r.amount }}</td>
+                    <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this slab?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'grade' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Grade Name</td><td class="colon">:</td><td class="required" width="34%"><input type="text" name="gradename" id="f_gn" class="textbox w-250" required> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Grade Pay</td><td class="colon">:</td><td width="34%"><input type="number" name="gradepay" id="f_gp" class="textbox w-150" value="0"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Level / Code</td><td class="colon">:</td><td><input type="text" name="gradecode" id="f_gc" class="textbox w-150"></td>
+                    <td class="vtext">Increment Type</td><td class="colon">:</td><td><select name="inctype" id="f_it" class="dropdown w-150"><option value="P">Percentage</option><option value="F">Fixed</option></select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">G1 / G2</td><td class="colon">:</td><td><input type="number" name="g1" id="f_g1" class="textbox w-100" value="0"> - <input type="number" name="g2" id="f_g2" class="textbox w-100" value="0"></td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" id="f_rem" class="textbox w-200"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').value='SAVE';">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Grades ({{ pagination.total }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Grade Name</th><th>Details</th><th>Grade Pay</th><th>Level</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                    <td align="left"><b>{{ r.gradename }}</b></td><td align="left">{{ r.gradedetails }}</td><td align="right">{{ r.gradepay }}</td><td>{{ r.gradecode }}</td>
+                    <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" onclick="document.getElementById('pk_id').value='{{ r.id }}';document.getElementById('f_gn').value='{{ r.gradename|e }}';document.getElementById('f_gp').value='{{ r.gradepay }}';document.getElementById('f_gc').value='{{ r.gradecode|e }}';document.getElementById('btnSave').value='UPDATE';window.scrollTo(0,0);"></td>
+                    <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this grade?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+
+        {% elif mode == 'paymatrix' %}
+        <form method="POST" id="pmForm" onsubmit="return validatePmSave();">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="view" id="pm_view_flag" value="{{ filters.view }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="22%">Level Type</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="31%">
+                        <select name="level_type" id="pm_ltype" class="dropdown w-250">
+                            <option value="0">--Select Level--</option>
+                            <option value="ACP" {{ 'selected' if filters.level_type == 'ACP' else '' }}>ACP Level</option>
+                            <option value="FCP" {{ 'selected' if filters.level_type == 'FCP' else '' }}>FCP Level</option>
+                            <option value="ACADEMIC" {{ 'selected' if filters.level_type == 'ACADEMIC' else '' }}>Academic Level</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td width="16%"></td><td width="2%"></td><td width="27%"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Existing Pay Band(Grade)</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="grade_id" id="pm_grade" class="dropdown w-250">
+                            <option value="">--Select Grade --</option>
+                            {% for g in lookups.grades_fmt %}
+                            <option value="{{ g.id }}" {{ 'selected' if filters.grade_id == g.id else '' }}>{{ g.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Horizontal Level</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="hl" id="pm_hl" class="dropdown w-200">
+                            <option value="">--Select Level Number--</option>
+                            <option value="0" {{ 'selected' if filters.hl == '0' else '' }}>DL</option>
+                            {% for lvl in range(1, 25) %}
+                            <option value="{{ lvl }}" {{ 'selected' if filters.hl == (lvl|string) else '' }}>L{{ lvl }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:8px 0;">
+                <input type="button" id="btnPmView" value="View" class="button-common" onclick="loadPmView();">
+                <input type="button" id="btnPmReset" value="RESET" class="button-common" style="margin-left:6px;" onclick="resetPmForm();">
+                <span id="pmViewMsg" class="lblmessage" style="margin-left:10px; color:#b91c1c; font-weight:600;"></span>
+            </div>
+            <div id="pmEntryWrap" style="width:100%; height:250px; overflow:auto; border:1px solid #4a8bc2; background:#fff;">
+                {% if items %}
+                <table class="table-grid-view" width="100%" id="pmEntryTable">
+                    <thead>
+                        <tr class="header-style" align="center">
+                            <th width="8%">S.No.</th>
+                            <th width="38%">Horizontal Level</th>
+                            <th width="18%">Vertical Level</th>
+                            <th width="36%">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for r in items %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                            <td>{{ r.sno }}</td>
+                            <td>{{ r.hl_label }}</td>
+                            <td>{{ r.vl }}</td>
+                            <td><input type="text" name="amount_{{ r.vl }}" value="{{ r.amount }}" class="textbox w-150" autocomplete="off" inputmode="decimal"></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </div>
+            <div style="margin:8px 0;">
+                <input type="submit" id="btnPmSave" value="SAVE" class="button-common">
+                <span id="pmSaveMsg" class="lblmessage" style="margin-left:10px; color:#b91c1c; font-weight:600;"></span>
+            </div>
+            <div id="pmMatrixWrap" style="width:100%; height:250px; overflow:auto; border:1px solid #4a8bc2; background:#fff;">
+                {% if matrix_view and matrix_view.columns %}
+                <table class="table-grid-view" width="100%" id="pmMatrixTable">
+                    <thead>
+                        <tr class="header-style" align="center">
+                            <th rowspan="2" style="min-width:65px; position:sticky; left:0; z-index:2; background:#2d5a27; color:#fff;">Level</th>
+                            {% for col in matrix_view.columns %}
+                            <th style="min-width:95px; cursor:pointer;" title="Click to load {{ col.hl_label }} ({{ col.grade_name }}) into editor"
+                                onclick="selectPmColumn('{{ col.grade_id }}', '{{ col.hl }}');">{{ col.hl_label }}</th>
+                            {% endfor %}
+                        </tr>
+                        <tr class="header-style" align="center">
+                            {% for col in matrix_view.columns %}
+                            <th style="font-size:10px; font-weight:normal; white-space:nowrap; cursor:pointer;"
+                                onclick="selectPmColumn('{{ col.grade_id }}', '{{ col.hl }}');">{{ col.grade_name }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in matrix_view.rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                            <td style="font-weight:bold; position:sticky; left:0; background:#f8fafc;">{{ row.vl }}</td>
+                            {% for val in row.cells %}
+                            <td align="right">{{ val }}</td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </div>
+        </form>
+        <script>
+        (function() {
+            var ltEl = document.getElementById('pm_ltype');
+            var grEl = document.getElementById('pm_grade');
+            var hlEl = document.getElementById('pm_hl');
+            var entryWrap = document.getElementById('pmEntryWrap');
+            var matrixWrap = document.getElementById('pmMatrixWrap');
+            var viewMsg = document.getElementById('pmViewMsg');
+            var saveMsg = document.getElementById('pmSaveMsg');
+            var viewFlag = document.getElementById('pm_view_flag');
+            var cellSeq = 0;
+            var viewSeq = 0;
+
+            function clearEl(el) {
+                while (el && el.firstChild) el.removeChild(el.firstChild);
+            }
+            function getJson(u, cb) {
+                fetch(u, { credentials: 'same-origin' })
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .then(function(d) { if (d) cb(d); })
+                    .catch(function() {});
+            }
+
+            function renderEntryGrid(rows) {
+                clearEl(entryWrap);
+                if (!rows || !rows.length) return;
+                var tbl = document.createElement('table');
+                tbl.className = 'table-grid-view';
+                tbl.style.width = '100%';
+                tbl.id = 'pmEntryTable';
+
+                var thead = document.createElement('thead');
+                var htr = document.createElement('tr');
+                htr.className = 'header-style';
+                htr.align = 'center';
+                [
+                    { t: 'S.No.', w: '8%' },
+                    { t: 'Horizontal Level', w: '38%' },
+                    { t: 'Vertical Level', w: '18%' },
+                    { t: 'Amount', w: '36%' }
+                ].forEach(function(h) {
+                    var th = document.createElement('th');
+                    th.style.width = h.w;
+                    th.textContent = h.t;
+                    htr.appendChild(th);
+                });
+                thead.appendChild(htr);
+                tbl.appendChild(thead);
+
+                var tbody = document.createElement('tbody');
+                rows.forEach(function(r, idx) {
+                    var tr = document.createElement('tr');
+                    tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+                    tr.align = 'center';
+
+                    var td1 = document.createElement('td'); td1.textContent = String(r.sno); tr.appendChild(td1);
+                    var td2 = document.createElement('td'); td2.textContent = String(r.hl_label || ''); tr.appendChild(td2);
+                    var td3 = document.createElement('td'); td3.textContent = String(r.vl); tr.appendChild(td3);
+                    var td4 = document.createElement('td');
+                    var inp = document.createElement('input');
+                    inp.type = 'text';
+                    inp.name = 'amount_' + r.vl;
+                    inp.value = (r.amount !== null && r.amount !== undefined) ? String(r.amount) : '';
+                    inp.className = 'textbox w-150';
+                    inp.autocomplete = 'off';
+                    inp.setAttribute('inputmode', 'decimal');
+                    td4.appendChild(inp);
+                    tr.appendChild(td4);
+                    tbody.appendChild(tr);
+                });
+                tbl.appendChild(tbody);
+                entryWrap.appendChild(tbl);
+            }
+
+            function renderMatrixView(data) {
+                clearEl(matrixWrap);
+                var cols = (data && data.columns) || [];
+                var rows = (data && data.rows) || [];
+                if (!cols.length || !rows.length) {
+                    var p = document.createElement('div');
+                    p.style.padding = '16px';
+                    p.style.textAlign = 'center';
+                    p.style.color = '#666';
+                    p.textContent = 'No Pay Matrix records found for selected criteria.';
+                    matrixWrap.appendChild(p);
+                    return;
+                }
+                var tbl = document.createElement('table');
+                tbl.className = 'table-grid-view';
+                tbl.style.width = '100%';
+                tbl.id = 'pmMatrixTable';
+
+                var thead = document.createElement('thead');
+                var tr1 = document.createElement('tr');
+                tr1.className = 'header-style'; tr1.align = 'center';
+                var thLvl = document.createElement('th');
+                thLvl.rowSpan = 2;
+                thLvl.style.minWidth = '65px';
+                thLvl.style.position = 'sticky';
+                thLvl.style.left = '0';
+                thLvl.style.zIndex = '2';
+                thLvl.style.background = '#2d5a27';
+                thLvl.style.color = '#fff';
+                thLvl.textContent = 'Level';
+                tr1.appendChild(thLvl);
+
+                var tr2 = document.createElement('tr');
+                tr2.className = 'header-style'; tr2.align = 'center';
+
+                cols.forEach(function(c) {
+                    var th1 = document.createElement('th');
+                    th1.style.minWidth = '95px';
+                    th1.style.cursor = 'pointer';
+                    th1.title = 'Click to load ' + c.hl_label + ' (' + c.grade_name + ') into editor';
+                    th1.textContent = c.hl_label;
+                    th1.addEventListener('click', function() { window.selectPmColumn(c.grade_id, String(c.hl)); });
+                    tr1.appendChild(th1);
+
+                    var th2 = document.createElement('th');
+                    th2.style.fontSize = '10px';
+                    th2.style.fontWeight = 'normal';
+                    th2.style.whiteSpace = 'nowrap';
+                    th2.style.cursor = 'pointer';
+                    th2.textContent = c.grade_name;
+                    th2.addEventListener('click', function() { window.selectPmColumn(c.grade_id, String(c.hl)); });
+                    tr2.appendChild(th2);
+                });
+                thead.appendChild(tr1);
+                thead.appendChild(tr2);
+                tbl.appendChild(thead);
+
+                var tbody = document.createElement('tbody');
+                rows.forEach(function(row, idx) {
+                    var tr = document.createElement('tr');
+                    tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+                    tr.align = 'center';
+                    var tdL = document.createElement('td');
+                    tdL.style.fontWeight = 'bold';
+                    tdL.style.position = 'sticky';
+                    tdL.style.left = '0';
+                    tdL.style.background = '#f8fafc';
+                    tdL.textContent = String(row.vl);
+                    tr.appendChild(tdL);
+                    (row.cells || []).forEach(function(val) {
+                        var td = document.createElement('td');
+                        td.align = 'right';
+                        td.textContent = val || '';
+                        tr.appendChild(td);
+                    });
+                    tbody.appendChild(tr);
+                });
+                tbl.appendChild(tbody);
+                matrixWrap.appendChild(tbl);
+            }
+
+            function loadEntryCells() {
+                if (saveMsg) saveMsg.textContent = '';
+                var hlVal = (hlEl && hlEl.value) || '';
+                if (hlVal === '') {
+                    clearEl(entryWrap);
+                    return;
+                }
+                var seq = ++cellSeq;
+                var q = new URLSearchParams();
+                q.set('level_type', (ltEl && ltEl.value !== '0') ? ltEl.value : '');
+                q.set('grade_id', (grEl && grEl.value) || '');
+                q.set('hl', hlVal);
+                getJson('/payroll/api/paymatrix_cells?' + q.toString(), function(d) {
+                    if (seq !== cellSeq) return;
+                    renderEntryGrid(d.rows || []);
+                });
+            }
+
+            if (ltEl) ltEl.addEventListener('change', loadEntryCells);
+            if (grEl) grEl.addEventListener('change', loadEntryCells);
+            if (hlEl) hlEl.addEventListener('change', loadEntryCells);
+
+            window.loadPmView = function() {
+                if (viewMsg) viewMsg.textContent = '';
+                if (saveMsg) saveMsg.textContent = '';
+                var lt = (ltEl && ltEl.value) || '0';
+                if (!lt || lt === '0') {
+                    if (viewMsg) viewMsg.textContent = 'Please select Level Type.';
+                    clearEl(matrixWrap);
+                    return;
+                }
+                if (viewFlag) viewFlag.value = '1';
+                var seq = ++viewSeq;
+                var q = new URLSearchParams();
+                q.set('level_type', lt);
+                if (grEl && grEl.value) q.set('grade_id', grEl.value);
+                if (hlEl && hlEl.value !== '') q.set('hl', hlEl.value);
+                getJson('/payroll/api/paymatrix_view?' + q.toString(), function(d) {
+                    if (seq !== viewSeq) return;
+                    renderMatrixView(d);
+                });
+            };
+
+            window.selectPmColumn = function(gradeId, hlVal) {
+                if (grEl) grEl.value = gradeId || '';
+                if (hlEl) hlEl.value = hlVal !== undefined ? String(hlVal) : '';
+                loadEntryCells();
+                entryWrap.scrollTop = 0;
+            };
+
+            window.resetPmForm = function() {
+                if (ltEl) ltEl.value = '0';
+                if (grEl) grEl.value = '';
+                if (hlEl) hlEl.value = '';
+                if (viewFlag) viewFlag.value = '';
+                if (viewMsg) viewMsg.textContent = '';
+                if (saveMsg) saveMsg.textContent = '';
+                clearEl(entryWrap);
+                clearEl(matrixWrap);
+            };
+
+            window.validatePmSave = function() {
+                if (saveMsg) saveMsg.textContent = '';
+                if (!ltEl || !ltEl.value || ltEl.value === '0') {
+                    if (saveMsg) saveMsg.textContent = 'Please select Level Type.';
+                    return false;
+                }
+                if (!grEl || !grEl.value) {
+                    if (saveMsg) saveMsg.textContent = 'Please select Existing Pay Band(Grade).';
+                    return false;
+                }
+                if (!hlEl || hlEl.value === '') {
+                    if (saveMsg) saveMsg.textContent = 'Please select Horizontal Level.';
+                    return false;
+                }
+                var inputs = entryWrap.querySelectorAll('input[name^="amount_"]');
+                var hasAny = false;
+                for (var i = 0; i < inputs.length; i++) {
+                    var v = inputs[i].value.trim();
+                    if (v !== '') {
+                        if (isNaN(Number(v)) || Number(v) < 0) {
+                            if (saveMsg) saveMsg.textContent = 'Please enter valid numeric Amount values.';
+                            inputs[i].focus();
+                            return false;
+                        }
+                        hasAny = true;
+                    }
+                }
+                if (!hasAny) {
+                    if (saveMsg) saveMsg.textContent = 'Please enter at least one Amount in the Pay Matrix grid.';
+                    return false;
+                }
+                return true;
+            };
+        })();
+        </script>
+
+        {% elif mode == 'ddo_dept' %}
+        <form method="POST" id="ddoDeptForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">DDO Name</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required">
+                        <select name="ddo_id" id="ddoDeptSel" class="dropdown w-250" required onchange="loadDdoMappedDepts(this.value);">
+                            <option value="">-- Select DDO Name --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}">{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext" style="vertical-align:top; padding-top:6px;">Department</td>
+                    <td class="colon" style="vertical-align:top; padding-top:6px;">:</td>
+                    <td class="required">
+                        <div style="display:inline-block; vertical-align:top; width:340px; height:160px; overflow-y:auto; border:1px solid #d4d4d4; padding:6px 8px; background:#fff;">
+                            <div style="border-bottom:1px solid #e5e7eb; padding-bottom:4px; margin-bottom:4px;">
+                                <label style="font-weight:bold; cursor:pointer;">
+                                    <input type="checkbox" id="chkAllDdoDepts" onclick="toggleAllDdoDepts(this.checked);"> Select all
+                                </label>
+                            </div>
+                            {% for dp in lookups.departments %}
+                            <div style="padding:2px 0;">
+                                <label style="font-weight:normal; cursor:pointer;">
+                                    <input type="checkbox" name="dept_ids" value="{{ dp.id }}" class="chk-ddo-dept"> {{ dp.name }}
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <span class="required-star" style="vertical-align:top;">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;">
+                        <input type="submit" id="btnSaveDdoDept" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetDdoDeptForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Mapped DDO Department</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th>
+                        <th>DDO Name</th>
+                        <th width="8%">EDIT</th>
+                        <th width="8%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td align="left" title="{{ r.dept_names }}"><b>{{ r.ddo_name }}</b></td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editDdoDept('{{ r.fk_ddoid }}', '{{ r.dept_ids_csv }}');">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this mapping?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" align="center" style="padding:15px;">No DDO department mappings found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include 'includes/pagination.html' %}
+        </div>
+        <script>
+        function toggleAllDdoDepts(checked) {
+            document.querySelectorAll('.chk-ddo-dept').forEach(function(c) { c.checked = checked; });
+        }
+        function applyDeptSelection(ids) {
+            var set = {};
+            (ids || []).forEach(function(id) { if (id) set[String(id)] = true; });
+            var boxes = document.querySelectorAll('.chk-ddo-dept');
+            var allChecked = boxes.length > 0;
+            boxes.forEach(function(c) {
+                c.checked = !!set[c.value];
+                if (!c.checked) allChecked = false;
+            });
+            var allCb = document.getElementById('chkAllDdoDepts');
+            if (allCb) allCb.checked = allChecked;
+        }
+        function loadDdoMappedDepts(ddoId) {
+            if (!ddoId) { applyDeptSelection([]); document.getElementById('btnSaveDdoDept').value = 'SAVE'; return; }
+            fetch('/payroll/api/ddo_mapped_depts?ddo_id=' + encodeURIComponent(ddoId), { credentials: 'same-origin' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(d) {
+                    var ids = (d && d.dept_ids) ? d.dept_ids : [];
+                    applyDeptSelection(ids);
+                    document.getElementById('btnSaveDdoDept').value = ids.length ? 'UPDATE' : 'SAVE';
+                })
+                .catch(function() {});
+        }
+        function editDdoDept(ddoId, csv) {
+            var sel = document.getElementById('ddoDeptSel');
+            if (sel) sel.value = ddoId;
+            applyDeptSelection(csv ? csv.split(',') : []);
+            document.getElementById('btnSaveDdoDept').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        }
+        function resetDdoDeptForm() {
+            applyDeptSelection([]);
+            document.getElementById('btnSaveDdoDept').value = 'SAVE';
+        }
+        </script>
+
+        {% elif mode == 'desig_fund' %}
+        <form method="POST" id="dfForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="df_pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="20%">Controlling Office</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="78%">
+                        <select name="controlling_id" id="df_ctrl" class="dropdown w-250" required>
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for c in lookups.controlling_offices %}<option value="{{ c.id }}" {{ 'selected' if filters.controlling_id == c.id else '' }}>{{ c.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="ddo_id" id="df_ddo" class="dropdown w-250" required>
+                            <option value="">-- Select DDO --</option>
+                            {% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id == d.id else '' }}>{{ d.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="dept_id" id="df_dept" class="dropdown w-250" required>
+                            <option value="">-- Select Department --</option>
+                            {% for dp in lookups.departments %}<option value="{{ dp.id }}" {{ 'selected' if filters.dept_id == dp.id else '' }}>{{ dp.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Section</td><td class="colon">:</td>
+                    <td>
+                        <select name="section_id" id="df_sec" class="dropdown w-250">
+                            <option value="">-- Select Section --</option>
+                            {% for sc in lookups.sections %}<option value="{{ sc.id }}" {{ 'selected' if filters.section_id == sc.id else '' }}>{{ sc.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="desig_id" id="df_desig" class="dropdown w-250" required>
+                            <option value="">-- Select Designation --</option>
+                            {% for ds in lookups.designations %}<option value="{{ ds.id }}">{{ ds.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department Specialization</td><td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="df_spz" class="dropdown w-250">
+                            <option value="">-- Select Specialization --</option>
+                            {% for sp in lookups.specializations %}<option value="{{ sp.id }}">{{ sp.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Grade</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="grade_id" id="df_grade" class="dropdown w-250" required>
+                            <option value="">-- Select Grade --</option>
+                            {% for g in lookups.grades_fmt %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Level Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="level_type" id="df_ltype" class="dropdown w-250">
+                            <option value="0">-- Select Level --</option>
+                            <option value="ACP">ACP Level</option>
+                            <option value="FCP">FCP Level</option>
+                            <option value="ACADEMIC">Academic Level</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Horizontal Level</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="level_name" id="df_hl" class="dropdown w-250">
+                            <option value="">-- Select Level Number --</option>
+                            <option value="0">DL</option>
+                            {% for lvl in range(1, 26) %}<option value="{{ lvl }}">L{{ lvl }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="fund_id" id="df_fund" class="dropdown w-250" required>
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="scheme_group_id" id="df_sgroup" class="dropdown w-250">
+                            <option value="">-- Select Scheme Group --</option>
+                            {% for sg in lookups.scheme_groups %}<option value="{{ sg.id }}">{{ sg.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Scheme Group</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="scheme_code_id" id="df_scode" class="dropdown w-250">
+                            <option value="">-- Select Scheme Code --</option>
+                            {% for sc in lookups.scheme_codes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Nature Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="nature_id" id="df_nature" class="dropdown w-250" required>
+                            <option value="">-- Select Nature Type --</option>
+                            {% for n in lookups.natures %}<option value="{{ n.id }}" {{ 'selected' if n.id == 'KG-2' else '' }}>{{ n.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Station</td><td class="colon">:</td>
+                    <td>
+                        <select name="city_id" id="df_city" class="dropdown w-250">
+                            <option value="">-- Select Posting City --</option>
+                            {% for ct in lookups.cities %}<option value="{{ ct.id }}">{{ ct.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Total Posts</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" name="posts" id="df_posts" class="textbox w-100" value="" min="0" max="9999" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td>
+                        <textarea name="remarks" id="df_rem" rows="2" class="textbox w-250" maxlength="250"></textarea>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;">
+                        <input type="submit" id="btnDfSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetDfForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Designation &amp; Fund Type Mapping Details (<span id="dfTotalCount">{{ pagination.total }}</span>)</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="4%">S. No.</th>
+                        <th>DDO</th>
+                        <th>Department</th>
+                        <th>Section</th>
+                        <th>Designation</th>
+                        <th>Department Specialization</th>
+                        <th>Grade</th>
+                        <th>Fund Type</th>
+                        <th>Scheme</th>
+                        <th>Sub Scheme</th>
+                        <th width="5%">Post</th>
+                        <th width="5%">EDIT</th>
+                        <th width="5%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody id="dfGridBody">
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                    <td align="left">{{ r.ddo }}</td>
+                    <td align="left">{{ r.dept }}</td>
+                    <td align="left">{{ r.section_name }}</td>
+                    <td align="left"><b>{{ r.designation }}</b></td>
+                    <td align="left">{{ r.specialization }}</td>
+                    <td align="left">{{ r.grade }}</td>
+                    <td>{{ r.fund_type }}</td>
+                    <td align="left">{{ r.scheme_group }}</td>
+                    <td>{{ r.sub_scheme }}</td>
+                    <td>{{ r.posts }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editDesigFund('{{ r.id }}');">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this mapping?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="hidden" name="controlling_id" value="{{ filters.controlling_id }}">
+                            <input type="hidden" name="ddo_id" value="{{ filters.ddo_id }}">
+                            <input type="hidden" name="dept_id" value="{{ filters.dept_id }}">
+                            <input type="hidden" name="section_id" value="{{ filters.section_id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="13" align="center" style="padding:12px;color:#666;">No records found for selected criteria.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <div id="dfPagerWrap">{% include "includes/pagination.html" %}</div>
+        </div>
+        <script>
+        (function() {
+            var ctrl = document.getElementById('df_ctrl');
+            var ddo = document.getElementById('df_ddo');
+            var dept = document.getElementById('df_dept');
+            var sec = document.getElementById('df_sec');
+            var fund = document.getElementById('df_fund');
+            var sg = document.getElementById('df_sgroup');
+            var sc = document.getElementById('df_scode');
+            var gridBody = document.getElementById('dfGridBody');
+            var totalSpan = document.getElementById('dfTotalCount');
+            var pagerWrap = document.getElementById('dfPagerWrap');
+            var csrfVal = {{ csrf_token|tojson }};
+            var editImgUrl = {{ url_for('static', filename='images/Edit.gif')|tojson }};
+            var delImgUrl = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+            var gridReqSeq = 0;
+
+            function fillSel(el, rows, placeholder, selVal) {
+                if (!el) return;
+                while (el.firstChild) el.removeChild(el.firstChild);
+                var o0 = document.createElement('option');
+                o0.value = ''; o0.textContent = placeholder;
+                el.appendChild(o0);
+                (rows || []).forEach(function(r) {
+                    var o = document.createElement('option');
+                    o.value = String(r.id); o.textContent = r.name;
+                    if (selVal !== undefined && String(r.id) === String(selVal)) o.selected = true;
+                    el.appendChild(o);
+                });
+            }
+            function getJson(u, cb) {
+                fetch(u, { credentials: 'same-origin' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(d) { if (d) cb(d); }).catch(function() {});
+            }
+
+            function addHidden(form, name, val) {
+                var inp = document.createElement('input');
+                inp.type = 'hidden'; inp.name = name; inp.value = val || '';
+                form.appendChild(inp);
+            }
+
+            function renderDesigFundGrid(data) {
+                var items = (data && data.items) || [];
+                var pg = (data && data.pagination) || { page: 1, per_page: 10, total: 0, total_pages: 1, has_prev: false, has_next: false };
+                if (totalSpan) totalSpan.textContent = String(pg.total || 0);
+                if (!gridBody) return;
+                while (gridBody.firstChild) gridBody.removeChild(gridBody.firstChild);
+                if (!items.length) {
+                    var tr0 = document.createElement('tr');
+                    tr0.className = 'item-style';
+                    var td0 = document.createElement('td');
+                    td0.colSpan = 13; td0.align = 'center';
+                    td0.style.padding = '12px'; td0.style.color = '#666';
+                    td0.textContent = 'No records found for selected criteria.';
+                    tr0.appendChild(td0);
+                    gridBody.appendChild(tr0);
+                } else {
+                    items.forEach(function(r, idx) {
+                        var tr = document.createElement('tr');
+                        tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+                        tr.align = 'center';
+                        var sno = ((pg.page - 1) * (pg.per_page || 10)) + idx + 1;
+                        var cells = [
+                            { v: String(sno), align: '' },
+                            { v: r.ddo || '', align: 'left' },
+                            { v: r.dept || '', align: 'left' },
+                            { v: r.section_name || '', align: 'left' },
+                            { v: r.designation || '', align: 'left', bold: true },
+                            { v: r.specialization || '', align: 'left' },
+                            { v: r.grade || '', align: 'left' },
+                            { v: r.fund_type || '', align: '' },
+                            { v: r.scheme_group || '', align: 'left' },
+                            { v: r.sub_scheme || '', align: '' },
+                            { v: (r.posts !== null && r.posts !== undefined) ? String(r.posts) : '', align: '' }
+                        ];
+                        cells.forEach(function(c) {
+                            var td = document.createElement('td');
+                            if (c.align) td.align = c.align;
+                            if (c.bold) {
+                                var b = document.createElement('b');
+                                b.textContent = c.v;
+                                td.appendChild(b);
+                            } else {
+                                td.textContent = c.v;
+                            }
+                            tr.appendChild(td);
+                        });
+                        var tdEdit = document.createElement('td');
+                        var imgE = document.createElement('img');
+                        imgE.src = editImgUrl; imgE.className = 'crud-icon';
+                        imgE.alt = 'Edit'; imgE.title = 'Edit';
+                        imgE.addEventListener('click', function() { window.editDesigFund(r.id); });
+                        tdEdit.appendChild(imgE);
+                        tr.appendChild(tdEdit);
+
+                        var tdDel = document.createElement('td');
+                        var frm = document.createElement('form');
+                        frm.method = 'POST'; frm.style.display = 'inline';
+                        frm.addEventListener('submit', function(ev) {
+                            if (!confirm('Delete this mapping?')) ev.preventDefault();
+                        });
+                        addHidden(frm, '_csrf_token', csrfVal);
+                        addHidden(frm, 'action', 'DELETE');
+                        addHidden(frm, 'id', r.id);
+                        addHidden(frm, 'controlling_id', (ctrl && ctrl.value) || '');
+                        addHidden(frm, 'ddo_id', (ddo && ddo.value) || '');
+                        addHidden(frm, 'dept_id', (dept && dept.value) || '');
+                        addHidden(frm, 'section_id', (sec && sec.value) || '');
+                        var btnD = document.createElement('input');
+                        btnD.type = 'image'; btnD.src = delImgUrl;
+                        btnD.className = 'crud-icon'; btnD.alt = 'Delete'; btnD.title = 'Delete';
+                        frm.appendChild(btnD);
+                        tdDel.appendChild(frm);
+                        tr.appendChild(tdDel);
+
+                        gridBody.appendChild(tr);
+                    });
+                }
+                renderDesigFundPager(pg);
+            }
+
+            function buildPageWindow(cur, totalPages) {
+                var pr = [], i;
+                if (totalPages <= 15) {
+                    for (i = 1; i <= totalPages; i++) pr.push(i);
+                } else if (cur <= 10) {
+                    for (i = 1; i <= 10; i++) pr.push(i);
+                    pr.push('...'); pr.push(totalPages - 1); pr.push(totalPages);
+                } else if (cur >= totalPages - 9) {
+                    pr.push(1); pr.push(2); pr.push('...');
+                    for (i = totalPages - 10; i <= totalPages; i++) pr.push(i);
+                } else {
+                    pr.push(1); pr.push(2); pr.push('...');
+                    for (i = cur - 3; i <= cur + 3; i++) pr.push(i);
+                    pr.push('...'); pr.push(totalPages - 1); pr.push(totalPages);
+                }
+                return pr;
+            }
+
+            function renderDesigFundPager(pg) {
+                if (!pagerWrap) return;
+                while (pagerWrap.firstChild) pagerWrap.removeChild(pagerWrap.firstChild);
+                if (!pg || !pg.total_pages || pg.total_pages <= 1) return;
+                var div = document.createElement('div');
+                div.className = 'pager-style no-print';
+                function makePageNode(label, targetPage, cls) {
+                    if (targetPage !== null) {
+                        var a = document.createElement('a');
+                        a.href = '#';
+                        a.textContent = label;
+                        a.addEventListener('click', function(ev) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            refreshDesigFundGrid(targetPage);
+                        });
+                        div.appendChild(a);
+                    } else {
+                        var sp = document.createElement('span');
+                        sp.className = cls || 'disabled';
+                        sp.textContent = label;
+                        div.appendChild(sp);
+                    }
+                }
+                makePageNode('\u00ab Prev', pg.has_prev ? (pg.page - 1) : null, 'disabled');
+                buildPageWindow(pg.page, pg.total_pages).forEach(function(p) {
+                    if (p === '...') makePageNode('...', null, 'disabled');
+                    else if (p === pg.page) makePageNode(String(p), null, 'active');
+                    else makePageNode(String(p), p, '');
+                });
+                makePageNode('Next \u00bb', pg.has_next ? (pg.page + 1) : null, 'disabled');
+                var info = document.createElement('span');
+                info.className = 'disabled';
+                info.style.border = 'none';
+                info.style.marginLeft = '8px';
+                info.textContent = 'Page ' + pg.page + ' of ' + pg.total_pages + ' (Total ' + pg.total + ')';
+                div.appendChild(info);
+                pagerWrap.appendChild(div);
+            }
+
+            function refreshDesigFundGrid(pageNum) {
+                var seq = ++gridReqSeq;
+                var q = new URLSearchParams();
+                q.set('page', String(pageNum || 1));
+                if (ctrl && ctrl.value) q.set('controlling_id', ctrl.value);
+                if (ddo && ddo.value) q.set('ddo_id', ddo.value);
+                if (dept && dept.value) q.set('dept_id', dept.value);
+                if (sec && sec.value) q.set('section_id', sec.value);
+                getJson('/payroll/api/desig_fund_grid?' + q.toString(), function(d) {
+                    if (seq !== gridReqSeq) return;
+                    renderDesigFundGrid(d);
+                });
+            }
+
+            if (ctrl) ctrl.addEventListener('change', function() {
+                fillSel(ddo, [], '-- Select DDO --', '');
+                fillSel(dept, [], '-- Select Department --', '');
+                fillSel(sec, [], '-- Select Section --', '');
+                refreshDesigFundGrid(1);
+                getJson('/payroll/api/ddos?controlling_id=' + encodeURIComponent(ctrl.value || ''), function(rows) {
+                    fillSel(ddo, rows, '-- Select DDO --', '');
+                });
+            });
+            if (ddo) ddo.addEventListener('change', function() {
+                var did = ddo.value || '';
+                fillSel(dept, [], '-- Select Department --', '');
+                fillSel(sec, [], '-- Select Section --', '');
+                refreshDesigFundGrid(1);
+                if (!did) return;
+                getJson('/payroll/api/departments?ddo_id=' + encodeURIComponent(did), function(rows) {
+                    fillSel(dept, rows, '-- Select Department --', '');
+                });
+            });
+            if (dept) dept.addEventListener('change', function() {
+                fillSel(sec, [], '-- Select Section --', '');
+                refreshDesigFundGrid(1);
+                var dpid = dept.value || '';
+                if (!dpid) return;
+                getJson('/payroll/api/sections?dept_id=' + encodeURIComponent(dpid), function(rows) {
+                    fillSel(sec, rows, '-- Select Section --', '');
+                });
+            });
+            if (sec) sec.addEventListener('change', function() {
+                refreshDesigFundGrid(1);
+            });
+            if (fund) fund.addEventListener('change', function() {
+                var fid = encodeURIComponent(fund.value || '');
+                getJson('/payroll/api/scheme_groups?fund_id=' + fid, function(rows) { fillSel(sg, rows, '-- Select Scheme Group --', ''); });
+                getJson('/payroll/api/scheme_codes?fund_id=' + fid, function(rows) { fillSel(sc, rows, '-- Select Scheme Code --', ''); });
+            });
+            if (sg) sg.addEventListener('change', function() {
+                var fid = encodeURIComponent((fund && fund.value) || '');
+                var gid = encodeURIComponent(sg.value || '');
+                getJson('/payroll/api/scheme_codes?fund_id=' + fid + '&group_id=' + gid, function(rows) { fillSel(sc, rows, '-- Select Scheme Code --', ''); });
+            });
+
+            window.editDesigFund = function(pkId) {
+                getJson('/payroll/api/desig_fund_detail/' + encodeURIComponent(pkId), function(d) {
+                    if (!d || !d.found || !d.record) return;
+                    var r = d.record;
+                    document.getElementById('df_pk_id').value = r.id;
+                    ctrl.value = r.controlling_id || '';
+                    fillSel(ddo, d.ddos, '-- Select DDO --', r.ddo_id || '');
+                    fillSel(dept, d.departments, '-- Select Department --', r.dept_id || '');
+                    fillSel(sec, d.sections, '-- Select Section --', r.section_id || '');
+                    document.getElementById('df_desig').value = r.desig_id || '';
+                    document.getElementById('df_spz').value = r.branch_id || '';
+                    document.getElementById('df_grade').value = r.grade_id || '';
+                    document.getElementById('df_ltype').value = r.level_type || '0';
+                    document.getElementById('df_hl').value = r.level_name || '';
+                    fund.value = r.fund_id || '';
+                    fillSel(sg, d.scheme_groups, '-- Select Scheme Group --', r.scheme_group_id || '');
+                    fillSel(sc, d.scheme_codes, '-- Select Scheme Code --', r.scheme_code_id || '');
+                    document.getElementById('df_nature').value = r.nature_id || 'KG-2';
+                    document.getElementById('df_city').value = r.city_id || '';
+                    document.getElementById('df_posts').value = r.posts;
+                    document.getElementById('df_rem').value = r.remarks || '';
+                    document.getElementById('btnDfSave').value = 'UPDATE';
+                    window.scrollTo(0, 0);
+                });
+            };
+            window.resetDfForm = function() {
+                document.getElementById('dfForm').reset();
+                document.getElementById('df_pk_id').value = '';
+                document.getElementById('btnDfSave').value = 'SAVE';
+                if (ctrl) ctrl.value = '';
+                fillSel(dept, [], '-- Select Department --', '');
+                fillSel(sec, [], '-- Select Section --', '');
+                var nat = document.getElementById('df_nature');
+                if (nat) nat.value = 'KG-2';
+                getJson('/payroll/api/ddos?controlling_id=', function(rows) {
+                    fillSel(ddo, rows, '-- Select DDO --', '');
+                });
+                refreshDesigFundGrid(1);
+            };
+        })();
+        </script>
+
+        {% elif mode == 'qcat' %}
+        <form method="POST" id="frmQCat">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Category Name</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%"><input type="text" name="category" id="f_cat" class="textbox w-250" maxlength="50" required> <span class="required-star">*</span></td>
+                    <td class="vtext" width="18%">Total Quarters</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%"><input type="text" name="tot_quarter" id="f_tot" class="textbox w-200" maxlength="6" required> <span class="required-star">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Carpet Area Range From</td><td class="colon">:</td>
+                    <td><input type="text" name="ca_from" id="f_ca_from" class="textbox w-250" maxlength="100"></td>
+                    <td class="vtext">Carpet Area Range To</td><td class="colon">:</td>
+                    <td><input type="text" name="ca_to" id="f_ca_to" class="textbox w-200" maxlength="100"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Pay Range From</td><td class="colon">:</td>
+                    <td><input type="text" name="pay_from" id="f_pay_from" class="textbox w-250" maxlength="8"></td>
+                    <td class="vtext">Pay Range To</td><td class="colon">:</td>
+                    <td><input type="text" name="pay_to" id="f_pay_to" class="textbox w-200" maxlength="8"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Rent Amount</td><td class="colon">:</td>
+                    <td class="required"><input type="text" name="rent" id="f_rent" class="textbox w-250" maxlength="8" required> <span class="required-star">*</span></td>
+                    <td class="vtext">Fixed Water Charges</td><td class="colon">:</td>
+                    <td class="required"><input type="text" name="waterrent" id="f_wat" class="textbox w-200" maxlength="8" required> <span class="required-star">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fixed Electricity Charges</td><td class="colon">:</td>
+                    <td class="required"><input type="text" name="elec_charges" id="f_el" class="textbox w-250" maxlength="8" required> <span class="required-star">*</span></td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td><input type="text" name="remarks" id="f_rem" class="textbox w-250" maxlength="255"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetQCatForm()">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Quarter Category Details</span></div>
+            <table class="table-grid-view" width="100%" id="tblQCatGrid">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th>Category Name</th>
+                        <th width="12%">Total Quarters</th>
+                        <th width="13%">Rent Amount</th>
+                        <th width="18%">Fixed Electricity Charges</th>
+                        <th width="16%">Fixed Water Charges</th>
+                        <th width="6%">EDIT</th>
+                        <th width="6%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" data-qcid="{{ r.id }}">
+                    <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                    <td align="left">{{ r.category }}</td>
+                    <td align="center">{{ r.TotQuarter }}</td>
+                    <td align="right">{{ r.Rent }}</td>
+                    <td align="right">{{ r.ElectricityCharges }}</td>
+                    <td align="right">{{ r.waterrent }}</td>
+                    <td align="center">
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" onclick="editQCat('{{ r.id }}')">
+                    </td>
+                    <td align="center">
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this quarter category?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" align="center" style="padding:10px;">No records found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+        <script>
+        const QCAT_DETAIL_BASE = {{ url_for('payroll.api_quarter_category_detail', pk_id='__ID__')|tojson }};
+
+        function resetQCatForm() {
+            document.getElementById('frmQCat').reset();
+            document.getElementById('pk_id').value = '';
+            document.getElementById('btnSave').value = 'SAVE';
+            document.querySelectorAll('#tblQCatGrid tbody tr[data-qcid]').forEach(function(tr) { tr.style.background = ''; });
+        }
+
+        async function editQCat(id) {
+            try {
+                const res = await fetch(QCAT_DETAIL_BASE.replace('__ID__', encodeURIComponent(id)), { credentials: 'same-origin' });
+                if (!res.ok) return;
+                const d = await res.json();
+                if (!d || !d.found) return;
+                document.getElementById('pk_id').value = d.id || '';
+                document.getElementById('f_cat').value = d.category || '';
+                document.getElementById('f_tot').value = (d.TotQuarter !== undefined && d.TotQuarter !== null) ? String(d.TotQuarter) : '';
+                document.getElementById('f_ca_from').value = d.CARangeFrom || '';
+                document.getElementById('f_ca_to').value = d.CARangeTo || '';
+                document.getElementById('f_pay_from').value = d.PayRangeFrom || '';
+                document.getElementById('f_pay_to').value = d.PayRangeTo || '';
+                document.getElementById('f_rent').value = d.Rent || '';
+                document.getElementById('f_wat').value = d.waterrent || '';
+                document.getElementById('f_el').value = d.ElectricityCharges || '';
+                document.getElementById('f_rem').value = d.remarks || '';
+                document.getElementById('btnSave').value = 'UPDATE';
+                document.querySelectorAll('#tblQCatGrid tbody tr[data-qcid]').forEach(function(tr) {
+                    tr.style.background = (tr.dataset.qcid === d.id) ? '#e8f0fe' : '';
+                });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+        </script>
+
+        {% elif mode == 'quarter' %}
+        <form method="POST" id="frmQuarter">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">City</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%">
+                        <select name="city_id" id="f_city" class="dropdown w-250" required onchange="refreshQuartersGrid(1)">
+                            <option value="">-- Select Posting City --</option>
+                            {% for c in lookups.cities %}
+                            <option value="{{ c.id }}" {% if filters.city_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Quarter Category</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%">
+                        <select name="qcat_id" id="f_qcat" class="dropdown w-250" required onchange="refreshQuartersGrid(1)">
+                            <option value="">-- Select Quarter Category --</option>
+                            {% for q in lookups.quarter_cats %}
+                            <option value="{{ q.id }}" {% if filters.qcat_id|string == q.id|string %}selected{% endif %}>{{ q.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Quarter Number</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="quarterno" id="f_qno" class="textbox w-250" maxlength="100" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Carpet Area</td><td class="colon">:</td>
+                    <td><input type="text" name="carpetarea" id="f_area" class="textbox w-250" maxlength="100"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Quarter Condition</td><td class="colon">:</td>
+                    <td>
+                        <select name="qcondition" id="f_cond" class="dropdown w-250">
+                            <option value="G">Good</option>
+                            <option value="S">Satisfactory</option>
+                            <option value="B">Bad</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td><input type="text" name="remarks" id="f_rem" class="textbox w-250" maxlength="255"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fan Charge</td><td class="colon">:</td>
+                    <td><input type="text" name="fan_charge" id="f_fan" class="textbox w-250" maxlength="255" value="0.00"></td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetQuarterForm()">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <form method="POST" id="frmQuarterDelete" style="display:none;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="DELETE">
+            <input type="hidden" name="id" id="del_quarter_id" value="">
+            <input type="hidden" name="filter_city_id" id="del_filter_city" value="{{ filters.city_id or '' }}">
+            <input type="hidden" name="filter_qcat_id" id="del_filter_qcat" value="{{ filters.qcat_id or '' }}">
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Quarter(s)</span></div>
+            <table class="table-grid-view" width="100%" id="tblQuartersGrid">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th>
+                        <th width="11%">Employee Code</th>
+                        <th width="20%">Employee Name</th>
+                        <th width="12%">Quarter Number</th>
+                        <th width="12%">Quarter Condition</th>
+                        <th width="10%">Is Allotted?</th>
+                        <th width="18%">Quarter Category</th>
+                        <th width="6%">EDIT</th>
+                        <th width="6%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody id="quartersGridBody">
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" data-qid="{{ r.id }}">
+                    <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                    <td align="center">{{ r.emp_code }}</td>
+                    <td align="left">{{ r.emp_name }}</td>
+                    <td align="left">{{ r.quarterno }}</td>
+                    <td align="left">{{ r.qcondition_text }}</td>
+                    <td align="left">{{ r.isallotted_text }}</td>
+                    <td align="left">{{ r.cat_name }}</td>
+                    <td align="center"><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" onclick="editQuarter('{{ r.id }}')"></td>
+                    <td align="center"><img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" onclick="deleteQuarter('{{ r.id }}', '{{ r.quarterno|e }}')"></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" align="center" style="padding:10px; color:#666;">{% if filters.city_id %}No quarters found for the selected criteria.{% else %}Please select a City to view quarters.{% endif %}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <div id="quartersPagerWrap" style="margin-top:8px;">
+                {% if items %}
+                {% include "includes/pagination.html" %}
+                {% endif %}
+            </div>
+        </div>
+        <script>
+        const QUARTER_GRID_API = {{ url_for('payroll.api_quarters_grid')|tojson }};
+        const QUARTER_DETAIL_BASE = {{ url_for('payroll.api_quarter_detail', pk_id='__ID__')|tojson }};
+        const EDIT_ICON_SRC = {{ url_for('static', filename='images/Edit.gif')|tojson }};
+        const DEL_ICON_SRC = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+        let activeQuarterEditId = '';
+
+        function resetQuarterForm() {
+            activeQuarterEditId = '';
+            document.getElementById('pk_id').value = '';
+            document.getElementById('f_city').value = '';
+            document.getElementById('f_qcat').value = '';
+            document.getElementById('f_qno').value = '';
+            document.getElementById('f_area').value = '';
+            document.getElementById('f_cond').value = 'G';
+            document.getElementById('f_rem').value = '';
+            document.getElementById('f_fan').value = '0.00';
+            document.getElementById('btnSave').value = 'SAVE';
+            refreshQuartersGrid(1);
+        }
+
+        function deleteQuarter(qid, qno) {
+            if (!confirm('Are you sure you want to delete quarter "' + qno + '"?')) return;
+            document.getElementById('del_quarter_id').value = qid;
+            document.getElementById('del_filter_city').value = document.getElementById('f_city').value;
+            document.getElementById('del_filter_qcat').value = document.getElementById('f_qcat').value;
+            document.getElementById('frmQuarterDelete').submit();
+        }
+
+        async function editQuarter(qid) {
+            try {
+                const url = QUARTER_DETAIL_BASE.replace('__ID__', encodeURIComponent(qid));
+                const res = await fetch(url, { credentials: 'same-origin' });
+                if (!res.ok) return;
+                const d = await res.json();
+                if (!d || !d.found) return;
+                activeQuarterEditId = d.id;
+                document.getElementById('pk_id').value = d.id || '';
+                document.getElementById('f_city').value = d.fk_cityid || '';
+                document.getElementById('f_qcat').value = d.fk_qcatid || '';
+                document.getElementById('f_qno').value = d.quarterno || '';
+                document.getElementById('f_area').value = d.carpetarea || '';
+                document.getElementById('f_cond').value = d.qcondition || 'G';
+                document.getElementById('f_rem').value = d.remarks || '';
+                document.getElementById('f_fan').value = d.fan_charge || '0.00';
+                document.getElementById('btnSave').value = 'UPDATE';
+                highlightActiveQuarterRow();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function highlightActiveQuarterRow() {
+            document.querySelectorAll('#quartersGridBody tr[data-qid]').forEach(function(tr) {
+                tr.style.background = (activeQuarterEditId && tr.dataset.qid === activeQuarterEditId) ? '#e8f0fe' : '';
+            });
+        }
+
+        function renderQuarterPager(pag, pageRange) {
+            const wrap = document.getElementById('quartersPagerWrap');
+            while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+            if (!pag || pag.total_pages <= 1) return;
+            const div = document.createElement('div');
+            div.className = 'pager-style';
+            function addBtn(label, targetPage, isActive) {
+                if (isActive) {
+                    const sp = document.createElement('span');
+                    sp.className = 'active';
+                    sp.textContent = label;
+                    div.appendChild(sp);
+                    return;
+                }
+                const a = document.createElement('a');
+                a.href = '#';
+                a.textContent = label;
+                a.addEventListener('click', function(ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    refreshQuartersGrid(targetPage);
+                });
+                div.appendChild(a);
+            }
+            if (pag.has_prev) addBtn('Prev', pag.page - 1, false);
+            (pageRange || []).forEach(function(p) {
+                addBtn(String(p), p, p === pag.page);
+            });
+            if (pag.has_next) addBtn('Next', pag.page + 1, false);
+            wrap.appendChild(div);
+        }
+
+        async function refreshQuartersGrid(page) {
+            const cityId = document.getElementById('f_city').value;
+            const qcatId = document.getElementById('f_qcat').value;
+            const tbody = document.getElementById('quartersGridBody');
+            while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+            if (!cityId) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 9;
+                td.align = 'center';
+                td.style.padding = '10px';
+                td.style.color = '#666';
+                td.textContent = 'Please select a City to view quarters.';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                renderQuarterPager(null, []);
+                return;
+            }
+            const qs = new URLSearchParams({ city_id: cityId, qcat_id: qcatId, page: String(page || 1) });
+            const res = await fetch(QUARTER_GRID_API + '?' + qs.toString(), { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const data = await res.json();
+            const rows = data.rows || [];
+            const pag = data.pagination || { page: 1, per_page: 10, total: 0, total_pages: 1 };
+            if (!rows.length) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 9;
+                td.align = 'center';
+                td.style.padding = '10px';
+                td.style.color = '#666';
+                td.textContent = 'No quarters found for the selected criteria.';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                renderQuarterPager(null, []);
+                return;
+            }
+            rows.forEach(function(r, idx) {
+                const tr = document.createElement('tr');
+                tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+                tr.dataset.qid = r.id;
+                const sno = (pag.page - 1) * pag.per_page + idx + 1;
+                const cells = [
+                    { txt: String(sno), align: 'center' },
+                    { txt: r.emp_code || '', align: 'center' },
+                    { txt: r.emp_name || '', align: 'left' },
+                    { txt: r.quarterno || '', align: 'left' },
+                    { txt: r.qcondition_text || '', align: 'left' },
+                    { txt: r.isallotted_text || '', align: 'left' },
+                    { txt: r.cat_name || '', align: 'left' },
+                ];
+                cells.forEach(function(c) {
+                    const td = document.createElement('td');
+                    td.align = c.align;
+                    td.textContent = c.txt;
+                    tr.appendChild(td);
+                });
+                const tdEdit = document.createElement('td');
+                tdEdit.align = 'center';
+                const imgEdit = document.createElement('img');
+                imgEdit.src = EDIT_ICON_SRC;
+                imgEdit.className = 'crud-icon';
+                imgEdit.alt = 'Edit';
+                imgEdit.addEventListener('click', function() { editQuarter(r.id); });
+                tdEdit.appendChild(imgEdit);
+                tr.appendChild(tdEdit);
+
+                const tdDel = document.createElement('td');
+                tdDel.align = 'center';
+                const imgDel = document.createElement('img');
+                imgDel.src = DEL_ICON_SRC;
+                imgDel.className = 'crud-icon';
+                imgDel.alt = 'Delete';
+                imgDel.addEventListener('click', function() { deleteQuarter(r.id, r.quarterno || ''); });
+                tdDel.appendChild(imgDel);
+                tr.appendChild(tdDel);
+
+                tbody.appendChild(tr);
+            });
+            highlightActiveQuarterRow();
+            renderQuarterPager(pag, data.page_range || []);
+        }
+        </script>
+
+        {% elif mode == 'arrear_remark' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Remarks</td><td class="colon">:</td><td class="required" width="34%"><input type="text" name="remarks" id="f_rem" class="textbox w-250" required> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Description</td><td class="colon">:</td><td width="34%"><input type="text" name="description" id="f_desc" class="textbox w-250"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').value='SAVE';">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Remarks</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Remarks</th><th>Description</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td align="left"><b>{{ r.Remarks }}</b></td><td align="left">{{ r.Description }}</td>
+                    <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" onclick="document.getElementById('pk_id').value='{{ r.id }}';document.getElementById('f_rem').value='{{ r.Remarks|e }}';document.getElementById('f_desc').value='{{ (r.Description or '')|e }}';document.getElementById('btnSave').value='UPDATE';window.scrollTo(0,0);"></td>
+                    <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this remark?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,244 @@
+{% extends "student_portal/base.html" %}
+{% block title %}Fee Details{% endblock %}
+
+{% block extra_css %}
+<style>
+.sp-heading { font-size:15px; font-weight:700; color:#fff; background:#2d5a27; padding:7px 12px; border-radius:4px; margin-bottom:16px; }
+
+/* Summary cards */
+.summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:20px; }
+.sum-card { background:#fff; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.06); padding:14px; text-align:center; }
+.sum-card .sum-label { font-size:11px; color:#888; margin-bottom:6px; font-weight:500; text-transform:uppercase; letter-spacing:.4px; }
+.sum-card .sum-val   { font-size:19px; font-weight:700; }
+.sum-card.due  .sum-val { color:#e67e22; }
+.sum-card.paid .sum-val { color:#2ecc71; }
+.sum-card.exemp .sum-val{ color:#3498db; }
+.sum-card.fine .sum-val { color:#e74c3c; }
+.sum-card.bal  .sum-val { color:#8e44ad; }
+
+/* Table */
+.tbl-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.sp-table { width:100%; border-collapse:collapse; font-size:13px; min-width:720px; }
+.sp-table thead th { background:#2d5a27; color:#fff; padding:9px 10px; text-align:left; white-space:nowrap; }
+.sp-table tbody tr.data-row { cursor:pointer; }
+.sp-table tbody tr.data-row:hover td { background:#f0f7ef; }
+.sp-table tbody td { padding:9px 10px; border-bottom:1px solid #eee; vertical-align:middle; }
+.sp-table tbody tr.cancelled td { color:#aaa; text-decoration:line-through; }
+.sp-table tbody tr.breakdown-row { cursor:default; background:#f9f9f9; }
+.sp-table tbody tr.breakdown-row:hover td { background:#f9f9f9; }
+.sp-table tbody tr.breakdown-row td { padding:0; border-bottom:2px solid #2d5a27; }
+
+/* Inner breakdown table */
+.inner-table { width:100%; border-collapse:collapse; font-size:12px; }
+.inner-table th { background:#e8f5e9; color:#2d5a27; padding:7px 10px; text-align:left; }
+.inner-table td { padding:7px 10px; border-bottom:1px solid #e0e0e0; }
+.inner-table tr:last-child td { border-bottom:none; }
+.inner-table tfoot td { background:#f0f7ef; font-weight:600; }
+
+/* Badges */
+.badge-mode { display:inline-block; font-size:11px; padding:2px 8px; border-radius:10px; background:#e3f2fd; color:#1565c0; }
+.badge-mode.cash   { background:#fff3e0; color:#e65100; }
+.badge-mode.draft  { background:#f3e5f5; color:#6a1b9a; }
+.badge-mode.neft   { background:#e8f5e9; color:#2e7d32; }
+.badge-cancel { display:inline-block; font-size:11px; padding:2px 8px; border-radius:10px; background:#ffebee; color:#c62828; }
+.arrow-icon { font-size:10px; color:#888; margin-left:4px; transition:transform .2s; }
+
+/* Buttons */
+.btn-dl { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:5px 12px; border-radius:4px; text-decoration:none; border:none; cursor:pointer; white-space:nowrap; }
+.btn-dl-green { background:#2d5a27; color:#fff; }
+.btn-dl-green:hover { background:#1e3d1a; color:#fff; }
+.btn-dl-blue  { background:#1565c0; color:#fff; }
+.btn-dl-blue:hover  { background:#0d47a1; color:#fff; }
+.sp-card { background:#fff; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:20px; margin-bottom:20px; }
+.no-data { text-align:center; color:#888; padding:40px 20px; font-size:14px; }
+
+@media (max-width:600px) { .sum-card .sum-val { font-size:15px; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="sp-heading"><i class="fas fa-receipt"></i> Fee Details</div>
+
+<!-- Student Info + Download Structure -->
+<div class="sp-card" style="padding:12px 16px; margin-bottom:16px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <span style="font-size:13px; color:#555;">
+      <strong>Student:</strong> {{ student.fullname }}
+      &nbsp;|&nbsp;
+      <strong>Enrollment:</strong> {{ student.enrollmentno }}
+      &nbsp;|&nbsp;
+      <strong>Degree:</strong> {{ student.degreename or 'N/A' }}
+      &nbsp;|&nbsp;
+      <strong>Session:</strong> {{ student.sessionname or 'N/A' }}
+    </span>
+    {% if has_structure %}
+    <a href="{{ url_for('student_portal.download_fee_structure') }}" class="btn-dl btn-dl-green">
+      <i class="fas fa-download"></i> Download Fee Structure
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not receipts %}
+<div class="sp-card">
+  <div class="no-data"><i class="fas fa-info-circle"></i> No fee records found for your account.</div>
+</div>
+{% else %}
+
+<!-- Summary -->
+<div class="summary-grid">
+  <div class="sum-card due">
+    <div class="sum-label">Total Due</div>
+    <div class="sum-val">₹{{ "%.0f"|format(summary.total_due) }}</div>
+  </div>
+  <div class="sum-card paid">
+    <div class="sum-label">Total Paid</div>
+    <div class="sum-val">₹{{ "%.0f"|format(summary.total_paid) }}</div>
+  </div>
+  <div class="sum-card exemp">
+    <div class="sum-label">Exemption</div>
+    <div class="sum-val">₹{{ "%.0f"|format(summary.total_exemp) }}</div>
+  </div>
+  <div class="sum-card fine">
+    <div class="sum-label">Late Fine</div>
+    <div class="sum-val">₹{{ "%.0f"|format(summary.total_fine) }}</div>
+  </div>
+  <div class="sum-card bal">
+    <div class="sum-label">Balance</div>
+    <div class="sum-val">₹{{ "%.0f"|format(summary.balance) }}</div>
+  </div>
+</div>
+
+<!-- Receipt List -->
+<div class="sp-card" style="padding:0; overflow:hidden;">
+  <div style="padding:12px 16px; background:#f5f5f5; border-bottom:1px solid #ddd; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+    <strong style="font-size:14px; color:#2d5a27;"><i class="fas fa-list"></i> Fee Receipts</strong>
+    <span style="font-size:12px; color:#888;">Click a row to expand · Download button for receipt PDF</span>
+  </div>
+  <div class="tbl-wrap">
+    <table class="sp-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Receipt No.</th>
+          <th>Date</th>
+          <th>Session</th>
+          <th>Sem.</th>
+          <th style="text-align:right;">Due (₹)</th>
+          <th style="text-align:right;">Paid (₹)</th>
+          <th style="text-align:right;">Exemp. (₹)</th>
+          <th style="text-align:right;">Fine (₹)</th>
+          <th>Mode</th>
+          <th>Status</th>
+          <th>Receipt PDF</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in receipts %}
+        <!-- Main data row -->
+        <tr class="data-row {{ 'cancelled' if r.cancelled else '' }}"
+            onclick="toggleBreakdown({{ r.id }})"
+            title="{{ 'Cancelled' if r.cancelled else 'Click to expand fee head breakdown' }}">
+          <td>{{ loop.index }}</td>
+          <td>
+            <strong>{{ r.receipt_no }}</strong>
+            <i class="fas fa-chevron-down arrow-icon" id="arrow-{{ r.id }}"></i>
+          </td>
+          <td style="white-space:nowrap;">{{ r.date }}</td>
+          <td>{{ r.session }}</td>
+          <td>{{ r.semester }}</td>
+          <td style="text-align:right;">{{ "%.0f"|format(r.due) }}</td>
+          <td style="text-align:right; font-weight:600; color:#2ecc71;">{{ "%.0f"|format(r.paid) }}</td>
+          <td style="text-align:right;">{{ "%.0f"|format(r.exemp) }}</td>
+          <td style="text-align:right;">{{ "%.0f"|format(r.fine) }}</td>
+          <td>
+            <span class="badge-mode {{ 'cash' if r.mode=='Cash' else ('draft' if 'Draft' in r.mode else ('neft' if r.mode=='NEFT' else '')) }}">
+              {{ r.mode }}
+            </span>
+          </td>
+          <td>
+            {% if r.cancelled %}
+              <span class="badge-cancel">Cancelled</span>
+            {% else %}
+              <span style="color:#2ecc71; font-size:12px;"><i class="fas fa-check-circle"></i> Paid</span>
+            {% endif %}
+          </td>
+          <td onclick="event.stopPropagation()">
+            {% if not r.cancelled %}
+            <a href="{{ url_for('student_portal.download_receipt', col_id=r.id) }}"
+               class="btn-dl btn-dl-blue" title="Download Duplicate Receipt PDF">
+              <i class="fas fa-file-pdf"></i> PDF
+            </a>
+            {% endif %}
+          </td>
+        </tr>
+        <!-- Expandable breakdown row -->
+        <tr class="breakdown-row" id="breakdown-{{ r.id }}" style="display:none;">
+          <td colspan="12">
+            {% if r.heads %}
+            <table class="inner-table">
+              <thead>
+                <tr>
+                  <th>Fee Head</th>
+                  <th>Type</th>
+                  <th style="text-align:right;">Due (₹)</th>
+                  <th style="text-align:right;">Paid (₹)</th>
+                  <th style="text-align:right;">Exemp. (₹)</th>
+                  <th style="text-align:right;">Late Fine (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for h in r.heads %}
+                <tr>
+                  <td>{{ h.HeadName }}</td>
+                  <td style="color:#888; font-size:11px;">{{ h.FeeType }}</td>
+                  <td style="text-align:right;">{{ "%.0f"|format(h.Dueamt) }}</td>
+                  <td style="text-align:right; font-weight:600;">{{ "%.0f"|format(h.Payamt) }}</td>
+                  <td style="text-align:right;">{{ "%.0f"|format(h.ExempAmt) }}</td>
+                  <td style="text-align:right;">{{ "%.0f"|format(h.LateFine) }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="2"><strong>Total</strong></td>
+                  <td style="text-align:right;"><strong>{{ "%.0f"|format(r.heads|sum(attribute='Dueamt')) }}</strong></td>
+                  <td style="text-align:right;"><strong>{{ "%.0f"|format(r.heads|sum(attribute='Payamt')) }}</strong></td>
+                  <td style="text-align:right;"><strong>{{ "%.0f"|format(r.heads|sum(attribute='ExempAmt')) }}</strong></td>
+                  <td style="text-align:right;"><strong>{{ "%.0f"|format(r.heads|sum(attribute='LateFine')) }}</strong></td>
+                </tr>
+              </tfoot>
+            </table>
+            {% else %}
+            <div style="padding:12px 16px; color:#888; font-size:12px;"><i class="fas fa-info-circle"></i> No detailed breakdown available.</div>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var openId = null;
+function toggleBreakdown(id) {
+    var br = document.getElementById('breakdown-' + id);
+    var arrow = document.getElementById('arrow-' + id);
+    if (!br) return;
+    if (openId && openId !== id) {
+        var prev = document.getElementById('breakdown-' + openId);
+        var prevArrow = document.getElementById('arrow-' + openId);
+        if (prev) prev.style.display = 'none';
+        if (prevArrow) prevArrow.style.transform = 'rotate(0deg)';
+    }
+    var isOpen = br.style.display !== 'none';
+    br.style.display = isOpen ? 'none' : 'table-row';
+    if (arrow) arrow.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+    openId = isOpen ? null : id;
+}
+</script>
+{% endblock %}

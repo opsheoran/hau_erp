@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Student's Approval</span></div>
+    <div style="padding:10px;">
+        <form method="GET">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="college_id" id="ddlCollege" class="textbox w-250" required onchange="attLoadDegrees(this.value)">
+                            <option value="">-- Select College --</option>
+                            {% for c in lookups.colleges %}<option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="session_id" id="ddlSession" class="textbox w-200" required onchange="attLoadBatches()">
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in lookups.sessions %}<option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="degree_id" id="ddlDegree" class="textbox w-250" required onchange="attLoadSemesters(this.value); attLoadDepts(this.value); attLoadBatches();">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="semester_id" id="ddlSem" class="textbox w-200" required onchange="attLoadBatches()">
+                            <option value="">-- Select Class --</option>
+                            {% for sem in lookups.semesters %}<option value="{{ sem.id }}" {% if filters.semester_id|string == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="ddlBranch" class="textbox w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for b in lookups.departments %}<option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Batch</td><td class="colon">:</td>
+                    <td>
+                        <select name="batch_id" id="ddlBatch" class="textbox w-200">
+                            <option value="">-- Select Batch --</option>
+                            {% for b in lookups.batches %}<option value="{{ b.id }}" {% if filters.batch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="GET STUDENT" class="button-common">
+                        <a href="{{ url_for('attendance.student_approval') }}" class="button-common" style="margin-left:8px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if rows %}
+        <form method="POST" style="margin-top:20px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="APPROVE">
+            {% for k, v in filters.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+            <div class="tablesubheading"><span class="subheadingborderbottom">Students Attendance Eligibility ({{ rows|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%"><input type="checkbox" onclick="document.querySelectorAll('.chk-stu').forEach(c=>c.checked=this.checked)"></th>
+                        <th width="5%">S.No.</th>
+                        <th width="16%">Admission No.</th>
+                        <th>Student Name</th>
+                        <th width="10%">Total</th>
+                        <th width="10%">Present+OD+B</th>
+                        <th width="10%">%</th>
+                        <th width="12%">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td><input type="checkbox" class="chk-stu" name="student_ids" value="{{ r.pk_sid }}"></td>
+                        <td>{{ loop.index }}</td>
+                        <td>{{ r.admission_no }}</td>
+                        <td align="left"><b>{{ r.fullname }}</b></td>
+                        <td>{{ r.total_classes }}</td>
+                        <td>{{ r.effective_present }}</td>
+                        <td style="font-weight:bold; color:{{ '#2d5a27' if r.eligible else '#c0392b' }};">{{ r.percentage }}%</td>
+                        <td>{{ 'Eligible' if r.eligible else 'Shortage (<' ~ r.required_pct ~ '%)' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div style="margin-top:10px;">
+                Remarks: <input type="text" name="remarks" class="textbox w-250" placeholder="Approval / Condonation remarks">
+                <input type="submit" value="APPROVE SELECTED" class="button-common" style="margin-left:8px;">
+            </div>
+        </form>
+        {% elif filters.fetch == '1' %}
+        <div style="margin-top:15px; padding:10px; background:#fff8e1; border:1px solid #ffe082; color:#8d6e00; text-align:center;">
+            No student records found for the selected criteria.
+        </div>
+        {% endif %}
+    </div>
+</div>
+<script>
+async function _attFill(id, url, placeholder) {
+    const ddl = document.getElementById(id); if (!ddl) return;
+    ddl.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = placeholder; ddl.appendChild(o0);
+    if (!url) return;
+    try { (await (await fetch(url)).json()).forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); }); } catch (e) {}
+}
+function attLoadDegrees(cid) { _attFill('ddlDegree', cid ? '/attendance/api/degrees?college_id=' + encodeURIComponent(cid) : '', '-- Select Degree --'); _attFill('ddlSem', '', '-- Select Class --'); attLoadBatches(); }
+function attLoadSemesters(did) { _attFill('ddlSem', did ? '/attendance/api/semesters?degree_id=' + encodeURIComponent(did) : '', '-- Select Class --'); }
+function attLoadDepts(did) { _attFill('ddlBranch', did ? '/attendance/api/departments?degree_id=' + encodeURIComponent(did) : '', '-- Select Department --'); }
+function attLoadBatches() { const c = document.getElementById('ddlCollege')?.value||'', s = document.getElementById('ddlSession')?.value||'', d = document.getElementById('ddlDegree')?.value||'', m = document.getElementById('ddlSem')?.value||''; _attFill('ddlBatch', (c&&d&&m) ? `/attendance/api/batches?college_id=${encodeURIComponent(c)}&session_id=${encodeURIComponent(s)}&degree_id=${encodeURIComponent(d)}&semester_id=${encodeURIComponent(m)}` : '', '-- Select Batch --'); }
+</script>
+{% endblock %}

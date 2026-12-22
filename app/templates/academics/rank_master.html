@@ -3,6 +3,7 @@
 
 <!-- SAVE FORM -->
 <form method="POST" id="rankForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
     
@@ -16,10 +17,10 @@
             <tr><td colspan="3" height="10"></td></tr>
             
             <tr>
-                <td class="vtext" width="15%">Quota Name</td>
+                <td class="vtext" width="22%">Qualifying/Institution Quota</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="text" name="name" id="r_name" class="textbox w-250" maxlength="50" required>
+                    <input type="text" name="name" id="r_name" class="textbox w-250" maxlength="74" required>
                     <span class="required">*</span>
                 </td>
             </tr>
@@ -52,7 +53,7 @@
     <tbody>
         <tr>
             <td class="tablesubheading" colspan="3">
-                <span class="subheadingborderbottom">List of Quotas</span>
+                <span class="subheadingborderbottom">List of Qualifying/Institution Quota</span>
             </td>
         </tr>
         <tr><td colspan="3" height="10"></td></tr>
@@ -62,7 +63,7 @@
                     <thead>
                         <tr class="header-style">
                             <th width="5%">S.No.</th>
-                            <th width="45%">Quota Name</th>
+                            <th width="45%">Qualifying/Institution Quota</th>
                             <th width="40%">Remarks</th>
                             <th width="5%">EDIT</th>
                             <th width="5%">DELETE</th>
@@ -79,6 +80,7 @@
                             </td>
                             <td align="center">
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this quota?');" style="display:inline;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ item.id }}">
                                     <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">

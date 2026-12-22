@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <form method="POST" action="{{ request.path }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="pk_sgradeid" value="{{ edit_data.pk_sgradeid if edit_data else '' }}">
+        <table class="form-table" width="100%">
+            <tr>
+                <td colspan="3" class="tableheading"><span class="mainheadingborderbottom">Grade Master</span></td>
+            </tr>
+            <tr><td colspan="3" height="8"></td></tr>
+            <tr>
+                <td class="vtext" style="width:18%; text-align:right;">Description</td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" name="description" class="textbox w-250" maxlength="24" value="{{ edit_data.description if edit_data else '' }}" required>
+                    <span class="required">*</span>
+                </td>
+            </tr>
+            <tr><td colspan="3" height="10"></td></tr>
+            <tr>
+                <td></td><td></td>
+                <td>
+                    {% if perm.AllowAdd or perm.AllowUpdate %}
+                    <button type="submit" name="action" value="SAVE" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
+                    {% endif %}
+                    <a href="{{ request.path }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                </td>
+            </tr>
+            <tr><td colspan="3" height="8"></td></tr>
+        </table>
+    </form>
+
+    <div class="tablesubheading" style="background:#2d5a27; color:#fff;">Grade List</div>
+    <table class="table-grid-view" id="dgDetails">
+        <thead>
+            <tr class="header-style">
+                <th width="70">S. No.</th>
+                <th>Description</th>
+                <th width="70">EDIT</th>
+                <th width="80">DELETE</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                <td align="center">{{ loop.index }}</td>
+                <td>{{ r.description }}</td>
+                <td align="center">
+                    <a href="{{ request.path }}?edit_id={{ r.pk_sgradeid }}">
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" border="0">
+                    </a>
+                </td>
+                <td align="center">
+                    {% if perm.AllowDelete %}
+                    <form method="POST" action="{{ request.path }}" style="display:inline;" onsubmit="return confirm('Delete this SAR grade?');">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="action" value="DELETE">
+                        <input type="hidden" name="delete_id" value="{{ r.pk_sgradeid }}">
+                        <button type="submit" style="background:none; border:none; cursor:pointer; padding:0;">
+                            <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" border="0">
+                        </button>
+                    </form>
+                    {% else %}-{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" align="center" style="padding:14px; color:#777;">No SAR grades found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

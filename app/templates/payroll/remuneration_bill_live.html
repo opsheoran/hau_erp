@@ -1,0 +1,441 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmRemunerationBill" action="{{ url_for('payroll.remuneration_bill') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="delete_bill_id" id="rm_delete_bill_id" value="">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Budget Department</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%">
+                        <select name="budget_ddo_id" id="rm_budget_ddo" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for d in lookups.budget_ddos %}
+                            <option value="{{ d.id }}" {% if filters.budget_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Sub-Department</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%">
+                        <select name="sub_dept_id" id="rm_sub_dept" class="dropdown w-250">
+                            <option value="">-- Select Sub-Department --</option>
+                            {% for s in lookups.sub_departments %}
+                            <option value="{{ s.id }}" {% if filters.sub_dept_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="fund_id" id="rm_fund" class="dropdown w-250">
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="scheme_id" id="rm_scheme" class="dropdown w-250">
+                            <option value="">-- Select Scheme --</option>
+                            {% for sc in lookups.schemes %}
+                            <option value="{{ sc.id }}" {% if filters.scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Code</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="emp_code" id="rm_emp_code" class="textbox w-250" maxlength="25" value="{{ filters.emp_code }}">
+                    </td>
+                    <td class="vtext">Controlling Office</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="controlling_id" id="rm_controlling" class="dropdown w-250">
+                            <option value="">--Select Controlling Office--</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {% if filters.controlling_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="emp_name" id="rm_emp_name" class="textbox w-250" maxlength="255" value="{{ filters.emp_name }}">
+                    </td>
+                    <td class="vtext">Bill Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="bill_ddo_id" id="rm_bill_ddo" class="dropdown w-250">
+                            <option value="">--Select DDO--</option>
+                            {% for d in lookups.bill_ddos %}
+                            <option value="{{ d.id }}" {% if filters.bill_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="bill_type_id" id="rm_bill_type" class="dropdown w-250">
+                            <option value="">--Select BillType--</option>
+                            {% for bt in lookups.bill_types %}
+                            <option value="{{ bt.id }}" {% if filters.bill_type_id|string == bt.id|string %}selected{% endif %}>{{ bt.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Employee Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="emp_dept_id" id="rm_emp_dept" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for dp in lookups.emp_departments %}
+                            <option value="{{ dp.id }}" {% if filters.emp_dept_id == dp.id %}selected{% endif %}>{{ dp.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="month" id="rm_month" class="dropdown w-250">
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Section</td><td class="colon">:</td>
+                    <td>
+                        <select name="section_id" id="rm_section" class="dropdown w-250">
+                            <option value="">-- Select Section --</option>
+                            {% for sec in lookups.sections %}
+                            <option value="{{ sec.id }}" {% if filters.section_id == sec.id %}selected{% endif %}>{{ sec.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="year" id="rm_year" class="dropdown w-250">
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Bill Date</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="bill_date" id="rm_bill_date" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ filters.bill_date }}" autocomplete="off">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="rm_bill_date" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Paid Month</td><td class="colon">:</td>
+                    <td>
+                        <select name="paid_month" id="rm_paid_month" class="dropdown w-250">
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.paid_month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Paid Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="paid_year" id="rm_paid_year" class="dropdown w-250">
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.paid_year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+            </table>
+
+            <div style="margin-top:10px;">
+                <button type="submit" name="action" value="SEARCH_EMP" class="button-common">SEARCH</button>
+                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+            </div>
+
+            <!-- List of Employees Grid -->
+            <div style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employees</span></div>
+                <div style="width:100%; min-height:90px; max-height:240px; overflow:auto; border:1px solid #8ea6c1; background:#fff;">
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="gvGuestFaculty">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="7%">S.No.</th>
+                                <th width="16%">Employee Code</th>
+                                <th width="29%">Employee Name</th>
+                                <th width="24%">Department</th>
+                                <th width="16%">Amount</th>
+                                <th width="8%"><label style="cursor:pointer;"><input type="checkbox" id="chkRmAll" onclick="rmToggleAll(this.checked)"> All</label></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in emp_rows %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="center">{{ r.empcode }}</td>
+                                <td align="left">{{ r.empname }}</td>
+                                <td align="left">{{ r.department }}</td>
+                                <td align="center">
+                                    <input type="text" name="amt_{{ r.pk_empid }}" class="textbox rm-amt" data-eid="{{ r.pk_empid }}" maxlength="12" style="width:100px; text-align:right;" value="">
+                                </td>
+                                <td align="center">
+                                    <input type="checkbox" class="chkRmEmp" name="emp_ids" value="{{ r.pk_empid }}">
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="6" align="center" style="padding:10px;">{% if searched_emps %}No Record Found{% else %}Click SEARCH to list employees.{% endif %}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if searched_emps %}
+                <div style="margin:4px 0 8px; font-weight:bold; color:#c00000; font-size:12px;">Total {{ emp_rows|length }} records found!</div>
+                {% endif %}
+            </div>
+
+            <!-- Live Bill & Tax Totals -->
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:8px;">
+                <tr>
+                    <td class="vtext" width="18%">Total Bill Amount</td><td class="colon" width="1%">:</td>
+                    <td width="31%"><input type="text" id="txtbill" class="textbox w-150" readonly style="text-align:right; background:#f3f3f3;" value="0.00"></td>
+                    <td class="vtext" width="18%">Total TDS (10%)</td><td class="colon" width="1%">:</td>
+                    <td width="31%"><input type="text" id="txttax" class="textbox w-150" readonly style="text-align:right; background:#f3f3f3;" value="0.00"></td>
+                </tr>
+            </table>
+
+            <div style="margin-top:10px;">
+                <input type="submit" name="action" value="SAVE" class="button-common">
+                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+            </div>
+
+            <!-- Collapsible Search Bill Section -->
+            <div style="margin-top:14px;">
+                <a href="javascript:void(0);" id="lnkToggleSearch" style="color:#0b5394; font-weight:bold; text-decoration:underline;">
+                    {{ 'Hide Search Criteria' if show_search_panel else 'Show Search Criteria' }}
+                </a>
+            </div>
+
+            <div id="pnlsearch" style="margin-top:10px; {% if not show_search_panel %}display:none;{% endif %}">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Search Bill</span></div>
+                <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                    <tr>
+                        <td class="vtext" width="18%">From Date</td><td class="colon" width="1%">:</td>
+                        <td width="31%">
+                            <input type="text" name="s_from_date" id="rm_s_from" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ filters.s_from_date }}" autocomplete="off">
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="rm_s_from" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        </td>
+                        <td class="vtext" width="18%">To Date</td><td class="colon" width="1%">:</td>
+                        <td width="31%">
+                            <input type="text" name="s_to_date" id="rm_s_to" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ filters.s_to_date }}" autocomplete="off">
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="rm_s_to" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Bill Type</td><td class="colon">:</td>
+                        <td class="required">
+                            <select name="s_bill_type_id" id="rm_s_bill_type" class="dropdown w-250">
+                                <option value="">--Select BillType--</option>
+                                {% for bt in lookups.bill_types %}
+                                <option value="{{ bt.id }}" {% if filters.s_bill_type_id|string == bt.id|string %}selected{% endif %}>{{ bt.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <span class="required-star">*</span>
+                        </td>
+                        <td class="vtext">Financial Year</td><td class="colon">:</td>
+                        <td class="required">
+                            <select name="s_fin_id" id="rm_s_fin" class="dropdown w-250">
+                                <option value="">-- Select Financial Year --</option>
+                                {% for fy in lookups.fin_years %}
+                                <option value="{{ fy.id }}" {% if filters.s_fin_id == fy.id %}selected{% endif %}>{{ fy.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <span class="required-star">*</span>
+                        </td>
+                    </tr>
+                </table>
+                <div style="margin-top:8px;">
+                    <button type="submit" name="action" value="SEARCH_BILLS" class="button-common">SEARCH</button>
+                    <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+                </div>
+
+                {% if searched_bills %}
+                <div style="margin-top:12px;">
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="gvSearchBills">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="5%">S.No.</th>
+                                <th width="24%">Bill No.</th>
+                                <th width="14%">Bill Type</th>
+                                <th width="10%">Bill Date</th>
+                                <th width="15%">DDO</th>
+                                <th width="6%">Emps</th>
+                                <th width="7%">Gross</th>
+                                <th width="6%">Tax</th>
+                                <th width="7%">Net</th>
+                                <th width="6%">DELETE</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in bill_rows %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="left">{{ b.bill_no }}</td>
+                                <td align="left">{{ b.bill_type }}</td>
+                                <td align="center">{{ b.bill_date }}</td>
+                                <td align="left">{{ b.ddo_name }}</td>
+                                <td align="center">{{ b.emp_cnt }}</td>
+                                <td align="right">{{ "%.2f"|format(b.gross_amt) }}</td>
+                                <td align="right">{{ "%.2f"|format(b.tax_amt) }}</td>
+                                <td align="right">{{ "%.2f"|format(b.net_amt) }}</td>
+                                <td align="center">
+                                    {% if not b.locked %}
+                                    <button type="submit" name="action" value="DELETE_BILL" class="crud-icon" title="Delete"
+                                            style="background:none; border:none; padding:0; cursor:pointer;"
+                                            onclick="if(!confirm('Delete this Remuneration Bill?')) return false; document.getElementById('rm_delete_bill_id').value='{{ b.id }}';">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                    {% else %}
+                                    Locked
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="10" align="center" style="padding:10px;">No Record Found</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+const RM_API_DDOS = {{ url_for('payroll.api_ddos')|tojson }};
+const RM_API_DEPTS = {{ url_for('payroll.api_departments')|tojson }};
+const RM_API_SUBDEPTS = {{ url_for('payroll.api_budget_sub_departments')|tojson }};
+const RM_API_BSCHEMES = {{ url_for('payroll.api_budget_schemes')|tojson }};
+const RM_API_SECTIONS = {{ url_for('payroll.api_sections')|tojson }};
+
+function rmSetOptions(sel, items, phTxt, keepVal) {
+    if (!sel) return;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const ph = document.createElement('option'); ph.value = ''; ph.textContent = phTxt; sel.appendChild(ph);
+    (items || []).forEach(function(it) {
+        const opt = document.createElement('option');
+        opt.value = String(it.id); opt.textContent = String(it.name);
+        if (keepVal && String(it.id) === String(keepVal)) opt.selected = true;
+        sel.appendChild(opt);
+    });
+}
+
+function rmToggleAll(checked) {
+    document.querySelectorAll('.chkRmEmp').forEach(function(cb) { cb.checked = checked; });
+    rmRecalcTotals();
+}
+
+function rmRecalcTotals() {
+    let gross = 0;
+    document.querySelectorAll('.chkRmEmp:checked').forEach(function(cb) {
+        const inp = document.querySelector('input[name="amt_' + cb.value + '"]');
+        const v = parseFloat((inp && inp.value) || '0');
+        if (!isNaN(v) && v > 0) gross += v;
+    });
+    const tax = gross * 0.10;
+    const tb = document.getElementById('txtbill');
+    const tt = document.getElementById('txttax');
+    if (tb) tb.value = gross.toFixed(2);
+    if (tt) tt.value = tax.toFixed(2);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const bddo = document.getElementById('rm_budget_ddo');
+    const sub = document.getElementById('rm_sub_dept');
+    const fund = document.getElementById('rm_fund');
+    const scheme = document.getElementById('rm_scheme');
+    const ctrl = document.getElementById('rm_controlling');
+    const billDdo = document.getElementById('rm_bill_ddo');
+    const empDept = document.getElementById('rm_emp_dept');
+    const sec = document.getElementById('rm_section');
+
+    async function reloadBudgetSchemes() {
+        if (!fund || !fund.value) { rmSetOptions(scheme, [], '-- Select Scheme --', ''); return; }
+        const qs = new URLSearchParams({
+            budget_ddo_id: (bddo && bddo.value) || '',
+            sub_dept_id: (sub && sub.value) || '',
+            budget_fund_id: fund.value,
+        });
+        const items = await fetch(RM_API_BSCHEMES + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        rmSetOptions(scheme, items, '-- Select Scheme --', '');
+    }
+
+    if (bddo) bddo.addEventListener('change', async function() {
+        const items = this.value ? await fetch(RM_API_SUBDEPTS + '?budget_ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
+        rmSetOptions(sub, items, '-- Select Sub-Department --', '');
+        await reloadBudgetSchemes();
+    });
+    if (sub) sub.addEventListener('change', reloadBudgetSchemes);
+    if (fund) fund.addEventListener('change', reloadBudgetSchemes);
+
+    if (ctrl) ctrl.addEventListener('change', async function() {
+        const items = this.value ? await fetch(RM_API_DDOS + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
+        rmSetOptions(billDdo, items, '--Select DDO--', '');
+    });
+    if (billDdo) billDdo.addEventListener('change', async function() {
+        const items = this.value ? await fetch(RM_API_DEPTS + '?ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
+        rmSetOptions(empDept, items, '-- Select Department --', '');
+    });
+    if (empDept) empDept.addEventListener('change', async function() {
+        const items = this.value ? await fetch(RM_API_SECTIONS + '?dept_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
+        rmSetOptions(sec, items, '-- Select Section --', '');
+    });
+
+    document.querySelectorAll('.rm-amt').forEach(function(inp) {
+        inp.addEventListener('input', function() {
+            const cb = document.querySelector('.chkRmEmp[value="' + this.dataset.eid + '"]');
+            if (cb && parseFloat(this.value) > 0) cb.checked = true;
+            rmRecalcTotals();
+        });
+    });
+    document.querySelectorAll('.chkRmEmp').forEach(function(cb) {
+        cb.addEventListener('change', rmRecalcTotals);
+    });
+
+    const lnk = document.getElementById('lnkToggleSearch');
+    const pnl = document.getElementById('pnlsearch');
+    if (lnk && pnl) {
+        lnk.addEventListener('click', function() {
+            const hidden = pnl.style.display === 'none';
+            pnl.style.display = hidden ? '' : 'none';
+            this.textContent = hidden ? 'Hide Search Criteria' : 'Show Search Criteria';
+        });
+    }
+
+    document.querySelectorAll('.cal-trigger').forEach(function(img) {
+        img.addEventListener('click', function() {
+            const el = document.getElementById(this.dataset.target);
+            if (el && el._flatpickr) el._flatpickr.open(); else if (el) el.focus();
+        });
+    });
+});
+</script>
+{% endblock %}

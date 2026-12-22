@@ -3,9 +3,10 @@
 
 <!-- SAVE FORM -->
 <form method="POST" id="mappingForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
-    
+
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
@@ -14,26 +15,26 @@
                 </td>
             </tr>
             <tr><td colspan="6" height="10"></td></tr>
-            
+
             <tr>
                 <td class="vtext" width="15%">College</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="college_id" id="m_college" class="textbox w-200 w-250" required>
-                        <option value="">--Select College--</option>
+                    <select name="college_id" id="m_college" class="textbox w-250" required>
+                        <option value="">-- Select College --</option>
                         {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
                 <td class="vtext" width="15%">Degree</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="degree_id" id="m_degree" class="textbox w-200 w-250" required>
-                        <option value="">--Select Degree--</option>
+                    <select name="degree_id" id="m_degree" class="textbox w-250" required>
+                        <option value="">-- Select Degree --</option>
                         {% for d in lookups.degrees %}<option value="{{ d.id }}" data-isug="{{ d.isug }}" data-isphd="{{ d.isphd }}">{{ d.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
             </tr>
-            
+
             <tr>
                 <td class="vtext">Remarks</td>
                 <td class="colon">:</td>
@@ -41,13 +42,9 @@
                     <textarea name="remarks" id="m_remarks" class="textbox w-300" rows="2"></textarea>
                 </td>
             </tr>
-            <tr>
-                <td class="vtext">&nbsp;</td>
-                <td colspan="5">&nbsp;</td>
-            </tr>
-            
+
             <tr><td colspan="6" height="15"></td></tr>
-            
+
             <!-- SPECIALIZATION SELECTION -->
             <tr class="spec-section">
                 <td colspan="6" class="tablesubheading">
@@ -67,18 +64,16 @@
                                 <th width="5%">DELETE</th>
                             </tr>
                         </thead>
-                        <tbody id="specBody">
-                            <!-- Rows added dynamically -->
-                        </tbody>
+                        <tbody id="specBody"></tbody>
                     </table>
                     <div id="specAddBtn" style="text-align:right; margin-top:5px;">
                         <input type="button" value="Add More Specialization Detail" class="button-common" onclick="addSpecRow()" style="width:250px;">
                     </div>
                 </td>
             </tr>
-            
+
             <tr><td colspan="6" height="15"></td></tr>
-            
+
             <tr>
                 <td colspan="2"></td>
                 <td colspan="4">
@@ -107,9 +102,9 @@
                     <thead>
                         <tr class="header-style">
                             <th width="5%">S.No.</th>
-                            <th width="15%">College</th>
-                            <th width="15%">Degree</th>
-                            <th width="15%">Remarks</th>
+                            <th width="30%">College</th>
+                            <th width="30%">Degree</th>
+                            <th width="25%">Remarks</th>
                             <th width="5%">EDIT</th>
                             <th width="5%">DELETE</th>
                         </tr>
@@ -126,6 +121,7 @@
                             </td>
                             <td align="center">
                                 <form method="POST" onsubmit="return confirm('Delete this mapping?');" style="display:inline;">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ item.PK_Coldgbrid }}">
                                     <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
@@ -135,7 +131,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
-                
+
                 {% if pagination.total_pages > 1 %}
                 {% include "includes/pagination.html" %}
                 {% endif %}
@@ -145,66 +141,105 @@
 </table>
 
 <script>
+const SPEC_DEL_ICON = "{{ url_for('static', filename='images/delete.gif') }}";
 const branches = {{ lookups.branches|tojson }};
 const specTypes = {{ lookups.spec_types|tojson }};
 const allDegrees = {{ lookups.degrees|tojson }};
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', function() {
     if (!document.getElementById('pk_id').value) addSpecRow();
 });
 
-function addSpecRow(data = null) {
+function addSpecRow(data) {
     const tbody = document.getElementById('specBody');
     const rowCount = tbody.rows.length;
     const row = tbody.insertRow();
     row.className = rowCount % 2 === 0 ? 'item-style' : 'item-style-alt';
+
+    const tdSno = document.createElement('td');
+    tdSno.setAttribute('align', 'center');
+    tdSno.textContent = String(rowCount + 1);
+
+    const tdSpec = document.createElement('td');
+    const selSpec = document.createElement('select');
+    selSpec.name = 'spec_ids[]';
+    selSpec.className = 'textbox';
+    selSpec.style.width = '100%';
+    selSpec.required = true;
+    selSpec.appendChild(new Option('-- Select Specialization--', ''));
+    const curBranch = data ? (data.fk_BranchId || data.fk_branchid || data.branchid || '') : '';
+    branches.forEach(function(b) {
+        const opt = new Option(b.Branchname || '', b.Pk_BranchId);
+        if (String(curBranch) === String(b.Pk_BranchId)) opt.selected = true;
+        selSpec.appendChild(opt);
+    });
+    tdSpec.appendChild(selSpec);
+
+    const tdType = document.createElement('td');
+    const selType = document.createElement('select');
+    selType.name = 'spec_types[]';
+    selType.className = 'textbox';
+    selType.style.width = '100%';
+    selType.appendChild(new Option('--Select Type--', ''));
     const selectedType = data && data.SpecializationType ? String(data.SpecializationType).trim() : '';
-    const typeOptions = specTypes.map(t => {
+    let matched = false;
+    specTypes.forEach(function(t) {
         const val = t.id || t.name;
         const txt = t.name || t.id;
-        return `<option value="${val}" ${selectedType && selectedType === String(val) ? 'selected' : ''}>${txt}</option>`;
+        const opt = new Option(txt, val);
+        if (selectedType && selectedType === String(val)) {
+            opt.selected = true;
+            matched = true;
+        }
+        selType.appendChild(opt);
     });
-    if (selectedType && !specTypes.some(t => String(t.id || t.name) === selectedType)) {
-        typeOptions.unshift(`<option value="${selectedType}" selected>${selectedType}</option>`);
+    if (selectedType && !matched) {
+        const opt = new Option(selectedType, selectedType, true, true);
+        selType.insertBefore(opt, selType.options[1] || null);
     }
-    
-    row.innerHTML = `
-        <td align="center">${rowCount + 1}</td>
-        <td>
-            <select name="spec_ids[]" class="textbox w-200" style="width:100%" required>
-                <option value="">--Select Specialization--</option>
-                ${branches.map(b => `<option value="${b.Pk_BranchId}" ${(data && (data.fk_BranchId == b.Pk_BranchId || data.fk_branchid == b.Pk_BranchId || data.branchid == b.Pk_BranchId)) ? 'selected' : ''}>${b.Branchname}</option>`).join('')}
-            </select>
-        </td>
-        <td>
-            <select name="spec_types[]" class="textbox w-200" style="width:100%">
-                <option value="">--Select Type--</option>
-                ${typeOptions.join('')}
-            </select>
-        </td>
-        <td>
-            <textarea name="spec_remarks[]" class="textbox" rows="2" style="width:100%">${data ? (data.Remarks || '') : ''}</textarea>
-        </td>
-        <td align="center">
-            <img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer" onclick="this.closest('tr').remove(); renumberRows();">
-        </td>
-    `;
+    tdType.appendChild(selType);
+
+    const tdRem = document.createElement('td');
+    const ta = document.createElement('textarea');
+    ta.name = 'spec_remarks[]';
+    ta.className = 'textbox';
+    ta.rows = 2;
+    ta.style.width = '100%';
+    ta.value = data ? (data.Remarks || '') : '';
+    tdRem.appendChild(ta);
+
+    const tdDel = document.createElement('td');
+    tdDel.setAttribute('align', 'center');
+    const img = document.createElement('img');
+    img.src = SPEC_DEL_ICON;
+    img.alt = 'Delete';
+    img.style.cursor = 'pointer';
+    img.addEventListener('click', function() {
+        row.remove();
+        renumberRows();
+    });
+    tdDel.appendChild(img);
+
+    row.appendChild(tdSno);
+    row.appendChild(tdSpec);
+    row.appendChild(tdType);
+    row.appendChild(tdRem);
+    row.appendChild(tdDel);
 }
 
 function renumberRows() {
-    Array.from(document.getElementById('specBody').rows).forEach((row, i) => {
-        row.cells[0].textContent = i + 1;
+    Array.from(document.getElementById('specBody').rows).forEach(function(row, i) {
+        row.cells[0].textContent = String(i + 1);
         row.className = i % 2 === 0 ? 'item-style' : 'item-style-alt';
     });
 }
 
 function setDegreeOptions(degrees) {
     const degree = document.getElementById('m_degree');
-    degree.innerHTML = '<option value="">--Select Degree--</option>';
-    degrees.forEach(d => {
-        const opt = document.createElement('option');
-        opt.value = d.id || d.pk_degreeid;
-        opt.textContent = d.name || d.degreename;
+    degree.length = 0;
+    degree.appendChild(new Option('-- Select Degree --', ''));
+    degrees.forEach(function(d) {
+        const opt = new Option(d.name || d.degreename || '', d.id || d.pk_degreeid);
         if (d.isug !== undefined && d.isug !== null) opt.dataset.isug = d.isug;
         if (d.isphd !== undefined && d.isphd !== null) opt.dataset.isphd = d.isphd;
         degree.appendChild(opt);
@@ -222,14 +257,13 @@ function degreeAllowsSpec() {
 
 function toggleSpecSection() {
     const visible = degreeAllowsSpec();
-    document.querySelectorAll('.spec-section').forEach(el => {
+    document.querySelectorAll('.spec-section').forEach(function(el) {
         el.style.display = visible ? '' : 'none';
     });
     const addBtn = document.getElementById('specAddBtn');
     if (addBtn) addBtn.style.display = visible ? '' : 'none';
     if (!visible) {
-        const tbody = document.getElementById('specBody');
-        tbody.innerHTML = '';
+        document.getElementById('specBody').textContent = '';
     } else if (!document.getElementById('specBody').rows.length) {
         addSpecRow();
     }
@@ -243,9 +277,9 @@ async function loadDegreesForCollege() {
         return;
     }
     try {
-        const res = await fetch(`/academics/api/college/${collegeId}/degrees`);
+        const res = await fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`);
         const data = await res.json();
-        setDegreeOptions(data && data.length ? data : allDegrees);
+        setDegreeOptions(Array.isArray(data) && data.length ? data : allDegrees);
         toggleSpecSection();
     } catch (e) {
         setDegreeOptions(allDegrees);
@@ -254,46 +288,43 @@ async function loadDegreesForCollege() {
 }
 
 function editMap(id) {
-    fetch(`/academics/api/mapping/${id}/details`)
+    fetch(`/academics/api/mapping/${encodeURIComponent(id)}/details`)
         .then(r => r.json())
         .then(data => {
             const master = data.master;
             const details = data.details;
-            
+
             document.getElementById('pk_id').value = id;
             document.getElementById('m_college').value = master.fk_CollegeId;
             document.getElementById('m_remarks').value = (master.Remarks || '').trim();
             document.getElementById('btnSave').value = 'UPDATE';
-            
+
             loadDegreesForCollege().then(() => {
                 document.getElementById('m_degree').value = master.fk_Degreeid;
                 toggleSpecSection();
                 const tbody = document.getElementById('specBody');
-                tbody.innerHTML = '';
+                tbody.textContent = '';
                 if (details && details.length > 0 && degreeAllowsSpec()) {
                     details.forEach(d => addSpecRow(d));
-                } else {
-                    if (degreeAllowsSpec()) addSpecRow();
+                } else if (degreeAllowsSpec()) {
+                    addSpecRow();
                 }
             });
-            window.scrollTo(0,0);
+            window.scrollTo(0, 0);
         });
 }
 
 function resetForm() {
     document.getElementById('pk_id').value = '';
     document.getElementById('mappingForm').reset();
-    document.getElementById('specBody').innerHTML = '';
+    document.getElementById('specBody').textContent = '';
+    document.getElementById('btnSave').value = 'SAVE';
     addSpecRow();
     setDegreeOptions(allDegrees);
     toggleSpecSection();
 }
 
-document.getElementById('m_college').addEventListener('change', function() {
-    loadDegreesForCollege();
-});
-document.getElementById('m_degree').addEventListener('change', function() {
-    toggleSpecSection();
-});
+document.getElementById('m_college').addEventListener('change', loadDegreesForCollege);
+document.getElementById('m_degree').addEventListener('change', toggleSpecSection);
 </script>
 {% endblock %}

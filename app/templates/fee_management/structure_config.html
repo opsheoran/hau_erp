@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Fee Structure Configuration</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="fscForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="24%">Degree Name</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="degree_id" id="fsc_deg" class="textbox w-250" required>
+                            <option value="">Select Degree Name</option>
+                            {% for d in degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Is Fee Structure based on Department?</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="is_dept_based" id="fsc_dept" value="1"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;">
+                        <input type="submit" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('fscForm').reset();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Fee Structure Configuration</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th><th>Degree Name</th><th width="25%">Is Fee Structure based on Department?</th><th width="6%">EDIT</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td align="left"><b>{{ r.name }}</b></td>
+                        <td>{{ 'Yes' if r.is_dept_based else 'No' }}</td>
+                        <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" style="cursor:pointer;" data-item='{{ r|tojson }}' onclick="editFsc(JSON.parse(this.dataset.item))"></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+        </div>
+    </div>
+</div>
+<script>
+function editFsc(r) {
+    document.getElementById('fsc_deg').value = r.id;
+    document.getElementById('fsc_dept').checked = !!r.is_dept_based;
+    window.scrollTo(0, 0);
+}
+</script>
+{% endblock %}

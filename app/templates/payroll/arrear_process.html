@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Salary Arrear Calculation & Adjustment</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('payroll.arrear_process') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <table class="form-table" style="width: 100%; margin-top: 10px;">
+            <tr>
+                <td class="vtext" style="width: 15%;">Arrear Type</td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <select name="arrear_type" class="dropdown w-200">
+                        <option value="DA">Dearness Allowance (DA) Arrear</option>
+                        <option value="INC">Annual Increment Arrear</option>
+                        <option value="PRO">Promotion / Pay Fixation Arrear</option>
+                    </select>
+                </td>
+                <td class="vtext" style="width: 15%;">From Month/Year</td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <input type="text" name="from_period" class="textbox w-150" placeholder="MM/YYYY">
+                </td>
+            </tr>
+            <tr>
+                <td colspan="6" style="text-align: right; padding-top: 10px;">
+                    <button type="submit" class="button-common">Compute & Save Arrear</button>
+                </td>
+            </tr>
+        </table>
+    </form>
+</div>
+{% endblock %}

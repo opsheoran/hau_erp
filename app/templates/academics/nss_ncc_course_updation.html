@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="hau-card ajax-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">NSS/NCC Course Assignment</span>
+    </div>
+
+    <form id="filterForm" method="GET">
+        <input type="hidden" name="view" value="1">
+        <table width="100%" class="form-table">
+            <tr>
+                <td class="vtext">College</td>
+                <td class="colon">:</td>
+                <td class="required" colspan="4">
+                    <select name="college_id" id="ddlCollege" class="textbox w-300" onchange="loadDegrees()">
+                        <option value="">-- Select College --</option>
+                        {% for c in lookups.colleges %}
+                        <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Academic Session</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="session_id" id="ddlSession" class="textbox w-200" onchange="loadExamConfigs()">
+                        <option value="">-- Select Session --</option>
+                        {% for s in lookups.sessions %}
+                        <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+                <td class="vtext">Degree</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="degree_id" id="ddlDegree" class="textbox w-250" onchange="onDegreeChange()">
+                        <option value="">--Select Degree--</option>
+                        {% for d in lookups.degrees %}
+                        <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Class</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="semester_id" id="ddlSemester" class="textbox w-200" onchange="onSemesterChange()">
+                        <option value="">--Select Semester--</option>
+                        {% for s in lookups.semesters %}
+                        <option value="{{ s.id }}" {% if filters.semester_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+                <td class="vtext">Year</td>
+                <td class="colon">:</td>
+                <td>
+                    <select id="ddlYear" class="textbox w-150" disabled style="background-color: #f0f0f0;">
+                        <option value="">--Select Year--</option>
+                        {% for y in lookups.years %}
+                        <option value="{{ y.pk_degreeyearid }}">{{ y.degreeyear_char }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Exam Config</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="exconfig_id" id="ddlExamConfig" class="textbox w-300">
+                        <option value="">-- Select Exam Config.--</option>
+                        {% for ec in lookups.exam_configs %}
+                        <option value="{{ ec.id or ec.pk_exconfigid }}" {% if filters.exconfig_id|string == (ec.id or ec.pk_exconfigid)|string %}selected{% endif %}>{{ ec.display_name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+                <td class="vtext">Course</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="course_id" id="ddlCourse" class="textbox w-250">
+                        <option value="">-- Select Course Name --</option>
+                        {% for c in lookups.nss_courses %}
+                        <option value="{{ c.id }}" {% if filters.course_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td></td>
+                <td colspan="5" style="padding-top: 8px;">
+                    <input type="button" value="VIEW" class="button-common" onclick="validateView()">
+                    <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('course_allocation.nss_ncc_course_updation') }}'">
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    {% if filters.view == '1' %}
+    <div style="margin-top: 15px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">List of Students</span></div>
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="UPDATE">
+            <input type="hidden" name="college_id" value="{{ filters.college_id or '' }}">
+            <input type="hidden" name="session_id" value="{{ filters.session_id or '' }}">
+            <input type="hidden" name="degree_id" value="{{ filters.degree_id or '' }}">
+            <input type="hidden" name="semester_id" value="{{ filters.semester_id or '' }}">
+            <input type="hidden" name="exconfig_id" value="{{ filters.exconfig_id or '' }}">
+            <input type="hidden" name="course_id" value="{{ filters.course_id or '' }}">
+
+            <table class="table-grid-view" style="width: 100%;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width: 8%;">S.No.</th>
+                        <th style="width: 10%;"><input type="checkbox" onclick="toggleAll(this.checked)"> Assign</th>
+                        <th style="width: 24%;">Admission No.</th>
+                        <th>Student Name</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in students %}
+                    <tr class="{{ 'item-style' if loop.index is odd else 'item-style-alt' }}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td align="center">
+                            <input type="hidden" name="student_ids" value="{{ s.pk_sid }}">
+                            <input type="checkbox" name="assigned_ids" value="{{ s.pk_sid }}" class="nss-chk" {% if s.is_assigned %}checked{% endif %}>
+                        </td>
+                        <td align="center">{{ s.AdmissionNo }}</td>
+                        <td>{{ s.fullname }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" align="center" style="padding: 15px; color: #999;">No students found for the selected criteria.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if students %}
+            <div style="text-align: center; margin-top: 12px;">
+                <input type="submit" value="UPDATE" class="button-common">
+            </div>
+            {% endif %}
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+var initialExconfigId = {{ (filters.exconfig_id or '')|tojson }};
+function setOptions(ddl, items, placeholder) {
+    ddl.textContent = '';
+    var def = document.createElement('option');
+    def.value = '';
+    def.textContent = placeholder;
+    ddl.appendChild(def);
+    (items || []).forEach(function(it) {
+        var o = document.createElement('option');
+        o.value = it.id || it.pk_exconfigid || it.pk_semesterid || it.pk_degreeyearid;
+        o.textContent = it.name || it.display_name || it.semester_roman || it.degreeyear_char || '';
+        ddl.appendChild(o);
+    });
+}
+function loadDegrees() {
+    var cid = document.getElementById('ddlCollege').value;
+    if (!cid) return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
+        .then(function(r) { return r.json(); })
+        .then(function(d) { setOptions(document.getElementById('ddlDegree'), d, '--Select Degree--'); });
+}
+function onDegreeChange() {
+    var did = document.getElementById('ddlDegree').value;
+    if (!did) return;
+    fetch('/academics/api/get_degree_semesters/' + encodeURIComponent(did))
+        .then(function(r) { return r.json(); })
+        .then(function(d) { setOptions(document.getElementById('ddlSemester'), d, '--Select Semester--'); });
+}
+function loadExamConfigs() {
+    var did = document.getElementById('ddlDegree').value;
+    var sid = document.getElementById('ddlSession').value;
+    var sem = document.getElementById('ddlSemester').value;
+    if (!did || !sid || !sem) return;
+    fetch('/academics/api/get_exam_configs?degree_id=' + encodeURIComponent(did) + '&session_id=' + encodeURIComponent(sid) + '&semester_id=' + encodeURIComponent(sem))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var ddl = document.getElementById('ddlExamConfig');
+            setOptions(ddl, d, '-- Select Exam Config.--');
+            if (initialExconfigId) ddl.value = initialExconfigId;
+        });
+}
+function onSemesterChange() {
+    var sem = document.getElementById('ddlSemester').value;
+    if (!sem) return;
+    fetch('/academics/api/get_semester_year/' + encodeURIComponent(sem))
+        .then(function(r) { return r.json(); })
+        .then(function(d) { if (d && d.pk_degreeyearid) document.getElementById('ddlYear').value = d.pk_degreeyearid; });
+    loadExamConfigs();
+}
+function toggleAll(checked) {
+    document.querySelectorAll('.nss-chk').forEach(function(cb) { cb.checked = checked; });
+}
+function validateView() {
+    if (!document.getElementById('ddlCollege').value || !document.getElementById('ddlSession').value || !document.getElementById('ddlDegree').value || !document.getElementById('ddlSemester').value || !document.getElementById('ddlExamConfig').value || !document.getElementById('ddlCourse').value) {
+        alert('Please select College, Session, Degree, Class, Exam Config and NSS/NCC Course.');
+        return;
+    }
+    document.getElementById('filterForm').submit();
+}
+</script>
+{% endblock %}

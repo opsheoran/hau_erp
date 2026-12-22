@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ page_title }}</span>
+    </div>
+
+    <!-- Filter Form -->
+    <form method="GET" action="{{ url_for('payroll.salary_register') }}">
+        <table class="form-table" style="width: 100%; margin-top: 10px;">
+            <tr>
+                <td class="vtext" style="width: 12%;">Month</td>
+                <td class="colon">:</td>
+                <td style="width: 20%;">
+                    <select name="month" class="dropdown w-150">
+                        {% for m in range(1, 13) %}
+                        <option value="{{ m }}" {% if month == m %}selected{% endif %}>Month {{ m }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext" style="width: 12%;">Year</td>
+                <td class="colon">:</td>
+                <td style="width: 20%;">
+                    <select name="year" class="dropdown w-150">
+                        {% for y in range(2018, 2027) %}
+                        <option value="{{ y }}" {% if year == y %}selected{% endif %}>{{ y }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext" style="width: 12%;">Department</td>
+                <td class="colon">:</td>
+                <td style="width: 24%;">
+                    <select name="dept_id" class="dropdown w-200">
+                        <option value="">-- All Departments --</option>
+                        {% for d in departments %}
+                        <option value="{{ d.id }}" {% if dept_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="button-common" style="margin-left: 5px;">Filter</button>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    <div style="margin-top: 20px;">
+        <table class="table-grid-view" style="width: 100%;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width: 40px; text-align: center;">S.No.</th>
+                    <th>Employee Name</th>
+                    <th>Designation</th>
+                    <th>Department</th>
+                    <th style="text-align: right;">Basic Pay (Rs.)</th>
+                    <th style="text-align: right;">Gross Pay (Rs.)</th>
+                    <th style="text-align: right;">Deductions (Rs.)</th>
+                    <th style="text-align: right;">Net Pay (Rs.)</th>
+                    <th style="text-align: center;">Salary Slip</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                    <td style="text-align: center;">{{ loop.index }}</td>
+                    <td><strong>{{ r.EmpName }}</strong> <span style="font-size: 10px; color:#666;">({{ r.EmpCode }})</span></td>
+                    <td>{{ r.Designation or '-' }}</td>
+                    <td>{{ r.Department or '-' }}</td>
+                    <td style="text-align: right;">{{ "{:,.2f}".format(r.BasicPay or 0) }}</td>
+                    <td style="text-align: right; font-weight: bold; color: #2d5a27;">{{ "{:,.2f}".format(r.GrossSalary or 0) }}</td>
+                    <td style="text-align: right; color: #c0392b;">{{ "{:,.2f}".format(r.TotalDeductions or 0) }}</td>
+                    <td style="text-align: right; font-weight: bold; color: #1a5276;">{{ "{:,.2f}".format(r.NetSalary or 0) }}</td>
+                    <td style="text-align: center;">
+                        <a href="{{ url_for('payroll.salary_slip', sal_id=r.id) }}" target="_blank" style="color: #2d5a27; font-weight: bold; text-decoration: underline;">View Slip</a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" style="text-align: center; padding: 15px; color: #777;">No salary records found for the selected period.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

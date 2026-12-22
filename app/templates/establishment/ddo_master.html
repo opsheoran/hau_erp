@@ -4,6 +4,7 @@
     <div class="tablesubheading">DDO Master</div>
     <div style="padding: 15px;">
         <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="edit_id" value="{{ edit_data.pk_ddoid if edit_data else '' }}">
             <table class="form-table">
                 <tr>
@@ -14,7 +15,10 @@
                 </tr>
                 <tr>
                     <td class="vtext">Dated</td><td class="colon">:</td>
-                    <td><input type="date" name="dated" class="textbox" style="width: 150px;" value="{{ edit_data.Dated if edit_data else '' }}"></td>
+                    <td>
+                        <input type="text" name="dated" id="txtDdoDated" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.Dated if edit_data else '' }}" placeholder="DD/MM/YYYY">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtDdoDated'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
+                    </td>
                     <td class="vtext">DDO Alias</td><td class="colon">:</td>
                     <td><input type="text" name="alias" class="textbox" style="width: 200px;" value="{{ edit_data.ddoAlias if edit_data else '' }}"></td>
                 </tr>

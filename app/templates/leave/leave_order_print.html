@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Leave Order #{{ req.pk_leavereqid }} - CCS HAU</title>
+    <style>
+        body { font-family: Verdana, Arial, sans-serif; font-size: 12px; line-height: 1.55; color: #222; margin: 22px auto; max-width: 860px; padding: 0 16px; }
+        .hdr { text-align: center; border-bottom: 2px solid #2d5a27; padding-bottom: 10px; margin-bottom: 16px; }
+        .hdr img { height: 60px; margin-bottom: 4px; }
+        .hdr h2 { margin: 2px 0; color: #2d5a27; font-size: 15px; text-transform: uppercase; }
+        .hdr p { margin: 2px 0; font-size: 12px; font-weight: bold; color: #444; }
+        .sec { background: #2d5a27; color: #fff; padding: 6px 12px; font-weight: bold; font-size: 12px; margin: 16px 0 8px; border-radius: 3px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+        th, td { border: 1px solid #cfd8df; padding: 7px 10px; font-size: 11.5px; }
+        th { background: #2d5a27; color: #fff; text-align: center; }
+        .lbl { font-weight: bold; background: #f6f9f6; width: 22%; }
+        .toolbar { text-align: right; margin-bottom: 10px; }
+        .btn { background: #3c8dbc; color: #fff; border: 1px solid #2c729e; padding: 6px 16px; border-radius: 4px; font-weight: bold; font-size: 11.5px; cursor: pointer; }
+        @media print { .toolbar { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <button class="btn" onclick="window.print()">PRINT / DOWNLOAD PDF</button>
+    </div>
+    <div class="hdr">
+        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo">
+        <h2>Chaudhary Charan Singh Haryana Agricultural University, Hisar</h2>
+        <p>Leave Application &amp; Sanction Order (Request ID: {{ req.pk_leavereqid }})</p>
+    </div>
+
+    <div class="sec">Applicant &amp; Leave Summary</div>
+    <table>
+        <tr>
+            <td class="lbl">Employee Name</td><td><b>{{ req.RequesterName }} ({{ req.RequesterCode }})</b></td>
+            <td class="lbl">Designation</td><td>{{ req.RequesterDesg or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Department</td><td>{{ req.RequesterDept or '-' }}</td>
+            <td class="lbl">Reporting Officer</td><td>{{ req.ReportingName }} {% if req.ReportingDesg %}({{ req.ReportingDesg }}){% endif %}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Leave Type</td><td><b>{{ req.LeaveTypeName }}</b></td>
+            <td class="lbl">Total Leave Days</td><td><b>{{ "{:,.2f}".format((req.totalleavedays or 0)|float) }}</b></td>
+        </tr>
+        <tr>
+            <td class="lbl">From Date</td><td>{{ req.fromdate.strftime('%d/%m/%Y') if req.fromdate else '' }}</td>
+            <td class="lbl">To Date</td><td>{{ req.todate.strftime('%d/%m/%Y') if req.todate else '' }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Station Leave</td>
+            <td>
+                {% if req.Stationfromdate and req.Stationfromdate.year > 1900 %}
+                    {{ req.Stationfromdate.strftime('%d/%m/%Y') }} {{ req.StationStartTime or '' }}
+                    to {{ req.Stationtodate.strftime('%d/%m/%Y') if req.Stationtodate else '' }} {{ req.StationEndTime or '' }}
+                {% else %}&mdash;{% endif %}
+            </td>
+            <td class="lbl">Status</td>
+            <td><b>{% if req.iscancelled == 'Y' %}Cancelled{% elif req.leavestatus == 'A' %}Approved{% elif req.leavestatus == 'R' %}Rejected{% elif req.leavestatus == 'M' %}Recommended{% else %}Pending{% endif %}</b></td>
+        </tr>
+        <tr>
+            <td class="lbl">Contact No.</td><td>{{ req.contactno or '-' }}</td>
+            <td class="lbl">Request Date</td><td>{{ req.reqdate.strftime('%d/%m/%Y') if req.reqdate else '' }} {{ req.StartTime or '' }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Reason For Leave</td><td colspan="3">{{ req.reasonforleave or '' }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Address During Leave</td><td colspan="3">{{ req.addInstitution or '-' }}</td>
+        </tr>
+    </table>
+
+    <div class="sec">Day-Wise Leave Breakup</div>
+    <table>
+        <thead>
+            <tr><th style="width:55px;">S.No.</th><th>Leave Date</th><th>Day</th><th>Leave Type</th><th>Half Day</th></tr>
+        </thead>
+        <tbody>
+            {% for d in daywise %}
+            <tr>
+                <td style="text-align:center;">{{ loop.index }}</td>
+                <td style="text-align:center;">{{ d.leavedate_fmt }}</td>
+                <td style="text-align:center;">{{ d.day_name }}</td>
+                <td>{{ d.leavetype }}</td>
+                <td style="text-align:center;">{{ 'Yes' if d.ishalfday else 'No' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="text-align:center;">No day-wise details recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="sec">Approval / Recommendation Trail</div>
+    <table>
+        <thead>
+            <tr><th style="width:55px;">S.No.</th><th>Officer</th><th>Status</th><th>Response Date</th><th>Comments</th></tr>
+        </thead>
+        <tbody>
+            {% for f in followups %}
+            <tr>
+                <td style="text-align:center;">{{ loop.index }}</td>
+                <td>{{ f.approver_name }}{% if f.approver_desg %} | {{ f.approver_desg }}{% endif %}</td>
+                <td style="text-align:center;">{{ f.status_label }}</td>
+                <td style="text-align:center;">{{ f.resp_date }}</td>
+                <td>{{ f.comments }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

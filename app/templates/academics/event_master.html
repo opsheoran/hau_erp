@@ -7,6 +7,7 @@
     </div>
 
     <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="id" id="edit_id">
         <table width="100%" class="form-table">
             <tr>
@@ -69,12 +70,13 @@
                     <td align="center">{{ item.Code_alias }}</td>
                     <td align="center">{{ item.Event_order }}</td>
                     <td align="center">
-                        <a href="javascript:void(0)" onclick='editEvent({{ item | tojson | safe }})'>
+                        <a href="javascript:void(0)" data-item='{{ item | tojson }}' onclick="editEvent(JSON.parse(this.dataset.item))">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
                         </a>
                     </td>
                     <td align="center">
                         <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this event?')">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="action" value="DELETE">
                             <input type="hidden" name="id" value="{{ item.pk_eventid }}">
                             <button type="submit" style="background:none; border:none; padding:0; cursor:pointer;">

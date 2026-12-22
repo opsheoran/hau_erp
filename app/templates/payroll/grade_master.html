@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="POST" id="gradeForm" onsubmit="return prepareGradeSubmit();">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="gr_pk_id" value="">
+            <input type="hidden" name="grade_details_json" id="gr_dtls_json" value="[]">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Grade Name</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="80%">
+                        <input type="text" name="gradename" id="gr_name" class="textbox w-200" maxlength="6" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Grade Pay</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="gradepay" id="gr_pay" class="textbox w-200" maxlength="6" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Increment Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="inctype" id="gr_inctype" class="dropdown w-200" required>
+                            <option value="P" selected>Percent</option>
+                            <option value="A">Fix Amount</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Grade Code/Level</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="gradecode" id="gr_code" class="textbox w-200" maxlength="10">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td>
+                        <textarea name="remarks" id="gr_rem" rows="2" class="textbox w-250" maxlength="255"></textarea>
+                    </td>
+                </tr>
+            </table>
+
+            <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">Grade Amount Detail</span></div>
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">G1</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="80%">
+                        <input type="text" name="g1" id="gr_g1" class="textbox w-200" maxlength="6" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">G2</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="g2" id="gr_g2" class="textbox w-200" maxlength="6" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Special Pay</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="g3" id="gr_g3" class="textbox w-200" maxlength="10" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">NPA</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="g4" id="gr_g4" class="textbox w-200" maxlength="10" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Cyclo-Allowance</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="g5" id="gr_g5" class="textbox w-200" maxlength="10" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Special Allowance</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="g6" id="gr_g6" class="textbox w-200" maxlength="10" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Order</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="gorder" id="gr_order" class="textbox w-200" maxlength="6" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:6px;">
+                        <input type="button" id="btnGrAdd" value="ADD" class="button-common" onclick="addGradeDetailRow();">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:6px;" onclick="resetGradeDetailInputs();">
+                        <span id="grDtlMsg" class="lblmessage" style="margin-left:10px; color:#b91c1c; font-weight:600;"></span>
+                    </td>
+                </tr>
+            </table>
+
+            <div id="grDtlWrap" style="margin-top:8px;"></div>
+
+            <div style="margin-top:12px; padding-left:20%;">
+                <input type="submit" id="btnGrSave" value="SAVE" class="button-common">
+                <input type="button" value="RESET" class="button-common" style="margin-left:6px;" onclick="resetGradeForm();">
+                <a href="{{ url_for('payroll.grade_master_print') }}" target="_blank" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">Print</a>
+                <span id="grSaveMsg" class="lblmessage" style="margin-left:10px; color:#b91c1c; font-weight:600;"></span>
+            </div>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Grades</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th>Grade Details</th>
+                        <th width="15%">Grade Pay</th>
+                        <th width="15%">Increment Type</th>
+                        <th width="8%">EDIT</th>
+                        <th width="8%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td align="left">{{ r.gradedetails }}</td>
+                    <td>{{ r.gradepay }}</td>
+                    <td>{{ r.inctype_label }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editGrade('{{ r.id }}');">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this grade?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="6" align="center" style="padding:12px; color:#666;">No grades found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+    </div>
+</div>
+<script>
+(function() {
+    var dtlRows = [];
+    var editIdx = -1;
+    var wrap = document.getElementById('grDtlWrap');
+    var dtlMsg = document.getElementById('grDtlMsg');
+    var saveMsg = document.getElementById('grSaveMsg');
+    var editImgUrl = {{ url_for('static', filename='images/Edit.gif')|tojson }};
+    var delImgUrl = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+
+    function clearEl(el) {
+        while (el && el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function renderDtlTable() {
+        clearEl(wrap);
+        if (!dtlRows.length) return;
+        var tbl = document.createElement('table');
+        tbl.className = 'table-grid-view';
+        tbl.style.width = '100%';
+        var thead = document.createElement('thead');
+        var htr = document.createElement('tr');
+        htr.className = 'header-style';
+        ['S. No.', 'G1', 'G2', 'Special Pay', 'NPA', 'Cyclo-Allowance', 'Special Allowance', 'Order', 'EDIT', 'DELETE'].forEach(function(h) {
+            var th = document.createElement('th');
+            th.textContent = h;
+            htr.appendChild(th);
+        });
+        thead.appendChild(htr);
+        tbl.appendChild(thead);
+
+        var tbody = document.createElement('tbody');
+        dtlRows.forEach(function(r, idx) {
+            var tr = document.createElement('tr');
+            tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+            tr.align = 'center';
+            [String(idx + 1), String(r.g1), String(r.g2), String(r.g3 || '0'), String(r.g4 || ''), String(r.g5 || ''), String(r.g6 || ''), String(r.gorder || 1)].forEach(function(v) {
+                var td = document.createElement('td');
+                td.textContent = v;
+                tr.appendChild(td);
+            });
+            var tdE = document.createElement('td');
+            var imgE = document.createElement('img');
+            imgE.src = editImgUrl; imgE.className = 'crud-icon'; imgE.alt = 'Edit'; imgE.title = 'Edit Row';
+            imgE.addEventListener('click', function() {
+                editIdx = idx;
+                document.getElementById('gr_g1').value = String(r.g1);
+                document.getElementById('gr_g2').value = String(r.g2);
+                document.getElementById('gr_g3').value = String(r.g3 || '');
+                document.getElementById('gr_g4').value = String(r.g4 || '');
+                document.getElementById('gr_g5').value = String(r.g5 || '');
+                document.getElementById('gr_g6').value = String(r.g6 || '');
+                document.getElementById('gr_order').value = String(r.gorder || 1);
+                document.getElementById('btnGrAdd').value = 'UPDATE';
+            });
+            tdE.appendChild(imgE);
+            tr.appendChild(tdE);
+
+            var tdD = document.createElement('td');
+            var imgD = document.createElement('img');
+            imgD.src = delImgUrl; imgD.className = 'crud-icon'; imgD.alt = 'Delete'; imgD.title = 'Remove Row';
+            imgD.addEventListener('click', function() {
+                dtlRows.splice(idx, 1);
+                if (editIdx === idx) window.resetGradeDetailInputs();
+                renderDtlTable();
+            });
+            tdD.appendChild(imgD);
+            tr.appendChild(tdD);
+
+            tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        wrap.appendChild(tbl);
+    }
+
+    window.addGradeDetailRow = function() {
+        if (dtlMsg) dtlMsg.textContent = '';
+        if (saveMsg) saveMsg.textContent = '';
+        var g1 = document.getElementById('gr_g1').value.trim();
+        var g2 = document.getElementById('gr_g2').value.trim();
+        var g3 = document.getElementById('gr_g3').value.trim();
+        var g4 = document.getElementById('gr_g4').value.trim();
+        var g5 = document.getElementById('gr_g5').value.trim();
+        var g6 = document.getElementById('gr_g6').value.trim();
+        var ord = document.getElementById('gr_order').value.trim();
+        if (g1 === '' || g2 === '' || g3 === '' || ord === '') {
+            if (dtlMsg) dtlMsg.textContent = 'G1, G2, Special Pay and Order are required.';
+            return;
+        }
+        var row = { g1: Number(g1), g2: Number(g2), g3: g3, g4: g4, g5: g5, g6: g6, gorder: Number(ord) };
+        if (editIdx >= 0 && editIdx < dtlRows.length) {
+            dtlRows[editIdx] = row;
+        } else {
+            dtlRows.push(row);
+        }
+        window.resetGradeDetailInputs();
+        renderDtlTable();
+    };
+
+    window.resetGradeDetailInputs = function() {
+        editIdx = -1;
+        ['gr_g1', 'gr_g2', 'gr_g3', 'gr_g4', 'gr_g5', 'gr_g6', 'gr_order'].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        document.getElementById('btnGrAdd').value = 'ADD';
+        if (dtlMsg) dtlMsg.textContent = '';
+    };
+
+    window.prepareGradeSubmit = function() {
+        if (saveMsg) saveMsg.textContent = '';
+        var g1 = document.getElementById('gr_g1').value.trim();
+        var g2 = document.getElementById('gr_g2').value.trim();
+        if (!dtlRows.length && g1 !== '' && g2 !== '') {
+            dtlRows.push({
+                g1: Number(g1), g2: Number(g2),
+                g3: document.getElementById('gr_g3').value.trim() || '0',
+                g4: document.getElementById('gr_g4').value.trim(),
+                g5: document.getElementById('gr_g5').value.trim(),
+                g6: document.getElementById('gr_g6').value.trim(),
+                gorder: Number(document.getElementById('gr_order').value.trim() || '1')
+            });
+        }
+        if (!dtlRows.length) {
+            if (saveMsg) saveMsg.textContent = 'Please add at least one Grade Amount Detail row.';
+            return false;
+        }
+        document.getElementById('gr_dtls_json').value = JSON.stringify(dtlRows);
+        return true;
+    };
+
+    window.editGrade = function(pkId) {
+        fetch('/payroll/api/grade_detail/' + encodeURIComponent(pkId), { credentials: 'same-origin' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                if (!d || !d.found || !d.record) return;
+                var r = d.record;
+                document.getElementById('gr_pk_id').value = r.id || '';
+                document.getElementById('gr_name').value = r.gradename || '';
+                document.getElementById('gr_pay').value = (r.gradepay !== null && r.gradepay !== undefined) ? String(r.gradepay) : '0';
+                document.getElementById('gr_inctype').value = (r.inctype || 'P').toUpperCase();
+                document.getElementById('gr_code').value = r.gradecode || '';
+                document.getElementById('gr_rem').value = r.remarks || '';
+                dtlRows = (d.details || []).map(function(x) {
+                    return { g1: x.g1, g2: x.g2, g3: x.g3 || '0', g4: x.g4 || '', g5: x.g5 || '', g6: x.g6 || '', gorder: x.gorder || 1 };
+                });
+                window.resetGradeDetailInputs();
+                renderDtlTable();
+                document.getElementById('btnGrSave').value = 'UPDATE';
+                window.scrollTo(0, 0);
+            })
+            .catch(function() {});
+    };
+
+    window.resetGradeForm = function() {
+        document.getElementById('gradeForm').reset();
+        document.getElementById('gr_pk_id').value = '';
+        dtlRows = [];
+        window.resetGradeDetailInputs();
+        renderDtlTable();
+        document.getElementById('btnGrSave').value = 'SAVE';
+        if (saveMsg) saveMsg.textContent = '';
+    };
+})();
+</script>
+{% endblock %}

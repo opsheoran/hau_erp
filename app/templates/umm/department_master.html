@@ -55,10 +55,12 @@
                 <td colspan="2"></td>
                 <td>
                     {% if perm.AllowAdd or perm.AllowUpdate %}
-                    <input type="submit" value="SAVE" class="button-common">
+                    <input type="submit" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">
                     {% endif %}
                     <span style="margin-left:10px;"></span>
                     <a href="{{ url_for('umm.department_master') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; vertical-align:middle;">RESET</a>
+                    <span style="margin-left:10px;"></span>
+                    <a href="{{ url_for('umm.print_master_pdf', master_key='department', s_type=s_type, s_val=s_val) }}" target="_blank" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; vertical-align:middle;">Print</a>
                 </td>
             </tr>
         </tbody>
@@ -69,12 +71,23 @@
     <tbody>
         <tr>
             <td class="tablesubheading">
-                <span class="subheadingborderbottom">Existing Departments ({{ pagination.total }})</span>
+                <span class="subheadingborderbottom">List of Departments ({{ pagination.total }})</span>
             </td>
         </tr>
         <tr><td height="10"></td></tr>
         <tr>
             <td>
+                <div style="background:#f9f9f9; padding:8px 10px; border:1px solid #ddd; margin-bottom:10px;">
+                    <form method="GET" style="display:inline;">
+                        <span class="vtext">Search :</span>
+                        <select name="s_type" class="dropdown" style="width:140px;">
+                            <option value="--Select--" {% if s_type == '--Select--' %}selected{% endif %}>--Select--</option>
+                            <option value="Department" {% if s_type == 'Department' %}selected{% endif %}>Department</option>
+                        </select>
+                        <input type="text" name="s_val" class="textbox" style="width:200px;" value="{{ s_val or '' }}">
+                        <input type="submit" value="Search" class="button-common">
+                    </form>
+                </div>
                 <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="border-collapse:collapse;">
                     <thead>
                         <tr class="header-style">
@@ -91,7 +104,7 @@
                         <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                             <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
                             <td style="font-weight:bold;">{{ d.dept_name }}</td>
-                            <td>{{ d.hod_code or '' }} - {{ d.hod_name or '' }}</td>
+                            <td>{{ (d.hod_code ~ ' ~ ' ~ d.hod_name) if d.hod_code else (d.hod_name or '') }}</td>
                             <td align="center">{{ d.alias or '-' }}</td>
                             <td align="center">
                                 {% if perm.AllowUpdate %}
@@ -99,7 +112,7 @@
                                     <img src="{{ url_for('static', filename='images/Edit.gif') }}" border="0">
                                 </a>
                                 {% else %}
-                                <i class="bi bi-lock" style="color:#ccc;"></i>
+                                <i class="fas fa-lock" style="color:#ccc;"></i>
                                 {% endif %}
                             </td>
                             <td align="center">
@@ -111,7 +124,7 @@
                                     <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;">
                                 </form>
                                 {% else %}
-                                <i class="bi bi-lock" style="color:#ccc;"></i>
+                                <i class="fas fa-lock" style="color:#ccc;"></i>
                                 {% endif %}
                             </td>
                         </tr>
@@ -141,7 +154,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const currentVal = hodSelect.value;
             const currentText = hodSelect.options[hodSelect.selectedIndex]?.text;
 
-            hodSelect.innerHTML = '<option value="">-- Select HOD --</option>';
+            hodSelect.textContent = '';
+            hodSelect.add(new Option('-- Select HOD --', ''));
             if (currentVal) {
                 const opt = new Option(currentText, currentVal, true, true);
                 hodSelect.add(opt);
@@ -149,7 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             data.forEach(emp => {
                 if (emp.id.toString() !== currentVal) {
-                    hodSelect.add(new Option(`${emp.code} - ${emp.name}`, emp.id));
+                    hodSelect.add(new Option(`${emp.code} ~ ${emp.name}`, emp.id));
                 }
             });
         });

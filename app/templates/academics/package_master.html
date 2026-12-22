@@ -10,12 +10,13 @@
 <div class="hau-card ajax-card">
     <div class="tablesubheading">Package Master
         <div class="helpbtn" style="float:right;">
-            <input type="image" src="{{ url_for('static', filename='images/help.png') }}" onclick="document.getElementById('helpModal').style.display='block'" style="height:20px;">
+            <input type="image" src="{{ url_for('static', filename='help.png') }}" onclick="document.getElementById('helpModal').style.display='block'" style="height:20px;">
         </div>
     </div>
     <div style="padding: 15px;">
         <!-- Add/Edit Form -->
         <form method="POST" id="packageForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="p_id">
             
@@ -128,6 +129,7 @@
                         </td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this package?')">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ item.pk_packageID }}">
                                 <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}">
@@ -156,10 +158,19 @@
 
 <script>
 const allCourses = {{ lookups.courses|tojson }};
+const DELETE_ICON_URL = "{{ url_for('static', filename='images/Delete.gif') }}";
+
+function clearSelect(sel, placeholderVal, placeholderText) {
+    sel.replaceChildren();
+    const opt = document.createElement('option');
+    opt.value = placeholderVal;
+    opt.textContent = placeholderText;
+    sel.appendChild(opt);
+}
 
 async function loadSemesters(degreeId, selectedSemId = null) {
     const semSelect = document.getElementById('p_sem');
-    semSelect.innerHTML = '<option value="">--Select Semester--</option>';
+    clearSelect(semSelect, '', '--Select Semester--');
     if (!degreeId) return;
 
     try {
@@ -171,11 +182,18 @@ async function loadSemesters(degreeId, selectedSemId = null) {
             opt.textContent = s.name;
             semSelect.appendChild(opt);
         });
-        
+
         if (selectedSemId) {
             semSelect.value = String(selectedSemId);
         }
     } catch (e) { console.error("Error loading semesters", e); }
+}
+
+function renumberCourseRows() {
+    const rows = document.querySelectorAll('#courseBody tr');
+    rows.forEach((r, idx) => {
+        if (r.cells[0]) r.cells[0].textContent = String(idx + 1);
+    });
 }
 
 function addCourseRow(data = null) {
@@ -183,71 +201,103 @@ function addCourseRow(data = null) {
     const rowCount = tbody.rows.length + 1;
     const tr = document.createElement('tr');
     tr.className = 'item-style';
-    
-    let courseOpts = '<option value="">-- Select Coursename--</option>';
-    allCourses.forEach(c => {
-        const selected = data && String(data.fk_courseid) === String(c.id) ? 'selected' : '';
-        courseOpts += `<option value="${c.id}" ${selected}>${c.name}</option>`;
+
+    const tdSno = document.createElement('td');
+    tdSno.align = 'center';
+    tdSno.textContent = String(rowCount);
+    tr.appendChild(tdSno);
+
+    const tdCourse = document.createElement('td');
+    tdCourse.align = 'center';
+    const sel = document.createElement('select');
+    sel.name = 'course_ids[]';
+    sel.className = 'textbox w-200';
+    sel.style.width = '100%';
+    sel.required = true;
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = '-- Select Coursename--';
+    sel.appendChild(defOpt);
+    (allCourses || []).forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.name;
+        if (data && String(data.fk_courseid) === String(c.id)) opt.selected = true;
+        sel.appendChild(opt);
     });
+    tdCourse.appendChild(sel);
+    tr.appendChild(tdCourse);
 
-    const isActive = data ? (data.dtlcourseactive !== undefined ? data.dtlcourseactive : true) : true;
+    const isActive = data ? (data.activecourse !== undefined ? !!data.activecourse : (data.dtlcourseactive !== undefined ? !!data.dtlcourseactive : true)) : true;
+    const tdAct = document.createElement('td');
+    tdAct.align = 'center';
+    const span = document.createElement('span');
+    span.className = 'chkbox';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.name = 'course_active[]';
+    chk.checked = isActive;
+    const hid = document.createElement('input');
+    hid.type = 'hidden';
+    hid.name = 'course_active_val[]';
+    hid.value = isActive ? '1' : '0';
+    chk.addEventListener('change', () => { hid.value = chk.checked ? '1' : '0'; });
+    const lbl = document.createElement('label');
+    lbl.textContent = ' YES';
+    span.appendChild(chk);
+    span.appendChild(lbl);
+    tdAct.appendChild(span);
+    tdAct.appendChild(hid);
+    tr.appendChild(tdAct);
 
-    tr.innerHTML = `
-        <td align="center">${rowCount}</td>
-        <td align="center">
-            <select name="course_ids[]" class="textbox w-200" style="width:100%;" required>${courseOpts}</select>
-        </td>
-        <td align="center">
-            <span class="chkbox">
-                <input type="checkbox" name="course_active[]" ${isActive ? 'checked' : ''}>
-                <label>YES</label>
-            </span>
-        </td>
-        <td align="center">
-            <img src="{{ url_for('static', filename='images/Delete.gif') }}" style="cursor:pointer" onclick="this.closest('tr').remove()">
-        </td>
-    `;
+    const tdDel = document.createElement('td');
+    tdDel.align = 'center';
+    const imgDel = document.createElement('img');
+    imgDel.src = DELETE_ICON_URL;
+    imgDel.style.cursor = 'pointer';
+    imgDel.alt = 'Delete';
+    imgDel.addEventListener('click', () => { tr.remove(); renumberCourseRows(); });
+    tdDel.appendChild(imgDel);
+    tr.appendChild(tdDel);
+
     tbody.appendChild(tr);
 }
 
 async function editItem(id) {
     const res = await fetch(`/academics/api/get_package_details/${id}`);
     const p = await res.json();
-    
-    // Multiple casing fallback for robustness
+
     const pkId = p.pk_packageID || p.pk_packageid;
     const pName = p.PackageName || p.packagename;
-    const degId = p.fk_degreeid || p.fk_degreeid;
-    const semId = p.fk_semesterid || p.fk_semesterid;
-    const sessFrom = p.fromsession || p.fromsession;
-    const sessTo = p.tosession || p.tosession;
-    const active = p.mstcourseactive || p.mstcourseactive;
+    const degId = p.fk_degreeid;
+    const semId = p.fk_semesterid;
+    const sessFrom = p.fromsession;
+    const sessTo = p.tosession;
+    const active = p.mstcourseactive;
 
     document.getElementById('p_id').value = pkId;
     document.getElementById('p_name').value = pName;
     document.getElementById('p_degree').value = degId;
-    
+
     await loadSemesters(degId, semId);
-    
+
     document.getElementById('p_sess_from').value = sessFrom || '';
     document.getElementById('p_sess_to').value = sessTo || '';
     document.getElementById('p_active').checked = !!active;
 
     const tbody = document.getElementById('courseBody');
-    tbody.innerHTML = '';
+    tbody.replaceChildren();
     if (p.details && p.details.length > 0) {
         p.details.forEach(d => addCourseRow(d));
     } else {
         addCourseRow();
     }
-    
+
     document.getElementById('btnSave').value = 'UPDATE';
     window.scrollTo(0, 0);
 }
 
 function getCoursesForPackage() {
-    // This button in live system usually filters available courses based on degree/sem
-    // For now we'll just add one empty row if none exists
     if (document.getElementById('courseBody').rows.length === 0) {
         addCourseRow();
     }
@@ -256,7 +306,7 @@ function getCoursesForPackage() {
 function resetForm() {
     document.getElementById('p_id').value = '';
     document.getElementById('packageForm').reset();
-    document.getElementById('courseBody').innerHTML = '';
+    document.getElementById('courseBody').replaceChildren();
     document.getElementById('btnSave').value = 'SAVE';
     addCourseRow();
 }

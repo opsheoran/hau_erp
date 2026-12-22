@@ -66,14 +66,16 @@
                 <td class="vtext">Valid From Date</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="date" name="FromDate" id="FromDate" class="textbox w-150">
+                    <input type="text" name="FromDate" id="FromDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY">
+                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('FromDate'); if(el && el._flatpickr) el._flatpickr.open();">
                     <span class="required">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Valid To Date</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="date" name="ToDate" id="ToDate" class="textbox w-150">
+                    <input type="text" name="ToDate" id="ToDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY">
+                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('ToDate'); if(el && el._flatpickr) el._flatpickr.open();">
                     <span class="required">*</span>
                 </td>
             </tr>
@@ -300,7 +302,7 @@
                             <td align="left">{{ ex.University }}</td>
                             <td>{{ 'True' if ex.IsActive else 'False' }}</td>
                             <td>
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editExaminer({{ ex|tojson|safe }})'>
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ ex|tojson }}' onclick="editExaminer(JSON.parse(this.dataset.item))">
                             </td>
                             <td>
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this examiner?');" style="display:inline;">
@@ -443,12 +445,19 @@ function editExaminer(ex) {
     document.getElementById('UserId').value = ex.UserId || '';
     document.getElementById('Password').value = ex.Password || '';
     
-    // Dates need 'YYYY-MM-DD' format if supported by <input type="date">, assuming backend gave string
+    // Format dates as DD/MM/YYYY for Flatpickr .datepicker
+    function fmtDmy(val) {
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return String(val || '');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        return dd + '/' + mm + '/' + d.getFullYear();
+    }
     if(ex.FromDate) {
-        try { document.getElementById('FromDate').value = new Date(ex.FromDate).toISOString().split('T')[0]; } catch(e){}
+        try { document.getElementById('FromDate').value = fmtDmy(ex.FromDate); } catch(e){}
     }
     if(ex.ToDate) {
-        try { document.getElementById('ToDate').value = new Date(ex.ToDate).toISOString().split('T')[0]; } catch(e){}
+        try { document.getElementById('ToDate').value = fmtDmy(ex.ToDate); } catch(e){}
     }
     
     document.getElementById('IsActive').checked = !!ex.IsActive;

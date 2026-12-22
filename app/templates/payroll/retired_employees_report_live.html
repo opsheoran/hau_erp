@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmRetRpt" action="{{ url_for('payroll.report_retired_employees') }}">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">From Date</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%">
+                        <input type="text" name="from_date" id="ret_fdt" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off" value="{{ filters.from_date }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="ret_fdt" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">To Date</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%">
+                        <input type="text" name="to_date" id="ret_tdt" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off" value="{{ filters.to_date }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="ret_tdt" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="button" id="btnRetPrint" class="button-common">Print</button>
+                <button type="submit" class="button-common" style="margin-left:6px;">VIEW</button>
+                <button type="button" id="btnRetXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                <a href="{{ url_for('payroll.report_retired_employees') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Retired Employee List ({{ filters.from_date }} to {{ filters.to_date }}) — {{ rows|length }} Records</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="6%">S.No.</th>
+                            <th width="11%">Emp Code</th>
+                            <th width="20%">Employee Name</th>
+                            <th width="16%">Designation</th>
+                            <th width="16%">Department</th>
+                            <th width="13%">DDO</th>
+                            <th width="10%">Retirement Date</th>
+                            <th width="8%" style="text-align:right;">Last Basic</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ r.manualempcode or r.empcode }}</td>
+                            <td>{{ r.empname }}</td>
+                            <td>{{ r.designation }}</td>
+                            <td>{{ r.department }}</td>
+                            <td>{{ r.ddo }}</td>
+                            <td align="center">{{ r.dor }}</td>
+                            <td align="right">{{ "%.2f"|format(r.basic) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const RET_BASE_URL = {{ url_for('payroll.report_retired_employees')|tojson }};
+document.addEventListener('DOMContentLoaded', function() {
+    function openExp(kind) {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmRetRpt')));
+        qs.set('export', kind);
+        window.open(RET_BASE_URL + '?' + qs.toString(), '_blank');
+    }
+    document.getElementById('btnRetPrint').addEventListener('click', () => openExp('pdf'));
+    document.getElementById('btnRetXls').addEventListener('click', () => openExp('excel'));
+});
+</script>
+{% endblock %}

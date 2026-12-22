@@ -32,10 +32,11 @@
             </tr>
 
             <tr>
-                <td class="vtext">Publish Date</td>
+                <td class="vtext">Date</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input name="publish_date" type="date" id="txtPublishDate" class="textbox w-150" value="{{ edit_data.PublishDate if edit_data else '' }}" required>
+                    <input name="publish_date" type="text" id="txtPublishDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ edit_data.PublishDate if edit_data else '' }}" required>
+                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtPublishDate'); if(el && el._flatpickr) el._flatpickr.open();">
                     <span class="required">*</span>
                 </td>
             </tr>
@@ -99,8 +100,7 @@
                                     </a>
                                 </td>
                                 <td align="center">
-                                    <button type="submit" name="action" value="DELETE" onclick="return confirm('Are you sure you want to delete this message?');" style="border:none; background:none; cursor:pointer; padding:0;">
-                                        <input type="hidden" name="delete_id" value="{{ m.id }}">
+                                    <button type="button" onclick="deleteCommonMsg('{{ m.id }}')" style="border:none; background:none; cursor:pointer; padding:0;">
                                         <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
                                     </button>
                                 </td>
@@ -118,10 +118,21 @@
     </table>
 </form>
 
+<form method="POST" id="deleteMsgForm" style="display:none;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="DELETE">
+    <input type="hidden" name="delete_id" id="deleteMsgId" value="">
+</form>
+
 <script>
+    function deleteCommonMsg(id) {
+        if (!confirm('Are you sure you want to delete this message?')) return;
+        document.getElementById('deleteMsgId').value = id;
+        document.getElementById('deleteMsgForm').submit();
+    }
     setTimeout(function() {
         var msg = document.getElementById('lblMsg');
-        if (msg) msg.innerHTML = '';
+        if (msg) msg.textContent = '';
     }, 5000);
 </script>
 

@@ -3,6 +3,7 @@
 
 <!-- SAVE FORM -->
 <form method="POST" id="degreeForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
     
@@ -140,6 +141,7 @@
                             </td>
                             <td align="center">
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this degree?');" style="display:inline;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ item.pk_degreeid }}">
                                     <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">

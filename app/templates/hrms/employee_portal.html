@@ -2,101 +2,246 @@
 
 {% block content %}
 <style>
-    .portal-header { font-size: 15px; color: #3c8dbc; font-weight: bold; border-bottom: 1px solid #3c8dbc; padding-bottom: 5px; margin-bottom: 15px; }
-    .shortcut-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-    .shortcut-item { width: 130px; text-align: center; padding: 10px; vertical-align: top; }
-    .shortcut-card { border: 1px solid #ccc; padding: 10px; background: #fff; transition: all 0.2s; display: block; border-radius: 4px; text-decoration: none !important; }
-    .shortcut-card:hover { border-color: #3c8dbc; background: #f9f9f9; transform: scale(1.05); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
-    .shortcut-card img { width: 60px; height: 60px; margin-bottom: 8px; border: 1px solid #ddd; padding: 4px; border-radius: 4px; }
-    .shortcut-title { font-weight: bold; color: #333; font-size: 11px; line-height: 1.2; display: block; }
-    
-    .notice-container { border: 1px solid #ccc; margin-bottom: 20px; }
-    .notice-head { background: #3c8dbc; color: #fff; padding: 6px 10px; font-weight: bold; font-size: 12px; }
-    .notice-body { height: 160px; overflow-y: scroll; padding: 10px; font-size: 11px; background: #fff; }
+    .portal-edefault-wrap { font-family: Verdana, Arial, sans-serif; }
+    .portal-shortcut-card {
+        border: 1px solid #cfd8dc;
+        border-radius: 5px;
+        background: #fff;
+        overflow: hidden;
+        margin-bottom: 14px;
+    }
+    .portal-shortcut-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(120px, 1fr));
+        gap: 14px;
+        padding: 16px;
+    }
+    @media (max-width: 768px) {
+        .portal-shortcut-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .shortcut-tile {
+        border: 1px solid #d7e2d7;
+        padding: 14px 10px;
+        background: #fbfdfb;
+        transition: all 0.2s;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        border-radius: 5px;
+        text-decoration: none !important;
+        min-height: 102px;
+        justify-content: center;
+    }
+    .shortcut-tile:hover {
+        border-color: #2d5a27;
+        background: #eef6ee;
+        transform: translateY(-1px);
+        box-shadow: 0 3px 8px rgba(0,0,0,0.08);
+    }
+    .shortcut-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: #e7f3e7;
+        color: #2d5a27;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 19px;
+        margin-bottom: 8px;
+        border: 1px solid #c5dec2;
+    }
+    .shortcut-title {
+        font-weight: bold;
+        color: #222;
+        font-size: 11px;
+        line-height: 1.3;
+    }
+    .notice-box {
+        border: 1px solid #cfd8dc;
+        border-radius: 5px;
+        margin-bottom: 14px;
+        overflow: hidden;
+        background: #fff;
+    }
+    .notice-box-head {
+        background: #2d5a27;
+        color: #fff;
+        padding: 6px 10px;
+        font-weight: bold;
+        font-size: 11px;
+    }
+    .notice-box-body {
+        height: 135px;
+        overflow-y: auto;
+        padding: 8px 10px;
+        font-size: 11px;
+        background: #fff;
+    }
+    .notif-card {
+        border: 1px solid #cfd8dc;
+        border-radius: 5px;
+        overflow: hidden;
+        margin-top: 12px;
+        background: #fff;
+    }
+    .notif-bar-head {
+        background: #2d5a27;
+        color: #fff;
+        padding: 6px 12px;
+        font-weight: bold;
+        font-size: 11px;
+    }
+    .notif-bar-body {
+        padding: 10px 14px;
+        font-size: 11.5px;
+        border-bottom: 1px solid #e4e8ec;
+    }
+    .notif-bar-body:last-child { border-bottom: none; }
+    .new-badge-blink {
+        display: inline-block;
+        background: #d93025;
+        color: #fff;
+        font-weight: bold;
+        font-size: 9px;
+        padding: 1px 5px;
+        border-radius: 3px;
+        letter-spacing: 0.4px;
+        margin-right: 6px;
+        vertical-align: middle;
+    }
 </style>
 
-<div class="row">
-    <div class="col-md-8">
-        <h2 class="portal-header">My Shortcuts For Employee Portal</h2>
-        
-        <table class="shortcut-table">
-            <tr>
-                <!-- 1. My Profile -->
-                <td class="shortcut-item">
-                    <a href="{{ url_for('hrms.employee_portal') }}" class="shortcut-card">
-                        <img src="https://cdn-icons-png.flaticon.com/512/3135/3135715.png" alt="Profile">
+{% set allowed_names = [] %}
+{% for main_name, main_data in menu.items() %}
+    {% if main_data.pages %}
+        {% for p in main_data.pages %}{% set _ = allowed_names.append(p.name) %}{% endfor %}
+    {% endif %}
+    {% if main_data.subs %}
+        {% for s in main_data.subs %}
+            {% for sp in s.pages %}{% set _ = allowed_names.append(sp.name) %}{% endfor %}
+        {% endfor %}
+    {% endif %}
+{% endfor %}
+
+<div class="portal-page portal-edefault-wrap">
+    <div class="row g-3">
+        <!-- Center Column: My Shortcuts For Employee Portal -->
+        <div class="col-md-8">
+            <div class="portal-shortcut-card">
+                <div class="tableheading">My Shortcuts For Employee Portal</div>
+                <div class="portal-shortcut-grid">
+                    {% if 'My Profile' in allowed_names or not allowed_names %}
+                    <a href="{{ url_for('hrms.employee_portal') }}" class="shortcut-tile">
+                        <span class="shortcut-icon"><i class="fa fa-user"></i></span>
                         <span class="shortcut-title">My Profile</span>
                     </a>
-                </td>
-                <!-- 2. Download Document -->
-                <td class="shortcut-item">
-                    <a href="#" class="shortcut-card">
-                        <img src="https://cdn-icons-png.flaticon.com/512/2912/2912761.png" alt="Document">
+                    {% endif %}
+
+                    {% if 'Download Document' in allowed_names %}
+                    <a href="{{ url_for('hrms.download_document') }}" class="shortcut-tile">
+                        <span class="shortcut-icon"><i class="fa fa-folder-open"></i></span>
                         <span class="shortcut-title">Download Document</span>
                     </a>
-                </td>
-                <!-- 3. Leave Request -->
-                <td class="shortcut-item">
-                    <div class="shortcut-card">
-                        <a href="{{ url_for('leave.leave_request') }}" style="text-decoration:none;">
-                            <img src="https://cdn-icons-png.flaticon.com/512/2662/2662174.png" alt="Leave">
-                            <span class="shortcut-title">Leave Request</span>
-                        </a>
-                        {% if pending_leaves_count > 0 %}
-                        <div style="margin-top:10px; border-top:1px dashed #ccc; padding-top:5px;">
-                            <a href="{{ url_for('leave.approvals') }}" class="text-danger fw-bold" style="font-size:10px; text-decoration:underline;">
-                                {{ pending_leaves_count }} Pending Approvals
-                            </a>
-                        </div>
-                        {% endif %}
-                    </div>
-                </td>
-                <!-- 4. Manage Course Plan -->
-                <td class="shortcut-item">
-                    <a href="#" class="shortcut-card">
-                        <img src="https://cdn-icons-png.flaticon.com/512/3534/3534033.png" alt="Course">
+                    {% endif %}
+
+                    {% if 'Leave Request' in allowed_names %}
+                    <a href="{{ url_for('leave.leave_request') }}" class="shortcut-tile">
+                        <span class="shortcut-icon"><i class="fa fa-calendar-check"></i></span>
+                        <span class="shortcut-title">Leave Request</span>
+                    </a>
+                    {% endif %}
+
+                    {% if 'Manage Course Plan' in allowed_names %}
+                    <a href="{{ url_for('hrms.lms_course_plan') }}" class="shortcut-tile">
+                        <span class="shortcut-icon"><i class="fa fa-book-open"></i></span>
                         <span class="shortcut-title">Manage Course Plan</span>
                     </a>
-                </td>
-            </tr>
-        </table>
+                    {% endif %}
 
-        <!-- Notifications Table style mimic -->
-        <div class="card-hau border-success mt-5">
-            <div class="tableheading" style="background:#28a745; border-color:#28a745;">Leave Approval Request Notification</div>
-            <div class="card-body py-3">
-                {% if pending_leaves_count > 0 %}
-                <div class="d-flex align-items-center">
-                    <img src="{{ url_for('static', filename='images/gif-new.gif') }}" style="width: 35px; height: 25px; margin-right: 15px;">
-                    <a href="{{ url_for('leave.approvals') }}" class="fw-bold text-dark fs-6 text-decoration-underline">
+                    {% if 'Manage Course Weekly Contents' in allowed_names %}
+                    <a href="{{ url_for('hrms.lms_weekly_contents') }}" class="shortcut-tile">
+                        <span class="shortcut-icon"><i class="fa fa-upload"></i></span>
+                        <span class="shortcut-title">Upload Course Content</span>
+                    </a>
+                    {% endif %}
+
+                    {% if 'Download Salary Slip' in allowed_names %}
+                    <a href="{{ url_for('hrms.salary_slip') }}" class="shortcut-tile">
+                        <span class="shortcut-icon"><i class="fa fa-file-invoice-dollar"></i></span>
+                        <span class="shortcut-title">Download Salary Slip</span>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Live Notification Bars (Exact EDefault.aspx) -->
+            <div class="notif-card">
+                <div class="notif-bar-head">Leave Approval Request Notification</div>
+                <div class="notif-bar-body">
+                    {% if pending_leaves_count > 0 %}
+                    <span class="new-badge-blink">NEW!</span>
+                    <a href="{{ url_for('leave.approvals') }}" class="fw-bold text-dark text-decoration-underline">
                         YOU HAVE {{ pending_leaves_count }} LEAVES TO APPROVE.
                     </a>
+                    {% else %}
+                    <span class="text-muted">No pending leave approval requests.</span>
+                    {% endif %}
                 </div>
-                {% else %}
-                <span class="text-muted fw-bold">NO PENDING REQUESTS FOUND.</span>
-                {% endif %}
-            </div>
-            <div class="tableheading" style="background:#f4f4f4; color:#3c8dbc; border-color:#ddd; border-top:1px solid #ddd;">Leave Adjustment Request Notification</div>
-            <div class="card-body py-2">
-                <span class="text-muted fw-bold">NO RECORD FOUND!</span>
-            </div>
-        </div>
-    </div>
 
-    <!-- Notice Boards -->
-    <div class="col-md-4">
-        <div class="notice-container">
-            <div class="notice-head">College Circular/Notice</div>
-            <div class="notice-body text-center text-muted py-5">No active circulars</div>
+                <div class="notif-bar-head">Leave Adjustment Request Notification</div>
+                <div class="notif-bar-body">
+                    {% if pending_adj_count > 0 %}
+                    <span class="new-badge-blink">NEW!</span>
+                    <a href="{{ url_for('leave.cancel_approvals') }}" class="fw-bold text-dark text-decoration-underline">
+                        YOU HAVE {{ pending_adj_count }} LEAVES TO ADJUST.
+                    </a>
+                    {% else %}
+                    <span class="text-muted">No pending leave adjustment requests.</span>
+                    {% endif %}
+                </div>
+            </div>
         </div>
-        <div class="notice-container">
-            <div class="notice-head">General Notice</div>
-            <div class="notice-body">
-                <ul class="list-unstyled">
-                    <li class="border-bottom pb-1 mb-1">1. <a href="#" class="text-decoration-none">Finance Module Update</a></li>
-                    <li class="border-bottom pb-1 mb-1">2. <a href="#" class="text-decoration-none">HRMS Manual 2025</a></li>
-                    <li class="border-bottom pb-1 mb-1">3. <a href="#" class="text-decoration-none">SNE Approval Process</a></li>
-                </ul>
+
+        <!-- Right Column: College Circular/Notice & General Notice (Exact EDefault.aspx) -->
+        <div class="col-md-4">
+            <div class="notice-box">
+                <div class="notice-box-head">College Circular/Notice</div>
+                <div class="notice-box-body">
+                    {% set col_notices = portal_notices | selectattr('Noticefor', 'equalto', 'C') | list if portal_notices else [] %}
+                    {% if col_notices %}
+                    <ul class="list-unstyled mb-0">
+                        {% for n in col_notices %}
+                        <li class="border-bottom pb-1 mb-1">
+                            <span class="fw-bold" style="color:#2b6f9b;">{{ loop.index }}. {{ n.NoticSubject }}</span>
+                            {% if n.sent_date %}<div style="font-size:10px; color:#777;">{{ n.sent_date }}</div>{% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <div class="text-center text-muted pt-4" style="font-size:10.5px;">No active college circulars.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="notice-box">
+                <div class="notice-box-head">General Notice</div>
+                <div class="notice-box-body">
+                    {% set gen_notices = portal_notices | rejectattr('Noticefor', 'equalto', 'C') | list if portal_notices else [] %}
+                    {% if gen_notices %}
+                    <ul class="list-unstyled mb-0">
+                        {% for n in gen_notices %}
+                        <li class="border-bottom pb-1 mb-1">
+                            <span class="fw-bold" style="color:#2b6f9b;">{{ loop.index }}. {{ n.NoticSubject }}</span>
+                            {% if n.sent_date %}<div style="font-size:10px; color:#777;">{{ n.sent_date }}</div>{% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <div class="text-center text-muted pt-4" style="font-size:10.5px;">No active general notices.</div>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>

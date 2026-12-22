@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card ajax-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Admission No. Certificate Generation</span></div>
+    <form method="POST" target="_blank">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <table width="100%" class="form-table">
+            <tr>
+                <td class="vtext">College</td><td class="colon">:</td>
+                <td class="required" colspan="4">
+                    <select name="college_id" id="ddlCollege" class="textbox w-300" onchange="loadDegrees()">
+                        <option value="">--Select College--</option>
+                        {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Admitted Session</td><td class="colon">:</td>
+                <td class="required">
+                    <select name="session_id" id="ddlSession" class="textbox w-200">
+                        <option value="">--Select Academic Session--</option>
+                        {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                    </select> *
+                </td>
+                <td class="vtext">Degree</td><td class="colon">:</td>
+                <td class="required">
+                    <select name="degree_id" id="ddlDegree" class="textbox w-250" onchange="onDegreeChange()">
+                        <option value="">--Select Degree--</option>
+                        {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Specialization</td><td class="colon">:</td>
+                <td>
+                    <select name="branch_id" id="ddlBranch" class="textbox w-250">
+                        <option value="">--Select Specialization--</option>
+                    </select>
+                </td>
+                <td class="vtext">Report Type</td><td class="colon">:</td>
+                <td>
+                    <label style="margin-right:8px;"><input type="radio" name="rpt_type" value="0" checked> Registered Student</label>
+                    <label style="margin-right:8px;"><input type="radio" name="rpt_type" value="1"> Registration Cancelled</label>
+                    <label><input type="radio" name="rpt_type" value="2"> Both</label>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Report Format</td><td class="colon">:</td>
+                <td colspan="4">
+                    <label style="margin-right:10px;"><input type="radio" name="rpt_format" value="1"> Word Format</label>
+                    <label style="margin-right:10px;"><input type="radio" name="rpt_format" value="2"> Excel Format</label>
+                    <label><input type="radio" name="rpt_format" value="3" checked> PDF Format</label>
+                </td>
+            </tr>
+            <tr>
+                <td></td>
+                <td colspan="5" style="padding-top:10px;">
+                    <input type="submit" value="VIEW" class="button-common">
+                    <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('academics_reports.report_admission_no_certificate') }}'">
+                </td>
+            </tr>
+        </table>
+    </form>
+</div>
+<script>
+function setOpts(ddl, items, ph) {
+    ddl.textContent = '';
+    var d = document.createElement('option'); d.value = ''; d.textContent = ph; ddl.appendChild(d);
+    (items || []).forEach(function(it) { var o = document.createElement('option'); o.value = it.id; o.textContent = it.name || ''; ddl.appendChild(o); });
+}
+function loadDegrees() {
+    var cid = document.getElementById('ddlCollege').value;
+    if (!cid) return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees').then(function(r){return r.json();}).then(function(d){ setOpts(document.getElementById('ddlDegree'), d, '--Select Degree--'); });
+}
+function onDegreeChange() {
+    var cid = document.getElementById('ddlCollege').value, did = document.getElementById('ddlDegree').value;
+    if (!cid || !did) return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degree/' + encodeURIComponent(did) + '/specializations').then(function(r){return r.json();}).then(function(d){ setOpts(document.getElementById('ddlBranch'), d, '--Select Specialization--'); });
+}
+</script>
+{% endblock %}

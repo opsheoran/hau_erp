@@ -1,0 +1,740 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="mainheadingborderbottom">{{ heading }}</span>
+        <span style="font-size:12px; font-weight:bold;">F.Y ({{ lookups.fy_name }})</span>
+    </div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmLoanBill" action="{{ url_for(endpoint) }}" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="edit_bill_id" value="{{ filters.edit_bill_id }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="17%">Loan Type</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="32%">
+                        {% if is_marriage %}
+                        <input type="hidden" name="loan_type_id" id="lb_loan_type" value="24">
+                        <select class="dropdown w-200" disabled>
+                            <option value="24" selected>Marriage Loan</option>
+                        </select>
+                        {% else %}
+                        <select name="loan_type_id" id="lb_loan_type" class="dropdown w-200" required>
+                            <option value="">-- Select Loan Type --</option>
+                            <option value="16" {% if filters.loan_type_id == '16' %}selected{% endif %}>Festival Advance</option>
+                            <option value="20" {% if filters.loan_type_id == '20' %}selected{% endif %}>Wheat Loan Advance</option>
+                        </select>
+                        {% endif %}
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="17%">Reissue Bill</td><td class="colon" width="1%">:</td>
+                    <td width="32%">
+                        <select name="reissue_bill_id" class="dropdown w-200" {% if filters.edit_bill_id %}disabled{% endif %}>
+                            <option value="">-- Select Bill No --</option>
+                            {% for rb in lookups.rejected_bills %}
+                            <option value="{{ rb.id }}" {% if filters.reissue_bill_id == rb.id %}selected{% endif %}>{{ rb.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span style="font-size:11px; color:#555;">({{ 'Objection Bills If Any' if is_marriage else 'Rejected Bills If Any' }})</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Budget Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="budget_ddo_id" id="lb_bddo" class="dropdown w-250" required>
+                            <option value="">-- Select Department --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.budget_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Sub-Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="sub_dept_id" id="lb_sub_dept" class="dropdown w-250" required>
+                            <option value="">-- Select Sub-Department --</option>
+                            {% for sd in lookups.sub_departments %}
+                            <option value="{{ sd.id }}" {% if filters.sub_dept_id|string == sd.id|string %}selected{% endif %}>{{ sd.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill No.</td><td class="colon">:</td>
+                    <td><span id="lb_auto_bill_no" style="color:#c00; font-weight:bold;">{{ bill_no_display }}</span></td>
+                    <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="manual_bill_no" id="lb_manual_bill_no" class="textbox w-200" maxlength="50" value="{{ filters.manual_bill_no }}" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="fund_id" id="lb_fund" class="dropdown w-250" required>
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="scheme_id" id="lb_scheme" class="dropdown w-250" required>
+                            <option value="">-- Select Scheme --</option>
+                            {% for sc in lookups.schemes %}
+                            <option value="{{ sc.id }}" {% if filters.scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">SOE</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="soe_id" id="lb_soe" class="dropdown w-250" required>
+                            <option value="">-- Select SOE --</option>
+                            {% for soe in lookups.soes %}
+                            <option value="{{ soe.id }}" {% if filters.soe_id|string == soe.id|string %}selected{% endif %}>{{ soe.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Bill Date</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="bill_date" id="lb_bill_date" class="textbox w-150 datepicker" maxlength="10" value="{{ filters.bill_date }}" required autocomplete="off">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="lb_bill_date" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Budget Summary</td><td class="colon">:</td>
+                    <td colspan="4" style="font-size:12px;">
+                        <span>Alloted Budget: <b id="lb_b_allot">{{ '%.2f'|format(lookups.budget_summary.alloted) }}</b></span> &nbsp;|&nbsp;
+                        <span>Balance: <b id="lb_b_bal">{{ '%.2f'|format(lookups.budget_summary.balance) }}</b></span> &nbsp;|&nbsp;
+                        <span>Expense Consume: <b id="lb_b_exp">{{ '%.2f'|format(lookups.budget_summary.expense) }}</b></span> &nbsp;|&nbsp;
+                        <span>Advance Consume: <b id="lb_b_adv">{{ '%.2f'|format(lookups.budget_summary.advance) }}</b></span> &nbsp;|&nbsp;
+                        <span>Provision: <b id="lb_b_prov">{{ '%.2f'|format(lookups.budget_summary.provision) }}</b></span>
+                        &nbsp;&nbsp;Provision File No:
+                        <select name="provision_id" class="dropdown w-150">
+                            <option value="">--Select File No--</option>
+                            {% for p in lookups.provisions %}
+                            <option value="{{ p.id }}" {% if filters.provision_id|string == p.id|string %}selected{% endif %}>{{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Sanction Accorded by</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="sanction_by" class="dropdown w-250" required>
+                            <option value="">-- Select Department --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.sanction_by == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Vide Date</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="vide_date" id="lb_vide_date" class="textbox w-150 datepicker" maxlength="10" value="{{ filters.vide_date }}" autocomplete="off">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="lb_vide_date" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Vide No.</td><td class="colon">:</td>
+                    <td><input type="text" name="vide_no" class="textbox w-200" maxlength="50" value="{{ filters.vide_no }}"></td>
+                    <td class="vtext">Sub Voucher No</td><td class="colon">:</td>
+                    <td><input type="text" name="sub_voucher_no" class="textbox w-200" maxlength="50" value="{{ filters.sub_voucher_no }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill Department</td><td class="colon">:</td>
+                    <td class="required">
+                        {% if is_marriage %}
+                        <input type="hidden" name="bill_ddo_id" value="{{ filters.bill_ddo_id or 'VC-37' }}">
+                        <select class="dropdown w-250" disabled>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if (filters.bill_ddo_id or 'VC-37') == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% else %}
+                        <select name="bill_ddo_id" class="dropdown w-250" required>
+                            <option value="">-- Select Department --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.bill_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+                        <span class="required-star">*</span>
+                    </td>
+                    {% if is_marriage %}
+                    <td class="vtext">In Favour Of</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="in_favour_of" class="textbox w-250" maxlength="200" value="{{ filters.in_favour_of }}" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    {% else %}
+                    <td colspan="3"></td>
+                    {% endif %}
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <textarea name="remarks" rows="2" maxlength="250" class="textbox" style="width:650px; max-width:95%; min-height:42px;">{{ filters.remarks }}</textarea>
+                    </td>
+                </tr>
+            </table>
+
+            <!-- Employee Search -->
+            <div style="margin-top:14px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Employee Search</span></div>
+                <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                    <tr>
+                        <td class="vtext" width="17%">Employee Code</td><td class="colon" width="1%">:</td>
+                        <td width="32%"><input type="text" id="les_emp_code" class="textbox w-200" maxlength="25"></td>
+                        <td class="vtext" width="17%">Controlling Office</td><td class="colon" width="1%">:</td>
+                        <td class="required" width="32%">
+                            <select id="les_controlling" class="dropdown w-250">
+                                <option value="">-- Select Controlling Office --</option>
+                                {% for c in lookups.controlling_offices %}
+                                <option value="{{ c.id }}">{{ c.name }}</option>
+                                {% endfor %}
+                            </select><span class="required-star">*</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Employee Name</td><td class="colon">:</td>
+                        <td><input type="text" id="les_emp_name" class="textbox w-200" maxlength="255"></td>
+                        <td class="vtext">DDO</td><td class="colon">:</td>
+                        <td>
+                            <select id="les_ddo" class="dropdown w-250">
+                                <option value="">-- Select DDO --</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Department</td><td class="colon">:</td>
+                        <td>
+                            <select id="les_dept" class="dropdown w-250">
+                                <option value="">-- Select Department --</option>
+                                {% for dp in lookups.departments %}
+                                <option value="{{ dp.id }}">{{ dp.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        {% if is_marriage %}
+                        <td class="vtext">Designation</td><td class="colon">:</td>
+                        <td>
+                            <select id="les_desig" class="dropdown w-250">
+                                <option value="">-- Select Designation --</option>
+                                {% for ds in lookups.designations %}
+                                <option value="{{ ds.id }}">{{ ds.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        {% else %}
+                        <td colspan="3"></td>
+                        {% endif %}
+                    </tr>
+                </table>
+                <div style="margin:8px 0;">
+                    <button type="button" id="btnLbEmpSearch" class="button-common">SEARCH</button>
+                    <button type="button" id="btnLbEmpReset" class="button-common" style="margin-left:6px;">RESET</button>
+                </div>
+            </div>
+
+            <!-- Grid 1: List of Employee(s) -->
+            <div style="margin-top:8px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee(s)</span></div>
+                <div style="max-height:230px; overflow:auto;">
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="gvEmp">
+                        <thead>
+                            <tr class="header-style">
+                                <th>S.No.</th><th>Emp Code</th><th>Emp Name</th><th>Designation</th><th>Department</th>
+                                {% if not is_marriage %}<th>Account No</th>{% endif %}
+                                <th>Total Amount</th><th>Installment Amount</th><th>Installment</th>
+                                {% if is_marriage %}<th>Interest Rate</th>{% endif %}
+                                <th>SELECT</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbLbSrc">
+                            <tr><td colspan="10" align="center" style="padding:8px;">Click SEARCH to list employees.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Grid 2: Selected / Bill Employees -->
+            <div style="margin-top:12px;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgFestAdvanceEmpDetails">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S. No.</th>
+                            <th>{{ 'Manual EmpCode' if is_marriage else 'Emp Code' }}</th>
+                            <th>EmpName</th>
+                            {% if not is_marriage %}<th>Account No</th>{% endif %}
+                            <th>Total Amt.</th><th>Installment Amt.</th><th>Installment</th>
+                            {% if is_marriage %}<th>Interest Rate</th><th>Upload File</th>{% endif %}
+                            <th>DELETE</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbLbSel">
+                        {% for e in selected_emps %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" data-emp-id="{{ e.pk_empid }}">
+                            <td align="center" class="sel-sno">{{ loop.index }}</td>
+                            <td align="left">{{ e.empcode }}<input type="hidden" name="sel_emp_id" value="{{ e.pk_empid }}"></td>
+                            <td align="left">{{ e.empname }}</td>
+                            {% if not is_marriage %}<td align="left">{{ e.account_no }}</td>{% endif %}
+                            <td align="right"><input type="text" name="sel_total_amt" class="textbox w-100 lb-sel-tot" readonly style="text-align:right;" value="{{ '%.2f'|format(e.amount) }}"></td>
+                            <td align="right"><input type="text" name="sel_inst_amt" class="textbox w-100 lb-sel-iamt" style="text-align:right;" value="{{ '%.2f'|format(e.installment_amt) }}"></td>
+                            <td align="center"><input type="text" name="sel_installment" class="textbox w-75 lb-sel-icnt" style="text-align:center;" value="{{ e.installment }}"></td>
+                            {% if is_marriage %}
+                            <td align="right"><input type="text" name="sel_interest_rate" class="textbox w-75" style="text-align:right;" value="{{ '%.2f'|format(e.interest_rate) }}"></td>
+                            <td align="center"><input type="file" name="emp_file_{{ e.pk_empid }}" style="width:140px; font-size:11px;"></td>
+                            {% endif %}
+                            <td align="center">
+                                <button type="button" class="crud-icon btn-del-sel" style="background:none;border:none;padding:0;cursor:pointer;">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Totals, Submit Bill, In Favour Of (Loan/Advance), Upload Files & Save -->
+            <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:24px; font-weight:bold; font-size:13px;">
+                <span>Total : <span id="lblTotalAmount" style="color:#0b5394;">0.00</span></span>
+                <span>Grand Total : <span id="lblGrandTotalAmount" style="color:#2d5a27;">0.00</span></span>
+            </div>
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:8px;">
+                <tr>
+                    <td class="vtext" width="17%">Submit Bill</td><td class="colon" width="1%">:</td>
+                    <td width="32%"><input type="checkbox" name="is_submit" value="1" {% if is_submitted_edit %}checked{% endif %}></td>
+                    {% if not is_marriage %}
+                    <td class="vtext" width="17%">In Favour Of</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" name="in_favour_of" class="textbox w-250" maxlength="100" value="{{ filters.in_favour_of }}" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    {% else %}
+                    <td colspan="3"></td>
+                    {% endif %}
+                </tr>
+            </table>
+
+            <div style="margin-top:8px;">
+                <a href="javascript:void(0);" id="lnkToggleFiles" style="font-weight:bold; color:#2d5a27; text-decoration:underline;">Show Upload Files ({{ uploaded_files|length }})</a>
+                <div id="pnlFiles" style="display:none; margin-top:6px;">
+                    <div class="tablesubheading"><span class="subheadingborderbottom">List of Uploaded Files</span></div>
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                        <thead><tr class="header-style"><th>S.No.</th><th>Employee</th><th>File Name</th><th>Download</th></tr></thead>
+                        <tbody>
+                            {% for f in uploaded_files %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td>{{ f.emp_name or '-' }}</td>
+                                <td>{{ f.file_name }}</td>
+                                <td align="center"><a href="{{ url_for('payroll.special_bill_file', file_id=f.id) }}">Download</a></td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="4" align="center" style="padding:6px;">No uploaded files.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div style="margin-top:10px;">
+                {% if not is_submitted_edit %}
+                <button type="submit" name="action" value="SAVE" class="button-common">{{ 'UPDATE' if filters.edit_bill_id else 'SAVE' }}</button>
+                {% else %}
+                <span style="color:#2d5a27; font-weight:bold; margin-right:10px;">Bill Submitted (use Undo Submit Bill below to modify)</span>
+                {% endif %}
+                <button type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;" formnovalidate>RESET</button>
+            </div>
+        </form>
+
+        <!-- Expandable Search Bill(s) -->
+        <div style="margin-top:18px; border-top:1px solid #ccc; padding-top:10px;">
+            <a href="javascript:void(0);" id="lnkToggleSearch" style="font-weight:bold; color:#0b5394; text-decoration:underline;">
+                {{ 'Hide Search Criteria' if show_search_panel else 'Show Search Criteria' }}
+            </a>
+            <div id="pnlSearchBills" style="display:{{ 'block' if show_search_panel else 'none' }}; margin-top:10px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Search Bill(s)</span></div>
+                <form method="POST" action="{{ url_for(endpoint) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="target_bill_id" id="lsb_target_bill_id" value="">
+                    <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td class="vtext" width="17%">From Date</td><td class="colon" width="1%">:</td>
+                            <td class="required" width="32%">
+                                <input type="text" name="s_from_date" id="lsb_from" class="textbox w-150 datepicker" value="{{ filters.s_from_date }}" autocomplete="off">
+                                <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="lsb_from" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                                <span class="required-star">*</span>
+                            </td>
+                            <td class="vtext" width="17%">To Date</td><td class="colon" width="1%">:</td>
+                            <td class="required" width="32%">
+                                <input type="text" name="s_to_date" id="lsb_to" class="textbox w-150 datepicker" value="{{ filters.s_to_date }}" autocomplete="off">
+                                <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="lsb_to" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                                <span class="required-star">*</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="vtext">Bill Department</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_ddo_id" class="dropdown w-250">
+                                    <option value="">-- Select Department --</option>
+                                    {% for d in lookups.ddos %}
+                                    <option value="{{ d.id }}" {% if filters.s_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td class="vtext">Sub-Department</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_sub_dept_id" class="dropdown w-250">
+                                    <option value="">-- Select Sub-Department --</option>
+                                    {% for sd in lookups.sub_departments %}
+                                    <option value="{{ sd.id }}" {% if filters.s_sub_dept_id|string == sd.id|string %}selected{% endif %}>{{ sd.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="vtext">Fund Type</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_fund_id" class="dropdown w-250">
+                                    <option value="">-- Select Fund Type --</option>
+                                    {% for f in lookups.fund_types %}
+                                    <option value="{{ f.id }}" {% if filters.s_fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td class="vtext">Scheme</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_scheme_id" class="dropdown w-250">
+                                    <option value="">-- Select Scheme --</option>
+                                    {% for sc in lookups.schemes %}
+                                    <option value="{{ sc.id }}" {% if filters.s_scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="vtext">SOE</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_soe_id" class="dropdown w-250">
+                                    <option value="">-- Select SOE --</option>
+                                    {% for soe in lookups.soes %}
+                                    <option value="{{ soe.id }}" {% if filters.s_soe_id|string == soe.id|string %}selected{% endif %}>{{ soe.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
+                            <td><input type="text" name="s_manual_bill" class="textbox w-200" value="{{ filters.s_manual_bill }}"></td>
+                        </tr>
+                        <tr>
+                            <td class="vtext">Bill No</td><td class="colon">:</td>
+                            <td><input type="text" name="s_bill_no" class="textbox w-200" value="{{ filters.s_bill_no }}"></td>
+                            <td class="vtext">Bill Amount</td><td class="colon">:</td>
+                            <td><input type="text" name="s_bill_amt" class="textbox w-150" value="{{ filters.s_bill_amt }}"></td>
+                        </tr>
+                        {% if not is_marriage %}
+                        <tr>
+                            <td class="vtext">Loan Type</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_loan_type_id" class="dropdown w-200">
+                                    <option value="">-- All Loan Types --</option>
+                                    <option value="16" {% if filters.s_loan_type_id == '16' %}selected{% endif %}>Festival Advance</option>
+                                    <option value="20" {% if filters.s_loan_type_id == '20' %}selected{% endif %}>Wheat Loan Advance</option>
+                                </select>
+                            </td>
+                            <td colspan="3"></td>
+                        </tr>
+                        {% endif %}
+                    </table>
+                    <div style="margin:8px 0;">
+                        <button type="submit" name="action" value="SEARCH_BILLS" class="button-common">SEARCH</button>
+                        <button type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;">RESET</button>
+                    </div>
+
+                    {% if searched_bills %}
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" style="margin-top:8px;">
+                        <thead>
+                            <tr class="header-style">
+                                <th>S.No.</th><th>Bill Date</th><th>Bill No.</th><th>Loan Type</th><th>Gross Amount</th><th>Net Amount</th>
+                                <th>EDIT</th><th>DELETE</th><th>UNDO SUBMIT BILL</th><th>PRINT</th>
+                                {% if not is_marriage %}<th>PRINT SCROLL</th>{% endif %}
+                                <th>PRINT BILL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in bill_results %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" {% if b.is_submit %}style="background:#e6f4ea;"{% endif %}>
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="center">{{ b.bill_date }}</td>
+                                <td align="left">{{ b.bill_no }}</td>
+                                <td align="left">{{ b.loan_type_name }}</td>
+                                <td align="right">{{ '%.2f'|format(b.gross_amt) }}</td>
+                                <td align="right">{{ '%.2f'|format(b.net_amt) }}</td>
+                                <td align="center">
+                                    <a href="{{ url_for(endpoint, edit_id=b.id) }}" class="crud-icon" title="Edit Bill">
+                                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" border="0">
+                                    </a>
+                                </td>
+                                <td align="center">
+                                    {% if not b.is_submit and not b.is_sent %}
+                                    <button type="submit" name="action" value="DELETE_BILL" class="crud-icon" data-bid="{{ b.id }}" style="background:none;border:none;padding:0;cursor:pointer;" onclick="document.getElementById('lsb_target_bill_id').value=this.dataset.bid; return confirm('Delete this bill?');">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                    {% else %}-{% endif %}
+                                </td>
+                                <td align="center">
+                                    {% if b.is_submit and not b.is_sent %}
+                                    <button type="submit" name="action" value="UNDO_SUBMIT" class="button-common" data-bid="{{ b.id }}" onclick="document.getElementById('lsb_target_bill_id').value=this.dataset.bid; return confirm('Undo Submit for this bill?');">Undo Submit</button>
+                                    {% else %}-{% endif %}
+                                </td>
+                                <td align="center"><a href="{{ url_for('payroll.loan_bill_print', bill_id=b.id, kind='print') }}" target="_blank">Print</a></td>
+                                {% if not is_marriage %}
+                                <td align="center"><a href="{{ url_for('payroll.loan_bill_print', bill_id=b.id, kind='scroll') }}" target="_blank">Print Scroll</a></td>
+                                {% endif %}
+                                <td align="center"><a href="{{ url_for('payroll.loan_bill_print', bill_id=b.id, kind='bill') }}" target="_blank">Print Bill</a></td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="{{ 11 if is_marriage else 12 }}" align="center" style="padding:8px;">No bills found.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const LB_IS_MARRIAGE = {{ 'true' if is_marriage else 'false' }};
+const LB_DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+const LB_API_SUB = {{ url_for('payroll.api_budget_sub_departments')|tojson }};
+const LB_API_SCH = {{ url_for('payroll.api_budget_schemes')|tojson }};
+const LB_API_DDO = {{ url_for('payroll.api_ddos')|tojson }};
+const LB_API_NO  = {{ url_for('payroll.api_special_bill_autono')|tojson }};
+const LB_API_BUD = {{ url_for('payroll.api_special_bill_budget')|tojson }};
+const LB_API_EMP = {{ url_for('payroll.api_loan_bill_emp_search')|tojson }};
+
+function lbNum(v) { const n = parseFloat(String(v || '0')); return isNaN(n) ? 0 : n; }
+
+function lbFill(sel, items, placeholder) {
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const d = document.createElement('option'); d.value = ''; d.textContent = placeholder; sel.appendChild(d);
+    (items || []).forEach(it => { const o = document.createElement('option'); o.value = String(it.id ?? ''); o.textContent = String(it.name ?? ''); sel.appendChild(o); });
+}
+
+function recalcLbTotals() {
+    let tot = 0;
+    document.querySelectorAll('#tbLbSel tr[data-emp-id]').forEach(function(tr, idx) {
+        const s = tr.querySelector('.sel-sno'); if (s) s.textContent = String(idx + 1);
+        tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+        tot += lbNum((tr.querySelector('.lb-sel-tot') || {}).value);
+    });
+    document.getElementById('lblTotalAmount').textContent = tot.toFixed(2);
+    document.getElementById('lblGrandTotalAmount').textContent = tot.toFixed(2);
+}
+
+function addSelLoanRow(emp, totAmt, instAmt, instCnt, intRate) {
+    const tb = document.getElementById('tbLbSel');
+    if (tb.querySelector('tr[data-emp-id="' + emp.pk_empid + '"]')) { alert('Employee already added.'); return; }
+    const tr = document.createElement('tr'); tr.setAttribute('data-emp-id', emp.pk_empid);
+
+    const tdSno = document.createElement('td'); tdSno.align = 'center'; tdSno.className = 'sel-sno'; tr.appendChild(tdSno);
+    const tdCode = document.createElement('td'); tdCode.textContent = emp.empcode || '';
+    const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'sel_emp_id'; hid.value = emp.pk_empid;
+    tdCode.appendChild(hid); tr.appendChild(tdCode);
+
+    const tdName = document.createElement('td'); tdName.textContent = emp.empname || ''; tr.appendChild(tdName);
+    if (!LB_IS_MARRIAGE) {
+        const tdAc = document.createElement('td'); tdAc.textContent = emp.account_no || ''; tr.appendChild(tdAc);
+    }
+    const tdTot = document.createElement('td'); tdTot.align = 'right';
+    const iTot = document.createElement('input'); iTot.type = 'text'; iTot.name = 'sel_total_amt';
+    iTot.className = 'textbox w-100 lb-sel-tot'; iTot.readOnly = true; iTot.style.textAlign = 'right';
+    iTot.value = totAmt.toFixed(2); tdTot.appendChild(iTot); tr.appendChild(tdTot);
+
+    const tdIa = document.createElement('td'); tdIa.align = 'right';
+    const iIa = document.createElement('input'); iIa.type = 'text'; iIa.name = 'sel_inst_amt';
+    iIa.className = 'textbox w-100 lb-sel-iamt'; iIa.style.textAlign = 'right';
+    iIa.value = instAmt.toFixed(2); tdIa.appendChild(iIa); tr.appendChild(tdIa);
+
+    const tdIc = document.createElement('td'); tdIc.align = 'center';
+    const iIc = document.createElement('input'); iIc.type = 'text'; iIc.name = 'sel_installment';
+    iIc.className = 'textbox w-75 lb-sel-icnt'; iIc.style.textAlign = 'center';
+    iIc.value = String(instCnt); tdIc.appendChild(iIc); tr.appendChild(tdIc);
+
+    iIa.addEventListener('input', function() {
+        const ia = lbNum(this.value);
+        if (ia > 0) iIc.value = String(Math.ceil(totAmt / ia));
+    });
+
+    if (LB_IS_MARRIAGE) {
+        const tdIr = document.createElement('td'); tdIr.align = 'right';
+        const iIr = document.createElement('input'); iIr.type = 'text'; iIr.name = 'sel_interest_rate';
+        iIr.className = 'textbox w-75'; iIr.style.textAlign = 'right'; iIr.value = intRate.toFixed(2);
+        tdIr.appendChild(iIr); tr.appendChild(tdIr);
+
+        const tdF = document.createElement('td'); tdF.align = 'center';
+        const iF = document.createElement('input'); iF.type = 'file'; iF.name = 'emp_file_' + emp.pk_empid;
+        iF.style.cssText = 'width:140px;font-size:11px;';
+        tdF.appendChild(iF); tr.appendChild(tdF);
+    }
+
+    const tdDel = document.createElement('td'); tdDel.align = 'center';
+    const bDel = document.createElement('button'); bDel.type = 'button'; bDel.className = 'crud-icon';
+    bDel.style.cssText = 'background:none;border:none;padding:0;cursor:pointer;';
+    const img = document.createElement('img'); img.src = LB_DEL_ICON; img.alt = 'Delete'; img.border = '0';
+    bDel.appendChild(img);
+    bDel.addEventListener('click', function() { tr.remove(); recalcLbTotals(); });
+    tdDel.appendChild(bDel); tr.appendChild(tdDel);
+
+    tb.appendChild(tr);
+    recalcLbTotals();
+}
+
+async function refreshLbAutoNo() {
+    const bddo = document.getElementById('lb_bddo').value;
+    const sub = document.getElementById('lb_sub_dept').value;
+    const bt = document.getElementById('lb_loan_type').value;
+    const dt = document.getElementById('lb_bill_date').value;
+    if (!bddo || !sub || !bt) return;
+    const qs = new URLSearchParams({ budget_ddo_id: bddo, sub_dept_id: sub, bill_type_id: bt, bill_date: dt });
+    const d = await fetch(LB_API_NO + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {});
+    if (d.bill_no) {
+        document.getElementById('lb_auto_bill_no').textContent = d.bill_no;
+        const mb = document.getElementById('lb_manual_bill_no');
+        if (mb && !mb.value.trim()) mb.value = d.bill_no;
+    }
+}
+
+async function refreshLbBudget() {
+    const qs = new URLSearchParams({
+        budget_ddo_id: document.getElementById('lb_bddo').value,
+        sub_dept_id: document.getElementById('lb_sub_dept').value,
+        fund_id: document.getElementById('lb_fund').value,
+        scheme_id: document.getElementById('lb_scheme').value,
+        soe_id: document.getElementById('lb_soe').value,
+    });
+    const b = await fetch(LB_API_BUD + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null);
+    if (b) {
+        document.getElementById('lb_b_allot').textContent = lbNum(b.alloted).toFixed(2);
+        document.getElementById('lb_b_bal').textContent = lbNum(b.balance).toFixed(2);
+        document.getElementById('lb_b_exp').textContent = lbNum(b.expense).toFixed(2);
+        document.getElementById('lb_b_adv').textContent = lbNum(b.advance).toFixed(2);
+        document.getElementById('lb_b_prov').textContent = lbNum(b.provision).toFixed(2);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    recalcLbTotals();
+    document.querySelectorAll('#tbLbSel .btn-del-sel').forEach(b => b.addEventListener('click', function() { this.closest('tr').remove(); recalcLbTotals(); }));
+
+    document.getElementById('lb_loan_type').addEventListener('change', refreshLbAutoNo);
+    document.getElementById('lb_bddo').addEventListener('change', async function() {
+        const subs = await fetch(LB_API_SUB + '?budget_ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        lbFill(document.getElementById('lb_sub_dept'), subs, '-- Select Sub-Department --');
+    });
+    document.getElementById('lb_sub_dept').addEventListener('change', async function() {
+        await refreshLbAutoNo();
+        const fund = document.getElementById('lb_fund').value;
+        if (fund) {
+            const sch = await fetch(LB_API_SCH + '?budget_ddo_id=' + encodeURIComponent(document.getElementById('lb_bddo').value) + '&sub_dept_id=' + encodeURIComponent(this.value) + '&budget_fund_id=' + encodeURIComponent(fund), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+            lbFill(document.getElementById('lb_scheme'), sch, '-- Select Scheme --');
+        }
+        refreshLbBudget();
+    });
+    document.getElementById('lb_fund').addEventListener('change', async function() {
+        const sch = await fetch(LB_API_SCH + '?budget_ddo_id=' + encodeURIComponent(document.getElementById('lb_bddo').value) + '&sub_dept_id=' + encodeURIComponent(document.getElementById('lb_sub_dept').value) + '&budget_fund_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        lbFill(document.getElementById('lb_scheme'), sch, '-- Select Scheme --');
+        refreshLbBudget();
+    });
+    document.getElementById('lb_scheme').addEventListener('change', refreshLbBudget);
+    document.getElementById('lb_soe').addEventListener('change', refreshLbBudget);
+
+    document.getElementById('les_controlling').addEventListener('change', async function() {
+        const ddos = await fetch(LB_API_DDO + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        lbFill(document.getElementById('les_ddo'), ddos, '-- Select DDO --');
+    });
+
+    document.getElementById('btnLbEmpSearch').addEventListener('click', async function() {
+        const qs = new URLSearchParams({
+            is_marriage: LB_IS_MARRIAGE ? '1' : '0',
+            emp_code: document.getElementById('les_emp_code').value,
+            emp_name: document.getElementById('les_emp_name').value,
+            controlling_id: document.getElementById('les_controlling').value,
+            emp_ddo_id: document.getElementById('les_ddo').value,
+            dept_id: document.getElementById('les_dept').value,
+            desig_id: (document.getElementById('les_desig') || {}).value || '',
+        });
+        const list = await fetch(LB_API_EMP + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        const tb = document.getElementById('tbLbSrc');
+        while (tb.firstChild) tb.removeChild(tb.firstChild);
+        if (!list.length) {
+            const tr = document.createElement('tr'); const td = document.createElement('td');
+            td.colSpan = 10; td.align = 'center'; td.textContent = 'No employees found.'; tr.appendChild(td); tb.appendChild(tr); return;
+        }
+        list.forEach(function(e, idx) {
+            const tr = document.createElement('tr');
+            tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+            const base = [String(idx + 1), e.empcode, e.empname, e.designation, e.department];
+            if (!LB_IS_MARRIAGE) base.push(e.account_no);
+            base.forEach((v, i) => { const td = document.createElement('td'); td.align = i === 0 ? 'center' : 'left'; td.textContent = String(v || ''); tr.appendChild(td); });
+
+            const iTot = document.createElement('input'); iTot.type = 'text'; iTot.className = 'textbox w-100'; iTot.style.textAlign = 'right';
+            const iIa  = document.createElement('input'); iIa.type = 'text'; iIa.className = 'textbox w-100'; iIa.style.textAlign = 'right';
+            const iIc  = document.createElement('input'); iIc.type = 'text'; iIc.className = 'textbox w-75'; iIc.disabled = true; iIc.style.textAlign = 'center';
+            const syncIc = function() {
+                const t = lbNum(iTot.value), ia = lbNum(iIa.value);
+                iIc.value = (t > 0 && ia > 0) ? String(Math.ceil(t / ia)) : '';
+            };
+            iTot.addEventListener('input', syncIc); iIa.addEventListener('input', syncIc);
+            [iTot, iIa, iIc].forEach(el => { const td = document.createElement('td'); td.align = 'center'; td.appendChild(el); tr.appendChild(td); });
+
+            let iIr = null;
+            if (LB_IS_MARRIAGE) {
+                iIr = document.createElement('input'); iIr.type = 'text'; iIr.className = 'textbox w-75'; iIr.style.textAlign = 'right'; iIr.value = '7.10';
+                const td = document.createElement('td'); td.align = 'center'; td.appendChild(iIr); tr.appendChild(td);
+            }
+
+            const tdSel = document.createElement('td'); tdSel.align = 'center';
+            const a = document.createElement('a'); a.href = 'javascript:void(0);'; a.textContent = 'SELECT';
+            a.style.cssText = 'color:#0b5394;font-weight:bold;';
+            a.addEventListener('click', function() {
+                const t = lbNum(iTot.value), ia = lbNum(iIa.value), ic = parseInt(iIc.value || '0', 10) || (ia > 0 ? Math.ceil(t / ia) : 1);
+                if (t <= 0) { alert('Please enter Total Amount > 0.'); return; }
+                addSelLoanRow(e, t, ia, ic, iIr ? lbNum(iIr.value) : 0);
+            });
+            tdSel.appendChild(a); tr.appendChild(tdSel);
+            tb.appendChild(tr);
+        });
+    });
+
+    document.getElementById('btnLbEmpReset').addEventListener('click', function() {
+        ['les_emp_code', 'les_emp_name', 'les_controlling', 'les_ddo', 'les_dept'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+        const d = document.getElementById('les_desig'); if (d) d.value = '';
+    });
+
+    document.getElementById('lnkToggleFiles').addEventListener('click', function() {
+        const p = document.getElementById('pnlFiles');
+        const vis = p.style.display === 'block';
+        p.style.display = vis ? 'none' : 'block';
+    });
+    document.getElementById('lnkToggleSearch').addEventListener('click', function() {
+        const p = document.getElementById('pnlSearchBills');
+        const vis = p.style.display === 'block';
+        p.style.display = vis ? 'none' : 'block';
+        this.textContent = vis ? 'Show Search Criteria' : 'Hide Search Criteria';
+    });
+    document.querySelectorAll('.cal-trigger').forEach(img => img.addEventListener('click', function() {
+        const el = document.getElementById(this.dataset.target);
+        if (el && el._flatpickr) el._flatpickr.open(); else if (el) el.focus();
+    }));
+});
+</script>
+{% endblock %}

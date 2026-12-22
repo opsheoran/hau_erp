@@ -11,19 +11,20 @@
     <div class="tablesubheading">Entitlement Master</div>
     <div style="padding: 15px;">
         <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="e_id">
             <table class="form-table" width="100%">
                 <tr>
-                    <td class="vtext" width="25%">Entitlement Name</td><td class="colon">:</td>
+                    <td class="vtext" width="25%">Entitlement</td><td class="colon">:</td>
                     <td>
-                        <input type="text" name="name" id="e_name" class="textbox w-250" required>
+                        <input type="text" name="name" id="e_name" class="textbox w-250" maxlength="95" required>
                         <span class="required-star">*</span>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Order No</td><td class="colon">:</td>
-                    <td><input type="number" name="order" id="e_order" class="textbox w-150" value="1" required> <span class="required-star">*</span></td>
+                    <td class="vtext">Order No.</td><td class="colon">:</td>
+                    <td><input type="number" name="order" id="e_order" class="textbox w-150" value="1" min="0" max="999999999" required> <span class="required-star">*</span></td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
@@ -36,13 +37,13 @@
         </form>
 
         <div style="margin-top: 40px;">
-            <div class="tablesubheading">List of Entitlements</div>
+            <div class="tablesubheading">List of Entitlement</div>
             <table class="table-grid-view" width="100%">
                 <thead>
                     <tr class="header-style">
                         <th width="50">S.No.</th>
-                        <th>Entitlement Name</th>
-                        <th width="80">Order No</th>
+                        <th>Entitlement</th>
+                        <th width="80">Order No.</th>
                         <th width="60">EDIT</th>
                         <th width="60">DELETE</th>
                     </tr>
@@ -58,6 +59,7 @@
                         </td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this entitlement?')">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ item.pk_entitleid }}">
                                 <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" style="border-width:0px; cursor:pointer;">

@@ -1,0 +1,89 @@
+{% extends "student_portal/base.html" %}
+{% block title %}Attendance{% endblock %}
+
+{% block extra_css %}
+<style>
+.sp-heading { font-size:15px; font-weight:700; color:#fff; background:#2d5a27; padding:7px 12px; border-radius:4px; margin-bottom:16px; }
+.session-block { background:#fff; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.05); margin-bottom:24px; overflow:hidden; }
+.session-title { background:#1e3d1a; color:#fff; padding:10px 16px; font-size:14px; font-weight:600; }
+table.att-table { width:100%; border-collapse:collapse; font-size:13px; }
+table.att-table th { background:#f5f5f5; padding:9px 12px; text-align:left; border-bottom:2px solid #ddd; color:#555; font-weight:600; }
+table.att-table td { padding:8px 12px; border-bottom:1px solid #eee; vertical-align:middle; }
+table.att-table tr:last-child td { border-bottom:none; }
+.pct-badge { display:inline-block; padding:3px 8px; border-radius:12px; font-size:12px; font-weight:600; }
+.pct-ok    { background:#d4edda; color:#155724; }
+.pct-warn  { background:#fff3cd; color:#856404; }
+.pct-low   { background:#f8d7da; color:#721c24; }
+.type-badge { font-size:11px; padding:2px 7px; border-radius:10px; }
+.type-t { background:#e3f2fd; color:#1565c0; }
+.type-p { background:#f3e5f5; color:#6a1b9a; }
+.no-data { text-align:center; color:#888; padding:40px 20px; font-size:14px; }
+    @media (max-width: 600px) {
+        .att-session-header { font-size: 13px; padding: 8px 12px; }
+        .att-summary { flex-direction: column; gap: 8px; }
+        .att-stat { min-width: unset; width: 100%; }
+        .att-table th, .att-table td { font-size: 11px; padding: 6px 7px; }
+        .att-badge { font-size: 10px; padding: 2px 5px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="sp-heading"><i class="fas fa-clipboard-check"></i> Attendance Details</div>
+
+{% if not sessions %}
+  <div class="session-block">
+    <div class="no-data"><i class="fas fa-info-circle"></i> No attendance records found.</div>
+  </div>
+{% else %}
+  {% for sess in sessions %}
+  <div class="session-block">
+    <div class="session-title">
+      <i class="fas fa-calendar-alt"></i>
+      Session: {{ sess.sessionname or 'N/A' }}
+      <span style="font-weight:400; font-size:12px; margin-left:10px;">({{ sess.rows|length }} course(s))</span>
+    </div>
+    <table class="att-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Course</th>
+          <th>Code</th>
+          <th>Semester</th>
+          <th>Type</th>
+          <th>Total</th>
+          <th>Attended</th>
+          <th>Absent</th>
+          <th>%</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in sess.rows %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ r.coursename }}</td>
+          <td style="font-family:monospace; font-size:12px;">{{ r.coursecode }}</td>
+          <td>{{ r.semester }}</td>
+          <td><span class="type-badge {{ 'type-t' if r.type == 'Theory' else 'type-p' }}">{{ r.type }}</span></td>
+          <td>{{ r.total }}</td>
+          <td>{{ r.attended }}</td>
+          <td>{{ r.absent }}</td>
+          <td>
+            {% if r.total == 0 %}
+              <span class="pct-badge pct-warn">N/A</span>
+            {% elif r.percentage >= 75 %}
+              <span class="pct-badge pct-ok">{{ r.percentage }}%</span>
+            {% elif r.percentage >= 60 %}
+              <span class="pct-badge pct-warn">{{ r.percentage }}%</span>
+            {% else %}
+              <span class="pct-badge pct-low">{{ r.percentage }}%</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+{% endif %}
+{% endblock %}

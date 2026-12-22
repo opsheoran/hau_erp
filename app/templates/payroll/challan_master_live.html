@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">Search Bill(s)</span></div>
+        <form method="GET" id="frmChSearch" action="{{ url_for('payroll.challan_master') }}" style="margin-top:6px;">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">From Date</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%">
+                        <input type="text" name="from_date" id="ch_fdt" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off" value="{{ filters.from_date }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="ch_fdt" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">To Date</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%">
+                        <input type="text" name="to_date" id="ch_tdt" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off" value="{{ filters.to_date }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="ch_tdt" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Controlling Office</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="controlling_id" id="ch_ctrl" class="dropdown w-250" required>
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for co in lookups.controlling_offices %}
+                            <option value="{{ co.id }}" {% if filters.controlling_id == co.id %}selected{% endif %}>{{ co.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Sub-Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="sub_dept_id" id="ch_subdept" class="dropdown w-250">
+                            <option value="">-- Select Sub-Department --</option>
+                            {% for sd in lookups.sub_departments %}
+                            <option value="{{ sd.id }}" {% if filters.sub_dept_id|string == sd.id|string %}selected{% endif %}>{{ sd.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="bill_ddo_id" id="ch_bddo" class="dropdown w-250" required>
+                            <option value="">-- Select Bill Department --</option>
+                            {% for d in lookups.ddos_filtered %}
+                            <option value="{{ d.id }}" {% if filters.bill_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Bill Amount</td><td class="colon">:</td>
+                    <td><input type="text" name="bill_amount" class="textbox w-150" maxlength="16" value="{{ filters.bill_amount }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill No</td><td class="colon">:</td>
+                    <td><input type="text" name="bill_no" class="textbox w-200" maxlength="80" value="{{ filters.bill_no }}"></td>
+                    <td class="vtext">Bill Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="bill_type" class="dropdown w-200">
+                            <option value="7" {% if filters.bill_type == '7' %}selected{% endif %}>Salary</option>
+                            <option value="8" {% if filters.bill_type == '8' %}selected{% endif %}>Arrear</option>
+                            <option value="17" {% if filters.bill_type == '17' %}selected{% endif %}>LTC</option>
+                            <option value="26" {% if filters.bill_type == '26' %}selected{% endif %}>Education Allowance</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:8px 0;">
+                <button type="submit" class="button-common">SEARCH</button>
+                <a href="{{ url_for('payroll.challan_master') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="max-height:240px; overflow:auto; border:1px solid #9bb6c9; margin-bottom:12px;">
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th width="4%">Sel</th>
+                        <th width="5%">S.No.</th>
+                        <th width="24%">Bill No.</th>
+                        <th width="9%">Bill Date</th>
+                        <th width="10%">Bill Type</th>
+                        <th width="10%" style="text-align:right;">Bill Amt</th>
+                        <th width="9%" style="text-align:right;">Tax / IT</th>
+                        <th width="10%">Challan No.</th>
+                        <th width="9%">BSR Code</th>
+                        <th width="10%">Quarter</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in bills %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">
+                            <input type="checkbox" class="ch-bill-chk"
+                                   data-id="{{ b.bill_id }}"
+                                   data-no="{{ b.bill_no }}"
+                                   data-dt="{{ b.bill_date }}"
+                                   data-amt="{{ '%.2f'|format(b.net_amt) }}"
+                                   data-tax="{{ '%.2f'|format(b.tax_amt) }}"
+                                   data-cno="{{ b.challan_no }}"
+                                   data-bsr="{{ b.bsr_code }}"
+                                   data-cdt="{{ b.challan_dt }}"
+                                   data-fq="{{ b.fiscal_quarter }}">
+                        </td>
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ b.bill_no }}</td>
+                        <td align="center">{{ b.bill_date }}</td>
+                        <td>{{ b.bill_type_name }}</td>
+                        <td align="right">{{ "%.2f"|format(b.net_amt) }}</td>
+                        <td align="right">{{ "%.2f"|format(b.tax_amt) }}</td>
+                        <td>{{ b.challan_no or '-' }}</td>
+                        <td>{{ b.bsr_code or '-' }}</td>
+                        <td align="center">{{ b.fiscal_quarter or '-' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" align="center" style="padding:10px; color:#c00;">No bills found for selected criteria!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">Bills For Update Challan No</span></div>
+        <form method="POST" id="frmChSave" action="{{ url_for('payroll.challan_master') }}" style="margin-top:6px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <div style="max-height:170px; overflow:auto; border:1px solid #9bb6c9; margin-bottom:10px;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="tblSelectedBills">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="8%">S.No.</th>
+                            <th width="16%">Bill ID</th>
+                            <th width="34%">Bill No.</th>
+                            <th width="12%">Bill Date</th>
+                            <th width="12%" style="text-align:right;">Bill Amt</th>
+                            <th width="10%" style="text-align:right;">Tax / IT</th>
+                            <th width="8%">Remove</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodySelectedBills">
+                        <tr id="rowEmptySel"><td colspan="7" align="center" style="padding:8px; color:#666;">Select one or more bills above to update Challan details.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Challan No</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%"><input type="text" name="challan_no" id="ch_cno" class="textbox w-200" maxlength="40" required><span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">BSR Code</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%"><input type="text" name="bsr_code" id="ch_bsr" class="textbox w-200" maxlength="25" required><span class="required-star">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Challan Date</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="challan_dt" id="ch_cdt" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="ch_cdt" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Fiscal Quarter</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="fiscal_quarter" id="ch_fq" class="dropdown w-200" required>
+                            <option value="Q1">1st Quarter (Q1)</option>
+                            <option value="Q2">2nd Quarter (Q2)</option>
+                            <option value="Q3">3rd Quarter (Q3)</option>
+                            <option value="Q4">4th Quarter (Q4)</option>
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Acknowledgment No</td><td class="colon">:</td>
+                    <td colspan="4"><input type="text" name="ack_no" class="textbox w-200" maxlength="40"></td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="submit" class="button-common">SAVE</button>
+            </div>
+        </form>
+
+        {% if recent_challans %}
+        <div class="tablesubheading" style="margin-top:14px;"><span class="subheadingborderbottom">Recent Saved Challan Entries</span></div>
+        <div style="max-height:220px; overflow:auto; border:1px solid #9bb6c9; margin-top:4px;">
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th>
+                        <th width="15%">Bill ID</th>
+                        <th width="14%">Challan No</th>
+                        <th width="12%">BSR Code</th>
+                        <th width="12%">Challan Date</th>
+                        <th width="14%">Ack No</th>
+                        <th width="12%">Fiscal Quarter</th>
+                        <th width="15%">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in recent_challans %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ r.Fk_BillId }}</td>
+                        <td>{{ r.ChallanNo }}</td>
+                        <td>{{ r.bsr_code }}</td>
+                        <td align="center">{{ r.challan_dt }}</td>
+                        <td>{{ r.ack_no or '-' }}</td>
+                        <td align="center">{{ r.fiscal_quarter }}</td>
+                        <td align="center">
+                            <form method="POST" action="{{ url_for('payroll.challan_master') }}" style="display:inline;" onsubmit="return confirm('Delete this challan entry?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="id" value="{{ r.id }}">
+                                <button type="submit" class="button-common" style="padding:2px 8px;">DELETE</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const CH_API_DDO = {{ url_for('payroll.api_ddos')|tojson }};
+function chFill(sel, items, ph) {
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const d = document.createElement('option'); d.value = ''; d.textContent = ph; sel.appendChild(d);
+    (items || []).forEach(it => {
+        const o = document.createElement('option');
+        o.value = String(it.id ?? ''); o.textContent = String(it.name ?? '');
+        sel.appendChild(o);
+    });
+}
+const selectedBillsMap = new Map();
+function renderSelectedBills() {
+    const tb = document.getElementById('tbodySelectedBills');
+    while (tb.firstChild) tb.removeChild(tb.firstChild);
+    if (selectedBillsMap.size === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 7; td.align = 'center'; td.style.padding = '8px'; td.style.color = '#666';
+        td.textContent = 'Select one or more bills above to update Challan details.';
+        tr.appendChild(td); tb.appendChild(tr); return;
+    }
+    let idx = 1;
+    selectedBillsMap.forEach((b, id) => {
+        const tr = document.createElement('tr');
+        tr.className = (idx % 2 === 0) ? 'item-style-alt' : 'item-style';
+        const vals = [String(idx), b.id, b.no, b.dt, b.amt, b.tax];
+        vals.forEach((v, ci) => {
+            const td = document.createElement('td');
+            td.align = (ci === 0 || ci === 3) ? 'center' : (ci >= 4 ? 'right' : 'left');
+            td.textContent = v;
+            if (ci === 1) {
+                const hid = document.createElement('input');
+                hid.type = 'hidden'; hid.name = 'selected_bill_id'; hid.value = b.id;
+                td.appendChild(hid);
+            }
+            tr.appendChild(td);
+        });
+        const tdRem = document.createElement('td'); tdRem.align = 'center';
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'button-common'; btn.style.padding = '1px 6px'; btn.textContent = 'X';
+        btn.addEventListener('click', () => {
+            selectedBillsMap.delete(id);
+            const cb = document.querySelector('.ch-bill-chk[data-id="' + CSS.escape(id) + '"]');
+            if (cb) cb.checked = false;
+            renderSelectedBills();
+        });
+        tdRem.appendChild(btn); tr.appendChild(tdRem);
+        tb.appendChild(tr);
+        idx++;
+    });
+}
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('ch_ctrl').addEventListener('change', async function() {
+        const ddos = await fetch(CH_API_DDO + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        chFill(document.getElementById('ch_bddo'), ddos, '-- Select Bill Department --');
+    });
+    document.querySelectorAll('.ch-bill-chk').forEach(cb => {
+        cb.addEventListener('change', function() {
+            const id = this.dataset.id;
+            if (this.checked) {
+                selectedBillsMap.set(id, { id, no: this.dataset.no, dt: this.dataset.dt, amt: this.dataset.amt, tax: this.dataset.tax });
+                if (this.dataset.cno && !document.getElementById('ch_cno').value) document.getElementById('ch_cno').value = this.dataset.cno;
+                if (this.dataset.bsr && !document.getElementById('ch_bsr').value) document.getElementById('ch_bsr').value = this.dataset.bsr;
+                if (this.dataset.cdt && !document.getElementById('ch_cdt').value) {
+                    const cdtEl = document.getElementById('ch_cdt');
+                    if (cdtEl._flatpickr) cdtEl._flatpickr.setDate(this.dataset.cdt, false, 'd/m/Y');
+                    else cdtEl.value = this.dataset.cdt;
+                }
+                if (this.dataset.fq) document.getElementById('ch_fq').value = this.dataset.fq;
+            } else {
+                selectedBillsMap.delete(id);
+            }
+            renderSelectedBills();
+        });
+    });
+});
+</script>
+{% endblock %}

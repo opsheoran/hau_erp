@@ -109,6 +109,7 @@
         </div>
 
         <form method="POST" id="approvalForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="exconfig_id" value="{{ filters.exconfig_id }}">
 
             <div class="DivStyleWithScroll" style="max-height: 600px; overflow-y: auto;">
@@ -154,6 +155,9 @@
                         </td>
                         <td align="center">
                             <input type="checkbox" name="approved_ids" value="{{ s.pk_sid }}" class="chk-approve chkbox" {% if s.approved %}checked{% endif %}>
+                            {% if s.approved %}
+                            <div style="color:#1b5e20;font-size:10px;font-weight:bold;margin-top:2px;">Approved</div>
+                            {% endif %}
                         </td>
                         <td align="center">
                             <textarea name="remarks" class="textbox" style="width: 150px; height: 60px;">{{ s.remarks or '' }}</textarea>
@@ -180,7 +184,7 @@
 </div>
 
 <!-- Pending List Modal -->
-<div id="pendingModal" class="modal fade" id="pendingModal" tabindex="-1" aria-hidden="true">
+<div id="pendingModal" class="modal fade" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content" style="border-radius: 0; border: 3px solid #2d5a27;">
             <div class="modal-header" style="background: #2d5a27; color: #fff; padding: 10px 15px; border-radius: 0;">
@@ -228,31 +232,45 @@ function openPendingPopup() {
     var modalEl = document.getElementById('pendingModal');
     var modal = new bootstrap.Modal(modalEl);
     var body = document.getElementById('pendingListBody');
-    body.innerHTML = '<tr><td colspan="5" align="center">Loading...</td></tr>';
+    body.textContent = '';
+    var loadTr = document.createElement('tr');
+    var loadTd = document.createElement('td');
+    loadTd.colSpan = 5;
+    loadTd.align = 'center';
+    loadTd.textContent = 'Loading...';
+    loadTr.appendChild(loadTd);
+    body.appendChild(loadTr);
     modal.show();
 
     var url = '/academics/api/student_course_approval_fee_pending?' + 
-              'college_id=' + college + 
-              '&session_id=' + session + 
-              '&degree_id=' + degree + 
-              '&semester_id=' + semester + 
-              '&exconfig_id=' + exconfig;
+              'college_id=' + encodeURIComponent(college) + 
+              '&session_id=' + encodeURIComponent(session) + 
+              '&degree_id=' + encodeURIComponent(degree) + 
+              '&semester_id=' + encodeURIComponent(semester) + 
+              '&exconfig_id=' + encodeURIComponent(exconfig);
 
     fetch(url)
-        .then(r => r.json())
-        .then(data => {
-            body.innerHTML = '';
-            if (data.length === 0) {
-                body.innerHTML = '<tr><td colspan="5" align="center">No pending students found.</td></tr>';
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            body.textContent = '';
+            if (!data || data.length === 0) {
+                var emptyTr = document.createElement('tr');
+                var emptyTd = document.createElement('td');
+                emptyTd.colSpan = 5;
+                emptyTd.align = 'center';
+                emptyTd.textContent = 'No pending students found.';
+                emptyTr.appendChild(emptyTd);
+                body.appendChild(emptyTr);
             } else {
-                data.forEach((s, i) => {
+                data.forEach(function(s, i) {
                     var tr = document.createElement('tr');
                     tr.className = (i % 2 === 0) ? 'item-style' : 'item-style-alt';
-                    tr.innerHTML = '<td align="center">' + (i + 1) + '</td>' +
-                                   '<td align="center">' + s.AdmissionNo + '</td>' +
-                                   '<td>' + s.fullname + '</td>' +
-                                   '<td align="center">' + s.approval_status + '</td>' +
-                                   '<td>' + s.remarks + '</td>';
+                    [i + 1, s.AdmissionNo || '', s.fullname || '', s.approval_status || '', s.remarks || ''].forEach(function(val, idx) {
+                        var td = document.createElement('td');
+                        if (idx === 0 || idx === 1 || idx === 3) td.align = 'center';
+                        td.textContent = val;
+                        tr.appendChild(td);
+                    });
                     body.appendChild(tr);
                 });
             }
@@ -260,8 +278,12 @@ function openPendingPopup() {
 }
 
 function setOptions(dropdown, data, defaultText) {
-    dropdown.innerHTML = '<option value=\"\">' + defaultText + '</option>';
-    data.forEach(function(item) {
+    dropdown.textContent = '';
+    var defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = defaultText;
+    dropdown.appendChild(defOpt);
+    (data || []).forEach(function(item) {
         var opt = document.createElement('option');
         opt.value = item.id || item.pk_exconfigid || item.pk_semesterid || item.pk_degreeyearid;
         opt.textContent = item.name || item.display_name || item.semester_roman || item.degreeyear_char;

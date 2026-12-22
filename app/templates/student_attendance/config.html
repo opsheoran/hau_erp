@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Attendance Configuration</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="cfgForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="pk_id" id="cfg_id">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="22%">Degree Name</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="28%">
+                        <select name="degree_id" id="cfg_degree" class="textbox w-250" required>
+                            <option value="">-- Select Degree Name --</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}">{{ d.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="22%">Theory/Practical</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="28%">
+                        <select name="theory_practical" id="cfg_tp" class="textbox w-200" required>
+                            <option value="">-- Select Theory/Practical --</option>
+                            <option value="T">Theory</option>
+                            <option value="P">Practical</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Required Attendance Percentage</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.01" min="0" max="100" name="req_percentage" id="cfg_req" class="textbox w-150" value="75" required> % <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">OD Attendance(%) Allowed</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.01" min="0" max="100" name="od_percentage" id="cfg_od" class="textbox w-150" value="10" required> % <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Privilege in Attendance</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.01" min="0" max="100" name="privilege" id="cfg_priv" class="textbox w-150" value="10" required> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Number of Back Date Entry</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" min="0" max="3650" name="backdate" id="cfg_back" class="textbox w-150" value="10" required> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetCfg()">
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Attendance Configuration</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th>
+                        <th>Degree Name</th>
+                        <th width="12%">Theory/Practical</th>
+                        <th width="14%">Required Attendance Percentage</th>
+                        <th width="14%">OD Attendance(%) Allowed</th>
+                        <th width="12%">Privilege in Attendance</th>
+                        <th width="9%">Back Date</th>
+                        <th width="5%">EDIT</th>
+                        <th width="5%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td align="left"><b>{{ r.degreename }}</b></td>
+                        <td>{{ r.tp_label }}</td>
+                        <td>{{ '%g'|format(r.req_pct) }} %</td>
+                        <td>{{ '%g'|format(r.od_pct) }} %</td>
+                        <td>{{ '%g'|format(r.privilege) }}</td>
+                        <td>{{ r.backdate }}</td>
+                        <td>
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" style="cursor:pointer;" data-item='{{ r|tojson }}' onclick="editCfg(JSON.parse(this.dataset.item))">
+                        </td>
+                        <td>
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this configuration?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="id" value="{{ r.id }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" align="center" style="padding:15px;">No configuration records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+        </div>
+    </div>
+</div>
+<script>
+function editCfg(r) {
+    document.getElementById('cfg_id').value = r.id;
+    document.getElementById('cfg_degree').value = r.degree_id;
+    document.getElementById('cfg_tp').value = r.tp_code;
+    document.getElementById('cfg_req').value = r.req_pct;
+    document.getElementById('cfg_od').value = r.od_pct;
+    document.getElementById('cfg_priv').value = r.privilege;
+    document.getElementById('cfg_back').value = r.backdate;
+    document.getElementById('btnSave').value = 'UPDATE';
+    window.scrollTo(0, 0);
+}
+function resetCfg() {
+    document.getElementById('cfg_id').value = '';
+    document.getElementById('cfgForm').reset();
+    document.getElementById('btnSave').value = 'SAVE';
+}
+</script>
+{% endblock %}

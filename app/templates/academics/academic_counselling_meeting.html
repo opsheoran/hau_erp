@@ -7,6 +7,7 @@
     </div>
 
     <form method="POST" enctype="multipart/form-data" onsubmit="return validateForm()">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="id" id="edit_id">
         <table width="100%" class="form-table">
             <tr>
@@ -19,7 +20,8 @@
                 <td class="vtext">Meeting Date</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input type="date" name="meeting_date" id="txtDate" class="textbox w-150" required>
+                    <input type="text" name="meeting_date" id="txtDate" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" required>
+                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txtDate').focus();">
                     <span class="required">*</span>
                 </td>
             </tr>
@@ -81,14 +83,14 @@
                     <td align="center">{{ item.meetingdate }}</td>
                     <td>{{ item.meetingagenda }}</td>
                     <td align="center">
-                        <a href="javascript:void(0)" onclick='editMeeting({{ item | tojson | safe }})'>
+                        <a href="javascript:void(0)" data-item='{{ item | tojson }}' onclick="editMeeting(JSON.parse(this.dataset.item))">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
                         </a>
                     </td>
                     <td align="center">
                         {% if item.filename %}
                         <a href="{{ url_for('static', filename='uploads/counselling/' + item.filename) }}" target="_blank">
-                            <img src="{{ url_for('static', filename='images/download.png') }}" alt="Download">
+                            <i class="fas fa-download" style="color:#2d5a27;" title="Download"></i>
                         </a>
                         {% else %}
                         -
@@ -145,12 +147,16 @@ function editMeeting(item) {
     document.getElementById('txtMeeting').value = item.meetingname;
     document.getElementById('txtAgenda').value = item.meetingagenda;
 
-    // Format date for input type=date (YYYY-MM-DD).
-    // `meetingdate` can arrive as `dd/mm/yyyy` (from clean_json_data on datetime),
-    // `yyyy-mm-dd`, or `yyyy-mm-dd HH:MM:SS` depending on DB column type/driver.
-    // Prefer server-computed ISO date (`meetingdate_iso`) to avoid browser parsing issues.
     var rawDate = item.meetingdate_iso || item.meetingdate || item.meeting_date || item.meetingDate || item.MeetingDate || '';
-    document.getElementById('txtDate').value = toISODate(rawDate);
+    var isoVal = toISODate(rawDate);
+    var dmyVal = isoVal;
+    if (isoVal && /^\d{4}-\d{2}-\d{2}$/.test(isoVal)) {
+        var pp = isoVal.split('-');
+        dmyVal = pp[2] + '/' + pp[1] + '/' + pp[0];
+    }
+    var dateEl = document.getElementById('txtDate');
+    dateEl.value = dmyVal;
+    if (dateEl._flatpickr) dateEl._flatpickr.setDate(dmyVal);
     window.scrollTo(0, 0);
 }
 

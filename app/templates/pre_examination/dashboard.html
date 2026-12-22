@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .pe-kpi-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin-bottom:10px; }
+  .pe-kpi { background:#fff; border:1px solid #d4d4d4; border-left:4px solid #2d5a27; padding:8px 10px; border-radius:4px; }
+  .pe-kpi .lbl { font-size:10px; color:#555; text-transform:uppercase; }
+  .pe-kpi .val { font-size:16px; font-weight:700; color:#2d5a27; margin-top:2px; }
+  .pe-charts { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .pe-chart-box { background:#fff; border:1px solid #d4d4d4; padding:8px; border-radius:4px; min-height:280px; }
+</style>
+
+<table class="form-table" style="width:100%; margin-bottom:8px;">
+  <tr><td class="tableheading" colspan="6">Pre-Examination Dashboard</td></tr>
+  <tr>
+    <td class="vtext" style="width:14%;">Chart Type</td><td class="colon">:</td>
+    <td style="width:30%;">
+      <form method="get" style="display:inline-flex; gap:6px; align-items:center;">
+        <select name="chart_type" class="textbox w-150" onchange="this.form.submit()">
+          {% for ct in ['Column3D','Area2D','SSGrid','Pie3D','Doughnut3D'] %}
+          <option value="{{ ct }}" {% if chart_type == ct %}selected{% endif %}>{{ ct }}</option>
+          {% endfor %}
+        </select>
+        <select name="session_id" class="textbox w-150" onchange="this.form.submit()">
+          <option value="">-- Latest Session --</option>
+          {% for s in sessions %}
+          <option value="{{ s.id }}" {% if summary.session_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </td>
+    <td colspan="3" style="text-align:right; padding-right:8px;">
+      <span style="font-size:11px; color:#2d5a27; font-weight:bold;">Exam Centers: {{ summary.centers_cnt }} | Active Slots: {{ summary.slots_cnt }}</span>
+    </td>
+  </tr>
+</table>
+
+<div class="pe-kpi-grid">
+  <div class="pe-kpi"><div class="lbl">Roll Numbers Generated</div><div class="val">{{ summary.roll_cnt }}</div></div>
+  <div class="pe-kpi"><div class="lbl">Seats Allocated</div><div class="val">{{ summary.seat_cnt }}</div></div>
+  <div class="pe-kpi"><div class="lbl">Scheduled Courses</div><div class="val">{{ summary.sched_cnt }}</div></div>
+  <div class="pe-kpi"><div class="lbl">Invigilator Duties</div><div class="val">{{ summary.invig_cnt }}</div></div>
+</div>
+
+<div class="pe-charts">
+  <div class="pe-chart-box"><div id="examDetailsChart" style="height:270px;"></div></div>
+  <div class="pe-chart-box"><div id="regBacklogChart" style="height:270px;"></div></div>
+</div>
+
+<script src="https://code.highcharts.com/highcharts.js"></script>
+<script>
+(function(){
+  const ct = '{{ chart_type }}';
+  const hcType = (ct === 'Pie3D' || ct === 'Doughnut3D') ? 'pie' : (ct === 'Area2D' ? 'area' : 'column');
+  const innerSize = (ct === 'Doughnut3D') ? '50%' : '0%';
+  if (typeof Highcharts === 'undefined') return;
+  Highcharts.chart('examDetailsChart', {
+    chart: { type: hcType },
+    title: { text: 'Examination Details', style: { fontSize: '12px', fontFamily: 'Verdana' } },
+    xAxis: { categories: ['Applied', 'Approved', 'Not Approved'] },
+    yAxis: { title: { text: 'Students' } },
+    credits: { enabled: false },
+    plotOptions: { pie: { innerSize: innerSize } },
+    series: [{ name: 'Count', colorByPoint: true, data: [
+      { name: 'Applied', y: {{ summary.applied }}, color: '#2d5a27' },
+      { name: 'Approved', y: {{ summary.approved }}, color: '#3b82f6' },
+      { name: 'Not Approved', y: {{ summary.not_approved }}, color: '#ef4444' }
+    ]}]
+  });
+  Highcharts.chart('regBacklogChart', {
+    chart: { type: hcType },
+    title: { text: 'Applied Regular/Backlog Details', style: { fontSize: '12px', fontFamily: 'Verdana' } },
+    xAxis: { categories: ['Regular', 'Backlog'] },
+    yAxis: { title: { text: 'Allocations' } },
+    credits: { enabled: false },
+    plotOptions: { pie: { innerSize: innerSize } },
+    series: [{ name: 'Count', colorByPoint: true, data: [
+      { name: 'Regular', y: {{ summary.regular_cnt }}, color: '#16a34a' },
+      { name: 'Backlog', y: {{ summary.backlog_cnt }}, color: '#f59e0b' }
+    ]}]
+  });
+})();
+</script>
+{% endblock %}

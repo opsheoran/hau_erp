@@ -1,168 +1,265 @@
 {% extends "base.html" %}
 {% block content %}
 <style>
-    .ta-form-table td { padding: 4px 8px; font-size: 11px; }
-    .journey-table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 10px; }
-    .journey-table th { background: #3c8dbc; color: #fff; padding: 5px; border: 1px solid #2c729e; }
-    .journey-table td { border: 1px solid #ccc; padding: 2px; }
-    .journey-table input, .journey-table select { width: 100%; border: none; font-size: 10px; padding: 2px; }
-    .journey-table input:focus { background: #ffffd0; outline: none; }
-    .total-box { font-weight: bold; background: #eee; text-align: right; padding-right: 10px; }
+    .journey-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 10.5px; }
+    .journey-table th { background: #2d5a27; color: #fff; padding: 6px 4px; border: 1px solid #1e4219; text-align: center; }
+    .journey-table td { border: 1px solid #ccc; padding: 3px; }
+    .journey-table input, .journey-table select { width: 100%; border: 1px solid #ddd; font-size: 10.5px; padding: 2px 4px; border-radius: 3px; }
+    .total-box { font-weight: bold; background: #eef4ee; text-align: right; padding-right: 10px; }
 </style>
 
-<div style="padding: 10px 20px;">
-    <div class="card card-hau">
-        <div class="tableheading">TA Employee Bill Details</div>
-        <div class="card-body">
-            
-            {% if not editing and action != 'new' %}
-            <!-- List View -->
-            <div class="tablesubheading">List of TA Bills</div>
-            <table width="100%" border="1" style="border:1px solid #D4D4D4; border-collapse:collapse; font-size: 11px; margin-top: 10px;">
-                <tr style="background: #eee; font-weight: bold; text-align: center;">
-                    <th style="padding:5px;">S.No.</th><th>Bill No</th><th>Bill Date</th><th>Amount</th><th>Journey Purpose</th><th>Status</th><th>Action</th>
-                </tr>
-                {% for h in history %}
-                <tr style="background-color: {{ 'White' if loop.index % 2 != 0 else '#F0F0F0' }};">
-                    <td align="center">{{ loop.index }}</td>
-                    <td align="center">{{ h.AdvanceBillNo or '-' }}</td>
-                    <td align="center">{{ h.bill_date }}</td>
-                    <td align="right" style="padding-right:10px;">{{ "{:,.2f}".format(h.BillAmount) }}</td>
-                    <td>{{ h.Journey_Purpose }}</td>
-                    <td align="center">{{ h.status_desc }}</td>
-                    <td align="center">
-                        <a href="?edit_id={{ h.PkID }}" style="color:blue;">View/Edit</a>
-                    </td>
-                </tr>
-                {% endfor %}
-                {% if not history %}
-                <tr><td colspan="7" align="center" style="padding:10px;">No Record Found!</td></tr>
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">Employee TA Information</div>
+        <div class="portal-body">
+            <form method="POST" action="{{ url_for('hrms.ta_bill_view') }}" id="taForm" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                {% if editing and bill %}
+                <input type="hidden" name="edit_id" value="{{ bill.PkID }}">
                 {% endif %}
-            </table>
-            <div class="mt-3">
-                <a href="?action=new" class="btn btn-sm btn-primary">+ Create New TA Bill</a>
-            </div>
-            {% endif %}
 
-            {% if action == 'new' or editing %}
-            <!-- Entry Form -->
-            <form method="POST" id="taForm">
-                <div style="border:1px solid #ccc; padding:15px; background:#f9f9f9;">
-                    <table width="100%" class="ta-form-table">
-                        <tr><td class="tablesubheading" colspan="4">Master Details</td></tr>
-                        <tr style="height:10px;"></tr>
-                        <tr>
-                            <td class="vtext">Journey Purpose:</td>
-                            <td colspan="3"><input type="text" name="purpose" class="textbox w-100" value="{{ bill.Journey_Purpose if editing else '' }}" required></td>
-                        </tr>
-                        <tr>
-                            <td class="vtext">TA Section:</td>
-                            <td><input type="text" name="section" class="textbox" value="{{ bill.TA_Section if editing else '' }}"></td>
-                            <td class="vtext">Meeting Date:</td>
-                            <td><input type="date" name="meeting_date" class="textbox" value="{{ bill.Meeting_Date if editing else '' }}"></td>
-                        </tr>
-                    </table>
+                <table class="form-table mb-2" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">Bill Date</td><td class="colon">:</td>
+                        <td width="34%">
+                            <input type="text" name="meeting_date" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" value="{{ bill.meet_iso if editing and bill and bill.meet_iso else (today or '') }}" required>
+                            <span class="required-star">*</span>
+                        </td>
+                        <td class="vtext" width="16%">Select Type</td><td class="colon">:</td>
+                        <td>
+                            <label style="font-size:11px; margin-right:10px;"><input type="radio" name="ta_region" value="In Haryana" checked> In Haryana</label>
+                            <label style="font-size:11px;"><input type="radio" name="ta_region" value="Outside Haryana"> Outside Haryana</label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Select Grade</td><td class="colon">:</td>
+                        <td>
+                            <select name="ta_grade" class="dropdown w-200">
+                                <option value="">--- Select Grade ---</option>
+                                <option value="Grade-1">Grade-1</option>
+                                <option value="Grade-2">Grade-2</option>
+                                <option value="Grade-3">Grade-3</option>
+                                <option value="Grade-4">Grade-4</option>
+                                <option value="Grade-5">Grade-5</option>
+                            </select> <span class="required-star">*</span>
+                        </td>
+                        <td class="vtext">TA Section</td><td class="colon">:</td>
+                        <td><input type="text" name="section" class="textbox w-200" value="{{ bill.TA_Section if editing and bill else '' }}"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Journey Purpose</td><td class="colon">:</td>
+                        <td colspan="4">
+                            <input type="text" name="purpose" class="textbox" style="width:100%; max-width:540px;" value="{{ bill.Journey_Purpose if editing and bill else '' }}" placeholder="Enter Purpose of Journey" required>
+                            <span class="required-star">*</span>
+                        </td>
+                    </tr>
+                </table>
 
-                    <div class="tablesubheading mt-4">Journey Details (Segments)</div>
+                <div class="tablesubheading">Departure / Arrival / Mode of Journey / Expenses</div>
+                <div class="portal-table-wrap">
                     <table class="journey-table" id="journeyTable">
                         <thead>
                             <tr>
-                                <th rowspan="2">From Station</th><th colspan="2">Departure</th><th rowspan="2">To Station</th><th colspan="2">Arrival</th><th rowspan="2">Mode</th><th rowspan="2">KM</th><th rowspan="2">Amount</th><th rowspan="2">DA/Halt</th><th rowspan="2">Total</th><th rowspan="2">×</th>
+                                <th rowspan="2">From Station</th>
+                                <th colspan="2">Departure</th>
+                                <th rowspan="2">To Station</th>
+                                <th colspan="2">Arrival</th>
+                                <th rowspan="2">Mode of Journey</th>
+                                <th rowspan="2">KM</th>
+                                <th rowspan="2">Fare / Amount</th>
+                                <th rowspan="2">Daily Allowance / Halt</th>
+                                <th rowspan="2">Total</th>
+                                <th rowspan="2">&times;</th>
                             </tr>
                             <tr>
                                 <th>Date</th><th>Time</th><th>Date</th><th>Time</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {% if editing %}
+                            {% if editing and segments %}
                                 {% for seg in segments %}
                                 <tr class="j-row">
-                                    <td><input type="text" name="j_from[]" value="{{ seg.From_Station }}" required></td>
-                                    <td><input type="date" name="j_fdate[]" value="{{ seg.fdate }}" required></td>
-                                    <td><input type="text" name="j_ftime[]" value="{{ seg.FromHour }}:{{ seg.FromMinute }}" placeholder="HH:MM"></td>
-                                    <td><input type="text" name="j_to[]" value="{{ seg.To_Station }}" required></td>
-                                    <td><input type="date" name="j_tdate[]" value="{{ seg.tdate }}" required></td>
-                                    <td><input type="text" name="j_ttime[]" value="{{ seg.ToHour }}:{{ seg.ToMinute }}" placeholder="HH:MM"></td>
+                                    <td><input type="text" name="j_from[]" value="{{ seg.From_Station or '' }}" required></td>
+                                    <td><input type="text" name="j_fdate[]" class="datepicker" placeholder="DD/MM/YYYY" value="{{ seg.fdate or '' }}" required></td>
+                                    <td><input type="text" name="j_ftime[]" value="{{ (seg.FromHour or '09') ~ ':' ~ (seg.FromMinute or '00') }}" placeholder="HH:MM"></td>
+                                    <td><input type="text" name="j_to[]" value="{{ seg.To_Station or '' }}" required></td>
+                                    <td><input type="text" name="j_tdate[]" class="datepicker" placeholder="DD/MM/YYYY" value="{{ seg.tdate or '' }}" required></td>
+                                    <td><input type="text" name="j_ttime[]" value="{{ (seg.ToHour or '18') ~ ':' ~ (seg.ToMinute or '00') }}" placeholder="HH:MM"></td>
                                     <td>
                                         <select name="j_mode[]">
-                                            <option value="Train" {% if seg.ModeJourney == 'Train' %}selected{% endif %}>Train</option>
-                                            <option value="Bus" {% if seg.ModeJourney == 'Bus' %}selected{% endif %}>Bus</option>
-                                            <option value="Taxi" {% if seg.ModeJourney == 'Taxi' %}selected{% endif %}>Taxi</option>
-                                            <option value="Own Car" {% if seg.ModeJourney == 'Own Car' %}selected{% endif %}>Own Car</option>
+                                            <option value="">-- Select --</option>
+                                            <option value="By Air">By Air</option>
+                                            <option value="By Bus">By Bus</option>
+                                            <option value="By Train">By Train</option>
+                                            <option value="By Car">By Car</option>
+                                            <option value="University Vehicle">University Vehicle</option>
+                                            <option value="By Taxi">By Taxi</option>
                                         </select>
                                     </td>
-                                    <td><input type="number" name="j_km[]" class="calc-trig" value="{{ seg.JourneyKm|int }}"></td>
-                                    <td><input type="number" name="j_amt[]" class="calc-trig" value="{{ seg.JourneyAmount|int }}"></td>
-                                    <td><input type="number" name="j_da[]" class="calc-trig" value="{{ seg.AllowanceAmount|int }}"></td>
+                                    <td><input type="number" step="0.1" name="j_km[]" class="calc-trig" value="{{ seg.JourneyKm|default(0)|float }}"></td>
+                                    <td><input type="number" step="0.01" name="j_amt[]" class="calc-trig" value="{{ seg.JourneyAmount|default(0)|float }}"></td>
+                                    <td><input type="number" step="0.01" name="j_da[]" class="calc-trig" value="{{ seg.AllowanceAmount|default(0)|float }}"></td>
                                     <td align="right" class="row-total">0.00</td>
-                                    <td align="center"><button type="button" class="btn btn-xs btn-danger" onclick="this.closest('tr').remove(); calcTA();">×</button></td>
+                                    <td align="center"><button type="button" class="btn btn-sm btn-danger py-0 px-2" onclick="this.closest('tr').remove(); calcTA();">&times;</button></td>
                                 </tr>
                                 {% endfor %}
                             {% endif %}
                         </tbody>
                         <tfoot>
                             <tr>
-                                <td colspan="10" class="total-box">GRAND TOTAL:</td>
+                                <td colspan="10" class="total-box">TOTAL (Rs.):</td>
                                 <td id="grand-total" class="total-box">0.00</td>
                                 <td></td>
                             </tr>
                         </tfoot>
                     </table>
-                    <button type="button" class="btn btn-xs btn-success mt-2" onclick="addJourneyRow()">+ Add Segment</button>
-
-                    <div class="mt-4 border-top pt-3 text-center">
-                        <input type="submit" value="SAVE AS DRAFT" class="btn btn-sm btn-hau-primary">
-                        <input type="submit" name="final_submit" value="SUBMIT TO ADMIN" class="btn btn-sm btn-danger ms-2">
-                        <a href="{{ url_for('hrms.ta_bill_view') }}" class="btn btn-sm btn-hau-secondary ms-2">CANCEL</a>
-                    </div>
                 </div>
+
+                <div class="mt-2 d-flex align-items-center gap-2">
+                    <button type="button" class="button-common" onclick="addJourneyRow()">ADD</button>
+                    <button type="reset" class="button-common portal-btn-muted">RESET</button>
+                </div>
+
+                <table class="form-table mt-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">Total</td><td class="colon">:</td>
+                        <td width="34%"><input type="text" id="txtTotalBox" class="textbox w-150" readonly value="0.00"></td>
+                        <td class="vtext" width="16%">Submit Bill</td><td class="colon">:</td>
+                        <td><label style="font-size:11px;"><input type="checkbox" name="submit_bill" value="1"> Final Submit</label></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Upload Bills</td><td class="colon">:</td>
+                        <td colspan="4">
+                            <input type="file" name="upload_bill" class="textbox w-250" accept=".pdf,.jpg,.jpeg,.png">
+                            <span style="font-size:10px; color:#c9302c; margin-left:8px;">File size should not be more than 10 MB</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="2"></td>
+                        <td colspan="4" style="padding-top:10px;">
+                            <button type="submit" class="button-common">SAVE</button>
+                            <a href="{{ url_for('hrms.ta_bill_view') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                        </td>
+                    </tr>
+                </table>
             </form>
-            {% endif %}
+
+            <div class="tablesubheading mt-4">List of TA Bills</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th>
+                            <th>Bill / Ref No</th>
+                            <th>Date</th>
+                            <th>Amount (Rs.)</th>
+                            <th>Journey Purpose</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for h in history %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ h.AdvanceBillNo or ('TA-' + h.PkID|string) }}</td>
+                            <td align="center">{{ h.bill_date or '-' }}</td>
+                            <td align="right">{{ "{:,.2f}".format(h.BillAmount|default(0)|float) }}</td>
+                            <td>{{ h.Journey_Purpose or '-' }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-info">{{ h.status_desc }}</span></td>
+                            <td align="center">
+                                <a href="?edit_id={{ h.PkID }}" class="link">View / Edit</a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="portal-empty">No TA bill records found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
 
 <script>
 function addJourneyRow() {
-    const tbody = document.querySelector('#journeyTable tbody');
-    const tr = document.createElement('tr');
+    var tbody = document.querySelector('#journeyTable tbody');
+    if (!tbody) return;
+    var tr = document.createElement('tr');
     tr.className = 'j-row';
-    tr.innerHTML = `
-        <td><input type="text" name="j_from[]" required></td>
-        <td><input type="date" name="j_fdate[]" required></td>
-        <td><input type="text" name="j_ftime[]" placeholder="HH:MM"></td>
-        <td><input type="text" name="j_to[]" required></td>
-        <td><input type="date" name="j_tdate[]" required></td>
-        <td><input type="text" name="j_ttime[]" placeholder="HH:MM"></td>
-        <td>
-            <select name="j_mode[]">
-                <option value="Train">Train</option><option value="Bus">Bus</option><option value="Taxi">Taxi</option><option value="Own Car">Own Car</option>
-            </select>
-        </td>
-        <td><input type="number" name="j_km[]" class="calc-trig" value="0"></td>
-        <td><input type="number" name="j_amt[]" class="calc-trig" value="0"></td>
-        <td><input type="number" name="j_da[]" class="calc-trig" value="0"></td>
-        <td align="right" class="row-total">0.00</td>
-        <td align="center"><button type="button" class="btn btn-xs btn-danger" onclick="this.closest('tr').remove(); calcTA();">×</button></td>
-    `;
+    var defs = [
+        {name: 'j_from[]', type: 'text', req: true},
+        {name: 'j_fdate[]', type: 'text', req: true, ph: 'DD/MM/YYYY', cls: 'datepicker'},
+        {name: 'j_ftime[]', type: 'text', ph: '09:00', val: '09:00'},
+        {name: 'j_to[]', type: 'text', req: true},
+        {name: 'j_tdate[]', type: 'text', req: true, ph: 'DD/MM/YYYY', cls: 'datepicker'},
+        {name: 'j_ttime[]', type: 'text', ph: '18:00', val: '18:00'},
+        {name: 'j_mode[]', type: 'select', opts: ['-- Select --','By Air','By Bus','By Train','By Car','University Vehicle','By Taxi']},
+        {name: 'j_km[]', type: 'number', val: '0', cls: 'calc-trig'},
+        {name: 'j_amt[]', type: 'number', val: '0', cls: 'calc-trig'},
+        {name: 'j_da[]', type: 'number', val: '0', cls: 'calc-trig'}
+    ];
+    defs.forEach(function(d) {
+        var td = document.createElement('td');
+        if (d.type === 'select') {
+            var sel = document.createElement('select');
+            sel.name = d.name;
+            d.opts.forEach(function(o, idx) {
+                var opt = document.createElement('option');
+                opt.value = idx === 0 ? '' : o;
+                opt.textContent = o;
+                sel.appendChild(opt);
+            });
+            td.appendChild(sel);
+        } else {
+            var inp = document.createElement('input');
+            inp.type = d.type; inp.name = d.name;
+            if (d.req) inp.required = true;
+            if (d.ph) inp.placeholder = d.ph;
+            if (d.val !== undefined) inp.value = d.val;
+            if (d.cls) inp.className = d.cls;
+            td.appendChild(inp);
+        }
+        tr.appendChild(td);
+    });
+    var tdTot = document.createElement('td');
+    tdTot.align = 'right'; tdTot.className = 'row-total'; tdTot.textContent = '0.00';
+    tr.appendChild(tdTot);
+    var tdDel = document.createElement('td');
+    tdDel.align = 'center';
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'btn btn-sm btn-danger py-0 px-2'; btn.textContent = '\u00D7';
+    btn.addEventListener('click', function() { tr.remove(); calcTA(); });
+    tdDel.appendChild(btn);
+    tr.appendChild(tdDel);
     tbody.appendChild(tr);
-    document.querySelectorAll('.calc-trig').forEach(el => el.oninput = calcTA);
+    if (window.reinitDatePickers) window.reinitDatePickers(null, tr);
+    document.querySelectorAll('.calc-trig').forEach(function(el) { el.oninput = calcTA; });
+    calcTA();
 }
 
 function calcTA() {
-    let grand = 0;
-    document.querySelectorAll('.j-row').forEach(row => {
-        const amt = parseFloat(row.querySelector('[name="j_amt[]"]').value) || 0;
-        const da = parseFloat(row.querySelector('[name="j_da[]"]').value) || 0;
-        const total = amt + da;
-        row.querySelector('.row-total').innerText = total.toFixed(2);
+    var grand = 0;
+    document.querySelectorAll('.j-row').forEach(function(row) {
+        var amt = parseFloat(row.querySelector('[name="j_amt[]"]').value) || 0;
+        var da = parseFloat(row.querySelector('[name="j_da[]"]').value) || 0;
+        var total = amt + da;
+        row.querySelector('.row-total').textContent = total.toFixed(2);
         grand += total;
     });
-    document.getElementById('grand-total').innerText = grand.toFixed(2);
+    var gt = document.getElementById('grand-total');
+    if (gt) gt.textContent = grand.toFixed(2);
+    var tb = document.getElementById('txtTotalBox');
+    if (tb) tb.value = grand.toFixed(2);
 }
 
-{% if action == 'new' %}
-window.onload = addJourneyRow;
-{% endif %}
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.calc-trig').forEach(function(el) { el.oninput = calcTA; });
+    if (document.querySelector('#journeyTable tbody') && document.querySelectorAll('.j-row').length === 0) {
+        addJourneyRow();
+    } else {
+        calcTA();
+    }
+});
 </script>
 {% endblock %}

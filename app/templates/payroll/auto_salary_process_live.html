@@ -1,0 +1,617 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="GET" id="autoSalFilterForm">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee Code</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" id="txtEmpCode" name="emp_code" value="{{ filters.emp_code }}" maxlength="25" class="textbox w-200" placeholder="e.g. HAU00212">
+                        <a href="javascript:void(0);" id="btnEmpSearch" title="Search / Auto-Fill Employee" style="vertical-align:middle; margin-left:3px;">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="crud-icon" alt="Search">
+                        </a>
+                    </td>
+                    <td class="vtext" width="16%">Manual Employee Code</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" id="txtManualEmpCode" name="manual_emp_code" value="{{ filters.manual_emp_code }}" maxlength="50" class="textbox w-200">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" id="txtEmpName" name="emp_name" value="{{ filters.emp_name }}" maxlength="255" class="textbox w-250">
+                    </td>
+                    <td class="vtext">Controlling Office</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlControllingOffice" name="controlling_id" class="dropdown w-250">
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {{ 'selected' if filters.controlling_id == c.id else '' }}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Location</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlLocation" name="loc_id" class="dropdown w-250">
+                            <option value="">-- Select Location --</option>
+                            {% for l in lookups.locations %}
+                            <option value="{{ l.id }}" {{ 'selected' if filters.loc_id == l.id else '' }}>{{ l.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">DDO</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlDDO" name="ddo_id" class="dropdown w-250">
+                            <option value="">-- Select DDO --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {{ 'selected' if filters.ddo_id == d.id else '' }}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlDesignation" name="desig_id" class="dropdown w-250">
+                            <option value="">-- Select Designation --</option>
+                            {% for dg in lookups.designations %}
+                            <option value="{{ dg.id }}" {{ 'selected' if filters.desig_id == dg.id else '' }}>{{ dg.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlDepartment" name="dept_id" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for dp in lookups.departments %}
+                            <option value="{{ dp.id }}" {{ 'selected' if filters.dept_id == dp.id else '' }}>{{ dp.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Nature Type</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlNatureType" name="nature_id" class="dropdown w-250">
+                            <option value="">-- Select Nature Type --</option>
+                            {% for n in lookups.natures %}
+                            <option value="{{ n.id }}" {{ 'selected' if filters.nature_id == n.id else '' }}>{{ n.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Fund Type</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlFundType" name="fund_id" class="dropdown w-250">
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {{ 'selected' if filters.fund_id == f.id else '' }}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlMonth" name="month" class="dropdown w-200" required>
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {{ 'selected' if filters.month|string == m.id|string else '' }}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">{{ 'Scheme' if schemewise else 'Scheme Group' }}</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlSchemeGroup" name="scheme_group_id" class="dropdown w-250">
+                            <option value="">-- Select Scheme Group --</option>
+                            {% for sg in lookups.scheme_groups %}
+                            <option value="{{ sg.id }}" {{ 'selected' if filters.scheme_group_id|string == sg.id|string else '' }}>{{ sg.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlYear" name="year" class="dropdown w-200" required>
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {{ 'selected' if filters.year|string == y.id|string else '' }}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Scheme Code</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlSchemeCode" name="scheme_code_id" class="dropdown w-250">
+                            <option value="">-- Select Scheme Code --</option>
+                            {% for sc in lookups.scheme_codes %}
+                            <option value="{{ sc.id }}" {{ 'selected' if filters.scheme_code_id|string == sc.id|string else '' }}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    {% if not schemewise %}
+                    <td class="vtext">Salary No.</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlSalaryNo" name="salary_no" class="dropdown w-200">
+                            {% for n in ['1', '2', '3', '4', '5'] %}
+                            <option value="{{ n }}" {{ 'selected' if filters.salary_no|string == n else '' }}>{{ n }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    {% else %}
+                    <td colspan="3"><input type="hidden" name="salary_no" value="1"></td>
+                    {% endif %}
+                    <td class="vtext">Salary Type</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlSalaryType" name="salary_type" class="dropdown w-250">
+                            <option value="R" {{ 'selected' if filters.salary_type != 'S' else '' }}>Regular Salary</option>
+                            <option value="S" {{ 'selected' if filters.salary_type == 'S' else '' }}>Stop Salary</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <a href="{{ request.path }}" class="button-common" style="margin-left:8px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if fetched %}
+        <form method="POST" id="autoSalActionForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" id="hdnProcessAction" value="">
+            <input type="hidden" name="fetch" value="1">
+            {% for k, v in filters.items() %}
+                {% if k != 'fetch' %}
+                <input type="hidden" name="{{ k }}" value="{{ v }}">
+                {% endif %}
+            {% endfor %}
+
+            <!-- GRID 1: List of Employee (Salary Not Processed) -->
+            <div style="margin-top:18px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee (Salary Not Processed)</span></div>
+                <div style="max-height:220px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" width="100%">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="4%" align="center"><input type="checkbox" id="chkAllNotProc" title="Select All"></th>
+                                <th width="5%">S.No.</th>
+                                <th width="11%">Emp Code</th>
+                                <th width="20%">Employee Name</th>
+                                <th width="15%">Location</th>
+                                <th width="18%">Department</th>
+                                <th width="15%">Designation</th>
+                                <th width="12%">Salary Type</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for r in not_processed %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                            <td><input type="checkbox" name="emp_ids" value="{{ r.pk_empid }}" class="chk-not-proc"></td>
+                            <td>{{ loop.index }}</td>
+                            <td>{{ r.empcode }}</td>
+                            <td align="left"><b>{{ r.empname }}</b></td>
+                            <td align="left">{{ r.location_name }}</td>
+                            <td align="left">{{ r.department }}</td>
+                            <td align="left">{{ r.designation }}</td>
+                            <td>{{ r.salary_scale_type }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" align="center" style="padding:10px;">No employee pending for salary processing.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="color:#cc0000; font-weight:bold; font-size:11px; padding:4px 2px;">Total {{ not_processed|length }} Employee Found!</div>
+            </div>
+
+            <!-- GRID 2: List of Employee (Salary Processed) -->
+            <div style="margin-top:14px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee (Salary Processed)</span></div>
+                <div style="max-height:220px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" width="100%">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="4%" align="center"><input type="checkbox" id="chkAllProc" title="Select All"></th>
+                                <th width="5%">S.No.</th>
+                                <th width="10%">Emp Code</th>
+                                <th width="17%">Employee Name</th>
+                                <th width="12%">Location</th>
+                                <th width="15%">Department</th>
+                                <th width="13%">Designation</th>
+                                <th width="10%">Salary Type</th>
+                                <th width="7%">Net Pay</th>
+                                <th width="4%">Status</th>
+                                <th width="3%">Slip</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for r in processed %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                            <td><input type="checkbox" name="sal_ids" value="{{ r.pk_salid }}" class="chk-proc"></td>
+                            <td>{{ loop.index }}</td>
+                            <td>{{ r.empcode }}</td>
+                            <td align="left"><b>{{ r.empname }}</b></td>
+                            <td align="left">{{ r.location_name }}</td>
+                            <td align="left">{{ r.department }}</td>
+                            <td align="left">{{ r.designation }}</td>
+                            <td>{{ r.salary_scale_type }}</td>
+                            <td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td>
+                            <td>Process</td>
+                            <td>
+                                <a href="{{ url_for('payroll.salary_slip', sal_id=r.pk_salid) }}" target="_blank" title="Print Salary Slip">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Slip">
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="11" align="center" style="padding:10px;">No processed (unlocked) salary record found.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="color:#cc0000; font-weight:bold; font-size:11px; padding:4px 2px;">Total {{ processed|length }} Employee Found!</div>
+            </div>
+
+            <!-- GRID 3: List of Employee (Salary Locked) -->
+            <div style="margin-top:14px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee (Salary Locked)</span></div>
+                <div style="max-height:220px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" width="100%">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="5%">S.No.</th>
+                                <th width="10%">Emp Code</th>
+                                <th width="18%">Employee Name</th>
+                                <th width="13%">Location</th>
+                                <th width="16%">Department</th>
+                                <th width="14%">Designation</th>
+                                <th width="10%">Salary Type</th>
+                                <th width="7%">Net Pay</th>
+                                <th width="4%">Status</th>
+                                <th width="3%">Slip</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for r in locked %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                            <td>{{ loop.index }}</td>
+                            <td>{{ r.empcode }}</td>
+                            <td align="left"><b>{{ r.empname }}</b></td>
+                            <td align="left">{{ r.location_name }}</td>
+                            <td align="left">{{ r.department }}</td>
+                            <td align="left">{{ r.designation }}</td>
+                            <td>{{ r.salary_scale_type }}</td>
+                            <td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td>
+                            <td>Locked</td>
+                            <td>
+                                <a href="{{ url_for('payroll.salary_slip', sal_id=r.pk_salid) }}" target="_blank" title="Print Salary Slip">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Slip">
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="10" align="center" style="padding:10px;">No locked salary record found.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="color:#cc0000; font-weight:bold; font-size:11px; padding:4px 2px;">Total {{ locked|length }} Employee Found!</div>
+            </div>
+
+            <div style="margin-top:14px; padding-top:8px; border-top:1px solid #ddd;">
+                <input type="button" id="btnProcessSal" value="PROCESS" class="button-common">
+                <input type="button" id="btnUnprocessSal" value="UNPROCESS" class="button-common" style="margin-left:8px;">
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Live-Style Employee Lookup Modal -->
+<div id="empSearchModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.45); z-index:9999;">
+    <div style="background:#fff; width:680px; max-width:95%; margin:60px auto; border:2px solid #2d5a27; box-shadow:0 4px 16px rgba(0,0,0,0.3);">
+        <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px;">
+            <span>Employee Search</span>
+            <a href="javascript:void(0);" id="btnCloseEmpModal" style="color:#fff; font-weight:bold; text-decoration:none;">X</a>
+        </div>
+        <div style="padding:10px;">
+            <div style="margin-bottom:8px;">
+                <input type="text" id="txtModalEmpQuery" class="textbox w-250" placeholder="Enter Emp Code or Name...">
+                <input type="button" id="btnModalEmpGo" value="SEARCH" class="button-common" style="margin-left:6px;">
+            </div>
+            <div style="max-height:280px; overflow-y:auto; border:1px solid #d4d4d4;">
+                <table class="table-grid-view" width="100%">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="18%">Emp Code</th>
+                            <th width="32%">Employee Name</th>
+                            <th width="25%">Department</th>
+                            <th width="25%">Designation</th>
+                        </tr>
+                    </thead>
+                    <tbody id="empModalBody">
+                        <tr><td colspan="4" align="center" style="padding:10px;">Type Emp Code or Name and click SEARCH.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var ddlCtrl = document.getElementById('ddlControllingOffice');
+    var ddlLoc = document.getElementById('ddlLocation');
+    var ddlDDO = document.getElementById('ddlDDO');
+    var ddlDesig = document.getElementById('ddlDesignation');
+    var ddlDept = document.getElementById('ddlDepartment');
+    var ddlNature = document.getElementById('ddlNatureType');
+    var ddlFund = document.getElementById('ddlFundType');
+    var ddlSGroup = document.getElementById('ddlSchemeGroup');
+    var ddlSCode = document.getElementById('ddlSchemeCode');
+    var txtCode = document.getElementById('txtEmpCode');
+    var txtMCode = document.getElementById('txtManualEmpCode');
+    var txtName = document.getElementById('txtEmpName');
+
+    function populateSelect(sel, items, placeholder, selectedVal) {
+        if (!sel) return;
+        while (sel.firstChild) sel.removeChild(sel.firstChild);
+        var opt0 = document.createElement('option');
+        opt0.value = '';
+        opt0.textContent = placeholder;
+        sel.appendChild(opt0);
+        (items || []).forEach(function(it) {
+            var opt = document.createElement('option');
+            opt.value = String(it.id);
+            opt.textContent = it.name;
+            if (selectedVal !== undefined && selectedVal !== null && String(it.id) === String(selectedVal)) {
+                opt.selected = true;
+            }
+            sel.appendChild(opt);
+        });
+    }
+
+    function fetchJson(url, cb) {
+        fetch(url, { credentials: 'same-origin' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) { if (d) cb(d); })
+            .catch(function() {});
+    }
+
+    if (ddlCtrl) {
+        ddlCtrl.addEventListener('change', function() {
+            var cid = encodeURIComponent(ddlCtrl.value || '');
+            fetchJson('/payroll/api/ddos?controlling_id=' + cid, function(rows) {
+                populateSelect(ddlDDO, rows, '-- Select DDO --', '');
+            });
+            fetchJson('/payroll/api/locations?controlling_id=' + cid, function(rows) {
+                populateSelect(ddlLoc, rows, '-- Select Location --', '');
+            });
+        });
+    }
+
+    function autoFillDeptScheme() {
+        var cid = encodeURIComponent((ddlCtrl && ddlCtrl.value) || '');
+        var did = encodeURIComponent((ddlDDO && ddlDDO.value) || '');
+        var dpid = encodeURIComponent((ddlDept && ddlDept.value) || '');
+        var dgid = encodeURIComponent((ddlDesig && ddlDesig.value) || '');
+        if (!dpid) return;
+        fetchJson('/payroll/api/dept_scheme_autofill?controlling_id=' + cid + '&ddo_id=' + did + '&dept_id=' + dpid + '&desig_id=' + dgid, function(d) {
+            if (!d || !d.found) return;
+            if (ddlFund && d.fund_id) ddlFund.value = d.fund_id;
+            populateSelect(ddlSGroup, d.scheme_groups, '-- Select Scheme Group --', d.scheme_group_id || '');
+            populateSelect(ddlSCode, d.scheme_codes, '-- Select Scheme Code --', d.scheme_code_id || '');
+        });
+    }
+
+    if (ddlDDO) {
+        ddlDDO.addEventListener('change', function() {
+            var did = encodeURIComponent(ddlDDO.value || '');
+            var cid = encodeURIComponent((ddlCtrl && ddlCtrl.value) || '');
+            fetchJson('/payroll/api/departments?ddo_id=' + did, function(rows) {
+                populateSelect(ddlDept, rows, '-- Select Department --', '');
+            });
+            fetchJson('/payroll/api/locations?controlling_id=' + cid + '&ddo_id=' + did, function(rows) {
+                populateSelect(ddlLoc, rows, '-- Select Location --', ddlLoc.value);
+            });
+        });
+    }
+
+    if (ddlDept) ddlDept.addEventListener('change', autoFillDeptScheme);
+    if (ddlDesig) ddlDesig.addEventListener('change', autoFillDeptScheme);
+
+    if (ddlFund) {
+        ddlFund.addEventListener('change', function() {
+            var fid = encodeURIComponent(ddlFund.value || '');
+            fetchJson('/payroll/api/scheme_groups?fund_id=' + fid, function(rows) {
+                populateSelect(ddlSGroup, rows, '-- Select Scheme Group --', '');
+            });
+            fetchJson('/payroll/api/scheme_codes?fund_id=' + fid, function(rows) {
+                populateSelect(ddlSCode, rows, '-- Select Scheme Code --', '');
+            });
+        });
+    }
+
+    if (ddlSGroup) {
+        ddlSGroup.addEventListener('change', function() {
+            var fid = encodeURIComponent((ddlFund && ddlFund.value) || '');
+            var gid = encodeURIComponent(ddlSGroup.value || '');
+            fetchJson('/payroll/api/scheme_codes?fund_id=' + fid + '&group_id=' + gid, function(rows) {
+                populateSelect(ddlSCode, rows, '-- Select Scheme Code --', '');
+            });
+        });
+    }
+
+    function applyEmployeeAutoFill(data) {
+        if (!data || !data.found || !data.employee) return;
+        var e = data.employee;
+        if (txtCode) txtCode.value = e.empcode || '';
+        if (txtMCode) txtMCode.value = e.manualempcode || '';
+        if (txtName) txtName.value = e.empname || '';
+        if (ddlCtrl) ddlCtrl.value = e.fk_controllingid || '';
+        populateSelect(ddlLoc, data.locations, '-- Select Location --', e.fk_locid || '');
+        populateSelect(ddlDDO, data.ddos, '-- Select DDO --', e.fk_ddoid || '');
+        if (ddlDesig) ddlDesig.value = e.fk_desgid || '';
+        populateSelect(ddlDept, data.departments, '-- Select Department --', e.fk_deptid || '');
+        if (ddlNature) ddlNature.value = e.fk_natureid || '';
+        if (ddlFund) ddlFund.value = e.fk_fundid || '';
+        populateSelect(ddlSGroup, data.scheme_groups, '-- Select Scheme Group --', e.fk_SubGroupId || '');
+        populateSelect(ddlSCode, data.scheme_codes, '-- Select Scheme Code --', e.fk_anc || '');
+    }
+
+    // Employee Lookup Modal
+    var modal = document.getElementById('empSearchModal');
+    var modalQ = document.getElementById('txtModalEmpQuery');
+    var modalBody = document.getElementById('empModalBody');
+
+    function runModalSearch() {
+        var q = encodeURIComponent((modalQ.value || '').trim());
+        fetchJson('/payroll/api/employees?q=' + q, function(rows) {
+            while (modalBody.firstChild) modalBody.removeChild(modalBody.firstChild);
+            if (!rows || !rows.length) {
+                var tr0 = document.createElement('tr');
+                var td0 = document.createElement('td');
+                td0.colSpan = 4;
+                td0.align = 'center';
+                td0.style.padding = '10px';
+                td0.textContent = 'No matching employee found.';
+                tr0.appendChild(td0);
+                modalBody.appendChild(tr0);
+                return;
+            }
+            rows.forEach(function(r, idx) {
+                var tr = document.createElement('tr');
+                tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+                tr.style.cursor = 'pointer';
+                [r.empcode, r.empname, r.department, r.designation].forEach(function(val, ci) {
+                    var td = document.createElement('td');
+                    td.align = ci === 0 ? 'center' : 'left';
+                    td.textContent = val || '';
+                    tr.appendChild(td);
+                });
+                tr.addEventListener('click', function() {
+                    fetchJson('/payroll/api/employee_autofill?emp_id=' + encodeURIComponent(r.id), function(d) {
+                        applyEmployeeAutoFill(d);
+                        modal.style.display = 'none';
+                    });
+                });
+                modalBody.appendChild(tr);
+            });
+        });
+    }
+
+    var btnSearch = document.getElementById('btnEmpSearch');
+    if (btnSearch) {
+        btnSearch.addEventListener('click', function() {
+            var codeVal = (txtCode && txtCode.value || '').trim();
+            if (codeVal) {
+                fetch('/payroll/api/employee_autofill?code=' + encodeURIComponent(codeVal), { credentials: 'same-origin' })
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .then(function(d) {
+                        if (d && d.found) {
+                            applyEmployeeAutoFill(d);
+                        } else {
+                            modalQ.value = codeVal;
+                            modal.style.display = 'block';
+                            runModalSearch();
+                        }
+                    })
+                    .catch(function() {
+                        modalQ.value = codeVal;
+                        modal.style.display = 'block';
+                        runModalSearch();
+                    });
+            } else {
+                modalQ.value = '';
+                modal.style.display = 'block';
+                runModalSearch();
+            }
+        });
+    }
+    var btnClose = document.getElementById('btnCloseEmpModal');
+    if (btnClose) btnClose.addEventListener('click', function() { modal.style.display = 'none'; });
+    var btnGo = document.getElementById('btnModalEmpGo');
+    if (btnGo) btnGo.addEventListener('click', runModalSearch);
+    if (modalQ) {
+        modalQ.addEventListener('keydown', function(ev) {
+            if (ev.key === 'Enter') { ev.preventDefault(); runModalSearch(); }
+        });
+    }
+
+    // Select-All & PROCESS / UNPROCESS buttons
+    var chkAllNP = document.getElementById('chkAllNotProc');
+    if (chkAllNP) {
+        chkAllNP.addEventListener('change', function() {
+            document.querySelectorAll('.chk-not-proc').forEach(function(c) { c.checked = chkAllNP.checked; });
+        });
+    }
+    var chkAllP = document.getElementById('chkAllProc');
+    if (chkAllP) {
+        chkAllP.addEventListener('change', function() {
+            document.querySelectorAll('.chk-proc').forEach(function(c) { c.checked = chkAllP.checked; });
+        });
+    }
+
+    var actionForm = document.getElementById('autoSalActionForm');
+    var hdnAction = document.getElementById('hdnProcessAction');
+    var btnProc = document.getElementById('btnProcessSal');
+    var btnUnproc = document.getElementById('btnUnprocessSal');
+
+    if (btnProc && actionForm) {
+        btnProc.addEventListener('click', function() {
+            var checked = document.querySelectorAll('.chk-not-proc:checked');
+            if (!checked.length) {
+                alert('Please select at least one employee from List of Employee (Salary Not Processed).');
+                return;
+            }
+            if (!confirm('Process salary for ' + checked.length + ' selected employee(s)?')) return;
+            hdnAction.value = 'PROCESS';
+            actionForm.submit();
+        });
+    }
+    if (btnUnproc && actionForm) {
+        btnUnproc.addEventListener('click', function() {
+            var checked = document.querySelectorAll('.chk-proc:checked');
+            if (!checked.length) {
+                alert('Please select at least one employee from List of Employee (Salary Processed).');
+                return;
+            }
+            if (!confirm('Unprocess salary for ' + checked.length + ' selected employee(s)?')) return;
+            hdnAction.value = 'UNPROCESS';
+            actionForm.submit();
+        });
+    }
+})();
+</script>
+{% endblock %}

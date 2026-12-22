@@ -274,32 +274,41 @@
 </div>
 
 <script>
+function setOpt(sel, val, txt) {
+    sel.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val; o.textContent = txt;
+    sel.appendChild(o);
+}
+
 function showAdvisorStudents(empId) {
-    if(!empId) return;
+    if (!empId) return;
     const sessionId = document.getElementById('ddlAcdSession').value;
 
-    fetch('/academics/api/advisor/' + empId + '/students?session_id=' + sessionId)
+    fetch('/academics/api/advisor/' + encodeURIComponent(empId) + '/students?session_id=' + encodeURIComponent(sessionId))
         .then(res => res.json())
         .then(data => {
             const tbody = document.querySelector('#advisorStudentsTable tbody');
-            tbody.innerHTML = "";
-
-            if(data && data.length > 0) {
-                let html = '';
+            tbody.replaceChildren();
+            if (data && data.length > 0) {
                 data.forEach((s, index) => {
-                    let c = (index + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
-                    html += `<tr class="${c}" align="center">
-                        <td>${index + 1}</td>
-                        <td align="left">${s.fullname || ''}</td>
-                        <td align="left">${s.AdmissionNo || ''}</td>
-                        <td align="left">${s.enrollmentno || ''}</td>
-                        <td align="left">${s.degreename || ''}</td>
-                        <td align="left">${s.Branchname || ''}</td>
-                    </tr>`;
+                    const tr = document.createElement('tr');
+                    tr.className = (index + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
+                    tr.align = 'center';
+                    [String(index + 1), s.fullname || '', s.AdmissionNo || '', s.enrollmentno || '', s.degreename || '', s.Branchname || ''].forEach((v, ci) => {
+                        const td = document.createElement('td');
+                        if (ci > 0) td.align = 'left';
+                        td.textContent = v;
+                        tr.appendChild(td);
+                    });
+                    tbody.appendChild(tr);
                 });
-                tbody.innerHTML = html;
             } else {
-                tbody.innerHTML = '<tr class="item-style"><td colspan="6" align="center" style="padding:15px; color:#999;">No students found for this advisor in the selected session.</td></tr>';
+                const tr = document.createElement('tr'); tr.className = 'item-style';
+                const td = document.createElement('td'); td.colSpan = 6; td.align = 'center';
+                td.style.cssText = 'padding:15px; color:#999;';
+                td.textContent = 'No students found for this advisor in the selected session.';
+                tr.appendChild(td); tbody.appendChild(tr);
             }
             document.getElementById('advisorStudentsModal').style.display = 'block';
         })
@@ -307,22 +316,22 @@ function showAdvisorStudents(empId) {
 }
 
 function editStudent(sid, adcid) {
-    let url = new URL(window.location.href);
+    const url = new URL(window.location.href);
     url.searchParams.set('edit_sid', sid);
     url.searchParams.set('edit_adcid', adcid);
     window.location.href = url.toString();
 }
 
 function printReport(sid) {
-    window.open('/academics/student_advisory_report/' + sid, '_blank');
+    window.open('/academics/student_advisory_report/' + encodeURIComponent(sid), '_blank');
 }
 
 function submitAction(action) {
-    if(!document.getElementById('txtremarks').value.trim()) {
+    if (!document.getElementById('txtremarks').value.trim()) {
         alert("Please enter Remarks before submitting.");
         return false;
     }
-    if(confirm("Are you sure you want to " + action.toUpperCase() + " this committee?")) {
+    if (confirm("Are you sure you want to " + action.toUpperCase() + " this committee?")) {
         document.getElementById('hdnAction').value = action;
         return true;
     }
@@ -331,44 +340,35 @@ function submitAction(action) {
 
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.getElementById('ddlDegree');
-    if(!degSelect) return;
-    degSelect.innerHTML = '<option value="0">--Select Degree--</option>';
-    if(!collegeId || collegeId === '0') return;
-    
-    fetch(`/academics/api/college/${collegeId}/degrees?is_pg_phd=1`)
+    if (!degSelect) return;
+    setOpt(degSelect, '0', '--Select Degree--');
+    if (!collegeId || collegeId === '0') return;
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees?is_pg_phd=1`)
         .then(res => res.json())
         .then(data => {
             data.forEach(d => {
-                const opt = document.createElement('option');
-                opt.value = d.id;
-                opt.textContent = d.name;
-                degSelect.appendChild(opt);
+                const opt = document.createElement('option'); opt.value = d.id; opt.textContent = d.name; degSelect.appendChild(opt);
             });
         }).catch(err => console.error(err));
 }
 
 function ajaxLoadBranches(degreeId) {
     const brSelect = document.getElementById('ddlBranch');
-    if(!brSelect) return;
-    brSelect.innerHTML = '<option value="0">--Select Specialization--</option>';
-    if(!degreeId || degreeId === '0') return;
-    
-    fetch(`/academics/api/degree/${degreeId}/branches`)
+    if (!brSelect) return;
+    setOpt(brSelect, '0', '--Select Specialization--');
+    if (!degreeId || degreeId === '0') return;
+    fetch(`/academics/api/degree/${encodeURIComponent(degreeId)}/branches`)
         .then(res => res.json())
         .then(data => {
-            let userDept = "{{ user_dept or '' }}";
+            const userDept = "{{ user_dept or '' }}";
             data.forEach(b => {
                 if (!userDept || String(b.fk_deptidDdo) === userDept) {
-                    const opt = document.createElement('option');
-                    opt.value = b.id;
-                    opt.textContent = b.name;
-                    brSelect.appendChild(opt);
+                    const opt = document.createElement('option'); opt.value = b.id; opt.textContent = b.name; brSelect.appendChild(opt);
                 }
             });
         }).catch(err => console.error(err));
 }
 
-// Auto-scroll to top if editing
 {% if edit_student %}
 document.addEventListener("DOMContentLoaded", function() {
     window.scrollTo({ top: 0, behavior: 'smooth' });

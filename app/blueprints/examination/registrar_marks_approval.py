@@ -19,63 +19,78 @@ def registrar_approval():
             try:
                 user_id = session.get('user_id')
                 alloc_ids_str = request.form.get('alloc_ids')
-                if alloc_ids_str:
+                if not alloc_ids_str:
+                    flash('No student marks records found to approve.', 'warning')
+                else:
                     alloc_ids = json.loads(alloc_ids_str)
-                    exam_map_ids = json.loads(request.form.get('exam_map_ids'))
-                    
-                    for alloc_id in alloc_ids:
-                        for emap_id in exam_map_ids:
-                            mark_key = f"marks_{alloc_id}_{emap_id}"
-                            absent_key = f"absent_{alloc_id}_{emap_id}"
-                            max_key = f"max_{alloc_id}_{emap_id}"
-                            
-                            mark_val = request.form.get(mark_key)
-                            is_absent = request.form.get(absent_key) == '1'
-                            max_val = request.form.get(max_key)
-                            
-                            if is_absent:
-                                mark_val = '0'
-                                
-                            if mark_val is not None and mark_val != '':
-                                try:
-                                    if float(mark_val) > float(max_val):
-                                        flash(f"Marks cannot exceed {max_val} for allocation {alloc_id}.", "danger")
-                                        continue
-                                except ValueError:
-                                    flash(f"Invalid marks format for allocation {alloc_id}.", "danger")
-                                    continue
-                                
-                                DB.execute("""
-                                    UPDATE SMS_StuExamMarks_Dtl 
-                                    SET marks_obt = ?, maxmarks = ?, isabsentt = ?, 
-                                        IsApprovedByRegistrar = 1, islockedbyRegistrar = 1, fk_userid = ?, feeddate = GETDATE()
-                                    WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
-                                """, [mark_val, max_val, 1 if is_absent else 0, user_id, alloc_id, emap_id])
-                    
-                    flash('Marks approved successfully by Registrar.', 'success')
+                    exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
+                    if not alloc_ids:
+                        flash('No student marks records found to approve.', 'warning')
+                    else:
+                        ph_a = ','.join(['?'] * len(alloc_ids))
+                        chk = DB.fetch_one(f"""
+                            SELECT COUNT(*) AS tot, SUM(CASE WHEN ISNULL(IsApprovedByRegistrar, 0) = 1 THEN 1 ELSE 0 END) AS app
+                            FROM SMS_StuExamMarks_Dtl WHERE fk_stucourseallocid IN ({ph_a})
+                        """, alloc_ids) or {}
+                        if (chk.get('tot') or 0) == 0:
+                            flash('No marks records found for the selected sheet.', 'warning')
+                        elif chk.get('tot') == chk.get('app'):
+                            flash('Marks for this course are already approved by Registrar.', 'warning')
+                        else:
+                            for alloc_id in alloc_ids:
+                                for emap_id in exam_map_ids:
+                                    mark_key = f"marks_{alloc_id}_{emap_id}"
+                                    absent_key = f"absent_{alloc_id}_{emap_id}"
+                                    max_key = f"max_{alloc_id}_{emap_id}"
+                                    mark_val = request.form.get(mark_key)
+                                    is_absent = request.form.get(absent_key) == '1'
+                                    max_val = request.form.get(max_key)
+                                    if is_absent:
+                                        mark_val = '0'
+                                    if mark_val is not None and mark_val != '':
+                                        try:
+                                            if float(mark_val) > float(max_val):
+                                                flash(f"Marks cannot exceed {max_val} for allocation {alloc_id}.", "danger")
+                                                continue
+                                        except ValueError:
+                                            flash(f"Invalid marks format for allocation {alloc_id}.", "danger")
+                                            continue
+                                        DB.execute("""
+                                            UPDATE SMS_StuExamMarks_Dtl 
+                                            SET marks_obt = ?, maxmarks = ?, isabsentt = ?, 
+                                                IsApprovedByRegistrar = 1, islockedbyRegistrar = 1, fk_userid = ?, feeddate = GETDATE()
+                                            WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
+                                        """, [mark_val, max_val, 1 if is_absent else 0, user_id, alloc_id, emap_id])
+                            flash('Marks approved successfully by Registrar.', 'success')
             except Exception as e:
                 flash(f"Error approving marks: {str(e)}", 'danger')
 
         elif action == 'UNLOCK':
             try:
                 alloc_ids_str = request.form.get('alloc_ids')
-                if alloc_ids_str:
+                if not alloc_ids_str:
+                    flash('No marks records found to unlock.', 'warning')
+                else:
                     alloc_ids = json.loads(alloc_ids_str)
-                    exam_map_ids = json.loads(request.form.get('exam_map_ids'))
-                    
-                    for alloc_id in alloc_ids:
-                        for emap_id in exam_map_ids:
-                            DB.execute("""
-                                UPDATE SMS_StuExamMarks_Dtl 
-                                SET IsApprovedByRegistrar = NULL, islockedbyRegistrar = NULL,
-                                    IsApprovedByCOE = NULL, islockedbyCOE = NULL,
-                                    IsApprovedByHOD = NULL, islockedbyHOD = NULL,
-                                    islocked = NULL
-                                WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
-                            """, [alloc_id, emap_id])
-                    flash('Marks unlocked successfully. Please submit the marks again at Teacher, HOD, COE, and Registrar level.', 'success')
+                    exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
+                    if not alloc_ids:
+                        flash('No marks records found to unlock.', 'warning')
+                    else:
+                        for alloc_id in alloc_ids:
+                            for emap_id in exam_map_ids:
+                                DB.execute("""
+                                    UPDATE SMS_StuExamMarks_Dtl 
+                                    SET IsApprovedByRegistrar = NULL, islockedbyRegistrar = NULL,
+                                        IsApprovedByCOE = NULL, islockedbyCOE = NULL,
+                                        IsApprovedByHOD = NULL, islockedbyHOD = NULL,
+                                        islocked = NULL
+                                    WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
+                                """, [alloc_id, emap_id])
+                        flash('Marks unlocked successfully. Please submit the marks again at Teacher, HOD, COE, and Registrar level.', 'success')
             except Exception as e:
                 flash(f"Error unlocking marks: {str(e)}", 'danger')
+        else:
+            flash('No valid approval action submitted.', 'warning')
 
         return redirect(url_for('examination.registrar_approval',
                                 college_id=request.form.get('college_id'),
@@ -124,8 +139,16 @@ def registrar_approval():
             ORDER BY D.degreename
         """, [filters['college_id']])
 
+    from app.security import is_portal_admin
+    if is_portal_admin() or not loc_id:
+        colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename")
+    else:
+        colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename", [loc_id])
+        if not colleges:
+            colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename")
+
     lookups = {
-        'colleges': DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename", [loc_id]) if loc_id else DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename"),
+        'colleges': colleges,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': degrees,
         'classes': DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, semesterorder as [order] FROM SMS_Semester_Mst ORDER BY semesterorder"),
@@ -173,7 +196,7 @@ def get_registrar_courses():
     elif exam_category == '2': # Supple/Summer
         alloc_filter += " AND (A.IsSupplementary = 1 OR A.IsSummer = 1)"
     elif exam_category == '3': # Revised
-        alloc_filter += " AND A.Is_Revised = 1" 
+        alloc_filter += " AND A.IsRevised = 1" 
 
     # Only show courses where COE has approved at least some marks, or specifically Registrar courses
     # We will fetch courses that have `islockedbyCOE = 1`.

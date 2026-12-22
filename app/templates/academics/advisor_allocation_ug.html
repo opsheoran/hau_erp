@@ -88,6 +88,7 @@
 
         {% if students %}
         <form method="POST" action="{{ url_for('academics_mgmt.advisor_allocation_ug') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <!-- Hidden filters to persist state -->
             <input type="hidden" name="college_id" value="{{ filters.college_id }}">
             <input type="hidden" name="session_id" value="{{ filters.session_id }}">
@@ -149,20 +150,38 @@
 </div>
 
 <script>
-    var originalTeachersHtml = "";
+    var originalTeachers = [];
+
+    function resetSelectOptions(ddl, defaultVal, defaultLabel) {
+        if (!ddl) return;
+        ddl.textContent = '';
+        var opt = document.createElement('option');
+        opt.value = defaultVal;
+        opt.textContent = defaultLabel;
+        ddl.appendChild(opt);
+    }
+
+    function captureTeachers(ddl) {
+        if (!ddl) return;
+        originalTeachers = [];
+        for (var i = 0; i < ddl.options.length; i++) {
+            if (ddl.options[i].value !== '') {
+                originalTeachers.push({ value: ddl.options[i].value, text: ddl.options[i].textContent });
+            }
+        }
+    }
 
     function resetForm() {
         document.getElementById('ddlColleges').value = "";
         document.getElementById('ddlSession').value = "";
-        document.getElementById('ddlDegrees').innerHTML = '<option value="">--Select Degree--</option>';
-        document.getElementById('ddlBranches').innerHTML = '<option value="0">--Select Discipline--</option>';
-        document.getElementById('ddlEmployees').innerHTML = '<option value="">--Select Advisor--</option>';
+        resetSelectOptions(document.getElementById('ddlDegrees'), '', '--Select Degree--');
+        resetSelectOptions(document.getElementById('ddlBranches'), '0', '--Select Discipline--');
+        resetSelectOptions(document.getElementById('ddlEmployees'), '', '--Select Advisor--');
         if (document.getElementById('trSearch')) {
             document.getElementById('trSearch').style.display = 'none';
             document.getElementById('lnkHide').textContent = 'Show / Hide';
             document.getElementById('txtSearchTeacher').value = '';
         }
-        // If there's a students table, hide it or just redirect to clear state
         window.location.href = "{{ url_for('academics_mgmt.advisor_allocation_ug') }}";
     }
 
@@ -182,21 +201,18 @@
 
     function filterTeachers(val) {
         var select = document.getElementById('ddlEmployees');
-        if (!originalTeachersHtml) originalTeachersHtml = select.innerHTML;
-        
-        var search = val.toLowerCase();
-        var tempDiv = document.createElement('div');
-        tempDiv.innerHTML = originalTeachersHtml;
-        var options = tempDiv.getElementsByTagName('option');
-        
-        var newHtml = '<option value="">--Select Advisor--</option>';
-        for (var i = 0; i < options.length; i++) {
-            if (options[i].value === "") continue;
-            if (options[i].textContent.toLowerCase().indexOf(search) > -1) {
-                newHtml += options[i].outerHTML;
+        if (!select) return;
+        if (!originalTeachers.length) captureTeachers(select);
+        var search = (val || '').toLowerCase();
+        resetSelectOptions(select, '', '--Select Advisor--');
+        originalTeachers.forEach(function(item) {
+            if (item.text.toLowerCase().indexOf(search) > -1) {
+                var opt = document.createElement('option');
+                opt.value = item.value;
+                opt.textContent = item.text;
+                select.appendChild(opt);
             }
-        }
-        select.innerHTML = newHtml;
+        });
     }
 
     function checkAll(chk) {
@@ -224,17 +240,19 @@
         var cid = document.getElementById('ddlColleges').value;
         var ddl = document.getElementById('ddlDegrees');
         if (!cid) {
-            ddl.innerHTML = '<option value="">--Select Degree--</option>';
+            resetSelectOptions(ddl, '', '--Select Degree--');
             return;
         }
-        fetch('/academics/api/get_college_degrees?college_id=' + cid + '&type_tp=U')
-            .then(r => r.json())
-            .then(data => {
-                var html = '<option value="">--Select Degree--</option>';
-                data.forEach(d => {
-                    html += '<option value="' + d.id + '">' + d.name + '</option>';
+        fetch('/academics/api/get_college_degrees?college_id=' + encodeURIComponent(cid) + '&type_tp=U')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                resetSelectOptions(ddl, '', '--Select Degree--');
+                (data || []).forEach(function(d) {
+                    var opt = document.createElement('option');
+                    opt.value = d.id;
+                    opt.textContent = d.name;
+                    ddl.appendChild(opt);
                 });
-                ddl.innerHTML = html;
             });
     }
 
@@ -243,42 +261,48 @@
         var did = document.getElementById('ddlDegrees').value;
         var ddl = document.getElementById('ddlBranches');
         if (!cid || !did) {
-            ddl.innerHTML = '<option value="0">--Select Discipline--</option>';
+            resetSelectOptions(ddl, '0', '--Select Discipline--');
             return;
         }
-        fetch('/academics/api/get_degree_branches?college_id=' + cid + '&degree_id=' + did)
-            .then(r => r.json())
-            .then(data => {
-                var html = '<option value="0">--Select Discipline--</option>';
-                data.forEach(b => {
-                    html += '<option value="' + b.id + '">' + b.name + '</option>';
+        fetch('/academics/api/get_degree_branches?college_id=' + encodeURIComponent(cid) + '&degree_id=' + encodeURIComponent(did))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                resetSelectOptions(ddl, '0', '--Select Discipline--');
+                (data || []).forEach(function(b) {
+                    var opt = document.createElement('option');
+                    opt.value = b.id;
+                    opt.textContent = b.name;
+                    ddl.appendChild(opt);
                 });
-                ddl.innerHTML = html;
             });
     }
 
     function loadTeachers() {
         var cid = document.getElementById('ddlColleges').value;
         var ddl = document.getElementById('ddlEmployees');
+        if (!ddl) return;
         if (!cid) {
-            ddl.innerHTML = '<option value="">--Select Advisor--</option>';
+            resetSelectOptions(ddl, '', '--Select Advisor--');
+            originalTeachers = [];
             return;
         }
-        fetch('/academics/api/get_teachers?college_id=' + cid)
-            .then(r => r.json())
-            .then(data => {
-                var html = '<option value="">--Select Advisor--</option>';
-                data.forEach(t => {
-                    html += '<option value="' + t.id + '">' + t.display_name + '</option>';
+        fetch('/academics/api/get_teachers?college_id=' + encodeURIComponent(cid))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                resetSelectOptions(ddl, '', '--Select Advisor--');
+                (data || []).forEach(function(t) {
+                    var opt = document.createElement('option');
+                    opt.value = t.id;
+                    opt.textContent = t.display_name;
+                    ddl.appendChild(opt);
                 });
-                ddl.innerHTML = html;
-                originalTeachersHtml = ddl.innerHTML;
+                captureTeachers(ddl);
             });
     }
 
     window.onload = function() {
         if (document.getElementById('ddlEmployees')) {
-            originalTeachersHtml = document.getElementById('ddlEmployees').innerHTML;
+            captureTeachers(document.getElementById('ddlEmployees'));
         }
     };
 </script>

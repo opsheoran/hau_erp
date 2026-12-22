@@ -173,39 +173,39 @@
 
 <script>
 let courseCache = [];
+const DEL_ICON_URL = "{{ url_for('static', filename='images/Delete.gif') }}";
+
+function setOpt(sel, val, txt) {
+    sel.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val; o.textContent = txt;
+    sel.appendChild(o);
+}
 
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.querySelector('select[name="degree_id"]');
-    if(!degSelect) return;
-    degSelect.innerHTML = '<option value="0">--Select Degree--</option>';
-    if(!collegeId || collegeId === '0') return;
-    
-    fetch(`/academics/api/college/${collegeId}/degrees?is_pg_phd=1`)
+    if (!degSelect) return;
+    setOpt(degSelect, '0', '--Select Degree--');
+    if (!collegeId || collegeId === '0') return;
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees?is_pg_phd=1`)
         .then(res => res.json())
         .then(data => {
             data.forEach(d => {
-                const opt = document.createElement('option');
-                opt.value = d.id;
-                opt.textContent = d.name;
-                degSelect.appendChild(opt);
+                const opt = document.createElement('option'); opt.value = d.id; opt.textContent = d.name; degSelect.appendChild(opt);
             });
         }).catch(err => console.error(err));
 }
 
 function ajaxLoadBranches(degreeId) {
     const brSelect = document.querySelector('select[name="branch_id"]');
-    if(!brSelect) return;
-    brSelect.innerHTML = '<option value="0">--Select Department--</option>';
-    if(!degreeId || degreeId === '0') return;
-    
-    fetch(`/academics/api/degree/${degreeId}/branches`)
+    if (!brSelect) return;
+    setOpt(brSelect, '0', '--Select Department--');
+    if (!degreeId || degreeId === '0') return;
+    fetch(`/academics/api/degree/${encodeURIComponent(degreeId)}/branches`)
         .then(res => res.json())
         .then(data => {
             data.forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b.id;
-                opt.textContent = b.name;
-                brSelect.appendChild(opt);
+                const opt = document.createElement('option'); opt.value = b.id; opt.textContent = b.name; brSelect.appendChild(opt);
             });
         }).catch(err => console.error(err));
 }
@@ -213,13 +213,10 @@ function ajaxLoadBranches(degreeId) {
 function loadCoursesByCategory() {
     const catId = document.getElementById('ddlCourseCategory').value;
     const ddlCourse = document.getElementById('ddlCourse');
-    ddlCourse.innerHTML = '<option value="">--Select Course--</option>';
-    
-    if(!catId) return;
-    
+    setOpt(ddlCourse, '', '--Select Course--');
+    if (!catId) return;
     const sid = document.getElementById('ddlStudent').value;
-    
-    fetch(`/academics/api/student/${sid}/courses?category=${catId}`)
+    fetch(`/academics/api/student/${encodeURIComponent(sid)}/courses?category=${encodeURIComponent(catId)}`)
         .then(res => res.json())
         .then(data => {
             courseCache = data;
@@ -237,65 +234,52 @@ function loadCoursesByCategory() {
 
 function addCourseToPlan() {
     const ddlCategory = document.getElementById('ddlCourseCategory');
-    const catName = ddlCategory.options[ddlCategory.selectedIndex].text;
-    
+    const catName = ddlCategory.options[ddlCategory.selectedIndex].textContent;
     const ddlCourse = document.getElementById('ddlCourse');
     const courseId = ddlCourse.value;
-    
-    if(!courseId) {
-        alert("Please select a course to add.");
-        return;
-    }
-    
+
+    if (!courseId) { alert("Please select a course to add."); return; }
     const opt = ddlCourse.options[ddlCourse.selectedIndex];
-    
-    // Check if already added
+
     const existingIds = Array.from(document.querySelectorAll('input[name="course_ids[]"]')).map(i => i.value);
-    if(existingIds.includes(courseId)) {
-        alert("This course is already added to the plan.");
-        return;
-    }
-    
+    if (existingIds.includes(courseId)) { alert("This course is already added to the plan."); return; }
+
     const tbody = document.querySelector('#selectedCoursesTable tbody');
     const noRows = document.getElementById('noCoursesRow');
-    if(noRows) noRows.remove();
-    
+    if (noRows) noRows.remove();
+
     const rowCount = tbody.rows.length + 1;
-    
     const tr = document.createElement('tr');
     tr.className = rowCount % 2 === 0 ? 'item-style-alt' : 'item-style';
-    tr.align = "center";
-    
-    tr.innerHTML = `
-        <td>${rowCount}</td>
-        <td align="left">${catName}</td>
-        <td align="left">${opt.dataset.code}</td>
-        <td align="left">${opt.dataset.name}</td>
-        <td class="course-credits">${opt.dataset.credits}</td>
-        <td>
-            <input type="hidden" name="course_ids[]" value="${courseId}">
-            <img src="/static/images/Delete.gif" style="cursor:pointer" onclick="this.closest('tr').remove(); calculateTotals();">
-        </td>
-    `;
-    
+    tr.align = 'center';
+
+    const td0 = document.createElement('td'); td0.textContent = String(rowCount); tr.appendChild(td0);
+    const td1 = document.createElement('td'); td1.align = 'left'; td1.textContent = catName; tr.appendChild(td1);
+    const td2 = document.createElement('td'); td2.align = 'left'; td2.textContent = opt.dataset.code || ''; tr.appendChild(td2);
+    const td3 = document.createElement('td'); td3.align = 'left'; td3.textContent = opt.dataset.name || ''; tr.appendChild(td3);
+    const td4 = document.createElement('td'); td4.className = 'course-credits'; td4.textContent = opt.dataset.credits || '0'; tr.appendChild(td4);
+
+    const td5 = document.createElement('td');
+    const hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'course_ids[]'; hid.value = courseId;
+    const img = document.createElement('img'); img.src = DEL_ICON_URL; img.style.cursor = 'pointer'; img.alt = 'Delete';
+    img.addEventListener('click', () => { tr.remove(); calculateTotals(); });
+    td5.appendChild(hid); td5.appendChild(img); tr.appendChild(td5);
+
     tbody.appendChild(tr);
     calculateTotals();
 }
 
 function calculateTotals() {
-    const credits = Array.from(document.querySelectorAll('.course-credits')).map(td => parseFloat(td.innerText) || 0);
+    const credits = Array.from(document.querySelectorAll('.course-credits')).map(td => parseFloat(td.textContent) || 0);
     const total = credits.reduce((a, b) => a + b, 0);
-    document.getElementById('lblTotalCredits').innerText = total;
-    
-    // Re-index rows
+    document.getElementById('lblTotalCredits').textContent = String(total);
     const rows = document.querySelectorAll('#selectedCoursesTable tbody tr.item-style, #selectedCoursesTable tbody tr.item-style-alt');
     rows.forEach((row, i) => {
         row.className = (i + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
-        if(row.cells.length > 0) row.cells[0].innerText = i + 1;
+        if (row.cells.length > 0) row.cells[0].textContent = String(i + 1);
     });
 }
 
-// Initial calculation if editing existing plan
 document.addEventListener('DOMContentLoaded', calculateTotals);
 </script>
 {% endblock %}

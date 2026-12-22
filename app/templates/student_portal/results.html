@@ -1,0 +1,108 @@
+{% extends "student_portal/base.html" %}
+{% block title %}Consolidated Results{% endblock %}
+{% block extra_css %}
+<style>
+.sp-card{background:#fff;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.05);padding:20px;margin-bottom:20px}
+.sp-heading{font-size:18px;font-weight:600;color:#2d5a27;border-bottom:2px solid #2d5a27;padding-bottom:8px;margin-bottom:16px}
+.sp-info-row{display:flex;gap:30px;margin-bottom:10px;font-size:13px;color:#555;flex-wrap:wrap}
+.sp-info-row span strong{color:#333}
+.sem-block{border:1px solid #e0e0e0;border-radius:6px;margin-bottom:16px;overflow:hidden}
+.sem-title{background:#2d5a27;color:#fff;padding:10px 16px;font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.sp-table{width:100%;border-collapse:collapse;font-size:13px}
+.sp-table th{background:#f0f8f0;color:#2d5a27;padding:8px 10px;text-align:center;border-bottom:2px solid #2d5a27}
+.sp-table td{padding:7px 10px;border-bottom:1px solid #eee;text-align:center}
+.sp-table td.left{text-align:left}
+.badge-pass{background:#d4edda;color:#155724;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.badge-fail{background:#f8d7da;color:#721c24;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.badge-igrade{background:#fff3cd;color:#856404;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.badge-suppl{background:#e2d9f3;color:#4a235a;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.gpa-footer{background:#f9f9f9;font-weight:600;font-size:13px}
+.btn-print{background:#2d5a27;color:#fff;border:none;padding:7px 16px;border-radius:4px;cursor:pointer;font-size:13px}
+@media print{.no-print{display:none!important}}
+
+/* ── Responsive additions ── */
+@media (max-width:600px){
+  .sp-card>div[style*="display:flex"]{flex-direction:column;align-items:flex-start;gap:10px}
+  .sp-heading{font-size:15px}
+  .btn-print{width:100%;text-align:center;padding:10px 0}
+  .sem-title{flex-direction:column;align-items:flex-start;gap:4px;font-size:13px}
+}
+@media (max-width:480px){
+  .sp-table{font-size:11px}
+  .sp-table th,.sp-table td{padding:5px 6px}
+  .sp-info-row{flex-direction:column;gap:4px}
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="sp-card">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div class="sp-heading" style="border:none;margin:0">Consolidated Results</div>
+    <a href="{{ url_for('student_portal.results_pdf') }}" target="_blank" class="btn-print no-print" style="text-decoration:none; display:inline-block;">Print (PDF)</a>
+  </div>
+  <div class="sp-info-row" style="margin-top:12px">
+    <span><strong>Student:</strong> {{student.fullname}} ({{student.enrollmentno}})</span>
+    <span><strong>Degree:</strong> {{student.degreename or '-'}}</span>
+    <span><strong>Current Semester:</strong> {{student.semester_roman or '-'}}</span>
+  </div>
+</div>
+
+{% if semester_results %}
+  {% for (sem_ord, sem_roman, sess_name), courses in semester_results.items() %}
+  {% set gpa_data = gpa_summary.get((sem_ord, sem_roman, sess_name)) %}
+  <div class="sem-block">
+    <div class="sem-title">
+      <span>Semester: {{sem_roman}} &nbsp;|&nbsp; Session: {{sess_name}}</span>
+      {% if gpa_data %}
+      <span style="font-size:13px;font-weight:400">
+        GPA: {{'{:.2f}'.format(gpa_data.avg_gpa or 0)}} &nbsp; OGPA: {{'{:.2f}'.format(gpa_data.avg_ogpa or 0)}}
+      </span>
+      {% endif %}
+    </div>
+    <div style="overflow-x:auto">
+      <table class="sp-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Course Code</th>
+            <th style="text-align:left">Course Name</th>
+            <th>Credits (Th+Pr)</th>
+            <th>Grade Points</th>
+            <th>Credit Points</th>
+            <th>GPA</th>
+            <th>OGPA</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in courses %}
+          <tr>
+            <td>{{loop.index}}</td>
+            <td><strong>{{c.coursecode}}</strong></td>
+            <td class="left">{{c.coursename}}</td>
+            <td>{{c.crhr_th}}+{{c.crhr_pr}}</td>
+            <td>{{'{:.2f}'.format(c.gp|float) if c.gp is not none else '-'}}</td>
+            <td>{{'{:.2f}'.format(c.cp_points|float) if c.cp_points is not none else '-'}}</td>
+            <td>{{'{:.2f}'.format(c.gpa|float) if c.gpa is not none else '-'}}</td>
+            <td>{{'{:.2f}'.format(c.ogpa|float) if c.ogpa is not none else '-'}}</td>
+            <td>
+              {% if c.is_igrade %}<span class="badge-igrade">I-Grade</span>
+              {% elif c.is_suppl %}<span class="badge-suppl">Suppl.</span>
+              {% elif c.gp is not none %}
+                {% if c.ispassed %}<span class="badge-pass">Pass</span>
+                {% else %}<span class="badge-fail">Fail</span>{% endif %}
+              {% else %}<span style="color:#999">-</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+<div class="sp-card">
+  <p style="color:#999;text-align:center;padding:30px">No result data available yet. Results will appear once marks are processed.</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ page_title }}</span>
+    </div>
+
+    <!-- Create Financial Year Form -->
+    <form method="POST" action="{{ url_for('payroll.financial_year_master') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <table class="form-table" style="width: 100%; margin-top: 15px;">
+            <tr>
+                <td class="vtext" style="width: 15%;">From Date</td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <input type="date" name="from_date" class="textbox w-200" required>
+                </td>
+                <td class="vtext" style="width: 15%;">To Date</td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <input type="date" name="to_date" class="textbox w-200" required>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Financial Year (Lyear)</td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="number" name="lyear" class="textbox w-200" placeholder="e.g. 2025">
+                </td>
+                <td class="vtext">Set as Active</td>
+                <td class="colon">:</td>
+                <td>
+                    <label><input type="checkbox" name="active" value="Y"> Active Financial Year</label>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="6" style="text-align: center; padding-top: 15px;">
+                    <button type="submit" class="button-common">Save Financial Year</button>
+                    <button type="reset" class="button-common" style="margin-left: 10px; background: #666;">Reset</button>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    <!-- Financial Year Grid -->
+    <div style="margin-top: 25px;">
+        <div class="tablesubheading" style="background: #2d5a27; color: white; padding: 6px 10px;">
+            <strong>EXISTING FINANCIAL YEARS</strong>
+        </div>
+        <table class="table-grid-view" style="width: 100%;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width: 40px; text-align: center;">S.No.</th>
+                    <th>Financial Year</th>
+                    <th>From Date</th>
+                    <th>To Date</th>
+                    <th>Year (Lyear)</th>
+                    <th style="text-align: center;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for y in years %}
+                <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                    <td style="text-align: center;">{{ loop.index }}</td>
+                    <td><strong>{{ y.date1.strftime('%Y') if y.date1 else '' }}-{{ y.date2.strftime('%Y') if y.date2 else '' }}</strong></td>
+                    <td>{{ y.date1.strftime('%d/%m/%Y') if y.date1 else '-' }}</td>
+                    <td>{{ y.date2.strftime('%d/%m/%Y') if y.date2 else '-' }}</td>
+                    <td>{{ y.Lyear or '-' }}</td>
+                    <td style="text-align: center;">
+                        {% if y.active == 'Y' %}
+                        <span style="color: #2d5a27; font-weight: bold; background: #e8f8f5; padding: 2px 8px; border-radius: 4px; border: 1px solid #2d5a27;">ACTIVE</span>
+                        {% else %}
+                        <span style="color: #777;">Inactive</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

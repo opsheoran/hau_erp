@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card ajax-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Course Master Log Report</span></div>
+    <form method="GET" id="logSearchForm">
+        <input type="hidden" name="search" value="1">
+        <input type="hidden" name="export" id="exportFlag" value="0">
+        <table width="100%" class="form-table">
+            <tr>
+                <td class="vtext">User Name</td><td class="colon">:</td>
+                <td colspan="4">
+                    <select name="user_id" class="textbox w-300">
+                        <option value="">-- Select User Name --</option>
+                        {% for u in users %}
+                        <option value="{{ u.id }}" {% if filters.user_id == u.id|string %}selected{% endif %}>{{ u.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">From Date</td><td class="colon">:</td>
+                <td class="required">
+                    <input type="text" name="from_date" id="txtFromDate" value="{{ filters.from_date or '' }}" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off">
+                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txtFromDate').focus();"> *
+                </td>
+                <td class="vtext">To Date</td><td class="colon">:</td>
+                <td class="required">
+                    <input type="text" name="to_date" id="txtToDate" value="{{ filters.to_date or '' }}" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off">
+                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txtToDate').focus();"> *
+                </td>
+            </tr>
+            <tr>
+                <td></td>
+                <td colspan="5" style="padding-top:10px;">
+                    <input type="button" value="SEARCH" class="button-common" onclick="runLog(false)">
+                    <input type="button" value="EXPORT PDF" class="button-common" onclick="runLog(true)">
+                    <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('academics_reports.report_course_master_log') }}'">
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    {% if filters.search == '1' %}
+    <div style="margin-top:15px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">Course Master Audit Log</span></div>
+        <table class="table-grid-view" style="width:100%;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width:5%;">S.No.</th>
+                    <th style="width:13%;">Course Code</th>
+                    <th>Course Name</th>
+                    <th style="width:8%;">Cr Hr</th>
+                    <th style="width:13%;">Inserted By</th>
+                    <th style="width:11%;">Inserted Date</th>
+                    <th style="width:13%;">Updated By</th>
+                    <th style="width:11%;">Updated Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in logs %}
+                <tr class="{{ 'item-style' if loop.index is odd else 'item-style-alt' }}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td align="center">{{ r.coursecode }}</td>
+                    <td>{{ r.coursename }}</td>
+                    <td align="center">{{ r.credits }}</td>
+                    <td align="center">{{ r.inserted_by }}</td>
+                    <td align="center">{{ r.inserted_date or '-' }}</td>
+                    <td align="center">{{ r.updated_by }}</td>
+                    <td align="center">{{ r.updated_date or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" align="center" style="padding:15px; color:#999;">No log records found for the selected criteria.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+<script>
+function runLog(isExport) {
+    var f = document.getElementById('logSearchForm');
+    document.getElementById('exportFlag').value = isExport ? '1' : '0';
+    f.target = isExport ? '_blank' : '_self';
+    f.submit();
+}
+</script>
+{% endblock %}

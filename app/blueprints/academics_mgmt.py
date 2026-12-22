@@ -14,6 +14,8 @@ academics_mgmt_bp = Blueprint('academics_mgmt', __name__)
 @academics_mgmt_bp.before_request
 def ensure_module():
     if 'user_id' not in session:
+        if request.path.startswith('/academics/api/') or request.is_json:
+            return jsonify({'error': 'Unauthorized'}), 401
         return redirect(url_for('auth.login'))
     session['current_module_id'] = 55
 
@@ -312,11 +314,21 @@ def previous_paper_uploads():
 @permission_required('SMS And Mail')
 def sms_and_mail():
     if request.method == 'POST' and 'message' in request.form:
-        if MessagingModel.log_message(request.form):
+        msg_payload = {
+            'student_ids': request.form.getlist('student_ids'),
+            'message': request.form.get('message', ''),
+            'user_id': session.get('user_id', ''),
+            'ip_address': request.remote_addr or '',
+        }
+        if MessagingModel.log_message(msg_payload):
             flash('Message(s) sent and logged successfully!', 'success')
         else:
             flash('Error sending message(s).', 'danger')
-        return redirect(url_for('academics_mgmt.sms_and_mail', **{k:v for k,v in request.form.items() if k != 'message'}))
+        redir_params = {
+            k: v for k, v in request.form.items()
+            if k in {'college_id', 'session_id', 'degree_id', 'semester_id', 'branch_id'} and v
+        }
+        return redirect(url_for('academics_mgmt.sms_and_mail', **redir_params))
 
     filters = {
         'college_id': request.args.get('college_id', type=int),
@@ -719,8 +731,10 @@ def rechecking_approval_hod_pg():
             pk_id = request.form.get('pk_id', type=int)
             decision = request.form.get('decision') or 'A'
             remarks = request.form.get('remarks') or ''
-            ok, msg = RecheckingModel.update_hod_decision(pk_id, decision, remarks, user_id=session.get('user_id'))
-            flash(msg, 'success' if ok else 'danger')
+            ok, cat, msg = RecheckingModel.update_hod_decision(pk_id, decision, remarks, user_id=session.get('user_id'))
+            flash(msg, cat)
+        else:
+            flash('No valid action submitted.', 'warning')
 
         redirect_filters = {
             'college_id': request.form.get('college_id', type=int),

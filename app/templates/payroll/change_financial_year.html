@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ page_title }}</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('payroll.change_financial_year') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div style="padding: 20px;">
+            <div style="background: #eafaf1; padding: 12px 18px; border-radius: 6px; border: 1px solid #2d5a27; margin-bottom: 20px;">
+                <strong>Current Active Financial Year:</strong> 
+                <span style="color: #2d5a27; font-size: 14px; font-weight: bold; margin-left: 10px;">
+                    {{ current_active.date1.strftime('%Y') if current_active and current_active.date1 else '' }}-{{ current_active.date2.strftime('%Y') if current_active and current_active.date2 else '' }}
+                </span>
+            </div>
+
+            <div class="tablesubheading" style="background: #2d5a27; color: white; padding: 6px 10px; margin-bottom: 10px;">
+                <strong>SELECT FINANCIAL YEAR TO ACTIVATE</strong>
+            </div>
+
+            <table class="table-grid-view" style="width: 100%;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width: 60px; text-align: center;">Select</th>
+                        <th>Financial Year</th>
+                        <th>Period</th>
+                        <th style="text-align: center;">Current Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for y in years %}
+                    <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                        <td style="text-align: center;">
+                            <input type="radio" name="fin_id" value="{{ y.id }}" {% if y.active == 'Y' %}checked{% endif %}>
+                        </td>
+                        <td><strong>{{ y.date1.strftime('%Y') if y.date1 else '' }}-{{ y.date2.strftime('%Y') if y.date2 else '' }}</strong></td>
+                        <td>{{ y.date1.strftime('%d/%m/%Y') if y.date1 else '' }} to {{ y.date2.strftime('%d/%m/%Y') if y.date2 else '' }}</td>
+                        <td style="text-align: center;">
+                            {% if y.active == 'Y' %}
+                            <span style="color: #2d5a27; font-weight: bold;">ACTIVE</span>
+                            {% else %}
+                            <span style="color: #888;">-</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <div style="text-align: center; margin-top: 20px;">
+                <button type="submit" class="button-common" style="padding: 6px 25px;">Update Active Financial Year</button>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

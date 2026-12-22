@@ -6,7 +6,7 @@
         <tbody>
             <tr>
                 <td class="tableheading" colspan="3">
-                    <span class="mainheadingborderbottom">Employee- Degree Map</span>
+                    <span class="mainheadingborderbottom">Employee Degree Mapping</span>
                 </td>
             </tr>
             <tr><td colspan="3" height="10"></td></tr>
@@ -15,15 +15,16 @@
 
     <div style="padding: 10px;">
         <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="map_id">
-            
+
             <table class="form-table">
                 <tr>
                     <td class="vtext" width="15%">College</td><td class="colon">:</td>
                     <td>
-                        <select name="college_id" id="m_college" class="textbox w-200 w-300" required onchange="loadCollegeDegrees(this.value); loadCollegeEmployees(this.value);">
-                            <option value="">--Select College--</option>
+                        <select name="college_id" id="m_college" class="textbox w-250" required onchange="loadCollegeDegrees(this.value); loadCollegeEmployees(this.value);">
+                            <option value="">-- Select College --</option>
                             {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
                         </select> <span class="required">*</span>
                     </td>
@@ -31,16 +32,16 @@
                 <tr>
                     <td class="vtext">Employee</td><td class="colon">:</td>
                     <td>
-                        <select name="user_id" id="m_user" class="textbox w-200 w-300" required onchange="loadEmployeeDegrees(this.value)">
-                            <option value="">--Select Employee--</option>
+                        <select name="user_id" id="m_user" class="textbox w-250" required onchange="loadEmployeeDegrees(this.value)">
+                            <option value="">--Select Employees--</option>
                         </select> <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Degrees</td><td class="colon">:</td>
+                    <td class="vtext">Degree Details</td><td class="colon">:</td>
                     <td>
-                        <div id="degree_container" style="border:1px solid #ccc; padding:8px; max-height:150px; overflow-y:auto; width:300px; background:#fff; font-size:11px;">
-                            <span style="color:#999 italic">Please select a college first...</span>
+                        <div id="degree_container" style="border:1px solid #ccc; padding:8px; max-height:170px; overflow-y:auto; width:340px; background:#fff; font-size:11px;">
+                            <span style="color:#999; font-style:italic;">Please select a college first...</span>
                         </div>
                     </td>
                 </tr>
@@ -56,14 +57,14 @@
 
         <div style="margin-top: 30px;">
             <div class="tablesubheading">
-                <span class="subheadingborderbottom">List of Employee-Degree Mappings</span>
+                <span class="subheadingborderbottom">Degree Details</span>
             </div>
             <table class="table-grid-view" width="100%">
                 <thead>
                     <tr class="header-style">
                         <th width="50">S.No.</th>
                         <th>Employee Name</th>
-                        <th>Degree Name</th>
+                        <th>Degree</th>
                         <th width="60">DELETE</th>
                     </tr>
                 </thead>
@@ -75,9 +76,10 @@
                         <td>{{ item.degreename }}</td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this mapping?')">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ item.PK_EmDgMapID }}">
-                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                             </form>
                         </td>
                     </tr>
@@ -93,44 +95,60 @@
 </div>
 
 <script>
+function _setContainerMsg(container, text, color, italic) {
+    container.textContent = '';
+    const sp = document.createElement('span');
+    sp.style.color = color || '#666';
+    if (italic) sp.style.fontStyle = 'italic';
+    sp.textContent = text;
+    container.appendChild(sp);
+}
+
 async function loadCollegeDegrees(collegeId) {
     const container = document.getElementById('degree_container');
     if (!collegeId) {
-        container.innerHTML = '<span style="color:#999; font-style:italic;">Please select a college first...</span>';
+        _setContainerMsg(container, 'Please select a college first...', '#999', true);
         return;
     }
-    container.innerHTML = 'Loading degrees...';
+    _setContainerMsg(container, 'Loading degrees...', '#666', false);
     try {
-        const response = await fetch(`/academics/api/college/${collegeId}/degrees`);
+        const response = await fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`);
         const degrees = await response.json();
-        if (degrees.length === 0) {
-            container.innerHTML = '<span style="color:red">No degrees mapped to this college in Col-Deg-Specialization Master.</span>';
+        if (!Array.isArray(degrees) || degrees.length === 0) {
+            _setContainerMsg(container, 'No degrees mapped to this college in Col-Deg-Specialization Master.', 'red', false);
             return;
         }
-        let html = '';
-        degrees.forEach(d => {
-            html += `<label style="display:block; margin-bottom:5px;"><input type="checkbox" name="degree_ids" value="${d.id}"> ${d.name}</label>`;
+        container.textContent = '';
+        degrees.forEach(function(d) {
+            const lbl = document.createElement('label');
+            lbl.style.display = 'block';
+            lbl.style.marginBottom = '5px';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.name = 'degree_ids';
+            cb.value = d.id;
+            lbl.appendChild(cb);
+            lbl.appendChild(document.createTextNode(' ' + (d.name || '')));
+            container.appendChild(lbl);
         });
-        container.innerHTML = html;
 
-        // If an employee is already selected, check their assigned degrees
         const userId = document.getElementById('m_user').value;
         if (userId) {
             await checkAssignedDegrees(userId);
         }
     } catch (e) {
-        container.innerHTML = '<span style="color:red">Error loading degrees.</span>';
+        _setContainerMsg(container, 'Error loading degrees.', 'red', false);
     }
 }
 
 async function checkAssignedDegrees(userId) {
     if (!userId) return;
     try {
-        const response = await fetch(`/academics/api/employee_mapped_degrees?user_id=${userId}`);
+        const response = await fetch(`/academics/api/employee_mapped_degrees?user_id=${encodeURIComponent(userId)}`);
         const mappedIds = await response.json();
-        if (!mappedIds.length) return;
+        if (!Array.isArray(mappedIds)) return;
         const mapped = new Set(mappedIds.map(String));
-        document.querySelectorAll('#degree_container input[type="checkbox"]').forEach(cb => {
+        document.querySelectorAll('#degree_container input[type="checkbox"]').forEach(function(cb) {
             cb.checked = mapped.has(cb.value);
         });
     } catch (e) {
@@ -139,23 +157,22 @@ async function checkAssignedDegrees(userId) {
 }
 
 async function loadEmployeeDegrees(userId) {
-    // Called when employee dropdown changes — check their already-assigned degrees
     await checkAssignedDegrees(userId);
 }
 
 async function loadCollegeEmployees(collegeId) {
     const userSelect = document.getElementById('m_user');
-    userSelect.innerHTML = '<option value="">--Select Employee--</option>';
+    userSelect.length = 0;
+    userSelect.appendChild(new Option('--Select Employees--', ''));
     if (!collegeId) return;
     try {
-        const response = await fetch(`/academics/api/get_teachers?college_id=${collegeId}`);
+        const response = await fetch(`/academics/api/get_teachers?college_id=${encodeURIComponent(collegeId)}`);
         const employees = await response.json();
-        employees.forEach(e => {
-            const option = document.createElement('option');
-            option.value = e.id;
-            option.textContent = e.display_name || e.name;
-            userSelect.appendChild(option);
-        });
+        if (Array.isArray(employees)) {
+            employees.forEach(function(e) {
+                userSelect.appendChild(new Option(e.display_name || e.name || '', e.id));
+            });
+        }
     } catch (e) {
         console.error('Error loading employees:', e);
     }

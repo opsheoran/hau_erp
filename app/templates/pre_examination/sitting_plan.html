@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+{% block content %}
+<table class="form-table" style="width:100%;">
+  <tr><td class="tableheading" colspan="6">{{ heading }}</td></tr>
+
+{% if slug == 'slot_creation' %}
+  <form method="post" id="slotForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <tr>
+      <td class="vtext" style="width:16%;">Slot Name <span class="required">*</span></td><td class="colon">:</td>
+      <td style="width:32%;"><input type="text" name="slot_name" id="slot_name" class="textbox w-200" maxlength="20" required></td>
+      <td class="vtext" style="width:16%;">IsActive</td><td class="colon">:</td>
+      <td><input type="checkbox" name="is_active" id="is_active" value="1" checked></td>
+    </tr>
+    <tr>
+      <td class="vtext">Start Time <span class="required">*</span></td><td class="colon">:</td>
+      <td>
+        <select name="start_hr" id="start_hr" class="textbox" style="width:95px;" required><option value="">--Hour--</option>{% for h in hours %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select>
+        <select name="start_min" id="start_min" class="textbox" style="width:95px;" required><option value="">--Minute--</option>{% for m in minutes %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+      </td>
+      <td class="vtext">End Time <span class="required">*</span></td><td class="colon">:</td>
+      <td>
+        <select name="end_hr" id="end_hr" class="textbox" style="width:95px;" required><option value="">--Hour--</option>{% for h in hours %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select>
+        <select name="end_min" id="end_min" class="textbox" style="width:95px;" required><option value="">--Minute--</option>{% for m in minutes %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+      </td>
+    </tr>
+    <tr><td colspan="6" style="padding:8px 0 8px 18%;">
+      <button type="submit" class="button-common" id="btnSave">Add</button>
+      <button type="button" class="button-common" onclick="document.getElementById('slotForm').reset(); document.getElementById('pk_id').value=''; document.getElementById('btnSave').textContent='Add';">Reset</button>
+    </td></tr>
+  </form>
+</table>
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">Slot List ({{ rows|length }} records)</td></tr>
+  <tr><td style="padding:0;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr><th>S.No.</th><th>Sloat Name</th><th>Start Timing</th><th>End Timing</th><th>Status</th><th>EDIT</th><th>DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="text-center">{{ loop.index }}</td><td>{{ r.slot_name }}</td>
+          <td class="text-center">{{ r.start_time }}</td><td class="text-center">{{ r.end_time }}</td>
+          <td class="text-center">{{ 'Active' if r.is_active else 'Inactive' }}</td>
+          <td class="text-center"><a href="javascript:void(0)" onclick='editSlot({{ r|tojson }})'><img src="{{ url_for("static", filename="images/Edit.gif") }}" alt="Edit"></a></td>
+          <td class="text-center"><form method="post" style="display:inline;" onsubmit="return confirm('Delete this slot?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><button type="submit" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for("static", filename="images/Delete.gif") }}" alt="Delete"></button></form></td>
+        </tr>
+        {% else %}<tr><td colspan="7" class="text-center">No slots defined.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </td></tr>
+</table>
+
+{% elif slug == 'center_master' %}
+  <form method="post" id="centerForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <tr>
+      <td class="vtext" style="width:20%;">Center Name <span class="required">*</span></td><td class="colon">:</td>
+      <td><input type="text" name="center_name" id="center_name" class="textbox w-200" maxlength="50" required></td>
+      <td class="vtext" style="width:20%;">Center Code <span class="required">*</span></td><td class="colon">:</td>
+      <td><input type="text" name="center_code" id="center_code" class="textbox w-200" maxlength="20" required></td>
+    </tr>
+    <tr>
+      <td class="vtext">Center Type <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="center_type" id="center_type" class="textbox w-200" required><option value="">--Select--</option><option value="University Campus">University Campus</option><option value="Outside Campus">Outside Campus</option></select></td>
+      <td class="vtext">Session <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="session_id" id="session_id" class="textbox w-200"><option value="">--Select Session--</option>{% for s in sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Accommodation Capacity(Theory) <span class="required">*</span></td><td class="colon">:</td>
+      <td><input type="number" name="cap_t" id="cap_t" class="textbox w-200" value="0" required></td>
+      <td class="vtext">Accommodation Capacity(Practical) <span class="required">*</span></td><td class="colon">:</td>
+      <td><input type="number" name="cap_p" id="cap_p" class="textbox w-200" value="0" required></td>
+    </tr>
+    <tr>
+      <td class="vtext">Address <span class="required">*</span></td><td class="colon">:</td>
+      <td><input type="text" name="address" id="address" class="textbox w-200" maxlength="100" required></td>
+      <td class="vtext">Contact Person Details <span class="required">*</span></td><td class="colon">:</td>
+      <td><input type="text" name="contact_person" id="contact_person" class="textbox w-200" maxlength="200" required></td>
+    </tr>
+    <tr><td colspan="6" style="padding:8px 0 8px 20%;">
+      <button type="submit" class="button-common" id="btnSave">SAVE</button>
+      <button type="button" class="button-common" onclick="document.getElementById('centerForm').reset(); document.getElementById('pk_id').value=''; document.getElementById('btnSave').textContent='SAVE';">RESET</button>
+    </td></tr>
+  </form>
+</table>
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">Exam Centers List ({{ rows|length }} records)</td></tr>
+  <tr><td style="padding:0;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr><th>S.No</th><th>Center Name</th><th>Center Code</th><th>Center Type</th><th>Capacity (Theory)</th><th>Capacity (Practical)</th><th>Rooms</th><th>EDIT</th><th>DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="text-center">{{ loop.index }}</td><td>{{ r.center_name }}</td><td class="text-center">{{ r.center_code }}</td>
+          <td>{{ r.center_type }}</td><td class="text-center">{{ r.cap_t }}</td><td class="text-center">{{ r.cap_p }}</td>
+          <td class="text-center">{{ r.room_count }}</td>
+          <td class="text-center"><a href="javascript:void(0)" onclick='editCenter({{ r|tojson }})'><img src="{{ url_for("static", filename="images/Edit.gif") }}" alt="Edit"></a></td>
+          <td class="text-center"><form method="post" style="display:inline;" onsubmit="return confirm('Delete this center?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><button type="submit" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for("static", filename="images/Delete.gif") }}" alt="Delete"></button></form></td>
+        </tr>
+        {% else %}<tr><td colspan="9" class="text-center">No exam centers found.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </td></tr>
+</table>
+
+{% elif slug == 'center_config' %}
+  <form method="post">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <tr>
+      <td class="vtext" style="width:16%;">Exam Type <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="exam_type" class="textbox w-200" required><option value="">--Select--</option><option value="I">Internal</option><option value="E">External</option></select></td>
+      <td class="vtext" style="width:16%;">College <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="college_id" class="textbox w-200" required><option value="">-- Select College --</option>{% for c in colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Session <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="session_id" class="textbox w-200" required><option value="">--Select Session--</option>{% for s in sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+      <td class="vtext">Degree <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="degree_id" class="textbox w-200" required><option value="">--Select Degree--</option>{% for d in degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Center Name/Code <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="center_id" class="textbox w-200" required><option value="">--Select Exam Center--</option>{% for c in centers %}<option value="{{ c.id }}">{{ c.center_name }} ({{ c.center_code }})</option>{% endfor %}</select></td>
+      <td class="vtext">Class <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="sem_id" class="textbox w-200"><option value="">--Select Class--</option>{% for sm in semesters %}<option value="{{ sm.id }}">{{ sm.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Exam Configration <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="exconfig_id" class="textbox w-250" required><option value="">--Select Exam Config--</option>{% for ec in exam_configs %}<option value="{{ ec.id }}">{{ ec.name }}</option>{% endfor %}</select></td>
+      <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="year_id" class="textbox w-200"><option value="">--Select Year--</option>{% for y in degree_years %}<option value="{{ y.id }}">{{ y.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr><td colspan="6" style="padding:8px 0 8px 18%;">
+      <button type="submit" class="button-common">SAVE</button>
+      <a href="{{ url_for('pre_exam.sitting_page', slug='center_config') }}" class="button-common">RESET</a>
+    </td></tr>
+  </form>
+</table>
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">Configured Exam Centers ({{ pagination.total }} records)</td></tr>
+  <tr><td style="padding:0;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr><th>S.No.</th><th>Session</th><th>College</th><th>Degree</th><th>Semester</th><th>Center</th><th>Exam Type</th><th>DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="text-center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+          <td>{{ r.session_name }}</td><td>{{ r.college_name }}</td><td>{{ r.degree_name }}</td>
+          <td class="text-center">{{ r.sem_name }}</td><td>{{ r.center_name }}</td><td class="text-center">{{ r.exam_type_lbl }}</td>
+          <td class="text-center"><form method="post" style="display:inline;" onsubmit="return confirm('Delete this configuration?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><button type="submit" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for("static", filename="images/Delete.gif") }}" alt="Delete"></button></form></td>
+        </tr>
+        {% else %}<tr><td colspan="8" class="text-center">No center configurations found.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% include "includes/pagination.html" %}
+  </td></tr>
+</table>
+
+{% elif slug == 'roll_generation' %}
+  <form method="get"><input type="hidden" name="viewed" value="1">
+    <tr>
+      <td class="vtext" style="width:16%;">College <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="college_id" class="textbox w-200"><option value="">--Select College--</option>{% for c in colleges %}<option value="{{ c.id }}" {% if filters.get('college_id')==c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+      <td class="vtext" style="width:16%;">Academic Session <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="session_id" class="textbox w-200"><option value="">Select Academic Session</option>{% for s in sessions %}<option value="{{ s.id }}" {% if filters.get('session_id')==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Degree <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="degree_id" class="textbox w-200"><option value="">-- Select Degree --</option>{% for d in degrees %}<option value="{{ d.id }}" {% if filters.get('degree_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+      <td class="vtext">Class <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="sem_id" class="textbox w-200"><option value="">-- Select Class --</option>{% for sm in semesters %}<option value="{{ sm.id }}" {% if filters.get('sem_id')==sm.id|string %}selected{% endif %}>{{ sm.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Exam Config. <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="exconfig_id" class="textbox w-250"><option value="">-- Select ExamConfig. --</option>{% for ec in exam_configs %}<option value="{{ ec.id }}" {% if filters.get('exconfig_id')==ec.id|string %}selected{% endif %}>{{ ec.name }}</option>{% endfor %}</select></td>
+      <td class="vtext">Prefix / Pattern</td><td class="colon">:</td>
+      <td><input type="text" name="prefix" value="{{ filters.get('prefix','') }}" class="textbox" style="width:95px;" placeholder="Prefix"> <input type="text" name="pattern" value="{{ filters.get('pattern','') }}" class="textbox" style="width:95px;" placeholder="Pattern"></td>
+    </tr>
+    <tr><td colspan="6" style="padding:8px 0 8px 18%;">
+      <button type="submit" class="button-common">VIEW</button>
+      <a href="{{ url_for('pre_exam.sitting_page', slug=slug) }}" class="button-common">RESET</a>
+    </td></tr>
+  </form>
+</table>
+{% if viewed %}
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">Generated Roll Numbers ({{ pagination.total }} records)</td></tr>
+  <tr><td style="padding:0;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr><th>S.No.</th><th>Enrollment No.</th><th>Admission No.</th><th>Student Name</th><th>Roll Number</th><th>Encrypted Roll</th><th>College</th><th>Session</th><th>Sem</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr><td class="text-center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td><td>{{ r.enrollment_no }}</td><td>{{ r.adm_no }}</td><td>{{ r.student_name }}</td><td class="text-center">{{ r.roll_no }}</td><td class="text-center">{{ r.encrypt_roll }}</td><td>{{ r.college_name }}</td><td class="text-center">{{ r.session_name }}</td><td class="text-center">{{ r.sem_name }}</td></tr>
+        {% else %}<tr><td colspan="9" class="text-center">No roll numbers found.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% include "includes/pagination.html" %}
+  </td></tr>
+</table>
+{% endif %}
+
+{% elif slug in ('schedule_creation', 'slot_config') %}
+  <form method="get"><input type="hidden" name="viewed" value="1">
+    <tr>
+      <td class="vtext" style="width:16%;">Academic Session <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="session_id" class="textbox w-200"><option value="">--Select Session--</option>{% for s in sessions %}<option value="{{ s.id }}" {% if filters.get('session_id')==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+      <td class="vtext" style="width:16%;">Degree <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="degree_id" class="textbox w-200"><option value="">--Select Degree--</option>{% for d in degrees %}<option value="{{ d.id }}" {% if filters.get('degree_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Class <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="sem_id" class="textbox w-200"><option value="">--Select Class--</option>{% for sm in semesters %}<option value="{{ sm.id }}" {% if filters.get('sem_id')==sm.id|string %}selected{% endif %}>{{ sm.name }}</option>{% endfor %}</select></td>
+      <td class="vtext">Theory/Practical <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="tp" class="textbox w-200"><option value="">--Select--</option><option value="T" {% if filters.get('tp')=='T' %}selected{% endif %}>Theory</option><option value="P" {% if filters.get('tp')=='P' %}selected{% endif %}>Practical</option></select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Exam Type <span class="required">*</span></td><td class="colon">:</td>
+      <td colspan="4"><select name="exam_type" class="textbox w-200"><option value="">--Select--</option><option value="I" {% if filters.get('exam_type')=='I' %}selected{% endif %}>Internal</option><option value="E" {% if filters.get('exam_type')=='E' %}selected{% endif %}>External</option></select></td>
+    </tr>
+    <tr><td colspan="6" style="padding:8px 0 8px 18%;">
+      <button type="submit" class="button-common">GENERATE SCHEDULE / VIEW</button>
+      <a href="{{ url_for('pre_exam.sitting_page', slug=slug) }}" class="button-common">RESET</a>
+    </td></tr>
+  </form>
+</table>
+{% if viewed %}
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">List of exam scheduled ({{ pagination.total }} records)</td></tr>
+  <tr><td style="padding:0;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr><th>S.No.</th><th>Date of Exam</th><th>Session</th><th>Degree</th><th>Sem</th><th>Slot</th><th>Course Code</th><th>Course Name</th><th>Mode</th><th>Type</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr><td class="text-center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td><td class="text-center">{{ r.exam_date }}</td><td class="text-center">{{ r.session_name }}</td><td>{{ r.degree_name }}</td><td class="text-center">{{ r.sem_name }}</td><td>{{ r.slot_name }}</td><td>{{ r.course_code }}</td><td>{{ r.course_name }}</td><td class="text-center">{{ r.tp_lbl }}</td><td class="text-center">{{ r.et_lbl }}</td></tr>
+        {% else %}<tr><td colspan="10" class="text-center">No scheduled exams found.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% include "includes/pagination.html" %}
+  </td></tr>
+</table>
+{% endif %}
+
+{% else %}
+  {# Sitting Plan Config, Sitting Allocation, Assign Invigilator, Invigilator DutiesCount #}
+  <form method="get"><input type="hidden" name="viewed" value="1">
+    <tr>
+      <td class="vtext" style="width:16%;">Session <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="session_id" class="textbox w-200"><option value="">--Select Session--</option>{% for s in sessions %}<option value="{{ s.id }}" {% if filters.get('session_id')==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+      <td class="vtext" style="width:16%;">{% if slug=='invigilator_duties' %}College{% else %}Slot{% endif %} <span class="required">*</span></td><td class="colon">:</td>
+      <td>
+        {% if slug == 'invigilator_duties' %}
+        <select name="college_id" class="textbox w-200"><option value="">--Select College--</option>{% for c in colleges %}<option value="{{ c.id }}" {% if filters.get('college_id')==c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+        {% else %}
+        <select name="slot_id" class="textbox w-200"><option value="">--Select Slot--</option>{% for sl in slots %}<option value="{{ sl.id }}" {% if filters.get('slot_id')==sl.id|string %}selected{% endif %}>{{ sl.slot_name }} ({{ sl.start_time }}-{{ sl.end_time }})</option>{% endfor %}</select>
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td class="vtext">Date of Exam</td><td class="colon">:</td>
+      <td><select name="exam_date" class="textbox w-200"><option value="">--Select Date --</option>{% for dt in exam_dates %}<option value="{{ dt.iso_date }}" {% if filters.get('exam_date')==dt.iso_date %}selected{% endif %}>{{ dt.disp_date }}</option>{% endfor %}</select></td>
+      <td class="vtext">Exam Center</td><td class="colon">:</td>
+      <td><select name="center_id" class="textbox w-200"><option value="">-- Select Exam Center --</option>{% for c in centers %}<option value="{{ c.id }}" {% if filters.get('center_id')==c.id|string %}selected{% endif %}>{{ c.center_name }}</option>{% endfor %}</select></td>
+    </tr>
+    {% if slug == 'sitting_allocation' %}
+    <tr>
+      <td class="vtext">Hall List</td><td class="colon">:</td>
+      <td><select name="room_id" class="textbox w-200"><option value="">-- Select Hall --</option>{% for rm in rooms %}<option value="{{ rm.id }}" {% if filters.get('room_id')==rm.id|string %}selected{% endif %}>{{ rm.label }}</option>{% endfor %}</select></td>
+      <td class="vtext">Selection Order</td><td class="colon">:</td>
+      <td><select name="order" class="textbox w-200"><option value="">--Select--</option><option value="Random">Random</option><option value="Reverse">Reverse</option></select></td>
+    </tr>
+    {% endif %}
+    <tr><td colspan="6" style="padding:8px 0 8px 18%;">
+      <button type="submit" class="button-common">{{ 'Generate / View' if slug=='sitting_allocation' else ('VIEW' if slug=='invigilator_duties' else 'Get') }}</button>
+      <a href="{{ url_for('pre_exam.sitting_page', slug=slug) }}" class="button-common">Reset</a>
+    </td></tr>
+  </form>
+</table>
+{% if viewed %}
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">{% if slug=='invigilator_duties' %}Invigilator Duties Count{% elif slug=='assign_invigilator' %}Invigilator Information{% else %}Allocated List{% endif %} ({{ pagination.total }} records)</td></tr>
+  <tr><td style="padding:0;">
+    <table class="table-grid-view" style="width:100%;">
+      {% if slug == 'invigilator_duties' %}
+      <thead><tr><th>S.No.</th><th>Emp Code</th><th>Invigilator Name</th><th>Department</th><th>Designation</th><th>Duties Count</th><th>First Duty</th><th>Last Duty</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr><td class="text-center">{{ loop.index }}</td><td>{{ r.emp_code }}</td><td>{{ r.emp_name }}</td><td>{{ r.dept_name }}</td><td>{{ r.desg_name }}</td><td class="text-center">{{ r.duties_count }}</td><td class="text-center">{{ r.first_duty }}</td><td class="text-center">{{ r.last_duty }}</td></tr>
+        {% else %}<tr><td colspan="8" class="text-center">No invigilator duties found.</td></tr>{% endfor %}
+      </tbody>
+      {% elif slug == 'assign_invigilator' %}
+      <thead><tr><th>S.No.</th><th>Exam Date</th><th>Center</th><th>Hall</th><th>Slot</th><th>Emp Code</th><th>Invigilator Name</th><th>Designation</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr><td class="text-center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td><td class="text-center">{{ r.exam_date }}</td><td>{{ r.center_name }}</td><td class="text-center">{{ r.hall_name }}</td><td>{{ r.slot_name }}</td><td>{{ r.emp_code }}</td><td>{{ r.emp_name }}</td><td>{{ r.desg_name }}</td></tr>
+        {% else %}<tr><td colspan="8" class="text-center">No invigilators assigned.</td></tr>{% endfor %}
+      </tbody>
+      {% else %}
+      <thead><tr><th>S.No.</th><th>Exam Date</th><th>Center</th><th>Hall</th><th>Slot</th><th>Row</th><th>Col</th><th>Roll No.</th><th>Enrollment No.</th><th>Student Name</th><th>Course</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr><td class="text-center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td><td class="text-center">{{ r.exam_date }}</td><td>{{ r.center_name }}</td><td class="text-center">{{ r.hall_name }}</td><td>{{ r.slot_name }}</td><td class="text-center">{{ r.seat_row }}</td><td class="text-center">{{ r.seat_col }}</td><td class="text-center">{{ r.roll_no }}</td><td>{{ r.enrollment_no }}</td><td>{{ r.student_name }}</td><td>{{ r.course_code }}</td></tr>
+        {% else %}<tr><td colspan="11" class="text-center">No seat allocations found.</td></tr>{% endfor %}
+      </tbody>
+      {% endif %}
+    </table>
+    {% include "includes/pagination.html" %}
+  </td></tr>
+</table>
+{% endif %}
+{% endif %}
+
+<script>
+function editSlot(r){
+  document.getElementById('pk_id').value=r.id;
+  document.getElementById('slot_name').value=r.slot_name||'';
+  if(r.start_time){ const p=r.start_time.split(':'); document.getElementById('start_hr').value=p[0]; document.getElementById('start_min').value=p[1]; }
+  if(r.end_time){ const p=r.end_time.split(':'); document.getElementById('end_hr').value=p[0]; document.getElementById('end_min').value=p[1]; }
+  document.getElementById('is_active').checked=!!r.is_active;
+  document.getElementById('btnSave').textContent='Update';
+}
+function editCenter(r){
+  document.getElementById('pk_id').value=r.id;
+  document.getElementById('center_name').value=r.center_name||'';
+  document.getElementById('center_code').value=r.center_code||'';
+  document.getElementById('center_type').value=r.center_type||'';
+  document.getElementById('cap_t').value=r.cap_t||0;
+  document.getElementById('cap_p').value=r.cap_p||0;
+  document.getElementById('address').value=r.address||'';
+  document.getElementById('contact_person').value=r.contact_person||'';
+  document.getElementById('btnSave').textContent='UPDATE';
+}
+</script>
+{% endblock %}

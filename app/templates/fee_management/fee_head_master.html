@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Fee Head Master</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="fhForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="pk_id" id="fh_id">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Fee Type</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="fee_type_id" id="fh_ft" class="textbox w-250" required>
+                            <option value="">Select Fee Type</option>
+                            {% for ft in fee_types %}<option value="{{ ft.id }}">{{ ft.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Fee Head Name</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" name="head_name" id="fh_name" class="textbox w-250" maxlength="500" required> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Order on Fee Receipt</td><td class="colon">:</td>
+                    <td><input type="number" name="report_order" id="fh_order" class="textbox w-100" value="1" min="1" max="999"></td>
+                    <td class="vtext">Default Amount</td><td class="colon">:</td>
+                    <td><input type="number" step="0.01" min="0" name="amount" id="fh_amt" class="textbox w-150" value="0"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Flags</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <label style="margin-right:12px;"><input type="checkbox" name="is_refundable" id="fh_ref" value="1"> Is Refundable?</label>
+                        <label style="margin-right:12px;"><input type="checkbox" name="is_fine" id="fh_fine" value="1"> Is Fine Type?</label>
+                        <label style="margin-right:12px;"><input type="checkbox" name="is_specific" id="fh_spec" value="1"> Is Specific Fee?</label>
+                        <label style="margin-right:12px;"><input type="checkbox" name="is_sec_refundable" id="fh_sec" value="1"> Is Security Refundable?</label>
+                        <label><input type="checkbox" name="is_exam_fee" id="fh_exam" value="1"> Is Fee Exam Config?</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnFhSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('fh_id').value='';document.getElementById('fhForm').reset();document.getElementById('btnFhSave').value='SAVE';">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Fee Heads</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="4%">S.No.</th><th>Fee Head Name</th><th width="14%">Fee Type</th>
+                        <th width="8%">Is Refundable?</th><th width="8%">Is Fine Type?</th><th width="8%">Is Specific Fee?</th>
+                        <th width="8%">Is Sec. Refund?</th><th width="8%">Is Exam. Fee?</th><th width="7%">Amount</th>
+                        <th width="5%">EDIT</th><th width="5%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td align="left"><b>{{ r.name }}</b></td>
+                        <td>{{ r.fee_type_name }}</td>
+                        <td>{{ 'Yes' if r.is_refundable else 'No' }}</td>
+                        <td>{{ 'Yes' if r.is_fine else 'No' }}</td>
+                        <td>{{ 'Yes' if r.is_specific else 'No' }}</td>
+                        <td>{{ 'Yes' if r.is_sec_refundable else 'No' }}</td>
+                        <td>{{ 'Yes' if r.is_exam_fee else 'No' }}</td>
+                        <td>{{ '%g'|format(r.amount) }}</td>
+                        <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" style="cursor:pointer;" data-item='{{ r|tojson }}' onclick="editFh(JSON.parse(this.dataset.item))"></td>
+                        <td>
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this Fee Head?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="id" value="{{ r.id }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+        </div>
+    </div>
+</div>
+<script>
+function editFh(r) {
+    document.getElementById('fh_id').value = r.id;
+    document.getElementById('fh_ft').value = r.fee_type_id;
+    document.getElementById('fh_name').value = r.name;
+    document.getElementById('fh_order').value = r.report_order || 1;
+    document.getElementById('fh_amt').value = r.amount || 0;
+    document.getElementById('fh_ref').checked = !!r.is_refundable;
+    document.getElementById('fh_fine').checked = !!r.is_fine;
+    document.getElementById('fh_spec').checked = !!r.is_specific;
+    document.getElementById('fh_sec').checked = !!r.is_sec_refundable;
+    document.getElementById('fh_exam').checked = !!r.is_exam_fee;
+    document.getElementById('btnFhSave').value = 'UPDATE';
+    window.scrollTo(0, 0);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Student List</span></div>
+    <div style="padding:10px;">
+        <form method="GET">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%"><select name="college_id" class="textbox w-250"><option value="">Select College</option>{% for c in colleges %}<option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">Admitted Session</td><td class="colon">:</td>
+                    <td width="34%"><select name="session_id" class="textbox w-200"><option value="">Select Admitted Session</option>{% for s in sessions %}<option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td><select name="degree_id" class="textbox w-250"><option value="">Select Degree</option>{% for d in degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td><select name="semester_id" class="textbox w-200"><option value="">Select Class</option>{% for sem in semesters %}<option value="{{ sem.id }}" {% if filters.semester_id|string == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Student Name</td><td class="colon">:</td>
+                    <td><input type="text" name="student_name" value="{{ filters.student_name }}" class="textbox w-250"></td>
+                    <td class="vtext">Admission No.</td><td class="colon">:</td>
+                    <td><input type="text" name="admission_no" value="{{ filters.admission_no }}" class="textbox w-200"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="GET STUDENT" class="button-common">
+                        <a href="{{ url_for('fee.student_list') }}" class="button-common" style="margin-left:8px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+        {% if rows %}
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Students ({{ rows|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th width="16%">Admission No.</th><th>Student Name</th><th>College</th><th>Degree</th><th width="8%">Class</th><th width="10%">Seat Type</th><th width="10%">Facilities</th><th width="12%">Action</th></tr></thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td><td>{{ r.admission_no }}</td><td align="left"><b>{{ r.fullname }}</b></td>
+                        <td align="left">{{ r.collegename }}</td><td align="left">{{ r.degreename }}</td><td>{{ r.semester_roman }}</td>
+                        <td>{{ r.seattype }}</td><td>{{ r.facility_count }}</td>
+                        <td><a href="{{ url_for('fee.fee_collection', admission_no=r.admission_no) }}" class="button-common" style="text-decoration:none; color:#000;">Collect Fee</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

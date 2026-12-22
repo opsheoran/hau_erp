@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">{{ heading }} List ({{ rows|length }})</span></div>
+        {% if mode == 'ltc_process' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Department</th><th>From Date</th><th>To Date</th><th>Paid Amount</th><th>Remarks</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td><td>{{ r.fromdate }}</td><td>{{ r.todate }}</td><td align="right"><b>{{ r.PaidAmount }}</b></td><td align="left">{{ r.remarks }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'ltc_bill' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Bill No</th><th>Date</th><th>Emp Code</th><th>Name</th><th>Basic</th><th>DA</th><th>IT</th><th>Status</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td align="left"><b>{{ r.billno }}</b></td><td>{{ r.dated }}</td><td>{{ r.empcode }}</td><td align="left">{{ r.empname }}</td><td align="right">{{ r.basic }}</td><td align="right">{{ r.da }}</td><td align="right">{{ r.it_amt }}</td><td>{{ 'Passed' if r.passed else 'Pending' }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'encash' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Date</th><th>Days</th><th>Basic</th><th>DA</th><th>Total</th><th>IT</th><th>Net Pay</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td>{{ r.encashdate }}</td><td>{{ r.encashedleaves }}</td><td align="right">{{ r.basic }}</td><td align="right">{{ r.da }}</td><td align="right">{{ r.totalamount }}</td><td align="right">{{ r.it_amt }}</td><td align="right"><b>{{ r.net_pay }}</b></td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'encash_bill' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Bill No</th><th>Date</th><th>Month/Year</th><th>DDO</th><th>Employee</th><th>Status</th><th>Remarks</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td align="left"><b>{{ r.billno }}</b></td><td>{{ r.dated }}</td><td>{{ r.fk_monthId }}/{{ r.fk_yearId }}</td><td align="left">{{ r.ddo }}</td><td align="left">{{ r.empcode }} {{ r.empname }}</td><td>{{ 'Passed' if r.passed else 'Draft' }}</td><td align="left">{{ r.remarks }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'gratuity' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Bill ID</th><th>Emp Code</th><th>Name</th><th>Department</th><th>Amount</th><th>Already Paid</th><th>To Be Paid</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.fk_BillId }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td><td align="right">{{ r.amount }}</td><td align="right">{{ r.paid }}</td><td align="right"><b>{{ r.to_pay }}</b></td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'loan_bill' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Loan Head</th><th>Dated</th><th>Amount</th><th>Balance</th><th>Installments</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.loan_head }}</td><td>{{ r.ldated }}</td><td align="right">{{ r.lamount }}</td><td align="right">{{ r.balAmount }}</td><td>{{ r.leftInstalments }}/{{ r.noOfInstalments }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'marriage_bill' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Department</th><th>Fin Year</th><th>Opening Bal</th><th>Closing Bal</th><th>Interest</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td><td>{{ r.fk_finid }}</td><td align="right">{{ r.opningbal }}</td><td align="right">{{ r.closingbal }}</td><td align="right">{{ r.loaninterest }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'fma' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Department</th><th>DDO</th><th>Effective Date</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td><td align="left">{{ r.ddo }}</td><td>{{ r.effective_date }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'education' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Bill ID</th><th>Emp Code</th><th>Name</th><th>DDO</th><th>From</th><th>To</th><th>Amount</th><th>IT</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.fk_billId }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.ddo }}</td><td>{{ r.fromdate }}</td><td>{{ r.todate }}</td><td align="right"><b>{{ r.amount }}</b></td><td align="right">{{ r.it_amt }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% else %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Bill No</th><th>Date</th><th>Month/Year</th><th>DDO</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td align="left"><b>{{ r.billno }}</b></td><td>{{ r.dated }}</td><td>{{ r.fk_monthId }}/{{ r.fk_yearId }}</td><td align="left">{{ r.ddo }}</td><td align="right"><b>{{ r.billamount }}</b></td><td>{{ 'Passed' if r.passed else 'Draft' }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

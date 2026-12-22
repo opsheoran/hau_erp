@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        {% if is_pg %}
+        <div style="color:#b71c1c; font-size:11px; margin-bottom:8px;">* Please select mark as 2 Lecture, if you want to mark attendance twice in a day.</div>
+        {% endif %}
+        <form method="GET" id="filterForm">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">College</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="college_id" id="ddlCollege" class="textbox w-250" required onchange="loadDegrees(this.value)">
+                            <option value="">-- Select College --</option>
+                            {% for c in lookups.colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Academic Session</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="session_id" id="ddlSession" class="textbox w-200" required onchange="loadCourses(); loadBatches();">
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in lookups.sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                {% if not is_pg %}
+                <tr>
+                    <td class="vtext">Degree</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="degree_id" id="ddlDegree" class="textbox w-250" required onchange="loadSemesters(this.value); loadDepts(this.value); loadCourses(); loadBatches();">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in lookups.degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Class</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="semester_id" id="ddlSem" class="textbox w-200" required onchange="loadCourses(); loadBatches();">
+                            <option value="">-- Select Class --</option>
+                            {% for sem in lookups.semesters %}
+                            <option value="{{ sem.id }}" {% if filters.semester_id|string == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                {% endif %}
+                {% if not is_pg %}
+                <tr>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="ddlBranch" class="textbox w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for b in lookups.departments %}
+                            <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    {% if not is_back %}
+                    <td class="vtext">Activity</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="activity_id" id="ddlActivity" class="textbox w-200">
+                            <option value="">-- Select Activity --</option>
+                            {% for a in lookups.activities %}
+                            <option value="{{ a.id }}" {% if filters.activity_id|string == a.id|string %}selected{% endif %}>{{ a.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    {% else %}<td colspan="3"></td>{% endif %}
+                </tr>
+                {% endif %}
+                <tr>
+                    <td class="vtext">Course</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="course_id" id="ddlCourse" class="textbox w-250" required>
+                            <option value="">-- Select Course --</option>
+                            {% for c in lookups.courses %}
+                            <option value="{{ c.id }}" {% if filters.course_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Theory/Practical</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="theory_practical" id="ddlTP" class="textbox w-200" required onchange="loadBatches()">
+                            <option value="T" {% if filters.theory_practical == 'T' %}selected{% endif %}>Theory</option>
+                            <option value="P" {% if filters.theory_practical == 'P' %}selected{% endif %}>Practical</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Attendance Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" id="markAttDate" name="att_date" value="{{ filters.att_date }}" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('markAttDate'); if(el && el._flatpickr) el._flatpickr.open();">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Mark as Lecture</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="lecture_no" class="textbox w-100">
+                            <option value="1" {% if filters.lecture_no == '1' %}selected{% endif %}>1</option>
+                            <option value="2" {% if filters.lecture_no == '2' %}selected{% endif %}>2</option>
+                            <option value="3" {% if filters.lecture_no == '3' %}selected{% endif %}>3</option>
+                        </select>
+                        {% if not is_pg %}
+                        &nbsp; Batch:
+                        <select name="batch_id" id="ddlBatch" class="textbox w-150">
+                            <option value="0">-- All Batches --</option>
+                            {% for b in lookups.batches %}
+                            <option value="{{ b.id }}" {% if filters.batch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="GET STUDENT" class="button-common">
+                        <a href="{{ request.path }}" class="button-common" style="margin-left:8px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if students %}
+        <form method="POST" style="margin-top:20px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            {% for k, v in filters.items() %}
+            <input type="hidden" name="{{ k }}" value="{{ v }}">
+            {% endfor %}
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">List of Students ({{ students|length }}) {% if mst %}- Existing Entry #{{ mst.Pk_AttId }}{% endif %}</span>
+            </div>
+            <div style="margin:8px 0;">
+                <button type="button" class="button-common" onclick="markAll('P')">Mark All Present (P)</button>
+                <button type="button" class="button-common" onclick="markAll('A')" style="margin-left:5px;">Mark All Absent (A)</button>
+                <span style="margin-left:15px;">Remarks: <input type="text" name="remark" value="{{ mst.remark if mst else filters.remark }}" class="textbox w-250"></span>
+            </div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th>
+                        <th width="20%">Admission / Enrollment No.</th>
+                        <th>Student Name</th>
+                        <th width="30%">Attendance Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in students %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">{{ loop.index }}<input type="hidden" name="student_ids" value="{{ s.pk_sid }}"></td>
+                        <td align="center">{{ s.admission_no }}</td>
+                        <td><b>{{ s.fullname }}</b></td>
+                        <td align="center">
+                            {% for code, lbl in [('P','Present'),('A','Absent'),('OD','OD'),('B','Benefit'),('S','Suspended')] %}
+                            <label style="margin-right:8px; font-weight:normal;">
+                                <input type="radio" name="status_{{ s.pk_sid }}" value="{{ code }}" class="att-radio" {% if s.status == code %}checked{% endif %}> {{ lbl }}
+                            </label>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div style="margin-top:12px; text-align:center;">
+                <input type="submit" value="SAVE ATTENDANCE" class="button-common">
+            </div>
+        </form>
+        {% elif filters.fetch == '1' %}
+        <div style="margin-top:15px; color:#b71c1c; text-align:center;">No students found for the selected course and criteria.</div>
+        {% endif %}
+    </div>
+</div>
+<script>
+function markAll(code) {
+    document.querySelectorAll('.att-radio[value="' + code + '"]').forEach(r => r.checked = true);
+}
+async function loadDegrees(cid) {
+    const ddl = document.getElementById('ddlDegree');
+    if (!ddl) { loadCourses(); return; }
+    ddl.textContent = '';
+    const d0 = document.createElement('option'); d0.value = ''; d0.textContent = '-- Select Degree --'; ddl.appendChild(d0);
+    if (!cid) return;
+    const rows = await (await fetch('/attendance/api/degrees?college_id=' + cid)).json();
+    rows.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); });
+}
+async function loadSemesters(did) {
+    const ddl = document.getElementById('ddlSem');
+    if (!ddl) return;
+    ddl.textContent = '';
+    const s0 = document.createElement('option'); s0.value = ''; s0.textContent = '-- Select Class --'; ddl.appendChild(s0);
+    if (!did) return;
+    const rows = await (await fetch('/attendance/api/semesters?degree_id=' + did)).json();
+    rows.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); });
+}
+async function loadDepts(did) {
+    const ddl = document.getElementById('ddlBranch');
+    if (!ddl) return;
+    ddl.textContent = '';
+    const d0 = document.createElement('option'); d0.value = ''; d0.textContent = '-- Select Department --'; ddl.appendChild(d0);
+    if (!did) return;
+    const rows = await (await fetch('/attendance/api/departments?degree_id=' + encodeURIComponent(did))).json();
+    rows.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); });
+}
+async function loadBatches() {
+    const ddl = document.getElementById('ddlBatch');
+    if (!ddl) return;
+    const c = document.getElementById('ddlCollege')?.value || '';
+    const s = document.getElementById('ddlSession')?.value || '';
+    const d = document.getElementById('ddlDegree')?.value || '';
+    const m = document.getElementById('ddlSem')?.value || '';
+    const tp = document.getElementById('ddlTP')?.value || '';
+    ddl.textContent = '';
+    const b0 = document.createElement('option'); b0.value = '0'; b0.textContent = '-- All Batches --'; ddl.appendChild(b0);
+    if (!c || !d || !m) return;
+    const rows = await (await fetch(`/attendance/api/batches?college_id=${c}&session_id=${s}&degree_id=${d}&semester_id=${m}&tp=${tp}`)).json();
+    rows.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); });
+}
+async function loadCourses() {
+    const c = document.getElementById('ddlCollege')?.value || '';
+    const s = document.getElementById('ddlSession')?.value || '';
+    const d = document.getElementById('ddlDegree')?.value || '';
+    const m = document.getElementById('ddlSem')?.value || '';
+    const ddl = document.getElementById('ddlCourse');
+    if (!ddl || !c) return;
+    ddl.textContent = '';
+    const c0 = document.createElement('option'); c0.value = ''; c0.textContent = '-- Select Course --'; ddl.appendChild(c0);
+    const rows = await (await fetch(`/attendance/api/courses?college_id=${c}&session_id=${s}&degree_id=${d}&semester_id=${m}`)).json();
+    rows.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); });
+}
+</script>
+{% endblock %}

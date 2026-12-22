@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block breadcrumbs %}
+<span>Reports</span>&nbsp;&gt;&nbsp;<span>Reports</span>&nbsp;&gt;&nbsp;<strong>Employee Service Book Report</strong>
+{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <form method="GET" action="{{ url_for('establishment.report_service_book') }}">
+        <input type="hidden" name="view" value="1">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td colspan="7" class="tableheading">
+                        <span class="mainheadingborderbottom">Employee Service Book Report</span>
+                    </td>
+                </tr>
+                <tr><td colspan="7" height="10"></td></tr>
+                <tr>
+                    <td class="vtext" width="16%">Employee Code</td>
+                    <td class="colon">:</td>
+                    <td width="32%"><input type="text" name="emp_code" maxlength="25" class="textbox w-200" value="{{ filters.emp_code }}"></td>
+                    <td width="2%"></td>
+                    <td class="vtext" width="16%">Employee Code(M)</td>
+                    <td class="colon">:</td>
+                    <td width="32%"><input type="text" name="manual_code" maxlength="50" class="textbox w-200" value="{{ filters.manual_code }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="emp_name" maxlength="255" class="textbox w-250" value="{{ filters.emp_name }}"></td>
+                    <td></td>
+                    <td class="vtext">Controlling Officer</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="ddo_id" class="dropdown w-250">
+                            <option value="">-- Select DDO --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Location</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="loc_id" class="dropdown w-250">
+                            <option value="">-- Select Location --</option>
+                            {% for l in lookups.locations %}
+                            <option value="{{ l.id }}" {% if filters.loc_id == l.id %}selected{% endif %}>{{ l.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td></td>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="dept_id" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for d in lookups.departments %}
+                            <option value="{{ d.id }}" {% if filters.dept_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="desg_id" class="dropdown w-250">
+                            <option value="">-- Select Designation --</option>
+                            {% for d in lookups.designations %}
+                            <option value="{{ d.id }}" {% if filters.desg_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td></td>
+                    <td class="vtext">Nature Type</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="nature_id" class="dropdown w-250">
+                            <option value="">-- Select Nature Type --</option>
+                            {% for n in lookups.natures %}
+                            <option value="{{ n.id }}" {% if filters.nature_id == n.id %}selected{% endif %}>{{ n.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Posting City</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="city_id" class="dropdown w-250">
+                            <option value="">-- Select Posting City --</option>
+                            {% for c in lookups.cities %}
+                            <option value="{{ c.id }}" {% if filters.city_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td></td>
+                    <td class="vtext">Primary Sort By</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="sort1" class="dropdown w-200">
+                            <option value="fk_locid" {% if filters.sort1 in ('fk_locid', 'loc') %}selected{% endif %}>Location</option>
+                            <option value="fk_deptid" {% if filters.sort1 in ('fk_deptid', 'dept') %}selected{% endif %}>Department</option>
+                            <option value="fk_desgid" {% if filters.sort1 in ('fk_desgid', 'desg') %}selected{% endif %}>Designation</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Type</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="report_type" class="dropdown w-200">
+                            <option value="Service Book Details" selected>Service Book Details</option>
+                        </select>
+                    </td>
+                    <td></td>
+                    <td class="vtext">Secondary Sort By</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="sort2" class="dropdown w-200">
+                            <option value="empcode" {% if filters.sort2 in ('empcode', 'code') %}selected{% endif %}>Employee Code</option>
+                            <option value="manualempcode" {% if filters.sort2 in ('manualempcode', 'manual') %}selected{% endif %}>Manual Employee Code</option>
+                            <option value="empname" {% if filters.sort2 in ('empname', 'name') %}selected{% endif %}>Employee Name</option>
+                            <option value="fk_natureid" {% if filters.sort2 == 'fk_natureid' %}selected{% endif %}>Nature Type</option>
+                            <option value="fk_cityid" {% if filters.sort2 == 'fk_cityid' %}selected{% endif %}>City</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr><td colspan="7" height="12"></td></tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="5">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">PRINT PDF</button>
+                        {% if rows %}
+                        <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px; background:#2d5a27; border-color:#1e4219;">EXPORT EXCEL</button>
+                        {% endif %}
+                        <a href="{{ url_for('establishment.report_service_book') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">RESET</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+
+    {% if has_search %}
+    <div class="tablesubheading" style="margin-top:16px; margin-bottom:8px;">
+        <span class="subheadingborderbottom">Matching Employees ({{ rows|length }})</span>
+    </div>
+    <div style="overflow-x:auto;">
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th>
+                    <th width="10%">Emp Code</th>
+                    <th width="9%">Manual Code</th>
+                    <th>Employee Name</th>
+                    <th width="14%">Designation</th>
+                    <th width="14%">Department</th>
+                    <th width="14%">DDO</th>
+                    <th width="8%">DOJ</th>
+                    <th width="8%">DOR</th>
+                    <th width="12%">Service Book</th>
+                    <th width="5%">PDF</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td align="center"><b>{{ r.empcode }}</b></td>
+                    <td align="center">{{ r.manualempcode or '-' }}</td>
+                    <td>{{ r.empname }}</td>
+                    <td>{{ r.designation or '-' }}</td>
+                    <td>{{ r.department or '-' }}</td>
+                    <td>{{ r.ddo_name or '-' }}</td>
+                    <td align="center">{{ r.doj_fmt or '-' }}</td>
+                    <td align="center">{{ r.dor_fmt or '-' }}</td>
+                    <td align="center">
+                        <a href="{{ url_for('establishment.report_service_book', view_emp_id=r.pk_empid) }}" target="_blank" class="button-common" style="padding:2px 8px; font-size:10px; text-decoration:none;">View Book</a>
+                    </td>
+                    <td align="center">
+                        <a href="{{ url_for('establishment.report_service_book', view_emp_id=r.pk_empid, export='pdf') }}" target="_blank" title="Download Crystal PDF">
+                            <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="PDF">
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="11" align="center" style="padding:14px;">No employees matched the selected filters.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

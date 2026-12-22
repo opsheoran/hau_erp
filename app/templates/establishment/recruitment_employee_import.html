@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <form method="GET" action="{{ url_for('establishment.recruitment_employee_import') }}">
+        <table class="form-table" width="100%">
+            <tr>
+                <td colspan="6" class="tableheading"><span class="mainheadingborderbottom">Recruitment Employee Import &amp; Onboarding Registry</span></td>
+            </tr>
+            <tr><td colspan="6" height="8"></td></tr>
+            <tr>
+                <td class="vtext" style="width:15%; text-align:right;">DDO</td><td class="colon">:</td>
+                <td>
+                    <select name="ddo_id" class="dropdown w-250">
+                        <option value="">-- All DDOs --</option>
+                        {% for d in lookups.ddos %}<option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                    </select>
+                </td>
+                <td class="vtext" style="width:15%; text-align:right;">Department</td><td class="colon">:</td>
+                <td>
+                    <select name="dept_id" class="dropdown w-250">
+                        <option value="">-- All Departments --</option>
+                        {% for d in lookups.departments %}<option value="{{ d.id }}" {% if filters.dept_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext" style="text-align:right;">Designation</td><td class="colon">:</td>
+                <td>
+                    <select name="desg_id" class="dropdown w-250">
+                        <option value="">-- All Designations --</option>
+                        {% for d in lookups.designations %}<option value="{{ d.id }}" {% if filters.desg_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                    </select>
+                </td>
+                <td class="vtext" style="text-align:right;">Code / Name</td><td class="colon">:</td>
+                <td>
+                    <input type="text" name="search" class="textbox w-200" value="{{ filters.search }}" placeholder="Search code or name">
+                </td>
+            </tr>
+            <tr>
+                <td colspan="6" align="center" style="padding:10px 0;">
+                    <button type="submit" class="button-common">VIEW EMPLOYEES</button>
+                    <a href="{{ url_for('establishment.recruitment_employee_import') }}" class="button-common" style="margin-left:8px; background:#eee; color:#333; border-color:#ccc; text-decoration:none;">RESET</a>
+                    <a href="{{ url_for('establishment.employee_master') }}" class="button-common" style="margin-left:8px; background:#2d5a27; border-color:#1e4219; text-decoration:none;">+ ONBOARD NEW EMPLOYEE</a>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    <div class="tablesubheading" style="background:#2d5a27; color:#fff;">Recently Imported / Active Recruited Employees ({{ employees|length }})</div>
+    <div style="overflow-x:auto;">
+        <table class="table-grid-view">
+            <thead>
+                <tr class="header-style">
+                    <th width="55">S.No.</th>
+                    <th>Emp Code</th>
+                    <th>Manual Code</th>
+                    <th>Employee Name</th>
+                    <th>Designation</th>
+                    <th>Department</th>
+                    <th>DDO</th>
+                    <th>DOJ</th>
+                    <th>Basic Pay</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in employees %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td align="center"><b>{{ e.empcode }}</b></td>
+                    <td align="center">{{ e.manualempcode or '-' }}</td>
+                    <td>{{ e.empname }}</td>
+                    <td>{{ e.designation or '-' }}</td>
+                    <td>{{ e.department or '-' }}</td>
+                    <td>{{ e.ddo_name or '-' }}</td>
+                    <td align="center">{{ e.doj_fmt or '-' }}</td>
+                    <td align="right">{{ "{:,.2f}".format(e.curbasic|default(0)|float) }}</td>
+                    <td align="center">
+                        <a href="{{ url_for('establishment.employee_master', edit_id=e.pk_empid) }}" class="link">Open Master</a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="10" align="center" style="padding:18px; color:#777;">No employees matched your filter.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

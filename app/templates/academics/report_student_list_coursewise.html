@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card ajax-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Student List CourseWise Report</span></div>
+    <form method="POST" target="_blank">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <table width="100%" class="form-table">
+            <tr>
+                <td class="vtext">Academic Session</td><td class="colon">:</td>
+                <td class="required">
+                    <select name="session_id" id="ddlSession" class="textbox w-200" onchange="loadCourses()">
+                        <option value="">-- Select Session --</option>
+                        {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                    </select> *
+                </td>
+                <td class="vtext">Course</td><td class="colon">:</td>
+                <td class="required">
+                    <select name="course_id" id="ddlCourse" class="textbox w-300">
+                        <option value="">--Select Course--</option>
+                        {% for c in lookups.courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Report Format</td><td class="colon">:</td>
+                <td colspan="4">
+                    <label style="margin-right:10px;"><input type="radio" name="rpt_format" value="1"> Word Format</label>
+                    <label style="margin-right:10px;"><input type="radio" name="rpt_format" value="2"> Excel Format</label>
+                    <label><input type="radio" name="rpt_format" value="3" checked> PDF Format</label>
+                </td>
+            </tr>
+            <tr>
+                <td></td>
+                <td colspan="5" style="padding-top:10px;">
+                    <input type="submit" value="VIEW" class="button-common">
+                    <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('academics_reports.report_student_list_coursewise') }}'">
+                </td>
+            </tr>
+        </table>
+    </form>
+</div>
+<script>
+function setOpts(ddl, items, ph) {
+    ddl.textContent = '';
+    var d = document.createElement('option'); d.value = ''; d.textContent = ph; ddl.appendChild(d);
+    (items || []).forEach(function(it) { var o = document.createElement('option'); o.value = it.id; o.textContent = it.name || ''; ddl.appendChild(o); });
+}
+function loadCourses() {
+    var sid = document.getElementById('ddlSession').value;
+    fetch('/academics/api/report_courses?session_id=' + encodeURIComponent(sid)).then(function(r){return r.json();}).then(function(d){ setOpts(document.getElementById('ddlCourse'), d, '--Select Course--'); });
+}
+</script>
+{% endblock %}

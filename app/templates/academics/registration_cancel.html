@@ -99,6 +99,7 @@
         </div>
 
         <form method="POST" onsubmit="return validateUpdate()">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="UPDATE">
             <input type="hidden" name="college_id" value="{{ filters.college_id or '' }}">
             <input type="hidden" name="session_id" value="{{ filters.session_id or '' }}">
@@ -166,13 +167,19 @@ function setDisabled(selectEl, disabled) {
     }
 }
 
+function setSingleOpt(sel, val, txt) {
+    if (!sel) return;
+    sel.replaceChildren();
+    const o = document.createElement('option'); o.value = val; o.textContent = txt; sel.appendChild(o);
+}
+
 async function onCollegeChange() {
     const collegeId = document.getElementById('ddlCollege').value;
 
     document.getElementById('ddlSession').value = '';
-    document.getElementById('ddlDegree').innerHTML = '<option value="">--Select Degree--</option>';
+    setSingleOpt(document.getElementById('ddlDegree'), '', '--Select Degree--');
     document.getElementById('ddlSemester').value = '';
-    document.getElementById('ddlBranch').innerHTML = '<option value="0">--Select Department--</option>';
+    setSingleOpt(document.getElementById('ddlBranch'), '0', '--Select Department--');
     document.getElementById('txtYear').value = '';
 
     setDisabled(document.getElementById('ddlSemester'), true);
@@ -184,15 +191,12 @@ async function onCollegeChange() {
 
 async function loadDegrees(collegeId) {
     try {
-        const resp = await fetch(`{{ url_for('academics.get_college_degrees_api', college_id=0) }}`.replace('/0/', `/${collegeId}/`));
+        const resp = await fetch(`{{ url_for('academics.get_college_degrees_api', college_id=0) }}`.replace('/0/', `/${encodeURIComponent(collegeId)}/`));
         const rows = await resp.json();
         const ddl = document.getElementById('ddlDegree');
-        ddl.innerHTML = '<option value="">--Select Degree--</option>';
+        setSingleOpt(ddl, '', '--Select Degree--');
         (rows || []).forEach(r => {
-            const opt = document.createElement('option');
-            opt.value = r.id;
-            opt.textContent = r.name;
-            ddl.appendChild(opt);
+            const opt = document.createElement('option'); opt.value = r.id; opt.textContent = r.name; ddl.appendChild(opt);
         });
     } catch (e) {
         console.error('Degree load failed', e);
@@ -204,7 +208,7 @@ async function onDegreeChange() {
     const collegeId = document.getElementById('ddlCollege').value;
 
     document.getElementById('ddlSemester').value = '';
-    document.getElementById('ddlBranch').innerHTML = '<option value="0">--Select Department--</option>';
+    setSingleOpt(document.getElementById('ddlBranch'), '0', '--Select Department--');
     document.getElementById('txtYear').value = '';
 
     setDisabled(document.getElementById('ddlSemester'), !degreeId);
@@ -212,10 +216,9 @@ async function onDegreeChange() {
 
     if (!degreeId) return;
 
-    // Department enablement depends on UG/PG as per live: enable for PG/PHD.
     let isUg = null;
     try {
-        const degResp = await fetch(`{{ url_for('academics.get_degree_details_api', degree_id=0) }}`.replace('/0', `/${degreeId}`));
+        const degResp = await fetch(`{{ url_for('academics.get_degree_details_api', degree_id=0) }}`.replace('/0', `/${encodeURIComponent(degreeId)}`));
         const deg = await degResp.json();
         isUg = (deg && (deg.isug === 1 || deg.isug === true));
     } catch (e) {
@@ -223,7 +226,6 @@ async function onDegreeChange() {
     }
 
     await loadBranches(collegeId, degreeId);
-    // If degree is UG, keep disabled; otherwise enable when options exist.
     if (isUg === true) {
         setDisabled(document.getElementById('ddlBranch'), true);
     } else {
@@ -236,17 +238,13 @@ async function loadBranches(collegeId, degreeId) {
     try {
         if (!collegeId || !degreeId) return;
         const resp = await fetch(`{{ url_for('academics.get_college_degree_specializations_api', college_id=0, degree_id=0) }}`
-            .replace('/0/degree/0', `/${collegeId}/degree/${degreeId}`));
+            .replace('/0/degree/0', `/${encodeURIComponent(collegeId)}/degree/${encodeURIComponent(degreeId)}`));
         const rows = await resp.json();
         const ddl = document.getElementById('ddlBranch');
-        ddl.innerHTML = '<option value="0">--Select Department--</option>';
+        setSingleOpt(ddl, '0', '--Select Department--');
         (rows || []).forEach(r => {
-            const opt = document.createElement('option');
-            opt.value = r.id;
-            opt.textContent = r.name;
-            ddl.appendChild(opt);
+            const opt = document.createElement('option'); opt.value = r.id; opt.textContent = r.name; ddl.appendChild(opt);
         });
-        // Enable/disable handled by onDegreeChange (needs UG/PG decision).
     } catch (e) {
         console.error('Branch load failed', e);
         setDisabled(document.getElementById('ddlBranch'), true);

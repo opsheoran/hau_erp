@@ -12,15 +12,16 @@
     <div style="padding: 15px;">
         <!-- Add/Edit Form -->
         <form method="POST" id="activityCourseForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="ca_id">
             
             <table class="form-table">
                 <tr>
                     <td class="vtext" width="15%">Activity Code</td><td class="colon">:</td>
-                    <td width="34%"><input type="text" name="code" id="ca_code" class="textbox w-150" required> <span class="required-star">*</span></td>
+                    <td width="34%"><input type="text" name="code" id="ca_code" class="textbox w-150" maxlength="10" required> <span class="required-star">*</span></td>
                     <td class="vtext" width="15%">Activity Name</td><td class="colon">:</td>
-                    <td><input type="text" name="name" id="ca_name" class="textbox w-250" required> <span class="required-star">*</span></td>
+                    <td><input type="text" name="name" id="ca_name" class="textbox w-250" maxlength="255" required> <span class="required-star">*</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Activity Category</td><td class="colon">:</td>
@@ -122,6 +123,7 @@
                         </td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this record?')">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ item.pk_CourseActivityID }}">
                                 <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}">
@@ -141,53 +143,113 @@
 
 <script>
 const lookups = {{ lookups|tojson }};
+const ADD_ICON_URL = "{{ url_for('static', filename='images/Add.jpeg') }}";
+const REM_ICON_URL = "{{ url_for('static', filename='images/Remove.jpeg') }}";
 
 function addDetailRow(data = null) {
     const tbody = document.getElementById('detailBody');
     const tr = document.createElement('tr');
     tr.className = 'item-style';
     const rowIdx = tbody.children.length + 1;
-    
-    let actOpts = '<option value="">-Select Activity-</option>';
-    lookups.activities.forEach(a => {
-        actOpts += `<option value="${a.id}" ${data && data.fk_activityid == a.id ? 'selected' : ''}>${a.name}</option>`;
-    });
 
-    tr.innerHTML = `
-        <td align="center" class="sno">${rowIdx}</td>
-        <td align="center">
-            <select name="act_ids[]" class="textbox w-250" required>
-                ${actOpts}
-            </select>
-            <input type="hidden" name="c_names[]" value="${data ? data.CourseName : ''}">
-            <input type="hidden" name="c_codes[]" value="${data ? data.CourseCode : ''}">
-        </td>
-        <td align="center"><input type="number" name="c_orders[]" class="textbox" style="width:60px" required value="${data ? data.CourseOrder : 1}"></td>
-        <td align="center"><input type="number" name="caps[]" class="textbox" style="width:60px" required value="${data ? data.capacity : 50}"></td>
-        <td align="center">
-            <a href="javascript:void(0)" onclick="addDetailRow()"><img src="{{ url_for('static', filename='images/Add.jpeg') }}"></a>
-        </td>
-        <td align="center">
-            <a href="javascript:void(0)" onclick="removeDetailRow(this)"><img src="{{ url_for('static', filename='images/Remove.jpeg') }}"></a>
-        </td>
-    `;
-    
-    const select = tr.querySelector('select');
-    select.onchange = function() {
-        const text = this.options[this.selectedIndex].text;
+    const tdSno = document.createElement('td');
+    tdSno.align = 'center';
+    tdSno.className = 'sno';
+    tdSno.textContent = String(rowIdx);
+    tr.appendChild(tdSno);
+
+    const tdAct = document.createElement('td');
+    tdAct.align = 'center';
+    const select = document.createElement('select');
+    select.name = 'act_ids[]';
+    select.className = 'textbox w-250';
+    select.required = true;
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = '-Select Activity-';
+    select.appendChild(defOpt);
+    (lookups.activities || []).forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = a.name;
+        if (data && String(data.fk_activityid) === String(a.id)) opt.selected = true;
+        select.appendChild(opt);
+    });
+    const hidName = document.createElement('input');
+    hidName.type = 'hidden';
+    hidName.name = 'c_names[]';
+    hidName.value = data ? (data.CourseName || '') : '';
+    const hidCode = document.createElement('input');
+    hidCode.type = 'hidden';
+    hidCode.name = 'c_codes[]';
+    hidCode.value = data ? (data.CourseCode || '') : '';
+    select.addEventListener('change', function() {
+        const text = this.options[this.selectedIndex].textContent || '';
         const parts = text.split('||');
-        tr.querySelector('input[name="c_names[]"]').value = parts[0].trim();
-        tr.querySelector('input[name="c_codes[]"]').value = parts[1] ? parts[1].trim() : parts[0].trim();
-    };
+        hidName.value = parts[0].trim();
+        hidCode.value = (parts[1] ? parts[1].trim() : parts[0].trim()).substring(0, 10);
+    });
+    tdAct.appendChild(select);
+    tdAct.appendChild(hidName);
+    tdAct.appendChild(hidCode);
+    tr.appendChild(tdAct);
+
+    const tdOrd = document.createElement('td');
+    tdOrd.align = 'center';
+    const inpOrd = document.createElement('input');
+    inpOrd.type = 'number';
+    inpOrd.name = 'c_orders[]';
+    inpOrd.className = 'textbox';
+    inpOrd.style.width = '60px';
+    inpOrd.required = true;
+    inpOrd.value = data ? (data.CourseOrder || 1) : 1;
+    tdOrd.appendChild(inpOrd);
+    tr.appendChild(tdOrd);
+
+    const tdCap = document.createElement('td');
+    tdCap.align = 'center';
+    const inpCap = document.createElement('input');
+    inpCap.type = 'number';
+    inpCap.name = 'caps[]';
+    inpCap.className = 'textbox';
+    inpCap.style.width = '60px';
+    inpCap.required = true;
+    inpCap.value = data ? (data.capacity || 50) : 50;
+    tdCap.appendChild(inpCap);
+    tr.appendChild(tdCap);
+
+    const tdAdd = document.createElement('td');
+    tdAdd.align = 'center';
+    const aAdd = document.createElement('a');
+    aAdd.href = 'javascript:void(0)';
+    aAdd.addEventListener('click', () => addDetailRow());
+    const imgAdd = document.createElement('img');
+    imgAdd.src = ADD_ICON_URL;
+    imgAdd.alt = 'Add';
+    aAdd.appendChild(imgAdd);
+    tdAdd.appendChild(aAdd);
+    tr.appendChild(tdAdd);
+
+    const tdRem = document.createElement('td');
+    tdRem.align = 'center';
+    const aRem = document.createElement('a');
+    aRem.href = 'javascript:void(0)';
+    aRem.addEventListener('click', () => removeDetailRow(tr));
+    const imgRem = document.createElement('img');
+    imgRem.src = REM_ICON_URL;
+    imgRem.alt = 'Remove';
+    aRem.appendChild(imgRem);
+    tdRem.appendChild(aRem);
+    tr.appendChild(tdRem);
 
     tbody.appendChild(tr);
     updateSNo();
 }
 
-function removeDetailRow(btn) {
+function removeDetailRow(rowEl) {
     const tbody = document.getElementById('detailBody');
     if (tbody.children.length > 1) {
-        btn.closest('tr').remove();
+        rowEl.remove();
         updateSNo();
     }
 }
@@ -195,14 +257,14 @@ function removeDetailRow(btn) {
 function updateSNo() {
     const snos = document.querySelectorAll('#detailBody .sno');
     snos.forEach((td, idx) => {
-        td.innerText = idx + 1;
+        td.textContent = String(idx + 1);
     });
 }
 
 async function editItem(id) {
     const res = await fetch(`/academics/api/get_activity_course_details/${id}`);
     const c = await res.json();
-    
+
     document.getElementById('ca_id').value = c.pk_CourseActivityID;
     document.getElementById('ca_code').value = c.CourseActivity_Code;
     document.getElementById('ca_name').value = c.CourseActivity_Name;
@@ -214,13 +276,13 @@ async function editItem(id) {
     document.getElementById('ca_category').value = c.fk_ActivityCategory_ID || '';
 
     const tbody = document.getElementById('detailBody');
-    tbody.innerHTML = '';
+    tbody.replaceChildren();
     if (c.details && c.details.length > 0) {
         c.details.forEach(d => addDetailRow(d));
     } else {
         addDetailRow();
     }
-    
+
     document.getElementById('btnSave').value = 'UPDATE';
     window.scrollTo(0, 0);
 }
@@ -228,7 +290,7 @@ async function editItem(id) {
 function resetForm() {
     document.getElementById('ca_id').value = '';
     document.getElementById('activityCourseForm').reset();
-    document.getElementById('detailBody').innerHTML = '';
+    document.getElementById('detailBody').replaceChildren();
     document.getElementById('btnSave').value = 'SAVE';
     addDetailRow();
 }

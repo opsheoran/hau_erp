@@ -109,6 +109,7 @@
         </div>
 
         <form method="POST" id="approvalForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="exconfig_id" value="{{ filters.exconfig_id }}">
 
             <div class="DivStyleWithScroll" style="max-height: 600px; overflow-y: auto;">
@@ -223,29 +224,44 @@ function openPendingPopup() {
 
     document.getElementById('pendingModal').style.display = 'block';
     var body = document.getElementById('pendingListBody');
-    body.innerHTML = '<tr><td colspan="4" align="center">Loading...</td></tr>';
+    body.textContent = '';
+    var loadTr = document.createElement('tr');
+    var loadTd = document.createElement('td');
+    loadTd.colSpan = 4;
+    loadTd.align = 'center';
+    loadTd.textContent = 'Loading...';
+    loadTr.appendChild(loadTd);
+    body.appendChild(loadTr);
 
     var url = '/academics/api/student_course_approval_library_pending?' + 
-              'college_id=' + college + 
-              '&session_id=' + session + 
-              '&degree_id=' + degree + 
-              '&semester_id=' + semester + 
-              '&exconfig_id=' + exconfig;
+              'college_id=' + encodeURIComponent(college) + 
+              '&session_id=' + encodeURIComponent(session) + 
+              '&degree_id=' + encodeURIComponent(degree) + 
+              '&semester_id=' + encodeURIComponent(semester) + 
+              '&exconfig_id=' + encodeURIComponent(exconfig);
 
     fetch(url)
-        .then(r => r.json())
-        .then(data => {
-            body.innerHTML = '';
-            if (data.length === 0) {
-                body.innerHTML = '<tr><td colspan="4" align="center">No pending students found.</td></tr>';
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            body.textContent = '';
+            if (!data || data.length === 0) {
+                var emptyTr = document.createElement('tr');
+                var emptyTd = document.createElement('td');
+                emptyTd.colSpan = 4;
+                emptyTd.align = 'center';
+                emptyTd.textContent = 'No pending students found.';
+                emptyTr.appendChild(emptyTd);
+                body.appendChild(emptyTr);
             } else {
-                data.forEach((s, i) => {
+                data.forEach(function(s, i) {
                     var tr = document.createElement('tr');
                     tr.className = (i % 2 === 0) ? 'item-style' : 'item-style-alt';
-                    tr.innerHTML = '<td align="center">' + (i + 1) + '</td>' +
-                                   '<td align="center">' + s.AdmissionNo + '</td>' +
-                                   '<td align="center">' + s.approval_status + '</td>' +
-                                   '<td>' + s.remarks + '</td>';
+                    [i + 1, s.AdmissionNo || '', s.approval_status || '', s.remarks || ''].forEach(function(val, idx) {
+                        var td = document.createElement('td');
+                        if (idx < 3) td.align = 'center';
+                        td.textContent = val;
+                        tr.appendChild(td);
+                    });
                     body.appendChild(tr);
                 });
             }
@@ -257,8 +273,12 @@ function closePendingPopup() {
 }
 
 function setOptions(dropdown, data, defaultText) {
-    dropdown.innerHTML = '<option value=\"\">' + defaultText + '</option>';
-    data.forEach(function(item) {
+    dropdown.textContent = '';
+    var defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = defaultText;
+    dropdown.appendChild(defOpt);
+    (data || []).forEach(function(item) {
         var opt = document.createElement('option');
         opt.value = item.id || item.pk_exconfigid || item.pk_semesterid || item.pk_degreeyearid;
         opt.textContent = item.name || item.display_name || item.semester_roman || item.degreeyear_char;

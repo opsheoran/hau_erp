@@ -11,6 +11,7 @@
     <div class="tablesubheading">Col-Deg-Specialization Master</div>
     <div style="padding: 15px;">
         <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="m_id">
             <table class="form-table">
@@ -64,6 +65,7 @@
                         <td align="center">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick="editM('{{ m.PK_Coldgbrid }}', '{{ m.fk_CollegeId }}', '{{ m.fk_Degreeid }}', '{{ m.Remarks or '' }}')">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this mapping?')">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ m.PK_Coldgbrid }}">
                                 <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" style="margin-left:5px;">

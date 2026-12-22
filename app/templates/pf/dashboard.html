@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .pf-kpi-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px; margin-bottom:10px; }
+  .pf-kpi { background:#fff; border:1px solid #d4d4d4; border-left:4px solid #2d5a27; padding:8px 10px; border-radius:4px; }
+  .pf-kpi .lbl { font-size:10px; color:#555; text-transform:uppercase; }
+  .pf-kpi .val { font-size:16px; font-weight:700; color:#2d5a27; margin-top:2px; }
+  .pf-kpi .sub { font-size:10px; color:#666; }
+</style>
+
+<table class="form-table" style="width:100%; margin-bottom:8px;">
+  <tr><td class="tableheading" colspan="6">Provident Fund (GPF / CPF / NPS) Dashboard — FY {{ fy.name }}</td></tr>
+  <tr>
+    <td class="vtext" style="width:16%;">Financial Year</td><td class="colon">:</td>
+    <td>
+      <form method="get" style="display:inline-flex; gap:6px; align-items:center;">
+        <select name="fin_id" class="textbox w-200" onchange="this.form.submit()">
+          {% for f in fin_years %}
+          <option value="{{ f.id }}" {% if summary.fin_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="button-common">REFRESH</button>
+      </form>
+    </td>
+  </tr>
+</table>
+
+<div class="pf-kpi-grid">
+  <div class="pf-kpi"><div class="lbl">Total PF Subscribers</div><div class="val">{{ summary.total_subscribers }}</div><div class="sub">GPF: {{ summary.gpf_cnt }} | CPF: {{ summary.cpf_cnt }} | NPS: {{ summary.nps_cnt }}</div></div>
+  <div class="pf-kpi"><div class="lbl">Processed Accounts (FY)</div><div class="val">{{ summary.processed_cnt }}</div><div class="sub">Closing Bal: ₹ {{ "{:,.2f}".format(summary.sum_close) }}</div></div>
+  <div class="pf-kpi"><div class="lbl">Total Interest Accrued</div><div class="val">₹ {{ "{:,.2f}".format(summary.sum_int) }}</div><div class="sub">Opening: ₹ {{ "{:,.2f}".format(summary.sum_open) }}</div></div>
+  <div class="pf-kpi"><div class="lbl">Vouchers / Final / Transfers</div><div class="val">{{ summary.vouchers_cnt }}</div><div class="sub">Final: {{ summary.final_payments_cnt }} | Transfers: {{ summary.transfers_cnt }}</div></div>
+</div>
+
+<table class="form-table" style="width:100%;">
+  <tr><td class="tablesubheading">Latest PF Interest Rate Percentages</td></tr>
+  <tr><td style="padding:0;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr><th>S.No.</th><th>Financial Year</th><th>PF Type</th><th>Order No.</th><th>Rate Percentage (%)</th><th>Effective Date</th></tr></thead>
+      <tbody>
+        {% for r in summary.latest_rates %}
+        <tr><td class="text-center">{{ loop.index }}</td><td>{{ r.fin_year }}</td><td>{{ r.pf_type_lbl }}</td><td class="text-center">{{ r.order_no }}</td><td class="text-right">{{ "%.2f"|format(r.rate_pct) }}%</td><td class="text-center">{{ r.eff_date }}</td></tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center">No PF interest rates configured yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </td></tr>
+</table>
+{% endblock %}

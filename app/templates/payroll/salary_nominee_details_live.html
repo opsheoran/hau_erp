@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmSalaryNominee" action="{{ url_for('payroll.salary_nominee_details') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="sn_pk_id" value="{{ edit_row.id if edit_row else '' }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code</td><td class="colon" width="1%">:</td>
+                    <td width="31%">
+                        <input type="text" name="emp_code_search" id="sn_emp_search" class="textbox w-250" maxlength="50" placeholder="Enter Emp Code or Name" value="{{ emp_ctx.manualempcode if emp_ctx else '' }}">
+                    </td>
+                    <td class="vtext" width="18%">Department</td><td class="colon" width="1%">:</td>
+                    <td width="31%">
+                        <input type="text" id="sn_dept" class="textbox w-250" maxlength="100" readonly style="background:#f3f3f3;" value="{{ emp_ctx.department if emp_ctx else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="emp_id" id="sn_emp_id" class="dropdown w-250" required>
+                            <option value="">-- Select Employee --</option>
+                            {% for e in lookups.employees %}
+                            <option value="{{ e.id }}" {% if emp_id == e.id %}selected{% endif %}>{{ e.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="sn_desig" class="textbox w-250" maxlength="100" readonly style="background:#f3f3f3;" value="{{ emp_ctx.designation if emp_ctx else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Nominee Name</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="nominee_name" id="sn_nominee_name" class="textbox w-250" maxlength="50" required value="{{ edit_row.nominee_name if edit_row else '' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Relation</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="relation" id="sn_relation" class="dropdown w-250" required>
+                            <option value="">-- Select Relation --</option>
+                            {% for rel in lookups.relations %}
+                            <option value="{{ rel.id }}" {% if edit_row and edit_row.relation_id|string == rel.id|string %}selected{% endif %}>{{ rel.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Mobile Number</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="mobile" id="sn_mobile" class="textbox w-250" maxlength="10" value="{{ edit_row.mobile if edit_row else '' }}">
+                    </td>
+                    <td class="vtext">Age</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="age" id="sn_age" class="textbox w-250" maxlength="2" value="{{ edit_row.age if edit_row else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Adhaar No</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="adhaar" id="sn_adhaar" class="textbox w-250" maxlength="12" value="{{ edit_row.adhaar if edit_row else '' }}">
+                    </td>
+                    <td class="vtext">Pan No</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="pan" id="sn_pan" class="textbox w-250" maxlength="10" value="{{ edit_row.pan if edit_row else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bank Name</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="bank_id" id="sn_bank" class="dropdown w-250" required>
+                            <option value="">-- Select Bank --</option>
+                            {% for b in lookups.banks %}
+                            <option value="{{ b.id }}" {% if edit_row and edit_row.bank_id == b.id %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Account No</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="account_no" id="sn_account" class="textbox w-250" maxlength="18" required value="{{ edit_row.account_no if edit_row else '' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Sharing Part</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="sharing_part" id="sn_share" class="textbox w-250" maxlength="3" value="{{ edit_row.sharing_part if edit_row else '' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Nominee Fix Amount</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="fix_amt" id="sn_fix_amt" class="textbox w-250" maxlength="18" value="{{ '%.2f'|format(edit_row.fix_amt) if (edit_row and edit_row.fix_amt > 0) else '' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+
+            <div style="margin-top:10px;">
+                <input type="submit" name="action" value="{{ 'UPDATE' if edit_row else 'SAVE' }}" class="button-common">
+                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+                <span id="lblSnMsg" style="margin-left:12px; color:#c00000; font-weight:bold;"></span>
+            </div>
+        </form>
+
+        <div id="pnlNomineeGrid" style="margin-top:16px; {% if not emp_ctx %}display:none;{% endif %}">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee Salary Nominee Details</span></div>
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgDetails">
+                <thead>
+                    <tr class="header-style">
+                        <th width="7%">S.No.</th>
+                        <th width="25%">Nominee Name</th>
+                        <th width="24%">Bank Name</th>
+                        <th width="19%">Account No.</th>
+                        <th width="11%">Sharing Part</th>
+                        <th width="7%">EDIT</th>
+                        <th width="7%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody id="tbNominees">
+                    {% for n in nominees %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td align="left">{{ n.nominee_name }}</td>
+                        <td align="left">{{ n.bank_name }}</td>
+                        <td align="center">{{ n.account_no }}</td>
+                        <td align="center">{{ n.sharing_part if n.sharing_part else ('Fix: %.2f'|format(n.fix_amt)) }}</td>
+                        <td align="center">
+                            <a href="{{ url_for('payroll.salary_nominee_details', emp_id=n.fk_empid, edit_id=n.id) }}" title="Edit" class="crud-icon">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" border="0">
+                            </a>
+                        </td>
+                        <td align="center">
+                            <form method="POST" action="{{ url_for('payroll.salary_nominee_details') }}" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this nominee?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="id" value="{{ n.id }}">
+                                <input type="hidden" name="emp_id" value="{{ n.fk_empid }}">
+                                <button type="submit" title="Delete" class="crud-icon" style="background:none; border:none; padding:0; cursor:pointer;">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" align="center" style="padding:10px;">No nominees found for this employee.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+const SN_API_CTX = {{ url_for('payroll.api_nominee_emp_context')|tojson }};
+const SN_PAGE_URL = {{ url_for('payroll.salary_nominee_details')|tojson }};
+
+function snSyncShareFixToggle() {
+    const sh = document.getElementById('sn_share');
+    const fx = document.getElementById('sn_fix_amt');
+    if (!sh || !fx) return;
+    if ((sh.value || '').trim() !== '') {
+        fx.disabled = true;
+    } else if ((fx.value || '').trim() !== '') {
+        sh.disabled = true;
+    } else {
+        sh.disabled = false;
+        fx.disabled = false;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const empSel = document.getElementById('sn_emp_id');
+    const codeInp = document.getElementById('sn_emp_search');
+    const sh = document.getElementById('sn_share');
+    const fx = document.getElementById('sn_fix_amt');
+
+    snSyncShareFixToggle();
+    if (sh) sh.addEventListener('input', snSyncShareFixToggle);
+    if (fx) fx.addEventListener('input', snSyncShareFixToggle);
+
+    if (empSel) {
+        empSel.addEventListener('change', function() {
+            if (this.value) {
+                window.location.href = SN_PAGE_URL + '?emp_id=' + encodeURIComponent(this.value);
+            }
+        });
+    }
+    if (codeInp) {
+        codeInp.addEventListener('change', async function() {
+            const q = (this.value || '').trim();
+            if (!q) return;
+            const resp = await fetch(SN_API_CTX + '?code=' + encodeURIComponent(q), { credentials: 'same-origin' });
+            if (!resp.ok) {
+                const msg = document.getElementById('lblSnMsg');
+                if (msg) msg.textContent = 'No Records Found...!!!';
+                return;
+            }
+            const data = await resp.json();
+            if (data && data.found && data.employee) {
+                window.location.href = SN_PAGE_URL + '?emp_id=' + encodeURIComponent(data.employee.pk_empid);
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

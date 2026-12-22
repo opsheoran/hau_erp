@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block content %}
+
+<form method="POST" id="dbBackupForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tbody>
+            <tr>
+                <td colspan="3" class="tableheading">
+                    <span class="mainheadingborderbottom">ERP / Portal Database Backup Utility</span>
+                </td>
+            </tr>
+            <tr><td colspan="3" height="10"></td></tr>
+
+            <tr>
+                <td class="vtext" width="22%">Backup Target</td>
+                <td class="colon" width="2%">:</td>
+                <td>
+                    <label style="margin-right:18px; font-weight:normal;">
+                        <input type="radio" name="backup_target" value="ERP" checked> ERP
+                    </label>
+                    <label style="font-weight:normal;">
+                        <input type="radio" name="backup_target" value="Portal"> Portal
+                    </label>
+                </td>
+            </tr>
+
+            <tr>
+                <td class="vtext">Backup File Name</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <input type="text" name="backup_name" id="txtbkp" class="textbox w-250"
+                           value="{{ default_name }}" maxlength="80" required>
+                    <span class="required-star">*</span>
+                    <span style="color:#666; font-size:10px; margin-left:8px;">
+                        (Downloads an OWASP-safe JSON configuration &amp; schema audit snapshot)
+                    </span>
+                </td>
+            </tr>
+
+            <tr><td colspan="3" height="12"></td></tr>
+            <tr>
+                <td></td><td></td>
+                <td>
+                    {% if is_admin %}
+                    <input type="submit" name="action" value="O.K" id="btnOK" class="button-common">
+                    {% else %}
+                    <input type="button" value="O.K" class="button-common" disabled title="Administrator privilege required">
+                    {% endif %}
+                    <span style="margin-left:8px;"></span>
+                    <a href="{{ url_for('umm.database_backup') }}" class="button-common"
+                       style="text-decoration:none; display:inline-block; line-height:22px; padding:0 12px; vertical-align:middle;">RESET</a>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</form>
+
+<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:24px;">
+    <tbody>
+        <tr>
+            <td class="tablesubheading" colspan="4">
+                <span class="subheadingborderbottom">Live Database Health Summary</span>
+            </td>
+        </tr>
+        <tr><td height="8" colspan="4"></td></tr>
+        <tr>
+            <td colspan="4">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="4" border="1" style="border-collapse:collapse;">
+                    <thead>
+                        <tr class="header-style">
+                            <th>Database Name</th>
+                            <th>Total Base Tables</th>
+                            <th>Allocated Size (MB)</th>
+                            <th>Active Users</th>
+                            <th>Active Modules</th>
+                            <th>Active Pages</th>
+                            <th>Login Log Rows</th>
+                            <th>Server Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="item-style">
+                            <td align="center"><b>{{ summary.db_name }}</b></td>
+                            <td align="center">{{ summary.table_count }}</td>
+                            <td align="center">{{ "%.2f"|format(summary.size_mb) }}</td>
+                            <td align="center">{{ summary.active_users }}</td>
+                            <td align="center">{{ summary.active_modules }}</td>
+                            <td align="center">{{ summary.active_pages }}</td>
+                            <td align="center">{{ "{:,}".format(summary.login_logs) }}</td>
+                            <td align="center">{{ summary.server_time }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </td>
+        </tr>
+    </tbody>
+</table>
+
+<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:24px;">
+    <tbody>
+        <tr>
+            <td class="tablesubheading">
+                <span class="subheadingborderbottom">Recent SQL Server Backup History (msdb)</span>
+            </td>
+        </tr>
+        <tr><td height="8"></td></tr>
+        <tr>
+            <td>
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="3" border="1" style="border-collapse:collapse;">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="6%">S.No.</th>
+                            <th>Database</th>
+                            <th>Backup Type</th>
+                            <th>Start Time</th>
+                            <th>Finish Time</th>
+                            <th>Size (MB)</th>
+                            <th>Executed By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for b in history %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ b.database_name }}</td>
+                            <td align="center">{{ b.backup_type }}</td>
+                            <td align="center">{{ b.backup_start_date.strftime('%d/%m/%Y %H:%M') if b.backup_start_date else '' }}</td>
+                            <td align="center">{{ b.backup_finish_date.strftime('%d/%m/%Y %H:%M') if b.backup_finish_date else '' }}</td>
+                            <td align="right">{{ "%.2f"|format(b.size_mb or 0) }}</td>
+                            <td>{{ b.user_name or '' }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="7" align="center" style="padding:10px; color:#666;">
+                                No SQL Server backup records returned from msdb for {{ summary.db_name }}.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </td>
+        </tr>
+    </tbody>
+</table>
+
+{% endblock %}

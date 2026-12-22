@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmGrossCls" action="{{ url_for('payroll.report_gross_classwise') }}">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Class</td><td class="colon" width="1%">:</td>
+                    <td width="33%">
+                        <select name="class_id" class="dropdown w-200">
+                            <option value="">-- Select Class --</option>
+                            {% for cl in lookups.classes %}
+                            <option value="{{ cl.id }}" {% if filters.class_id == cl.id %}selected{% endif %}>{{ cl.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext" width="16%">Controlling Office</td><td class="colon" width="1%">:</td>
+                    <td width="33%">
+                        <select name="controlling_id" id="gc_ctrl" class="dropdown w-250">
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for co in lookups.controlling_offices %}
+                            <option value="{{ co.id }}" {% if filters.controlling_id == co.id %}selected{% endif %}>{{ co.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" id="gc_rtype" class="dropdown w-200">
+                            <option value="Excel" {% if filters.report_type == 'Excel' %}selected{% endif %}>Excel</option>
+                            <option value="PDF" {% if filters.report_type == 'PDF' %}selected{% endif %}>PDF</option>
+                        </select>
+                    </td>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td>
+                        <select name="ddo_id" id="gc_ddo" class="dropdown w-250">
+                            <option value="">--Select DDO--</option>
+                            {% for d in lookups.ddos_filtered %}
+                            <option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td>
+                        <select name="desig_id" class="dropdown w-250">
+                            <option value="">-- Select Designation --</option>
+                            {% for ds in lookups.designations %}
+                            <option value="{{ ds.id }}" {% if filters.desig_id == ds.id %}selected{% endif %}>{{ ds.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="dept_id" id="gc_dept" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for dp in lookups.depts_filtered %}
+                            <option value="{{ dp.id }}" {% if filters.dept_id == dp.id %}selected{% endif %}>{{ dp.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Month</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="from_month" class="dropdown w-200" required>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.from_month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">To Month</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="to_month" class="dropdown w-200" required>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.to_month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="from_year" class="dropdown w-200" required>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.from_year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">To Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="to_year" class="dropdown w-200" required>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.to_year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="button" id="btnGcPreview" class="button-common">PREVIEW</button>
+                <button type="submit" class="button-common" style="margin-left:6px;">VIEW SUMMARY</button>
+                <a href="{{ url_for('payroll.report_gross_classwise') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Gross Salary Class Wise Summary ({{ filters.from_month }}/{{ filters.from_year }} to {{ filters.to_month }}/{{ filters.to_year }})</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="6%">S.No.</th>
+                            <th width="20%">Class</th>
+                            <th width="10%" style="text-align:right;">Employees</th>
+                            <th width="10%" style="text-align:right;">Salary Rows</th>
+                            <th width="13%" style="text-align:right;">Total Basic</th>
+                            <th width="14%" style="text-align:right;">Total Gross</th>
+                            <th width="13%" style="text-align:right;">Total Deductions</th>
+                            <th width="14%" style="text-align:right;">Total Net</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="left">{{ r.class_name }}</td>
+                            <td align="right">{{ r.emp_count }}</td>
+                            <td align="right">{{ r.salary_rows }}</td>
+                            <td align="right">{{ "%.2f"|format(r.total_basic) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.total_gross) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.total_ded) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.total_net) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if rows %}
+                    <tfoot>
+                        <tr style="font-weight:bold; background:#e8eef3;">
+                            <td colspan="2" align="right">GRAND TOTAL :</td>
+                            <td align="right">{{ tot_emp }}</td>
+                            <td align="right">{{ tot_rows }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_basic) }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_gross) }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_ded) }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_net) }}</td>
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const GC_API_DDO  = {{ url_for('payroll.api_ddos')|tojson }};
+const GC_API_DEPT = {{ url_for('payroll.api_departments')|tojson }};
+const GC_BASE_URL = {{ url_for('payroll.report_gross_classwise')|tojson }};
+
+function gcFill(sel, items, ph) {
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const d = document.createElement('option'); d.value = ''; d.textContent = ph; sel.appendChild(d);
+    (items || []).forEach(it => {
+        const o = document.createElement('option');
+        o.value = String(it.id ?? ''); o.textContent = String(it.name ?? '');
+        sel.appendChild(o);
+    });
+}
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('gc_ctrl').addEventListener('change', async function() {
+        const ddos = await fetch(GC_API_DDO + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        gcFill(document.getElementById('gc_ddo'), ddos, '--Select DDO--');
+    });
+    document.getElementById('gc_ddo').addEventListener('change', async function() {
+        const depts = await fetch(GC_API_DEPT + '?ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        gcFill(document.getElementById('gc_dept'), depts, '-- Select Department --');
+    });
+    document.getElementById('btnGcPreview').addEventListener('click', function() {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmGrossCls')));
+        const rt = (document.getElementById('gc_rtype').value || 'Excel').toLowerCase();
+        qs.set('export', rt === 'pdf' ? 'pdf' : 'excel');
+        window.open(GC_BASE_URL + '?' + qs.toString(), '_blank');
+    });
+});
+</script>
+{% endblock %}

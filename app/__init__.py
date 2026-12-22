@@ -2,6 +2,7 @@ from flask import Flask, session, request, abort, get_flashed_messages
 from flask_session import Session
 import os
 import secrets
+import hmac
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -33,8 +34,19 @@ from app.blueprints.umm import umm_bp
 from app.blueprints.academics import academics_bp
 from app.blueprints.academics_mgmt import academics_mgmt_bp
 from app.blueprints.course_allocation import course_allocation_bp
+from app.blueprints.academics_reports import academics_reports_bp
 from app.blueprints.examination import examination_bp
 from app.blueprints.student_portal import student_portal_bp
+from app.blueprints.student_attendance import attendance_bp
+from app.blueprints.fee_management import fee_bp
+from app.blueprints.preadmission import preadmission_bp
+from app.blueprints.sar_admin import sar_admin_bp
+from app.blueprints.bill_tracking import bill_tracking_bp
+from app.blueprints.budget_management import budget_bp
+from app.blueprints.financial_accounts import accounts_bp
+from app.blueprints.pension import pension_bp
+from app.blueprints.pf import pf_bp
+from app.blueprints.pre_examination import pre_exam_bp
 
 app.register_blueprint(auth_bp, url_prefix='/auth')
 app.register_blueprint(main_bp) # Main remains at root
@@ -46,8 +58,20 @@ app.register_blueprint(umm_bp, url_prefix='/umm')
 app.register_blueprint(academics_bp, url_prefix='/academics')
 app.register_blueprint(academics_mgmt_bp, url_prefix='/academics')
 app.register_blueprint(course_allocation_bp, url_prefix='/academics')
+app.register_blueprint(academics_reports_bp, url_prefix='/academics')
 app.register_blueprint(examination_bp, url_prefix='/examination')
 app.register_blueprint(student_portal_bp, url_prefix='/student')
+app.register_blueprint(attendance_bp, url_prefix='/attendance')
+app.register_blueprint(fee_bp, url_prefix='/fee')
+app.register_blueprint(preadmission_bp, url_prefix='/preadmission')
+app.register_blueprint(sar_admin_bp, url_prefix='/sar_admin')
+app.register_blueprint(bill_tracking_bp, url_prefix='/bill_tracking')
+app.register_blueprint(budget_bp, url_prefix='/budget')
+app.register_blueprint(accounts_bp, url_prefix='/accounts')
+app.register_blueprint(pension_bp, url_prefix='/pension')
+app.register_blueprint(pf_bp, url_prefix='/pf')
+app.register_blueprint(pre_exam_bp, url_prefix='/pre_exam')
+
 
 # Global context processor for persistent navigation
 from app.db import DB, teardown_db
@@ -69,7 +93,7 @@ def normalize_double_prefixed_paths():
     # Normalize to /umm/... so users don't see blank pages or template errors.
     from flask import redirect
     p = request.path or ''
-    for seg in ('umm', 'establishment', 'hrms', 'leave', 'payroll', 'academics', 'examination', 'auth'):
+    for seg in ('umm', 'establishment', 'hrms', 'leave', 'payroll', 'academics', 'examination', 'attendance', 'fee', 'preadmission', 'sar_admin', 'bill_tracking', 'budget', 'accounts', 'pension', 'pf', 'pre_exam', 'auth'):
         double = f"/{seg}/{seg}/"
         if p.startswith(double):
             return redirect(p.replace(double, f"/{seg}/", 1), code=302)
@@ -84,11 +108,17 @@ def csrf_protect():
             return None
         
         token = session.get('_csrf_token')
-        submitted = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token')
+        submitted = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token') or request.headers.get('X-CSRFToken')
         
-        if not token or not submitted or token != submitted:
-            # Descriptive error for developer (visible in browser during debug)
-            abort(400, description=f"CSRF Error: Session Token {'Missing' if not token else 'Present'}, Submitted Token {'Missing' if not submitted else 'Present'}. Please refresh the page.")
+        if not token or not submitted or not hmac.compare_digest(str(token), str(submitted)):
+            if app.debug:
+                abort(400, description=f"CSRF Error: Session Token {'Missing' if not token else 'Present'}, Submitted Token {'Missing' if not submitted else 'Present'}. Please refresh the page.")
+            abort(400, description="Invalid or missing CSRF token. Please refresh the page and try again.")
+
+@app.after_request
+def set_owasp_security_headers(response):
+    from app.security import apply_owasp_headers
+    return apply_owasp_headers(response, request.path or '')
 
 @app.context_processor
 def inject_csrf_token():
@@ -104,7 +134,7 @@ def inject_navigation():
     from app.blueprints.umm import UMM_MENU_CONFIG
     from app.utils import get_page_url, PAGE_URL_MAPPING
 
-    NAV_CACHE_VERSION = '2026-02-20-nav-v2'
+    NAV_CACHE_VERSION = '2026-12-20-portal-v4'
 
     # Template context variables
     ctx = {
@@ -113,6 +143,7 @@ def inject_navigation():
         'current_mod_icon': None,
         'announcements': [],
         'pending_leaves_count': 0,
+        'pending_adj_count': 0,
         'assigned_modules': [],
         'current_mod_id': session.get('current_module_id'),
         'get_page_url': get_page_url,
@@ -152,7 +183,11 @@ def inject_navigation():
 
     def _norm(s):
         # Case-insensitive normalization for caption matching between DB and menu configs.
-        return " ".join(str(s or "").strip().split()).lower()
+        txt = " ".join(str(s or "").strip().split()).lower()
+        for suf in (' [report]', ' [a]'):
+            if txt.endswith(suf):
+                txt = txt[:-len(suf)].strip()
+        return txt
 
     if 'user_id' not in session:
         return ctx
@@ -167,10 +202,11 @@ def inject_navigation():
 
     all_rights = session.get('current_user_rights')
     
-    if not all_rights or session.get('cached_loc') != selected_loc:
+    if not all_rights or session.get('cached_loc') != selected_loc or session.get('nav_cache_ver') != NAV_CACHE_VERSION:
         all_rights = NavModel.get_user_page_rights(user_id, selected_loc)
         session['current_user_rights'] = all_rights
         session['cached_loc'] = selected_loc
+        session['nav_cache_ver'] = NAV_CACHE_VERSION
 
     if current_mod_id and str(current_mod_id).isdigit():
         ctx['current_mod'] = DB.fetch_one("SELECT pk_moduleId, modulename FROM UM_Module_Mst WHERE pk_moduleId = ?", [current_mod_id])
@@ -186,9 +222,15 @@ def inject_navigation():
     # MENU ENGINE
     menu = {}
     if current_mod_id:
-        def build_configured_menu(config, all_rights):
+        def build_configured_menu(config, all_rights, mod_id_filter=None):
             is_super = NavModel._is_super_admin(user_id)
-            allowed_pages = {r['PageName'] for r in all_rights if r['AllowView']}
+            if mod_id_filter is not None:
+                allowed_pages = {
+                    r['PageName'] for r in all_rights
+                    if r.get('AllowView') and str(r.get('fk_moduleId')) == str(mod_id_filter)
+                }
+            else:
+                allowed_pages = {r['PageName'] for r in all_rights if r.get('AllowView')}
             allowed_pages_norm = {_norm(p) for p in allowed_pages}
             built_menu = {}
             for main_cat, subs in config.items():
@@ -244,7 +286,40 @@ def inject_navigation():
             menu = build_configured_menu(LEAVE_MENU_CONFIG, all_rights)
         elif str(current_mod_id) == '63':
             from app.blueprints.auth import PORTAL_MENU_CONFIG
-            menu = build_configured_menu(PORTAL_MENU_CONFIG, all_rights)
+            menu = build_configured_menu(PORTAL_MENU_CONFIG, all_rights, mod_id_filter='63')
+        elif str(current_mod_id) == '74':
+            from app.blueprints.student_attendance import ATTENDANCE_MENU_CONFIG
+            menu = build_configured_menu(ATTENDANCE_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '64':
+            from app.blueprints.fee_management import FEE_MENU_CONFIG
+            menu = build_configured_menu(FEE_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '13':
+            from app.blueprints.payroll import HRMS_MENU_CONFIG
+            menu = build_configured_menu(HRMS_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '84':
+            from app.blueprints.preadmission import PREADMISSION_MENU_CONFIG
+            menu = build_configured_menu(PREADMISSION_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '81':
+            from app.blueprints.sar_admin import SAR_ADMIN_MENU_CONFIG
+            menu = build_configured_menu(SAR_ADMIN_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '82':
+            from app.blueprints.bill_tracking import BILL_TRACKING_MENU_CONFIG
+            menu = build_configured_menu(BILL_TRACKING_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '47':
+            from app.blueprints.budget_management import BUDGET_MENU_CONFIG
+            menu = build_configured_menu(BUDGET_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '14':
+            from app.blueprints.financial_accounts import ACCOUNTS_MENU_CONFIG
+            menu = build_configured_menu(ACCOUNTS_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '76':
+            from app.blueprints.pension import PENSION_MENU_CONFIG
+            menu = build_configured_menu(PENSION_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '87':
+            from app.blueprints.pf import PF_MENU_CONFIG
+            menu = build_configured_menu(PF_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '86':
+            from app.blueprints.pre_examination import PRE_EXAM_MENU_CONFIG
+            menu = build_configured_menu(PRE_EXAM_MENU_CONFIG, all_rights)
         else:
             # Truly Recursive N-Tier Builder
             all_pages = [r for r in all_rights if str(r['fk_moduleId']) == str(current_mod_id) and r['AllowView']]
@@ -285,9 +360,16 @@ def inject_navigation():
 
     if emp_id:
         ctx['pending_leaves_count'] = DB.fetch_scalar(
-            "SELECT COUNT(*) FROM SAL_Leave_Request_Mst WHERE fk_reportingto = ? AND leavestatus = 'S'",
+            "SELECT COUNT(*) FROM SAL_Leave_Request_Mst WHERE fk_reportingto = ? AND leavestatus = 'S' AND ISNULL(iscancelled, 'N') = 'N'",
             [emp_id]
-        )
+        ) or 0
+        try:
+            ctx['pending_adj_count'] = DB.fetch_scalar(
+                "SELECT COUNT(*) FROM SAL_LeaveAdjustmentRequest_Mst WHERE fk_reportingto = ? AND leaveadjstatus = 'S' AND ISNULL(iscancelled, 'N') = 'N'",
+                [emp_id]
+            ) or 0
+        except Exception:
+            ctx['pending_adj_count'] = 0
 
     # BREADCRUMBS & TABS LOGIC (Calculated on every request)
     ctx['academic_breadcrumb'] = []
@@ -321,7 +403,23 @@ def inject_navigation():
             current_page = request.view_args.get('page_name')
 
         # Disambiguate pages that share the same caption across modules.
-        if request.endpoint == 'umm.department_master':
+        if str(session.get('current_module_id')) == '30':
+            umm_ep_map = {
+                'umm.department_master': 'Department Master',
+                'umm.designation_master': 'Designation Master',
+                'umm.class_master': 'Class Master',
+                'umm.section_master': 'Section Master',
+                'umm.religion_master': 'Religion Master',
+                'umm.database_backup': 'Database Backup',
+                'umm.password_policies': 'Password Policies',
+                'umm.scheme_master': 'Scheme Master',
+                'umm.user_location_scheme_map': 'User Location Scheme Map',
+                'umm.financial_year_master': 'Financial Year Master',
+                'umm.change_financial_year': 'Change Financial Year',
+            }
+            if request.endpoint in umm_ep_map:
+                current_page = umm_ep_map[request.endpoint]
+        elif request.endpoint == 'umm.department_master':
             current_page = 'Department Master'
         
         # Establishment specific disambiguation
@@ -336,7 +434,8 @@ def inject_navigation():
                 'establishment.marital_status_master': 'Marital Status Master',
                 'establishment.fund_sponsor_master': 'Funds Sponsor Master',
                 'establishment.exam_type_master': 'ExamType Master',
-                'establishment.designation_category_master': 'Designation Category Master'
+                'establishment.designation_category_master': 'Designation Category',
+                'establishment.city_category_master': 'City-Category Master'
             }
             if request.endpoint in mapping:
                 current_page = mapping[request.endpoint]

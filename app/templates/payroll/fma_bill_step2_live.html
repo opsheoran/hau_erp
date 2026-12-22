@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">Search Bill(s)</span></div>
+        <form method="POST" action="{{ url_for('payroll.fma_bill_step2') }}" id="frmFma2Search">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="target_bill_id" id="fma2_target_bill_id" value="">
+            <input type="hidden" name="edit_id" value="{{ edit_id }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="17%">From Date</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" name="s_from_date" id="f2_from" class="textbox w-150 datepicker" value="{{ filters.s_from_date }}" autocomplete="off">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="f2_from" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="17%">To Date</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" name="s_to_date" id="f2_to" class="textbox w-150 datepicker" value="{{ filters.s_to_date }}" autocomplete="off">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="f2_to" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="s_ddo_id" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.s_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Sub-Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="s_sub_dept_id" class="dropdown w-250">
+                            <option value="">-- Select Sub-Department --</option>
+                            {% for sd in lookups.sub_departments %}
+                            <option value="{{ sd.id }}" {% if filters.s_sub_dept_id|string == sd.id|string %}selected{% endif %}>{{ sd.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="s_fund_id" class="dropdown w-250">
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.s_fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
+                    <td>
+                        <select name="s_scheme_id" class="dropdown w-250">
+                            <option value="">-- Select Scheme --</option>
+                            {% for sc in lookups.schemes %}
+                            <option value="{{ sc.id }}" {% if filters.s_scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">SOE</td><td class="colon">:</td>
+                    <td>
+                        <select name="s_soe_id" class="dropdown w-250">
+                            <option value="">-- Select SOE --</option>
+                            {% for soe in lookups.soes %}
+                            <option value="{{ soe.id }}" {% if filters.s_soe_id|string == soe.id|string %}selected{% endif %}>{{ soe.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
+                    <td><input type="text" name="s_manual_bill" class="textbox w-200" value="{{ filters.s_manual_bill }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill No</td><td class="colon">:</td>
+                    <td><input type="text" name="s_bill_no" class="textbox w-200" value="{{ filters.s_bill_no }}"></td>
+                    <td class="vtext">Bill Amount</td><td class="colon">:</td>
+                    <td><input type="text" name="s_bill_amt" class="textbox w-150" value="{{ filters.s_bill_amt }}"></td>
+                </tr>
+            </table>
+            <div style="margin:8px 0;">
+                <button type="submit" name="action" value="SEARCH_BILLS" class="button-common">SEARCH</button>
+                <button type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;">RESET</button>
+            </div>
+
+            {% if searched_bills %}
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" style="margin-top:8px;">
+                <thead>
+                    <tr class="header-style">
+                        <th>S.No.</th><th>Bill Date</th><th>Bill No.</th><th>Gross Amount</th><th>Net Amount</th>
+                        <th>EDIT</th><th>DELETE</th><th>UNDO SUBMIT BILL</th>
+                        <th>BILL PRINT</th><th>BANK SHEET</th><th>BANK SHEET EXCEL</th><th>PRINT BILL</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in bill_results %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" {% if b.is_submit %}style="background:#e6f4ea;"{% endif %}>
+                        <td align="center">{{ loop.index }}</td>
+                        <td align="center">{{ b.bill_date }}</td>
+                        <td align="left">{{ b.bill_no }}</td>
+                        <td align="right">{{ '%.2f'|format(b.gross_amt) }}</td>
+                        <td align="right">{{ '%.2f'|format(b.net_amt) }}</td>
+                        <td align="center">
+                            <a href="{{ url_for('payroll.fma_bill_step2', edit_id=b.id) }}" class="crud-icon" title="Open Bill Details">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" border="0">
+                            </a>
+                        </td>
+                        <td align="center">
+                            {% if not b.is_submit and not b.is_sent %}
+                            <button type="submit" name="action" value="DELETE_BILL" class="crud-icon" data-bid="{{ b.id }}" style="background:none;border:none;padding:0;cursor:pointer;" onclick="document.getElementById('fma2_target_bill_id').value=this.dataset.bid; return confirm('Delete this FMA bill?');">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                            </button>
+                            {% else %}-{% endif %}
+                        </td>
+                        <td align="center">
+                            {% if b.is_submit and not b.is_sent %}
+                            <button type="submit" name="action" value="UNDO_SUBMIT" class="button-common" data-bid="{{ b.id }}" onclick="document.getElementById('fma2_target_bill_id').value=this.dataset.bid; return confirm('Undo Submit for this bill?');">Undo Submit</button>
+                            {% else %}-{% endif %}
+                        </td>
+                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bill_print') }}" target="_blank">Bill Print</a></td>
+                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bank_sheet') }}" target="_blank">Bank Sheet</a></td>
+                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bank_sheet_excel') }}">Excel</a></td>
+                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='print_bill') }}" target="_blank">Print Bill</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="12" align="center" style="padding:8px;">No FMA bills found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+        </form>
+
+        {% if edit_detail %}
+        <div style="margin-top:16px; border-top:2px solid #2d5a27; padding-top:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-weight:bold; color:#0b5394;">Selected FMA Bill: {{ edit_detail.master.bill_no }} ({{ edit_detail.master.bill_date }}) | Total: {{ '%.2f'|format(edit_detail.master.net_amt) }}</span>
+                <a href="javascript:void(0);" id="lnkToggleFiles" style="font-weight:bold; color:#2d5a27; text-decoration:underline;">
+                    {{ 'Hide Upload Files' if show_files else 'Show Upload Files' }} ({{ edit_detail.files|length }})
+                </a>
+            </div>
+
+            <!-- List of Uploaded Files -->
+            <div id="pnlUploadedFiles" style="display:{{ 'block' if show_files else 'none' }}; margin-bottom:14px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Uploaded Files</span></div>
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="gvBillFiles">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S.No.</th><th>Employee</th><th>File Name</th><th>Download</th><th>DELETE</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in edit_detail.files %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="left">{{ f.emp_name or '-' }}</td>
+                            <td align="left">{{ f.file_name }}</td>
+                            <td align="center"><a href="{{ url_for('payroll.special_bill_file', file_id=f.id) }}">Download</a></td>
+                            <td align="center">
+                                <form method="POST" action="{{ url_for('payroll.fma_bill_step2') }}" style="display:inline;" onsubmit="return confirm('Delete this uploaded document?');">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="action" value="DELETE_FILE">
+                                    <input type="hidden" name="edit_id" value="{{ edit_id }}">
+                                    <input type="hidden" name="file_id" value="{{ f.id }}">
+                                    <button type="submit" class="crud-icon" style="background:none;border:none;padding:0;cursor:pointer;">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" align="center" style="padding:8px;">No uploaded files yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Employee Detail Grid with Per-Row Upload & Update -->
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgFMAEmpDetails">
+                <thead>
+                    <tr class="header-style">
+                        <th>S. No.</th><th>Emp Code</th><th>PF Number</th><th>EmpName</th><th>Account No.</th>
+                        <th>Total Amount</th><th>Remarks</th><th>IsFileUploaded</th><th>Upload Docs</th><th>Update Row</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for e in edit_detail.employees %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td align="left">{{ e.empcode }}</td>
+                        <td align="left">{{ e.pf_no }}</td>
+                        <td align="left">{{ e.empname }}</td>
+                        <td align="left">{{ e.account_no }}</td>
+                        <td align="right">
+                            <input type="text" form="frmRowUpd_{{ e.row_id }}" name="row_amount" class="textbox w-100" maxlength="8" style="text-align:right;" value="{{ '%.2f'|format(e.total_amt) }}">
+                        </td>
+                        <td align="left">
+                            <input type="text" form="frmRowUpd_{{ e.row_id }}" name="row_remarks" class="textbox w-150" maxlength="100" value="{{ e.remarks }}">
+                        </td>
+                        <td align="center" style="font-weight:bold; color:{{ '#2d5a27' if e.is_uploaded else '#888' }};">{{ 'Yes' if e.is_uploaded else 'No' }}</td>
+                        <td align="center">
+                            <form method="POST" action="{{ url_for('payroll.fma_bill_step2') }}" enctype="multipart/form-data" style="display:inline-flex; gap:4px; align-items:center;">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="UPLOAD_DOC">
+                                <input type="hidden" name="edit_id" value="{{ edit_id }}">
+                                <input type="hidden" name="row_emp_id" value="{{ e.pk_empid }}">
+                                <input type="file" name="doc_file" style="width:140px; font-size:11px;" required>
+                                <button type="submit" class="button-common" style="padding:2px 6px;">Upload</button>
+                            </form>
+                        </td>
+                        <td align="center">
+                            <form method="POST" action="{{ url_for('payroll.fma_bill_step2') }}" id="frmRowUpd_{{ e.row_id }}" style="display:inline;">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="UPDATE_ROW">
+                                <input type="hidden" name="edit_id" value="{{ edit_id }}">
+                                <input type="hidden" name="row_id" value="{{ e.row_id }}">
+                                <button type="submit" class="crud-icon" title="Save Row Changes" style="background:none;border:none;padding:0;cursor:pointer;">
+                                    <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Update" border="0">
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" align="center" style="padding:8px;">No employee records on this bill.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const lnk = document.getElementById('lnkToggleFiles');
+    if (lnk) {
+        lnk.addEventListener('click', function() {
+            const p = document.getElementById('pnlUploadedFiles');
+            const vis = p.style.display === 'block';
+            p.style.display = vis ? 'none' : 'block';
+            this.textContent = (vis ? 'Show Upload Files' : 'Hide Upload Files') + ' ({{ edit_detail.files|length if edit_detail else 0 }})';
+        });
+    }
+    document.querySelectorAll('.cal-trigger').forEach(function(img) {
+        img.addEventListener('click', function() {
+            const el = document.getElementById(this.dataset.target);
+            if (el && el._flatpickr) el._flatpickr.open(); else if (el) el.focus();
+        });
+    });
+});
+</script>
+{% endblock %}

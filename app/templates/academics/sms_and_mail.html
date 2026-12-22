@@ -76,6 +76,7 @@
 
     <div style="margin-top: 25px; padding: 15px; border: 1px solid #ddd; background: #fdfdfd;">
         <form method="POST" onsubmit="return validateMessage()">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="college_id" value="{{ filters.college_id }}">
             <input type="hidden" name="session_id" value="{{ filters.session_id }}">
             <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
@@ -215,7 +216,8 @@ function onDegreeChange() {
 }
 
 function setOptions(dropdown, data, defaultText) {
-    dropdown.innerHTML = '<option value="">' + defaultText + '</option>';
+    dropdown.replaceChildren();
+    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = defaultText; dropdown.appendChild(o0);
     data.forEach(function(item) {
         var opt = document.createElement('option');
         opt.value = item.id || item.pk_branchid;

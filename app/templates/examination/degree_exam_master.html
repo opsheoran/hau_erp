@@ -130,7 +130,7 @@
                             <td align="left">{{ m.exam }}</td>
                             <td>{{ m.session_from_name }}</td>
                             <td>
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editMap({{ m|tojson|safe }})'>
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ m|tojson }}' onclick="editMap(JSON.parse(this.dataset.item))">
                             </td>
                             <td>
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this mapping?');" style="display:inline;">

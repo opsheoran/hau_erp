@@ -251,22 +251,47 @@
         }
     </style>
     <style>
-        /* ===== GLOBAL MOBILE FIX ===== */
-        /* Prevent iOS Safari zoom on input focus (requires font-size >= 16px) */
-        input, select, textarea, button {
-            font-size: 16px;
+        /* ===== UNIFIED COMFORTABLE TABLES & CONTROLS ===== */
+        body { line-height: 1.55; font-size: 13.5px; }
+        table { border-collapse: collapse; line-height: 1.55; }
+        table.sp-table th, table.table-grid-view th {
+            background-color: #2d5a27;
+            color: #ffffff;
+            padding: 9px 12px;
+            font-size: 12.5px;
+            line-height: 1.45;
+            border: 1px solid #1f421b;
+        }
+        table.sp-table td, table.table-grid-view td {
+            padding: 8px 12px;
+            font-size: 13px;
+            line-height: 1.55;
+            border: 1px solid #d6dde3;
+            vertical-align: middle;
+        }
+        table.sp-table tbody tr:nth-child(even),
+        table.table-grid-view tbody tr:nth-child(even) { background-color: #f6f9f6; }
+        table.sp-table tbody tr:hover td,
+        table.table-grid-view tbody tr:hover td { background-color: #eaf4fc; }
+        input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="date"], select {
+            font-size: 13px;
+            line-height: 1.4;
+            min-height: 34px;
+            padding: 5px 10px;
+            border: 1px solid #b5c0ca;
+            border-radius: 4px;
         }
         input[type="checkbox"], input[type="radio"] {
             font-size: inherit;
-            width: 16px; height: 16px;
+            width: 15px; height: 15px;
+            accent-color: #2d5a27;
             flex-shrink: 0;
         }
-        /* Minimum tap target size */
-        button, a.btn-dl, a.logout-btn, .btn {
-            min-height: 40px;
+        /* Mobile iOS zoom prevention & touch targets */
+        @media (max-width: 768px) {
+            input, select, textarea, button { font-size: 16px; }
+            button, a.btn-dl, a.logout-btn, .btn { min-height: 40px; }
         }
-        /* All tables: no word-break issues */
-        table { border-collapse: collapse; }
         /* Utility: horizontal scroll wrapper */
         .tbl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; display: block; }
     </style>

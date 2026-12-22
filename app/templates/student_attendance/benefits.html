@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Attendance Benefits</span></div>
+    <div style="padding:10px;">
+        <form method="GET">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Admission No.</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="admission_no" value="{{ admission_no }}" class="textbox w-250" required placeholder="Enter Enrollment / Admission No.">
+                        <span class="required-star">*</span>
+                        <input type="submit" value="SEARCH" class="button-common" style="margin-left:8px;">
+                        <a href="{{ url_for('attendance.attendance_benefits') }}" class="button-common" style="margin-left:5px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if student %}
+        <div style="margin-top:15px; padding:10px; border:1px solid #ddd; background:#f9fbf9;">
+            <b>Student:</b> {{ student.fullname }} ({{ student.admission_no }}) &nbsp;|&nbsp;
+            <b>College:</b> {{ student.collegename }} &nbsp;|&nbsp;
+            <b>Degree:</b> {{ student.degreename }} &nbsp;|&nbsp;
+            <b>Semester:</b> {{ student.semester_roman }} ({{ student.sessionname }})
+        </div>
+
+        <form method="POST" style="margin-top:15px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="admission_no" value="{{ admission_no }}">
+            <input type="hidden" name="sid" value="{{ student.pk_sid }}">
+            <input type="hidden" name="degree_id" value="{{ student.fk_degreeid or '' }}">
+            <input type="hidden" name="semester_id" value="{{ student.fk_semesterid or '' }}">
+            <input type="hidden" name="session_id" value="{{ student.fk_curr_session or '' }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Benefit Date</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" id="attBenDate" name="att_date" value="{{ today_iso }}" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('attBenDate'); if(el && el._flatpickr) el._flatpickr.open();">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Benefit Type</td><td class="colon">:</td>
+                    <td width="32%">
+                        <select name="att_flag" class="textbox w-150">
+                            <option value="B">Benefit (B)</option>
+                            <option value="OD">On Duty (OD)</option>
+                        </select>
+                        <label style="margin-left:10px;"><input type="checkbox" name="is_medical" value="1"> Medical Ground</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <input type="text" name="remarks" class="textbox w-350" maxlength="500" placeholder="Medical / Sports / NCC / OD details">
+                        <input type="submit" value="SAVE BENEFIT" class="button-common" style="margin-left:8px;">
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Attendance Benefit History ({{ benefits|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th>
+                        <th width="12%">Date</th>
+                        <th width="12%">Session</th>
+                        <th width="10%">Semester</th>
+                        <th width="10%">Flag</th>
+                        <th width="10%">Medical</th>
+                        <th>Remarks</th>
+                        <th width="6%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in benefits %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td>
+                        <td>{{ b.att_date }}</td>
+                        <td>{{ b.sessionname }}</td>
+                        <td>{{ b.semester_roman }}</td>
+                        <td><b>{{ b.att_flag }}</b></td>
+                        <td>{{ 'Yes' if b.is_medical else 'No' }}</td>
+                        <td align="left">{{ b.remarks }}</td>
+                        <td>
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this attendance benefit?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="admission_no" value="{{ admission_no }}">
+                                <input type="hidden" name="id" value="{{ b.id }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:15px;">No attendance benefits recorded for this student.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif admission_no %}
+        <div style="margin-top:15px; color:#b71c1c;">No student found with Admission / Enrollment No. "{{ admission_no }}".</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

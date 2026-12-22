@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="hau-card ajax-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Course Assignment Report (For Teacher)</span>
+    </div>
+
+    <form method="POST" target="_blank" id="reportForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <table width="100%" class="form-table">
+            <tr>
+                <td class="vtext">College</td>
+                <td class="colon">:</td>
+                <td class="required" colspan="4">
+                    <select name="college_id" id="ddlCollege" class="textbox w-300" onchange="loadDegrees()">
+                        <option value="">--Select College--</option>
+                        {% for c in lookups.colleges %}
+                        <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Academic Session</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="session_id" id="ddlSession" class="textbox w-200">
+                        <option value="">Select Academic Session</option>
+                        {% for s in lookups.sessions %}
+                        <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+                <td class="vtext">Degree</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="degree_id" id="ddlDegree" class="textbox w-250" onchange="onDegreeChange()">
+                        <option value="">-- Select Degree --</option>
+                        {% for d in lookups.degrees %}
+                        <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Class</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="semester_id" id="ddlSemester" class="textbox w-200" onchange="onSemesterChange()">
+                        <option value="">-- Select Semester --</option>
+                        {% for s in lookups.semesters %}
+                        <option value="{{ s.id }}" {% if filters.semester_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select> *
+                </td>
+                <td class="vtext">Department</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="branch_id" id="ddlBranch" class="textbox w-250">
+                        <option value="">-- Select Department --</option>
+                        {% for b in lookups.branches %}
+                        <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Year</td>
+                <td class="colon">:</td>
+                <td>
+                    <select id="ddlYear" class="textbox w-150" disabled style="background-color: #f0f0f0;">
+                        <option value="">-- Select Year --</option>
+                        {% for y in lookups.years %}
+                        <option value="{{ y.pk_degreeyearid }}">{{ y.degreeyear_char }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">Theory/Practical</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="coursetype" id="ddlCourseType" class="textbox w-200" onchange="loadBatches()">
+                        <option value="">---Select---</option>
+                        <option value="T">Theory</option>
+                        <option value="P">Practical</option>
+                    </select> *
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Batch</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="batch_id" id="ddlBatch" class="textbox w-200">
+                        <option value="">--Select Batch--</option>
+                    </select>
+                </td>
+                <td class="vtext">Report Format</td>
+                <td class="colon">:</td>
+                <td>
+                    <label style="margin-right: 10px;"><input type="radio" name="rpt_format" value="1"> Word Format</label>
+                    <label style="margin-right: 10px;"><input type="radio" name="rpt_format" value="2"> Excel Format</label>
+                    <label><input type="radio" name="rpt_format" value="3" checked> PDF Format</label>
+                </td>
+            </tr>
+            <tr>
+                <td></td>
+                <td colspan="5" style="padding-top: 10px;">
+                    <input type="submit" value="VIEW" class="button-common">
+                    <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('course_allocation.teacher_course_assignment_report_hod') }}'">
+                </td>
+            </tr>
+        </table>
+    </form>
+</div>
+
+<script>
+function setOptions(ddl, items, placeholder) {
+    ddl.textContent = '';
+    var def = document.createElement('option');
+    def.value = '';
+    def.textContent = placeholder;
+    ddl.appendChild(def);
+    (items || []).forEach(function(it) {
+        var o = document.createElement('option');
+        o.value = it.id || it.pk_semesterid || it.pk_degreeyearid;
+        o.textContent = it.name || it.semester_roman || it.degreeyear_char || '';
+        ddl.appendChild(o);
+    });
+}
+function loadDegrees() {
+    var cid = document.getElementById('ddlCollege').value;
+    if (!cid) return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
+        .then(function(r) { return r.json(); })
+        .then(function(d) { setOptions(document.getElementById('ddlDegree'), d, '-- Select Degree --'); });
+}
+function onDegreeChange() {
+    var cid = document.getElementById('ddlCollege').value;
+    var did = document.getElementById('ddlDegree').value;
+    if (!did) return;
+    fetch('/academics/api/get_degree_semesters/' + encodeURIComponent(did))
+        .then(function(r) { return r.json(); })
+        .then(function(d) { setOptions(document.getElementById('ddlSemester'), d, '-- Select Semester --'); });
+    if (cid) {
+        fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degree/' + encodeURIComponent(did) + '/specializations')
+            .then(function(r) { return r.json(); })
+            .then(function(d) { setOptions(document.getElementById('ddlBranch'), d, '-- Select Department --'); });
+    }
+}
+function onSemesterChange() {
+    var sem = document.getElementById('ddlSemester').value;
+    if (!sem) return;
+    fetch('/academics/api/get_semester_year/' + encodeURIComponent(sem))
+        .then(function(r) { return r.json(); })
+        .then(function(d) { if (d && d.pk_degreeyearid) document.getElementById('ddlYear').value = d.pk_degreeyearid; });
+    loadBatches();
+}
+function loadBatches() {
+    var cid = document.getElementById('ddlCollege').value;
+    var did = document.getElementById('ddlDegree').value;
+    var sem = document.getElementById('ddlSemester').value;
+    var ct = document.getElementById('ddlCourseType').value;
+    if (!cid || !did || !sem || !ct) return;
+    fetch('/academics/api/get_batches?college_id=' + encodeURIComponent(cid) + '&degree_id=' + encodeURIComponent(did) + '&semester_id=' + encodeURIComponent(sem) + '&type_tp=' + encodeURIComponent(ct))
+        .then(function(r) { return r.json(); })
+        .then(function(d) { setOptions(document.getElementById('ddlBatch'), d, '--Select Batch--'); });
+}
+</script>
+{% endblock %}

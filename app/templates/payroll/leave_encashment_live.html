@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmLeaveEncash" action="{{ url_for(endpoint, page=pagination.page) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" value="{{ edit_row.id if edit_row else '' }}">
+            <input type="hidden" name="emp_id" id="le_emp_id" value="{{ emp_id }}">
+            <input type="hidden" id="le_da_rate" value="{{ emp_info.da_rate if emp_info else 58 }}">
+            <input type="hidden" id="le_emp_basic" value="{{ emp_info.basic_pay if emp_info else 0 }}">
+            <input type="hidden" id="le_emp_gp" value="{{ emp_info.grade_pay if emp_info else 0 }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Name</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%">
+                        <input type="text" id="le_emp_name" class="textbox w-200" readonly value="{{ ('[ ' ~ emp_info.manualempcode ~ ' ] ' ~ emp_info.empname) if emp_info else '' }}">
+                        <a href="javascript:void(0);" id="btnLeEmpSearch" title="Search Employee" style="vertical-align:middle; margin-left:4px;">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" alt="Search" style="vertical-align:middle; cursor:pointer; border:0;">
+                        </a>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Department</td><td class="colon" width="1%">:</td>
+                    <td width="31%"><input type="text" id="le_dept" class="textbox w-250" disabled value="{{ emp_info.dept_name if emp_info else '' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">{{ 'Controlling Officer' if is_arrear else 'DDO' }}</td><td class="colon">:</td>
+                    <td><input type="text" id="le_ddo" class="textbox w-250" disabled value="{{ (emp_info.controlling_name if is_arrear else emp_info.ddo_name) if emp_info else '' }}"></td>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td><input type="text" id="le_desig" class="textbox w-250" disabled value="{{ emp_info.desig_name if emp_info else '' }}"></td>
+                </tr>
+                {% if not is_arrear %}
+                <tr>
+                    <td class="vtext">Employee Category</td><td class="colon">:</td>
+                    <td><input type="text" id="le_cat" class="textbox w-250" disabled value="{{ emp_info.emp_category if emp_info else '' }}"></td>
+                    <td colspan="3"></td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td class="vtext">Leave Type</td><td class="colon">:</td>
+                    <td class="{{ '' if is_arrear else 'required' }}">
+                        <select name="leave_id" id="le_leave_type" class="dropdown w-250">
+                            <option value="">-- Select Leave Type--</option>
+                            {% for lt in lookups.leave_types %}
+                            <option value="{{ lt.id }}" {% if (edit_row and edit_row.fk_leaveid|string == lt.id|string) or (not edit_row and lt.id == 2) %}selected{% endif %}>{{ lt.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if not is_arrear %}<span class="required-star">*</span>{% endif %}
+                    </td>
+                    <td class="vtext">{{ 'Encashment Revised Date' if is_arrear else 'Encashment Date' }}</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="encash_date" id="le_encash_date" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ edit_row.encash_date if edit_row else '' }}" autocomplete="off" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="le_encash_date" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Leave Balance</td><td class="colon">:</td>
+                    <td><input type="text" id="le_balance" class="textbox w-150" readonly value="{{ '%.0f'|format(emp_info.leave_balance) if emp_info else '' }}"></td>
+                    {% if is_arrear %}
+                    <td class="vtext">Basic Pay</td><td class="colon">:</td>
+                    <td><input type="text" name="basic_pay" id="le_basic_pay" class="textbox w-150" maxlength="8" value="{{ '%.2f'|format(edit_row.basic_pay) if edit_row else ('%.2f'|format(emp_info.basic_pay) if emp_info else '') }}"></td>
+                    {% else %}
+                    <td class="vtext">Cashable Leaves</td><td class="colon">:</td>
+                    <td><input type="text" id="le_cashable" class="textbox w-150" readonly value="{{ '%.0f'|format(emp_info.cashable_leaves) if emp_info else '' }}"></td>
+                    {% endif %}
+                </tr>
+                {% if is_arrear %}
+                <tr>
+                    <td class="vtext">Cashable Leaves</td><td class="colon">:</td>
+                    <td><input type="text" id="le_cashable" class="textbox w-150" readonly value="{{ '%.0f'|format(emp_info.cashable_leaves) if emp_info else '' }}"></td>
+                    <td class="vtext">Grade Pay</td><td class="colon">:</td>
+                    <td><input type="text" name="grade_pay" id="le_grade_pay" class="textbox w-150" maxlength="8" value="{{ '%.2f'|format(edit_row.grade_pay) if edit_row else ('%.2f'|format(emp_info.grade_pay) if emp_info else '0.00') }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Leaves to be Encashed</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="encashed_leaves" id="le_leaves" class="textbox w-150" maxlength="10" required value="{{ '%.0f'|format(edit_row.encashed_leaves) if edit_row else '' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Dearness Allowance</td><td class="colon">:</td>
+                    <td><input type="text" name="da_val" id="le_da_val" class="textbox w-150" maxlength="8" value="{{ '%.2f'|format(edit_row.da_val) if edit_row else ('%.2f'|format(emp_info.monthly_da) if emp_info else '0.00') }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">SpecialPay</td><td class="colon">:</td>
+                    <td><input type="text" name="special_pay" id="le_sp" class="textbox w-150" maxlength="8" value="{{ '%.2f'|format(edit_row.special_pay) if edit_row else '0.00' }}"></td>
+                    <td class="vtext">Personal Pay</td><td class="colon">:</td>
+                    <td><input type="text" name="personal_pay" id="le_pp" class="textbox w-150" maxlength="8" value="{{ '%.2f'|format(edit_row.personal_pay) if edit_row else '0.00' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Drawn Pay Amount</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="drawn_pay" id="le_drawn_pay" class="textbox w-150" maxlength="10" required value="{{ '%.2f'|format(edit_row.drawn_pay) if edit_row else '0.00' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Drawn DA Amount</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="drawn_da" id="le_drawn_da" class="textbox w-150" maxlength="10" required value="{{ '%.2f'|format(edit_row.drawn_da) if edit_row else '0.00' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td><button type="button" id="btnLeCalculate" class="button-common">Click to Calculate</button></td>
+                    <td class="vtext">Encashment Amount</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="total_amt" id="le_total_amt" class="textbox w-150" readonly value="{{ '%.2f'|format(edit_row.total_amt) if edit_row else '0.00' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td class="vtext">Leaves to be Encashed</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="encashed_leaves" id="le_leaves" class="textbox w-150" maxlength="10" required value="{{ '%.0f'|format(edit_row.encashed_leaves) if edit_row else '' }}">
+                        <span class="required-star">*</span>
+                        <button type="button" id="btnLeCalculate" class="button-common" style="margin-left:6px;">Click to Calculate</button>
+                    </td>
+                    <td class="vtext">Encashment Amount</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="total_amt" id="le_total_amt" class="textbox w-150" readonly value="{{ '%.2f'|format(edit_row.total_amt) if edit_row else '0.00' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td class="vtext">Income Tax (%)</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="it_pct" id="le_it_pct" class="textbox w-150" maxlength="2" required value="{{ edit_row.it_pct if edit_row else '0' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Income Tax Amount</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="it_amt" id="le_it_amt" class="textbox w-150" readonly value="{{ '%.2f'|format(edit_row.it_amt) if edit_row else '0.00' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Pay Amount</td><td class="colon">:</td>
+                    <td><input type="text" name="pay_amt" id="le_pay_amt" class="textbox w-150" readonly value="{{ '%.2f'|format(edit_row.pay_amt) if edit_row else '0.00' }}"></td>
+                    <td class="vtext">DA Amount</td><td class="colon">:</td>
+                    <td><input type="text" name="da_amt" id="le_da_amt" class="textbox w-150" readonly value="{{ '%.2f'|format(edit_row.da_amt) if edit_row else '0.00' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Net Amount</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="net_amt" id="le_net_amt" class="textbox w-150" readonly style="font-weight:bold;" value="{{ '%.2f'|format(edit_row.net_amt) if edit_row else '0.00' }}">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td><textarea name="remarks" rows="2" maxlength="200" class="textbox w-250" style="min-height:42px;">{{ edit_row.remarks if edit_row else '' }}</textarea></td>
+                </tr>
+            </table>
+
+            <div style="margin-top:10px;">
+                <input type="submit" name="action" value="{{ 'UPDATE' if edit_row else 'SAVE' }}" class="button-common">
+                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+            </div>
+        </form>
+
+        <!-- Grid: List of Leave Encashment Details -->
+        <div style="margin-top:16px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Leave Encashment Details</span></div>
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgDetails">
+                <thead>
+                    <tr class="header-style">
+                        <th>S. No.</th>
+                        <th>Employee Name</th>
+                        <th>Leave Type</th>
+                        <th>Encash. Date</th>
+                        <th>Encash. Leaves</th>
+                        <th>Encash. Amt</th>
+                        <th>Income Tax</th>
+                        <th>Net Amount</th>
+                        <th>EDIT</th>
+                        <th>DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">{{ ((pagination.page - 1) * pagination.per_page) + loop.index }}</td>
+                        <td align="left">{{ r.emp_name }}</td>
+                        <td align="left">{{ r.leave_type }}</td>
+                        <td align="center">{{ r.encash_date }}</td>
+                        <td align="center">{{ "%.0f"|format(r.encashed_leaves) }}</td>
+                        <td align="right">{{ "%.2f"|format(r.encash_amt) }}</td>
+                        <td align="right">{{ "%.2f"|format(r.income_tax) }}</td>
+                        <td align="right">{{ "%.2f"|format(r.net_amount) }}</td>
+                        <td align="center">
+                            {% if not r.fk_billid %}
+                            <a href="{{ url_for(endpoint, emp_id=r.fk_empid, edit_id=r.id, page=pagination.page) }}" class="crud-icon" title="Edit">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" border="0">
+                            </a>
+                            {% else %}Billed{% endif %}
+                        </td>
+                        <td align="center">
+                            {% if not r.fk_billid %}
+                            <form method="POST" action="{{ url_for(endpoint, page=pagination.page) }}" style="display:inline;" onsubmit="return confirm('Delete this Leave Encashment record?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="id" value="{{ r.id }}">
+                                <input type="hidden" name="emp_id" value="{{ r.fk_empid }}">
+                                <button type="submit" class="crud-icon" title="Delete" style="background:none; border:none; padding:0; cursor:pointer;">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                </button>
+                            </form>
+                            {% else %}-{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" align="center" style="padding:10px;">No records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+    </div>
+</div>
+
+<!-- Employee Search Modal -->
+<div id="leSearchModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.45); z-index:9999;">
+    <div style="background:#fff; width:760px; max-width:94%; margin:4% auto; border:2px solid #2d5a27; padding:12px;">
+        <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Employee Search</span>
+            <a href="javascript:void(0);" id="btnLeModalClose" style="color:#fff; font-weight:bold; text-decoration:none;">X</a>
+        </div>
+        <table class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:8px;">
+            <tr>
+                <td class="vtext" width="20%">Emp Code / Manual Code</td><td class="colon" width="1%">:</td>
+                <td width="29%"><input type="text" id="le_m_code" class="textbox w-150"></td>
+                <td class="vtext" width="20%">Employee Name</td><td class="colon" width="1%">:</td>
+                <td width="29%"><input type="text" id="le_m_name" class="textbox w-150"></td>
+            </tr>
+        </table>
+        <div style="margin:8px 0;">
+            <button type="button" id="btnLeModalSearch" class="button-common">SEARCH</button>
+        </div>
+        <div style="max-height:220px; overflow:auto;">
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th>S.No.</th><th>Select</th><th>Employee Code (M)</th><th>Employee Name</th><th>DDO</th><th>Designation</th>
+                    </tr>
+                </thead>
+                <tbody id="tbLeModalRows"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+const LE_IS_ARREAR = {{ 'true' if is_arrear else 'false' }};
+const LE_API_SEARCH = {{ url_for('payroll.api_recovery_emp_search')|tojson }};
+const LE_PAGE_URL = {{ url_for(endpoint)|tojson }};
+
+function leNum(v) { const n = parseFloat(String(v || '0')); return isNaN(n) ? 0 : n; }
+
+function leCalculate() {
+    const leaves = leNum((document.getElementById('le_leaves') || {}).value);
+    const itPct = leNum((document.getElementById('le_it_pct') || {}).value);
+    let payAmt = 0, daAmt = 0;
+    if (LE_IS_ARREAR) {
+        const bp = leNum((document.getElementById('le_basic_pay') || {}).value);
+        const gp = leNum((document.getElementById('le_grade_pay') || {}).value);
+        const sp = leNum((document.getElementById('le_sp') || {}).value);
+        const pp = leNum((document.getElementById('le_pp') || {}).value);
+        const daV = leNum((document.getElementById('le_da_val') || {}).value);
+        const drwP = leNum((document.getElementById('le_drawn_pay') || {}).value);
+        const drwD = leNum((document.getElementById('le_drawn_da') || {}).value);
+        payAmt = Math.round((bp + gp + sp + pp) * leaves / 30.0) - drwP;
+        daAmt = Math.round(daV * leaves / 30.0) - drwD;
+    } else {
+        const bp = leNum((document.getElementById('le_emp_basic') || {}).value);
+        const gp = leNum((document.getElementById('le_emp_gp') || {}).value);
+        const daRate = leNum((document.getElementById('le_da_rate') || {}).value);
+        payAmt = Math.round((bp + gp) * leaves / 30.0);
+        daAmt = Math.round(payAmt * daRate / 100.0);
+    }
+    const tot = payAmt + daAmt;
+    const itAmt = Math.round(tot * itPct / 100.0);
+    const net = tot - itAmt;
+    document.getElementById('le_pay_amt').value = payAmt.toFixed(2);
+    document.getElementById('le_da_amt').value = daAmt.toFixed(2);
+    document.getElementById('le_total_amt').value = tot.toFixed(2);
+    document.getElementById('le_it_amt').value = itAmt.toFixed(2);
+    document.getElementById('le_net_amt').value = net.toFixed(2);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const btnCalc = document.getElementById('btnLeCalculate');
+    const itPct = document.getElementById('le_it_pct');
+    if (btnCalc) btnCalc.addEventListener('click', leCalculate);
+    if (itPct) itPct.addEventListener('input', leCalculate);
+
+    const modal = document.getElementById('leSearchModal');
+    const btnOpen = document.getElementById('btnLeEmpSearch');
+    const btnClose = document.getElementById('btnLeModalClose');
+    const btnSearch = document.getElementById('btnLeModalSearch');
+
+    if (btnOpen && modal) btnOpen.addEventListener('click', function() { modal.style.display = 'block'; });
+    if (btnClose && modal) btnClose.addEventListener('click', function() { modal.style.display = 'none'; });
+    if (btnSearch) btnSearch.addEventListener('click', async function() {
+        const qs = new URLSearchParams({
+            manual_code: (document.getElementById('le_m_code') || {}).value || '',
+            emp_name: (document.getElementById('le_m_name') || {}).value || '',
+        });
+        const data = await fetch(LE_API_SEARCH + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : { items: [] });
+        const tb = document.getElementById('tbLeModalRows');
+        while (tb.firstChild) tb.removeChild(tb.firstChild);
+        (data.items || []).forEach(function(e, idx) {
+            const tr = document.createElement('tr');
+            tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+            const tdNo = document.createElement('td'); tdNo.align = 'center'; tdNo.textContent = String(idx + 1); tr.appendChild(tdNo);
+            const tdSel = document.createElement('td'); tdSel.align = 'center';
+            const a = document.createElement('a'); a.href = LE_PAGE_URL + '?emp_id=' + encodeURIComponent(e.pk_empid);
+            a.textContent = 'Select'; a.style.color = '#0b5394'; a.style.fontWeight = 'bold';
+            tdSel.appendChild(a); tr.appendChild(tdSel);
+            [e.manualempcode || e.empcode, e.empname, e.ddo_name, e.desig_name].forEach(function(val) {
+                const td = document.createElement('td'); td.textContent = String(val || ''); tr.appendChild(td);
+            });
+            tb.appendChild(tr);
+        });
+    });
+
+    document.querySelectorAll('.cal-trigger').forEach(function(img) {
+        img.addEventListener('click', function() {
+            const el = document.getElementById(this.dataset.target);
+            if (el && el._flatpickr) el._flatpickr.open(); else if (el) el.focus();
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,57 +1,361 @@
 {% extends "base.html" %}
 {% block content %}
-{% block extra_head %}
-<style>
-    .tablesubheading { 
-        background-color: #2d5a27 !important; 
-        color: #ffffff !important; 
-        font-weight: bold; 
-        padding: 5px 10px; 
-        font-size: 12px; 
-        border: 1px solid #1e3d1a; 
-        display: block; 
-        width: 100%;
-        box-sizing: border-box;
-    }
-</style>
-{% endblock %}
-<div class="hau-card ajax-card">
-    <div class="tablesubheading">Leave Extend Request</div>
-    <div style="padding: 15px;">
-        <form method="POST">
-            <table class="form-table">
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
+
+<div class="leave-page">
+    <div class="tablesubheading" style="margin-top:0;">Leave Request (Extend / Reduce)</div>
+
+    <div class="hau-card">
+        {% if emp %}
+        <div style="margin-bottom:8px; font-weight:bold; color:#1b6ec2; font-size:12.5px;">
+            {{ emp.empcode }} | {{ emp.empname }} | {{ emp.designation }}
+        </div>
+        {% endif %}
+
+        <!-- Live ERP Top 8-Column Employee Leave Balance Table (gvEmpLeaves) -->
+        <div class="grid-scroll" style="margin-bottom:14px;">
+            <table class="table-grid-view" id="gvEmpLeaves">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:50px;">S.No.</th>
+                        <th>Leave Type</th>
+                        <th>Total Leave (Days)</th>
+                        <th>Availed Leave (Days)</th>
+                        <th>Adjusted Leave (Days)</th>
+                        <th>Balance Leave (Days)</th>
+                        <th>Applied Leave (Days)</th>
+                        <th>Applied Balance Leave(Days)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in balances %}
+                    {% set has_app = (row.applied|float) > 0 %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ row.leavetype }}</td>
+                        <td align="right">{{ "{:,.3f}".format(row.total|float) }}</td>
+                        <td align="right">{{ "{:,.2f}".format(row.availed|float) }}</td>
+                        <td align="right">{{ "{:,.2f}".format(row.adjusted|float) }}</td>
+                        <td align="right">{{ "{:,.3f}".format(row.balance|float) }}</td>
+                        <td align="right" {% if has_app %}style="color:#ff0000; font-weight:bold;"{% endif %}>{{ "{:,.2f}".format(row.applied|float) }}</td>
+                        <td align="right" {% if has_app %}style="color:#cc0000; font-weight:bold;"{% endif %}>{{ "{:,.3f}".format(row.applied_balance|float) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:12px; color:#777;">No leave balance records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <form method="POST" id="extendForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SUBMIT">
+            <input type="hidden" name="leave_days" id="ext_leave_days" value="0">
+            <input type="hidden" id="ext_loc_id" value="{{ emp.fk_locid if emp else session.get('selected_loc', '') }}">
+
+            <table class="form-table" style="margin-top:6px;">
                 <tr>
-                    <td class="vtext" width="20%">Select Approved Leave to Extend</td><td class="colon">:</td>
-                    <td>
-                        <select name="req_id" class="dropdown" style="width: 400px;" required>
-                            <option value="">-- Select Approved Leave --</option>
+                    <td class="vtext" width="18%">Leave Request</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="taken_id" id="ddlLeave" class="dropdown w-300" onchange="onSelectApprovedLeave(this)" required>
+                            <option value="">-- Leave Type | From Date | To Date --</option>
                             {% for l in leaves %}
-                            <option value="{{ l.id }}">{{ l.name }}</option>
+                            <option value="{{ l.RequestID }}"
+                                    data-ro="{{ l.reporting_to_name or (ro.name if ro else '') }}"
+                                    data-leaveid="{{ l.fk_leaveid }}"
+                                    data-from="{{ l.from_iso }}"
+                                    data-to="{{ l.to_iso }}"
+                                    data-contact="{{ l.contactno }}"
+                                    {% if selected_taken_id == l.RequestID|string %}selected{% endif %}>
+                                {{ l.display_text }}
+                            </option>
                             {% endfor %}
-                        </select> <span class="required">*</span>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Reporting To</td>
+                    <td class="colon">:</td>
+                    <td width="32%">
+                        <input type="text" id="txtReportingToforCancel" class="textbox w-250" value="{{ ro.name if ro else '' }}" readonly>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Extend Up To</td><td class="colon">:</td>
-                    <td>
-                        <input type="date" name="extend_date" class="textbox" style="width: 150px;" required> <span class="required">*</span>
+                    <td class="vtext">Purpose</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="purpose" id="ddlPurpose" class="dropdown w-200" required>
+                            <option value="">Select Purpose</option>
+                            <option value="Leave Extend" selected>Leave Extend</option>
+                            <option value="Leave Reduce">Leave Reduce</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Remarks</td>
+                    <td class="colon">:</td>
+                    <td><textarea name="remarks" id="txtRemarks" class="textbox w-250" rows="2"></textarea></td>
+                </tr>
+            </table>
+
+            <!-- Live Original Leave Detail Grid (gvLeaves) -->
+            <div id="origLeaveDetailBox" style="display:none; margin-top:10px;">
+                <div class="tablesubheading">Leave Detail</div>
+                <div class="grid-scroll">
+                    <table class="table-grid-view">
+                        <thead>
+                            <tr class="header-style"><th style="width:55px;">S.No.</th><th>Date</th><th>Day</th><th>Leave Type</th><th>Half Day</th></tr>
+                        </thead>
+                        <tbody id="origLeaveDetailBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="tablesubheading">Extension / Revised Leave Details</div>
+            <table class="form-table" style="margin-top:6px;">
+                <tr>
+                    <td class="vtext" width="18%">Reporting To</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <input type="hidden" name="reporting_to" id="ext_ro_id" value="{{ ro.id if ro else '' }}">
+                        <input type="text" id="txtReportingTo" class="textbox w-200" value="{{ ro.name if ro else '' }}" readonly required>
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="emp-search-btn" onclick="openEmpSearch('ext_ro_id', 'txtReportingTo')" title="Search Reporting Officer"> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Leave Type</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="leave_id" id="ddlLeaveType" class="dropdown w-200" required>
+                            <option value="">-- Select Leave Type --</option>
+                            {% for lt in leave_types %}
+                            <option value="{{ lt.id }}">{{ lt.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Extension Reason</td><td class="colon">:</td>
-                    <td>
-                        <textarea name="reason" class="textbox" style="width: 400px; height: 60px;"></textarea>
+                    <td class="vtext">From Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="from_date" id="txtFDate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" required> <span class="required-star">*</span>
                     </td>
+                    <td class="vtext">To Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="to_date" id="txtTDate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" required> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Station Leave From</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="station_from" id="txtSFDate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                    <td class="vtext">Station Leave To</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="station_to" id="txtSTDate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Contact Number</td>
+                    <td class="colon">:</td>
+                    <td class="required"><input type="text" name="contact" id="txtContactNo" class="textbox w-200" maxlength="10" value="{{ emp.cell_number if emp else '' }}" required> <span class="required-star">*</span></td>
+                    <td class="vtext">With Medical</td>
+                    <td class="colon">:</td>
+                    <td><input type="checkbox" name="is_medical" id="chkWMed"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Recommend Employee Code</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="hidden" name="rec1" id="ext_rec1_id">
+                        <input type="text" id="txtEmployeeName" class="textbox w-200" readonly placeholder="-- Search Employee --">
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="emp-search-btn" onclick="openEmpSearch('ext_rec1_id', 'txtEmployeeName')" title="Search Employee">
+                    </td>
+                    <td class="vtext">Commuted leave</td>
+                    <td class="colon">:</td>
+                    <td><input type="checkbox" name="is_commuted" id="chkcommLeave"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Reason For Leave</td>
+                    <td class="colon">:</td>
+                    <td class="required"><textarea name="reason" id="txtReason" class="textbox w-250" rows="2" required></textarea> <span class="required-star">*</span></td>
+                    <td class="vtext">Leave of Kind Due</td>
+                    <td class="colon">:</td>
+                    <td><input type="checkbox" name="is_study" id="chkFStd"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Address During Leave</td>
+                    <td class="colon">:</td>
+                    <td colspan="4"><textarea name="add_inst" id="txtaddofinstitution" class="textbox w-300" rows="2"></textarea></td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td style="padding-top: 15px;">
-                        <input type="submit" value="SUBMIT REQUEST" class="button-common" style="background:#3c8dbc; color:white;">
-                        <input type="reset" value="RESET" class="button-common" style="margin-left:10px;">
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="button" class="button-common" onclick="calcExtendDays()">CALCULATE</button>
+                        <button type="submit" class="button-common button-success" style="margin-left:8px;">SUBMIT</button>
+                        <a href="{{ url_for('leave.leave_extend_request') }}" class="button-common button-secondary" style="margin-left:8px;">RESET</a>
+                        <span id="ext_calc_msg" style="margin-left:10px; font-weight:bold; color:#2d5a27;"></span>
                     </td>
                 </tr>
             </table>
+
+            <div id="extBreakupBox" style="display:none; margin-top:12px;">
+                <div class="tablesubheading">Calculated Extension Breakup</div>
+                <div class="grid-scroll">
+                    <table class="table-grid-view">
+                        <thead><tr class="header-style"><th style="width:55px;">S.No.</th><th>Date</th><th>Day</th><th>Status</th></tr></thead>
+                        <tbody id="extBreakupBody"></tbody>
+                    </table>
+                </div>
+            </div>
         </form>
     </div>
+
+    <div class="tablesubheading">List of Leave Adjustment Request</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:48px;">S.No.</th>
+                        <th>Reporting To</th>
+                        <th>Leave Type</th>
+                        <th>Adj. Req. Date</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Status</th>
+                        <th>Remarks</th>
+                        <th style="width:65px;">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in history %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ h.ReportingTo or '-' }}</td>
+                        <td>{{ h.LeaveType }}</td>
+                        <td align="center">{{ h.RequestDate }}</td>
+                        <td align="center">{{ h.FromDate }}</td>
+                        <td align="center">{{ h.ToDate }}</td>
+                        <td align="right">{{ "{:,.2f}".format(h.Days|float) }}</td>
+                        <td align="center">
+                            <span class="status-badge {% if h.Status == 'Approved' %}status-approved{% elif h.Status == 'Rejected' %}status-rejected{% else %}status-pending{% endif %}">{{ h.Status }}</span>
+                        </td>
+                        <td>{{ h.Remarks }}</td>
+                        <td align="center">
+                            {% if h.StatusCode == 'S' %}
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this request?')">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="adj_id" value="{{ h.RequestID }}">
+                                <button type="submit" class="crud-icon-btn" title="Delete">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "includes/pagination.html" %}
+    </div>
 </div>
+
+<script>
+function onSelectApprovedLeave(sel) {
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt || !opt.value) {
+        document.getElementById('origLeaveDetailBox').style.display = 'none';
+        return;
+    }
+    if (opt.dataset.ro) document.getElementById('txtReportingToforCancel').value = opt.dataset.ro;
+    if (opt.dataset.leaveid) document.getElementById('ddlLeaveType').value = opt.dataset.leaveid;
+    if (opt.dataset.contact) document.getElementById('txtContactNo').value = opt.dataset.contact;
+    if (opt.dataset.to) {
+        const dt = new Date(opt.dataset.to);
+        dt.setDate(dt.getDate() + 1);
+        const dd = String(dt.getDate()).padStart(2, '0');
+        const mm = String(dt.getMonth() + 1).padStart(2, '0');
+        const nextDmy = `${dd}/${mm}/${dt.getFullYear()}`;
+        const fEl = document.getElementById('txtFDate');
+        if (fEl) {
+            fEl.value = nextDmy;
+            if (fEl._flatpickr) fEl._flatpickr.setDate(nextDmy, true, 'd/m/Y');
+        }
+    }
+    fetch(`/leave/api/taken_daywise/${encodeURIComponent(opt.value)}`)
+        .then(r => r.json())
+        .then(d => {
+            const rows = d.rows || [];
+            const box = document.getElementById('origLeaveDetailBox');
+            const body = document.getElementById('origLeaveDetailBody');
+            body.textContent = '';
+            if (rows.length) {
+                rows.forEach((r, i) => {
+                    const tr = document.createElement('tr');
+                    tr.className = (i + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
+                    [
+                        { txt: String(i + 1), align: 'center' },
+                        { txt: r.leavedate || '', align: 'center' },
+                        { txt: r.day_name || '', align: 'center' },
+                        { txt: r.LeaveType || '', align: '' },
+                        { txt: r.ishalfday ? 'Yes' : 'No', align: 'center' },
+                    ].forEach(c => {
+                        const td = document.createElement('td');
+                        if (c.align) td.align = c.align;
+                        td.textContent = c.txt;
+                        tr.appendChild(td);
+                    });
+                    body.appendChild(tr);
+                });
+                box.style.display = 'block';
+            } else {
+                box.style.display = 'none';
+            }
+        }).catch(() => {});
+}
+
+function calcExtendDays() {
+    const f = document.getElementById('txtFDate').value;
+    const t = document.getElementById('txtTDate').value;
+    const lid = document.getElementById('ddlLeaveType').value;
+    const loc = document.getElementById('ext_loc_id').value;
+    const isComm = document.getElementById('chkcommLeave').checked ? 'true' : 'false';
+    if (!f || !t || !lid) { alert('Please select Leave Type, From Date, and To Date.'); return; }
+    fetch(`/leave/api/calculate_days?from=${encodeURIComponent(f)}&to=${encodeURIComponent(t)}&loc_id=${encodeURIComponent(loc)}&leave_id=${encodeURIComponent(lid)}&commuted=${isComm}`)
+        .then(r => r.json())
+        .then(d => {
+            document.getElementById('ext_leave_days').value = d.days || 0;
+            document.getElementById('ext_calc_msg').textContent = `Calculated Leave Days: ${d.days || 0}`;
+            const rows = d.rows || [];
+            const body = document.getElementById('extBreakupBody');
+            body.textContent = '';
+            if (rows.length) {
+                rows.forEach((r, i) => {
+                    const tr = document.createElement('tr');
+                    tr.className = (i + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
+                    [String(i + 1), r.date || '', r.day || ''].forEach(v => {
+                        const td = document.createElement('td');
+                        td.align = 'center';
+                        td.textContent = v;
+                        tr.appendChild(td);
+                    });
+                    const tdSt = document.createElement('td');
+                    tdSt.align = 'center';
+                    if (r.counted) {
+                        tdSt.textContent = r.day_status || 'Leave';
+                    } else {
+                        const sp = document.createElement('span');
+                        sp.style.color = '#8a6d3b';
+                        sp.style.fontWeight = 'bold';
+                        sp.textContent = r.day_status || 'Off';
+                        tdSt.appendChild(sp);
+                    }
+                    tr.appendChild(tdSt);
+                    body.appendChild(tr);
+                });
+                document.getElementById('extBreakupBox').style.display = 'block';
+            }
+        });
+}
+</script>
 {% endblock %}

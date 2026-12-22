@@ -105,16 +105,7 @@
         }
         textarea.textbox { height: auto; }
 
-        /* FIXED WIDTH CLASSES FOR UNIFORMITY */
-        .w-50 { width: 50px !important; }
-        .w-75 { width: 75px !important; }
-        .w-100 { width: 100px !important; }
-        .w-120 { width: 120px !important; }
-        .w-150 { width: 150px !important; }
-        .w-180 { width: 180px !important; }
-        .w-200 { width: 200px !important; }
-        .w-250 { width: 250px !important; }
-        .w-300 { width: 300px !important; }
+        /* Control widths are managed centrally by static/hau_erp_unified.css */
 
         /* Legacy width aliases (close enough to live) */
         .dropdownvvlong { width: 300px !important; }
@@ -202,7 +193,7 @@
 
         .filter-table { width: 100%; border-collapse: collapse; }
         .filter-table td { padding: 3px 5px; vertical-align: middle; }
-        .vtext { font-weight: bold; color: #444; font-size: 10px; }
+        .vtext { font-weight: bold; color: #333; font-size: 11.5px; }
         .colon { width: 15px; text-align: center; font-weight: bold; }
 
         .pager-style { margin-top: 15px; text-align: center; font-family: Verdana; font-size: 11px; width: 100%; }
@@ -232,6 +223,8 @@
             object-fit: contain;
         }
     </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal_ui.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='hau_erp_unified.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='marks_entry.css') }}">
 </head>
 <body>
@@ -240,8 +233,8 @@
         <div class="logo-text">CCS HAU ERP</div>
         <div style="display: flex; gap: 20px; align-items: center;">
             <span>Welcome: <b>{{ session.user_name }}</b></span>
-            <a href="{{ url_for('main.reset_module') }}" class="button-common" style="background:#eee; color:#333; border-color:#ccc">My Modules</a>
-            <a href="{{ url_for('auth.logout') }}" class="button-common" style="background:#d9534f; border-color:#d43f3a">Logout</a>
+            <a href="{{ url_for('main.reset_module') }}" class="button-common button-secondary">My Modules</a>
+            <a href="{{ url_for('auth.logout') }}" class="button-common button-danger">Logout</a>
         </div>
     </div>
 
@@ -352,7 +345,7 @@
     </div>
 
     <!-- BREADCRUMBS -->
-    {% if academic_breadcrumb or umm_breadcrumb or establishment_breadcrumb or leave_breadcrumb or examination_breadcrumb %}
+    {% if academic_breadcrumb or umm_breadcrumb or establishment_breadcrumb or leave_breadcrumb or examination_breadcrumb or attendance_breadcrumb or fee_breadcrumb or hrms_breadcrumb %}
     <div class="brdcums no-print">
         <div class="brdcrmsinnerdiv" style="display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center;">
@@ -363,7 +356,7 @@
                 {% else %}
                 <img style="margin-right: 10px; height: 24px;" src="{{ url_for('static', filename='images/inside-pg-logo.png') }}">
                 {% endif %}
-                {% set breadcrumb = academic_breadcrumb or umm_breadcrumb or establishment_breadcrumb or leave_breadcrumb or examination_breadcrumb %}
+                {% set breadcrumb = academic_breadcrumb or umm_breadcrumb or establishment_breadcrumb or leave_breadcrumb or examination_breadcrumb or attendance_breadcrumb or fee_breadcrumb or hrms_breadcrumb %}
                 {% for item in breadcrumb %}
                     {% if not loop.last %}
                         <span>{{ item }}</span>&nbsp;&gt;&nbsp;
@@ -380,12 +373,12 @@
     {% endif %}
 
     <!-- TABBED MENU -->
-    {% if academic_tabs or umm_tabs or establishment_tabs or leave_tabs or examination_tabs %}
+    {% if academic_tabs or umm_tabs or establishment_tabs or leave_tabs or examination_tabs or attendance_tabs or fee_tabs or hrms_tabs %}
     <table class="tabbing-table no-print" border="0" cellspacing="0" cellpadding="0">
         <tr>
             <td class="tabbing-td">
                 <div style="display: flex; flex-wrap: wrap; gap: 2px;">
-                    {% set active_tabs = academic_tabs or umm_tabs or establishment_tabs or leave_tabs or examination_tabs %}
+                    {% set active_tabs = academic_tabs or umm_tabs or establishment_tabs or leave_tabs or examination_tabs or attendance_tabs or fee_tabs or hrms_tabs %}
                     {% for tab in active_tabs %}
                     <a href="{{ tab.url }}" class="{{ 'tabgs' if tab.active else 'tabg' }}" style="float: none; margin-bottom: 2px;">{{ tab.name }}</a>
                     {% endfor %}
@@ -409,86 +402,115 @@
         </div>
     </div>
 
-    <!-- User Requested Global Form Styling Overrides -->
-    <style>
-        .form-table .vtext {
-            text-align: right !important;
-            padding-right: 10px;
-        }
-        .form-table .textbox, 
-        .form-table input[type="text"], 
-        .form-table input[type="number"], 
-        .form-table input[type="email"], 
-        .form-table textarea {
-            border-radius: 6px !important;
-            padding: 1px 8px !important;
-            height: auto !important;
-            min-height: 22px;
-            min-width: 0;
-            border: 1px solid #aaa;
-            box-shadow: inset 0 1px 2px rgba(0,0,0,0.1);
-            font-family: Verdana, Arial, sans-serif;
-            font-size: 10px;
-            box-sizing: border-box;
-            margin-bottom: 3px;
-        }
-
-        /* Clean native select handling without height auto bug */
-        .form-table select,
-        .form-table select.textbox,
-        .form-table select.dropdown,
-        .form-table select.dropdownlong,
-        .form-table select.dropdownvvlong {
-            min-width: 0;
-            border: 1px solid #aaa;
-            border-radius: 6px;
-            font-family: Verdana, Arial, sans-serif;
-            font-size: 10px;
-            background-color: #fff;
-            height: 22px;
-            padding: 1px 4px;
-            margin-bottom: 3px;
-        }
-        
-        .form-table .textbox:focus, 
-        .form-table select:focus,
-        .form-table input:focus {
-            border-color: #66afe9;
-            box-shadow: inset 0 1px 1px rgba(0,0,0,.075), 0 0 8px rgba(102,175,233,.6) !important;
-            outline: none;
-        }
-    </style>
+    <!-- Unified styling is loaded via static/hau_erp_unified.css -->
     
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Initialize Flatpickr for all date inputs, .datepicker, and .flatpickr class
-            function initDatePickers(selector = "input[type='date'], .datepicker, .flatpickr") {
-                document.querySelectorAll(selector).forEach(function(el) {
-                    if (el.dataset.fp_init) return;
+            function _dmyToIso(val) {
+                if (!val) return '';
+                var s = String(val).trim();
+                var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+                if (m) return m[3] + '-' + m[2] + '-' + m[1];
+                return s;
+            }
+
+            function _isCalIcon(node) {
+                if (!node || node.nodeType !== 1 || node.tagName !== 'IMG') return false;
+                var src = (node.getAttribute('src') || '').toLowerCase();
+                return src.indexOf('calbtn') !== -1 ||
+                       node.classList.contains('date-icon') ||
+                       node.classList.contains('cal-trigger') ||
+                       node.classList.contains('datepicker-trigger');
+            }
+
+            // Initialize MIT Flatpickr cleanly: ALWAYS 1 visible input + 1 calbtn.gif trigger icon
+            function initDatePickers(selector, scope) {
+                selector = selector || "input[type='date'], .datepicker, .flatpickr";
+                var root = scope || document;
+                root.querySelectorAll(selector).forEach(function(el) {
+                    if (!el || el.dataset.fp_init === "true" || el._flatpickr || el.classList.contains('flatpickr-alt-input')) return;
+                    if (el.type === 'hidden') return;
                     el.dataset.fp_init = "true";
-                    
-                    // Wrap input in a container for the icon if not already wrapped
-                    if (!el.parentElement.classList.contains('date-container')) {
-                        const wrapper = document.createElement('div');
+
+                    var wrapper = (el.parentElement && el.parentElement.classList.contains('date-container'))
+                        ? el.parentElement
+                        : null;
+
+                    // Reuse any manual calbtn.gif trigger already placed next to this input
+                    var icon = null;
+                    if (_isCalIcon(el.nextElementSibling)) {
+                        icon = el.nextElementSibling;
+                    } else if (wrapper) {
+                        var wImgs = wrapper.querySelectorAll('img');
+                        for (var k = 0; k < wImgs.length; k++) {
+                            if (_isCalIcon(wImgs[k])) { icon = wImgs[k]; break; }
+                        }
+                    }
+
+                    if (!wrapper) {
+                        wrapper = document.createElement('div');
                         wrapper.className = 'date-container';
                         el.parentNode.insertBefore(wrapper, el);
                         wrapper.appendChild(el);
-                        
-                        // Add calendar icon
-                        const icon = document.createElement('img');
-                        icon.src = "{{ url_for('static', filename='calbtn.gif') }}";
+                    }
+
+                    if (icon) {
+                        icon.classList.add('date-icon');
+                        icon.removeAttribute('onclick');
+                        wrapper.appendChild(icon);
+                    } else {
+                        icon = document.createElement('img');
+                        icon.src = "{{ url_for('static', filename='images/calbtn.gif') }}";
+                        icon.alt = "Calendar";
                         icon.className = 'date-icon';
                         wrapper.appendChild(icon);
-                        
+                    }
+
+                    // Remove any duplicate calendar icons inside or immediately following this wrapper
+                    var wrapperIcons = Array.prototype.slice.call(wrapper.querySelectorAll('img')).filter(_isCalIcon);
+                    for (var i = 1; i < wrapperIcons.length; i++) {
+                        wrapperIcons[i].remove();
+                    }
+                    while (_isCalIcon(wrapper.nextElementSibling)) {
+                        wrapper.nextElementSibling.remove();
+                    }
+
+                    // Normalize initial DD/MM/YYYY value -> YYYY-MM-DD so Flatpickr parses it cleanly
+                    var rawVal = (el.value || '').trim();
+                    if (/^\d{2}\/\d{2}\/\d{4}$/.test(rawVal)) {
+                        el.value = _dmyToIso(rawVal);
+                    }
+
+                    if (typeof flatpickr === 'function') {
+                        var cleanAltClasses = (el.className || 'textbox')
+                            .replace(/\b(datepicker|flatpickr|flatpickr-input)\b/g, '')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                        if (!cleanAltClasses) cleanAltClasses = 'textbox';
                         flatpickr(el, {
                             dateFormat: "Y-m-d",
                             altInput: true,
                             altFormat: "d/m/Y",
+                            altInputClass: cleanAltClasses + " flatpickr-alt-input",
                             allowInput: true,
-                            disableMobile: "true",
+                            disableMobile: true,
                             clickOpens: true,
                             onReady: function(selectedDates, dateStr, instance) {
-                                icon.onclick = function() { instance.open(); };
+                                if (instance.altInput) {
+                                    // Prevent altInput from EVER being re-initialized as a second datepicker
+                                    instance.altInput.classList.remove('datepicker', 'flatpickr');
+                                    instance.altInput.classList.add('flatpickr-alt-input');
+                                    instance.altInput.dataset.fp_init = "true";
+                                    if (el.style && el.style.width) {
+                                        instance.altInput.style.width = el.style.width;
+                                    }
+                                    instance.altInput.placeholder = el.placeholder || 'DD/MM/YYYY';
+                                    wrapper.appendChild(icon);
+                                }
+                                icon.onclick = function(ev) {
+                                    ev.preventDefault();
+                                    instance.open();
+                                };
                             }
                         });
                     }
@@ -496,9 +518,11 @@
             }
 
             initDatePickers();
-            
+
             // Expose to window for dynamic content (like AJAX rows)
-            window.reinitDatePickers = initDatePickers;
+            window.reinitDatePickers = function(selector, scope) {
+                initDatePickers(selector, scope);
+            };
         });
 
         function toggleDropdownMenus() {
@@ -781,6 +805,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const newCard = doc.querySelector('.ajax-card');
             if (newCard) {
                 card.innerHTML = newCard.innerHTML;
+                if (typeof window.reinitDatePickers === 'function') {
+                    window.reinitDatePickers(null, card);
+                }
             } else {
                 // If the entire page changed (e.g. redirect out of AJAX scope), just reload
                 window.location.href = res.url;

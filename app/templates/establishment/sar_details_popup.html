@@ -1,66 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SAR / ACR Full Review Dossier - {{ main.empname }}</title>
 <style>
-    .popup-container { font-family: Verdana; font-size: 11px; padding: 10px; }
-    .popup-header { background: #3c8dbc; color: white; padding: 8px; font-weight: bold; font-size: 12px; margin-bottom: 10px; }
-    .info-table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
-    .info-table td { padding: 4px; border: 1px solid #ddd; }
-    .label-cell { background: #f9f9f9; font-weight: bold; width: 25%; }
-    .data-grid { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    .data-grid th { background: #e4eaff; padding: 6px; border: 1px solid #ddd; font-weight: bold; text-align: left; }
-    .data-grid td { padding: 6px; border: 1px solid #ddd; }
-    .section-title { background: #eee; padding: 5px; font-weight: bold; margin-top: 15px; border-left: 3px solid #3c8dbc; }
+    body { margin: 0; padding: 0; font-family: Verdana, Arial, sans-serif; font-size: 11px; color: #222; background: #fff; }
+    .popup-container { padding: 12px 16px 24px; }
+    .uni-banner { text-align: center; border-bottom: 2px solid #2d5a27; padding-bottom: 8px; margin-bottom: 10px; }
+    .uni-banner img { height: 50px; vertical-align: middle; margin-right: 10px; }
+    .uni-title { font-size: 13px; font-weight: bold; color: #2d5a27; }
+    .uni-sub { font-size: 11px; font-weight: bold; color: #444; margin-top: 2px; }
+    .popup-header { background: #2d5a27; color: #fff; padding: 8px 12px; font-weight: bold; font-size: 12px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; border-radius: 3px; }
+    .hdr-btn { background: #fff; color: #2d5a27; border: 1px solid #fff; padding: 3px 10px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 11px; border-radius: 2px; margin-left: 6px; }
+    .hdr-btn:hover { background: #eef6ee; }
+    .section-title { background: #2d5a27; color: #fff; padding: 5px 10px; font-weight: bold; font-size: 11px; margin-top: 14px; margin-bottom: 6px; border-radius: 2px; }
+    .sub-title { background: #eef4ee; color: #1b4332; padding: 4px 8px; font-weight: bold; font-size: 11px; margin-top: 8px; margin-bottom: 4px; border-left: 3px solid #2d5a27; }
+    .info-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    .info-table td { padding: 5px 7px; border: 1px solid #d0d7d0; vertical-align: top; }
+    .label-cell { background: #f4f7f4; font-weight: bold; width: 22%; color: #2d5a27; }
+    .data-grid { width: 100%; border-collapse: collapse; margin-top: 4px; margin-bottom: 8px; }
+    .data-grid th { background: #e8f0e8; color: #1b4332; padding: 5px 6px; border: 1px solid #c5d1c5; font-weight: bold; text-align: left; font-size: 10.5px; }
+    .data-grid td { padding: 5px 6px; border: 1px solid #d6ded6; vertical-align: top; line-height: 1.45; }
+    .data-grid tr:nth-child(even) td { background: #fafcfa; }
+    .text-block { border: 1px solid #d6ded6; background: #fbfdfb; padding: 7px 9px; white-space: pre-wrap; line-height: 1.5; margin-bottom: 8px; min-height: 22px; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: bold; }
+    .badge-ok { background: #d4edda; color: #155724; }
+    .badge-sub { background: #d1ecf1; color: #0c5460; }
+    .badge-pend { background: #fff3cd; color: #856404; }
+    .empty-msg { color: #777; font-style: italic; text-align: center; padding: 6px; }
+    @media print { .no-print { display: none !important; } }
 </style>
-
+</head>
+<body>
 <div class="popup-container">
-    <div class="popup-header">Self Assessment Report (SAR) Details - {{ main.empname }}</div>
-    
+    <div class="uni-banner">
+        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU">
+        <div style="display:inline-block; vertical-align:middle; text-align:left;">
+            <div class="uni-title">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
+            <div class="uni-sub">SELF ASSESSMENT REPORT (SAR) / ANNUAL CONFIDENTIAL REPORT — COMPLETE REVIEW VIEW</div>
+        </div>
+    </div>
+
+    <div class="popup-header">
+        <span>
+            {{ main.empname }} [{{ main.empcode }}] &mdash; {{ main.category_name }} SAR ({{ main.fin_year or '-' }})
+        </span>
+        <span class="no-print">
+            <a href="{{ request.path }}?export=pdf" target="_blank" class="hdr-btn">PRINT OFFICIAL PDF</a>
+        </span>
+    </div>
+
+    {# ── 1. EMPLOYEE BASIC & SERVICE DETAILS ── #}
+    <div class="section-title">1. Employee Profile &amp; Service Particulars</div>
     <table class="info-table">
         <tr>
-            <td class="label-cell">Employee Name</td><td>{{ main.empname }}</td>
-            <td class="label-cell">Designation</td><td>{{ main.designation }}</td>
+            <td class="label-cell">Employee Name</td><td><b>{{ main.empname }}</b> ({{ main.empcode }})</td>
+            <td class="label-cell">SAR / Financial Year</td><td><b>{{ main.fin_year or '-' }}</b></td>
         </tr>
         <tr>
-            <td class="label-cell">Department</td><td>{{ main.dept_name }}</td>
-            <td class="label-cell">HAU Joining Date</td><td>{{ main.hau_doj_fmt }}</td>
+            <td class="label-cell">Designation</td><td>{{ main.sar_designation or main.designation or '-' }}</td>
+            <td class="label-cell">Department / Office</td><td>{{ main.department or '-' }}</td>
         </tr>
         <tr>
-            <td class="label-cell">Basic Pay</td><td>{{ main.BasicPay }}</td>
-            <td class="label-cell">Grade Pay</td><td>{{ main.GradePay }}</td>
+            <td class="label-cell">DDO</td><td>{{ main.ddo_name or '-' }}</td>
+            <td class="label-cell">Department Specialization</td><td>{{ main.specialization or '-' }}</td>
         </tr>
         <tr>
-            <td class="label-cell">Period From</td><td>{{ main.PeriodFrom }}</td>
-            <td class="label-cell">Period To</td><td>{{ main.PeriodTo }}</td>
+            <td class="label-cell">HAU Joining Date</td><td>{{ main.doj_fmt or '-' }}</td>
+            <td class="label-cell">Present Post Joining Date</td><td>{{ main.joining_post_fmt or '-' }}</td>
         </tr>
-    </table>
-
-    <div class="section-title">Publications</div>
-    <table class="data-grid">
-        <tr><th width="10%">S.No</th><th>Description</th></tr>
-        {% for pub in publications %}
-        <tr><td>{{ loop.index }}</td><td>{{ pub.description }}</td></tr>
-        {% else %}
-        <tr><td colspan="2" align="center">No publications recorded.</td></tr>
-        {% endfor %}
-    </table>
-
-    <div class="section-title">Activities (Teaching / Research / Extension)</div>
-    <table class="data-grid">
         <tr>
-            <th width="10%">S.No</th>
-            <th width="20%">Activity Type</th>
-            <th>Description</th>
-            <th>Additional Info</th>
-        </tr>
-        {% for act in activities %}
-        <tr>
-            <td>{{ loop.index }}</td>
+            <td class="label-cell">Basic Pay / Grade Pay</td><td>Rs. {{ '{:,.2f}'.format(main.eff_basic or 0) }} / Rs. {{ '{:,.2f}'.format(main.eff_gp or 0) }}</td>
+            <td class="label-cell">Submission Status &amp; Date</td>
             <td>
-                {% if act.Activity == 1 %}Teaching{% elif act.Activity == 2 %}Research{% elif act.Activity == 3 %}Extension{% else %}Other{% endif %}
+                {% if main.FinalApproval %}<span class="badge badge-ok">Approved / Finalized</span>
+                {% elif main.IsSubmit == 'Y' %}<span class="badge badge-sub">Submitted</span>
+                {% else %}<span class="badge badge-pend">Draft / Pending</span>{% endif %}
+                {% if main.submit_date_fmt %} &nbsp;({{ main.submit_date_fmt }}){% endif %}
             </td>
-            <td>{{ act.description }}</td>
-            <td>{{ act.description1 or '' }}</td>
         </tr>
-        {% else %}
-        <tr><td colspan="4" align="center">No activities recorded.</td></tr>
-        {% endfor %}
+        <tr>
+            <td class="label-cell">Reporting Officer</td><td>{{ main.reporting_officer_name or '-' }}{% if main.reporting_officer_code %} ({{ main.reporting_officer_code }}){% endif %}</td>
+            <td class="label-cell">Reviewing / Accepting Officer</td>
+            <td>
+                Rev: {{ main.review_officer_name or '-' }} &nbsp;|&nbsp; Acc: {{ main.accepting_officer_name or '-' }}
+            </td>
+        </tr>
+    </table>
+
+    {# ── NON-TEACHING ACR EVALUATION (Category 2) ── #}
+    {% if main.fk_categoryid == 2 and dossier.nt_eval %}
+    {% set ev = dossier.nt_eval %}
+    <div class="section-title">Annual Confidential Report — Non-Teaching Assessment</div>
+    <table class="info-table">
+        <tr><td class="label-cell">Assessment Period</td><td colspan="3">{{ ev.from_fmt or '-' }} to {{ ev.to_fmt or '-' }}</td></tr>
+        <tr>
+            <td class="label-cell">1. Industry &amp; Conscientiousness</td><td>{{ ev.industry or '-' }}</td>
+            <td class="label-cell">2. Neatness in Work</td><td>{{ ev.workneatness or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">3. Capacity &amp; Intelligence</td><td>{{ ev.capacity or '-' }}</td>
+            <td class="label-cell">4. Devotion to Duty</td><td>{{ ev.dutydevotion or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">5. Quickness in Disposal</td><td>{{ ev.workdisposalquickness or '-' }}</td>
+            <td class="label-cell">6. Amenability to Discipline</td><td>{{ ev.discipline or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">7. Attitude (Seniors / Equals / Juniors)</td><td>{{ ev.attitudetoseniors or '-' }} / {{ ev.attitudetoequals or '-' }} / {{ ev.attitudetojuniors or '-' }}</td>
+            <td class="label-cell">8. Punctuality</td><td>{{ ev.punctuality or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">9. Integrity</td><td>{{ ev.integrity or '-' }}</td>
+            <td class="label-cell">10. Available on Off-Days</td><td>{{ ev.availableonoffdays or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">11. Fitness for Promotion</td><td>{{ ev.fitforpromotion or '-' }}</td>
+            <td class="label-cell">12. Timely Delivery of Services</td><td>{{ ev.timelyservices or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">13. Defects (if any)</td><td>{{ ev.defects or '-' }}</td>
+            <td class="label-cell">14. Progress in Audit Settlement</td><td>{{ ev.progressmade or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">15. Overall Grading</td>
+            <td colspan="3"><b>{{ ev.grade_desc or ev.grade_rpt_desc or main.grade_reporting or 'Pending' }}</b></td>
+        </tr>
+    </table>
+    {% endif %}
+
+    {# ── FOURTH CLASS ACR EVALUATION (Category 3) ── #}
+    {% if main.fk_categoryid == 3 and dossier.fc_eval %}
+    {% set fc = dossier.fc_eval %}
+    <div class="section-title">Annual Confidential Report — Fourth Class Assessment</div>
+    <table class="info-table">
+        <tr>
+            <td class="label-cell">Educational Qualification</td><td>{{ fc.educationalQual or '-' }}</td>
+            <td class="label-cell">Attached Officer / Branch</td><td>{{ fc.attachedOfficerBranch or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">Intelligence</td><td>{{ fc.intelligence or '-' }}</td>
+            <td class="label-cell">Discipline</td><td>{{ fc.discipilne or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">Honesty &amp; Integrity</td><td>{{ fc.honestyintegrity or '-' }}</td>
+            <td class="label-cell">Punctuality</td><td>{{ fc.punctuality or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">Duty Observation</td><td>{{ fc.dutyobservation or '-' }}</td>
+            <td class="label-cell">Fit for Promotion / Retain</td><td>{{ fc.fitforpromotion or '-' }} / {{ fc.retainunderself or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">Reporting / Accepting / Final Grade</td>
+            <td colspan="3"><b>{{ fc.grade_rpt_desc or '-' }} / {{ fc.grade_acc_desc or '-' }} / {{ fc.grade_final_desc or '-' }}</b></td>
+        </tr>
+    </table>
+    {% endif %}
+
+    {# ── PERIOD OF ABSENCE FROM DUTY (Section 1e) ── #}
+    <div class="section-title">1(e). Period of Absence from Duty (Leaves Availed)</div>
+    {% set leave_labels = {
+        1: '1. On leave of the kind due for Personal Work',
+        2: '2. On leave of the kind due for Study Purpose',
+        3: '3. Study leave for doing Ph.D',
+        4: '4. On leave for undergoing Training etc.'
+    } %}
+    <table class="data-grid">
+        <thead>
+            <tr><th width="6%">S.No.</th><th width="46%">Leave Category</th><th width="16%">From Date</th><th width="16%">To Date</th><th width="16%">No. of Days</th></tr>
+        </thead>
+        <tbody>
+            {% if dossier.leaves %}
+                {% for lv in dossier.leaves %}
+                <tr>
+                    <td align="center">{{ loop.index }}</td>
+                    <td>{{ leave_labels.get(lv.leaveid, 'Leave') }}</td>
+                    <td align="center">{{ lv.from_fmt or lv.fromdate or '-' }}</td>
+                    <td align="center">{{ lv.to_fmt or lv.todate or '-' }}</td>
+                    <td align="center">{{ lv.nodays or '-' }}</td>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr><td colspan="5" class="empty-msg">NIL — No period of absence recorded.</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+
+    {# ── 2. PUBLICATIONS & IPR / VARIETIES / TECHNOLOGY ── #}
+    <div class="section-title">2. Publications, Patents, Varieties &amp; Technologies Developed</div>
+    <div class="sub-title">2.1 Publications with NAAS Rating &ge; 6.0 ({{ dossier.pubs_naas|length }})</div>
+    <table class="data-grid">
+        <thead><tr><th width="7%">S.No.</th><th>Publication Details (Authors, Year, Volume, Number, Journal &amp; NAAS Rating)</th></tr></thead>
+        <tbody>
+            {% for p in dossier.pubs_naas %}
+            <tr><td align="center">{{ loop.index }}</td><td>{{ p.description }}</td></tr>
+            {% else %}
+            <tr><td colspan="2" class="empty-msg">No publications with NAAS rating &ge; 6.0 recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="sub-title">2.2 Publications with NAAS Rating &lt; 6.0 / Other Publications ({{ dossier.pubs|length }})</div>
+    <table class="data-grid">
+        <thead><tr><th width="7%">S.No.</th><th>Publication Details</th></tr></thead>
+        <tbody>
+            {% for p in dossier.pubs %}
+            <tr><td align="center">{{ loop.index }}</td><td>{{ p.description }}</td></tr>
+            {% else %}
+            <tr><td colspan="2" class="empty-msg">No other publications recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <table class="info-table">
+        <tr><td class="label-cell">2(a) Patent / Copyright Submitted / Published / Granted</td><td>{{ main.PatentCopyright or 'NIL' }}</td></tr>
+        <tr><td class="label-cell">2(b) Varieties Released (State / Central)</td><td>{{ main.VarietiesReleased or 'NIL' }}</td></tr>
+        <tr><td class="label-cell">2(c) Technology Developed / Discovery / Invention / New Traits</td><td>{{ main.TechnologyDeveloped or 'NIL' }}</td></tr>
+    </table>
+
+    {# ── 3(a). TEACHING ── #}
+    <div class="section-title">3(a). Teaching — Courses Taught, Guidance, Seminars &amp; Instructional Material</div>
+    <div class="sub-title">i(a) Independent Courses Taught ({{ dossier.courses_ind|length }})</div>
+    <table class="data-grid">
+        <thead>
+            <tr><th width="5%">S.No.</th><th width="10%">Semester</th><th width="10%">Year</th><th width="15%">Course Code</th><th>Course Title</th><th width="10%">Credits</th><th width="10%">Students</th></tr>
+        </thead>
+        <tbody>
+            {% for c in dossier.courses_ind %}
+            <tr>
+                <td align="center">{{ loop.index }}</td>
+                <td align="center">{{ c.Semester or '-' }}</td>
+                <td align="center">{{ c.semYear or '-' }}</td>
+                <td><b>{{ c.course or '-' }}</b></td>
+                <td>{{ c.title or '-' }}</td>
+                <td align="center">{{ c.creditHours or '-' }}</td>
+                <td align="center">{{ c.totStu or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="empty-msg">No independent courses recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="sub-title">i(b) Shared Courses Taught ({{ dossier.courses_sh|length }})</div>
+    <table class="data-grid">
+        <thead>
+            <tr><th width="5%">S.No.</th><th width="10%">Semester</th><th width="10%">Year</th><th width="14%">Course Code</th><th>Course Title</th><th width="9%">Credits</th><th width="16%">Shared With</th><th width="9%">Students</th></tr>
+        </thead>
+        <tbody>
+            {% for c in dossier.courses_sh %}
+            <tr>
+                <td align="center">{{ loop.index }}</td>
+                <td align="center">{{ c.Semester or '-' }}</td>
+                <td align="center">{{ c.semYear or '-' }}</td>
+                <td><b>{{ c.course or '-' }}</b></td>
+                <td>{{ c.title or '-' }}</td>
+                <td align="center">{{ c.creditHours or '-' }}</td>
+                <td>{{ c.EmpLecture or '-' }}</td>
+                <td align="center">{{ c.totStu or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="empty-msg">No shared courses recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <table class="info-table">
+        <tr><td class="label-cell">ii) Students Guided / Under Guidance (M.Sc. &amp; Ph.D)</td><td>{{ main.majorAdvisor or 'NIL' }}{% if main.adviserycommittee %}<br><b>Advisory Committee:</b> {{ main.adviserycommittee }}{% endif %}</td></tr>
+        <tr><td class="label-cell">iii) Departmental Seminars Delivered (with dates)</td><td>{{ main.seminarsdelivered or 'NIL' }}</td></tr>
+        <tr><td class="label-cell">iv) Instructional Material Developed (ISBN / ISSN / Univ. Pub. No.)</td><td>{{ main.materialdeveloped or 'NIL' }}</td></tr>
+    </table>
+
+    {# ── 3(b). RESEARCH ── #}
+    <div class="section-title">3(b). Research — Projects / Schemes ({{ dossier.research|length }})</div>
+    {% if main.SchemeSubmitted or main.SchemeSanctioned or main.SchemeImplemented %}
+    <table class="info-table">
+        <tr><td class="label-cell">Schemes / Projects Submitted / Sanctioned / On-going</td><td>{{ main.SchemeSubmitted or '' }} {{ main.SchemeSanctioned or '' }} {{ main.SchemeImplemented or '' }}</td></tr>
+    </table>
+    {% endif %}
+    <table class="data-grid">
+        <thead>
+            <tr><th width="5%">S.No.</th><th>Name of the Scheme</th><th width="20%">Scientist Initiating</th><th width="10%">PC/PI/Co-PI</th><th width="18%">Funding Agency</th><th width="18%">Present Position</th></tr>
+        </thead>
+        <tbody>
+            {% for r in dossier.research %}
+            <tr>
+                <td align="center">{{ loop.index }}</td>
+                <td>{{ r.SchemeName or '-' }}</td>
+                <td>{{ r.Scientistname or '-' }}</td>
+                <td align="center">{{ r.PC or '-' }}</td>
+                <td>{{ r.FundingAgency or '-' }}</td>
+                <td>{{ r.PresentPosition or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="empty-msg">No research schemes recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {# ── 3(c) EXTENSION & 3(d) CAPACITY BUILDING ── #}
+    <div class="section-title">3(c). Extension Activities ({{ dossier.extensions|length }})</div>
+    <table class="data-grid">
+        <thead><tr><th width="7%">S.No.</th><th>Extension Activity Description</th></tr></thead>
+        <tbody>
+            {% for x in dossier.extensions %}
+            <tr><td align="center">{{ loop.index }}</td><td>{{ x.Extension }}</td></tr>
+            {% else %}
+            <tr><td colspan="2" class="empty-msg">No extension activities recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="section-title">3(d). Capacity Building / Monitoring / Evaluation / Institution Building ({{ dossier.cmerib|length }})</div>
+    <table class="data-grid">
+        <thead><tr><th width="7%">S.No.</th><th>Description</th></tr></thead>
+        <tbody>
+            {% for x in dossier.cmerib %}
+            <tr><td align="center">{{ loop.index }}</td><td>{{ x.Description }}</td></tr>
+            {% else %}
+            <tr><td colspan="2" class="empty-msg">No capacity / institution building items recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {# ── 4. PLAN OF WORK FOR NEXT 12 MONTHS ── #}
+    <div class="section-title">4. Plan of Work for Next 12 Months</div>
+    <div class="text-block">{{ main.IndicatePlan or 'NIL' }}</div>
+
+    {# ── 5. NATIONAL/INTERNATIONAL SYMPOSIA & AWARDS ── #}
+    <div class="section-title">5. Symposia / Seminars / Workshops Attended &amp; Awards / Honours</div>
+    <div class="sub-title">5(i) National / International Symposia, Seminars, Workshops &amp; Conferences ({{ dossier.nissw|length }})</div>
+    <table class="data-grid">
+        <thead><tr><th width="7%">S.No.</th><th>Event &amp; Paper Presented Details</th></tr></thead>
+        <tbody>
+            {% for x in dossier.nissw %}
+            <tr><td align="center">{{ loop.index }}</td><td>{{ x.Description }}</td></tr>
+            {% else %}
+            <tr><td colspan="2" class="empty-msg">No symposia / workshops recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <table class="info-table">
+        <tr><td class="label-cell">5(ii) Awards and Honours Received</td><td>{{ main.AHR or 'NIL' }}</td></tr>
+    </table>
+
+    {# ── 6. ANY OTHER WORK UNDERTAKEN / ACTIVITIES ── #}
+    <div class="section-title">6. Any Other Work Undertaken / Additional Activities ({{ dossier.activities|length }})</div>
+    <table class="data-grid">
+        <thead><tr><th width="7%">S.No.</th><th width="20%">Activity</th><th>Description</th></tr></thead>
+        <tbody>
+            {% for a in dossier.activities %}
+            <tr>
+                <td align="center">{{ loop.index }}</td>
+                <td>{{ a.Activity or 'Other' }}</td>
+                <td>{{ a.description1 or a.description or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="empty-msg">No additional work / activities recorded.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {# ── ATTACHMENTS ── #}
+    {% if main.AnnexureRptFileName or main.PerformRptFileName or main.CommitteeUploaded %}
+    <div class="section-title">7. Uploaded Supporting Documents</div>
+    <table class="info-table">
+        <tr>
+            <td class="label-cell">Annexure Document</td>
+            <td>{% if main.AnnexureRptFileName %}<a href="{{ url_for('hrms.sar_uploaded_file', sar_id=main.pk_sarid, kind='annexure') }}" target="_blank" style="color:#1b5e20; font-weight:bold;">{{ main.AnnexureRptFileName.split('/')[0] }}</a>{% else %}-{% endif %}</td>
+            <td class="label-cell">Performance Report (HOD)</td>
+            <td>{% if main.PerformRptFileName %}<a href="{{ url_for('hrms.sar_uploaded_file', sar_id=main.pk_sarid, kind='performance') }}" target="_blank" style="color:#1b5e20; font-weight:bold;">{{ main.PerformRptFileName.split('/')[0] }}</a>{% else %}-{% endif %}</td>
+        </tr>
+    </table>
+    {% endif %}
+
+    {# ── REVIEW / REPORTING / REVIEWING / ACCEPTING OFFICER EVALUATION TRAIL ── #}
+    <div class="section-title">Review, Remarks, Integrity &amp; Grading Trail (Reporting / Forwarding / Accepting Authorities)</div>
+    <table class="info-table">
+        <tr>
+            <td class="label-cell">Reporting Grade</td><td><b>{{ main.grade_reporting or '-' }}</b>{% if main.graderemarks1 %}<br>{{ main.graderemarks1 }}{% endif %}</td>
+            <td class="label-cell">Reviewing Grade</td><td><b>{{ main.grade_reviewing or '-' }}</b>{% if main.graderemarks2 %}<br>{{ main.graderemarks2 }}{% endif %}</td>
+        </tr>
+        <tr>
+            <td class="label-cell">Accepting Grade</td><td><b>{{ main.grade_accepting or '-' }}</b>{% if main.graderemarks3 %}<br>{{ main.graderemarks3 }}{% endif %}</td>
+            <td class="label-cell">Reputation for Integrity</td><td>{{ main.Reputation_for_integrity or main.reputation or '-' }}</td>
+        </tr>
+    </table>
+    <table class="data-grid">
+        <thead>
+            <tr>
+                <th width="6%">S.No.</th>
+                <th width="8%">Level</th>
+                <th width="22%">Reviewing / Approving Authority</th>
+                <th width="11%">Status</th>
+                <th width="13%">Grade</th>
+                <th width="14%">Integrity</th>
+                <th>Remarks</th>
+                <th width="10%">Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in dossier.trns %}
+            <tr>
+                <td align="center">{{ loop.index }}</td>
+                <td align="center">{{ t.ApprovalLevel or t.Level or '-' }}</td>
+                <td><b>{{ t.approver_name or t.fk_approverid or '-' }}</b>{% if t.approver_code %} ({{ t.approver_code }}){% endif %}</td>
+                <td align="center">
+                    <span class="badge {{ 'badge-ok' if (t.Status or '')|lower == 'success' else 'badge-pend' }}">{{ t.Status or '-' }}</span>
+                </td>
+                <td align="center"><b>{{ t.grade_desc or '-' }}</b></td>
+                <td>{{ t.Reputation_for_integrity or '-' }}</td>
+                <td>{{ t.remarks or '-' }}</td>
+                <td align="center">{{ t.dated_fmt or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="empty-msg">No review / approval actions recorded yet.</td></tr>
+            {% endfor %}
+        </tbody>
     </table>
 </div>
+</body>
+</html>

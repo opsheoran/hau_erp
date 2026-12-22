@@ -25,36 +25,76 @@ def coe_marks_approval():
     }
 
     if request.method == 'POST':
-        action = request.form.get('action')
+        action = (request.form.get('action') or '').strip().upper()
+        post_college = request.form.get('college_id') or filters['college_id']
+        post_session = request.form.get('session_id') or filters['session_id']
+        post_degree = request.form.get('degree_id') or filters['degree_id']
+        post_class = request.form.get('class_id') or filters['class_id']
+        post_etype = request.form.get('exam_type') or filters['exam_type']
+        post_cat = request.form.get('exam_category') or filters['exam_category']
         if action == 'APPROVE':
             course_data = request.form.getlist('chkselectCourse')
-            if course_data:
-                count = 0
+            if not course_data:
+                flash('Please select at least one course to approve.', 'warning')
+            elif not (post_session and post_degree):
+                flash('Please select Academic Session and Degree before approving.', 'warning')
+            else:
+                approved_cnt, already_cnt = 0, 0
+                is_internal = 1 if str(post_etype) == '1' else 0
                 for item in course_data:
                     parts = item.split('|')
-                    if len(parts) == 3:
-                        cid, sem_id, year_id = parts
-                        
-                        # Apply COE approval
-                        DB.execute('''
-                            UPDATE D
-                            SET D.IsApprovedByCOE = 1, D.islockedbyCOE = 1
+                    if len(parts) >= 3:
+                        cid, sem_id, year_id = parts[0], parts[1], parts[2]
+                        col_sql = "AND S.fk_collegeid = ?" if post_college else ""
+                        u_params = [post_session, post_degree, sem_id, year_id, cid, is_internal]
+                        if post_college:
+                            u_params.append(post_college)
+                        chk = DB.fetch_one(f'''
+                            SELECT SUM(CASE WHEN ISNULL(D.IsApprovedByCOE, 0) = 1 THEN 1 ELSE 0 END) AS already_rows,
+                                   SUM(CASE WHEN ISNULL(D.IsApprovedByCOE, 0) = 0 AND (ISNULL(D.islockedbyHOD, 0) = 1 OR ISNULL(D.IsApprovedByHOD, 0) = 1) THEN 1 ELSE 0 END) AS pend_rows
                             FROM SMS_StuExamMarks_Dtl D
                             INNER JOIN SMS_StuCourseAllocation A ON D.fk_stucourseallocid = A.Pk_stucourseallocid
+                            INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
                             INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
-                            WHERE A.fk_dgacasessionid = ?
-                            AND DC.fk_degreeid = ?
-                            AND DC.fk_semesterid = ?
-                            AND DC.fk_degreeyearid = ?
-                            AND A.fk_courseid = ?
-                            AND ISNULL(D.islockedbyHOD, 0) = 1
-                        ''', [filters['session_id'], filters['degree_id'], sem_id, year_id, cid])
-                        count += 1
-                flash(f'Successfully approved marks for {count} courses.', 'success')
+                            INNER JOIN SMS_DgExam_Mst DEM ON D.fk_dgexammapid = DEM.pk_dgexammapid
+                            INNER JOIN SMS_Exam_Mst E ON DEM.fk_examid = E.pk_examid
+                            WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND DC.fk_semesterid = ?
+                              AND DC.fk_degreeyearid = ? AND A.fk_courseid = ? AND E.isinternal = ? {col_sql}
+                        ''', u_params) or {}
+                        if (chk.get('pend_rows') or 0) > 0:
+                            DB.execute(f'''
+                                UPDATE D
+                                SET D.IsApprovedByCOE = 1, D.islockedbyCOE = 1
+                                FROM SMS_StuExamMarks_Dtl D
+                                INNER JOIN SMS_StuCourseAllocation A ON D.fk_stucourseallocid = A.Pk_stucourseallocid
+                                INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
+                                INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
+                                INNER JOIN SMS_DgExam_Mst DEM ON D.fk_dgexammapid = DEM.pk_dgexammapid
+                                INNER JOIN SMS_Exam_Mst E ON DEM.fk_examid = E.pk_examid
+                                WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND DC.fk_semesterid = ?
+                                  AND DC.fk_degreeyearid = ? AND A.fk_courseid = ? AND E.isinternal = ? {col_sql}
+                                  AND (ISNULL(D.islockedbyHOD, 0) = 1 OR ISNULL(D.IsApprovedByHOD, 0) = 1)
+                            ''', u_params)
+                            approved_cnt += 1
+                        elif (chk.get('already_rows') or 0) > 0:
+                            already_cnt += 1
+                if approved_cnt > 0:
+                    extra = f' ({already_cnt} already approved.)' if already_cnt else ''
+                    flash(f'Successfully approved marks by COE for {approved_cnt} course(s).{extra}', 'success')
+                elif already_cnt > 0:
+                    flash(f'Selected {already_cnt} course(s) are already approved by COE.', 'warning')
+                else:
+                    flash('No HOD-approved pending marks records found for the selected course(s).', 'warning')
 
-        return redirect(url_for('examination.coe_marks_approval', **filters))
+        redir = {
+            'college_id': post_college, 'session_id': post_session, 'degree_id': post_degree,
+            'class_id': post_class, 'exam_type': post_etype, 'exam_category': post_cat,
+        }
+        return redirect(url_for('examination.coe_marks_approval', **{k: v for k, v in redir.items() if v}))
 
-    colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename", [loc_id]) if loc_id else DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename")
+    colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename", [loc_id]) if loc_id else []
+    if not colleges:
+        colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename")
     degrees = DB.fetch_all("""
         SELECT DISTINCT D.pk_degreeid as id, D.degreename as name
         FROM SMS_CollegeDegreeBranchMap_Mst M
@@ -103,7 +143,7 @@ def get_coe_approval_courses():
     elif exam_category == '2': # Supple/Summer
         alloc_filter += " AND (A.IsSupplementary = 1 OR A.IsSummer = 1)"
     elif exam_category == '3': # Revised
-        alloc_filter += " AND A.Is_Revised = 1" # Assuming there's a revised flag, might need adjustment based on actual DB schema
+        alloc_filter += " AND A.IsRevised = 1"
 
     exam_filter = "E.isinternal = 1" if exam_type == '1' else "(E.isinternal = 0 OR E.exam LIKE '%External%')"
 
@@ -160,40 +200,49 @@ def coe_approval_form():
             try:
                 user_id = session.get('user_id')
                 alloc_ids_str = request.form.get('alloc_ids')
-                if alloc_ids_str:
+                if not alloc_ids_str:
+                    flash('No student marks records found to approve.', 'warning')
+                else:
                     alloc_ids = json.loads(alloc_ids_str)
-                    exam_map_ids = json.loads(request.form.get('exam_map_ids'))
-                    
-                    for alloc_id in alloc_ids:
-                        for emap_id in exam_map_ids:
-                            mark_key = f"marks_{alloc_id}_{emap_id}"
-                            absent_key = f"absent_{alloc_id}_{emap_id}"
-                            max_key = f"max_{alloc_id}_{emap_id}"
-                            
-                            mark_val = request.form.get(mark_key)
-                            is_absent = request.form.get(absent_key) == '1'
-                            max_val = request.form.get(max_key)
-                            
-                            if is_absent:
-                                mark_val = '0'
-                                
-                            if mark_val is not None and mark_val != '':
-                                try:
-                                    if float(mark_val) > float(max_val):
-                                        flash(f"Marks cannot exceed {max_val} for allocation {alloc_id}.", "danger")
-                                        continue
-                                except ValueError:
-                                    flash(f"Invalid marks format for allocation {alloc_id}.", "danger")
-                                    continue
-                                
-                                DB.execute("""
-                                    UPDATE SMS_StuExamMarks_Dtl 
-                                    SET marks_obt = ?, maxmarks = ?, isabsentt = ?, 
-                                        IsApprovedByCOE = 1, islockedbyCOE = 1, fk_userid = ?, feeddate = GETDATE()
-                                    WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
-                                """, [mark_val, max_val, 1 if is_absent else 0, user_id, alloc_id, emap_id])
-                    
-                    flash('Marks approved successfully by COE.', 'success')
+                    exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
+                    if not alloc_ids:
+                        flash('No student marks records found to approve.', 'warning')
+                    else:
+                        ph_a = ','.join(['?'] * len(alloc_ids))
+                        chk = DB.fetch_one(f"""
+                            SELECT COUNT(*) AS tot, SUM(CASE WHEN ISNULL(IsApprovedByCOE, 0) = 1 THEN 1 ELSE 0 END) AS app
+                            FROM SMS_StuExamMarks_Dtl WHERE fk_stucourseallocid IN ({ph_a})
+                        """, alloc_ids) or {}
+                        if (chk.get('tot') or 0) == 0:
+                            flash('No marks records found for the selected sheet.', 'warning')
+                        elif chk.get('tot') == chk.get('app'):
+                            flash('Marks for this course are already approved by COE.', 'warning')
+                        else:
+                            for alloc_id in alloc_ids:
+                                for emap_id in exam_map_ids:
+                                    mark_key = f"marks_{alloc_id}_{emap_id}"
+                                    absent_key = f"absent_{alloc_id}_{emap_id}"
+                                    max_key = f"max_{alloc_id}_{emap_id}"
+                                    mark_val = request.form.get(mark_key)
+                                    is_absent = request.form.get(absent_key) == '1'
+                                    max_val = request.form.get(max_key)
+                                    if is_absent:
+                                        mark_val = '0'
+                                    if mark_val is not None and mark_val != '':
+                                        try:
+                                            if float(mark_val) > float(max_val):
+                                                flash(f"Marks cannot exceed {max_val} for allocation {alloc_id}.", "danger")
+                                                continue
+                                        except ValueError:
+                                            flash(f"Invalid marks format for allocation {alloc_id}.", "danger")
+                                            continue
+                                        DB.execute("""
+                                            UPDATE SMS_StuExamMarks_Dtl 
+                                            SET marks_obt = ?, maxmarks = ?, isabsentt = ?, 
+                                                IsApprovedByCOE = 1, islockedbyCOE = 1, fk_userid = ?, feeddate = GETDATE()
+                                            WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
+                                        """, [mark_val, max_val, 1 if is_absent else 0, user_id, alloc_id, emap_id])
+                            flash('Marks approved successfully by COE.', 'success')
             except Exception as e:
                 flash(f"Error approving marks: {str(e)}", 'danger')
 

@@ -130,6 +130,7 @@
     </div>
 
     <form method="POST" id="regForm" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="pk_sid" id="f_sid" value="{{ s.pk_sid if s else '' }}">
         <input type="hidden" name="action" id="form_action" value="SAVE_BASIC">
 
@@ -219,7 +220,11 @@
                         </select> <span class="required">*</span>
                     </td>
                     <td class="vtext">Date of Birth</td><td class="colon">:</td>
-                    <td><input type="date" name="dob" class="textbox w-150" value="{{ s.dob or '' if s else '' }}" required> <span class="required">*</span></td>
+                    <td>
+                        <input type="text" name="dob" id="txt_dob" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.dob or '' if s else '' }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_dob').focus();">
+                        <span class="required">*</span>
+                    </td>
                 </tr>
                 <tr>
                     <td class="vtext">Qualifying/Institution Quota</td><td class="colon">:</td>
@@ -300,15 +305,26 @@
                 </tr>
                 <tr>
                     <td class="vtext">Passport Expiry Date</td><td class="colon">:</td>
-                    <td><input type="date" name="passport_expiry" class="textbox w-150" value="{{ s.PassportExpirydate or '' if s else '' }}"></td>
+                    <td>
+                        <input type="text" name="passport_expiry" id="txt_passport_expiry" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.PassportExpirydate or '' if s else '' }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_passport_expiry').focus();">
+                    </td>
                     <td class="vtext">Admission Date</td><td class="colon">:</td>
-                    <td><input type="date" name="doa" class="textbox w-150" value="{{ s.date_of_adm or '' if s else '' }}" required> <span class="required">*</span></td>
+                    <td>
+                        <input type="text" name="doa" id="txt_doa" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.date_of_adm or '' if s else '' }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_doa').focus();">
+                        <span class="required">*</span>
+                    </td>
                 </tr>
                 <tr>
                     <td class="vtext">Place of Birth</td><td class="colon">:</td>
                     <td><input type="text" name="birth_place" class="textbox w-200" value="{{ s.birthplace or '' if s else '' }}"></td>
                     <td class="vtext">Reporting Date</td><td class="colon">:</td>
-                    <td><input type="date" name="report_date" class="textbox w-150" value="{{ s.reportdate or '' if s else '' }}" required> <span class="required">*</span></td>
+                    <td>
+                        <input type="text" name="report_date" id="txt_report_date" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.reportdate or '' if s else '' }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_report_date').focus();">
+                        <span class="required">*</span>
+                    </td>
                 </tr>
                 <tr>
                     <td class="vtext">Is Physically Handicapped?</td><td class="colon">:</td>
@@ -575,9 +591,10 @@ function uploadFile() {
     if (!fileInput.files[0]) return alert('Select a file first');
     if (!certDdl.value) return alert('Select certificate type');
     const formData = new FormData();
+    formData.append('_csrf_token', '{{ csrf_token }}');
     formData.append('cert_file', fileInput.files[0]);
     formData.append('upload_cert_id', certDdl.value);
-    fetch('/academics/upload_certificate', { method: 'POST', body: formData })
+    fetch('/academics/upload_certificate', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' }, body: formData })
         .then(r => r.json())
         .then(data => alert(data.success ? 'Uploaded: ' + data.filename : 'Failed: ' + data.message));
 }
@@ -587,7 +604,7 @@ function toggleSearchPanel() {
     const title = document.querySelector('#searchPanel .sp-title');
     const hidden = body.style.display === 'none';
     body.style.display = hidden ? '' : 'none';
-    title.innerHTML = (hidden ? '&#9660; ' : '&#9658; ') + 'Search Students';
+    title.textContent = (hidden ? '\u25BC ' : '\u25BA ') + 'Search Students';
 }
 
 function resetSearch() {
@@ -596,7 +613,7 @@ function resetSearch() {
         document.getElementById(id).value = '';
     });
     document.getElementById('student-list-panel').style.display = 'none';
-    document.getElementById('student-list-body').innerHTML = '';
+    document.getElementById('student-list-body').replaceChildren();
 }
 
 async function searchStudents() {
@@ -619,33 +636,57 @@ async function searchStudents() {
 }
 
 function renderStudentList(students) {
-    document.getElementById('student-count').textContent = students.length;
+    document.getElementById('student-count').textContent = String(students.length);
     document.getElementById('student-list-panel').style.display = 'block';
     const tbody = document.getElementById('student-list-body');
+    tbody.replaceChildren();
     if (!students.length) {
-        tbody.innerHTML = '<tr><td colspan="11" align="center" style="padding:15px;color:#999;">No students found.</td></tr>';
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 11;
+        td.align = 'center';
+        td.style.cssText = 'padding:15px;color:#999;';
+        td.textContent = 'No students found.';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
-    tbody.innerHTML = students.map((s, i) => {
-        const cls = i % 2 === 0 ? 'item-style' : 'item-style-alt';
+    students.forEach((s, i) => {
+        const tr = document.createElement('tr');
+        tr.className = i % 2 === 0 ? 'item-style' : 'item-style-alt';
         const admNo = s.enrollmentno || s.AdmissionNo || '-';
-        return `<tr class="${cls}">
-            <td align="center">${i+1}</td>
-            <td style="font-weight:bold;">${s.fullname}</td>
-            <td>${admNo}</td>
-            <td>${s.collegename}</td>
-            <td>${s.degreename}</td>
-            <td align="center">${s.semester_roman}</td>
-            <td>${s.branchname}</td>
-            <td>${s.seatype}</td>
-            <td>${s.category}</td>
-            <td align="center">${s.reg_status}</td>
-            <td align="center">
-                <button type="button" onclick="window.location.href='/academics/student_registration?sid=${s.pk_sid}'"
-                    style="background:#3c8dbc;color:#fff;border:none;padding:3px 10px;cursor:pointer;border-radius:3px;font-size:11px;">Edit</button>
-            </td>
-        </tr>`;
-    }).join('');
+        const cells = [
+            [String(i + 1), 'center', false],
+            [s.fullname || '', 'left', true],
+            [admNo, 'left', false],
+            [s.collegename || '', 'left', false],
+            [s.degreename || '', 'left', false],
+            [s.semester_roman || '', 'center', false],
+            [s.branchname || '', 'left', false],
+            [s.seatype || '', 'left', false],
+            [s.category || '', 'left', false],
+            [s.reg_status || '', 'center', false],
+        ];
+        cells.forEach(([txt, al, bold]) => {
+            const td = document.createElement('td');
+            td.align = al;
+            if (bold) td.style.fontWeight = 'bold';
+            td.textContent = txt;
+            tr.appendChild(td);
+        });
+        const tdEdit = document.createElement('td');
+        tdEdit.align = 'center';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Edit';
+        btn.style.cssText = 'background:#3c8dbc;color:#fff;border:none;padding:3px 10px;cursor:pointer;border-radius:3px;font-size:11px;';
+        btn.addEventListener('click', () => {
+            window.location.href = '/academics/student_registration?sid=' + encodeURIComponent(String(s.pk_sid));
+        });
+        tdEdit.appendChild(btn);
+        tr.appendChild(tdEdit);
+        tbody.appendChild(tr);
+    });
 }
 </script>
 {% endblock %}

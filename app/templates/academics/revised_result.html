@@ -94,11 +94,12 @@
 function loadDegrees() {
     var cid = document.getElementById('ddlCollege').value;
     if (!cid) return;
-    fetch('/academics/api/college/' + cid + '/degrees')
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
         .then(r => r.json())
         .then(data => {
             var ddl = document.getElementById('ddlDegree');
-            ddl.innerHTML = '<option value="">--Select Degree--</option>';
+            ddl.replaceChildren();
+            var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Degree--'; ddl.appendChild(o0);
             data.forEach(d => {
                 var o = document.createElement('option');
                 o.value = d.id;

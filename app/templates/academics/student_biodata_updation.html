@@ -35,10 +35,10 @@
                             {% for d in lookups.degrees %}<option value="{{ d.id }}" {% if filters.degree_id == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
                         </select> <span class="required">*</span>
                     </td>
-                    <td class="vtext">Admission No.</td>
+                    <td class="vtext">Admission Number</td>
                     <td class="colon">:</td>
                     <td>
-                        <input type="text" name="admission_no" class="textbox w-150" value="{{ filters.admission_no or '' }}">
+                        <input type="text" name="admission_no" class="textbox w-150" maxlength="49" value="{{ filters.admission_no or '' }}">
                     </td>
                 </tr>
                 <tr>
@@ -92,4 +92,20 @@
         {% endif %}
     </div>
 </div>
+<script>
+function ajaxLoadDegrees(collegeId) {
+    const degSelect = document.querySelector('select[name="degree_id"]');
+    if (!degSelect) return;
+    degSelect.replaceChildren();
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Degree--'; degSelect.appendChild(o0);
+    if (!collegeId || collegeId === '0') return;
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`)
+        .then(r => r.json())
+        .then(data => {
+            data.forEach(d => {
+                const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; degSelect.appendChild(o);
+            });
+        }).catch(() => {});
+}
+</script>
 {% endblock %}

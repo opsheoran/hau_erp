@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">Leave &amp; Task Alerts</div>
+        <div class="portal-body">
+            <div class="tablesubheading">Pending Subordinate Leaves Awaiting Your Approval ({{ alerts.leaves_to_approve|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S.No.</th><th>Employee</th><th>Leave Type</th><th>From</th><th>To</th><th>Days</th><th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in alerts.leaves_to_approve %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ l.empname }}</b> ({{ l.empcode }})</td>
+                            <td>{{ l.leavetype }}</td>
+                            <td align="center">{{ l.from_date }}</td>
+                            <td align="center">{{ l.to_date }}</td>
+                            <td align="center">{{ l.totalleavedays }}</td>
+                            <td align="center"><a href="{{ url_for('leave.approvals') }}" class="button-common portal-btn-green" style="padding:2px 10px; font-size:10px; text-decoration:none;">Review</a></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="portal-empty">No pending subordinate leave approvals.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="tablesubheading">My Pending Leave Applications ({{ alerts.my_pending_leaves|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Leave Type</th><th>From</th><th>To</th><th>Days</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for l in alerts.my_pending_leaves %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ l.leavetype }}</b></td>
+                            <td align="center">{{ l.from_date }}</td>
+                            <td align="center">{{ l.to_date }}</td>
+                            <td align="center">{{ l.totalleavedays }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-warn">Pending</span></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="portal-empty">You have no pending leave requests.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="tablesubheading">Open Tasks ({{ alerts.open_tasks|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Task Title</th><th>Priority</th><th>Due Date</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for t in alerts.open_tasks %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ t.tasktitle }}</b></td>
+                            <td align="center">{{ t.priority }}</td>
+                            <td align="center">{{ t.due_date or '-' }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-warn">{{ t.status }}</span></td>
+                            <td align="center"><a href="{{ url_for('hrms.task_list') }}" class="link">Open Tasks</a></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="portal-empty">No open tasks.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

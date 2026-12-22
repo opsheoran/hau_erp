@@ -335,47 +335,64 @@ function loadStudent(sid) {
         });
 }
 
+function resetDdlOption(ddl, val, ph) {
+    ddl.textContent = '';
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = ph;
+    ddl.appendChild(opt);
+}
+
 function renderGrid() {
     const tbody = document.querySelector('#gvCourses tbody');
-    tbody.innerHTML = "";
-    
+    tbody.textContent = '';
+    const typeOpts = [
+        ['MA', 'Major'], ['MI', 'Minor'], ['SU', 'Supporting'],
+        ['NC', 'Non Credit'], ['DE', 'Deficiency'], ['CP', 'Common PGS Courses'], ['OP', 'Optional']
+    ];
+    const colors = {'MA': 'LightGray', 'MI': 'LightBlue', 'SU': 'LightGreen', 'CP': 'LightGrey', 'NC': 'LightCyan', 'DE': 'white', 'OP': 'LightSkyBlue'};
+
     availableCourses.forEach((c, index) => {
-        const isInPlan = currentPlanIds.has(c.pk_courseid.toString());
-        const planType = selectedTypes[c.pk_courseid.toString()] || 'MA';
-        
+        const cidStr = String(c.pk_courseid);
+        const isInPlan = currentPlanIds.has(cidStr);
+        const planType = selectedTypes[cidStr] || 'MA';
+
         const row = document.createElement('tr');
         row.className = (index + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
         row.align = "center";
-        
-        const colors = {'MA': 'LightGray', 'MI': 'LightBlue', 'SU': 'LightGreen', 'CP': 'LightGrey', 'NC': 'LightCyan', 'DE': 'white', 'OP': 'LightSkyBlue'};
         row.style.backgroundColor = colors[planType] || 'white';
 
-        row.innerHTML = `
-            <td>${index + 1}</td>
-            <td>
-                <input type="checkbox" name="course_id[]" value="${c.pk_courseid}" ${isInPlan ? 'checked' : ''} onchange="rowCheckChanged(this)">
-            </td>
-            <td>${c.coursecode}</td>
-            <td align="left">${c.coursename}</td>
-            <td>${c.crhr_theory} + ${c.crhr_practical}</td>
-            <td>
-                <select name="type[]" class="textbox w-200 w-150" onchange="typeChanged(this, '${c.pk_courseid}')">
-                    <option value="MA" ${planType === 'MA' ? 'selected' : ''}>Major</option>
-                    <option value="MI" ${planType === 'MI' ? 'selected' : ''}>Minor</option>
-                    <option value="SU" ${planType === 'SU' ? 'selected' : ''}>Supporting</option>
-                    <option value="NC" ${planType === 'NC' ? 'selected' : ''}>Non Credit</option>
-                    <option value="DE" ${planType === 'DE' ? 'selected' : ''}>Deficiency</option>
-                    <option value="CP" ${planType === 'CP' ? 'selected' : ''}>Common PGS Courses</option>
-                    <option value="OP" ${planType === 'OP' ? 'selected' : ''}>Optional</option>
-                </select>
-            </td>
-            <td>
-                <img src="/static/images/Remove.jpeg" style="cursor:pointer" onclick="removeCourse('${c.pk_courseid}')">
-            </td>
-        `;
+        const td0 = document.createElement('td'); td0.textContent = String(index + 1); row.appendChild(td0);
+        const td1 = document.createElement('td');
+        const chk = document.createElement('input');
+        chk.type = 'checkbox'; chk.name = 'course_id[]'; chk.value = cidStr; chk.checked = isInPlan;
+        chk.addEventListener('change', function() { rowCheckChanged(this); });
+        td1.appendChild(chk); row.appendChild(td1);
+
+        const td2 = document.createElement('td'); td2.textContent = c.coursecode || ''; row.appendChild(td2);
+        const td3 = document.createElement('td'); td3.align = 'left'; td3.textContent = c.coursename || ''; row.appendChild(td3);
+        const td4 = document.createElement('td'); td4.textContent = (c.crhr_theory || 0) + ' + ' + (c.crhr_practical || 0); row.appendChild(td4);
+
+        const td5 = document.createElement('td');
+        const sel = document.createElement('select');
+        sel.name = 'type[]'; sel.className = 'textbox w-200 w-150';
+        typeOpts.forEach(([v, lbl]) => {
+            const o = document.createElement('option'); o.value = v; o.textContent = lbl;
+            if (planType === v) o.selected = true;
+            sel.appendChild(o);
+        });
+        sel.addEventListener('change', function() { typeChanged(this, cidStr); });
+        td5.appendChild(sel); row.appendChild(td5);
+
+        const td6 = document.createElement('td');
+        const img = document.createElement('img');
+        img.src = '/static/images/Remove.jpeg'; img.style.cursor = 'pointer';
+        img.addEventListener('click', function() { removeCourse(cidStr); });
+        td6.appendChild(img); row.appendChild(td6);
+
         tbody.appendChild(row);
     });
-    
+
     recalculateStats();
 }
 
@@ -389,7 +406,7 @@ function removeCourse(cid) {
 function filterSearchCourses() {
     const term = document.getElementById('txtSearchCode').value.toLowerCase();
     const ddl = document.getElementById('ddlSearchCourse');
-    ddl.innerHTML = '<option value="">--select course--</option>';
+    resetDdlOption(ddl, '', '--select course--');
     
     if (term.length < 2) return;
 
@@ -440,7 +457,7 @@ function addSearchedCourse() {
 
 function clearSearchFields() {
     document.getElementById('txtSearchCode').value = "";
-    document.getElementById('ddlSearchCourse').innerHTML = '<option value="">--select course--</option>';
+    resetDdlOption(document.getElementById('ddlSearchCourse'), '', '--select course--');
     document.getElementById('txtSearchName').value = "";
     document.getElementById('lblSearchCrHr').innerText = "";
     document.getElementById('ddlSearchType').value = "";
@@ -521,10 +538,10 @@ function toggleAll(chk) {
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.querySelector('select[name="degree_id"]');
     if(!degSelect) return;
-    degSelect.innerHTML = '<option value="0">--Select Degree--</option>';
+    resetDdlOption(degSelect, '0', '--Select Degree--');
     if(!collegeId || collegeId === '0') return;
-    
-    fetch(`/academics/api/college/${collegeId}/degrees`)
+
+    fetch('/academics/api/college/' + encodeURIComponent(collegeId) + '/degrees')
         .then(res => res.json())
         .then(data => {
             data.forEach(d => {
@@ -539,10 +556,10 @@ function ajaxLoadDegrees(collegeId) {
 function ajaxLoadBranches(degreeId) {
     const brSelect = document.querySelector('select[name="branch_id"]');
     if(!brSelect) return;
-    brSelect.innerHTML = '<option value="0">--Select Specialization--</option>';
+    resetDdlOption(brSelect, '0', '--Select Specialization--');
     if(!degreeId || degreeId === '0') return;
-    
-    fetch(`/academics/api/degree/${degreeId}/branches`)
+
+    fetch('/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches')
         .then(res => res.json())
         .then(data => {
             data.forEach(b => {

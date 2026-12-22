@@ -1,0 +1,615 @@
+import io
+import math
+from datetime import datetime
+from functools import wraps
+from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from openpyxl import Workbook
+from app.models import NavModel
+from app.models.student_attendance import StudentAttendanceModel
+from app.report_engine import generate_crystal_pdf
+from app.security import is_portal_admin, safe_excel_cell, safe_float, safe_int, safe_str
+from app.utils import get_pagination_range
+
+attendance_bp = Blueprint('attendance', __name__, template_folder='../templates/student_attendance')
+
+# Exact live menu & tab hierarchy captured from https://hauiums.in/UMM/Admin_Home.aspx?MID=NzQ=
+ATTENDANCE_MENU_CONFIG = {
+    'Manage Attendance': {
+        'Manage Attendance': {
+            'Attendance Configuration and Management': [
+                'Attendance Configuration',
+                'Student Attendance UG and MBA',
+                'Student Attendance PG',
+                'Back Student Attendance',
+                'College Wise Suspend Classes',
+                'Attendance List (HOD)',
+                'Attendance List',
+                'Student Approval',
+                'Attendance Benefits',
+            ]
+        }
+    },
+    'Attendance Reports': {
+        'Attendance Reports': {
+            'Attendance Miscellaneous Reports': [
+                "Student's Attendance",
+                'Attendance Status',
+                'Monthly Attendance Report',
+                'Monthly Attendance Report(Back)',
+                'Monthly Consolidated Attendance Report',
+                'Monthly Consolidated Attendance Report(Back)',
+                'Attendance Benefit Report',
+                'Attendance Report',
+                'SMS Student Attendance',
+                'Course-Wise Aggregate Attendance Report',
+            ]
+        }
+    },
+    'Time Table': {
+        'Time Table': {
+            'Manage Time Table': [
+                'Time Table',
+                'Time Table Day Wise Report',
+            ]
+        }
+    }
+}
+
+
+def _has_attendance_access():
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    if is_portal_admin(uid):
+        return True
+    loc_id = session.get('selected_loc') or ''
+    try:
+        rights = NavModel.get_user_page_rights(uid, loc_id)
+        for r in rights:
+            if str(r.get('fk_moduleId')) == '74' and r.get('AllowView'):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+@attendance_bp.before_request
+def ensure_attendance_module():
+    is_api = request.path.startswith('/attendance/api/') or request.is_json
+    if 'user_id' not in session:
+        if is_api:
+            return jsonify({'error': 'Unauthorized'}), 401
+        return redirect(url_for('auth.login'))
+    if not _has_attendance_access():
+        if is_api:
+            return jsonify({'error': 'Forbidden: Student Attendance access required'}), 403
+        return redirect(url_for('main.index'))
+    session['current_module_id'] = 74
+    session['ui_mode'] = 'standard'
+
+
+def _attendance_tabs(active_caption):
+    tabs = []
+    breadcrumb = []
+    for main_cat, subs in ATTENDANCE_MENU_CONFIG.items():
+        for _, folders in subs.items():
+            for folder_name, pages in folders.items():
+                if active_caption in pages:
+                    breadcrumb = [main_cat, folder_name, active_caption]
+                    from app.utils import get_page_url
+                    for p in pages:
+                        tabs.append({'name': p, 'url': get_page_url(p), 'active': (p == active_caption)})
+                    return tabs, breadcrumb
+    return tabs, breadcrumb
+
+
+def _base_lookups(filters):
+    loc_id = session.get('selected_loc')
+    col_id = safe_int(filters.get('college_id'), 0)
+    deg_id = safe_int(filters.get('degree_id'), 0)
+    ses_id = safe_int(filters.get('session_id'), 0)
+    sem_id = safe_int(filters.get('semester_id'), 0)
+    return {
+        'colleges': StudentAttendanceModel.get_colleges(loc_id),
+        'sessions': StudentAttendanceModel.get_sessions(),
+        'degrees': StudentAttendanceModel.get_degrees(col_id or None),
+        'semesters': StudentAttendanceModel.get_semesters(deg_id or None),
+        'departments': StudentAttendanceModel.get_departments(deg_id or None),
+        'courses': StudentAttendanceModel.get_courses(col_id or None, ses_id or None, deg_id or None, sem_id or None) if (col_id or deg_id) else [],
+        'batches': StudentAttendanceModel.get_batches(col_id or None, deg_id or None, sem_id or None, ses_id or None, filters.get('theory_practical')),
+        'activities': StudentAttendanceModel.get_activities(),
+        'years': StudentAttendanceModel.get_years(),
+        'months': [(i, datetime(2026, i, 1).strftime('%B')) for i in range(1, 13)],
+        'cal_years': list(range(2026, 2017, -1)),
+    }
+
+
+def _export_excel(filename, headers, rows):
+    wb = Workbook()
+    ws = wb.active
+    ws.append([safe_excel_cell(h) for h in headers])
+    for r in rows:
+        ws.append([safe_excel_cell(v) for v in r])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return resp
+
+
+# ------------------------------------------------------------------
+# CASCADING JSON APIS (OWASP A01 guarded via before_request)
+# ------------------------------------------------------------------
+@attendance_bp.route('/api/degrees')
+def api_degrees():
+    return jsonify(StudentAttendanceModel.get_degrees(safe_int(request.args.get('college_id'), 0) or None))
+
+
+@attendance_bp.route('/api/semesters')
+def api_semesters():
+    return jsonify(StudentAttendanceModel.get_semesters(safe_int(request.args.get('degree_id'), 0) or None))
+
+
+@attendance_bp.route('/api/departments')
+def api_departments():
+    return jsonify(StudentAttendanceModel.get_departments(safe_int(request.args.get('degree_id'), 0) or None))
+
+
+@attendance_bp.route('/api/courses')
+def api_courses():
+    return jsonify(StudentAttendanceModel.get_courses(
+        safe_int(request.args.get('college_id'), 0) or None,
+        safe_int(request.args.get('session_id'), 0) or None,
+        safe_int(request.args.get('degree_id'), 0) or None,
+        safe_int(request.args.get('semester_id'), 0) or None,
+    ))
+
+
+@attendance_bp.route('/api/batches')
+def api_batches():
+    return jsonify(StudentAttendanceModel.get_batches(
+        safe_int(request.args.get('college_id'), 0) or None,
+        safe_int(request.args.get('degree_id'), 0) or None,
+        safe_int(request.args.get('semester_id'), 0) or None,
+        safe_int(request.args.get('session_id'), 0) or None,
+        request.args.get('tp'),
+    ))
+
+
+# ------------------------------------------------------------------
+# 1. ATTENDANCE CONFIGURATION
+# ------------------------------------------------------------------
+@attendance_bp.route('/config', methods=['GET', 'POST'])
+def attendance_config():
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        if action == 'DELETE':
+            if StudentAttendanceModel.delete_config(request.form.get('id')):
+                flash('Attendance configuration deleted successfully.', 'success')
+            else:
+                flash('Error deleting configuration.', 'danger')
+        else:
+            ok, msg = StudentAttendanceModel.save_config(request.form, session.get('user_id'))
+            flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('attendance.attendance_config'))
+
+    page = max(1, safe_int(request.args.get('page'), 1))
+    per_page = 10
+    items, total = StudentAttendanceModel.get_configs_paginated(page=page, per_page=per_page)
+    total_pages = max(1, math.ceil(total / per_page))
+    pagination = {'page': page, 'per_page': per_page, 'total': total, 'total_pages': total_pages, 'has_prev': page > 1, 'has_next': page < total_pages}
+    tabs, bc = _attendance_tabs('Attendance Configuration')
+    return render_template('student_attendance/config.html',
+                           items=items, degrees=StudentAttendanceModel.get_degrees(),
+                           pagination=pagination, page_range=get_pagination_range(page, total_pages),
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 2-4. MARK ATTENDANCE (UG/MBA, PG, BACK)
+# ------------------------------------------------------------------
+def _render_mark_attendance(page_caption, heading, is_back=False, is_pg=False):
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
+    filters = {
+        'college_id': request.values.get('college_id', ''),
+        'session_id': request.values.get('session_id', ''),
+        'degree_id': request.values.get('degree_id', ''),
+        'semester_id': request.values.get('semester_id', ''),
+        'branch_id': request.values.get('branch_id', ''),
+        'course_id': request.values.get('course_id', ''),
+        'activity_id': request.values.get('activity_id', ''),
+        'theory_practical': request.values.get('theory_practical', 'T'),
+        'att_date': request.values.get('att_date', today_dmy),
+        'batch_id': request.values.get('batch_id', ''),
+        'lecture_no': request.values.get('lecture_no', '1'),
+        'remark': request.values.get('remark', ''),
+        'fetch': request.values.get('fetch', ''),
+    }
+    students, mst = [], None
+    if request.method == 'POST':
+        action = (request.form.get('action') or '').strip().upper()
+        if action == 'SAVE':
+            sids = request.form.getlist('student_ids')
+            statuses = {int(s): request.form.get(f'status_{s}', 'P') for s in sids if str(s).isdigit()}
+            ok, msg = StudentAttendanceModel.save_marked_attendance(
+                filters, statuses, session.get('user_id'), session.get('emp_id'), is_back=is_back
+            )
+            flash(msg, 'success' if ok else 'danger')
+            filters['fetch'] = '1'
+    if filters['fetch'] == '1' or request.method == 'POST':
+        students, mst = StudentAttendanceModel.get_students_for_marking(filters, is_back=is_back, is_pg=is_pg)
+
+    tabs, bc = _attendance_tabs(page_caption)
+    return render_template('student_attendance/mark_attendance.html',
+                           heading=heading, is_back=is_back, is_pg=is_pg,
+                           filters=filters, lookups=_base_lookups(filters),
+                           students=students, mst=mst,
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+@attendance_bp.route('/mark_ug', methods=['GET', 'POST'])
+def mark_ug():
+    return _render_mark_attendance('Student Attendance UG and MBA', 'Student Attendance', is_back=False, is_pg=False)
+
+
+@attendance_bp.route('/mark_pg', methods=['GET', 'POST'])
+def mark_pg():
+    return _render_mark_attendance('Student Attendance PG', 'Student Attendance PG', is_back=False, is_pg=True)
+
+
+@attendance_bp.route('/mark_back', methods=['GET', 'POST'])
+def mark_back():
+    return _render_mark_attendance('Back Student Attendance', 'Back Student Attendance', is_back=True, is_pg=False)
+
+
+# ------------------------------------------------------------------
+# 5. COLLEGE WISE SUSPEND CLASSES
+# ------------------------------------------------------------------
+@attendance_bp.route('/suspend_classes', methods=['GET', 'POST'])
+def suspend_classes():
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
+    filters = {
+        'college_id': request.values.get('college_id', ''),
+        'session_id': request.values.get('session_id', ''),
+        'degree_id': request.values.get('degree_id', ''),
+        'semester_id': request.values.get('semester_id', ''),
+        'from_date': request.values.get('from_date', today_dmy),
+        'to_date': request.values.get('to_date', today_dmy),
+    }
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'SUSPEND').strip().upper()
+        if action == 'DELETE':
+            StudentAttendanceModel.delete_suspension(request.form.get('id'))
+            flash('Suspension record removed.', 'success')
+        else:
+            ok, msg = StudentAttendanceModel.suspend_classes(request.form)
+            flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('attendance.suspend_classes'))
+
+    page = max(1, safe_int(request.args.get('page'), 1))
+    items, total = StudentAttendanceModel.get_suspended_classes(page=page, per_page=15)
+    total_pages = max(1, math.ceil(total / 15))
+    pagination = {'page': page, 'per_page': 15, 'total': total, 'total_pages': total_pages, 'has_prev': page > 1, 'has_next': page < total_pages}
+    tabs, bc = _attendance_tabs('College Wise Suspend Classes')
+    return render_template('student_attendance/suspend_classes.html',
+                           filters=filters, lookups=_base_lookups(filters),
+                           items=items, pagination=pagination, page_range=get_pagination_range(page, total_pages),
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 6-7. ATTENDANCE LIST (HOD / ALL)
+# ------------------------------------------------------------------
+def _render_attendance_list(page_caption):
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
+    first_of_month = datetime.now().strftime('01/%m/%Y')
+    filters = {
+        'college_id': request.values.get('college_id', ''),
+        'session_id': request.values.get('session_id', ''),
+        'degree_id': request.values.get('degree_id', ''),
+        'semester_id': request.values.get('semester_id', ''),
+        'branch_id': request.values.get('branch_id', ''),
+        'course_id': request.values.get('course_id', ''),
+        'theory_practical': request.values.get('theory_practical', ''),
+        'from_date': request.values.get('from_date', first_of_month),
+        'to_date': request.values.get('to_date', today_dmy),
+        'batch_id': request.values.get('batch_id', ''),
+        'is_suspended': request.values.get('is_suspended', ''),
+        'fetch': request.values.get('fetch', ''),
+    }
+    if request.method == 'POST' and (request.form.get('action') or '').upper() in ('LOCK', 'UNLOCK'):
+        StudentAttendanceModel.toggle_lock(request.form.get('id'), request.form.get('action').upper() == 'LOCK')
+        flash('Attendance lock status updated.', 'success')
+        filters['fetch'] = '1'
+    rows = StudentAttendanceModel.get_attendance_list(filters) if (filters['fetch'] == '1' or request.method == 'POST') else []
+    tabs, bc = _attendance_tabs(page_caption)
+    return render_template('student_attendance/attendance_list.html',
+                           heading=page_caption, filters=filters, lookups=_base_lookups(filters), rows=rows,
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+@attendance_bp.route('/list_hod', methods=['GET', 'POST'])
+def list_hod():
+    return _render_attendance_list('Attendance List (HOD)')
+
+
+@attendance_bp.route('/list', methods=['GET', 'POST'])
+def list_all():
+    return _render_attendance_list('Attendance List')
+
+
+# ------------------------------------------------------------------
+# 8. STUDENT APPROVAL
+# ------------------------------------------------------------------
+@attendance_bp.route('/student_approval', methods=['GET', 'POST'])
+def student_approval():
+    filters = {
+        'college_id': request.values.get('college_id', ''),
+        'session_id': request.values.get('session_id', ''),
+        'degree_id': request.values.get('degree_id', ''),
+        'semester_id': request.values.get('semester_id', ''),
+        'branch_id': request.values.get('branch_id', ''),
+        'batch_id': request.values.get('batch_id', ''),
+        'fetch': request.values.get('fetch', ''),
+    }
+    if request.method == 'POST' and (request.form.get('action') or '').upper() == 'APPROVE':
+        sids = [s for s in request.form.getlist('student_ids') if str(s).isdigit()]
+        if not sids:
+            flash('Please select at least one student to approve.', 'warning')
+        else:
+            from app.db import DB
+            remarks = safe_str(request.form.get('remarks') or 'Approved/Condoned in Attendance Approval', 250)
+            today_iso = datetime.now().strftime('%Y-%m-%d')
+            cnt, already_cnt = 0, 0
+            for sid in sids:
+                dup = DB.fetch_one("""
+                    SELECT TOP 1 PK_ABID FROM FMS_StuAttendanceBenefits
+                    WHERE FK_SID = ? AND Fk_SessionId = ? AND FK_semesterID = ? AND ISNULL(att_flag, 'B') = 'B'
+                """, [int(sid), safe_int(filters['session_id'], 0), safe_int(filters['semester_id'], 0)])
+                if dup:
+                    already_cnt += 1
+                    continue
+                ok, _ = StudentAttendanceModel.save_benefit({
+                    'sid': sid, 'degree_id': filters['degree_id'], 'semester_id': filters['semester_id'],
+                    'session_id': filters['session_id'], 'att_date': today_iso,
+                    'att_flag': 'B', 'remarks': remarks
+                }, session.get('user_id'))
+                if ok:
+                    cnt += 1
+            if cnt == 0 and already_cnt > 0:
+                flash(f'All {already_cnt} selected student(s) are already approved.', 'warning')
+            elif cnt > 0 and already_cnt > 0:
+                flash(f'Approved attendance condonation for {cnt} student(s) ({already_cnt} already approved — skipped).', 'success')
+            elif cnt > 0:
+                flash(f'Approved attendance condonation for {cnt} student(s).', 'success')
+            else:
+                flash('No records were updated. Please check selected filters.', 'warning')
+        redir = {k: v for k, v in filters.items() if v}
+        redir['fetch'] = '1'
+        return redirect(url_for('attendance.student_approval', **redir))
+    rows = StudentAttendanceModel.get_consolidated_students(filters) if (filters['fetch'] == '1' or request.method == 'POST') else []
+    tabs, bc = _attendance_tabs('Student Approval')
+    return render_template('student_attendance/student_approval.html',
+                           filters=filters, lookups=_base_lookups(filters), rows=rows,
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 9. ATTENDANCE BENEFITS
+# ------------------------------------------------------------------
+@attendance_bp.route('/benefits', methods=['GET', 'POST'])
+def attendance_benefits():
+    admission_no = safe_str(request.values.get('admission_no'), 50)
+    if request.method == 'POST':
+        action = (request.form.get('action') or '').strip().upper()
+        if action == 'SAVE':
+            ok, msg = StudentAttendanceModel.save_benefit(request.form, session.get('user_id'))
+            flash(msg, 'success' if ok else 'danger')
+            return redirect(url_for('attendance.attendance_benefits', admission_no=admission_no))
+        elif action == 'DELETE':
+            StudentAttendanceModel.delete_benefit(request.form.get('id'))
+            flash('Attendance benefit deleted.', 'success')
+            return redirect(url_for('attendance.attendance_benefits', admission_no=admission_no))
+    student, benefits = StudentAttendanceModel.search_student_for_benefit(admission_no) if admission_no else (None, [])
+    tabs, bc = _attendance_tabs('Attendance Benefits')
+    return render_template('student_attendance/benefits.html',
+                           admission_no=admission_no, student=student, benefits=benefits,
+                           today_iso=datetime.now().strftime('%d/%m/%Y'),
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 10-19. ALL 10 ATTENDANCE REPORTS
+# ------------------------------------------------------------------
+def _render_report(page_caption, mode):
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
+    filters = {
+        'college_id': request.values.get('college_id', ''),
+        'session_id': request.values.get('session_id', ''),
+        'degree_id': request.values.get('degree_id', ''),
+        'semester_id': request.values.get('semester_id', ''),
+        'branch_id': request.values.get('branch_id', ''),
+        'course_id': request.values.get('course_id', ''),
+        'theory_practical': request.values.get('theory_practical', ''),
+        'batch_id': request.values.get('batch_id', ''),
+        'month': request.values.get('month', str(datetime.now().month) if mode in ('monthly', 'monthly_back') else ''),
+        'year': request.values.get('year', str(datetime.now().year) if mode in ('monthly', 'monthly_back') else ''),
+        'admission_no': request.values.get('admission_no', ''),
+        'percentage': request.values.get('percentage', '75'),
+        # Date range only applies where the form exposes From/To Date (SMS / Course-wise);
+        # blank = whole academic session (previously defaulted to current month -> empty grids).
+        'from_date': request.values.get('from_date', '') if mode in ('sms', 'coursewise') else '',
+        'to_date': request.values.get('to_date', '') if mode in ('sms', 'coursewise') else '',
+        'is_back': mode in ('monthly_back', 'monthly_cons_back'),
+        'fetch': request.values.get('fetch', ''),
+    }
+    rows = []
+    matrix_cols = []
+    exp = (request.args.get('export') or '').lower()
+    if filters['fetch'] == '1' or exp in ('excel', 'pdf'):
+        if mode in ('consolidated', 'status', 'sms'):
+            rows = StudentAttendanceModel.get_consolidated_students(filters)
+        elif mode == 'min_pct':
+            rows = StudentAttendanceModel.get_consolidated_students(filters, min_pct_threshold=safe_float(filters['percentage'], 75.0))
+        elif mode in ('monthly', 'monthly_back'):
+            rows, matrix_cols = StudentAttendanceModel.get_monthly_daywise_matrix(filters, is_back=filters['is_back'])
+        elif mode in ('monthly_cons', 'monthly_cons_back'):
+            rows, matrix_cols = StudentAttendanceModel.get_monthly_consolidated_matrix(filters, is_back=filters['is_back'])
+        elif mode == 'benefits':
+            rows = StudentAttendanceModel.get_benefit_report(filters)
+        elif mode == 'coursewise':
+            rows = StudentAttendanceModel.get_coursewise_aggregate(filters)
+
+    if mode in ('monthly', 'monthly_back'):
+        r_headers = ['S.No.', 'Admission No', 'Student Name'] + [str(d) for d in matrix_cols] + ['Held', 'Attended', '%']
+        r_rows = [[i + 1, r['admission_no'], r['fullname']] + [r['days'].get(d, '') for d in matrix_cols]
+                  + [r['total_classes'], r['present_cnt'], f"{r['percentage']:.2f}"] for i, r in enumerate(rows)]
+    elif mode in ('monthly_cons', 'monthly_cons_back'):
+        r_headers = ['S.No.', 'Admission No', 'Student Name'] + [c['code'] for c in matrix_cols] + ['Held', 'Attended', '%']
+        r_rows = [[i + 1, r['admission_no'], r['fullname']] + [r['courses'].get(c['id'], '-') for c in matrix_cols]
+                  + [r['total_classes'], r['present_cnt'], f"{r['percentage']:.2f}"] for i, r in enumerate(rows)]
+    elif mode == 'coursewise':
+        r_headers = ['S.No.', 'Course Code', 'Course Name', 'Lectures Held', 'Students', 'Present', 'Total Marked', 'Avg %']
+        r_rows = [[i + 1, r['coursecode'], r['coursename'], r['lectures_held'], r['students_count'], r['total_present'], r['total_marked'], f"{r['avg_pct']}%"] for i, r in enumerate(rows)]
+    elif mode == 'benefits':
+        r_headers = ['S.No.', 'Admission No', 'Student Name', 'Date', 'Flag', 'Medical', 'Remarks']
+        r_rows = [[i + 1, r['admission_no'], r['fullname'], r['att_date'], r['att_flag'], r['is_medical'], r['remarks']] for i, r in enumerate(rows)]
+    else:
+        r_headers = ['S.No.', 'Admission No', 'Student Name', 'Total Classes', 'Present', 'Absent', 'Attendance %']
+        r_rows = [[i + 1, r['admission_no'], r['fullname'], r['total_classes'], r.get('effective_present', r.get('present_cnt', 0)), r['absent_cnt'], f"{r['percentage']}%"] for i, r in enumerate(rows)]
+
+    if exp == 'excel':
+        return _export_excel(f'attendance_{mode}.xlsx', r_headers, r_rows)
+    if exp == 'pdf':
+        buf = generate_crystal_pdf(
+            title=f'STUDENT ATTENDANCE — {page_caption.upper()}',
+            subtitle=f"Month: {filters['month']} / Year: {filters['year']}" if mode.startswith('monthly') else 'CCS HAU Student Attendance Register',
+            filters_meta={'Report': page_caption, 'Records': len(rows)},
+            headers=r_headers,
+            rows=r_rows,
+            landscape_mode=True,
+            col_width_ratios=([2, 5.5, 6.5] + [1.8] * (len(r_headers) - 6) + [2, 3, 2.6]) if mode.startswith('monthly') else None,
+            signature_labels=['Course Instructor', 'Head of Department', 'Dean of College'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="attendance_{mode}.pdf"'
+        return resp
+
+    tabs, bc = _attendance_tabs(page_caption)
+    display_heading = 'Attendance Report (Percentage %)' if mode == 'min_pct' else page_caption
+    return render_template('student_attendance/report.html',
+                           heading=display_heading, mode=mode, filters=filters,
+                           lookups=_base_lookups(filters), rows=rows, matrix_cols=matrix_cols,
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+@attendance_bp.route('/report_consolidated')
+def report_consolidated():
+    return _render_report("Student's Attendance", 'consolidated')
+
+
+@attendance_bp.route('/report_status')
+def report_status():
+    return _render_report('Attendance Status', 'status')
+
+
+@attendance_bp.route('/report_monthly')
+def report_monthly():
+    return _render_report('Monthly Attendance Report', 'monthly')
+
+
+@attendance_bp.route('/report_monthly_back')
+def report_monthly_back():
+    return _render_report('Monthly Attendance Report(Back)', 'monthly_back')
+
+
+@attendance_bp.route('/report_monthly_consolidated')
+def report_monthly_consolidated():
+    return _render_report('Monthly Consolidated Attendance Report', 'monthly_cons')
+
+
+@attendance_bp.route('/report_monthly_consolidated_back')
+def report_monthly_consolidated_back():
+    return _render_report('Monthly Consolidated Attendance Report(Back)', 'monthly_cons_back')
+
+
+@attendance_bp.route('/report_benefits')
+def report_benefits():
+    return _render_report('Attendance Benefit Report', 'benefits')
+
+
+@attendance_bp.route('/report_min_percentage')
+def report_min_percentage():
+    return _render_report('Attendance Report', 'min_pct')
+
+
+@attendance_bp.route('/report_sms')
+def report_sms():
+    return _render_report('SMS Student Attendance', 'sms')
+
+
+@attendance_bp.route('/report_coursewise')
+def report_coursewise():
+    return _render_report('Course-Wise Aggregate Attendance Report', 'coursewise')
+
+
+# ------------------------------------------------------------------
+# 20-21. TIME TABLE & TIME TABLE DAY WISE REPORT
+# ------------------------------------------------------------------
+@attendance_bp.route('/timetable', methods=['GET', 'POST'])
+def timetable():
+    filters = {
+        'college_id': request.values.get('college_id', ''),
+        'session_id': request.values.get('session_id', ''),
+        'degree_id': request.values.get('degree_id', ''),
+        'branch_id': request.values.get('branch_id', ''),
+        'semester_id': request.values.get('semester_id', ''),
+        'year_id': request.values.get('year_id', ''),
+        'applied_from': request.values.get('applied_from', datetime.now().strftime('%d/%m/%Y')),
+        'max_lectures': request.values.get('max_lectures', '6'),
+        'fetch': request.values.get('fetch', ''),
+    }
+    rows = StudentAttendanceModel.get_timetable_rows(filters) if (filters['fetch'] == '1' or request.method == 'POST') else []
+    tabs, bc = _attendance_tabs('Time Table')
+    return render_template('student_attendance/timetable.html',
+                           filters=filters, lookups=_base_lookups(filters), rows=rows,
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+@attendance_bp.route('/timetable_report')
+def timetable_report():
+    filters = {
+        'session_id': request.args.get('session_id', ''),
+        'college_id': request.args.get('college_id', ''),
+        'degree_id': request.args.get('degree_id', ''),
+        'day_id': request.args.get('day_id', ''),
+        'teacher': request.args.get('teacher', ''),
+        'sem_type': request.args.get('sem_type', ''),
+        'fetch': request.args.get('fetch', ''),
+    }
+    exp = (request.args.get('export') or '').lower()
+    rows = StudentAttendanceModel.get_timetable_rows(filters) if (filters['fetch'] == '1' or exp in ('excel', 'pdf')) else []
+    tt_headers = ['S.No.', 'Day', 'Time', 'Course', 'Type', 'Teacher', 'Room', 'College', 'Degree / Sem']
+    tt_rows = [[i + 1, r['day_name'], f"{r['start_time']}-{r['end_time']}", f"{r['coursecode']} - {r['coursename']}", r['lecture_type'], r['teacher_name'], r['room_no'], r['collegename'], f"{r['degreename']} ({r['semester_roman']})"] for i, r in enumerate(rows)]
+    if exp == 'excel':
+        return _export_excel('timetable_daywise.xlsx', tt_headers, tt_rows)
+    if exp == 'pdf':
+        buf = generate_crystal_pdf(
+            title='TIME TABLE DAY WISE REPORT',
+            subtitle='CCS HAU Class Schedule',
+            filters_meta={'Semester Type': filters['sem_type'] or 'All', 'Entries': len(rows)},
+            headers=tt_headers, rows=tt_rows, landscape_mode=True,
+            signature_labels=['Time Table Incharge', 'Dean of College'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="timetable_daywise.pdf"'
+        return resp
+    tabs, bc = _attendance_tabs('Time Table Day Wise Report')
+    return render_template('student_attendance/timetable_report.html',
+                           filters=filters, lookups=_base_lookups(filters),
+                           days=StudentAttendanceModel.DAYS_MAP, rows=rows,
+                           attendance_tabs=tabs, attendance_breadcrumb=bc)

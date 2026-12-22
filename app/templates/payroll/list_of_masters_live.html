@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmMstLst" action="{{ url_for('payroll.report_list_of_masters') }}">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="60%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="30%">Report Type</td><td class="colon" width="2%">:</td>
+                    <td class="required">
+                        <select name="report_type" class="dropdown w-250" required>
+                            {% for code, lbl in master_types %}
+                            <option value="{{ code }}" {% if filters.report_type == code %}selected{% endif %}>{{ lbl }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="submit" class="button-common">VIEW</button>
+                <a href="{{ url_for('payroll.report_list_of_masters') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+                {% if ran and total_count > 0 %}
+                <button type="button" id="btnMlPdf" class="button-common" style="margin-left:6px;">PREVIEW PDF</button>
+                <button type="button" id="btnMlXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                {% endif %}
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">{{ master_name }} ({{ total_count }} Records)</span></div>
+            <div style="max-height:380px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            {% for c in cols %}<th>{{ c }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for gr in page_rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            {% for val in gr %}
+                            <td align="{{ 'center' if loop.first else 'left' }}">{{ val }}</td>
+                            {% endfor %}
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="{{ cols|length }}" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if pagination and pagination.total_pages > 1 %}
+            {% include "includes/pagination.html" %}
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const ML_BASE_URL = {{ url_for('payroll.report_list_of_masters')|tojson }};
+document.addEventListener('DOMContentLoaded', function() {
+    function openExp(kind) {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmMstLst')));
+        qs.set('export', kind);
+        window.open(ML_BASE_URL + '?' + qs.toString(), '_blank');
+    }
+    const bPdf = document.getElementById('btnMlPdf');
+    const bXls = document.getElementById('btnMlXls');
+    if (bPdf) bPdf.addEventListener('click', () => openExp('pdf'));
+    if (bXls) bXls.addEventListener('click', () => openExp('excel'));
+});
+</script>
+{% endblock %}

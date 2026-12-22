@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
+
+<div class="leave-page">
+    <div class="tableheading">Leave Management Dashboard (Year {{ stats.fy_label }})</div>
+
+    <div class="hau-card">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap:12px; margin-bottom:14px;">
+            <div style="border:1px solid #d4d4d4; border-left:4px solid #3c8dbc; padding:10px 12px; background:#f8fbff; border-radius:4px;">
+                <div style="font-size:10px; color:#555; font-weight:bold; text-transform:uppercase;">Total Requests (FY)</div>
+                <div style="font-size:20px; font-weight:bold; color:#3c8dbc; margin-top:4px;">{{ stats.total_applied }}</div>
+            </div>
+            <div style="border:1px solid #d4d4d4; border-left:4px solid #2d5a27; padding:10px 12px; background:#f5faf4; border-radius:4px;">
+                <div style="font-size:10px; color:#555; font-weight:bold; text-transform:uppercase;">Approved (FY)</div>
+                <div style="font-size:20px; font-weight:bold; color:#2d5a27; margin-top:4px;">{{ stats.approved }}</div>
+            </div>
+            <div style="border:1px solid #d4d4d4; border-left:4px solid #f0ad4e; padding:10px 12px; background:#fffdf5; border-radius:4px;">
+                <div style="font-size:10px; color:#555; font-weight:bold; text-transform:uppercase;">Pending Approvals (You / All)</div>
+                <div style="font-size:20px; font-weight:bold; color:#8a6d3b; margin-top:4px;">{{ stats.pending }} <span style="font-size:12px; color:#777;">/ {{ stats.pending_all }}</span></div>
+            </div>
+            <div style="border:1px solid #d4d4d4; border-left:4px solid #c9302c; padding:10px 12px; background:#fff7f7; border-radius:4px;">
+                <div style="font-size:10px; color:#555; font-weight:bold; text-transform:uppercase;">Rejected (FY)</div>
+                <div style="font-size:20px; font-weight:bold; color:#c9302c; margin-top:4px;">{{ stats.rejected }}</div>
+            </div>
+            <div style="border:1px solid #d4d4d4; border-left:4px solid #6c5ce7; padding:10px 12px; background:#f9f8ff; border-radius:4px;">
+                <div style="font-size:10px; color:#555; font-weight:bold; text-transform:uppercase;">Pending Adjustments</div>
+                <div style="font-size:20px; font-weight:bold; color:#6c5ce7; margin-top:4px;">{{ stats.adj_pending }}</div>
+            </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <a href="{{ url_for('leave.leave_request') }}" class="button-common">Apply Leave</a>
+            <a href="{{ url_for('leave.approvals') }}" class="button-common button-success">Leave Approvals</a>
+            <a href="{{ url_for('leave.leave_assignment') }}" class="button-common">Leave Assignment</a>
+            <a href="{{ url_for('leave.leave_transaction') }}" class="button-common">Leave Transaction</a>
+            <a href="{{ url_for('leave.leave_encashment') }}" class="button-common">Leave Encashment</a>
+            <a href="{{ url_for('leave.leave_report_transactions') }}" class="button-common button-secondary">Transaction Reports</a>
+        </div>
+    </div>
+
+    {% if balances %}
+    <div class="tablesubheading">Your Current Leave Balances</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th>S.No.</th><th>Leave Type</th><th>Total</th><th>Availed</th><th>Adjusted</th><th>Balance</th><th>Applied</th><th>Applied Balance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in balances %}
+                    {% set has_app = (b.applied|float) > 0 %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ b.leavetype }}</td>
+                        <td align="right">{{ "{:,.3f}".format(b.total|float) }}</td>
+                        <td align="right">{{ "{:,.2f}".format(b.availed|float) }}</td>
+                        <td align="right">{{ "{:,.2f}".format(b.adjusted|float) }}</td>
+                        <td align="right">{{ "{:,.3f}".format(b.balance|float) }}</td>
+                        <td align="right" {% if has_app %}style="color:#ff0000; font-weight:bold;"{% endif %}>{{ "{:,.2f}".format(b.applied|float) }}</td>
+                        <td align="right" {% if has_app %}style="color:#cc0000; font-weight:bold;"{% endif %}>{{ "{:,.3f}".format(b.applied_balance|float) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="tablesubheading">Recent Leave Requests</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:48px;">S.No.</th>
+                        <th>Employee</th>
+                        <th>Leave Type</th>
+                        <th>Request Date</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Days</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in stats.recent %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ r.empname }} ({{ r.empcode }})</td>
+                        <td>{{ r.leavetype }}</td>
+                        <td align="center">{{ r.reqdate_fmt }}</td>
+                        <td align="center">{{ r.from_fmt }}</td>
+                        <td align="center">{{ r.to_fmt }}</td>
+                        <td align="right">{{ "%.2f"|format((r.totalleavedays or 0)|float) }}</td>
+                        <td align="center">
+                            <span class="status-badge {% if r.status_label == 'Approved' %}status-approved{% elif r.status_label == 'Rejected' %}status-rejected{% elif r.status_label == 'Cancelled' %}status-cancelled{% else %}status-pending{% endif %}">{{ r.status_label }}</span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:14px; color:#777;">No recent requests found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

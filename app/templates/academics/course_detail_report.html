@@ -3,6 +3,7 @@
 
 <!-- FILTER FORM -->
 <form method="POST" id="reportForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
@@ -44,7 +45,7 @@
                         <option value="0">--Select Department--</option>
                     </select>
                 </td>
-                <td class="vtext">Class</td>
+                <td class="vtext">Class/Semester</td>
                 <td class="colon">:</td>
                 <td align="left">
                     <select name="semester_id" id="rpt_sem" class="textbox w-200" onchange="autoFillYear(this.value)">
@@ -69,9 +70,9 @@
                 <td class="vtext">Report Format</td>
                 <td class="colon">:</td>
                 <td style="font-size: 10px;" colspan="4">
-                    <label><input type="radio" name="rpt_format" value="1" {{ 'checked' if not filters or filters.rpt_format == '1' }}> Word Format</label>
+                    <label><input type="radio" name="rpt_format" value="1" {{ 'checked' if filters and filters.rpt_format == '1' }}> Word Format</label>
                     <label style="margin-left:10px;"><input type="radio" name="rpt_format" value="2" {{ 'checked' if filters and filters.rpt_format == '2' }}> Excel Format</label>
-                    <label style="margin-left:10px;"><input type="radio" name="rpt_format" value="3" {{ 'checked' if filters and filters.rpt_format == '3' }}> PDF Format</label>
+                    <label style="margin-left:10px;"><input type="radio" name="rpt_format" value="3" {{ 'checked' if not filters or filters.rpt_format == '3' }}> PDF Format</label>
                 </td>
             </tr>
             
@@ -136,50 +137,62 @@
 {% endif %}
 
 <script>
+function setSingleOption(sel, val, txt) {
+    sel.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = txt;
+    sel.appendChild(o);
+}
+
 async function loadDepartments(degreeId) {
     const deptSelect = document.getElementById('rpt_dept');
-    deptSelect.innerHTML = '<option value="0">Loading...</option>';
+    setSingleOption(deptSelect, '0', 'Loading...');
     if (!degreeId || degreeId == '0') {
-        deptSelect.innerHTML = '<option value="0">--Select Department--</option>';
+        setSingleOption(deptSelect, '0', '--Select Department--');
         return;
     }
     try {
         const r = await fetch(`/academics/api/degree/${degreeId}/departments`);
         const depts = await r.json();
-        let html = '<option value="0">--Select Department--</option>';
+        setSingleOption(deptSelect, '0', '--Select Department--');
         depts.forEach(d => {
-            html += `<option value="${d.id}">${d.name}</option>`;
+            const o = document.createElement('option');
+            o.value = d.id;
+            o.textContent = d.name;
+            deptSelect.appendChild(o);
         });
-        deptSelect.innerHTML = html;
     } catch(e) {
-        deptSelect.innerHTML = '<option value="0">--Select Department--</option>';
+        setSingleOption(deptSelect, '0', '--Select Department--');
     }
 }
 
 async function loadClasses(degreeId) {
     const semSelect = document.getElementById('rpt_sem');
-    semSelect.innerHTML = '<option value="0">Loading...</option>';
+    setSingleOption(semSelect, '0', 'Loading...');
     if (!degreeId || degreeId == '0') {
-        semSelect.innerHTML = '<option value="0">--Select Class--</option>';
+        setSingleOption(semSelect, '0', '--Select Class--');
         return;
     }
     try {
         const r = await fetch(`/academics/api/get_degree_semesters/${degreeId}`);
         const sems = await r.json();
-        let html = '<option value="0">--Select Class--</option>';
+        setSingleOption(semSelect, '0', '--Select Class--');
         sems.forEach(s => {
-            html += `<option value="${s.id}">${s.name}</option>`;
+            const o = document.createElement('option');
+            o.value = s.id;
+            o.textContent = s.name;
+            semSelect.appendChild(o);
         });
-        semSelect.innerHTML = html;
     } catch(e) {
-        semSelect.innerHTML = '<option value="0">--Select Class--</option>';
+        setSingleOption(semSelect, '0', '--Select Class--');
     }
 }
 
 async function autoFillYear(semId) {
     const yearSelect = document.getElementById('rpt_year');
     if (!semId || semId == '0') return;
-    
+
     try {
         const r = await fetch(`/academics/api/get_semester_year/${semId}`);
         const year = await r.json();
@@ -188,10 +201,5 @@ async function autoFillYear(semId) {
         }
     } catch(e) {}
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-    // If we have filters from POST, we might want to trigger loads, 
-    // but the current backend passes static lists if needed or relies on user interaction.
-});
 </script>
 {% endblock %}

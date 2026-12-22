@@ -2,74 +2,110 @@
 {% block content %}
 <div class="hau-card ajax-card">
     <div class="tableheading">
-        <span class="mainheadingborderbottom">Achievement / Disciplinary Approval</span>
+        <span class="mainheadingborderbottom">Student Achievement Approval</span>
     </div>
 
     <div style="padding: 15px;">
-        <form method="GET">
-            <table class="form-table" width="100%">
-                <tr>
-                    <td class="vtext" width="12%">College</td>
-                    <td class="colon">:</td>
-                    <td width="35%">
-                        <select name="college_id" class="textbox w-200 w-300">
-                            <option value="">-- Select College --</option>
-                            {% for c in lookups.colleges %}<option value="{{ c.id }}" {% if filters.college_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-                        </select>
-                    </td>
-                    <td class="vtext" width="12%">Session</td>
-                    <td class="colon">:</td>
-                    <td>
-                        <select name="session_id" class="textbox w-200 w-150">
-                            <option value="">--Select Session--</option>
-                            {% for s in lookups.sessions %}<option value="{{ s.id }}" {% if filters.session_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
-                        </select>
-                    </td>
-                </tr>
-                <tr>
-                    <td colspan="2"></td>
-                    <td colspan="4" style="padding-top:10px;">
-                        <input type="submit" value="SEARCH PENDING" class="button-common" style="width:150px;">
-                    </td>
-                </tr>
-            </table>
-        </form>
-
-        <div style="margin-top: 25px;">
-            <table class="table-grid-view" width="100%">
-                <thead>
-                    <tr class="header-style">
-                        <th width="5%"><input type="checkbox"></th>
-                        <th width="5%">S.No.</th>
-                        <th width="15%">Adm. No.</th>
-                        <th>Student Name</th>
-                        <th>Category</th>
-                        <th>Details</th>
-                        <th width="10%">Type</th>
-                        <th width="10%">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr class="item-style">
-                        <td align="center"><input type="checkbox"></td>
-                        <td align="center">1</td>
-                        <td align="center">2020BS123M</td>
-                        <td>RAJESH KUMAR</td>
-                        <td>Sports</td>
-                        <td>Gold Medal in Inter-University Athletics</td>
-                        <td align="center"><span style="color:green; font-weight:bold;">Achievement</span></td>
-                        <td align="center">
-                            <img src="{{ url_for('static', filename='images/edit.gif') }}" style="cursor:pointer" title="View Detail">
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-            
-            <div style="text-align:center; margin-top:20px;">
-                <input type="button" value="APPROVE SELECTED" class="button-common" style="width:150px; background:#3c8dbc; color:white;">
-                <input type="button" value="REJECT SELECTED" class="button-common" style="margin-left:10px; width:150px; background:#d9534f; border-color:#d43f3a;">
+        <form method="POST" id="achApproveForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="target" value="achievement">
+            <div style="overflow-x:auto; max-height:320px; overflow-y:auto;">
+                <table class="table-grid-view" width="100%">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="5%">S.No.</th>
+                            <th>Student Name</th>
+                            <th>Activity Type</th>
+                            <th>Activity</th>
+                            <th>Prize</th>
+                            <th width="12%">Approval Status</th>
+                            <th width="12%"><label><input type="checkbox" onclick="toggleGroup('ach-chk', this.checked)"> Is Aprroved?</label></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for a in achievements %}
+                        <tr class="{{ loop.cycle('item-style', 'item-style-alt') }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ a.fullname }}</td>
+                            <td>{{ a.activity_type }}</td>
+                            <td>{{ a.activity }}</td>
+                            <td align="center">{{ a.prize }}</td>
+                            <td align="center">
+                                <span style="font-weight:bold; color:{{ 'green' if a.is_approved else 'orange' }};">{{ a.approval_status }}</span>
+                            </td>
+                            <td align="center">
+                                <input type="hidden" name="all_ach_ids[]" value="{{ a.Pk_SsrId }}">
+                                <input type="checkbox" name="ach_approved[]" value="{{ a.Pk_SsrId }}" class="ach-chk" {% if a.is_approved %}checked{% endif %}>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr class="item-style"><td colspan="7" align="center" style="padding:15px; color:#999;">No achievement records found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
-        </div>
+            {% if achievements %}
+            <div style="text-align:center; margin-top:12px;">
+                <input type="submit" value="UPDATE" class="button-common" style="width:110px;">
+            </div>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="tableheading" style="margin-top:10px;">
+        <span class="mainheadingborderbottom">Student Disciplinary Approval</span>
+    </div>
+
+    <div style="padding: 15px;">
+        <form method="POST" id="discApproveForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="target" value="disciplinary">
+            <div style="overflow-x:auto; max-height:360px; overflow-y:auto;">
+                <table class="table-grid-view" width="100%">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="5%">S.No.</th>
+                            <th>Student Name</th>
+                            <th>Complaint Detail</th>
+                            <th>Reported By And Date</th>
+                            <th>Disciplinary Action Taken</th>
+                            <th width="12%">Approval status</th>
+                            <th width="12%"><label><input type="checkbox" onclick="toggleGroup('disc-chk', this.checked)"> Is Aprroved?</label></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in disciplinaries %}
+                        <tr class="{{ loop.cycle('item-style', 'item-style-alt') }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ d.fullname }}</td>
+                            <td>{{ d.complaint_detail }}</td>
+                            <td>{{ d.reported_by_date }}</td>
+                            <td>{{ d.action_taken }}</td>
+                            <td align="center">
+                                <span style="font-weight:bold; color:{{ 'green' if d.is_approved else 'orange' }};">{{ d.approval_status }}</span>
+                            </td>
+                            <td align="center">
+                                <input type="hidden" name="all_disc_ids[]" value="{{ d.pk_discid }}">
+                                <input type="checkbox" name="disc_approved[]" value="{{ d.pk_discid }}" class="disc-chk" {% if d.is_approved %}checked{% endif %}>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr class="item-style"><td colspan="7" align="center" style="padding:15px; color:#999;">No disciplinary records found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if disciplinaries %}
+            <div style="text-align:center; margin-top:12px;">
+                <input type="submit" value="UPDATE" class="button-common" style="width:110px;">
+            </div>
+            {% endif %}
+        </form>
     </div>
 </div>
+<script>
+function toggleGroup(cls, checked) {
+    document.querySelectorAll('.' + cls).forEach(cb => { cb.checked = checked; });
+}
+</script>
 {% endblock %}

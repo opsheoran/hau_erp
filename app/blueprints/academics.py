@@ -19,10 +19,37 @@ from app.utils import get_page_url, get_pagination, get_pagination_range, clean_
 
 academics_bp = Blueprint('academics', __name__)
 
+def _has_academics_access(allow_exam_lookup=False):
+    """Verify authenticated user has Module 55 (Academics) rights (OWASP A01)."""
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    from app.security import is_portal_admin
+    if is_portal_admin(uid):
+        return True
+    loc_id = session.get('selected_loc') or ''
+    allowed_mods = {'55', '56'} if allow_exam_lookup else {'55'}
+    try:
+        rights = NavModel.get_user_page_rights(uid, loc_id)
+        for r in rights:
+            if str(r.get('fk_moduleId')) in allowed_mods and r.get('AllowView'):
+                return True
+    except Exception:
+        pass
+    return False
+
 @academics_bp.before_request
 def ensure_module():
+    is_api = request.path.startswith('/academics/api/') or request.is_json
     if 'user_id' not in session:
+        if is_api:
+            return jsonify({'error': 'Unauthorized'}), 401
         return redirect(url_for('auth.login'))
+    if is_api:
+        # Read-only lookup APIs may be shared with Examination (Module 56); write APIs require Module 55.
+        allow_exam = (request.method == 'GET')
+        if not _has_academics_access(allow_exam_lookup=allow_exam):
+            return jsonify({'error': 'Forbidden: Academics access required'}), 403
     session['current_module_id'] = 55
 
 # --- THE DEFINITIVE HIERARCHY AS PER USER INSTRUCTION ---
@@ -110,8 +137,38 @@ ACADEMIC_MENU_CONFIG = {
         }
     },
     'Report': {
-        'Admission Reports': { 'Admission miscellaneous Reports': [] },
-        'Academics Reports': { 'Academic miscellaneous Reports': [] }
+        'Admission Reports': {
+            'Admission miscellaneous Reports': [
+                'Registration Number Generation',
+                'Registration No. Certificate',
+                'Admission No Certificate',
+                'Admission Register',
+                'Registration Cancel [Report]',
+                'Student Registration [Report]',
+                'Student Enrolled Summary(For Teacher)',
+                'Course Assignment Report(Card Entry)',
+                'Student List CourseWise',
+                'Fee Payment Status Report',
+            ]
+        },
+        'Academics Reports': {
+            'Academic miscellaneous Reports': [
+                'counsellor or Advisory',
+                'Student Count Report',
+                'Game Wise Student List(Regular/Back)',
+                'Teacher Course Allocation(on Hod login)',
+                'Student Count List(CourseCodeWise)',
+                'Student Registration Card',
+                'Back course (Course wise/Student wise)',
+                'student Count Categorywise Report',
+                'Student Back Course List',
+                'HOD Department Student List',
+                'Course Master Log Report',
+            ],
+            'Course content upload report': [
+                'Course content upload report',
+            ],
+        }
     }
 }
 
@@ -1089,7 +1146,7 @@ def student_registration():
             sd = dict(details['basic'])
             for k, v in list(sd.items()):
                 if hasattr(v, 'strftime'):
-                    sd[k] = v.strftime('%Y-%m-%d')
+                    sd[k] = v.strftime('%d/%m/%Y')
                 elif isinstance(v, _decimal.Decimal):
                     sd[k] = int(v) if v == int(v) else float(v)
                 elif isinstance(v, (bytes, bytearray, memoryview)):
@@ -1108,10 +1165,18 @@ def student_registration():
 @permission_required('Student Password')
 def student_password():
     if request.method == 'POST':
-        # Logic for resetting password
-        flash('Password updated successfully!', 'success')
+        en = (request.form.get('enrollment_no') or '').strip()
+        new_pwd = (request.form.get('new_password') or '').strip()
+        conf_pwd = (request.form.get('confirm_password') or '').strip()
+        if not en or not new_pwd:
+            flash('Enrollment No. and New Password are required.', 'warning')
+        elif new_pwd != conf_pwd:
+            flash('New Password and Confirm New Password do not match.', 'danger')
+        else:
+            ok, msg = StudentModel.update_student_password(en, new_pwd, session.get('username') or session.get('user_id') or 'Admin')
+            flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('academics.student_password'))
-    
+
     colleges = AcademicsModel.get_colleges_simple()
     degrees = AcademicsModel.get_all_degrees()
     sessions = InfrastructureModel.get_sessions()
@@ -1168,13 +1233,18 @@ def search_courses():
 @permission_required('Back Course Entry')
 def back_course_entry():
     if request.method == 'POST':
-        flash('Back course entry saved.', 'success')
+        en = (request.form.get('enrollment_no') or '').strip()
+        course_id = request.form.get('course_id')
+        semester_id = request.form.get('semester_id')
+        ok, msg = StudentModel.save_back_course(en, course_id, semester_id)
+        flash(msg, 'success' if ok else 'warning')
         return redirect(url_for('academics.back_course_entry'))
-    
+
     lookups = {
         'colleges': AcademicsModel.get_colleges_simple(),
         'degrees': AcademicsModel.get_all_degrees(),
-        'sessions': InfrastructureModel.get_sessions()
+        'sessions': InfrastructureModel.get_sessions(),
+        'semesters': InfrastructureModel.get_all_semesters(),
     }
     return render_template('academics/back_course_entry.html', lookups=lookups)
 
@@ -1183,11 +1253,13 @@ def back_course_entry():
 def college_degree_seat_report():
     filters = {
         'session_id': request.args.get('session_id'),
-        'college_id': request.args.get('college_id')
+        'college_id': request.args.get('college_id'),
+        'degree_id': request.args.get('degree_id', ''),
+        'branch_id': request.args.get('branch_id', ''),
     }
 
     data, seat_types = [], []
-    if all(filters.values()):
+    if filters['session_id'] and filters['college_id']:
         data, seat_types = SeatDetailModel.get_seat_report(filters)
 
     fmt = request.args.get('fmt')
@@ -1306,97 +1378,64 @@ def college_degree_seat_report():
                              as_attachment=True,
                              mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
-        elif fmt == 'pdf':
-            from reportlab.lib.pagesizes import A4, landscape
-            from reportlab.lib import colors
-            from reportlab.lib.units import cm
-            from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
-            from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-            from reportlab.lib.enums import TA_CENTER, TA_LEFT
-
-            buf = io.BytesIO()
-            doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
-                                    leftMargin=1.5*cm, rightMargin=1.5*cm,
-                                    topMargin=1.5*cm, bottomMargin=1.5*cm)
-            styles = getSampleStyleSheet()
-
-            # Reusable paragraph styles for table cells (enable word-wrap)
-            hdr_style  = ParagraphStyle('hdr',  fontSize=8, leading=10,
-                                        textColor=colors.white, fontName='Helvetica-Bold',
-                                        alignment=TA_CENTER, wordWrap='CJK')
-            cell_c     = ParagraphStyle('cellc', fontSize=8, leading=10,
-                                        fontName='Helvetica', alignment=TA_CENTER, wordWrap='CJK')
-            cell_l     = ParagraphStyle('celll', fontSize=8, leading=10,
-                                        fontName='Helvetica', alignment=TA_LEFT,  wordWrap='CJK')
-
-            def P(text, style): return Paragraph(str(text) if text is not None else '', style)
-
-            story = []
-
-            # Header: logo + title
-            logo_path = os.path.join(current_app.root_path, 'static', 'images', 'logo.png')
-            if os.path.exists(logo_path):
-                logo = Image(logo_path, width=2.5*cm, height=2.5*cm)
-                title_para = Paragraph(
-                    '<b>HAU - College Degree Seat Report</b><br/>'
-                    f'<font size=10>Session: {data[0]["sessionname"] if data else ""} &nbsp;&nbsp; '
-                    f'College: {data[0]["collegename"] if data else ""}</font><br/>'
-                    f'<font size=8>Generated: {datetime.now().strftime("%d/%m/%Y %I:%M %p")}</font>',
-                    ParagraphStyle('titl', fontSize=14, leading=20, alignment=TA_CENTER)
-                )
-                header_tbl = Table([[logo, title_para]], colWidths=[3*cm, None])
-                header_tbl.setStyle(TableStyle([
-                    ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-                    ('ALIGN',  (1,0), (1,0),   'CENTER'),
-                ]))
-                story.append(header_tbl)
-            else:
-                story.append(Paragraph('<b>HAU - College Degree Seat Report</b>', styles['Title']))
-            story.append(Spacer(1, 0.4*cm))
-
-            # Column widths
-            fixed = [1.2*cm, 5*cm, 5*cm, 2*cm]
-            remaining = 28*cm - sum(fixed)
-            st_width = max(1.8*cm, (remaining / len(seat_types))) if seat_types else 2*cm
-            col_widths = fixed + [st_width] * len(seat_types)
-
-            # Header row — all cells are Paragraphs so long headers wrap too
-            header_row = [
-                P('S.No.',         hdr_style),
-                P('Degree',        hdr_style),
-                P('Specialization',hdr_style),
-                P('Total Seats',   hdr_style),
-            ] + [P(st, hdr_style) for st in seat_types]
-
-            table_data = [header_row]
+        elif fmt == 'word':
+            from html import escape as html_esc
+            sess_nm = data[0]['sessionname'] if data else ''
+            col_nm = data[0]['collegename'] if data else ''
+            hdrs = ['S.No.', 'Degree', 'Specialization', 'Total Seats'] + seat_types
+            th_html = ''.join(f"<th>{html_esc(str(h))}</th>" for h in hdrs)
+            rows_html = []
             for i, row in enumerate(data, 1):
-                r = [
-                    P(i,                          cell_c),
-                    P(row['degreename'],           cell_l),
-                    P(row['Branchname'] or 'All',  cell_l),
-                    P(row['totseat'],              cell_c),
-                ]
+                cells = [str(i), str(row.get('degreename') or ''), str(row.get('Branchname') or 'All'), str(row.get('totseat') or 0)]
+                cells += [str(row['seat_types'].get(st, '-')) for st in seat_types]
+                rows_html.append('<tr>' + ''.join(f"<td>{html_esc(c)}</td>" for c in cells) + '</tr>')
+            doc_html = (
+                "<html><head><meta charset='utf-8'><style>"
+                "body{font-family:Verdana,Arial,sans-serif;font-size:10pt;}h2,h4{text-align:center;margin:4px 0;}"
+                "table{width:100%;border-collapse:collapse;margin-top:10px;}th,td{border:1px solid #000;padding:4px 6px;font-size:9pt;}"
+                "th{background:#f0f0f0;}</style></head><body>"
+                "<h2>CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</h2>"
+                "<h4>COLLEGE DEGREE SEAT REPORT</h4>"
+                f"<p style='text-align:center;'>College: {html_esc(str(col_nm))} | Session: {html_esc(str(sess_nm))}</p>"
+                f"<table><thead><tr>{th_html}</tr></thead><tbody>{''.join(rows_html)}</tbody></table></body></html>"
+            )
+            response = make_response(doc_html.encode('utf-8'))
+            response.headers['Content-Type'] = 'application/msword; charset=utf-8'
+            response.headers['Content-Disposition'] = 'attachment; filename=College_Degree_Seat_Report.doc'
+            return response
+
+        elif fmt == 'pdf':
+            from app.report_engine import generate_crystal_pdf
+            sess_nm = data[0]['sessionname'] if data else ''
+            col_nm = data[0]['collegename'] if data else ''
+            headers = ['S.No.', 'Degree', 'Specialization', 'Total Seats'] + list(seat_types)
+            pdf_rows = []
+            totals = {st: 0 for st in seat_types}
+            grand_total = 0
+            for i, row in enumerate(data, 1):
+                tot = int(row.get('totseat') or 0)
+                grand_total += tot
+                r_vals = [str(i), str(row.get('degreename') or ''), str(row.get('Branchname') or 'All'), str(tot)]
                 for st in seat_types:
-                    r.append(P(row['seat_types'].get(st, '-'), cell_c))
-                table_data.append(r)
-
-            tbl = Table(table_data, colWidths=col_widths, repeatRows=1)
-            tbl.setStyle(TableStyle([
-                ('BACKGROUND', (0,0), (-1,0),   colors.HexColor('#3c8dbc')),
-                ('ROWBACKGROUNDS', (0,1), (-1,-1),
-                                            [colors.white, colors.HexColor('#f0f7ff')]),
-                ('GRID',       (0,0), (-1,-1),  0.4, colors.grey),
-                ('VALIGN',     (0,0), (-1,-1),  'MIDDLE'),
-                ('TOPPADDING', (0,0), (-1,-1),  4),
-                ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-                ('LEFTPADDING',   (0,0), (-1,-1), 4),
-                ('RIGHTPADDING',  (0,0), (-1,-1), 4),
-            ]))
-            story.append(tbl)
-
-            doc.build(story)
-            buf.seek(0)
-            response = make_response(buf.read())
+                    v = row['seat_types'].get(st, 0)
+                    totals[st] += int(v or 0)
+                    r_vals.append(str(v) if v else '-')
+                pdf_rows.append(r_vals)
+            totals_row = ['', 'TOTAL', '', str(grand_total)] + [str(totals[st]) if totals[st] else '-' for st in seat_types]
+            right_cols = set(range(3, len(headers)))
+            pdf_buf = generate_crystal_pdf(
+                title='COLLEGE DEGREE SEAT REPORT',
+                subtitle=f'{col_nm} — Session {sess_nm}',
+                filters_meta={'College': col_nm, 'Session': sess_nm},
+                headers=headers,
+                rows=pdf_rows,
+                totals_row=totals_row,
+                landscape_mode=True,
+                right_align_cols=right_cols,
+                page_size='A4',
+                show_logo=True,
+            )
+            response = make_response(pdf_buf.getvalue())
             response.headers['Content-Type'] = 'application/pdf'
             response.headers['Content-Disposition'] = 'inline; filename=College_Degree_Seat_Report.pdf'
             return response
@@ -1450,19 +1489,28 @@ def achievement_disciplinary():
 @academics_bp.route('/achievement_disciplinary_approval', methods=['GET', 'POST'])
 @permission_required('Achievement / Disciplinary Approval')
 def achievement_disciplinary_approval():
-    # List based approval
-    filters = {
-        'college_id': request.args.get('college_id'),
-        'session_id': request.args.get('session_id'),
-        'degree_id': request.args.get('degree_id')
-    }
-    lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
-        'sessions': InfrastructureModel.get_sessions(),
-        'degrees': AcademicsModel.get_all_degrees()
-    }
-    return render_template('academics/achievement_disciplinary_approval.html', 
-                           lookups=lookups, filters=filters)
+    if request.method == 'POST':
+        target = request.form.get('target', '')
+        if target == 'achievement':
+            _ok, _cat, _msg = StudentModel.update_achievement_approvals(
+                request.form.getlist('all_ach_ids[]'),
+                request.form.getlist('ach_approved[]'),
+            )
+            flash(_msg, _cat)
+        elif target == 'disciplinary':
+            _ok, _cat, _msg = StudentModel.update_disciplinary_approvals(
+                request.form.getlist('all_disc_ids[]'),
+                request.form.getlist('disc_approved[]'),
+            )
+            flash(_msg, _cat)
+        else:
+            flash('No records selected to submit.', 'warning')
+        return redirect(url_for('academics.achievement_disciplinary_approval'))
+
+    achievements = StudentModel.get_achievement_approvals()
+    disciplinaries = StudentModel.get_disciplinary_approvals()
+    return render_template('academics/achievement_disciplinary_approval.html',
+                           achievements=achievements, disciplinaries=disciplinaries)
 
 @academics_bp.route('/student_activity_management', methods=['GET', 'POST'])
 @permission_required('Student Activity Management')
@@ -1511,6 +1559,35 @@ def student_personal_detail_report():
         if not data:
             flash('No records found for the selected filters.', 'warning')
             return render_template('academics/student_personal_detail_report.html', lookups=lookups)
+
+        # ========== WORD ==========
+        if filters['rpt_format'] == 'Word':
+            from html import escape as html_esc
+            hdrs = ['S.No.', 'Admission No', 'Full Name', "Father's Name", "Mother's Name", 'DOB', 'Gender', 'College', 'Degree', 'Class', 'Category', 'Phone No', 'Status']
+            th = ''.join(f"<th>{html_esc(h)}</th>" for h in hdrs)
+            rows_html = []
+            for idx, row in enumerate(data, 1):
+                vals = [
+                    str(idx), str(row.get('AdmissionNo') or row.get('enrollmentno') or ''),
+                    str(row.get('fullname') or ''), str(row.get('fname') or ''), str(row.get('mname') or ''),
+                    fmt_date(row.get('dob')), str(row.get('gender') or ''), str(row.get('collegename') or ''),
+                    str(row.get('degreename') or ''), str(row.get('semester_roman') or ''),
+                    str(row.get('category') or ''), str(row.get('phoneno') or ''), str(row.get('reg_status') or ''),
+                ]
+                rows_html.append('<tr>' + ''.join(f"<td>{html_esc(v)}</td>" for v in vals) + '</tr>')
+            doc_html = (
+                "<html><head><meta charset='utf-8'><style>"
+                "body{font-family:Verdana,Arial,sans-serif;font-size:9pt;}h2,h4{text-align:center;margin:4px 0;}"
+                "table{width:100%;border-collapse:collapse;margin-top:10px;}th,td{border:1px solid #000;padding:3px 5px;font-size:8pt;}"
+                "th{background:#f0f0f0;}</style></head><body>"
+                "<h2>CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</h2>"
+                "<h4>STUDENT PERSONAL DETAIL REPORT</h4>"
+                f"<table><thead><tr>{th}</tr></thead><tbody>{''.join(rows_html)}</tbody></table></body></html>"
+            )
+            response = make_response(doc_html.encode('utf-8'))
+            response.headers['Content-Type'] = 'application/msword; charset=utf-8'
+            response.headers['Content-Disposition'] = 'attachment; filename=Student_Personal_Detail_Report.doc'
+            return response
 
         # ========== EXCEL ==========
         if filters['rpt_format'] == 'Excel':
@@ -1832,8 +1909,7 @@ def limit_assignment():
     if request.method == 'POST':
         action = request.form.get('action')
         if action == 'DELETE':
-            # Simplified delete
-            DB.execute("DELETE FROM SMS_AdvisoryStudentLimitConfiq WHERE pk_limitid = ?", [request.form.get('id')])
+            DB.execute("DELETE FROM SMS_AdvisoryStudentLimit_mst WHERE pk_limitid = ?", [request.form.get('id')])
             flash('Limit assignment deleted successfully!', 'success')
         else:
             if AdvisoryModel.save_student_limit(request.form):
@@ -2045,9 +2121,8 @@ def dean_pgs_approval():
             adcid = request.form.get('adcid')
             status = 'A' if action == 'APPROVE' else 'R'
             remarks = request.form.get('remarks')
-            if adcid:
-                AdvisoryModel.approve_advisory(adcid, status, user_id, level='PGS', remarks=remarks)
-                flash(f'Advisory record { "approved" if status == "A" else "rejected" } successfully.', 'success')
+            _ok, _cat, _msg = AdvisoryModel.approve_advisory(adcid, status, user_id, level='PGS', remarks=remarks)
+            flash(_msg, _cat)
             return redirect(url_for('academics.dean_pgs_approval', **request.args))
 
     college_id = request.args.get('college_id')
@@ -2133,9 +2208,8 @@ def hod_approval():
         if action in ['APPROVE', 'REJECT']:
             status = 'A' if action == 'APPROVE' else 'R'
             remarks = request.form.get('remarks')
-            if adcid:
-                AdvisoryModel.approve_advisory(adcid, status, user_id, level='HOD', remarks=remarks)
-                flash(f'Advisory record { "approved" if status == "A" else "rejected" } by HOD successfully.', 'success')
+            _ok, _cat, _msg = AdvisoryModel.approve_advisory(adcid, status, user_id, level='HOD', remarks=remarks)
+            flash(_msg, _cat)
             return redirect(url_for('academics.hod_approval', **request.args))
 
     filters = {
@@ -2180,9 +2254,8 @@ def college_dean_approval():
         if action in ['APPROVE', 'REJECT']:
             status = 'A' if action == 'APPROVE' else 'R'
             remarks = request.form.get('remarks')
-            if adcid:
-                AdvisoryModel.approve_advisory(adcid, status, user_id, level='DEAN', remarks=remarks)
-                flash(f'Advisory record { "approved" if status == "A" else "rejected" } by College Dean successfully.', 'success')
+            _ok, _cat, _msg = AdvisoryModel.approve_advisory(adcid, status, user_id, level='DEAN', remarks=remarks)
+            flash(_msg, _cat)
             return redirect(url_for('academics.college_dean_approval', **request.args))
 
     filters = {
@@ -2335,9 +2408,8 @@ def dean_pgs_course_plan_approval():
         
         if action in ['APPROVE', 'REJECT']:
             status = 'A' if action == 'APPROVE' else 'R'
-            if sid:
-                AdvisoryModel.approve_course_plan(sid, status, user_id, level='PGS')
-                flash(f'Course plan { "approved" if status == "A" else "rejected" } successfully.', 'success')
+            _ok, _cat, _msg = AdvisoryModel.approve_course_plan(sid, status, user_id, level='PGS')
+            flash(_msg, _cat)
             return redirect(url_for('academics.dean_pgs_course_plan_approval', **request.args))
 
     filters = {
@@ -2460,8 +2532,10 @@ def add_with_approval_major_advisor():
         
         if action in ['APPROVE', 'REJECT']:
             status = 'A' if action == 'APPROVE' else 'R'
-            AddWithModel.approve_by_major_advisor(pk_id, status, remarks, user_id)
-            flash(f'Request { "approved" if status == "A" else "rejected" } successfully.', 'success')
+            _ok, _cat, _msg = AddWithModel.approve_by_major_advisor(pk_id, status, remarks, user_id)
+            flash(_msg, _cat)
+        else:
+            flash('No valid action submitted.', 'warning')
         
         return redirect(url_for('academics.add_with_approval_major_advisor', **request.args))
 
@@ -2498,8 +2572,10 @@ def add_with_approval_teacher():
         
         if action in ['APPROVE', 'REJECT']:
             status = 'A' if action == 'APPROVE' else 'R'
-            AddWithModel.approve_by_teacher(pk_id, status, remarks, user_id)
-            flash(f'Request { "approved" if status == "A" else "rejected" } successfully.', 'success')
+            _ok, _cat, _msg = AddWithModel.approve_by_teacher(pk_id, status, remarks, user_id)
+            flash(_msg, _cat)
+        else:
+            flash('No valid action submitted.', 'warning')
         
         return redirect(url_for('academics.add_with_approval_teacher', **request.args))
 
@@ -2746,9 +2822,13 @@ def dean_pgs_approval_advisory():
     if request.method == 'POST':
         action = request.form.get('action')
         selected_students = request.form.getlist('selected_students')
-        if action and selected_students:
-            AdvisoryModel.update_approval_status(selected_students, 'dean_pgs', action, session.get('emp_id'))
-            flash(f"Successfully {action}ed the selected committees.", 'success')
+        if not action:
+            flash('No action specified.', 'warning')
+        elif not selected_students:
+            flash('Please select at least one advisory committee record to submit.', 'warning')
+        else:
+            _ok, _cat, _msg = AdvisoryModel.update_approval_status(selected_students, 'dean_pgs', action, session.get('emp_id'))
+            flash(_msg, _cat)
         return redirect(url_for('academics.dean_pgs_approval_advisory', **filters))
     
     pending_students = AdvisoryModel.get_pending_approvals(filters, 'dean_pgs', session.get('emp_id'))
@@ -2780,11 +2860,15 @@ def hod_approval_advisory():
     if request.method == 'POST':
         action = request.form.get('action')
         adcid = request.form.get('adcid')
-        remarks = request.form.get('remarks')
+        remarks = (request.form.get('remarks') or '').strip()
         
-        if action and adcid and remarks:
-            AdvisoryModel.update_approval_status(adcid, 'hod', action, session.get('emp_id'), remarks)
-            flash(f"Successfully {action}ed the selected committee.", 'success')
+        if not action or not adcid:
+            flash('Please select a student advisory committee record first.', 'warning')
+        elif not remarks:
+            flash('Please enter remarks before approving or rejecting.', 'warning')
+        else:
+            _ok, _cat, _msg = AdvisoryModel.update_approval_status(adcid, 'hod', action, session.get('emp_id'), remarks)
+            flash(_msg, _cat)
         return redirect(url_for('academics.hod_approval_advisory', **filters))
     
     # Pagination
@@ -2849,9 +2933,13 @@ def college_dean_approval_advisory():
     if request.method == 'POST':
         action = request.form.get('action')
         selected_students = request.form.getlist('selected_students')
-        if action and selected_students:
-            AdvisoryModel.update_approval_status(selected_students, 'dean', action, session.get('emp_id'))
-            flash(f"Successfully {action}ed the selected committees.", 'success')
+        if not action:
+            flash('No action specified.', 'warning')
+        elif not selected_students:
+            flash('Please select at least one advisory committee record to submit.', 'warning')
+        else:
+            _ok, _cat, _msg = AdvisoryModel.update_approval_status(selected_students, 'dean', action, session.get('emp_id'))
+            flash(_msg, _cat)
         return redirect(url_for('academics.college_dean_approval_advisory', **filters))
     
     pending_students = AdvisoryModel.get_pending_approvals(filters, 'dean', session.get('emp_id'))
@@ -3027,9 +3115,8 @@ def igrade_approval_teacher():
         action = request.form.get('action') # 'A' or 'R' from radio/button
         pk_id = request.form.get('pk_id')
         remarks = request.form.get('remarks')
-        if pk_id:
-            IGradeModel.approve_by_teacher(pk_id, action, remarks, user_id)
-            flash(f'Request { "approved" if action == "A" else "rejected" } successfully.', 'success')
+        _ok, _cat, _msg = IGradeModel.approve_by_teacher(pk_id, action, remarks, user_id)
+        flash(_msg, _cat)
         return redirect(url_for('academics.igrade_approval_teacher', **request.args))
 
     filters = {
@@ -3054,9 +3141,8 @@ def igrade_approval_dean_pgs():
         action = request.form.get('action')
         pk_id = request.form.get('pk_id')
         remarks = request.form.get('remarks')
-        if pk_id:
-            IGradeModel.approve_by_dean(pk_id, action, remarks, user_id)
-            flash(f'Request { "approved" if action == "A" else "rejected" } successfully.', 'success')
+        _ok, _cat, _msg = IGradeModel.approve_by_dean(pk_id, action, remarks, user_id)
+        flash(_msg, _cat)
         return redirect(url_for('academics.igrade_approval_dean_pgs', **request.args))
 
     filters = {
@@ -3230,8 +3316,16 @@ def student_alert(sid):
     # Fetch alerts/achievements/disciplinary actions for this student
     # For now, fetching basic info + any achievements
     info = StudentModel.get_student_info(sid)
-    achievements = DB.fetch_all("SELECT * FROM SMS_StuAchievement_Dtl WHERE fk_sturegid = ?", [sid])
-    disciplinary = DB.fetch_all("SELECT * FROM SMS_StuDisciplinary_Dtl WHERE fk_sid = ?", [sid])
+    achievements = []
+    disciplinary = DB.fetch_all("""
+        SELECT pk_discid,
+               ISNULL(DisciplinaryActionTaken, '') AS ActionType,
+               ISNULL(ComplaintDetail, '') AS Reason,
+               CONVERT(VARCHAR(10), COALESCE(punishment_date, LastUpdated), 103) AS ActionDate
+        FROM SMS_StuDisciplinary_Dtl
+        WHERE fk_sturegid = ?
+        ORDER BY pk_discid DESC
+    """, [sid])
     
     return render_template('academics/student_alert.html', info=info, achievements=achievements, disciplinary=disciplinary)
 
@@ -3809,12 +3903,17 @@ def col_deg_spec_master():
 
 @academics_bp.route('/generic/<path:page_name>')
 def generic_page_handler(page_name):
-    # Try to find a specific template for this page
-    template_name = page_name.lower().replace(' ', '_').replace('[', '').replace(']', '').replace('/', '_') + '.html'
+    if not _has_academics_access(allow_exam_lookup=False):
+        return redirect(url_for('main.index'))
+    import re as _re
+    safe_base = _re.sub(r'[^a-z0-9_]+', '_', page_name.lower().replace('[', '').replace(']', '')).strip('_')
+    if not safe_base or '..' in page_name or '\\' in page_name:
+        return render_template('academics/generic_page.html', title=page_name)
+    template_name = safe_base + '.html'
     try:
         # Check if template exists in academics folder
         return render_template(f'academics/{template_name}', title=page_name)
-    except:
+    except Exception:
         return render_template('academics/generic_page.html', title=page_name)
 
 @academics_bp.route('/activity_course_master', methods=['GET', 'POST'])
@@ -4054,168 +4153,128 @@ def get_syllabus_api():
 @permission_required('Course Detail Report')
 def course_detail_report():
     if request.method == 'POST':
+        rpt_format = request.form.get('rpt_format', '3')  # 1: Word, 2: Excel, 3: PDF
         filters = {
             'session_from': request.form.get('session_from'),
             'session_upto': request.form.get('session_upto'),
             'degree_id': request.form.get('degree_id'),
             'dept_id': request.form.get('dept_id'),
             'semester_id': request.form.get('semester_id'),
-            'year_id': request.form.get('year_id')
+            'year_id': request.form.get('year_id'),
+            'rpt_format': rpt_format,
         }
-        rpt_format = request.form.get('rpt_format', '1') # 1: View, 2: Excel, 3: PDF
-        
+
         data = CourseModel.get_course_report_data(filters)
-        
-        if rpt_format == '2': # Excel
+
+        filter_names = {
+            'session': DB.fetch_scalar("SELECT sessionname FROM SMS_AcademicSession_Mst WHERE pk_sessionid = ?", [filters['session_from']]) if filters.get('session_from') and str(filters['session_from']) != '0' else 'All',
+            'degree': DB.fetch_scalar("SELECT degreename FROM SMS_Degree_Mst WHERE pk_degreeid = ?", [filters['degree_id']]) if filters.get('degree_id') and str(filters['degree_id']) != '0' else 'All',
+            'year': DB.fetch_scalar("SELECT degreeyear_char FROM SMS_DegreeYear_Mst WHERE pk_degreeyearid = ?", [filters['year_id']]) if filters.get('year_id') and str(filters['year_id']) != '0' else 'All',
+            'semester': DB.fetch_scalar("SELECT semester_roman FROM SMS_Semester_Mst WHERE pk_semesterid = ?", [filters['semester_id']]) if filters.get('semester_id') and str(filters['semester_id']) != '0' else 'All',
+        }
+
+        if rpt_format == '2':  # Excel Format
             if not data:
                 flash('No data found for selected filters', 'warning')
                 return redirect(url_for('academics.course_detail_report'))
             df = pd.DataFrame(data)
-            # Rename columns for clarity in Excel
             mapping = {
-                'coursecode': 'Course Code', 'coursename': 'Course Name', 
-                'crhr_theory': 'Theory', 'crhr_practical': 'Practical',
+                'coursecode': 'Course Code', 'coursename': 'Course Name',
+                'crhr_theory': 'Cr Hr Theory', 'crhr_practical': 'Cr Hr Practical',
                 'total_crhr': 'Total Credits', 'coursetype': 'Course Type',
                 'dept_name': 'Department', 'degreename': 'Degree',
                 'semester_roman': 'Semester', 'compulsory': 'Compulsory',
-                'status': 'Status', 'session_from': 'Session From', 'session_upto': 'Session Upto'
+                'status': 'Status', 'session_from': 'Session From', 'session_upto': 'Session Upto',
             }
             df = df.rename(columns=mapping)
             output = io.BytesIO()
             with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
                 df.to_excel(writer, index=False, sheet_name='CourseDetails')
             output.seek(0)
-            
+
             response = make_response(output.getvalue())
             response.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
             response.headers['Content-Disposition'] = 'attachment; filename=Course_Detail_Report.xlsx'
             return response
 
-        elif rpt_format == '3': # PDF
-            from reportlab.lib.pagesizes import A4
-            from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
-            from reportlab.lib import colors
-            from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-            from reportlab.lib.units import inch
-            from datetime import datetime
-            import os
-
-            filter_names = {
-                'session': DB.fetch_scalar("SELECT sessionname FROM SMS_AcademicSession_Mst WHERE pk_sessionid = ?", [filters['session_from']]) if filters.get('session_from') and filters['session_from'] != '0' else 'All',
-                'degree': DB.fetch_scalar("SELECT degreename FROM SMS_Degree_Mst WHERE pk_degreeid = ?", [filters['degree_id']]) if filters.get('degree_id') and filters['degree_id'] != '0' else 'All',
-                'year': DB.fetch_scalar("SELECT degreeyear_char FROM SMS_DegreeYear_Mst WHERE pk_degreeyearid = ?", [filters['year_id']]) if filters.get('year_id') and filters['year_id'] != '0' else 'All',
-                'semester': DB.fetch_scalar("SELECT semester_roman FROM SMS_Semester_Mst WHERE pk_semesterid = ?", [filters['semester_id']]) if filters.get('semester_id') and filters['semester_id'] != '0' else 'All'
-            }
-
-            buffer = io.BytesIO()
-            doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=50)
-            elements = []
-            styles = getSampleStyleSheet()
-
-            # Custom Styles
-            title_style = ParagraphStyle('TitleStyle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=14, alignment=1)
-            subtitle_style = ParagraphStyle('SubtitleStyle', parent=styles['Normal'], fontName='Helvetica', fontSize=11, alignment=1, spaceAfter=20)
-            
-            # Header with Logo
-            logo_path = os.path.join(current_app.root_path, 'static', 'images', 'logo.png')
-            header_data = []
-            if os.path.exists(logo_path):
-                img = Image(logo_path, width=1*inch, height=1*inch)
-                header_data.append([img, Paragraph("CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR", title_style)])
-            else:
-                header_data.append(["", Paragraph("CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR", title_style)])
-            
-            header_table = Table(header_data, colWidths=[1.2*inch, 6*inch])
-            header_table.setStyle(TableStyle([
-                ('ALIGN', (0,0), (0,0), 'LEFT'),
-                ('ALIGN', (1,0), (1,0), 'CENTER'),
-                ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-            ]))
-            elements.append(header_table)
-            elements.append(Spacer(1, 10))
-
-            # Subtitle
-            subtitle_text = f"Courses For Session <b>{filter_names['session']}</b>, Degree <b>{filter_names['degree']}</b>, Year <b>{filter_names['year']}</b>, Semester <b>{filter_names['semester']}</b>"
-            elements.append(Paragraph(subtitle_text, subtitle_style))
-
-            # Data Table
-            table_data = [['S.No.', 'Course Code', 'Course Name', 'Cr Hr\nTheory', 'Cr Hr\nPractical']]
+        elif rpt_format == '1':  # Word Format (.doc)
+            from html import escape as html_esc
+            subtitle_txt = f"Courses For Session {filter_names['session']}, Degree {filter_names['degree']}, Year {filter_names['year']}, Semester {filter_names['semester']}"
+            rows_html = []
             for i, row in enumerate(data, 1):
-                table_data.append([
-                    str(i),
-                    row.get('coursecode', ''),
-                    Paragraph(row.get('coursename', ''), styles['Normal']),
-                    str(row.get('crhr_theory', '0')),
-                    str(row.get('crhr_practical', '0'))
-                ])
-
-            t = Table(table_data, colWidths=[0.5*inch, 1.5*inch, 3.8*inch, 0.8*inch, 0.8*inch])
-            t.setStyle(TableStyle([
-                ('BACKGROUND', (0,0), (-1,0), colors.white),
-                ('TEXTCOLOR', (0,0), (-1,0), colors.black),
-                ('ALIGN', (0,0), (-1,0), 'CENTER'),
-                ('ALIGN', (0,1), (0,-1), 'CENTER'), # SNo
-                ('ALIGN', (1,1), (1,-1), 'LEFT'),   # Code
-                ('ALIGN', (2,1), (2,-1), 'LEFT'),   # Name
-                ('ALIGN', (3,1), (-1,-1), 'CENTER'),# CrHr
-                ('FONTNAME', (0,0), (-1,0), 'Helvetica-Bold'),
-                ('FONTSIZE', (0,0), (-1,-1), 9),
-                ('VALIGN', (0,0), (-1,-1), 'TOP'),
-                ('GRID', (0,0), (-1,-1), 0.5, colors.black),
-                ('BOTTOMPADDING', (0,0), (-1,0), 6),
-                ('TOPPADDING', (0,0), (-1,0), 6),
-            ]))
-            elements.append(t)
-
-            # Define the footer function
-            def add_footer(canvas, doc):
-                canvas.saveState()
-                canvas.setFont('Helvetica', 9)
-                page_num = canvas.getPageNumber()
-                
-                # Page number
-                canvas.drawCentredString(A4[0]/2.0, 20, f"Page {page_num}")
-                
-                # Signatures
-                canvas.setFont('Helvetica-Bold', 9)
-                y_pos = 60
-                date_str = datetime.now().strftime('%d/%m/%Y')
-                
-                # Left side
-                canvas.drawString(40, y_pos + 15, f"Date : {date_str}")
-                canvas.drawString(40, y_pos, "Place :")
-                
-                # Center
-                canvas.drawCentredString(A4[0]/2.0, y_pos, "REGISTRAR")
-                
-                # Right side
-                canvas.drawRightString(A4[0] - 40, y_pos + 15, "DIRECTOR OF ACADEMICS AND")
-                canvas.drawRightString(A4[0] - 40, y_pos, "RESEARCH")
-                
-                canvas.restoreState()
-
-            doc.build(elements, onFirstPage=add_footer, onLaterPages=add_footer)
-            buffer.seek(0)
-            
-            response = make_response(buffer.getvalue())
-            response.headers['Content-Type'] = 'application/pdf'
-            response.headers['Content-Disposition'] = 'attachment; filename=Course_Detail_Report.pdf'
+                rows_html.append(
+                    f"<tr>"
+                    f"<td align='center'>{i}</td>"
+                    f"<td>{html_esc(str(row.get('coursecode') or ''))}</td>"
+                    f"<td>{html_esc(str(row.get('coursename') or ''))}</td>"
+                    f"<td align='center'>{html_esc(str(row.get('crhr_theory') if row.get('crhr_theory') is not None else 0))}</td>"
+                    f"<td align='center'>{html_esc(str(row.get('crhr_practical') if row.get('crhr_practical') is not None else 0))}</td>"
+                    f"</tr>"
+                )
+            if not rows_html:
+                rows_html.append("<tr><td colspan='5' align='center'>No records found.</td></tr>")
+            doc_html = (
+                "<html><head><meta charset='utf-8'><style>"
+                "body{font-family:Verdana,Arial,sans-serif;font-size:10pt;}"
+                "h2,h4{text-align:center;margin:4px 0;}"
+                "table{width:100%;border-collapse:collapse;margin-top:12px;}"
+                "th,td{border:1px solid #000;padding:4px 6px;font-size:9pt;}"
+                "th{background:#f0f0f0;}"
+                "</style></head><body>"
+                "<h2>CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</h2>"
+                "<h4>COURSE DETAIL REPORT</h4>"
+                f"<p style='text-align:center;'>{html_esc(subtitle_txt)}</p>"
+                "<table><thead><tr>"
+                "<th>S.No.</th><th>Course Code</th><th>Course Name</th><th>Cr Hr Theory</th><th>Cr Hr Practical</th>"
+                "</tr></thead><tbody>" + "".join(rows_html) + "</tbody></table>"
+                "</body></html>"
+            )
+            response = make_response(doc_html.encode('utf-8'))
+            response.headers['Content-Type'] = 'application/msword; charset=utf-8'
+            response.headers['Content-Disposition'] = 'attachment; filename=Course_Detail_Report.doc'
             return response
 
-        # Default: Just show the data in the template
-        sessions = InfrastructureModel.get_sessions()
-        degrees = AcademicsModel.get_all_degrees()
-        years = AcademicsModel.get_degree_years()
-        semesters = InfrastructureModel.get_all_semesters()
-        return render_template('academics/course_detail_report.html', 
-                               data=data, filters=filters,
-                               sessions=sessions, degrees=degrees, years=years, semesters=semesters)
+        else:  # '3' PDF Format (Exact Crystal Reports Engine with TrueType Verdana/Arial + logo.png)
+            from app.report_engine import generate_crystal_pdf
+            subtitle_txt = f"Courses For Session {filter_names['session']}, Degree {filter_names['degree']}, Year {filter_names['year']}, Semester {filter_names['semester']}"
+            pdf_rows = [
+                [
+                    str(i),
+                    str(row.get('coursecode') or ''),
+                    str(row.get('coursename') or ''),
+                    str(row.get('crhr_theory') if row.get('crhr_theory') is not None else 0),
+                    str(row.get('crhr_practical') if row.get('crhr_practical') is not None else 0),
+                ]
+                for i, row in enumerate(data, 1)
+            ]
+            pdf_buf = generate_crystal_pdf(
+                title='COURSE DETAIL REPORT',
+                subtitle=subtitle_txt,
+                filters_meta={
+                    'Session': filter_names['session'],
+                    'Degree': filter_names['degree'],
+                    'Year': filter_names['year'],
+                    'Semester': filter_names['semester'],
+                },
+                headers=['S.No.', 'Course Code', 'Course Name', 'Cr Hr Theory', 'Cr Hr Practical'],
+                rows=pdf_rows,
+                landscape_mode=False,
+                right_align_cols={3, 4},
+                signature_labels=['REGISTRAR', 'DIRECTOR OF ACADEMICS AND RESEARCH'],
+                page_size='A4',
+                show_logo=True,
+                col_width_ratios=[0.08, 0.20, 0.48, 0.12, 0.12],
+            )
+            response = make_response(pdf_buf.getvalue())
+            response.headers['Content-Type'] = 'application/pdf'
+            response.headers['Content-Disposition'] = 'inline; filename=Course_Detail_Report.pdf'
+            return response
 
     sessions = InfrastructureModel.get_sessions()
     degrees = AcademicsModel.get_all_degrees()
     years = AcademicsModel.get_degree_years()
     semesters = InfrastructureModel.get_all_semesters()
-    return render_template('academics/course_detail_report.html', 
+    return render_template('academics/course_detail_report.html',
                            sessions=sessions, degrees=degrees, years=years, semesters=semesters)
 
 @academics_bp.route('/api/get_degree_details/<int:degree_id>')
@@ -4988,9 +5047,37 @@ def batch_assignment_report():
         response.headers["Content-Type"] = "application/msword"
         return response
     else:
-        from app.utils import generate_batch_assignment_pdf
-        pdf_content = generate_batch_assignment_pdf(report_data, filters_info)
-        return send_file(pdf_content, download_name="Batch_Assignment_Report.pdf", as_attachment=True, mimetype='application/pdf')
+        from app.report_engine import generate_crystal_pdf
+        pdf_rows = [
+            [
+                str(i),
+                str(r.get('fullname') or ''),
+                str(r.get('enrollmentno') or ''),
+                str(r.get('AdmissionNo') or ''),
+                str(r.get('BatchName') or ''),
+            ]
+            for i, r in enumerate(report_data or [], 1)
+        ]
+        pdf_buf = generate_crystal_pdf(
+            title='BATCH ASSIGNMENT REPORT',
+            subtitle=f"{filters_info.get('college') or ''} — {filters_info.get('degree') or ''} ({filters_info.get('type') or ''})",
+            filters_meta={
+                'College': filters_info.get('college') or '',
+                'Session': filters_info.get('session') or '',
+                'Degree': filters_info.get('degree') or '',
+                'Type': filters_info.get('type') or '',
+            },
+            headers=['S.No.', 'Student Name', 'Enrollment No.', 'Admission No.', 'Batch Name'],
+            rows=pdf_rows,
+            landscape_mode=False,
+            page_size='A4',
+            show_logo=True,
+            col_width_ratios=[0.08, 0.34, 0.20, 0.20, 0.18],
+        )
+        response = make_response(pdf_buf.getvalue())
+        response.headers['Content-Type'] = 'application/pdf'
+        response.headers['Content-Disposition'] = 'inline; filename=Batch_Assignment_Report.pdf'
+        return response
 
 @academics_bp.route('/api/admission/get_batches')
 def api_get_batches():
@@ -5008,14 +5095,19 @@ def api_get_batches():
 @academics_bp.route('/student_course_approval_advisor', methods=['GET', 'POST'])
 @permission_required('Course Allocation Approval For UG/PG[By Advisor]')
 def student_course_approval_advisor():
+    from app.models.academics import StaffwiseApprovalHelper
+    from app.security import is_portal_admin
     user_id = session.get('user_id')
     emp_id = session.get('emp_id')
     
     if request.method == 'POST':
-        if AdvisorApprovalModel.save_approvals(request.form, emp_id, user_id):
-            flash('Approvals updated successfully!', 'success')
-        else:
-            flash('Error updating approvals.', 'danger')
+        _ok, _cat, _msg = StaffwiseApprovalHelper.save_with_feedback(
+            AdvisorApprovalModel,
+            ('adv_aprrovalstatus', 'adv_approvalstatus', 'advisor_approvalstatus'),
+            request.form, emp_id, user_id,
+            label='Advisor Approval'
+        )
+        flash(_msg, _cat)
         return redirect(url_for('academics.student_course_approval_advisor', **request.args))
 
     filters = {
@@ -5034,7 +5126,7 @@ def student_course_approval_advisor():
 
     # Lookups
     loc_id = session.get('selected_loc')
-    if loc_id:
+    if loc_id and not is_portal_admin(user_id):
         colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename", [loc_id])
     else:
         colleges = AcademicsModel.get_colleges_simple()
@@ -5055,14 +5147,20 @@ def student_course_approval_advisor():
 @academics_bp.route('/course_allocation_approval', methods=['GET', 'POST'])
 @permission_required('Course Allocation Approval For UG/PG[By Teacher]')
 def course_allocation_approval():
+    from app.models.academics import StaffwiseApprovalHelper
+    from app.security import is_portal_admin
     user_id = session.get('user_id')
     emp_id = session.get('emp_id')
 
     if request.method == 'POST':
-        if TeacherApprovalModel.save_approvals(request.form, emp_id, user_id):
-            flash('Approvals updated successfully!', 'success')
-        else:
-            flash('Error updating approvals.', 'danger')
+        _ok, _cat, _msg = StaffwiseApprovalHelper.save_with_feedback(
+            TeacherApprovalModel,
+            ('teach_aprrovalstatus', 'teach_approvalstatus', 'teacher_approvalstatus', 'teacherstatus',
+             'teacher_aprrovalstatus', 'teacheraprrovalstatus', 'teach_appr_status'),
+            request.form, emp_id, user_id,
+            label='Teacher Approval'
+        )
+        flash(_msg, _cat)
         return redirect(url_for('academics.course_allocation_approval', **request.args))
 
     filters = {
@@ -5081,7 +5179,7 @@ def course_allocation_approval():
 
     # Lookups
     loc_id = session.get('selected_loc')
-    if loc_id:
+    if loc_id and not is_portal_admin(user_id):
         colleges = DB.fetch_all(
             "SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename",
             [loc_id]
@@ -5109,14 +5207,21 @@ def course_allocation_approval():
 @academics_bp.route('/student_course_approval_dsw', methods=['GET', 'POST'])
 @permission_required('Course Allocation Approval For UG/PG[By DSW]')
 def student_course_approval_dsw():
+    from app.models.academics import StaffwiseApprovalHelper
+    from app.security import is_portal_admin
     user_id = session.get('user_id')
     emp_id = session.get('emp_id')
 
     if request.method == 'POST':
-        if DswApprovalModel.save_approvals(request.form, emp_id, user_id):
-            flash('Approvals updated successfully!', 'success')
-        else:
-            flash('Error updating approvals.', 'danger')
+        _ok, _cat, _msg = StaffwiseApprovalHelper.save_with_feedback(
+            DswApprovalModel,
+            ('dsw_aprrovalstatus', 'dsw_approvalstatus', 'dsw_approval_status', 'dswstatus',
+             'dswaprrovalstatus', 'dswapprovalstatus'),
+            request.form, emp_id, user_id,
+            label='DSW Approval',
+            pgs_only=True
+        )
+        flash(_msg, _cat)
         return redirect(url_for('academics.student_course_approval_dsw', **request.args))
 
     filters = {
@@ -5135,7 +5240,7 @@ def student_course_approval_dsw():
         students = DswApprovalModel.get_students_for_approval(filters, emp_id)
 
     loc_id = session.get('selected_loc')
-    if loc_id:
+    if loc_id and not is_portal_admin(user_id):
         colleges = DB.fetch_all(
             "SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename",
             [loc_id]
@@ -5182,14 +5287,21 @@ def student_course_approval_dsw_pending():
 @academics_bp.route('/student_course_approval_library', methods=['GET', 'POST'])
 @permission_required('Course Allocation Approval For UG/PG[By Library]')
 def student_course_approval_library():
+    from app.models.academics import StaffwiseApprovalHelper
+    from app.security import is_portal_admin
     user_id = session.get('user_id')
     emp_id = session.get('emp_id')
 
     if request.method == 'POST':
-        if LibraryApprovalModel.save_approvals(request.form, emp_id, user_id):
-            flash('Approvals updated successfully!', 'success')
-        else:
-            flash('Error updating approvals.', 'danger')
+        _ok, _cat, _msg = StaffwiseApprovalHelper.save_with_feedback(
+            LibraryApprovalModel,
+            ('lib_aprrovalstatus', 'lib_approvalstatus', 'library_aprrovalstatus', 'library_approvalstatus',
+             'librarian_aprrovalstatus', 'librarian_approvalstatus', 'libstatus', 'librarystatus'),
+            request.form, emp_id, user_id,
+            label='Library Approval',
+            pgs_only=True
+        )
+        flash(_msg, _cat)
         return redirect(url_for('academics.student_course_approval_library', **request.args))
 
     filters = {
@@ -5207,7 +5319,7 @@ def student_course_approval_library():
         students = LibraryApprovalModel.get_students_for_approval(filters, emp_id)
 
     loc_id = session.get('selected_loc')
-    if loc_id:
+    if loc_id and not is_portal_admin(user_id):
         colleges = DB.fetch_all(
             "SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename",
             [loc_id]
@@ -5254,14 +5366,22 @@ def student_course_approval_library_pending():
 @academics_bp.route('/student_course_approval_fee', methods=['GET', 'POST'])
 @permission_required('Course Allocation Fee Approval For UG/PG')
 def student_course_approval_fee():
+    from app.models.academics import StaffwiseApprovalHelper
+    from app.security import is_portal_admin
     user_id = session.get('user_id')
     emp_id = session.get('emp_id')
 
     if request.method == 'POST':
-        if FeeApprovalModel.save_approvals(request.form, emp_id, user_id):
-            flash('Approvals updated successfully!', 'success')
-        else:
-            flash('Error updating approvals.', 'danger')
+        _ok, _cat, _msg = StaffwiseApprovalHelper.save_with_feedback(
+            FeeApprovalModel,
+            ('fee_aprrovalstatus', 'fee_approvalstatus', 'fee_approval_status',
+             'feeemp_aprrovalstatus', 'feeemp_approvalstatus', 'feeemp_approval_status',
+             'fee_emp_aprrovalstatus', 'fee_emp_approvalstatus', 'fee_emp_approval_status',
+             'feestatus', 'fee_status'),
+            request.form, emp_id, user_id,
+            label='Fee Approval'
+        )
+        flash(_msg, _cat)
         return redirect(url_for('academics.student_course_approval_fee', **request.args))
 
     filters = {
@@ -5279,7 +5399,7 @@ def student_course_approval_fee():
         students = FeeApprovalModel.get_students_for_approval(filters, emp_id)
 
     loc_id = session.get('selected_loc')
-    if loc_id:
+    if loc_id and not is_portal_admin(user_id):
         colleges = DB.fetch_all(
             "SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename",
             [loc_id]
@@ -5327,14 +5447,20 @@ def student_course_approval_fee_pending():
 @permission_required('Course Allocation Approval For UG/PG [By Dean]')
 def student_course_approval_dean():
     from app.models import DeanApprovalModel
+    from app.models.academics import StaffwiseApprovalHelper
+    from app.security import is_portal_admin
     user_id = session.get('user_id')
     emp_id = session.get('emp_id')
 
     if request.method == 'POST':
-        if DeanApprovalModel.save_approvals(request.form, emp_id, user_id):
-            flash('Approvals updated successfully!', 'success')
-        else:
-            flash('Error updating approvals.', 'danger')
+        _ok, _cat, _msg = StaffwiseApprovalHelper.save_with_feedback(
+            DeanApprovalModel,
+            ('dean_aprrovalstatus', 'dean_approvalstatus', 'dean_approval_status',
+             'deanapprovalstatus', 'deanstatus', 'dean_status'),
+            request.form, emp_id, user_id,
+            label='College Dean Approval'
+        )
+        flash(_msg, _cat)
         return redirect(url_for('academics.student_course_approval_dean', **request.args))
 
     filters = {
@@ -5356,7 +5482,7 @@ def student_course_approval_dean():
             pending_students = DeanApprovalModel.get_pending_students(filters, emp_id)
 
     loc_id = session.get('selected_loc')
-    if loc_id:
+    if loc_id and not is_portal_admin(user_id):
         colleges = DB.fetch_all(
             "SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename",
             [loc_id]
@@ -5386,14 +5512,21 @@ def student_course_approval_dean():
 @permission_required('Course Allocation Approval For PG [By DeanPGS]')
 def student_course_approval_deanpgs():
     from app.models import DeanPgsApprovalModel
+    from app.models.academics import StaffwiseApprovalHelper
+    from app.security import is_portal_admin
     user_id = session.get('user_id')
     emp_id = session.get('emp_id')
 
     if request.method == 'POST':
-        if DeanPgsApprovalModel.save_approvals(request.form, emp_id, user_id):
-            flash('Approvals updated successfully!', 'success')
-        else:
-            flash('Error updating approvals.', 'danger')
+        _ok, _cat, _msg = StaffwiseApprovalHelper.save_with_feedback(
+            DeanPgsApprovalModel,
+            ('deanpgs_aprrovalstatus', 'deanpgs_approvalstatus', 'deanpgs_approval_status',
+             'dean_pgs_aprrovalstatus', 'dean_pgs_approvalstatus', 'dean_pgs_approval_status',
+             'pgsdean_aprrovalstatus', 'pgsdean_approvalstatus', 'deanpgsstatus', 'deanpgs_status'),
+            request.form, emp_id, user_id,
+            label='Dean PGS Approval'
+        )
+        flash(_msg, _cat)
         return redirect(url_for('academics.student_course_approval_deanpgs', **request.args))
 
     filters = {
@@ -5415,7 +5548,7 @@ def student_course_approval_deanpgs():
             pending_students = DeanPgsApprovalModel.get_pending_students(filters, emp_id)
 
     loc_id = session.get('selected_loc')
-    if loc_id:
+    if loc_id and not is_portal_admin(user_id):
         colleges = DB.fetch_all(
             "SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename",
             [loc_id]
@@ -5443,16 +5576,19 @@ def student_course_approval_deanpgs():
 
 
 @academics_bp.route('/degree_complete_detail', methods=['GET', 'POST'])
+@permission_required('Degree Complete Detail')
 def degree_complete_detail():
     from datetime import datetime
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
+    first_dmy = datetime.now().strftime('01/%m/%Y')
     filters = {
         'college_id': request.args.get('college_id', ''),
         'session_id': request.args.get('session_id', ''),
         'degree_id': request.args.get('degree_id', ''),
         'semester_id': request.args.get('semester_id', ''),
-        'completion_date': request.args.get('completion_date', datetime.now().strftime('%Y-%m-%d')),
-        'from_date': request.args.get('from_date', datetime.now().strftime('%Y-%m-%d')),
-        'to_date': request.args.get('to_date', datetime.now().strftime('%Y-%m-%d')),
+        'completion_date': request.args.get('completion_date', today_dmy),
+        'from_date': request.args.get('from_date', first_dmy),
+        'to_date': request.args.get('to_date', today_dmy),
         'view': request.args.get('view')
     }
 
@@ -5492,6 +5628,7 @@ def degree_complete_detail():
     return render_template('academics/degree_complete_detail.html', lookups=lookups, filters=filters, students=students, completed_students=completed_students, now=datetime.now())
 
 @academics_bp.route('/degree_complete_report')
+@permission_required('Degree Complete Detail')
 def degree_complete_report():
     import io
     from datetime import datetime
@@ -5781,3 +5918,74 @@ def get_employee_mapped_degrees():
         WHERE FK_USERID = ?
     """, [user_id])
     return jsonify([r['degree_id'] for r in rows])
+
+@academics_bp.route('/course_offered_by_hod', methods=['GET', 'POST'])
+@permission_required('Course Offer (By HOD)')
+def course_offered_by_hod():
+    loc_id = session.get('selected_loc', '')
+    lookups = {
+        'colleges': DB.fetch_all("SELECT pk_collegeid as id, collegename + ' (' + ISNULL(collegecode, '') + ')' as name FROM SMS_College_Mst WHERE fk_locid = ?", [loc_id]),
+        'sessions': InfrastructureModel.get_sessions(),
+        'semesters': DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name FROM SMS_Semester_Mst ORDER BY semesterorder"),
+        'years': DB.fetch_all("SELECT pk_degreeyearid as id, degreeyear_char as name FROM SMS_DegreeYear_Mst ORDER BY dgyearorder")
+    }
+    filters = {
+        'college_id': request.args.get('college_id') or request.form.get('college_id', ''),
+        'session_id': request.args.get('session_id') or request.form.get('session_id', ''),
+        'degree_id': request.args.get('degree_id') or request.form.get('degree_id', ''),
+        'semester_id': request.args.get('semester_id') or request.form.get('semester_id', ''),
+        'year_id': request.args.get('year_id') or request.form.get('year_id', '')
+    }
+    courses = []
+    if request.method == 'POST':
+        action = request.form.get('action')
+        if action == 'GET_COURSES':
+            if all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id'], filters['year_id']]):
+                courses = DB.fetch_all("""
+                    SELECT pk_courseid as id, coursecode, coursename, crhr_theory, crhr_practical, 0 as is_offered
+                    FROM SMS_Course_Mst
+                    WHERE ISNULL(isobsolete, 0) = 0
+                    ORDER BY coursecode
+                """)
+    return render_template('academics/course_offered_by_hod.html', lookups=lookups, filters=filters, courses=courses)
+
+
+# ==============================================================================
+# ADMISSION & ACADEMICS HOME DASHBOARD (LIVE 6-CHART STATISTICS - MID 55)
+# ==============================================================================
+@academics_bp.route('/dashboard')
+def dashboard():
+    from app.models.academics import AcademicsDashboardModel
+    sessions, colleges, degrees = AcademicsDashboardModel.get_filter_lookups()
+    session_id = request.args.get('session_id', type=int) or AcademicsDashboardModel.get_default_session_id()
+    college_id = request.args.get('college_id', type=int) or 0
+    degree_id = request.args.get('degree_id', type=int) or 0
+    stats = AcademicsDashboardModel.get_dashboard_stats(
+        session_id=session_id,
+        college_id=college_id or None,
+        degree_id=degree_id or None,
+    )
+    return render_template(
+        'academics/dashboard.html',
+        sessions=sessions,
+        colleges=colleges,
+        degrees=degrees,
+        stats=stats,
+        selected_session_id=stats['session_id'],
+        selected_college_id=college_id,
+        selected_degree_id=degree_id,
+    )
+
+
+@academics_bp.route('/api/dashboard_stats')
+def dashboard_stats_api():
+    from app.models.academics import AcademicsDashboardModel
+    session_id = request.args.get('session_id', type=int)
+    college_id = request.args.get('college_id', type=int) or None
+    degree_id = request.args.get('degree_id', type=int) or None
+    stats = AcademicsDashboardModel.get_dashboard_stats(
+        session_id=session_id,
+        college_id=college_id,
+        degree_id=degree_id,
+    )
+    return jsonify(clean_json_data(stats))

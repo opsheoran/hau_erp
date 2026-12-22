@@ -2,6 +2,7 @@
 {% block content %}
 <div class="hau-card ajax-card">
     <form method="POST" id="limitForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="SAVE">
         <input type="hidden" name="id" id="limit_id">
         
@@ -105,6 +106,7 @@
                                 </td>
                                 <td>
                                     <form method="POST" onsubmit="return confirm('Are you sure?');" style="display:inline;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                         <input type="hidden" name="action" value="DELETE">
                                         <input type="hidden" name="id" value="{{ item.pk_limitid }}">
                                         <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}">

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card" style="border:1px solid #ef6c00; margin-bottom:14px;">
+  <div style="padding:10px 14px; background:#fffaf4;">
+    <table class="form-table" width="100%">
+      <tr>
+        <td class="vtext" width="12%">DDO</td><td class="colon">:</td>
+        <td width="38%">
+          <select id="fa_loc" class="dropdown w-250">
+            <option value="">-- All Locations --</option>
+            {% for l in locations %}
+            <option value="{{ l.id }}" {% if l.id == default_loc_id %}selected{% endif %}>{{ l.name }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td class="vtext" width="14%">Financial Year</td><td class="colon">:</td>
+        <td>
+          <select id="fa_fin_disp" class="dropdown w-150" disabled>
+            {% for f in fin_years %}
+            <option value="{{ f.id }}" {% if f.id == selected_fin_id %}selected{% endif %}>{{ f.name }}</option>
+            {% endfor %}
+          </select>
+          <input type="hidden" id="fa_fin" value="{{ selected_fin_id }}">
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:6px;">
+          <button type="button" class="button-common" style="background:#ef6c00; border-color:#e65100;" onclick="loadFaCharts()">VIEW</button>
+        </td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<div class="hau-card" style="margin-bottom:14px;">
+  <div class="tableheading" style="background:#1976d2; color:#fff;">Voucher Details</div>
+  <div style="padding:10px;">
+    <div id="chartVoucherDetails" style="width:100%; height:340px;"></div>
+  </div>
+</div>
+
+<div class="hau-card">
+  <div class="tableheading" style="background:#00796b; color:#fff;">Approved/Disapproved Voucher Details</div>
+  <div style="padding:10px;">
+    <div id="chartVoucherApproval" style="width:100%; height:340px;"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script>
+const INIT_FA = {{ chart_data | tojson }};
+
+function renderFaCharts(d) {
+  Highcharts.chart('chartVoucherDetails', {
+    chart: { type: 'column' },
+    title: { text: '' },
+    credits: { enabled: false },
+    xAxis: { title: { text: 'Voucher Types' }, categories: d.categories || [], labels: { rotation: -45, style: { fontWeight: 'bold', fontSize: '10px' } } },
+    yAxis: { min: 0, title: { text: 'Total Count' } },
+    plotOptions: { column: { borderRadius: 2, dataLabels: { enabled: true } } },
+    series: [{ name: 'Total Count', color: '#1e88e5', data: d.totals || [] }]
+  });
+  Highcharts.chart('chartVoucherApproval', {
+    chart: { type: 'column' },
+    title: { text: '' },
+    credits: { enabled: false },
+    xAxis: { title: { text: 'Voucher Type' }, categories: d.categories || [], labels: { rotation: -45, style: { fontWeight: 'bold', fontSize: '10px' } } },
+    yAxis: { min: 0, title: { text: 'Voucher Count' } },
+    plotOptions: { column: { borderRadius: 2, dataLabels: { enabled: true } } },
+    series: [
+      { name: 'Dispproved', color: '#42a5f5', data: d.disapproved || [] },
+      { name: 'Approved', color: '#1a237e', data: d.approved || [] }
+    ]
+  });
+}
+
+function loadFaCharts() {
+  const p = new URLSearchParams({
+    fin_id: document.getElementById('fa_fin').value,
+    loc_id: document.getElementById('fa_loc').value,
+  });
+  fetch('/accounts/api/dashboard_stats?' + p.toString()).then(r => r.json()).then(renderFaCharts);
+}
+
+document.addEventListener('DOMContentLoaded', () => renderFaCharts(INIT_FA));
+</script>
+{% endblock %}

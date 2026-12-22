@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Time Table</span></div>
+    <div style="padding:10px;">
+        <form method="GET">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">College</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="college_id" id="ddlCollege" class="textbox w-250" required onchange="attLoadDegrees(this.value)">
+                            <option value="">-- Select College --</option>
+                            {% for c in lookups.colleges %}<option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Academic Session</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="session_id" id="ddlSession" class="textbox w-200" required>
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in lookups.sessions %}<option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="degree_id" id="ddlDegree" class="textbox w-250" required onchange="attLoadSemesters(this.value); attLoadDepts(this.value);">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="ddlBranch" class="textbox w-200">
+                            <option value="">-- Select Department --</option>
+                            {% for b in lookups.departments %}<option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="ddlSem" class="textbox w-200">
+                            <option value="">-- Select Class --</option>
+                            {% for sem in lookups.semesters %}<option value="{{ sem.id }}" {% if filters.semester_id|string == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="year_id" id="ddlYear" class="textbox w-200">
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}<option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Applied from</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="ttAppliedFrom" name="applied_from" value="{{ filters.applied_from }}" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('ttAppliedFrom'); if(el && el._flatpickr) el._flatpickr.open();">
+                    </td>
+                    <td class="vtext">Max Number of Lectures in a Day</td><td class="colon">:</td>
+                    <td><input type="number" name="max_lectures" value="{{ filters.max_lectures }}" min="1" max="12" class="textbox w-100"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="Generate" class="button-common">
+                        <a href="{{ url_for('attendance.timetable') }}" class="button-common" style="margin-left:8px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if rows %}
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Time Table Roster ({{ rows|length }} Slots)</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th><th width="10%">Day</th><th width="12%">Time</th>
+                        <th width="12%">Course Code</th><th>Course Name</th><th width="8%">Type</th>
+                        <th>Teacher</th><th width="10%">Room</th><th width="10%">Applied From</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td><td><b>{{ r.day_name }}</b></td><td>{{ r.start_time }} - {{ r.end_time }}</td>
+                        <td>{{ r.coursecode }}</td><td align="left">{{ r.coursename }}</td><td>{{ r.lecture_type }}</td>
+                        <td align="left">{{ r.teacher_name }}</td><td>{{ r.room_no }}</td><td>{{ r.applied_from }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif filters.fetch == '1' %}
+        <div style="margin-top:15px; color:#b71c1c; text-align:center;">No timetable slots configured for the selected filters.</div>
+        {% endif %}
+    </div>
+</div>
+<script>
+async function _attFill(id, url, placeholder) {
+    const ddl = document.getElementById(id); if (!ddl) return;
+    ddl.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = placeholder; ddl.appendChild(o0);
+    if (!url) return;
+    try { (await (await fetch(url)).json()).forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); }); } catch (e) {}
+}
+function attLoadDegrees(cid) { _attFill('ddlDegree', cid ? '/attendance/api/degrees?college_id=' + encodeURIComponent(cid) : '', '-- Select Degree --'); _attFill('ddlSem', '', '-- Select Class --'); }
+function attLoadSemesters(did) { _attFill('ddlSem', did ? '/attendance/api/semesters?degree_id=' + encodeURIComponent(did) : '', '-- Select Class --'); }
+function attLoadDepts(did) { _attFill('ddlBranch', did ? '/attendance/api/departments?degree_id=' + encodeURIComponent(did) : '', '-- Select Department --'); }
+</script>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Course Offered By HOD - Academics - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Course Offered By HOD</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('academics.course_offered_by_hod') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="GET_COURSES">
+        <table class="form-table" style="width: 100%; margin-top: 10px;">
+            <tr>
+                <td class="vtext" style="width: 15%;">College <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <select name="college_id" class="dropdown w-250" required>
+                        <option value="">-- Select College --</option>
+                        {% for c in lookups.colleges %}
+                        <option value="{{ c.id }}" {% if filters.college_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext" style="width: 15%;">Academic Session <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <select name="session_id" class="dropdown w-200" required>
+                        <option value="">-- Select Session --</option>
+                        {% for s in lookups.sessions %}
+                        <option value="{{ s.id }}" {% if filters.session_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Degree <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="degree_id" class="dropdown w-250" required>
+                        <option value="">-- Select Degree --</option>
+                    </select>
+                </td>
+                <td class="vtext">Semester <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="semester_id" class="dropdown w-200" required>
+                        <option value="">-- Select Semester --</option>
+                        {% for sem in lookups.semesters %}
+                        <option value="{{ sem.id }}" {% if filters.semester_id == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Year <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="year_id" class="dropdown w-200" required>
+                        <option value="">-- Select Year --</option>
+                        {% for y in lookups.years %}
+                        <option value="{{ y.id }}" {% if filters.year_id == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td colspan="3">
+                    <button type="submit" class="button-common" style="min-width: 90px;">GET COURSES</button>
+                    <a href="{{ url_for('academics.course_offered_by_hod') }}" class="button-common" style="display:inline-block; line-height:20px; text-decoration:none; color:black; min-width: 70px; margin-left: 5px; text-align:center;">RESET</a>
+                </td>
+            </tr>
+        </table>
+    </form>
+</div>
+{% endblock %}

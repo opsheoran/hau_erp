@@ -1,0 +1,183 @@
+{% extends "student_portal/base.html" %}
+{% block title %}Course Details{% endblock %}
+{% block extra_css %}
+<style>
+.sp-card { background:#fff; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:20px; margin-bottom:20px; }
+.sp-heading { font-size:15px; font-weight:700; color:#fff; background:#2d5a27; padding:7px 12px; margin-bottom:12px; }
+.sp-info-row { display:flex; gap:24px; margin-bottom:14px; font-size:13px; color:#555; flex-wrap:wrap; }
+.sp-info-row span strong { color:#333; }
+.sp-table { width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid #D4D4D4; }
+.sp-table th { background:#4a7c59; color:#fff; padding:7px 9px; text-align:center; border:1px solid #ccc; white-space:nowrap; }
+.sp-table td { padding:6px 9px; border:1px solid #ddd; vertical-align:middle; text-align:center; }
+.sp-table tr:nth-child(even) td { background:#f5f5f5; }
+.sp-table tr:nth-child(odd) td { background:#fff; }
+.sp-table td.left { text-align:left; }
+.badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; }
+.badge-approved { background:#d4edda; color:#155724; }
+.badge-pending  { background:#fff3cd; color:#856404; }
+.btn-download { background:#2d5a27; color:#fff; border:none; padding:7px 16px; border-radius:4px; cursor:pointer; font-size:13px; text-decoration:none; display:inline-block; }
+.btn-download:hover { background:#1e3d1a; color:#fff; }
+
+/* ── Responsive additions ── */
+@media (max-width:768px){
+  .sp-info-row{flex-direction:column;gap:4px}
+  .sp-table{font-size:11.5px}
+  .sp-table th,.sp-table td{padding:5px 7px}
+}
+@media (max-width:600px){
+  .sp-card{padding:12px}
+  .sp-heading{font-size:13px;padding:6px 10px}
+  /* Approval status table: let it scroll rather than overflow */
+  .sp-table th{white-space:nowrap}
+  /* Badge wrapping in small cells */
+  .badge{white-space:nowrap;display:inline-block}
+  .btn-download{width:100%;text-align:center;display:block;box-sizing:border-box;padding:10px 0}
+}
+@media (max-width:480px){
+  .sp-table{font-size:11px}
+  .sp-table th,.sp-table td{padding:4px 5px}
+  /* Ensure all overflow-x:auto wrappers are set (they already have style on divs, this is a safety net) */
+  div[style*="overflow-x:auto"]{-webkit-overflow-scrolling:touch}
+}
+</style>
+{% endblock %}
+{% block content %}
+
+<div class="sp-card">
+  <div class="sp-heading">Course Details</div>
+  <div class="sp-info-row">
+    <span><strong>Student:</strong> {{ student.fullname }} ({{ student.enrollmentno }})</span>
+    <span><strong>Degree:</strong> {{ student.degreename or '-' }}</span>
+    <span><strong>Branch:</strong> {{ student.branchname or '-' }}</span>
+    <span><strong>Semester:</strong> {{ (student.semester_roman or '-')|trim }}</span>
+    {% if curr_sess_name %}<span><strong>Session:</strong> {{ curr_sess_name|trim }}</span>{% endif %}
+  </div>
+</div>
+
+{# ─── Current Session Course Grid ─── #}
+<div class="sp-card">
+  <div class="sp-heading">Courses (Current Session)</div>
+  {% if courses %}
+  <div style="overflow-x:auto;">
+    <table class="sp-table">
+      <thead>
+        <tr>
+          <th>S.No.</th>
+          <th>Course Code</th>
+          <th style="text-align:left; min-width:250px;">Course Name (Click on link to view Course Plan)</th>
+          <th>Approval Status</th>
+          <th>Approved By</th>
+          <th>Remarks</th>
+          <th>Syllabus</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in courses %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ c.coursecode }}</td>
+          <td class="left">
+            <a href="{{ url_for('student_portal.course_plan') }}" style="color:#2d5a27; text-decoration:none;">
+              {{ c.coursename }} [ {{ c.crhr_th }} + {{ c.crhr_pr }} ]
+            </a>
+          </td>
+          <td>
+            {% if c.student_approved %}
+              <span class="badge badge-approved">Approved</span>
+            {% else %}
+              <span class="badge badge-pending">Pending</span>
+            {% endif %}
+          </td>
+          <td>&nbsp;</td>
+          <td>{{ c.remarks or '' }}</td>
+          <td>
+            <a href="#" style="color:#2d5a27; font-size:12px;">View</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p style="color:#999; text-align:center; padding:20px;">No courses found for current session.</p>
+  {% endif %}
+</div>
+
+{# ─── Approval Status Grid ─── #}
+<div class="sp-card">
+  <div class="sp-heading">Approval Status</div>
+  <div style="overflow-x:auto;">
+    <table class="sp-table">
+      <thead>
+        <tr>
+          <th>S.No.</th>
+          <th>AdvisorStatus</th><th>Remarks</th>
+          <th>DSWStatus</th><th>Remarks</th>
+          <th>LibraryStatus</th><th>Remarks</th>
+          <th>FeeStatus</th><th>Remarks</th>
+          <th>DeanStatus</th><th>Remarks</th>
+          <th>DeanPGSStatus</th><th>Remarks</th>
+          <th>RegistrarStatus</th><th>Remarks</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          {% if approval %}
+            {% for key in ['advisor', 'dsw', 'library', 'fee', 'dean', 'dean_pgs', 'registrar'] %}
+              <td class="left">
+                <span class="badge {% if approval[key] == 'Approved' %}badge-approved{% else %}badge-pending{% endif %}">
+                  {{ approval[key] }}
+                </span>
+              </td>
+              <td>&nbsp;</td>
+            {% endfor %}
+          {% else %}
+            {% for _ in range(7) %}<td class="left"><span class="badge badge-pending">Pending</span></td><td>&nbsp;</td>{% endfor %}
+          {% endif %}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{# ─── Download Current Card ─── #}
+<div class="sp-card">
+  <a href="{{ url_for('student_portal.download_registration_card') }}" class="btn-download">
+    Download Registration Card
+  </a>
+</div>
+
+{# ─── Previous Registration Cards ─── #}
+{% if prev_sems %}
+<div class="sp-card">
+  <div class="sp-heading">Previous Registration Card</div>
+  <div style="overflow-x:auto;">
+    <table class="sp-table" style="width:auto; min-width:400px;">
+      <thead>
+        <tr>
+          <th>S.No.</th>
+          <th>Semester</th>
+          <th>Session</th>
+          <th>Previous Report</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in prev_sems %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ s.semester_roman|trim }}</td>
+          <td class="left">{{ s.sessionname|trim }}</td>
+          <td>
+            <a href="{{ url_for('student_portal.download_registration_card', semester_id=s.pk_semesterid) }}"
+               class="btn-download" style="padding:4px 12px; font-size:12px;">Download</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

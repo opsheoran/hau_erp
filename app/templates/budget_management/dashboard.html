@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .bms-filter-box {
+    border: 2px solid #f39c12;
+    background: #fff;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .bms-filter-label {
+    font-weight: bold;
+    color: #333;
+    font-size: 12px;
+  }
+  .bms-view-btn {
+    background: #f39c12;
+    color: #fff;
+    border: 1px solid #d98200;
+    padding: 4px 16px;
+    font-weight: bold;
+    font-size: 11px;
+    border-radius: 3px;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+  .bms-view-btn:hover { background: #e08e0b; }
+  .bms-chart-card {
+    border: 2px solid #00a68c;
+    background: #fff;
+    margin-bottom: 18px;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .bms-chart-card.cyan {
+    border-color: #00c6e8;
+  }
+  .bms-chart-header {
+    background: #00a68c;
+    color: #fff;
+    font-weight: bold;
+    font-size: 13px;
+    padding: 7px 14px;
+    letter-spacing: 0.2px;
+  }
+  .bms-chart-card.cyan .bms-chart-header {
+    background: #00c6e8;
+  }
+  .bms-chart-body {
+    padding: 10px 14px;
+    min-height: 360px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="padding: 8px 4px;">
+  <!-- Top Orange-Bordered Financial Year Filter Bar (Exact Live Match) -->
+  <form id="bmsDashFilterForm" method="GET" action="{{ url_for('budget.dashboard') }}" class="bms-filter-box">
+    <span class="bms-filter-label">Financial Year :</span>
+    <select name="fin_id" id="ddlFinYear" class="dropdown w-200" style="height:26px;">
+      <option value="">-- Select Financial Year --</option>
+      {% for fy in fin_years %}
+      <option value="{{ fy.id }}" {% if fy.id == selected_fin_id %}selected{% endif %}>{{ fy.label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" id="btnViewDash" class="bms-view-btn">VIEW</button>
+    <span id="dashLoadingMsg" style="display:none;color:#00a68c;font-weight:bold;">Loading charts...</span>
+  </form>
+
+  <!-- Card 1: Expenditure of Amount (Pie Chart) -->
+  <div class="bms-chart-card">
+    <div class="bms-chart-header">Expenditure of Amount</div>
+    <div class="bms-chart-body">
+      <div id="chartExpenditure" style="width:100%; height:360px;"></div>
+    </div>
+  </div>
+
+  <!-- Card 2: Quarterly Expenditure of Alloted Budget (Pie Chart) -->
+  <div class="bms-chart-card">
+    <div class="bms-chart-header">Quarterly Expenditure of Alloted Budget</div>
+    <div class="bms-chart-body">
+      <div id="chartQuarterly" style="width:100%; height:360px;"></div>
+    </div>
+  </div>
+
+  <!-- Card 3: FundType Wise Budget Detail (Vertical Column Chart) -->
+  <div class="bms-chart-card">
+    <div class="bms-chart-header">FundType Wise Budget Detail</div>
+    <div class="bms-chart-body">
+      <div id="chartFundBudget" style="width:100%; height:360px;"></div>
+    </div>
+  </div>
+
+  <!-- Card 4: FundType Wise Scheme Detail (Cyan Header Vertical Column Chart) -->
+  <div class="bms-chart-card cyan">
+    <div class="bms-chart-header">FundType Wise Scheme Detail</div>
+    <div class="bms-chart-body">
+      <div id="chartFundSchemes" style="width:100%; height:360px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const INITIAL_STATS = {{ stats | tojson }};
+
+function fmtAmt(v) {
+  return Number(v || 0).toFixed(2);
+}
+
+function renderBudgetCharts(data) {
+  if (typeof Highcharts === 'undefined') return;
+
+  Highcharts.setOptions({
+    credits: { enabled: false },
+    lang: { thousandsSep: '' }
+  });
+
+  // 1. Expenditure of Amount (Pie)
+  const expData = [
+    {
+      name: 'Expenditure Budget ( ' + fmtAmt(data.expenditure) + ' )Percentage ( ' + Number(data.exp_pct || 0).toFixed(2) + ' %)',
+      y: Number(data.expenditure || 0),
+      color: '#2F7ED8'
+    },
+    {
+      name: 'Remaining Budget ( ' + fmtAmt(data.remaining) + ' )Percentage ( ' + Number(data.rem_pct || 0).toFixed(2) + ' %)',
+      y: Number(data.remaining || 0),
+      color: '#0D233A'
+    }
+  ];
+  Highcharts.chart('chartExpenditure', {
+    chart: { type: 'pie' },
+    title: {
+      text: 'Total Alloted Budget Amount Rs. (' + fmtAmt(data.allotted) + ' )',
+      style: { fontSize: '15px', fontWeight: 'bold', color: '#333' }
+    },
+    tooltip: {
+      pointFormat: '<b>Rs. {point.y:,.2f}</b> ({point.percentage:.2f}%)'
+    },
+    plotOptions: {
+      pie: {
+        allowPointSelect: true,
+        cursor: 'pointer',
+        dataLabels: {
+          enabled: true,
+          format: '<b>{point.name}</b>',
+          style: { fontSize: '11px', fontWeight: 'normal' }
+        },
+        showInLegend: false
+      }
+    },
+    series: [{ name: 'Amount', colorByPoint: true, data: expData }]
+  });
+
+  // 2. Quarterly Expenditure of Alloted Budget (Pie)
+  const qColors = ['#2F7ED8', '#0D233A', '#8BBC21', '#910000'];
+  const qData = (data.quarters || []).map((q, idx) => ({
+    name: q.label + ' Amount ( ' + fmtAmt(q.amount) + ' )Percentage ( ' + Number(q.pct || 0).toFixed(2) + ' %)',
+    y: Number(q.amount || 0),
+    color: qColors[idx % qColors.length]
+  }));
+  Highcharts.chart('chartQuarterly', {
+    chart: { type: 'pie' },
+    title: {
+      text: 'Quaterly Expense Budget',
+      style: { fontSize: '15px', fontWeight: 'bold', color: '#333' }
+    },
+    tooltip: {
+      pointFormat: '<b>Rs. {point.y:,.2f}</b> ({point.percentage:.2f}%)'
+    },
+    plotOptions: {
+      pie: {
+        allowPointSelect: true,
+        cursor: 'pointer',
+        dataLabels: {
+          enabled: true,
+          format: '<b>{point.name}</b>',
+          style: { fontSize: '11px', fontWeight: 'normal' }
+        },
+        showInLegend: false
+      }
+    },
+    series: [{ name: 'Quarterly Expense', colorByPoint: true, data: qData }]
+  });
+
+  // 3. FundType Wise Budget Detail (Column)
+  const fbCats = (data.fund_budget || []).map(x => x.name);
+  const fbVals = (data.fund_budget || []).map(x => Number(x.amount || 0));
+  Highcharts.chart('chartFundBudget', {
+    chart: { type: 'column' },
+    title: { text: '' },
+    xAxis: {
+      categories: fbCats,
+      labels: { rotation: -45, style: { fontSize: '11px', fontWeight: 'bold', color: '#333' } }
+    },
+    yAxis: {
+      min: 0,
+      title: { text: 'Amount (Rs.)' }
+    },
+    legend: {
+      enabled: true,
+      align: 'center',
+      verticalAlign: 'bottom',
+      borderWidth: 1,
+      borderColor: '#ccc'
+    },
+    tooltip: {
+      headerFormat: '<span style="font-size:11px;font-weight:bold;">{point.key}</span><br/>',
+      pointFormat: '{series.name}: <b>Rs. {point.y:,.2f}</b>'
+    },
+    series: [{ name: 'Amount in Rs', data: fbVals, color: '#2F7ED8' }]
+  });
+
+  // 4. FundType Wise Scheme Detail (Column)
+  const fsCats = (data.fund_schemes || []).map(x => x.name);
+  const fsVals = (data.fund_schemes || []).map(x => Number(x.count || 0));
+  Highcharts.chart('chartFundSchemes', {
+    chart: { type: 'column' },
+    title: { text: '' },
+    xAxis: {
+      categories: fsCats,
+      labels: { rotation: -45, style: { fontSize: '11px', fontWeight: 'bold', color: '#333' } }
+    },
+    yAxis: {
+      min: 0,
+      tickInterval: 200,
+      title: { text: 'Schemes' }
+    },
+    legend: {
+      enabled: true,
+      align: 'center',
+      verticalAlign: 'bottom',
+      borderWidth: 1,
+      borderColor: '#ccc'
+    },
+    tooltip: {
+      headerFormat: '<span style="font-size:11px;font-weight:bold;">{point.key}</span><br/>',
+      pointFormat: 'Scheme: <b>{point.y}</b>'
+    },
+    series: [{ name: 'Scheme', data: fsVals, color: '#2F7ED8' }]
+  });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  renderBudgetCharts(INITIAL_STATS);
+  const form = document.getElementById('bmsDashFilterForm');
+  const ddl = document.getElementById('ddlFinYear');
+  const msg = document.getElementById('dashLoadingMsg');
+
+  function fetchCharts(finId) {
+    if (!finId) return;
+    msg.style.display = 'inline';
+    fetch('/budget/api/dashboard_stats?fin_id=' + encodeURIComponent(finId))
+      .then(r => r.json())
+      .then(d => {
+        renderBudgetCharts(d);
+        window.history.replaceState({}, '', '/budget/dashboard?fin_id=' + encodeURIComponent(finId));
+      })
+      .finally(() => { msg.style.display = 'none'; });
+  }
+
+  form.addEventListener('submit', function(e) {
+    e.preventDefault();
+    fetchCharts(ddl.value);
+  });
+  ddl.addEventListener('change', function() {
+    if (this.value) fetchCharts(this.value);
+  });
+});
+</script>
+{% endblock %}

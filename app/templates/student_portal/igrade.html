@@ -1,0 +1,90 @@
+{% extends "student_portal/base.html" %}
+{% block title %}I-Grade{% endblock %}
+{% block extra_css %}
+<style>
+.sp-card{background:#fff;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.05);padding:20px;margin-bottom:20px}
+.sp-heading{font-size:17px;font-weight:600;color:#2d5a27;border-bottom:2px solid #2d5a27;padding-bottom:8px;margin-bottom:14px}
+.sp-info-row{display:flex;gap:30px;margin-bottom:12px;font-size:13px;color:#555;flex-wrap:wrap}
+.sp-table{width:100%;border-collapse:collapse;font-size:13px}
+.sp-table th{background:#2d5a27;color:#fff;padding:8px 10px;text-align:center}
+.sp-table td{padding:7px 10px;border-bottom:1px solid #eee;text-align:center}
+.sp-table td.left{text-align:left}
+.note-box{background:#fff3cd;border-left:4px solid #f39c12;padding:12px 16px;border-radius:4px;font-size:13px;color:#856404;margin-bottom:16px}
+.btn-apply{background:#2d5a27;color:#fff;border:none;padding:8px 20px;border-radius:4px;cursor:pointer;font-size:13px;margin-top:10px}
+.badge-applied{background:#fff3cd;color:#856404;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+
+/* ── Responsive additions ── */
+@media (max-width:600px){
+  .sp-info-row{flex-direction:column;gap:4px}
+  .sp-card{padding:14px}
+  .btn-apply{width:100%;text-align:center;padding:10px 0;display:block}
+}
+@media (max-width:480px){
+  /* iOS zoom fix */
+  input,select,textarea{font-size:16px!important}
+  .sp-table{font-size:11px}
+  .sp-table th,.sp-table td{padding:5px 6px;white-space:nowrap}
+  .sp-table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="sp-card">
+  <div class="sp-heading">I-Grade (Incomplete Grade)</div>
+  <div class="sp-info-row">
+    <span><strong>Student:</strong> {{student.fullname}} ({{student.enrollmentno}})</span>
+    <span><strong>Degree:</strong> {{student.degreename or '-'}}</span>
+    <span><strong>Semester:</strong> {{student.semester_roman or '-'}}</span>
+  </div>
+</div>
+
+<div class="sp-card">
+  <div class="sp-heading">Apply for I-Grade</div>
+  <div class="note-box">ℹ️ I-Grade can be applied for courses where you are unable to complete due to valid reasons. Only current session courses with incomplete grades are listed.</div>
+  {% if eligible_courses %}
+  <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <table class="sp-table">
+      <thead><tr><th width="5%"><input type="checkbox" id="chkAll" onclick="document.querySelectorAll('.chk').forEach(c=>c.checked=this.checked)"></th><th>Course Code</th><th style="text-align:left">Course Name</th><th>Credits (Th+Pr)</th></tr></thead>
+      <tbody>
+        {% for c in eligible_courses %}
+        <tr>
+          <td><input type="checkbox" name="apply_ids[]" value="{{c.Pk_stucourseallocid}}" class="chk"></td>
+          <td><strong>{{c.coursecode}}</strong></td>
+          <td class="left">{{c.coursename}}</td>
+          <td>{{c.crhr_th}}+{{c.crhr_pr}}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <button type="submit" class="btn-apply">Apply I-Grade for Selected</button>
+  </form>
+  {% else %}
+  <p style="color:#999;text-align:center;padding:20px">No courses available to apply for I-Grade currently.</p>
+  {% endif %}
+</div>
+
+<div class="sp-card">
+  <div class="sp-heading">Courses with I-Grade Applied</div>
+  {% if applied_courses %}
+  <table class="sp-table">
+    <thead><tr><th>#</th><th>Course Code</th><th style="text-align:left">Course Name</th><th>Session</th><th>Semester</th><th>Grade Points</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for c in applied_courses %}
+      <tr>
+        <td>{{loop.index}}</td>
+        <td><strong>{{c.coursecode}}</strong></td>
+        <td class="left">{{c.coursename}}</td>
+        <td>{{c.sessionname}}</td>
+        <td>{{c.semester_roman or '-'}}</td>
+        <td>{{c.gp if c.gp else '-'}}</td>
+        <td><span class="badge-applied">Applied</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p style="color:#999;text-align:center;padding:20px">No I-Grade courses found.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,513 +1,650 @@
 {% extends "base.html" %}
 {% from "includes/pager_macro.html" import render_pager %}
 {% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
 
-<style>
-    /* AGGRESSIVE BORDER REMOVAL FOR FORM TABLES */
-    .form-table, .form-table td, .form-table tr, .form-table th { 
-        border: none !important; 
-        border-collapse: collapse !important;
-        padding: 4px 8px !important;
-    }
-    
-    /* MAINTAIN BORDERS ONLY FOR DATA GRIDS */
-    .table-grid-view { border-collapse: collapse !important; width: 100%; border: 1px solid #D4D4D4 !important; margin-bottom: 20px; }
-    .table-grid-view td, .table-grid-view th { border: 1px solid #D4D4D4 !important; padding: 5px; font-family: Verdana; font-size: 11px; }
-    
-    .vtext { font-family: Verdana; font-size: 11px; font-weight: bold; color: #333333; }
-    .colon { font-family: Verdana; font-size: 11px; font-weight: bold; color: #333333; text-align: center; width: 10px; }
-    .required { font-family: Verdana; font-size: 11px; color: Red; font-weight: bold; }
-    .textbox { font-family: Verdana; font-size: 11px; border: 1px solid #c0c0c0; height: 18px; }
-    .textboxdate { font-family: Verdana; font-size: 11px; border: 1px solid #c0c0c0; height: 18px; width: 80px; }
-    .dropdown { font-family: Verdana; font-size: 11px; border: 1px solid #c0c0c0; height: 22px; }
-    .dropdownverysmall { font-family: Verdana; font-size: 11px; border: 1px solid #c0c0c0; height: 22px; }
-    .textboxmultiline { font-family: Verdana; font-size: 11px; border: 1px solid #c0c0c0; width: 100%; }
-    
-    .tablesubheading { 
-        background-color: #2d5a27 !important; 
-        color: #ffffff !important; 
-        font-weight: bold; 
-        padding: 5px 10px; 
-        font-size: 12px; 
-        border: 1px solid #1e3d1a; 
-        display: block; 
-        width: 100%;
-        box-sizing: border-box;
-    }
-    
-    .button-common { 
-        background: #3c8dbc; 
-        color: white; 
-        border: 1px solid #2c729e; 
-        padding: 3px 15px; 
-        font-family: Verdana; 
-        font-size: 11px; 
-        font-weight: bold; 
-        cursor: pointer; 
-        border-radius: 2px;
-        height: 24px;
-        text-transform: uppercase;
-    }
-    .button-common:hover { background: #367fa9; }
+<div class="leave-page">
+    <div class="tablesubheading" style="margin-top:0;">Leave Request</div>
 
-    /* SEARCH MODAL STYLES */
-    .white_content-new { 
-        display: none; position: fixed; top: 10%; left: 20%; width: 60%; height: auto; 
-        max-height: 80%; padding: 20px; border: 2px solid #3c8dbc; background-color: white; 
-        z-index: 9999; overflow-y: auto; box-shadow: 0px 0px 30px #000; 
-    }
-</style>
-
-<div style="padding: 10px;">
-    <!-- TITLE AREA (Borderless) -->
-    <table class="form-table">
-        <tr><td class="tablesubheading">Leave Request</td></tr>
-        <tr><td style="height:5px;"></td></tr>
-        <tr><td class="vtext" style="color: blue; text-decoration: underline; cursor: pointer;"><a href="#" style="color:blue;">Download Leave Information</a></td></tr>
-        <tr><td style="height:5px;"></td></tr>
-        <tr>
-            <td>
-                <button type="button" class="button-common" onclick="fetchELBalance()">Current EL Balance</button>
-                <b><span id="lblELBal" style="color: Blue; margin-left: 10px;"></span></b>
-            </td>
-        </tr>
-        <tr><td style="height:5px;"></td></tr>
-        <tr><td><b style="color: Blue;">{{ emp.empcode }} | {{ emp.empname }} | {{ emp.designation }}</b></td></tr>
-    </table>
-
-    <!-- BALANCE GRID (Bordered) -->
-    <table class="table-grid-view">
-        <tr class="header-style">
-            <th align="center">S.No.</th><th align="center">Leave Type</th><th align="center">Total Leave (Days)</th><th align="center">Availed Leave (Days)</th><th align="center">Adjusted Leave (Days)</th><th align="center">Balance Leave (Days)</th><th align="center">Applied Leave (Days)</th><th align="center">Applied Balance Leave(Days)</th>
-        </tr>
-        {% for row in summary %}
-        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-            <td align="center">{{ loop.index }}</td>
-            <td>{{ row.leavetype }}</td>
-            <td align="right">{{ "{:,.3f}".format(row.total|float) }}</td>
-            <td align="right">{{ "{:,.2f}".format(row.availed|float) }}</td>
-            <td align="right">{{ "{:,.2f}".format(row.adjusted|float) }}</td>
-            <td align="right"><b>{{ "{:,.3f}".format(row.balance|float) }}</b></td>
-            <td align="right" style="color:red;">{{ "{:,.2f}".format(row.applied|float) }}</td>
-            <td align="right"><b>{{ "{:,.3f}".format(row.applied_balance|float) }}</b></td>
-        </tr>
-        {% endfor %}
-    </table>
-
-    {% if edit_req %}
-    <div class="lblmessage" style="margin:10px 0; color:red; font-weight:bold; font-family:Verdana; font-size:11px;">
-        Editing Leave Request ID: {{ edit_req.id }}
-        &nbsp;|&nbsp; <a href="{{ url_for('leave.leave_request') }}" style="color:#3c8dbc; text-decoration:underline;">Clear</a>
-    </div>
-    {% endif %}
-
-    <!-- PIXEL PERFECT FORM (EXACT SEQUENCE) -->
-    <form method="POST" id="leaveForm">
-        <input type="hidden" name="emp_id" value="{{ emp.pk_empid }}">
-        <input type="hidden" name="loc_id" id="hdnLocId" value="{{ emp.fk_locid }}">
-        <input type="hidden" name="req_id" value="{{ edit_req.id if edit_req else '' }}">
-        <input type="hidden" name="action" id="hdnAction" value="SUBMIT">
-        <input type="hidden" name="total_days" id="hdnTotalDays" value="{{ edit_req.totaldays if edit_req and edit_req.totaldays is not none else '' }}">
-        <input type="hidden" name="leave_days" id="hdnLeaveDays" value="{{ edit_req.totalleavedays if edit_req and edit_req.totalleavedays is not none else '' }}">
-        <input type="hidden" id="edit_start_time" value="{{ edit_req.start_time if edit_req and edit_req.start_time else '' }}">
-        <input type="hidden" id="edit_station_start_time" value="{{ edit_req.station_start_time if edit_req and edit_req.station_start_time else '' }}">
-        <input type="hidden" id="edit_station_end_time" value="{{ edit_req.station_end_time if edit_req and edit_req.station_end_time else '' }}">
-        
-        <table class="form-table" style="width:100%;">
-            <!-- Row 1: Reporting To | Leave Type -->
-            <tr>
-                <td class="vtext" width="15%">Reporting To</td>
-                <td class="colon">:</td>
-                <td class="required" width="33%">
-                    <select name="reporting_to" id="ro_id" class="dropdown" style="width:185px;" required>
-                        {% if ro %}
-                        <option value="{{ ro.id }}" selected>{{ ro.name }}</option>
-                        {% endif %}
-                        {% if edit_req and edit_req.reporting_to != (ro.id if ro else '') %}
-                        <option value="{{ edit_req.reporting_to }}" selected>{{ edit_req.reporting_to_name }}</option>
-                        {% endif %}
-                    </select>
-                    <img src="{{ url_for('static', filename='images/srec.jpg') }}" onclick="ShowSearch('ro')" style="cursor:pointer; vertical-align:middle;" title="Search Employee">
-                    *
-                </td>
-                <td class="vtext" width="15%">Leave Type</td>
-                <td class="colon">:</td>
-                <td class="required">
-                    <select name="leave_id" id="ddlLeaveType" class="dropdown" style="width:185px;" required>
-                        <option value="">-- Select Leave Type --</option>
-                        {% for t in leave_types %}
-                        <option value="{{ t.id }}" {% if edit_req and edit_req.leave_id|string == t.id|string %}selected{% endif %}>{{ t.name }}</option>
-                        {% endfor %}
-                    </select> *
-                </td>
-            </tr>
-
-            <!-- Row 2: From Date | To Date -->
-            <tr>
-                <td class="vtext">From Date</td><td class="colon">:</td>
-                <td class="required">
-                    <input type="text" name="from_date" id="txtFDate" class="textboxdate flatpickr" value="{{ edit_req.from_iso if edit_req else '' }}" required> *
-                </td>
-                <td class="vtext">To Date</td><td class="colon">:</td>
-                <td class="required">
-                    <input type="text" name="to_date" id="txtTDate" class="textboxdate flatpickr" value="{{ edit_req.to_iso if edit_req else '' }}" required> *
-                </td>
-            </tr>
-
-            <!-- Row 3: STATION FROM | STATION TO -->
-            <tr>
-                <td class="vtext">Station From</td><td class="colon">:</td>
-                <td class="required">
-                    <input type="text" name="station_from" id="txtStationFrom" class="textboxdate flatpickr" value="{{ edit_req.station_from_iso if edit_req else '' }}">
-                </td>
-                <td class="vtext">Station To</td><td class="colon">:</td>
-                <td class="required">
-                    <input type="text" name="station_to" id="txtStationTo" class="textboxdate flatpickr" value="{{ edit_req.station_to_iso if edit_req else '' }}">
-                </td>
-            </tr>
-
-            <!-- Row 4: Start Time | End Time -->
-            <tr>
-                <td class="vtext">Start Time</td><td class="colon">:</td>
-                <td>
-                    <select name="station_start_hour" id="station_start_hour" class="dropdownverysmall">
-                        <option value="0">-Hour-</option>
-                        {% for i in range(1,13) %}<option value="{{'%02d'|format(i)}}">{{'%02d'|format(i)}}</option>{% endfor %}
-                    </select>
-                    <select name="station_start_min" id="station_start_min" class="dropdownverysmall">
-                        <option value="">-Minutes-</option>
-                        {% for i in range(0,60) %}<option value="{{'%02d'|format(i)}}">{{'%02d'|format(i)}}</option>{% endfor %}
-                    </select>
-                    <select name="station_start_ampm" id="station_start_ampm" class="dropdownverysmall"><option value="AM">AM</option><option value="PM">PM</option></select>
-                </td>
-                <td class="vtext">End Time</td><td class="colon">:</td>
-                <td>
-                    <select name="station_end_hour" id="station_end_hour" class="dropdownverysmall">
-                        <option value="0">-Hour-</option>
-                        {% for i in range(1,13) %}<option value="{{'%02d'|format(i)}}">{{'%02d'|format(i)}}</option>{% endfor %}
-                    </select>
-                    <select name="station_end_min" id="station_end_min" class="dropdownverysmall">
-                        <option value="">-Minutes-</option>
-                        {% for i in range(0,60) %}<option value="{{'%02d'|format(i)}}">{{'%02d'|format(i)}}</option>{% endfor %}
-                    </select>
-                    <select name="station_end_ampm" id="station_end_ampm" class="dropdownverysmall"><option value="AM">AM</option><option value="PM">PM</option></select>
-                </td>
-            </tr>
-
-            <!-- Row 5: Contact Number | Commuted Leave -->
-            <tr>
-                <td class="vtext">Contact Number</td><td class="colon">:</td>
-                <td class="required">
-                    <input type="text" name="contact" class="textbox" style="width:180px;" value="{{ (edit_req.contact if edit_req else (emp.cell_number or '')) }}" required> *
-                </td>
-                <td class="vtext">Commuted leave</td><td class="colon">:</td>
-                <td><input type="checkbox" name="is_commuted" {% if edit_req and edit_req.is_commuted %}checked{% endif %}></td>
-            </tr>
-
-            <!-- Row 6: Recommend Employee | With Medical -->
-            <tr>
-                <td class="vtext">Recommend Employee</td><td class="colon">:</td>
-                <td>
-                    <select name="rec1" id="rec1_id" class="dropdown" style="width:185px;">
-                        <option value="">-- Select --</option>
-                        {% if edit_req and edit_req.rec1 %}
-                        <option value="{{ edit_req.rec1 }}" selected>{{ edit_req.rec1_name }}</option>
-                        {% endif %}
-                    </select>
-                    <img src="{{ url_for('static', filename='images/srec.jpg') }}" onclick="ShowSearch('rec1')" style="cursor:pointer; vertical-align:middle;" title="Search Employee">
-                </td>
-                <td class="vtext">With Medical</td><td class="colon">:</td>
-                <td><input type="checkbox" name="is_medical" {% if edit_req and edit_req.is_medical %}checked{% endif %}></td>
-            </tr>
-
-            <!-- Row 7: Recommend Employee 2 | Leave of Kind Due -->
-            <tr>
-                <td class="vtext">Recommend Employee 2</td><td class="colon">:</td>
-                <td>
-                    <select name="rec2" id="rec2_id" class="dropdown" style="width:185px;">
-                        <option value="">-- Select --</option>
-                        {% if edit_req and edit_req.rec2 %}
-                        <option value="{{ edit_req.rec2 }}" selected>{{ edit_req.rec2_name }}</option>
-                        {% endif %}
-                    </select>
-                    <img src="{{ url_for('static', filename='images/srec.jpg') }}" onclick="ShowSearch('rec2')" style="cursor:pointer; vertical-align:middle;" title="Search Employee">
-                </td>
-                <td class="vtext">Leave of Kind Due</td><td class="colon">:</td>
-                <td><input type="checkbox" name="is_study" {% if edit_req and edit_req.is_study %}checked{% endif %}></td>
-            </tr>
-
-            <!-- Row 8: Recommend Employee 3 | Reason For Leave -->
-            <tr>
-                <td class="vtext">Recommend Employee 3</td><td class="colon">:</td>
-                <td>
-                    <select name="rec3" id="rec3_id" class="dropdown" style="width:185px;">
-                        <option value="">-- Select --</option>
-                        {% if edit_req and edit_req.rec3 %}
-                        <option value="{{ edit_req.rec3 }}" selected>{{ edit_req.rec3_name }}</option>
-                        {% endif %}
-                    </select>
-                    <img src="{{ url_for('static', filename='images/srec.jpg') }}" onclick="ShowSearch('rec3')" style="cursor:pointer; vertical-align:middle;" title="Search Employee">
-                </td>
-                <td class="vtext">Reason For Leave</td><td class="colon">:</td>
-                <td class="required">
-                    <textarea name="reason" class="textboxmultiline" rows="2" required>{{ edit_req.reason if edit_req and edit_req.reason else '' }}</textarea> *
-                </td>
-            </tr>
-
-            <!-- Row 9: Is Short Leave | Address During Leave -->
-            <tr>
-                <td class="vtext">Is Short Leave</td><td class="colon">:</td>
-                <td><input type="checkbox" name="is_short" id="chkShort" onchange="onShortChange()" {% if edit_req and edit_req.is_short %}checked{% endif %}></td>
-                <td class="vtext">Address During Leave</td><td class="colon">:</td>
-                <td class="required">
-                    <textarea name="add_inst" id="txtAddInst" class="textboxmultiline" rows="2">{{ edit_req.add_inst if edit_req and edit_req.add_inst else '' }}</textarea> <span id="add_req_star">*</span>
-                </td>
-            </tr>
-
-            <!-- Row 10: Start Time (For Short Leave) -->
-            <tr id="trShortTime" style="display:none;">
-                <td class="vtext">Start Time</td><td class="colon">:</td>
-                <td colspan="4">
-                    <select name="s_hour" id="s_hour" class="dropdownverysmall">
-                        <option value="00">-Hour-</option>
-                        {% for i in range(1,13) %}<option value="{{'%02d'|format(i)}}">{{'%02d'|format(i)}}</option>{% endfor %}
-                    </select>
-                    <select name="s_min" id="s_min" class="dropdownverysmall">
-                        <option value="00">-Minutes-</option>
-                        {% for i in range(0,60) %}<option value="{{'%02d'|format(i)}}">{{'%02d'|format(i)}}</option>{% endfor %}
-                    </select>
-                    <select name="s_ampm" id="s_ampm" class="dropdownverysmall"><option value="AM">AM</option><option value="PM">PM</option></select>
-                </td>
-            </tr>
-
-            <tr>
-                <td colspan="2"></td>
-                <td colspan="4" style="padding-top:15px;">
-                    <button type="button" class="button-common" onclick="performCalculation()">CALCULATE</button>
-                    <button type="button" class="button-common" style="margin-left:10px; background:#eee; color:#333; border-color:#ccc;" onclick="resetForm()">RESET</button>
-                    <span id="lblMsg" class="lblmessage" style="margin-left:10px;"></span>
-                </td>
-            </tr>
-        </table>
-
-        <!-- CALCULATION BREAKDOWN GRID (Bordered) -->
-        <div id="pnlCalc" style="display:none; margin-top:20px;">
-            <div style="margin-bottom:10px;"><span class="vtext">Leave Taken : </span><input type="text" id="txtDays" class="textbox" readonly style="width:60px; background:#eee;"></div>
-            <table class="table-grid-view">
-                <tr class="header-style"><th>S.No.</th><th>Leave Date</th><th>Day</th><th>Leave Type</th></tr>
-                <tbody id="transBody"></tbody>
-            </table>
-            <div style="text-align:center; margin-top:20px;">
-                <button type="submit" class="button-common" style="width:120px;">{{ 'UPDATE REQUEST' if edit_req else 'SUBMIT REQUEST' }}</button>
-            </div>
+    <div class="hau-card">
+        <!-- Live ERP Top Link: Download Leave Information -->
+        <div style="text-align:center; margin-bottom:10px;">
+            <a href="{{ url_for('leave.leave_information') }}" target="_blank"
+               style="color:#1b6ec2; font-size:14px; font-weight:bold; text-decoration:underline;">
+                Download Leave Information
+            </a>
         </div>
-    </form>
 
-    <!-- LIST OF LEAVE REQUEST GRID (Bordered) -->
-    <div style="margin-top:40px;">
-        <table class="form-table"><tr><td class="tablesubheading">List of Leave Request</td></tr></table>
-        <table class="table-grid-view">
-            <tr class="header-style">
-                <th width="50">S.No.</th><th>Reporting To</th><th>Leave Type</th><th>Requested Date</th><th>Requested Time</th><th>From Date</th><th>To Date</th><th>Station From Date</th><th>Station To Date</th><th>Total Leave Days</th><th>Status</th><th>EDIT</th><th>DELETE</th>
-            </tr>
-            {% for r in requests %}
-            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                <td align="center">{{ loop.index + (pagination.page - 1) * 10 }}</td>
-                <td>{{ r.ReportingTo }}</td><td>{{ r.LeaveType }}</td><td align="center">{{ r.RequestDate }}</td><td align="center">{{ r.RequestTime }}</td><td align="center">{{ r.FromDate }}</td><td align="center">{{ r.ToDate }}</td><td align="center">{{ r.SFrom or '' }}</td><td align="center">{{ r.STo or '' }}</td><td align="right">{{ "{:,.2f}".format(r.Days|float) }}</td><td align="center"><b>{{ r.Status }}</b></td>
-                <td align="center">
-                    {% if r.IsCancelled == 'N' %}
-                        <a href="{{ url_for('leave.leave_request', edit_id=r.RequestID, page=pagination.page) }}">
-                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" border="0">
-                        </a>
-                    {% endif %}
-                </td>
-                <td align="center">
-                    {% if r.StatusCode == 'S' and r.IsCancelled == 'N' %}
-                        <form method="POST" style="display:inline;" onsubmit="return confirm('Cancel this leave request?');">
-                            <input type="hidden" name="action" value="DELETE">
-                            <input type="hidden" name="req_id" value="{{ r.RequestID }}">
-                            <button type="submit" style="border:0; background:none; padding:0;">
-                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" style="cursor:pointer" border="0">
-                            </button>
-                        </form>
-                    {% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </table>
+        <!-- Live ERP Current EL Balance + Employee Identity Bar -->
+        <div style="margin-bottom:8px;">
+            <button type="button" id="btnELCal" class="button-common" onclick="fetchELBalance()">Current EL Balance</button>
+            <b id="lblELBal" style="color:#1b6ec2; margin-left:10px; font-size:12px;"></b>
+        </div>
+        <div style="margin-bottom:10px; font-weight:bold; color:#1b6ec2; font-size:12.5px;">
+            {{ emp.empcode }} | {{ emp.empname }} | {{ emp.designation }}
+            {% if emp.department %}<span style="color:#555; font-weight:normal;"> &mdash; {{ emp.department }}</span>{% endif %}
+        </div>
 
+        <!-- Live ERP 8-Column Employee Leave Balance Table (gvEmpLeaves) -->
+        <div class="grid-scroll">
+            <table class="table-grid-view" id="gvEmpLeaves">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:52px;">S.No.</th>
+                        <th>Leave Type</th>
+                        <th>Total Leave (Days)</th>
+                        <th>Availed Leave (Days)</th>
+                        <th>Adjusted Leave (Days)</th>
+                        <th>Balance Leave (Days)</th>
+                        <th>Applied Leave (Days)</th>
+                        <th>Applied Balance Leave(Days)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in summary %}
+                    {% set has_app = (row.applied|float) > 0 %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ row.leavetype }}</td>
+                        <td align="right">{{ "{:,.3f}".format(row.total|float) }}</td>
+                        <td align="right">{{ "{:,.2f}".format(row.availed|float) }}</td>
+                        <td align="right">{{ "{:,.2f}".format(row.adjusted|float) }}</td>
+                        <td align="right">{{ "{:,.3f}".format(row.balance|float) }}</td>
+                        <td align="right" {% if has_app %}style="color:#ff0000; font-weight:bold;"{% endif %}>{{ "{:,.2f}".format(row.applied|float) }}</td>
+                        <td align="right" {% if has_app %}style="color:#cc0000; font-weight:bold;"{% endif %}>{{ "{:,.3f}".format(row.applied_balance|float) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:14px; color:#777;">No leave balance records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if edit_req %}
+        <div style="margin: 10px 0; padding: 8px 12px; background: #fff8e1; border: 1px solid #ffe082; color: #8a6d3b; font-weight: bold; border-radius:4px;">
+            Editing Leave Request ID: {{ edit_req.id }}
+            &nbsp;|&nbsp; <a href="{{ url_for('leave.leave_request') }}" style="color:#24618a; text-decoration:underline;">Cancel Edit</a>
+        </div>
+        {% endif %}
+
+        <!-- Live ERP 2-Column Leave Request Form (100% Live Field & Order Parity) -->
+        <form method="POST" id="leaveForm" style="margin-top:12px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="emp_id" value="{{ emp.pk_empid }}">
+            <input type="hidden" name="loc_id" id="hdnLocId" value="{{ emp.fk_locid }}">
+            <input type="hidden" name="req_id" id="req_id" value="{{ edit_req.id if edit_req else '' }}">
+            <input type="hidden" name="action" id="hdnAction" value="SUBMIT">
+            <input type="hidden" name="total_days" id="hdnTotalDays" value="{{ edit_req.totaldays if edit_req and edit_req.totaldays is not none else '' }}">
+            <input type="hidden" name="leave_days" id="hdnLeaveDays" value="{{ edit_req.totalleavedays if edit_req and edit_req.totalleavedays is not none else '' }}">
+            <input type="hidden" id="edit_start_time" value="{{ edit_req.start_time if edit_req and edit_req.start_time else '' }}">
+            <input type="hidden" id="edit_station_start_time" value="{{ edit_req.station_start_time if edit_req and edit_req.station_start_time else '' }}">
+            <input type="hidden" id="edit_station_end_time" value="{{ edit_req.station_end_time if edit_req and edit_req.station_end_time else '' }}">
+
+            <table class="form-table">
+                <!-- Row 1: Reporting To | Leave Type -->
+                <tr>
+                    <td class="vtext" width="17%">Reporting To</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="33%">
+                        <select name="reporting_to" id="ro_id" class="dropdown w-220" required>
+                            {% if ro %}
+                            <option value="{{ ro.id }}" selected>{{ ro.name }}</option>
+                            {% else %}
+                            <option value="">-- Select Reporting Officer --</option>
+                            {% endif %}
+                            {% if edit_req and edit_req.reporting_to and edit_req.reporting_to != (ro.id if ro else '') %}
+                            <option value="{{ edit_req.reporting_to }}" selected>{{ edit_req.reporting_to_name }}</option>
+                            {% endif %}
+                        </select>
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="emp-search-btn" onclick="ShowSearch('ro')" title="Search Reporting Officer">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="17%">Leave Type</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="33%">
+                        <select name="leave_id" id="ddlLeaveType" class="dropdown w-220" required onchange="onLeaveTypeChange()">
+                            <option value="">-- Select Leave Type --</option>
+                            {% for t in leave_types %}
+                            <option value="{{ t.id }}" {% if edit_req and edit_req.leave_id|string == t.id|string %}selected{% endif %}>{{ t.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+
+                <!-- Row 2: From Date | To Date -->
+                <tr>
+                    <td class="vtext">From Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="from_date" id="txtFDate" class="textbox w-150 flatpickr" value="{{ edit_req.from_iso if edit_req else '' }}" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">To Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="to_date" id="txtTDate" class="textbox w-150 flatpickr" value="{{ edit_req.to_iso if edit_req else '' }}" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+
+                <!-- Row 3: Station From | Station To -->
+                <tr>
+                    <td class="vtext">Station From</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" name="station_from" id="txtStationFrom" class="textbox w-150 flatpickr" value="{{ edit_req.station_from_iso if edit_req else '' }}">
+                    </td>
+                    <td class="vtext">Station To</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" name="station_to" id="txtStationTo" class="textbox w-150 flatpickr" value="{{ edit_req.station_to_iso if edit_req else '' }}">
+                    </td>
+                </tr>
+
+                <!-- Row 4: Start Time | End Time (Station Leave) -->
+                <tr>
+                    <td class="vtext">Start Time</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="station_start_hour" id="station_start_hour" class="dropdown w-75">
+                            <option value="0">-Hour-</option>
+                            {% for i in range(1,13) %}<option value="{{ '%02d'|format(i) }}">{{ '%02d'|format(i) }}</option>{% endfor %}
+                        </select>
+                        <select name="station_start_min" id="station_start_min" class="dropdown w-100">
+                            <option value="">-Minutes-</option>
+                            {% for i in range(0,60) %}<option value="{{ '%02d'|format(i) }}">{{ '%02d'|format(i) }}</option>{% endfor %}
+                        </select>
+                        <select name="station_start_ampm" id="station_start_ampm" class="dropdown w-75">
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                        </select>
+                    </td>
+                    <td class="vtext">End Time</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="station_end_hour" id="station_end_hour" class="dropdown w-75">
+                            <option value="0">-Hour-</option>
+                            {% for i in range(1,13) %}<option value="{{ '%02d'|format(i) }}">{{ '%02d'|format(i) }}</option>{% endfor %}
+                        </select>
+                        <select name="station_end_min" id="station_end_min" class="dropdown w-100">
+                            <option value="">-Minutes-</option>
+                            {% for i in range(0,60) %}<option value="{{ '%02d'|format(i) }}">{{ '%02d'|format(i) }}</option>{% endfor %}
+                        </select>
+                        <select name="station_end_ampm" id="station_end_ampm" class="dropdown w-75">
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                        </select>
+                    </td>
+                </tr>
+
+                <!-- Row 5: Contact Number | Commuted leave -->
+                <tr>
+                    <td class="vtext">Contact Number</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="contact" id="txtContactNo" class="textbox w-220" maxlength="15"
+                               pattern="[0-9+\-\s]{7,15}" title="Enter valid contact number"
+                               value="{{ edit_req.contact if edit_req else (emp.cell_number or '') }}" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Commuted leave</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="checkbox" name="is_commuted" id="chkCommuted" onchange="resetCalculation()"
+                               {% if edit_req and edit_req.is_commuted %}checked{% endif %}>
+                        <span id="lblCommutedNote" style="font-size:10.5px; color:#555;">(HPL only &mdash; debits 2&times; HPL)</span>
+                    </td>
+                </tr>
+
+                <!-- Row 6: Recommend Employee (Live readonly textbox + srec.jpg) | With Medical -->
+                <tr>
+                    <td class="vtext">Recommend Employee</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="hidden" name="rec1" id="rec1_id" value="{{ edit_req.rec1 if edit_req and edit_req.rec1 else '' }}">
+                        <input type="text" id="rec1_name" class="textbox w-220" readonly
+                               value="{{ edit_req.rec1_name if edit_req and edit_req.rec1_name else '' }}" placeholder="-- Search Employee --">
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="emp-search-btn" onclick="ShowSearch('rec1')" title="Search Recommend Employee">
+                        <a href="javascript:void(0)" onclick="clearRec('rec1')" title="Clear" style="color:#c9302c; font-weight:bold; margin-left:4px; text-decoration:none;">&times;</a>
+                    </td>
+                    <td class="vtext">With Medical</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="checkbox" name="is_medical" id="chkMedical"
+                               {% if edit_req and edit_req.is_medical %}checked{% endif %}>
+                    </td>
+                </tr>
+
+                <!-- Row 7: Recommend Employee 2 | Leave of Kind Due -->
+                <tr>
+                    <td class="vtext">Recommend Employee 2</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="hidden" name="rec2" id="rec2_id" value="{{ edit_req.rec2 if edit_req and edit_req.rec2 else '' }}">
+                        <input type="text" id="rec2_name" class="textbox w-220" readonly
+                               value="{{ edit_req.rec2_name if edit_req and edit_req.rec2_name else '' }}" placeholder="-- Search Employee --">
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="emp-search-btn" onclick="ShowSearch('rec2')" title="Search Recommend Employee 2">
+                        <a href="javascript:void(0)" onclick="clearRec('rec2')" title="Clear" style="color:#c9302c; font-weight:bold; margin-left:4px; text-decoration:none;">&times;</a>
+                    </td>
+                    <td class="vtext">Leave of Kind Due</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="checkbox" name="is_study" id="chkStudy"
+                               {% if edit_req and edit_req.is_study %}checked{% endif %}>
+                    </td>
+                </tr>
+
+                <!-- Row 8: Recommend Employee 3 | Reason For Leave -->
+                <tr>
+                    <td class="vtext">Recommend Employee 3</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="hidden" name="rec3" id="rec3_id" value="{{ edit_req.rec3 if edit_req and edit_req.rec3 else '' }}">
+                        <input type="text" id="rec3_name" class="textbox w-220" readonly
+                               value="{{ edit_req.rec3_name if edit_req and edit_req.rec3_name else '' }}" placeholder="-- Search Employee --">
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="emp-search-btn" onclick="ShowSearch('rec3')" title="Search Recommend Employee 3">
+                        <a href="javascript:void(0)" onclick="clearRec('rec3')" title="Clear" style="color:#c9302c; font-weight:bold; margin-left:4px; text-decoration:none;">&times;</a>
+                    </td>
+                    <td class="vtext" valign="top">Reason For Leave</td>
+                    <td class="colon" valign="top">:</td>
+                    <td class="required">
+                        <textarea name="reason" id="txtReason" class="textbox w-250" rows="2" required>{{ edit_req.reason if edit_req and edit_req.reason else '' }}</textarea>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+
+                <!-- Row 9: Is Short Leave | Address During Leave -->
+                <tr>
+                    <td class="vtext">Is Short Leave</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="checkbox" name="is_short" id="chkShort" onchange="onShortChange()"
+                               {% if edit_req and edit_req.is_short %}checked{% endif %}>
+                    </td>
+                    <td class="vtext" valign="top">Address During Leave</td>
+                    <td class="colon" valign="top">:</td>
+                    <td class="required">
+                        <textarea name="add_inst" id="txtAddInst" class="textbox w-250" rows="2">{{ edit_req.add_inst if edit_req and edit_req.add_inst else '' }}</textarea>
+                        <span id="add_req_star" class="required-star">*</span>
+                    </td>
+                </tr>
+
+                <!-- Row 10: Start Time (Short Leave) -->
+                <tr id="trShortTime" style="display:none;">
+                    <td class="vtext">Start Time</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="s_hour" id="s_hour" class="dropdown w-75">
+                            <option value="00">-Hour-</option>
+                            {% for i in range(1,13) %}<option value="{{ '%02d'|format(i) }}">{{ '%02d'|format(i) }}</option>{% endfor %}
+                        </select>
+                        <select name="s_min" id="s_min" class="dropdown w-100">
+                            <option value="">-Minutes-</option>
+                            {% for i in range(0,60) %}<option value="{{ '%02d'|format(i) }}">{{ '%02d'|format(i) }}</option>{% endfor %}
+                        </select>
+                        <select name="s_ampm" id="s_ampm" class="dropdown w-75">
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+
+                <!-- Row 11: CALCULATE | RESET -->
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top: 10px;">
+                        <button type="button" id="btnCalculate" class="button-common" onclick="performCalculation()">CALCULATE</button>
+                        <button type="button" id="btnResetCal" class="button-common button-secondary" style="margin-left:8px;" onclick="resetLeaveForm()">RESET</button>
+                        <span id="lblMsg" style="margin-left:12px; font-weight:bold; color:#2d5a27;"></span>
+                    </td>
+                </tr>
+            </table>
+
+            <!-- Live ERP Calculated Leave Breakup Panel (with Half Day toggle!) -->
+            <div id="pnlCalc" style="display:none; margin-top:14px;">
+                <div class="tablesubheading">Leave Detail (Calculated Breakup)</div>
+                <div style="padding:10px 4px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                    <strong>Leave Taken (Days):</strong>
+                    <input type="text" id="txtDays" class="textbox w-100" style="text-align:center; font-weight:bold;" readonly>
+                    <span id="lblCalcSummary" style="color:#2d5a27; font-weight:bold;"></span>
+                </div>
+                <div class="grid-scroll">
+                    <table class="table-grid-view">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:55px;">S.No.</th>
+                                <th>Date</th>
+                                <th>Day</th>
+                                <th>Leave Type</th>
+                                <th style="width:110px;">Half Day</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transBody"></tbody>
+                    </table>
+                </div>
+                <div style="text-align:center; margin-top:12px;">
+                    <button type="submit" id="btnSubmitLeave" class="button-common button-success">
+                        {{ 'UPDATE REQUEST' if edit_req else 'SUBMIT' }}
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- Live ERP Grid 2: List of Leave Request (Exact 13 Live Columns + Print View) -->
+    <div class="tablesubheading">List of Leave Request</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:48px;">S.No.</th>
+                        <th>Reporting To</th>
+                        <th>Leave Type</th>
+                        <th>Requested Date</th>
+                        <th>Requested Time</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Station From Date</th>
+                        <th>Station To Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Status</th>
+                        <th style="width:55px;">EDIT</th>
+                        <th style="width:60px;">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in requests %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index + (pagination.page - 1) * 10 }}</td>
+                        <td align="center">{{ r.ReportingTo or '-' }}</td>
+                        <td align="center">{{ r.LeaveType }}</td>
+                        <td align="center">{{ r.RequestDate }}</td>
+                        <td align="center">{{ r.RequestTime or '' }}</td>
+                        <td align="center">{{ r.FromDate }}</td>
+                        <td align="center">{{ r.ToDate }}</td>
+                        <td align="center">{{ r.SFrom or '' }}</td>
+                        <td align="center">{{ r.STo or '' }}</td>
+                        <td align="right">{{ "%.1f"|format(r.Days|float) if (r.Days|float * 10) % 1 == 0 else "%.2f"|format(r.Days|float) }}</td>
+                        <td align="center" style="font-weight:bold;">
+                            <a href="{{ url_for('leave.leave_order', req_id=r.RequestID) }}" target="_blank" title="View / Print Leave Details"
+                               style="text-decoration:underline; {% if r.Status == 'Assigned' %}color:#ff0000;{% elif r.Status == 'Approved' %}color:#2d5a27;{% elif r.Status == 'Rejected' %}color:#a94442;{% else %}color:#666;{% endif %}">
+                                {{ r.Status }}
+                            </a>
+                        </td>
+                        <td align="center">
+                            {% if r.StatusCode == 'S' and r.IsCancelled == 'N' %}
+                            <a href="{{ url_for('leave.leave_request', edit_id=r.RequestID, page=pagination.page) }}" title="Edit">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
+                            </a>
+                            {% endif %}
+                        </td>
+                        <td align="center">
+                            {% if r.StatusCode == 'S' and r.IsCancelled == 'N' %}
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Cancel this leave request?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="req_id" value="{{ r.RequestID }}">
+                                <button type="submit" class="crud-icon-btn" title="Delete">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="13" align="center" style="padding:16px; color:#777;">No Record Found!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {{ render_pager(pagination) }}
     </div>
 
-    <!-- LEAVE REQUEST RECOMMENDED FOR -->
-    <div style="margin-top:30px;">
-        <table class="form-table"><tr><td class="tablesubheading">Leave Request Recommended For</td></tr></table>
-        <table class="table-grid-view">
-            <tr class="header-style">
-                <th>S.No.</th><th>On Leave Employee</th><th>Leave Type</th><th>From Date</th><th>To Date</th><th>Total Leave Days</th><th>Remarks</th><th>Approver Comment</th><th>Contact No.</th>
-            </tr>
-            {% if recommended and recommended|length %}
-                {% for r in recommended %}
-                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ r.EmployeeName }}</td>
-                    <td>{{ r.LeaveType }}</td>
-                    <td align="center">{{ r.FromDate }}</td>
-                    <td align="center">{{ r.ToDate }}</td>
-                    <td align="right">{{ "{:,.2f}".format(r.Days|float) }}</td>
-                    <td>{{ r.Reason }}</td>
-                    <td>{{ r.Comment }}</td>
-                    <td align="center">{{ r.Contact }}</td>
-                </tr>
-                {% endfor %}
-            {% else %}
-                <tr class="item-style"><td colspan="9" align="center">No record found.</td></tr>
-            {% endif %}
-        </table>
+    <!-- Live ERP Grid 3: Leave Request Recommended For (Exact 9 Live Columns) -->
+    <div class="tablesubheading">Leave Request Recommended For</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:48px;">S.No.</th>
+                        <th>On Leave Employee</th>
+                        <th>Leave Type</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Remarks</th>
+                        <th>Approver Comment</th>
+                        <th>Contact No.</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in recommended %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ r.EmployeeName }}</td>
+                        <td>{{ r.LeaveType }}</td>
+                        <td align="center">{{ r.FromDate }}</td>
+                        <td align="center">{{ r.ToDate }}</td>
+                        <td align="right">{{ "{:,.2f}".format(r.Days|float) }}</td>
+                        <td>{{ r.Reason }}</td>
+                        <td>{{ r.Comment }}</td>
+                        <td align="center">{{ r.Contact }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 
 <script>
+const EDIT_HALF_DAYS = new Set({{ (edit_req.half_days if edit_req and edit_req.half_days else []) | tojson }});
+let LAST_CALC_ROWS = [];
+let LAST_IS_COMMUTED = false;
+
 function fetchELBalance() {
     fetch('/leave/api/el_balance')
         .then(res => res.json())
-        .then(data => {
-            document.getElementById('lblELBal').innerText = data.balance;
-        });
+        .then(data => { document.getElementById('lblELBal').innerText = 'EL Balance: ' + data.balance + ' Days'; });
 }
-
-function resetCalculation() {
-    document.getElementById('hdnTotalDays').value = '';
-    document.getElementById('hdnLeaveDays').value = '';
-    var body = document.getElementById('transBody');
-    if (body) body.innerHTML = '';
-    var days = document.getElementById('txtDays');
-    if (days) days.value = '';
-    var pnl = document.getElementById('pnlCalc');
-    if (pnl) pnl.style.display = 'none';
-}
-
-function resetForm() {
-    document.getElementById('leaveForm').reset();
-    resetCalculation();
-}
-
 function _el(id) { return document.getElementById(id); }
 function _val(id) { var el = _el(id); return el ? el.value : ''; }
 function _setVal(id, val) { var el = _el(id); if (el) el.value = val; }
-function _on(el, evt, fn) { if (el) el.addEventListener(evt, fn); }
+
+function clearRec(prefix) {
+    _setVal(prefix + '_id', '');
+    _setVal(prefix + '_name', '');
+}
+
+function resetCalculation() {
+    _setVal('hdnTotalDays', '');
+    _setVal('hdnLeaveDays', '');
+    if (_el('transBody')) _el('transBody').textContent = '';
+    _setVal('txtDays', '');
+    if (_el('lblCalcSummary')) _el('lblCalcSummary').innerText = '';
+    if (_el('pnlCalc')) _el('pnlCalc').style.display = 'none';
+    LAST_CALC_ROWS = [];
+}
+
+function resetLeaveForm() {
+    _el('leaveForm').reset();
+    ['txtFDate', 'txtTDate', 'txtStationFrom', 'txtStationTo'].forEach(function(id) {
+        var el = _el(id);
+        if (el && el._flatpickr) el._flatpickr.clear();
+        else if (el) el.value = '';
+    });
+    clearRec('rec1'); clearRec('rec2'); clearRec('rec3');
+    onLeaveTypeChange();
+    onShortChange();
+    resetCalculation();
+}
+
+function onLeaveTypeChange() {
+    var ddl = _el('ddlLeaveType');
+    if (!ddl) return;
+    var val = String(ddl.value || '');
+    var txt = (ddl.options[ddl.selectedIndex] ? ddl.options[ddl.selectedIndex].text : '').toLowerCase();
+
+    // Live ERP smart checkbox enabling by Leave Type
+    var isHPL = txt.includes('half pay') || txt.includes('hpl');
+    var isMedEligible = isHPL || txt.includes('medical') || txt.includes('extra ordinary') || txt.includes('eol') || txt.includes('study');
+    var isStudyEligible = isHPL || txt.includes('study') || txt.includes('kind due');
+
+    var chkComm = _el('chkCommuted');
+    var chkMed = _el('chkMedical');
+    var chkStd = _el('chkStudy');
+
+    if (chkComm) {
+        chkComm.disabled = !isHPL;
+        if (!isHPL) chkComm.checked = false;
+    }
+    if (chkMed) {
+        chkMed.disabled = !isMedEligible;
+        if (!isMedEligible) chkMed.checked = false;
+    }
+    if (chkStd) {
+        chkStd.disabled = !isStudyEligible;
+        if (!isStudyEligible) chkStd.checked = false;
+    }
+    updateAddressRequirement();
+    resetCalculation();
+}
 
 function onShortChange() {
     var chk = _el('chkShort');
     var isShort = chk && chk.checked;
-    var tr = _el('trShortTime');
-    if (tr) tr.style.display = isShort ? 'table-row' : 'none';
-    var f = _el('txtFDate');
-    var t = _el('txtTDate');
-    if (isShort && f && t && f.value) t.value = f.value;
+    if (_el('trShortTime')) _el('trShortTime').style.display = isShort ? 'table-row' : 'none';
+    if (isShort && _el('txtFDate') && _el('txtTDate') && _el('txtFDate').value) {
+        var fVal = _el('txtFDate').value;
+        if (_el('txtTDate')._flatpickr) _el('txtTDate')._flatpickr.setDate(fVal, true);
+        else _el('txtTDate').value = fVal;
+    }
+    resetCalculation();
+}
+
+function recalcHalfDays() {
+    var checked = new Set();
+    document.querySelectorAll('input[name="half_day_dates"]:checked').forEach(function(cb) {
+        checked.add(cb.value);
+    });
+    var sum = 0;
+    LAST_CALC_ROWS.forEach(function(r) {
+        if (!r.counted) return;
+        sum += checked.has(r.date) ? 0.5 : 1.0;
+    });
+    if (LAST_IS_COMMUTED) sum = Math.round(sum * 2 * 100) / 100;
+    _setVal('txtDays', sum.toFixed(2));
+    _setVal('hdnLeaveDays', sum);
+    if (_el('lblCalcSummary')) {
+        _el('lblCalcSummary').innerText = LAST_IS_COMMUTED
+            ? '(Commuted Leave: 2x HPL debit applied)'
+            : (checked.size ? '(' + checked.size + ' half-day selected)' : '');
+    }
 }
 
 function performCalculation() {
-    var f = _val('txtFDate');
-    var t = _val('txtTDate');
-    var ddl = _el('ddlLeaveType');
-    if (!ddl) return;
-    var leaveId = ddl.value;
-    if (!f || !t || !leaveId) {
-        alert("Please select Leave Type and Dates.");
+    var f = _val('txtFDate'), t = _val('txtTDate'), ddl = _el('ddlLeaveType');
+    if (!ddl || !f || !t || !ddl.value) {
+        alert('Please select Leave Type, From Date, and To Date.');
         return;
     }
-
-    var chk = _el('chkShort');
-    var isShort = (chk && chk.checked) ? 'true' : 'false';
-    var locId = _val('hdnLocId');
-    var url = '/leave/api/calculate_days?from=' + encodeURIComponent(f) +
-        '&to=' + encodeURIComponent(t) +
-        '&loc_id=' + encodeURIComponent(locId) +
-        '&leave_id=' + encodeURIComponent(leaveId) +
-        '&short=' + isShort;
-
+    var isShort = (_el('chkShort') && _el('chkShort').checked) ? 'true' : 'false';
+    var isCommuted = (_el('chkCommuted') && _el('chkCommuted').checked && !_el('chkCommuted').disabled) ? 'true' : 'false';
+    var url = `/leave/api/calculate_days?from=${encodeURIComponent(f)}&to=${encodeURIComponent(t)}&loc_id=${encodeURIComponent(_val('hdnLocId'))}&leave_id=${encodeURIComponent(ddl.value)}&short=${isShort}&commuted=${isCommuted}`;
     fetch(url).then(res => res.json()).then(data => {
         var ltext = ddl.options[ddl.selectedIndex].text;
-        
-        // RH Validation Toast
-        if (leaveId == '7' && data.days == 0) {
-            let msg = "Selected date is not a valid Restricted Holiday!";
-            if (data.nearby_rh && data.nearby_rh.length > 0) {
-                msg += " Nearby RH dates: " + data.nearby_rh.join(", ");
-            }
-            if (window.showToast) window.showToast(msg, 'warning');
-            else alert(msg);
+        if (ddl.value == '7' && data.days == 0) {
+            let msg = 'Selected date is not a valid Restricted Holiday!';
+            if (data.nearby_rh && data.nearby_rh.length) msg += ' Nearby RH dates: ' + data.nearby_rh.join(', ');
+            alert(msg);
         }
-
-        _setVal('txtDays', data.days);
+        LAST_CALC_ROWS = data.rows || [];
+        LAST_IS_COMMUTED = !!data.is_commuted;
         _setVal('hdnTotalDays', data.total_days);
-        _setVal('hdnLeaveDays', data.days);
 
         var body = _el('transBody');
-        body.innerHTML = '';
-        (data.rows || []).forEach((r, i) => {
+        body.textContent = '';
+        LAST_CALC_ROWS.forEach(function(r, i) {
             var tr = document.createElement('tr');
-            tr.className = ((i + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
-            tr.innerHTML = `<td align="center">${i + 1}</td><td>${r.date}</td><td align="center">${r.day}</td><td>${ltext}</td>`;
+            tr.className = (i + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
+
+            var tdSno = document.createElement('td'); tdSno.align = 'center'; tdSno.textContent = String(i + 1);
+            var tdDt = document.createElement('td'); tdDt.align = 'center'; tdDt.textContent = r.date || '';
+            var tdDay = document.createElement('td'); tdDay.align = 'center'; tdDay.textContent = r.day || '';
+
+            var tdType = document.createElement('td');
+            if (r.counted) {
+                tdType.textContent = ltext + (r.day_status && r.day_status !== 'Leave' ? ' (' + r.day_status + ')' : '');
+            } else {
+                var sp = document.createElement('span');
+                sp.style.color = '#8a6d3b';
+                sp.style.fontWeight = 'bold';
+                sp.textContent = r.day_status || 'Off / Holiday';
+                tdType.appendChild(sp);
+            }
+
+            var tdHd = document.createElement('td'); tdHd.align = 'center';
+            if (r.half_day_eligible) {
+                var lbl = document.createElement('label');
+                lbl.style.fontWeight = 'normal';
+                lbl.style.cursor = 'pointer';
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.name = 'half_day_dates';
+                cb.value = r.date || '';
+                if (EDIT_HALF_DAYS.has(r.date)) cb.checked = true;
+                cb.addEventListener('change', recalcHalfDays);
+                lbl.appendChild(cb);
+                lbl.appendChild(document.createTextNode(' Half Day'));
+                tdHd.appendChild(lbl);
+            } else {
+                tdHd.textContent = r.counted ? 'No' : '\u2014';
+            }
+
+            tr.append(tdSno, tdDt, tdDay, tdType, tdHd);
             body.appendChild(tr);
         });
 
-        _el('pnlCalc').style.display = (data.rows && data.rows.length) ? 'block' : 'none';
+        recalcHalfDays();
+        var hasCounted = LAST_CALC_ROWS.some(function(r) { return r.counted; });
+        _el('pnlCalc').style.display = LAST_CALC_ROWS.length ? 'block' : 'none';
+        if (_el('btnSubmitLeave')) _el('btnSubmitLeave').disabled = !hasCounted;
+        if (_el('lblMsg')) _el('lblMsg').innerText = hasCounted ? '' : 'No deductible leave days in selected range.';
     });
 }
 
-function parseTimeStr(s) {
-    if (!s) return null;
-    var m = String(s).match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-    if (!m) return null;
-    return { hh: m[1].padStart(2, '0'), mm: m[2], ap: m[3].toUpperCase() };
-}
-
-function applyTimeToSelects(timeStr, hourId, minId, ampmId) {
-    var p = parseTimeStr(timeStr);
-    if (!p) return;
-    _setVal(hourId, p.hh);
-    _setVal(minId, p.mm);
-    _setVal(ampmId, p.ap);
+function applyTimeToSelects(timeStr, hId, mId, apId) {
+    if (!timeStr) return;
+    var m = String(timeStr).match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!m) return;
+    _setVal(hId, m[1].padStart(2, '0'));
+    _setVal(mId, m[2]);
+    _setVal(apId, m[3].toUpperCase());
 }
 
 function updateAddressRequirement() {
-    var ddl = _el('ddlLeaveType');
-    var txt = _el('txtAddInst');
-    var star = _el('add_req_star');
+    var ddl = _el('ddlLeaveType'), txt = _el('txtAddInst'), star = _el('add_req_star');
     if (!ddl || !txt || !star) return;
-    
-    var val = ddl.value;
-    // Optional for Casual Leave (9) and Restricted Holiday (7)
-    if (val == '9' || val == '7') {
-        txt.required = false;
-        txt.removeAttribute('required');
-        star.style.display = 'none';
+    if (ddl.value == '9' || ddl.value == '7') {
+        txt.required = false; star.style.display = 'none';
     } else {
-        txt.required = true;
-        txt.setAttribute('required', 'required');
-        star.style.display = 'inline';
+        txt.required = true; star.style.display = 'inline';
     }
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    onLeaveTypeChange();
     onShortChange();
-    updateAddressRequirement();
-    
-    _on(_el('ddlLeaveType'), 'change', updateAddressRequirement);
-    
-    var s1 = _val('edit_start_time');
-    var s2 = _val('edit_station_start_time');
-    var s3 = _val('edit_station_end_time');
-    applyTimeToSelects(s1, 's_hour', 's_min', 's_ampm');
-    applyTimeToSelects(s2, 'station_start_hour', 'station_start_min', 'station_start_ampm');
-    applyTimeToSelects(s3, 'station_end_hour', 'station_end_min', 'station_end_ampm');
-    
-    // Auto-calculate if editing
-    if (_val('req_id')) {
-        performCalculation();
-    }
+    applyTimeToSelects(_val('edit_start_time'), 's_hour', 's_min', 's_ampm');
+    applyTimeToSelects(_val('edit_station_start_time'), 'station_start_hour', 'station_start_min', 'station_start_ampm');
+    applyTimeToSelects(_val('edit_station_end_time'), 'station_end_hour', 'station_end_min', 'station_end_ampm');
+    if (_val('req_id')) performCalculation();
 });
 </script>
 {% endblock %}

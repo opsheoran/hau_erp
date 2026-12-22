@@ -93,6 +93,7 @@
             <span class="subheadingborderbottom">List of Students</span>
         </div>
         <form method="POST" id="approvalForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="exconfig_id" value="{{ filters.exconfig_id }}">
             <input type="hidden" name="session_id" value="{{ filters.session_id }}">
             
@@ -167,8 +168,12 @@
 var initialExconfigId = {{ (filters.exconfig_id or '')|tojson }};
 
 function setOptions(dropdown, data, defaultText) {
-    dropdown.innerHTML = '<option value="">' + defaultText + '</option>';
-    data.forEach(function(item) {
+    dropdown.textContent = '';
+    var defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = defaultText;
+    dropdown.appendChild(defOpt);
+    (data || []).forEach(function(item) {
         var opt = document.createElement('option');
         opt.value = item.id || item.pk_exconfigid || item.pk_semesterid || item.pk_degreeyearid;
         opt.textContent = item.name || item.display_name || item.semester_roman || item.degreeyear_char;

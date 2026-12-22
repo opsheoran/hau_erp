@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">{{ page_title }}</div>
+        <div class="portal-body">
+            {% if emp %}
+            <div class="portal-emp-banner">
+                <table>
+                    <tr>
+                        <td class="vtext" width="16%">Employee Name</td><td width="2%">:</td><td width="32%"><b>{{ emp.empname }}</b></td>
+                        <td class="vtext" width="16%">Employee Code</td><td width="2%">:</td><td width="32%"><b>{{ emp.empcode }}</b></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Designation</td><td>:</td><td>{{ emp.designation or '-' }}</td>
+                        <td class="vtext">Department</td><td>:</td><td>{{ emp.dept_name or '-' }}</td>
+                    </tr>
+                </table>
+            </div>
+            {% endif %}
+
+            <div class="tablesubheading">New Request Form</div>
+            <form method="POST">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <table class="portal-form-table">
+                    {% if mode == 'promotion' %}
+                    <tr>
+                        <td class="vtext">Current AGP / Level</td><td class="colon">:</td>
+                        <td><input type="number" name="gp_from" class="textbox w-180" value="6000"></td>
+                        <td class="vtext">Target AGP / Level</td><td class="colon">:</td>
+                        <td><input type="number" name="gp_to" class="textbox w-180" value="7000"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Entitlement Date</td><td class="colon">:</td>
+                        <td><input type="text" name="entitlement_date" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                        <td class="vtext">Net Qualifying Service</td><td class="colon">:</td>
+                        <td><input type="text" name="net_service" class="textbox w-200" placeholder="e.g. 6 Years 4 Months"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Significant Contributions</td><td class="colon">:</td>
+                        <td colspan="4"><textarea name="contribution" class="textbox" placeholder="Teaching, Research & Extension highlights"></textarea></td>
+                    </tr>
+
+                    {% elif mode == 'acp' %}
+                    <tr>
+                        <td class="vtext">Reference / Order No.</td><td class="colon">:</td>
+                        <td><input type="text" name="order_no" class="textbox w-200"></td>
+                        <td class="vtext">Order / Effective Date</td><td class="colon">:</td>
+                        <td><input type="text" name="order_date" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Remarks / ACP Stage</td><td class="colon">:</td>
+                        <td colspan="4"><textarea name="remarks" class="textbox" placeholder="1st / 2nd / 3rd ACP case remarks"></textarea></td>
+                    </tr>
+
+                    {% elif mode == 'pension' %}
+                    <tr>
+                        <td class="vtext">Pension Type</td><td class="colon">:</td>
+                        <td>
+                            <select name="pension_proposed" class="dropdown w-200">
+                                <option value="Superannuation">Superannuation Pension</option>
+                                <option value="Voluntary">Voluntary Retirement</option>
+                                <option value="Family">Family Pension</option>
+                            </select>
+                        </td>
+                        <td class="vtext">Medical Allowance</td><td class="colon">:</td>
+                        <td>
+                            <select name="medical_allowance" class="dropdown w-150">
+                                <option value="Yes">Yes (Fixed)</option>
+                                <option value="No">No</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Present Address</td><td class="colon">:</td>
+                        <td><input type="text" name="present_address" class="textbox w-250"></td>
+                        <td class="vtext">Address After Retirement</td><td class="colon">:</td>
+                        <td><input type="text" name="retire_address" class="textbox w-250"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Bank Name</td><td class="colon">:</td>
+                        <td><input type="text" name="bank_name" class="textbox w-200"></td>
+                        <td class="vtext">Account No.</td><td class="colon">:</td>
+                        <td><input type="text" name="account_no" class="textbox w-200" value="{{ emp.bankaccountno if emp else '' }}"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Options</td><td class="colon">:</td>
+                        <td colspan="4"><label><input type="checkbox" name="commutation" value="1"> Opt for Commutation of Pension</label></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Remarks</td><td class="colon">:</td>
+                        <td colspan="4"><textarea name="remarks" class="textbox"></textarea></td>
+                    </tr>
+
+                    {% elif mode == 'transfer' %}
+                    <tr>
+                        <td class="vtext">Requested Department <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="new_dept_id" class="dropdown w-250" required>
+                                <option value="">-- Select Department --</option>
+                                {% for d in depts %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Requested DDO</td><td class="colon">:</td>
+                        <td>
+                            <select name="new_ddo_id" class="dropdown w-250">
+                                <option value="">-- Same / Select DDO --</option>
+                                {% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Against Post</td><td class="colon">:</td>
+                        <td><input type="text" name="against_post" class="textbox w-200"></td>
+                        <td class="vtext">Mutual / Against Emp Code</td><td class="colon">:</td>
+                        <td><input type="text" name="against_empcode" class="textbox w-180"></td>
+                    </tr>
+
+                    {% elif mode == 'education' %}
+                    <tr>
+                        <td class="vtext">School / Institution <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="school" class="textbox w-250" required></td>
+                        <td class="vtext">Class / Course <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="classname" class="textbox w-200" required></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">From Date <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="frommonth" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" required></td>
+                        <td class="vtext">To Date <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="tomonth" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" required></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Undertaking</td><td class="colon">:</td>
+                        <td colspan="4"><label><input type="checkbox" name="undertaking" value="1" required> I certify that my spouse is not claiming Children Education Allowance for the same child.</label></td>
+                    </tr>
+                    {% endif %}
+
+                    <tr>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" class="button-common portal-btn-green">SUBMIT REQUEST</button>
+                            <button type="reset" class="button-common portal-btn-muted ms-2">RESET</button>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">Submitted Request History ({{ rows|length }})</div>
+            <div class="portal-table-wrap">
+                {% if mode == 'promotion' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Apply Date</th><th>GP From &rarr; To</th><th>Entitlement Date</th><th>Net Service</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ r.apply_date or '-' }}</td>
+                            <td align="center">{{ r.GradePayFrom or 0 }} &rarr; {{ r.GradePayTo or 0 }}</td>
+                            <td align="center">{{ r.entitlement_date or '-' }}</td><td>{{ r.NetQual_Service or '-' }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-info">{{ r.status }}</span></td>
+                        </tr>
+                        {% else %}<tr><td colspan="6" class="portal-empty">No promotion requests submitted yet.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+                {% elif mode == 'acp' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Order No</th><th>Order Date</th><th>Remarks</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td>{{ r.OrderNo or '-' }}</td>
+                            <td align="center">{{ r.order_date or '-' }}</td><td>{{ r.Remarks or '-' }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-info">{{ r.status }}</span></td>
+                        </tr>
+                        {% else %}<tr><td colspan="5" class="portal-empty">No ACP verification cases found.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+                {% elif mode == 'pension' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Request ID</th><th>Date</th><th>Pension Type</th><th>Bank / Account</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ r.Pk_id }}</td>
+                            <td align="center">{{ r.req_date or '-' }}</td><td>{{ r.Pension_Proposed or '-' }}</td>
+                            <td>{{ r.Bank_Name or '-' }} / {{ r.Account_No or '-' }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-info">{{ r.Status or 'Pending' }}</span></td>
+                        </tr>
+                        {% else %}<tr><td colspan="6" class="portal-empty">No pension requests submitted yet.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+                {% elif mode == 'transfer' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Applied Date</th><th>Current Dept</th><th>Requested Dept</th><th>Against Post</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ r.apply_date or '-' }}</td>
+                            <td>{{ r.old_dept or '-' }}</td><td><b>{{ r.new_dept or '-' }}</b></td>
+                            <td>{{ r.against_the_post or '-' }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-info">{{ r.status }}</span></td>
+                        </tr>
+                        {% else %}<tr><td colspan="6" class="portal-empty">No transfer requests submitted yet.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+                {% elif mode == 'education' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>School</th><th>Class</th><th>From</th><th>To</th><th>Apply Date</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td><b>{{ r.school }}</b></td><td>{{ r.classname }}</td>
+                            <td align="center">{{ r.from_date or '-' }}</td><td align="center">{{ r.to_date or '-' }}</td>
+                            <td align="center">{{ r.apply_date or '-' }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-info">{{ r.status }}</span></td>
+                        </tr>
+                        {% else %}<tr><td colspan="7" class="portal-empty">No education allowance requests found.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

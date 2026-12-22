@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        {% if mode == 'loan' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee</td><td class="colon">:</td>
+                    <td class="required" width="34%"><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.empcode }} - {{ e.empname }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Loan/Adv. Type</td><td class="colon">:</td>
+                    <td class="required" width="34%"><select name="head_id" class="dropdown w-200" required>{% for h in lookups.loan_heads %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Loan Nature</td><td class="colon">:</td>
+                    <td class="required"><select name="loan_nature_id" class="dropdown w-200" required>{% for ln in lookups.loan_natures %}<option value="{{ ln.id }}">{{ ln.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                    <td class="vtext">Loan Amount</td><td class="colon">:</td><td class="required"><input type="number" step="0.01" name="lamount" class="textbox w-150" required> <span class="required-star">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">No. of Installments</td><td class="colon">:</td><td><input type="number" name="no_inst" class="textbox w-100" value="12" min="1"></td>
+                    <td class="vtext">Dated</td><td class="colon">:</td><td><input type="date" name="ldated" class="textbox w-150"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Account No.</td><td class="colon">:</td><td><input type="text" name="accountno" class="textbox w-200"></td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" class="textbox w-250"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee Loan/Advance Details ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Loan Head</th><th>Nature</th><th>Dated</th><th>Amount</th><th>Balance</th><th>Inst.</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.loan_head }}</td><td>{{ r.loan_nature }}</td>
+                    <td>{{ r.ldated }}</td><td align="right">{{ r.lamount }}</td><td align="right">{{ r.balAmount }}</td><td>{{ r.leftInstalments }}/{{ r.noOfInstalments }}</td>
+                    <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this loan?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'loan_recovery' %}
+        <form method="GET">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code/Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-250"> <input type="submit" value="SEARCH" class="button-common" style="margin-left:8px;"> <a href="{{ request.path }}" class="button-common" style="margin-left:6px;">RESET</a></td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee Loan/Advance Recovery Details ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Emp Code</th><th>Name</th><th>Loan Head</th><th>Month/Year</th><th>Dated</th><th>Recovered</th><th>Balance</th></tr></thead>
+                <tbody>{% for r in items %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.loan_head }}</td><td>{{ r.fk_monthId }}/{{ r.fk_yearId }}</td><td>{{ r.dated }}</td><td align="right">{{ r.amount }}</td><td align="right">{{ r.balAmount }}</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'insurance' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee</td><td class="colon">:</td>
+                    <td class="required" width="34%"><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.empcode }} - {{ e.empname }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Policy Number</td><td class="colon">:</td><td class="required" width="34%"><input type="text" name="policy_no" class="textbox w-200" required> <span class="required-star">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Monthly Installment</td><td class="colon">:</td><td class="required"><input type="number" step="0.01" name="monthly_inst" class="textbox w-150" required> <span class="required-star">*</span></td>
+                    <td class="vtext">Dated</td><td class="colon">:</td><td><input type="date" name="dated" class="textbox w-150"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Last Insurance Date</td><td class="colon">:</td><td><input type="date" name="last_date" class="textbox w-150"></td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" class="textbox w-250"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Insurance Transaction Details ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Policy No</th><th>Insurance</th><th>Dated</th><th>Monthly Inst.</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td>{{ r.inscode }}</td><td align="left">{{ r.ins_name }}</td>
+                    <td>{{ r.dated }}</td><td align="right">{{ r.monthlyInstalment }}</td>
+                    <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this insurance record?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'quarter_trn' %}
+        <form method="GET">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code/Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-250"> <input type="submit" value="SEARCH" class="button-common" style="margin-left:8px;"> <a href="{{ request.path }}" class="button-common" style="margin-left:6px;">RESET</a></td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Quarter Allotment Transactions ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Department</th><th>City</th><th>Category</th><th>Quarter No</th><th>Allot Date</th><th>Left Date</th><th>Status</th></tr></thead>
+                <tbody>{% for r in items %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td><td>{{ r.city }}</td><td>{{ r.category }}</td><td>{{ r.quarterno }}</td><td>{{ r.allotdate }}</td><td>{{ r.leavedate or '-' }}</td><td>{{ 'Allotted' if r.isallotted else 'Vacated' }}</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'nominee' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee</td><td class="colon">:</td>
+                    <td class="required" width="34%"><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.empcode }} - {{ e.empname }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Nominee Name</td><td class="colon">:</td><td class="required" width="34%"><input type="text" name="nominee_name" class="textbox w-200" required> <span class="required-star">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Relation</td><td class="colon">:</td><td><input type="text" name="relation" class="textbox w-150"></td>
+                    <td class="vtext">Mobile</td><td class="colon">:</td><td><input type="text" name="mobile" class="textbox w-150"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bank</td><td class="colon">:</td><td><select name="bank_id" class="dropdown w-200"><option value="">-- Select Bank --</option>{% for b in lookups.banks %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Account No</td><td class="colon">:</td><td><input type="text" name="account_no" class="textbox w-200"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee Salary Nominee Details ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Employee</th><th>Nominee</th><th>Relation</th><th>Bank</th><th>Account No</th><th>Share %</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left">{{ r.empname }}</td><td align="left"><b>{{ r.NomineeName }}</b></td><td>{{ r.relation }}</td><td align="left">{{ r.bankname }}</td><td>{{ r.AccountNo }}</td><td>{{ r.SharingPart }}</td>
+                    <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this nominee?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'electricity' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee</td><td class="colon">:</td><td class="required" width="34%"><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.empcode }} - {{ e.empname }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Month / Year</td><td class="colon">:</td><td width="34%"><input type="number" name="month" value="{{ filters.month }}" class="textbox w-75"> / <input type="number" name="year" value="{{ filters.year }}" class="textbox w-100"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Units / Rate</td><td class="colon">:</td><td><input type="number" step="0.01" name="unit" class="textbox w-100" value="0"> x <input type="number" step="0.01" name="rate" class="textbox w-100" value="0"></td>
+                    <td colspan="3"><input type="submit" value="SAVE" class="button-common"> <input type="reset" value="RESET" class="button-common" style="margin-left:8px;"></td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Electricity Unit Details ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Emp Code</th><th>Name</th><th>Units</th><th>Rate</th><th>Water</th><th>Fan</th><th>Amount</th></tr></thead>
+                <tbody>{% for r in items %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="right">{{ r.unit }}</td><td align="right">{{ r.rate }}</td><td align="right">{{ r.water }}</td><td align="right">{{ r.fan }}</td><td align="right"><b>{{ r.amount }}</b></td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'income_tax' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee</td><td class="colon">:</td><td class="required" width="34%"><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.empcode }} - {{ e.empname }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Month / Year</td><td class="colon">:</td><td width="34%"><input type="number" name="month" value="{{ filters.month }}" class="textbox w-75"> / <input type="number" name="year" value="{{ filters.year }}" class="textbox w-100"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Income Tax</td><td class="colon">:</td><td><input type="number" step="0.01" name="it_amt" class="textbox w-150" value="0"></td>
+                    <td colspan="3"><input type="submit" value="SAVE" class="button-common"> <input type="reset" value="RESET" class="button-common" style="margin-left:8px;"></td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Income Tax Records ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Emp Code</th><th>Name</th><th>Department</th><th>Month/Year</th><th>IT</th><th>Surcharge</th><th>Ed. Cess</th></tr></thead>
+                <tbody>{% for r in items %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td><td>{{ r.fk_monthid }}/{{ r.fk_yearid }}</td><td align="right">{{ r.it_amt }}</td><td align="right">{{ r.surcharge }}</td><td align="right">{{ r.ed_cess }}</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+
+        {% elif mode == 'recovery_remarks' %}
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee</td><td class="colon">:</td><td class="required" width="34%"><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.empcode }} - {{ e.empname }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                    <td class="vtext" width="16%">Remarks</td><td class="colon">:</td><td class="required" width="34%"><input type="text" name="remarks" class="textbox w-250" required> <span class="required-star">*</span></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;"><input type="submit" value="SAVE" class="button-common"> <input type="reset" value="RESET" class="button-common" style="margin-left:8px;"></td>
+                </tr>
+            </table>
+        </form>
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Recovery Remarks ({{ items|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Emp Code</th><th>Name</th><th>Month/Year</th><th>Remarks</th></tr></thead>
+                <tbody>{% for r in items %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td>{{ r.fk_monthid }}/{{ r.fk_yearid }}</td><td align="left">{{ r.Remarks }}</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

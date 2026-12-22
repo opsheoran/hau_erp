@@ -1,12 +1,160 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="hau-card ajax-card">
-    <div class="tableheading">APPLY FOR LTC</div>
-    <div style="padding: 20px; text-align: center;">
-        <img src="{{ url_for('static', filename='images/logo.png') }}" style="width: 100px; opacity: 0.2; margin-bottom: 20px;">
-        <h3>LTC Application Module</h3>
-        <p>This module is currently under development. Please check back later.</p>
-        <a href="{{ url_for('main.index') }}" class="button-common">Back to Dashboard</a>
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">Employee Details</div>
+        <div class="portal-body">
+            {% set b = profile.basic if profile and profile.basic else {} %}
+            <table class="form-table mb-3" width="100%">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code</td><td class="colon">:</td>
+                    <td width="32%"><b>{{ b.empcode or (emp.empcode if emp else '-') }}</b></td>
+                    <td class="vtext" width="18%">Controlling Officer</td><td class="colon">:</td>
+                    <td>{{ b.ctrl_name or (emp.controlling_officer if emp else '-') or '-' }}</td>
+                </tr>
+                <tr>
+                    <td class="vtext">Name</td><td class="colon">:</td>
+                    <td><b>{{ b.empname or (emp.empname if emp else '-') }}</b></td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>{{ b.department or (emp.dept_name if emp else '-') or '-' }}</td>
+                </tr>
+                <tr>
+                    <td class="vtext">Nature Type</td><td class="colon">:</td>
+                    <td>{{ b.nature_type or '-' }}</td>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td>{{ b.designation or (emp.designation if emp else '-') or '-' }}</td>
+                </tr>
+                <tr>
+                    <td class="vtext">PAN Number</td><td class="colon">:</td>
+                    <td>{{ b.panno or '-' }}</td>
+                    <td class="vtext">Contact No.</td><td class="colon">:</td>
+                    <td>{{ b.cell_number or b.phoneno or '-' }}</td>
+                </tr>
+                <tr>
+                    <td class="vtext">Joining Date</td><td class="colon">:</td>
+                    <td>{{ b.doj_fmt or '-' }}</td>
+                    <td class="vtext">Basic</td><td class="colon">:</td>
+                    <td>{{ "{:.2f}".format((b.curbasic or 0)|float) }}</td>
+                </tr>
+            </table>
+
+            <form method="POST" action="{{ url_for('hrms.ltc_apply') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <table class="form-table" width="100%">
+                    <tr>
+                        <td class="vtext" width="18%">Month <span class="required">*</span></td>
+                        <td class="colon">:</td>
+                        <td width="32%">
+                            <select name="month_id" class="dropdown w-200" required>
+                                <option value="">-- Select Month --</option>
+                                {% for m in months %}
+                                <option value="{{ m.id }}" {% if m.id == current_month %}selected{% endif %}>{{ m.name|upper }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="18%">Year <span class="required">*</span></td>
+                        <td class="colon">:</td>
+                        <td>
+                            <select name="year_id" class="dropdown w-150" required>
+                                <option value="">-- Select Year --</option>
+                                {% for yr in years %}
+                                <option value="{{ yr }}" {% if yr == current_year %}selected{% endif %}>{{ yr }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Block Year <span class="required">*</span></td>
+                        <td class="colon">:</td>
+                        <td>
+                            <select name="block_id" class="dropdown w-250" required>
+                                <option value="">-- Select Block Year --</option>
+                                {% for blk in blocks %}
+                                <option value="{{ blk.id }}">{{ blk.description or (blk.FromYear|string + ' - ' + blk.ToYear|string) }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Whether the spouse is working or not</td>
+                        <td class="colon">:</td>
+                        <td>
+                            <label style="font-size:11px; margin-right:12px; cursor:pointer;"><input type="radio" name="isspouse_working" value="N" checked> No</label>
+                            <label style="font-size:11px; cursor:pointer;"><input type="radio" name="isspouse_working" value="Y"> Yes</label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-3">
+                            <button type="submit" class="button-common">SAVE</button>
+                            <button type="reset" class="button-common portal-btn-muted ms-2">RESET</button>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading mt-3">List of LTC</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:55px;">S.No.</th>
+                            <th>Month</th>
+                            <th>Year</th>
+                            <th>Block year</th>
+                            <th>Requested Date</th>
+                            <th>Is spouse working</th>
+                            <th style="width:70px;">PRINT</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% set m_names = {1:'JANUARY',2:'FEBRUARY',3:'MARCH',4:'APRIL',5:'MAY',6:'JUNE',7:'JULY',8:'AUGUST',9:'SEPTEMBER',10:'OCTOBER',11:'NOVEMBER',12:'DECEMBER'} %}
+                        {% for a in applications %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ m_names.get(a.fk_monthid|int, a.fk_monthid) }}</td>
+                            <td align="center">{{ a.fk_yearid }}</td>
+                            <td>{{ a.block_name or '-' }}</td>
+                            <td align="center">{{ a.apply_date or '-' }}</td>
+                            <td align="center">{{ a.spouse_working }}</td>
+                            <td align="center">
+                                <a href="{{ url_for('hrms.ltc_print', apply_id=a.Pk_applyid) }}" target="_blank" title="Print LTC Application">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="portal-empty">No LTC applications submitted yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if history %}
+            <div class="tablesubheading mt-3">Availed LTC Service History</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S.No.</th>
+                            <th>From Date</th>
+                            <th>To Date</th>
+                            <th>Paid Amount (Rs.)</th>
+                            <th>Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for h in history %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ h.fromdate or '-' }}</td>
+                            <td align="center">{{ h.todate or '-' }}</td>
+                            <td align="right">{{ "{:,.2f}".format(h.paid_amount|float) }}</td>
+                            <td>{{ h.remarks or '-' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
     </div>
 </div>
 {% endblock %}

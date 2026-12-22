@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block title %}Roll No Encryption - Examination - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Coding Generation</span>
+    </div>
+
+    <!-- Filter Form -->
+    <form method="POST" action="{{ url_for('examination.rollno_encryption') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="VIEW">
+        <table class="form-table" style="width: 100%; margin-top: 10px;">
+            <tr>
+                <td class="vtext" style="width: 15%;">College <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <select name="college_id" class="dropdown w-250" required>
+                        <option value="">--Select College--</option>
+                        {% for c in lookups.colleges %}
+                        <option value="{{ c.id }}" {% if filters.college_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext" style="width: 15%;">Academic Session <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <select name="session_id" class="dropdown w-200" required>
+                        <option value="">Select Academic Session</option>
+                        {% for s in lookups.sessions %}
+                        <option value="{{ s.id }}" {% if filters.session_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Degree <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="degree_id" id="ddlDegree" class="dropdown w-250" required>
+                        <option value="">-- Select Degree --</option>
+                        {% for d in lookups.degrees or [] %}
+                        <option value="{{ d.id }}" {% if filters.degree_id == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">Class <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="semester_id" class="dropdown w-200" required>
+                        <option value="">-- Select Class --</option>
+                        {% for sem in lookups.semesters %}
+                        <option value="{{ sem.id }}" {% if filters.semester_id == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Department</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="branch_id" class="dropdown w-250">
+                        <option value="">-- Select Department--</option>
+                        {% for dep in lookups.departments or [] %}
+                        <option value="{{ dep.id }}" {% if filters.branch_id == dep.id|string %}selected{% endif %}>{{ dep.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">Year</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="year_id" class="dropdown w-200" required>
+                        <option value="">-- Select Year --</option>
+                        {% for y in lookups.years %}
+                        <option value="{{ y.id }}" {% if filters.year_id == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Exam Config. <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="config_id" id="ddlExamConfig" class="dropdown w-250">
+                        <option value="">-- Select ExamConfig. --</option>
+                        {% for ec in lookups.exam_configs or [] %}
+                        <option value="{{ ec.id }}" {% if filters.config_id == ec.id|string %}selected{% endif %}>{{ ec.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">Prefix <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" name="prefix" class="textbox w-150" value="{{ filters.prefix }}" placeholder="e.g. DUMMY">
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">RollNo Pattern <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" name="rollno_pattern" class="textbox w-150" value="{{ filters.rollno_pattern }}">
+                </td>
+                <td class="vtext">Pattern <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" name="pattern" class="textbox w-150" value="{{ filters.pattern }}">
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Cut <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" name="cut" class="textbox w-150" value="{{ filters.cut }}">
+                </td>
+                <td class="vtext">Encrypt Prefix <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" name="encrypt_prefix" class="textbox w-150" value="{{ filters.encrypt_prefix }}">
+                </td>
+            </tr>
+            <tr>
+                <td colspan="6" style="text-align: center; padding-top: 10px;">
+                    <button type="submit" class="button-common" style="min-width: 90px;">VIEW</button>
+                    <a href="{{ url_for('examination.rollno_encryption') }}" class="button-common" style="display:inline-block; line-height:20px; text-decoration:none; color:black; min-width: 80px; margin-left: 5px;">RESET</a>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    {% if students %}
+    <div style="margin-top: 20px;">
+        <div class="tablesubheading">
+            <span class="subheadingborderbottom">Student List for Secret Roll No Generation (Total: {{ students|length }})</span>
+        </div>
+
+        <form method="POST" action="{{ url_for('examination.rollno_encryption') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="ENCRYPT">
+            <input type="hidden" name="college_id" value="{{ filters.college_id }}">
+            <input type="hidden" name="session_id" value="{{ filters.session_id }}">
+            <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
+            <input type="hidden" name="semester_id" value="{{ filters.semester_id }}">
+            <input type="hidden" name="year_id" value="{{ filters.year_id }}">
+            <input type="hidden" name="prefix" value="{{ filters.prefix }}">
+
+            <div style="margin: 10px 0; display: flex; align-items: center; gap: 10px;">
+                <button type="submit" class="button-common" onclick="return confirm('Generate secret roll numbers for selected students?');">Generate Secret Roll No</button>
+            </div>
+
+            <table class="table-grid-view" style="width: 100%;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width: 40px; text-align: center;">
+                            <input type="checkbox" id="chkAll" onclick="toggleSelectAllRoll(this)">
+                        </th>
+                        <th style="width: 40px; text-align: center;">S.No.</th>
+                        <th>Enrollment No</th>
+                        <th>Admission No</th>
+                        <th>Student Name</th>
+                        <th style="text-align: center;">Original Roll No</th>
+                        <th style="text-align: center;">Secret Encrypted No</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in students %}
+                    <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                        <td style="text-align: center;">
+                            <input type="checkbox" name="chk_student[]" value="{{ s.pk_sid }}" class="chkStu">
+                        </td>
+                        <td style="text-align: center;">{{ loop.index }}</td>
+                        <td>{{ s.enrollmentno }}</td>
+                        <td>{{ s.AdmissionNo }}</td>
+                        <td><strong>{{ s.fullname }}</strong></td>
+                        <td style="text-align: center;">{{ s.originalRollNo or s.enrollmentno }}</td>
+                        <td style="text-align: center; font-weight: bold; color: #2d5a27;">
+                            {% if s.EncryptRoll %}{{ s.EncryptRoll }}{% else %}<span style="color:#c0392b;">Not Generated</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function toggleSelectAllRoll(master) {
+    var chks = document.querySelectorAll('.chkStu');
+    for (var i = 0; i < chks.length; i++) {
+        chks[i].checked = master.checked;
+    }
+}
+
+// Load degrees when college changes
+document.addEventListener('DOMContentLoaded', function() {
+    var colSelect = document.querySelector('select[name="college_id"]');
+    if (colSelect) {
+        colSelect.addEventListener('change', function() {
+            var colId = this.value;
+            var degSelect = document.getElementById('ddlDegree');
+            degSelect.innerHTML = '<option value="">-- Select Degree --</option>';
+            if (colId) {
+                fetch('/examination/api/get_college_ug_mba_degrees?college_id=' + colId)
+                    .then(res => res.json())
+                    .then(data => {
+                        data.forEach(d => {
+                            var opt = document.createElement('option');
+                            opt.value = d.id;
+                            opt.textContent = d.name;
+                            if ('{{ filters.degree_id }}' === String(d.id)) opt.selected = true;
+                            degSelect.appendChild(opt);
+                        });
+                    });
+            }
+        });
+        if (colSelect.value) {
+            colSelect.dispatchEvent(new Event('change'));
+        }
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmArrStat" action="{{ url_for('payroll.report_monthly_arrear_status') }}">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="60%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="30%">Month</td><td class="colon" width="2%">:</td>
+                    <td class="required">
+                        <select name="month" class="dropdown w-200" required>
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="year" class="dropdown w-200" required>
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="submit" class="button-common">VIEW REPORT</button>
+                <button type="button" id="btnMasXls" class="button-common" style="margin-left:6px;">VIEW EXCEL</button>
+                <a href="{{ url_for('payroll.report_monthly_arrear_status') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+                {% if ran and rows %}
+                <button type="button" id="btnMasPdf" class="button-common" style="margin-left:6px;">PREVIEW PDF</button>
+                {% endif %}
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Monthly Arrear Process Status ({{ month_label }} {{ filters.year }})</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="6%">S.No.</th>
+                            <th width="34%">DDO</th>
+                            <th width="10%" style="text-align:right;">Employees</th>
+                            <th width="14%" style="text-align:right;">Gross Total</th>
+                            <th width="14%" style="text-align:right;">Deductions</th>
+                            <th width="14%" style="text-align:right;">Net Pay</th>
+                            <th width="8%" style="text-align:right;">Locked</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="left">{{ r.ddo }}</td>
+                            <td align="right">{{ r.emp_count }}</td>
+                            <td align="right">{{ "%.2f"|format(r.gross_total|float) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.ded_total|float) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.net_total|float) }}</td>
+                            <td align="right">{{ r.locked_count }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if rows %}
+                    <tfoot>
+                        <tr style="font-weight:bold; background:#e8eef3;">
+                            <td colspan="2" align="right">GRAND TOTAL :</td>
+                            <td align="right">{{ tot_emp }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_gross) }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_ded) }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_net) }}</td>
+                            <td align="right">{{ tot_locked }}</td>
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const MAS_BASE_URL = {{ url_for('payroll.report_monthly_arrear_status')|tojson }};
+document.addEventListener('DOMContentLoaded', function() {
+    function openExp(kind) {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmArrStat')));
+        qs.set('export', kind);
+        window.open(MAS_BASE_URL + '?' + qs.toString(), '_blank');
+    }
+    document.getElementById('btnMasXls').addEventListener('click', () => openExp('excel'));
+    const bPdf = document.getElementById('btnMasPdf');
+    if (bPdf) bPdf.addEventListener('click', () => openExp('pdf'));
+});
+</script>
+{% endblock %}

@@ -1,0 +1,767 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+    <span class="mainheadingborderbottom">{{ heading }}</span>
+    {% if slug == 'ledger_master' %}
+    <span style="font-size:11px; font-weight:bold; color:#fff;">F.Y {{ fy.name }}</span>
+    {% endif %}
+  </div>
+  <div style="padding:10px;">
+
+    {# ===== 1. GROUP MASTER ===== #}
+    {% if slug == 'group_master' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="18%">Group Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="group_name" id="gm_name" class="textbox w-250" required></td></tr>
+        <tr><td class="vtext">Group Alias <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="alias" id="gm_alias" class="textbox w-250" required></td></tr>
+        <tr>
+          <td class="vtext">Under Group <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="parent_id" id="gm_parent" class="dropdown w-250" required onchange="toggleGmNature()"><option value="">--Select Under Group--</option><option value="0">Primary</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Nature</td><td class="colon">:</td>
+          <td style="color:#c62828; font-weight:bold; font-size:11px;">
+            <label><input type="radio" name="nature" value="A" class="gm-nat" disabled> Asset</label>
+            <label style="margin-left:10px;"><input type="radio" name="nature" value="L" class="gm-nat" disabled> Liability</label>
+            <label style="margin-left:10px;"><input type="radio" name="nature" value="I" class="gm-nat" disabled> Income</label>
+            <label style="margin-left:10px;"><input type="radio" name="nature" value="E" class="gm-nat" disabled checked> Expenditure</label>
+          </td>
+        </tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <form method="GET" style="margin-top:12px; padding:8px; background:#f8fbf8; border:1px solid #d4e2d4;">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Under Group</td><td class="colon">:</td>
+          <td><select name="search_parent" class="dropdown w-250"><option value="">--Select Under Group--</option>{% for g in groups %}<option value="{{ g.id }}" {% if filters.get('search_parent') == g.id|string %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Nature of Group</td><td class="colon">:</td>
+          <td style="font-size:11px;">
+            {% set sn = filters.get('search_nature', 'All') %}
+            {% for opt in ['All', 'Asset', 'Liability', 'Income', 'Expenditure'] %}
+            <label style="margin-right:10px;"><input type="radio" name="search_nature" value="{{ opt }}" {% if sn == opt %}checked{% endif %}> {{ opt }}</label>
+            {% endfor %}
+            <button type="submit" class="button-common" style="margin-left:8px;">SEARCH GROUP</button>
+          </td>
+        </tr>
+      </table>
+    </form>
+    <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:8px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Group(s)</span></div>
+    <table class="table-grid-view" width="100%" id="faGrid">
+      <thead><tr class="header-style"><th width="5%">S.No.</th><th>Group Name</th><th>Group Alias</th><th>Under Group</th><th width="12%">Group Nature</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td align="left"><b>{{ r.name }}</b></td><td align="left">{{ r.alias }}</td><td align="left">{{ r.parent_name }}</td><td>{{ r.nature_label }}</td>
+          {% if r.is_system %}
+          <td title="System Primary Group (Protected)" style="color:#c62828; font-weight:bold;">&#8856;</td>
+          <td title="System Primary Group (Protected)" style="color:#c62828; font-weight:bold;">&#8856;</td>
+          {% else %}
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this group?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+          {% endif %}
+        </tr>
+        {% else %}<tr><td colspan="7" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 2. PARENT LEDGER CATEGORY MASTER ===== #}
+    {% elif slug == 'parent_ledger_cat' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="20%">Parent Ledger Category <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="name" id="plc_name" class="textbox w-250" required></td></tr>
+        <tr><td class="vtext">Category Type</td><td class="colon">:</td><td><select name="cat_type" id="plc_type" class="dropdown w-200"><option value="">--Select Category Type--</option><option value="I">Income</option><option value="E">Expenditure</option></select></td></tr>
+        <tr><td class="vtext">Order Level <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="order_level" id="plc_ord" class="textbox w-100" value="1" required></td></tr>
+        <tr><td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" id="plc_rem" class="textbox w-250"></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:8px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Parent Ledger Category(s)</span></div>
+    <table class="table-grid-view" width="100%" id="faGrid">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>Parent Ledger Category</th><th width="12%">Order Level</th><th>Remarks</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td>{{ r.ord }}</td><td align="left">{{ r.remarks }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 3. LEDGER CATEGORY MASTER ===== #}
+    {% elif slug == 'ledger_cat' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="20%">Parent Ledger Category <span class="required">*</span></td><td class="colon">:</td><td><select name="parent_id" id="lc_pid" class="dropdown w-250" required><option value="">-- Select Parent Ledger Category --</option>{% for p in parent_cats %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Ledger Category <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="name" id="lc_name" class="textbox w-250" required></td></tr>
+        <tr><td class="vtext">Order Level <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="order_level" id="lc_ord" class="textbox w-100" value="1" required></td></tr>
+        <tr><td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" id="lc_rem" class="textbox w-250"></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:8px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Ledger Category(s)</span></div>
+    <table class="table-grid-view" width="100%" id="faGrid">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>Ledger Category</th><th width="12%">Order Level</th><th>Remarks</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td>{{ r.ord }}</td><td align="left">{{ r.remarks }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 4. GOVERNMENT LEDGER CODE MASTER ===== #}
+    {% elif slug == 'gov_ledger_code' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="20%">Government Ledger Code <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="code" id="glc_code" class="textbox w-200" required></td></tr>
+        <tr><td class="vtext">Description <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="description" id="glc_desc" class="textbox w-250" required></td></tr>
+        <tr><td class="vtext">Is Budget Head ?</td><td class="colon">:</td><td><input type="checkbox" name="is_bh" id="glc_bh" value="1"></td></tr>
+        <tr><td class="vtext">Order Level <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="order_level" id="glc_ord" class="textbox w-100" value="1" required></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:8px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Government Ledger Code</span></div>
+    <table class="table-grid-view" width="100%" id="faGrid">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>Government Ledger Code</th><th width="14%">Is Budget Head?</th><th>Description</th><th width="11%">Order Level</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td><b>{{ r.code }}</b></td><td>{{ 'Yes' if r.is_bh else 'No' }}</td><td align="left">{{ r.name }}</td><td>{{ r.ord }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 5. LEDGER CODE MASTER ===== #}
+    {% elif slug == 'ledger_code' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="20%">Government Ledger Code <span class="required">*</span></td><td class="colon">:</td><td><select name="gov_id" id="lco_gid" class="dropdown w-250" required><option value="">- Select Govt. Ledger Code -</option>{% for g in gov_codes %}<option value="{{ g.id }}">{{ g.code }} - {{ g.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Ledger Code <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="code" id="lco_code" class="textbox w-200" required></td></tr>
+        <tr><td class="vtext">Description <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="description" id="lco_desc" class="textbox w-250" required></td></tr>
+        <tr><td class="vtext">Is Budget Head?</td><td class="colon">:</td><td><input type="checkbox" name="is_bh" id="lco_bh" value="1"></td></tr>
+        <tr><td class="vtext">Order Level <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="order_level" id="lco_ord" class="textbox w-100" value="1" required></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:8px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Ledger Code</span></div>
+    <table class="table-grid-view" width="100%" id="faGrid">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>Ledger Code</th><th>Description</th><th width="14%">Is Budget Head?</th><th width="11%">Order Level</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td align="left"><b>{{ r.code }}</b></td><td align="left">{{ r.name }}</td><td>{{ 'Yes' if r.is_bh else 'No' }}</td><td>{{ r.ord }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 6. LEDGER MASTER (2-COL + COLLAPSIBLE SEARCH + GRIDSIZE) ===== #}
+    {% elif slug == 'ledger_master' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Ledger Name <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><input type="text" name="ledger_name" id="lm_name" class="textbox w-250" required></td>
+          <td class="vtext" width="16%">Display Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="display_name" id="lm_disp" class="textbox w-250" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Group <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="group_id" id="lm_grp" class="dropdown w-250" required><option value="">– Select Group –</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Ledger Code <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="lcode_id" id="lm_lcode" class="dropdown w-250" required><option value="">– Select Ledger Code –</option>{% for lc in ledger_codes %}<option value="{{ lc.id }}">{{ lc.code }} / {{ lc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Ledger Category <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="lcid" id="lm_lcat" class="dropdown w-250" required><option value="">– Select Ledger Category –</option>{% for c in ledger_cats %}<option value="{{ c.id }}">{{ c.name }} ({{ c.parent_name }})</option>{% endfor %}</select></td>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td><textarea name="remarks" id="lm_rem" rows="2" class="textbox w-250"></textarea></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <button type="submit" id="btnFaSave" class="button-common">SAVE</button>
+            <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button>
+            <a href="javascript:void(0)" id="lmToggleLnk" onclick="toggleLmSearch()" style="float:right; color:#1565c0; font-weight:bold; font-size:12px; text-decoration:underline;">{{ 'Hide Search Criteria' if searched else 'Show Search Criteria' }}</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    <div id="lmSearchPanel" style="display:{{ 'block' if searched else 'none' }}; margin-top:12px;">
+      <div class="tablesubheading"><span class="subheadingborderbottom">Search Ledger</span></div>
+      <form method="GET">
+        <input type="hidden" name="searched" value="1">
+        <table class="form-table" width="100%">
+          <tr>
+            <td class="vtext" width="16%">Group</td><td class="colon">:</td>
+            <td width="34%"><select name="group_id" class="dropdown w-250"><option value="">– Select Group –</option>{% for g in groups %}<option value="{{ g.id }}" {% if filters.get('group_id') == g.id|string %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+            <td class="vtext" width="16%">Ledger Name</td><td class="colon">:</td>
+            <td><input type="text" name="q" value="{{ filters.get('q', '') }}" class="textbox w-250"></td>
+          </tr>
+          <tr>
+            <td class="vtext">Ledger Category</td><td class="colon">:</td>
+            <td colspan="4">
+              <select name="lcid" class="dropdown w-250"><option value="">– Select Ledger Category –</option>{% for c in ledger_cats %}<option value="{{ c.id }}" {% if filters.get('lcid') == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+              <button type="submit" class="button-common" style="margin-left:8px;">SEARCH</button>
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+            </td>
+          </tr>
+        </table>
+      </form>
+      {% if searched %}
+      <div style="text-align:right; margin:6px 0; font-size:11px;">
+        GridSize:
+        <select class="dropdown" style="width:65px;" onchange="const u=new URL(location.href); u.searchParams.set('grid_size', this.value); u.searchParams.set('page','1'); location.href=u.toString();">
+          {% for gs in [10, 20, 50, 100] %}<option value="{{ gs }}" {% if grid_size == gs %}selected{% endif %}>{{ gs }}</option>{% endfor %}
+        </select>
+      </div>
+      <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-bottom:6px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+      <table class="table-grid-view" width="100%" id="faGrid">
+        <thead><tr class="header-style"><th width="5%">S.No.</th><th>Ledger Name</th><th>Ledger Category</th><th>Ledger Code</th><th>Group</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+            <td align="left"><b>{{ r.name }}</b></td><td>{{ r.category_name }}</td><td>{{ r.ledger_code }}</td><td align="left">{{ r.group_name }}</td>
+            <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+            <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete ledger?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+          </tr>
+          {% else %}<tr><td colspan="7" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+
+    {# ===== 7. MANAGE OPENING BALANCE (SEARCH-GATED) ===== #}
+    {% elif slug == 'opening_balance' %}
+    <form method="GET">
+      <input type="hidden" name="searched" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Ledger Name</td><td class="colon">:</td>
+          <td width="34%"><select name="q" class="dropdown w-250"><option value="">– Select Ledger Name –</option>{% for l in ledgers %}<option value="{{ l.name }}" {% if filters.get('q') == l.name %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fin_id" class="dropdown w-200" required><option value="">– Select Financial Year –</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.get('fin_id', fy.id) == f.id %}selected{% endif %}>F.Y ({{ f.name }})</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="ob_fund" class="dropdown w-200" required onchange="loadFaSchemes('ob_fund','ob_sch')"><option value="">– Select Fund Type –</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id') == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="ob_sch" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('anc_id') == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Group Name</td><td class="colon">:</td>
+          <td colspan="4"><select name="group_id" class="dropdown w-250" disabled><option value="">– Select Group Name –</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="SEARCH" class="button-common">
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+    {% if searched %}
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">Opening Balance Details ({{ pagination.total }})</span></div>
+    <table class="table-grid-view" width="100%">
+      <thead><tr class="header-style"><th width="5%">S.No.</th><th>Fin. Year</th><th>Ledger Account</th><th>Group</th><th>Scheme</th><th width="12%">Opening Dr</th><th width="12%">Opening Cr</th><th width="12%">Balance</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td>{{ r.fin_year }}</td><td align="left">{{ r.ledger_name }}</td><td align="left">{{ r.group_name }}</td><td align="left">{{ r.scheme_name }}</td>
+          <td align="right">{{ '%.2f'|format(r.op_dr or 0) }}</td><td align="right">{{ '%.2f'|format(r.op_cr or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.cur_bal or 0) }}</b></td>
+        </tr>
+        {% else %}<tr><td colspan="8" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {# ===== 8. NARRATION MASTER ===== #}
+    {% elif slug == 'narration_master' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Narration Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="vtid" id="nar_vt" class="dropdown w-200"><option value="">COMMON</option>{% for vt in voucher_types %}<option value="{{ vt.id }}">{{ vt.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td class="vtext">Narration Details <span class="required">*</span></td><td class="colon">:</td><td><textarea name="narration" id="nar_txt" rows="3" class="textbox w-350" required></textarea></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div style="text-align:right; margin-top:10px; font-size:11px;">
+      <form method="GET" style="display:inline;">
+        <b>Search Narration :</b>
+        <select name="filter_vtid" class="dropdown w-200" onchange="this.form.submit()">
+          <option value="ALL" {% if filters.get('filter_vtid','ALL') == 'ALL' %}selected{% endif %}>- All Narrations -</option>
+          <option value="COMMON" {% if filters.get('filter_vtid') == 'COMMON' %}selected{% endif %}>COMMON</option>
+          {% for vt in voucher_types %}<option value="{{ vt.id }}" {% if filters.get('filter_vtid') == vt.id|string %}selected{% endif %}>{{ vt.name }}</option>{% endfor %}
+        </select>
+      </form>
+    </div>
+    {% if rows %}
+    <table class="table-grid-view" width="100%" id="faGrid" style="margin-top:8px;">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th width="20%">Narration Type</th><th>Narration Details</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td>{{ r.voucher_type }}</td><td align="left">{{ r.narration }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {# ===== 9. CHANGE FINANCIAL YEAR ===== #}
+    {% elif slug == 'change_fin_year' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="22%">DDO</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td></tr>
+        <tr><td class="vtext">Location</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td></tr>
+        <tr><td class="vtext">Current Financial Year</td><td class="colon">:</td><td><b>{{ fy.name }} ( Customized )</b></td></tr>
+        <tr>
+          <td class="vtext">Change Financial Year To <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fin_id" class="dropdown w-250" required><option value="">--Select Change Financial Year To--</option>{% for f in fin_years %}<option value="{{ f.id }}">F.Y {{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" class="button-common">CHANGE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a></td></tr>
+      </table>
+    </form>
+
+    {# ===== 10. OPEN LEDGER (EXACT LIVE: SINGLE CHECKBOX + UPDATE ONLY) ===== #}
+    {% elif slug == 'open_ledger' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="24%">Open Ledger against Party <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="checkbox" name="open_ledger_party" value="1" {% if open_ledger_party %}checked{% endif %}></td>
+        </tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" class="button-common">UPDATE</button></td></tr>
+      </table>
+    </form>
+
+    {# ===== 11. SCHEDULE MASTER ===== #}
+    {% elif slug == 'schedule_master' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Schedule Name <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><input type="text" name="schedulename" id="sc_name" class="textbox w-250" required></td>
+          <td class="vtext" width="16%">Schedule Code <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="code" id="sc_code" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Schedule Description <span class="required">*</span></td><td class="colon">:</td>
+          <td><textarea name="description" id="sc_desc" rows="2" class="textbox w-250" required></textarea></td>
+          <td class="vtext">Group Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="group_id" id="sc_grp" class="dropdown w-250" required><option value="">--Select Group Name --</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:8px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Schedule</span></div>
+    <table class="table-grid-view" width="100%" id="faGrid">
+      <thead><tr class="header-style"><th width="5%">S.No.</th><th>Group Name</th><th>Schedule Name</th><th>Schedule Description</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td align="left">{{ r.group_name }}</td><td align="left"><b>{{ r.name }}</b></td><td align="left">{{ r.description }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete schedule?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 12. BILL POSTING CONFIGURATION (EXACT LIVE 2-COL + 8-COL GRID) ===== #}
+    {% elif slug == 'bill_posting_config' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <input type="hidden" name="ddo_id" value="{{ default_ddo_id }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select class="dropdown w-250" disabled>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="bill_type_id" id="bpc_bt" class="dropdown w-250" required><option value="">-- Select Bill Type --</option>{% for b in bill_types %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Voucher Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="vtid" id="bpc_vt" class="dropdown w-200" required><option value="">-- Select Voucher Type --</option>{% for vt in voucher_types %}<option value="{{ vt.id }}">{{ vt.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Amount Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="amt_type" id="bpc_at" class="dropdown w-200" required><option value="">-- Select Amount Type --</option><option value="Bill">Bill</option><option value="NetPay">NetPay</option><option value="Bank">Bank</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Group <span class="required">*</span></td><td class="colon">:</td>
+          <td><select id="bpc_grp" class="dropdown w-250" onchange="loadFaLedgers('bpc_grp','bpc_led')"><option value="">- Select Group -</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Ledger <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="ledger_id" id="bpc_led" class="dropdown w-250" required><option value="">- Select Ledger -</option>{% for l in ledgers %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Dr/Cr <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="drcr" id="bpc_dc" class="dropdown w-150" required><option value="Dr">Dr</option><option value="Cr">Cr</option></select></td>
+          <td class="vtext">Date <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" id="bpcDt" name="eff_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('bpcDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:8px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+    <div style="margin-top:12px; max-height:420px; overflow-y:auto;">
+      <table class="table-grid-view" width="100%" id="faGrid">
+        <thead><tr class="header-style"><th width="5%">S.No.</th><th>Bill Type</th><th>Voucher Name</th><th>Ledger Name</th><th width="7%">Dr/Cr</th><th width="10%">Amout Type</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td><td align="left">{{ r.bill_type }}</td><td>{{ r.vtype }}</td><td align="left">{{ r.ledger_name }}</td><td>{{ r.DrCr }}</td><td>{{ r.amt_type }}</td>
+            <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+            <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete configuration?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+          </tr>
+          {% else %}<tr><td colspan="8" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# ===== 13. VOUCHER APPROVAL CONFIGURATION (EXACT LIVE: VOUCHER APPROVED, NO GRID) ===== #}
+    {% elif slug == 'voucher_approval_config' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="18%">Voucher Type <span class="required">*</span></td><td class="colon">:</td><td><select name="vtid" class="dropdown w-250" required><option value="">--Select Voucher Type--</option>{% for vt in voucher_types %}<option value="{{ vt.id }}">{{ vt.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Auto Approved <span class="required">*</span></td><td class="colon">:</td><td><select name="auto_approved" class="dropdown w-150" required><option value="">--Select --</option><option value="Yes">Yes</option><option value="No">No</option></select></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a></td></tr>
+      </table>
+    </form>
+
+    {# ===== 14. FEE TYPE MASTER (FEE MASTER) ===== #}
+    {% elif slug == 'fee_type_master' %}
+    <form method="POST" id="faMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="fa_pk" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="18%">Fee Type <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="fee_type" id="ft_name" class="textbox w-250" required></td></tr>
+        <tr><td class="vtext">Remarks <span class="required">*</span></td><td class="colon">:</td><td><textarea name="remarks" id="ft_rem" rows="2" class="textbox w-350" required></textarea></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnFaSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelFaEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:8px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Fee Types</span></div>
+    <table class="table-grid-view" width="100%" id="faGrid">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>FeeType</th><th>Remarks</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td align="left">{{ r.remarks }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editFaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete fee type?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 15. RECEIPT CONFIGURATION ===== #}
+    {% elif slug == 'receipt_config' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select class="dropdown w-250" disabled>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Fee Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fee_id" class="dropdown w-200" required>{% for ft in fee_types %}<option value="{{ ft.id }}">{{ ft.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="rc_fund" class="dropdown w-200" required onchange="loadFaSchemes('rc_fund','rc_sch')"><option value="">-- Select FundType --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="rc_sch" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Income Ledger</span></div>
+      <div style="max-height:280px; overflow-y:auto; border:1px solid #c5d6c5;">
+        <table class="table-grid-view" width="100%" style="margin:0;">
+          <thead><tr class="header-style"><th width="6%">S.No</th><th>Group Name</th><th>Ledger Name</th><th width="8%">Select</th><th width="10%">Order By</th></tr></thead>
+          <tbody>
+            {% for r in rows %}
+            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+              <td>{{ loop.index }}</td><td align="left">{{ r.group_name }}</td><td align="left">{{ r.ledger_name }}</td>
+              <td><input type="checkbox" name="ledger_ids" value="{{ r.id }}"></td>
+              <td><input type="number" name="ord_{{ r.id }}" class="textbox" style="width:60px;"></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:10px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a></div>
+    </form>
+
+    {# ===== 16. SALARY/SALARY ARREAR CONFIGURATION ===== #}
+    {% elif slug == 'salary_arrear_config' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <div class="tablesubheading" style="margin-bottom:8px;"><span class="subheadingborderbottom">Salary Payment Mapping</span></div>
+      <table class="form-table" width="100%">
+        {% for lbl in ['Pay','DA','GPF/NPS/CPF','Transfer Salary To Bank','Pay Salary through Cheque','Pay Salary through Cash','Net Payable','IT','Edu. Sur Charge'] %}
+        <tr>
+          <td class="vtext" width="24%">{{ lbl }}</td><td class="colon">:</td>
+          <td><select class="dropdown w-350">{% for l in ledgers[:60] %}<option value="{{ l.id }}">{{ l.name }} (Under Group : {{ l.group_name }})</option>{% endfor %}</select></td>
+        </tr>
+        {% endfor %}
+      </table>
+      <div class="tablesubheading" style="margin-top:12px; margin-bottom:8px;"><span class="subheadingborderbottom">Salary Head Mapping</span></div>
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="24%">Head Type</td><td class="colon">:</td><td><select class="dropdown w-200"><option selected>Deductions</option><option>Earnings</option></select></td></tr>
+        <tr><td class="vtext">Salary Head <span class="required">*</span></td><td class="colon">:</td><td><select name="head_id" class="dropdown w-250"><option value="">-Select Head Type-</option>{% for h in sal_heads %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Type of Maintenance in Accounts</td><td class="colon">:</td><td><select class="dropdown w-200"><option value="">-Select Type-</option><option value="C">Consolidate</option><option value="I">Individual</option></select></td></tr>
+        <tr><td class="vtext">Ledger</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option value="">-Select Ledger-</option></select></td></tr>
+        <tr><td class="vtext">Group</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option value="">-Select Group-</option></select></td></tr>
+        <tr><td class="vtext">Party Category</td><td class="colon">:</td><td><select class="dropdown w-200"><option value="">--Select Party Category--</option></select></td></tr>
+        <tr><td class="vtext">Party</td><td class="colon">:</td><td><select class="dropdown w-250"><option value="">--Select Party--</option></select></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div style="margin-top:12px; max-height:360px; overflow-y:auto;">
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style"><th width="5%">S.No.</th><th>Salary Head Type</th><th>Salary Head</th><th>Type of Maintenance</th><th>Group Name</th><th>Ledger Name</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td><td>{{ r.head_type }}</td><td align="left">{{ r.head_name }}</td><td>{{ r.maint_type }}</td><td align="left">{{ r.group_name }}</td><td align="left">{{ r.ledger_name }}</td>
+            <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></td>
+            <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# ===== 17. MANAGE GUC (GUC DETAILS) ===== #}
+    {% elif slug == 'manage_guc' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="ddo_id" value="VC-37">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="20%">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td width="30%"><select name="fin_id" class="dropdown w-200" required>{% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="20%">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="guc_fund" class="dropdown w-200" required onchange="loadFaSchemes('guc_fund','guc_sch')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="guc_sch" class="dropdown w-250" required><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Name of Releasing Auth. <span class="required">*</span></td><td class="colon">:</td>
+          <td><textarea name="authority" rows="2" class="textbox w-250" required></textarea></td>
+        </tr>
+        <tr>
+          <td class="vtext">Letter No <span class="required">*</span></td><td class="colon">:</td>
+          <td><textarea name="letter_no" rows="2" class="textbox w-250" required></textarea></td>
+          <td class="vtext">Date <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" id="gucDt" name="guc_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('gucDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">DD/ Cheque/ Bank Transfer Details <span class="required">*</span></td><td class="colon">:</td>
+          <td><textarea name="details" rows="2" class="textbox w-250" required></textarea></td>
+          <td class="vtext">Credit at bank Date <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" id="gucCrDt" name="credit_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('gucCrDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Cash Book Page No <span class="required">*</span></td><td class="colon">:</td>
+          <td><textarea name="cashbkno" rows="2" class="textbox w-200" required></textarea></td>
+          <td class="vtext">Amount Received <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0" name="amount" class="textbox w-150" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Is Refund ?</td><td class="colon">:</td>
+          <td colspan="4"><input type="checkbox" name="is_refund" value="1"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div style="text-align:right; font-weight:bold; font-size:12px; margin-top:8px;">Total Amount : {{ rows|length }} records</div>
+    <div class="tablesubheading" style="margin-top:6px;"><span class="subheadingborderbottom">List of GUC Detail</span></div>
+    <table class="table-grid-view" width="100%">
+      <thead><tr class="header-style"><th>S.No.</th><th>DDO</th><th>Fund</th><th>Scheme</th><th>Authority</th><th>Letter No.</th><th>Date</th><th>Amount</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for r in rows[:25] %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td align="left">{{ r[1] }}</td><td>{{ r[2] }}</td><td align="left">{{ r[3] }}</td><td align="left">{{ r[4] }}</td><td>{{ r[5] }}</td><td>{{ r[6] }}</td><td align="right">{{ r[7] }}</td><td align="left">{{ r[8] }}</td>
+        </tr>
+        {% else %}<tr><td colspan="9" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== REMAINING LEGACY CONFIG SLUGS ===== #}
+    {% else %}
+    {% if slug not in ('receipt_config', 'voucher_approval_config', 'level_name_config', 'salary_arrear_config') %}
+    <form method="POST" style="margin-bottom:14px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE">
+      <table class="form-table" width="100%">
+        {% if slug == 'fee_type_master' %}
+        <tr><td class="vtext">Fee Type <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="fee_type" class="textbox w-250" required></td><td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" class="textbox w-200"> <label><input type="checkbox" name="is_cash" value="1"> Cash Receipt</label></td></tr>
+        {% elif slug == 'soe_ledger_map' %}
+        <tr><td class="vtext">SOE Head <span class="required">*</span></td><td class="colon">:</td><td><select name="soe_id" class="dropdown w-250" required>{% for s in soes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td><td class="vtext">Account Ledger <span class="required">*</span></td><td class="colon">:</td><td><select name="ledger_id" class="dropdown w-250" required>{% for l in ledgers %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></td></tr>
+        {% elif slug == 'bill_posting_config' %}
+        <tr><td class="vtext">DDO <span class="required">*</span></td><td class="colon">:</td><td><select name="ddo_id" class="dropdown w-250" required>{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td><td class="vtext">Bill Type <span class="required">*</span></td><td class="colon">:</td><td><select name="bill_type_id" class="dropdown w-250" required>{% for b in bill_types %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Voucher Type / DrCr</td><td class="colon">:</td><td><select name="vtid" class="dropdown" style="width:150px;">{% for vt in voucher_types %}<option value="{{ vt.id }}">{{ vt.name }}</option>{% endfor %}</select> <select name="drcr" class="dropdown" style="width:80px;"><option value="Dr">Dr</option><option value="Cr">Cr</option></select></td><td class="vtext">Ledger Account <span class="required">*</span></td><td class="colon">:</td><td><select name="ledger_id" class="dropdown w-250" required>{% for l in ledgers %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></td></tr>
+        {% elif slug == 'manage_guc' %}
+        <tr><td class="vtext">Financial Year</td><td class="colon">:</td><td><select name="fin_id" class="dropdown w-200">{% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td><td class="vtext">DDO <span class="required">*</span></td><td class="colon">:</td><td><select name="ddo_id" class="dropdown w-250" required>{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Fund / Scheme</td><td class="colon">:</td><td><select name="fund_id" class="dropdown" style="width:110px;">{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select> <select name="anc_id" class="dropdown" style="width:150px;"><option value="">-- Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td><td class="vtext">Sanctioning Authority</td><td class="colon">:</td><td><input type="text" name="authority" class="textbox w-250"></td></tr>
+        <tr><td class="vtext">Letter No. / CashBk</td><td class="colon">:</td><td><input type="text" name="letter_no" class="textbox" style="width:120px;" placeholder="Letter No"> <input type="text" name="cashbkno" class="textbox" style="width:100px;" placeholder="CashBk"></td><td class="vtext">Amount (Rs.)</td><td class="colon">:</td><td><input type="number" step="0.01" name="amount" class="textbox w-150"> <input type="text" name="details" class="textbox" style="width:140px;" placeholder="Details"></td></tr>
+        {% endif %}
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a></td></tr>
+      </table>
+    </form>
+    {% endif %}
+    <div class="tablesubheading">{{ heading }} — List ({{ pagination.total }} Records)</div>
+    <table class="table-grid-view" width="100%">
+      <thead>
+        <tr class="header-style">
+          <th width="5%">S.No.</th>
+          {% if slug == 'fee_type_master' %}<th>Fee Type</th><th>Cash Receipt</th><th>Remarks</th>
+          {% elif slug == 'receipt_config' %}<th>DDO</th><th>Fee Type</th><th>Fund Type</th><th>Scheme</th><th>Mapped Ledgers</th>
+          {% elif slug == 'bill_posting_config' %}<th>DDO</th><th>Bill Type</th><th>Voucher Type</th><th>Dr/Cr</th><th>Ledger</th><th>Amt Type</th>
+          {% elif slug == 'voucher_approval_config' %}<th>Approval Level</th><th>Order</th><th>Is Reporting</th>
+          {% elif slug == 'level_name_config' %}<th>Template</th><th>Level Name</th><th>Order</th>
+          {% elif slug == 'soe_ledger_map' %}<th>SOE Head</th><th>Mapped Account Ledger</th>
+          {% elif slug == 'salary_arrear_config' %}<th>Type</th><th>Salary Head</th><th>Account Ledger</th><th>Group</th><th>Order</th>
+          {% elif slug == 'manage_guc' %}<th>DDO</th><th>Fund</th><th>Scheme</th><th>Authority</th><th>Letter No.</th><th>Date</th><th>Amount</th><th>Details</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          {% if slug == 'fee_type_master' %}<td align="left">{{ r.name }}</td><td>{{ 'YES' if r.is_cash else 'NO' }}</td><td align="left">{{ r.remarks }}</td>
+          {% elif slug == 'receipt_config' %}<td align="left">{{ r.ddo_name }}</td><td>{{ r.fee_type }}</td><td>{{ r.fund_type }}</td><td align="left">{{ r.scheme_name }}</td><td>{{ r.ledger_cnt }}</td>
+          {% elif slug == 'bill_posting_config' %}<td align="left">{{ r.ddo_name }}</td><td>{{ r.bill_type }}</td><td>{{ r.vtype }}</td><td>{{ r.DrCr }}</td><td align="left">{{ r.ledger_name }}</td><td>{{ r.amt_type }}</td>
+          {% elif slug == 'voucher_approval_config' %}<td align="left">{{ r.name }}</td><td>{{ r.ord }}</td><td>{{ r.is_rep }}</td>
+          {% elif slug == 'level_name_config' %}<td align="left">{{ r.tmpl_name }}</td><td>{{ r.Level_Name }}</td><td>{{ r.Level_Order }}</td>
+          {% elif slug == 'soe_ledger_map' %}<td align="left">{{ r.soe_name }}</td><td align="left">{{ r.ledger_name }}</td>
+          {% elif slug == 'salary_arrear_config' %}<td>{{ r.def_type }}</td><td align="left">{{ r.head_name }}</td><td align="left">{{ r.ledger_name }}</td><td align="left">{{ r.group_name }}</td><td>{{ r.ord }}</td>
+          {% elif slug == 'manage_guc' %}<td align="left">{{ r[1] }}</td><td>{{ r[2] }}</td><td align="left">{{ r[3] }}</td><td align="left">{{ r[4] }}</td><td>{{ r[5] }}</td><td>{{ r[6] }}</td><td align="right">{{ r[7] }}</td><td align="left">{{ r[8] }}</td>
+          {% endif %}
+        </tr>
+        {% else %}<tr><td colspan="10" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if slug not in ('change_fin_year', 'open_ledger', 'narration_master') and pagination and pagination.total_pages > 1 %}
+    {% include "includes/pagination.html" %}
+    {% endif %}
+  </div>
+</div>
+
+<script>
+const FA_SLUG = {{ slug | tojson }};
+function toggleGmNature() {
+  const isPrim = (document.getElementById('gm_parent')?.value === '0');
+  document.querySelectorAll('.gm-nat').forEach(r => { r.disabled = !isPrim; });
+}
+function toggleLmSearch() {
+  const p = document.getElementById('lmSearchPanel'), l = document.getElementById('lmToggleLnk');
+  if (!p || !l) return;
+  const show = (p.style.display === 'none');
+  p.style.display = show ? 'block' : 'none';
+  l.textContent = show ? 'Hide Search Criteria' : 'Show Search Criteria';
+}
+function loadFaSchemes(fundId, schId) {
+  const f = document.getElementById(fundId)?.value || '', sc = document.getElementById(schId);
+  if (!sc) return;
+  fetch('/accounts/api/schemes?fund_id=' + encodeURIComponent(f)).then(r => r.json()).then(list => {
+    sc.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Scheme --'; sc.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sc.appendChild(o); });
+  });
+}
+function loadFaLedgers(grpId, ledId) {
+  const g = document.getElementById(grpId)?.value || '', l = document.getElementById(ledId);
+  if (!l) return;
+  fetch('/accounts/api/ledgers?group_id=' + encodeURIComponent(g)).then(r => r.json()).then(list => {
+    l.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '- Select Ledger -'; l.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; l.appendChild(o); });
+  });
+}
+function editFaRow(btn) {
+  const r = JSON.parse(btn.getAttribute('data-row') || '{}');
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; };
+  const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+  setV('fa_pk', r.id);
+  const b = document.getElementById('btnFaSave'); if (b) b.textContent = 'UPDATE';
+  if (FA_SLUG === 'group_master') {
+    setV('gm_name', r.name); setV('gm_alias', r.alias); setV('gm_parent', r.fk_Parentgrid || '0'); toggleGmNature();
+  } else if (FA_SLUG === 'parent_ledger_cat') {
+    setV('plc_name', r.name); setV('plc_type', r.cat_type); setV('plc_ord', r.ord); setV('plc_rem', r.remarks);
+  } else if (FA_SLUG === 'ledger_cat') {
+    setV('lc_pid', r.parent_id); setV('lc_name', r.name); setV('lc_ord', r.ord); setV('lc_rem', r.remarks);
+  } else if (FA_SLUG === 'gov_ledger_code') {
+    setV('glc_code', r.code); setV('glc_desc', r.name); setC('glc_bh', r.is_bh); setV('glc_ord', r.ord);
+  } else if (FA_SLUG === 'ledger_code') {
+    setV('lco_gid', r.gov_id); setV('lco_code', r.code); setV('lco_desc', r.name); setC('lco_bh', r.is_bh); setV('lco_ord', r.ord);
+  } else if (FA_SLUG === 'ledger_master') {
+    setV('lm_name', r.name); setV('lm_disp', r.display_name); setV('lm_grp', r.group_id); setV('lm_lcode', r.lcode_id); setV('lm_lcat', r.lcid); setV('lm_rem', r.remarks);
+  } else if (FA_SLUG === 'narration_master') {
+    setV('nar_vt', r.vtid || ''); setV('nar_txt', r.narration);
+  } else if (FA_SLUG === 'schedule_master') {
+    setV('sc_name', r.name); setV('sc_code', r.code); setV('sc_desc', r.description); setV('sc_grp', r.fk_grid);
+  } else if (FA_SLUG === 'bill_posting_config') {
+    setV('bpc_bt', r.bill_type_id); setV('bpc_vt', r.vtid); setV('bpc_at', r.amt_type); setV('bpc_led', r.ledger_id); setV('bpc_dc', r.DrCr);
+  } else if (FA_SLUG === 'fee_type_master') {
+    setV('ft_name', r.name); setV('ft_rem', r.remarks);
+  }
+  const rowTr = btn.closest('tr');
+  if (rowTr) {
+    document.querySelectorAll('#faGrid tbody tr').forEach(tr => {
+      if (tr === rowTr) { tr.style.display = ''; tr.style.backgroundColor = '#e3f2fd'; } else tr.style.display = 'none';
+    });
+    const ban = document.getElementById('faEditBanner'); if (ban) ban.style.display = 'block';
+  }
+}
+function cancelFaEdit() {
+  const pk = document.getElementById('fa_pk'); if (pk) pk.value = '';
+  const f = document.getElementById('faMasterForm'); if (f) f.reset();
+  const b = document.getElementById('btnFaSave'); if (b) b.textContent = 'SAVE';
+  const ban = document.getElementById('faEditBanner'); if (ban) ban.style.display = 'none';
+  document.querySelectorAll('#faGrid tbody tr').forEach(tr => { tr.style.display = ''; tr.style.backgroundColor = ''; });
+}
+</script>
+{% endblock %}

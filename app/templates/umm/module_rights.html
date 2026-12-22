@@ -5,28 +5,51 @@
         <tbody>
             <tr>
                 <td colspan="6" class="tableheading">
-                    <span class="mainheadingborderbottom">User Module Assignment</span>
+                    <span class="mainheadingborderbottom">Module Rights Detail</span>
                 </td>
             </tr>
             <tr><td colspan="6" height="10"></td></tr>
             <tr>
-                <td class="vtext" width="15%">Employee / User</td>
+                <td class="vtext" width="15%">Employee Name</td>
                 <td class="colon">:</td>
-                <td width="30%">
-                    <select name="user_id" class="dropdownlong" onchange="this.form.submit()">
+                <td width="33%">
+                    <input type="text" id="txtQuickUserFilter" class="textbox" style="width:95px; margin-right:4px;" placeholder="Filter..." onkeyup="filterSelectOptions('ctl00_ContentPlaceHolder1_D_ddlUserNm', this.value)">
+                    <select name="user_id" id="ctl00_ContentPlaceHolder1_D_ddlUserNm" class="dropdownlong" onchange="this.form.submit()">
                         <option value="">-- Select User --</option>
                         {% for u in users %}
                         <option value="{{ u.id }}" {% if selected_user == u.id|string %}selected{% endif %}>{{ u.loginname }} ~ {{ u.name }}</option>
                         {% endfor %}
                     </select>
                 </td>
-                <td class="vtext" width="15%">Select Location</td>
+                <td class="vtext" width="15%">For Location</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="loc_id" class="dropdownlong" onchange="this.form.submit()">
+                    <select name="loc_id" id="ctl00_ContentPlaceHolder1_D_ddlLocationNm" class="dropdownlong" onchange="this.form.submit()">
                         <option value="">-- Select Location --</option>
                         {% for l in locations %}
                         <option value="{{ l.id }}" {% if selected_loc == l.id|string %}selected{% endif %}>{{ l.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Module Name</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="module_id" id="ctl00_ContentPlaceHolder1_D_ddlModuleNm" class="dropdownlong" onchange="this.form.submit()">
+                        <option value="">-- Select Module --</option>
+                        {% for m in all_modules %}
+                        <option value="{{ m.id }}" {% if selected_module == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">WebPage Name</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="webpage_id" id="ctl00_ContentPlaceHolder1_D_ddlWebpageNm" class="dropdownlong" onchange="this.form.submit()">
+                        <option value="">-- Select WebPages --</option>
+                        {% for wp in webpages %}
+                        <option value="{{ wp.id }}" {% if selected_webpage == wp.id|string %}selected{% endif %}>{{ wp.name }}</option>
                         {% endfor %}
                     </select>
                 </td>
@@ -35,7 +58,12 @@
             <tr>
                 <td colspan="2"></td>
                 <td colspan="4">
-                    <a href="{{ url_for('umm.module_rights') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; vertical-align:middle;">RESET</a>
+                    <a href="{{ url_for('umm.module_rights_export', user_id=selected_user, loc_id=selected_loc, module_id=selected_module, webpage_id=selected_webpage) }}"
+                       id="ctl00_ContentPlaceHolder1_btnExport" class="button-common"
+                       style="text-decoration:none; display:inline-block; line-height:24px; padding:0 14px; vertical-align:middle;">EXPORT</a>
+                    <span style="margin-left:8px;"></span>
+                    <a href="{{ url_for('umm.module_rights') }}" id="ctl00_ContentPlaceHolder1_btnReset" class="button-common"
+                       style="text-decoration:none; display:inline-block; line-height:24px; padding:0 14px; vertical-align:middle;">RESET</a>
                 </td>
             </tr>
         </tbody>
@@ -52,7 +80,7 @@
         <tbody>
             <tr>
                 <td class="tablesubheading">
-                    <span class="subheadingborderbottom">Assign Modules for Selected Context</span>
+                    <span class="subheadingborderbottom">Assign Modules for Selected User & Location</span>
                 </td>
             </tr>
             <tr><td height="10"></td></tr>
@@ -75,7 +103,7 @@
                     </div>
                 </td>
             </tr>
-            <tr><td height="20"></td></tr>
+            <tr><td height="15"></td></tr>
             <tr>
                 <td align="center">
                     <input type="submit" value="UPDATE ASSIGNED MODULES" class="button-common" style="height: 30px; font-weight: bold;">
@@ -84,9 +112,70 @@
         </tbody>
     </table>
 </form>
-{% else %}
-<div style="text-align:center; padding: 40px; color: #666; font-style: italic;">
-    Please select a User and Location to manage module assignments.
+{% endif %}
+
+{% if rights_rows %}
+<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:20px;">
+    <tbody>
+        <tr>
+            <td class="tablesubheading">
+                <span class="subheadingborderbottom">Module &amp; Page Rights Detail ({{ rights_rows|length }} record(s))</span>
+            </td>
+        </tr>
+        <tr><td height="8"></td></tr>
+        <tr>
+            <td>
+                <div style="max-height:420px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" style="border-collapse:collapse;">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="5%">S.No.</th>
+                                <th>Employee / Login</th>
+                                <th>Location</th>
+                                <th>Module Name</th>
+                                <th>WebPage Name</th>
+                                <th width="7%">Add</th>
+                                <th width="7%">Update</th>
+                                <th width="7%">Delete</th>
+                                <th width="7%">View</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in rights_rows %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td>{{ r.loginname }} ~ {{ r.user_name or '' }}</td>
+                                <td>{{ r.locname or '' }}</td>
+                                <td>{{ r.modulename or '' }}</td>
+                                <td>{{ r.menucaption or '(Module Assigned)' }}</td>
+                                <td align="center">{{ 'Yes' if r.AllowAdd else 'No' }}</td>
+                                <td align="center">{{ 'Yes' if r.AllowUpdate else 'No' }}</td>
+                                <td align="center">{{ 'Yes' if r.AllowDelete else 'No' }}</td>
+                                <td align="center">{{ 'Yes' if r.AllowView else 'No' }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </td>
+        </tr>
+    </tbody>
+</table>
+{% elif not (selected_user and selected_loc) %}
+<div style="text-align:center; padding: 30px; color: #666; font-style: italic; margin-top:15px; border:1px solid #eee; background:#fafafa;">
+    Select Employee Name, For Location, Module Name, or WebPage Name to view/export rights or assign modules.
 </div>
 {% endif %}
+
+<script>
+function filterSelectOptions(selectId, term) {
+    var sel = document.getElementById(selectId);
+    if (!sel) return;
+    var q = (term || '').toLowerCase();
+    for (var i = 1; i < sel.options.length; i++) {
+        var opt = sel.options[i];
+        opt.style.display = (!q || opt.text.toLowerCase().indexOf(q) !== -1) ? '' : 'none';
+    }
+}
+</script>
 {% endblock %}

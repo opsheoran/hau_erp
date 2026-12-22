@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">{{ page_title }}</div>
+        <div class="portal-body">
+            {% if mode in ('create', 'edit') %}
+            {% if mode == 'create' or edit_poll %}
+            <div class="tablesubheading">{{ 'Edit Poll #' + edit_poll.pk_pollid|string if edit_poll else 'Create New Poll' }}</div>
+            <form method="POST">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                {% if edit_poll %}<input type="hidden" name="poll_id" value="{{ edit_poll.pk_pollid }}">{% endif %}
+                <table class="portal-form-table">
+                    <tr>
+                        <td class="vtext">Poll Name <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="pollname" class="textbox w-250" value="{{ edit_poll.pollname if edit_poll else '' }}" required></td>
+                        <td class="vtext">Target Audience</td><td class="colon">:</td>
+                        <td>
+                            <select name="pollfor" class="dropdown w-180">
+                                <option value="E" {% if edit_poll and edit_poll.pollfor == 'E' %}selected{% endif %}>Employees</option>
+                                <option value="S" {% if edit_poll and edit_poll.pollfor == 'S' %}selected{% endif %}>Students</option>
+                                <option value="A" {% if edit_poll and edit_poll.pollfor == 'A' %}selected{% endif %}>All Users</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Question <span class="required">*</span></td><td class="colon">:</td>
+                        <td colspan="4"><input type="text" name="question" class="textbox" style="width:100%; max-width:540px;" value="{{ edit_poll.question if edit_poll else '' }}" required></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Description</td><td class="colon">:</td>
+                        <td colspan="4"><textarea name="polldesc" class="textbox">{{ edit_poll.polldesc if edit_poll else '' }}</textarea></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Options <span class="required">*</span></td><td class="colon">:</td>
+                        <td colspan="4">
+                            <div id="poll-opts" class="d-flex flex-column gap-1">
+                                {% if edit_poll and edit_poll.options %}
+                                    {% for o in edit_poll.options %}
+                                    <input type="text" name="options[]" class="textbox w-250" value="{{ o.options }}" required>
+                                    {% endfor %}
+                                {% else %}
+                                    <input type="text" name="options[]" class="textbox w-250" placeholder="Option 1" required>
+                                    <input type="text" name="options[]" class="textbox w-250" placeholder="Option 2" required>
+                                    <input type="text" name="options[]" class="textbox w-250" placeholder="Option 3 (optional)">
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Flags</td><td class="colon">:</td>
+                        <td colspan="4">
+                            <label class="me-3"><input type="checkbox" name="active" value="1" {% if not edit_poll or edit_poll.active %}checked{% endif %}> Active</label>
+                            <label><input type="checkbox" name="Currentpoll" value="1" {% if edit_poll and edit_poll.Currentpoll %}checked{% endif %}> Set as Current Poll</label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" class="button-common portal-btn-green">{{ 'UPDATE POLL' if edit_poll else 'CREATE POLL' }}</button>
+                            {% if edit_poll %}<a href="{{ url_for('hrms.poll_edit') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">CANCEL</a>{% endif %}
+                        </td>
+                    </tr>
+                </table>
+            </form>
+            {% endif %}
+
+            <div class="tablesubheading">All Polls ({{ polls|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Poll Name</th><th>Question</th><th>Created</th><th>Status</th><th>Current</th><th>Votes</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for p in polls %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ p.pollname }}</b></td>
+                            <td>{{ p.question }}</td>
+                            <td align="center">{{ p.created_date or '-' }}</td>
+                            <td align="center"><span class="portal-badge {{ 'portal-badge-ok' if p.active else 'portal-badge-err' }}">{{ 'Active' if p.active else 'Inactive' }}</span></td>
+                            <td align="center">{{ 'Yes' if p.Currentpoll else 'No' }}</td>
+                            <td align="center">{{ p.total_votes }}</td>
+                            <td align="center"><a href="{{ url_for('hrms.poll_edit', edit_id=p.pk_pollid) }}" class="link">Edit</a></td>
+                        </tr>
+                        {% else %}<tr><td colspan="8" class="portal-empty">No polls created yet.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% elif mode == 'current' %}
+            <div class="tablesubheading">Active Polls Open for Voting</div>
+            {% for p in polls %}
+            <div class="portal-emp-banner mb-3">
+                <div style="font-size:12px; font-weight:bold; color:#2d5a27;">{{ p.pollname }}</div>
+                <div style="margin:4px 0 8px;">{{ p.question }}</div>
+                {% if p.pk_pollid in voted_ids %}
+                <span class="portal-badge portal-badge-ok">You have already voted in this poll.</span>
+                <a href="{{ url_for('hrms.poll_result') }}" class="link ms-2">View Results</a>
+                {% else %}
+                <form method="POST" action="{{ url_for('hrms.poll_current') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="poll_id" value="{{ p.pk_pollid }}">
+                    {% for o in p.options %}
+                    <div class="mb-1">
+                        <label><input type="radio" name="option_id" value="{{ o.pk_optionid }}" required> {{ o.options }}</label>
+                    </div>
+                    {% endfor %}
+                    <button type="submit" class="button-common portal-btn-green mt-2">SUBMIT VOTE</button>
+                </form>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="portal-empty">No active polls available right now.</div>
+            {% endfor %}
+
+            {% elif mode == 'result' %}
+            <div class="tablesubheading">Poll Results Summary</div>
+            {% for p in polls %}
+            <div class="portal-emp-banner mb-3">
+                <div class="d-flex justify-content-between">
+                    <strong style="color:#2d5a27;">{{ p.pollname }} — {{ p.question }}</strong>
+                    <span class="portal-badge portal-badge-info">Total Votes: {{ p.total_votes }}</span>
+                </div>
+                <div class="mt-2">
+                    {% for o in p.options %}
+                    {% set pct = ((o.votes / p.total_votes * 100) if p.total_votes > 0 else 0)|round(1) %}
+                    <div class="mb-2">
+                        <div class="d-flex justify-content-between" style="font-size:11px;">
+                            <span>{{ o.options }}</span>
+                            <span><b>{{ o.votes }}</b> ({{ pct }}%)</span>
+                        </div>
+                        <div style="background:#e6ece6; height:10px; border-radius:4px; overflow:hidden;">
+                            <div style="width:{{ pct }}%; background:#2d5a27; height:100%;"></div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% else %}
+            <div class="portal-empty">No poll results available yet.</div>
+            {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

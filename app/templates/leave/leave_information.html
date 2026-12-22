@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CCS HAU Leave Rules &amp; Information</title>
+    <style>
+        body { font-family: Verdana, Arial, sans-serif; font-size: 12px; line-height: 1.6; color: #222; margin: 24px auto; max-width: 960px; padding: 0 16px; }
+        .hdr { text-align: center; border-bottom: 2px solid #2d5a27; padding-bottom: 12px; margin-bottom: 18px; }
+        .hdr img { height: 64px; margin-bottom: 6px; }
+        .hdr h2 { margin: 2px 0; color: #2d5a27; font-size: 16px; text-transform: uppercase; }
+        .hdr p { margin: 2px 0; color: #555; font-size: 12px; font-weight: bold; }
+        h3 { background: #2d5a27; color: #fff; padding: 7px 12px; font-size: 12.5px; border-radius: 3px; margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th { background: #2d5a27; color: #fff; padding: 8px 10px; border: 1px solid #1f421b; font-size: 11.5px; text-align: left; }
+        td { padding: 7px 10px; border: 1px solid #cfd8df; font-size: 11.5px; }
+        tr:nth-child(even) td { background: #f6f9f6; }
+        ul { margin: 8px 0 12px 22px; }
+        li { margin-bottom: 5px; }
+        .toolbar { text-align: right; margin-bottom: 12px; }
+        .btn { background: #3c8dbc; color: #fff; border: 1px solid #2c729e; padding: 6px 16px; border-radius: 4px; font-weight: bold; font-size: 11.5px; cursor: pointer; text-decoration: none; }
+        @media print { .toolbar { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <a class="btn" href="{{ url_for('leave.leave_information_pdf') }}" target="_blank">DOWNLOAD / PRINT PDF</a>
+    </div>
+    <div class="hdr">
+        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo">
+        <h2>Chaudhary Charan Singh Haryana Agricultural University, Hisar</h2>
+        <p>Leave Information &amp; General Guidelines (ERP Leave Management)</p>
+    </div>
+
+    <h3>1. Key Leave Application Guidelines</h3>
+    <ul>
+        <li><b>Reporting Officer &amp; Recommenders:</b> Select your Reporting Officer (mandatory) and up to 3 Recommending Officers where applicable before clicking <b>CALCULATE</b>.</li>
+        <li><b>Holiday &amp; Weekly Off Exclusion:</b> For Casual Leave and non-off-covered leaves, gazetted holidays and weekly offs are automatically excluded from leave day deductions.</li>
+        <li><b>Half Day &amp; Short Leave:</b> Casual Leave supports Half Day (0.5 day) selection in the calculated day-wise breakup. Short Leave requires a valid Start Time.</li>
+        <li><b>Station Leave:</b> Mention Station From/To dates and Start/End times whenever leaving headquarters during leave or holidays.</li>
+        <li><b>Commuted Leave:</b> Applicable on Half Pay Leave (HPL); debits double the number of HPL days per university rules.</li>
+        <li><b>Leave Adjustment / Extend / Reduce:</b> Approved leaves can be adjusted, extended, reduced, or cancelled through the respective Leave Management screens.</li>
+    </ul>
+
+    <h3>2. Configured University Leave Types</h3>
+    <table>
+        <thead>
+            <tr>
+                <th style="width:50px;">S.No.</th>
+                <th>Leave Type</th>
+                <th style="width:90px;">Code</th>
+                <th style="width:120px;">Nature</th>
+                <th style="width:90px;">Gender</th>
+                <th>Remarks</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for lt in leave_types %}
+            <tr>
+                <td style="text-align:center;">{{ loop.index }}</td>
+                <td><b>{{ lt.leavetype }}</b></td>
+                <td style="text-align:center;">{{ lt.shortdesc or '-' }}</td>
+                <td>{{ lt.leavenature }}</td>
+                <td style="text-align:center;">{{ lt.gender }}</td>
+                <td>{{ lt.remarks or '' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

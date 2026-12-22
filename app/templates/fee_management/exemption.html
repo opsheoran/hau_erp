@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Fee Exemption Details</span></div>
+    <div style="padding:10px;">
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Admitted Session</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="session_id" class="textbox w-200" required>
+                            <option value="">Select Admitted Session</option>
+                            {% for s in sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Category</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="cat_id" class="textbox w-200" required>
+                            <option value="">Select Category</option>
+                            {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Gender</td><td class="colon">:</td>
+                    <td>
+                        <select name="gender" class="textbox w-150">
+                            <option value="M">Male</option>
+                            <option value="F">Female</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td><input type="text" name="remarks" class="textbox w-250" maxlength="500"></td>
+                </tr>
+            </table>
+            <div style="margin-top:10px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Choose Degree Name</span></div>
+                <div style="padding:8px; max-height:140px; overflow-y:auto; border:1px solid #ddd;">
+                    <label style="display:block; font-weight:bold; margin-bottom:4px;"><input type="checkbox" onclick="document.querySelectorAll('.chk-deg').forEach(c=>c.checked=this.checked)"> Check All</label>
+                    {% for d in degrees %}
+                    <label style="display:inline-block; width:32%; font-weight:normal; font-size:11px;"><input type="checkbox" class="chk-deg" name="degree_ids" value="{{ d.id }}"> {{ d.name }}</label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div style="margin-top:10px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Fee Heads Details</span></div>
+                <div style="max-height:180px; overflow-y:auto; border:1px solid #ddd;">
+                    <table class="table-grid-view" width="100%">
+                        <thead><tr class="header-style"><th width="6%">S.No.</th><th>Fee Head Name</th><th width="16%">Amount (%)</th></tr></thead>
+                        <tbody>
+                            {% for h in fee_heads %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td>{{ h.name }} [{{ h.fee_type_name }}]</td>
+                                <td align="center"><input type="number" step="0.01" min="0" max="100" name="ex_pct_{{ h.id }}" value="0" class="textbox w-100"></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div style="margin-top:10px;">
+                <input type="submit" value="SAVE" class="button-common">
+                <a href="{{ url_for('fee.exemption') }}" class="button-common" style="margin-left:8px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+            </div>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Saved Fee Exemptions</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="6%">S.No.</th><th>Details</th><th width="6%">DELETE</th></tr></thead>
+                <tbody>
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ r.details }}</td>
+                        <td align="center">
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this Fee Exemption?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="id" value="{{ r.id }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

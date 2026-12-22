@@ -7,11 +7,12 @@
 
     <div style="padding: 15px;">
         <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <table class="form-table" width="100%">
                 <tr>
                     <td class="vtext" width="15%">Enrollment No.</td><td class="colon">:</td>
                     <td width="35%">
-                        <input type="text" name="enrollment_no" id="enrollment_no" class="textbox w-200" required> <span class="required">*</span>
+                        <input type="text" name="enrollment_no" id="enrollment_no" class="textbox w-200" maxlength="20" required> <span class="required">*</span>
                         <input type="button" value="Validate" class="button-common" style="margin-left:5px;" onclick="validateStudent()">
                         <span id="student_name" style="margin-left:10px; font-weight:bold; color:green;"></span>
                     </td>
@@ -35,8 +36,8 @@
                     <td class="vtext">Semester</td><td class="colon">:</td>
                     <td>
                         <select name="semester_id" class="textbox w-200 w-150">
-                            <option value="">--Select Semester--</option>
-                            {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                            <option value="">--Select Class--</option>
+                            {% for sem in lookups.semesters %}<option value="{{ sem.pk_semesterid }}">{{ sem.semester_roman }}</option>{% endfor %}
                         </select>
                     </td>
                     <td colspan="3"></td>
@@ -73,14 +74,18 @@ function validateStudent() {
 function searchCourses() {
     const code = document.getElementById('course_code').value;
     const ddl = document.getElementById('course_id');
-    fetch(`/academics/search_courses?code=${code}`)
+    fetch(`/academics/search_courses?code=${encodeURIComponent(code)}`)
         .then(r => r.json())
         .then(data => {
-            ddl.innerHTML = '<option value="">--Select Course--</option>';
+            ddl.replaceChildren();
+            const defOpt = document.createElement('option');
+            defOpt.value = '';
+            defOpt.textContent = '--Select Course Name--';
+            ddl.appendChild(defOpt);
             data.forEach(c => {
                 const opt = document.createElement('option');
                 opt.value = c.id;
-                opt.innerText = c.name;
+                opt.textContent = c.name;
                 ddl.appendChild(opt);
             });
         });

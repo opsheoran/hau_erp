@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">Employee Qualification Details</div>
+        <div class="portal-body">
+            {% if emp %}
+            <div class="portal-emp-banner">
+                <table>
+                    <tr>
+                        <td class="vtext" width="16%">Employee Name</td><td width="2%">:</td><td width="32%"><b>{{ emp.empname }}</b></td>
+                        <td class="vtext" width="16%">Employee Code</td><td width="2%">:</td><td width="32%"><b>{{ emp.empcode }}</b></td>
+                    </tr>
+                </table>
+            </div>
+            {% endif %}
+
+            <div class="tablesubheading">Add Qualification Record</div>
+            <form method="POST" action="{{ url_for('hrms.qualification_details') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <table class="portal-form-table">
+                    <tr>
+                        <td class="vtext">Exam Passed <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="exampassed" class="textbox w-250" required placeholder="e.g. Ph.D., M.Sc., B.Tech"></td>
+                        <td class="vtext">Board / University <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="examiningbody" class="textbox w-250" required></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Subject <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="subject" class="textbox w-250" required></td>
+                        <td class="vtext">Specialization</td><td class="colon">:</td>
+                        <td><input type="text" name="specilization" class="textbox w-250"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Division / Grade</td><td class="colon">:</td>
+                        <td><input type="text" name="division" class="textbox w-150" placeholder="First"></td>
+                        <td class="vtext">Marks / Percentage</td><td class="colon">:</td>
+                        <td>
+                            <input type="number" step="0.01" min="0" name="marksobtained" class="textbox w-100" placeholder="Marks" value="0">
+                            <input type="number" step="0.01" min="0" max="100" name="percentage" class="textbox w-100 ms-1" placeholder="%" value="0">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Options</td><td class="colon">:</td>
+                        <td colspan="4">
+                            <label class="me-3"><input type="checkbox" name="inservice" value="1"> Acquired In-Service</label>
+                            <label><input type="checkbox" name="istechnical" value="1"> Technical Qualification</label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" class="button-common portal-btn-green">SAVE QUALIFICATION</button>
+                            <button type="reset" class="button-common portal-btn-muted ms-2">RESET</button>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">Recorded Qualifications</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S.No.</th>
+                            <th>Exam Passed</th>
+                            <th>University / Board</th>
+                            <th>Subject</th>
+                            <th>Specialization</th>
+                            <th>Division</th>
+                            <th>Percentage</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ r.exampassed }}</b></td>
+                            <td>{{ r.examiningbody }}</td>
+                            <td>{{ r.subject }}</td>
+                            <td>{{ r.specilization or '-' }}</td>
+                            <td align="center">{{ r.division or '-' }}</td>
+                            <td align="right">{{ "{:.2f}%".format(r.percentage|default(0)|float) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="portal-empty">No qualification records found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

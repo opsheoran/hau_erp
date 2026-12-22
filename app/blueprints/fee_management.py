@@ -1,0 +1,630 @@
+import io
+import math
+from datetime import datetime
+from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from openpyxl import Workbook
+from app.models import NavModel
+from app.models.fee_management import FeeManagementModel
+from app.report_engine import generate_crystal_pdf
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_int, safe_str
+from app.utils import get_pagination_range
+
+fee_bp = Blueprint('fee', __name__, template_folder='../templates/fee_management')
+
+# Exact live menu & tab hierarchy captured from https://hauiums.in/UMM/Admin_Home.aspx?MID=NjQ=
+FEE_MENU_CONFIG = {
+    'Masters and Config.': {
+        'Masters and Config.': {
+            'Master & Configurations': [
+                'Fee Structure Configuration',
+                'Fee Type Master',
+                'Fee Head Master',
+                'Bank Master',
+                'Fee Structure',
+                'Late Fee Structure',
+                'Exam Fee Configuration',
+                'Fee Exemption Details',
+            ]
+        }
+    },
+    'Transaction': {
+        'Transaction': {
+            'Transactions Management': [
+                'Student List',
+                'Fee Collection',
+                'Fee Refund',
+                'Fee Cancel/Refund Approval',
+            ]
+        }
+    },
+    'Fee Reports': {
+        'Fee Reports': {
+            'Miscellaneous Reports': [
+                'Fee Structure Report',
+                'Fee Collections',
+                'Fee Collections Head wise',
+                'Fee Receipt',
+                'Student Dues',
+            ],
+            'Online Payment': [
+                'Student Online Transactions',
+            ]
+        }
+    }
+}
+
+
+def _has_fee_access():
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    if is_portal_admin(uid):
+        return True
+    loc_id = session.get('selected_loc') or ''
+    try:
+        rights = NavModel.get_user_page_rights(uid, loc_id)
+        for r in rights:
+            if str(r.get('fk_moduleId')) == '64' and r.get('AllowView'):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+@fee_bp.before_request
+def ensure_fee_module():
+    is_api = request.path.startswith('/fee/api/') or request.is_json
+    if 'user_id' not in session:
+        if is_api:
+            return jsonify({'error': 'Unauthorized'}), 401
+        return redirect(url_for('auth.login'))
+    if not _has_fee_access():
+        if is_api:
+            return jsonify({'error': 'Forbidden: Fee Management access required'}), 403
+        return redirect(url_for('main.index'))
+    session['current_module_id'] = 64
+    session['ui_mode'] = 'standard'
+
+
+def _fee_tabs(active_caption):
+    tabs = []
+    breadcrumb = []
+    from app.utils import get_page_url
+    for main_cat, subs in FEE_MENU_CONFIG.items():
+        for _, folders in subs.items():
+            for folder_name, pages in folders.items():
+                if active_caption in pages:
+                    breadcrumb = [main_cat, folder_name, active_caption]
+                    if len(pages) > 1:
+                        for p in pages:
+                            tabs.append({'name': p.replace(' (Fee)', ''), 'url': get_page_url(p), 'active': (p == active_caption)})
+                    return tabs, breadcrumb
+    return tabs, breadcrumb
+
+
+def _export_excel(filename, headers, rows):
+    wb = Workbook()
+    ws = wb.active
+    ws.append([safe_excel_cell(h) for h in headers])
+    for r in rows:
+        ws.append([safe_excel_cell(v) for v in r])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return resp
+
+
+def _paginate_meta(page, per_page, total):
+    total_pages = max(1, math.ceil(total / per_page))
+    return (
+        {'page': page, 'per_page': per_page, 'total': total, 'total_pages': total_pages, 'has_prev': page > 1, 'has_next': page < total_pages},
+        get_pagination_range(page, total_pages)
+    )
+
+
+# ------------------------------------------------------------------
+# API ENDPOINTS
+# ------------------------------------------------------------------
+@fee_bp.route('/api/structure_details/<int:st_id>')
+def api_structure_details(st_id):
+    return jsonify(FeeManagementModel.get_fee_structure_details(st_id))
+
+
+# ------------------------------------------------------------------
+# 1. FEE STRUCTURE CONFIGURATION
+# ------------------------------------------------------------------
+@fee_bp.route('/structure_config', methods=['GET', 'POST'])
+def structure_config():
+    if request.method == 'POST':
+        ok, msg = FeeManagementModel.save_structure_config(request.form.get('degree_id'), request.form.get('is_dept_based'))
+        flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.structure_config'))
+    page = max(1, safe_int(request.args.get('page'), 1))
+    items, total = FeeManagementModel.get_structure_configs_paginated(page=page, per_page=10)
+    pagination, page_range = _paginate_meta(page, 10, total)
+    tabs, bc = _fee_tabs('Fee Structure Configuration')
+    return render_template('fee_management/structure_config.html',
+                           items=items, degrees=FeeManagementModel.get_degrees(),
+                           pagination=pagination, page_range=page_range,
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 2. FEE TYPE MASTER
+# ------------------------------------------------------------------
+@fee_bp.route('/fee_type_master', methods=['GET', 'POST'])
+def fee_type_master():
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        if action == 'DELETE':
+            FeeManagementModel.delete_fee_type(request.form.get('id'))
+            flash('Fee Type deleted successfully.', 'success')
+        else:
+            ok, msg = FeeManagementModel.save_fee_type(request.form)
+            flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.fee_type_master'))
+    tabs, bc = _fee_tabs('Fee Type Master')
+    return render_template('fee_management/fee_type_master.html',
+                           items=FeeManagementModel.get_fee_types(),
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 3. FEE HEAD MASTER
+# ------------------------------------------------------------------
+@fee_bp.route('/fee_head_master', methods=['GET', 'POST'])
+def fee_head_master():
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        if action == 'DELETE':
+            FeeManagementModel.delete_fee_head(request.form.get('id'))
+            flash('Fee Head deleted successfully.', 'success')
+        else:
+            ok, msg = FeeManagementModel.save_fee_head(request.form)
+            flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.fee_head_master'))
+    page = max(1, safe_int(request.args.get('page'), 1))
+    items, total = FeeManagementModel.get_fee_heads_paginated(page=page, per_page=10)
+    pagination, page_range = _paginate_meta(page, 10, total)
+    tabs, bc = _fee_tabs('Fee Head Master')
+    return render_template('fee_management/fee_head_master.html',
+                           items=items, fee_types=FeeManagementModel.get_fee_types(),
+                           pagination=pagination, page_range=page_range,
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 4. BANK MASTER
+# ------------------------------------------------------------------
+@fee_bp.route('/bank_master', methods=['GET', 'POST'])
+def bank_master():
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        if action == 'DELETE':
+            FeeManagementModel.delete_bank(request.form.get('id'))
+            flash('Bank deleted successfully.', 'success')
+        else:
+            ok, msg = FeeManagementModel.save_bank(request.form)
+            flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.bank_master'))
+    tabs, bc = _fee_tabs('Bank Master')
+    return render_template('fee_management/bank_master.html',
+                           items=FeeManagementModel.get_banks(),
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 5. FEE STRUCTURE
+# ------------------------------------------------------------------
+@fee_bp.route('/fee_structure', methods=['GET', 'POST'])
+def fee_structure():
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        if action == 'DELETE':
+            FeeManagementModel.delete_fee_structure(request.form.get('id'))
+            flash('Fee Structure deleted successfully.', 'success')
+        else:
+            ok, msg = FeeManagementModel.save_fee_structure(request.form)
+            flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.fee_structure'))
+    page = max(1, safe_int(request.args.get('page'), 1))
+    items, total = FeeManagementModel.get_fee_structures_paginated(page=page, per_page=10)
+    pagination, page_range = _paginate_meta(page, 10, total)
+    tabs, bc = _fee_tabs('Fee Structure')
+    return render_template('fee_management/fee_structure.html',
+                           items=items,
+                           sessions=FeeManagementModel.get_sessions(),
+                           degrees=FeeManagementModel.get_degrees(),
+                           seat_types=FeeManagementModel.get_seat_types(),
+                           departments=FeeManagementModel.get_departments(),
+                           semesters=FeeManagementModel.get_semesters(),
+                           fee_heads=FeeManagementModel.get_fee_heads(),
+                           pagination=pagination, page_range=page_range,
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 6. LATE FEE STRUCTURE
+# ------------------------------------------------------------------
+@fee_bp.route('/late_fee_structure', methods=['GET', 'POST'])
+def late_fee_structure():
+    if request.method == 'POST':
+        ok, msg = FeeManagementModel.save_late_fee(request.form, session.get('user_id'))
+        flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.late_fee_structure'))
+    page = max(1, safe_int(request.args.get('page'), 1))
+    items, total = FeeManagementModel.get_late_fees_paginated(page=page, per_page=10)
+    pagination, page_range = _paginate_meta(page, 10, total)
+    tabs, bc = _fee_tabs('Late Fee Structure')
+    return render_template('fee_management/late_fee_structure.html',
+                           items=items, sessions=FeeManagementModel.get_sessions(),
+                           degrees=FeeManagementModel.get_degrees(),
+                           departments=FeeManagementModel.get_departments(),
+                           semesters=FeeManagementModel.get_semesters(),
+                           today_s=datetime.now().strftime('%d/%b/%Y'),
+                           pagination=pagination, page_range=page_range,
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 7. EXAM FEE CONFIGURATION
+# ------------------------------------------------------------------
+@fee_bp.route('/exam_fee_config', methods=['GET', 'POST'])
+def exam_fee_config():
+    if request.method == 'POST':
+        ok, msg = FeeManagementModel.save_exam_fee_config(request.form, session.get('user_id'))
+        flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.exam_fee_config'))
+    page = max(1, safe_int(request.args.get('page'), 1))
+    items, total = FeeManagementModel.get_exam_fee_configs_paginated(page=page, per_page=10)
+    pagination, page_range = _paginate_meta(page, 10, total)
+    tabs, bc = _fee_tabs('Exam Fee Configuration')
+    return render_template('fee_management/exam_fee_config.html',
+                           items=items, sessions=FeeManagementModel.get_sessions(),
+                           degrees=FeeManagementModel.get_degrees(),
+                           departments=FeeManagementModel.get_departments(),
+                           semesters=FeeManagementModel.get_semesters(),
+                           pagination=pagination, page_range=page_range,
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 8. FEE EXEMPTION DETAILS
+# ------------------------------------------------------------------
+@fee_bp.route('/exemption', methods=['GET', 'POST'])
+def exemption():
+    if request.method == 'POST':
+        action = (request.form.get('action') or 'SAVE').strip().upper()
+        if action == 'DELETE':
+            FeeManagementModel.delete_exemption(request.form.get('id'))
+            flash('Fee Exemption deleted successfully.', 'success')
+        else:
+            ok, msg = FeeManagementModel.save_exemption(request.form, request.form.getlist('degree_ids'))
+            flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.exemption'))
+    page = max(1, safe_int(request.args.get('page'), 1))
+    items, total = FeeManagementModel.get_exemptions_paginated(page=page, per_page=10)
+    pagination, page_range = _paginate_meta(page, 10, total)
+    tabs, bc = _fee_tabs('Fee Exemption Details')
+    return render_template('fee_management/exemption.html',
+                           items=items, sessions=FeeManagementModel.get_sessions(),
+                           categories=FeeManagementModel.get_categories(),
+                           degrees=FeeManagementModel.get_degrees(),
+                           fee_heads=FeeManagementModel.get_fee_heads(),
+                           pagination=pagination, page_range=page_range,
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 9. STUDENT LIST (FACILITY)
+# ------------------------------------------------------------------
+@fee_bp.route('/student_list')
+def student_list():
+    filters = {k: request.args.get(k, '') for k in ('college_id', 'session_id', 'degree_id', 'department_id', 'semester_id', 'student_name', 'admission_no', 'fetch')}
+    rows = FeeManagementModel.get_student_list(filters) if filters['fetch'] == '1' else []
+    tabs, bc = _fee_tabs('Student List')
+    return render_template('fee_management/student_list.html',
+                           filters=filters, rows=rows,
+                           colleges=FeeManagementModel.get_colleges(session.get('selected_loc')),
+                           sessions=FeeManagementModel.get_sessions(),
+                           degrees=FeeManagementModel.get_degrees(),
+                           departments=FeeManagementModel.get_departments(),
+                           semesters=FeeManagementModel.get_semesters(),
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 10-11. FEE COLLECTION & FEE REFUND
+# ------------------------------------------------------------------
+def _render_collection_or_refund(mode):
+    caption = 'Fee Collection' if mode == 'C' else 'Fee Refund'
+    admission_no = safe_str(request.values.get('admission_no'), 50)
+    if request.method == 'POST' and (request.form.get('action') or '').upper() == 'SAVE':
+        ok, msg, _ = FeeManagementModel.save_fee_transaction(request.form, session.get('user_id'), mode=mode)
+        flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('fee.fee_collection' if mode == 'C' else 'fee.fee_refund', admission_no=admission_no))
+    student, due_heads, receipts = FeeManagementModel.lookup_student_for_fee(admission_no) if admission_no else (None, [], [])
+    total_due = sum(float(h['due_amt'] or 0) for h in due_heads)
+    paid_info = {'paid': 0.0, 'refunded': 0.0, 'net': 0.0, 'balance': total_due, 'receipts': []}
+    if student and student.get('fk_curr_session'):
+        p, r, recs = FeeManagementModel.get_semester_paid_status(student['pk_sid'], student['fk_curr_session'], student['fk_semesterid'] or 1)
+        net = round(p - r, 2)
+        paid_info = {'paid': p, 'refunded': r, 'net': net, 'balance': round(max(total_due - max(net, 0), 0), 2), 'receipts': recs}
+    tabs, bc = _fee_tabs(caption)
+    return render_template('fee_management/fee_collection.html',
+                           mode=mode, heading=caption, admission_no=admission_no,
+                           student=student, due_heads=due_heads, total_due=total_due, paid_info=paid_info,
+                           receipts=receipts, banks=FeeManagementModel.get_banks(),
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+@fee_bp.route('/collection', methods=['GET', 'POST'])
+def fee_collection():
+    return _render_collection_or_refund('C')
+
+
+@fee_bp.route('/refund', methods=['GET', 'POST'])
+def fee_refund():
+    return _render_collection_or_refund('R')
+
+
+# ------------------------------------------------------------------
+# 12. FEE CANCEL/REFUND APPROVAL
+# ------------------------------------------------------------------
+@fee_bp.route('/cancel_refund_approval', methods=['GET', 'POST'])
+def cancel_refund_approval():
+    filters = {k: request.values.get(k, '') for k in ('session_id', 'college_id', 'degree_id', 'department_id', 'semester_id', 'req_type', 'fetch')}
+    if request.method == 'POST':
+        action = (request.form.get('action') or '').strip().upper()
+        if action in ('APPROVE', 'REJECT'):
+            st = 'A' if action == 'APPROVE' else 'R'
+            app_id = request.form.get('id')
+            if not app_id:
+                flash('No cancel/refund record selected.', 'warning')
+            else:
+                _ok, cat, msg = FeeManagementModel.update_cancel_refund_status(app_id, st, session.get('user_id'))
+                flash(msg, cat)
+            redir = {k: v for k, v in filters.items() if v}
+            redir['fetch'] = '1'
+            return redirect(url_for('fee.cancel_refund_approval', **redir))
+    rows = FeeManagementModel.get_cancel_refund_requests(filters) if filters['fetch'] == '1' else []
+    tabs, bc = _fee_tabs('Fee Cancel/Refund Approval')
+    return render_template('fee_management/cancel_refund_approval.html',
+                           filters=filters, rows=rows,
+                           sessions=FeeManagementModel.get_sessions(),
+                           colleges=FeeManagementModel.get_colleges(session.get('selected_loc')),
+                           degrees=FeeManagementModel.get_degrees(),
+                           departments=FeeManagementModel.get_departments(),
+                           semesters=FeeManagementModel.get_semesters(),
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+# ------------------------------------------------------------------
+# 13-18. FEE REPORTS & ONLINE TRANSACTIONS
+# ------------------------------------------------------------------
+@fee_bp.route('/report_structure')
+def report_structure():
+    ses_id = safe_int(request.args.get('session_id'), 0)
+    deg_id = safe_int(request.args.get('degree_id'), 0)
+    page = max(1, safe_int(request.args.get('page'), 1))
+    items, total = FeeManagementModel.get_fee_structures_paginated(page=page, per_page=15, session_id=ses_id, degree_id=deg_id)
+    exp = (request.args.get('export') or '').lower()
+    f_headers = ['S.No.', 'Admitted Session', 'Degree Name', 'Total Amount (Rs.)']
+    f_rows = [[i + 1, r['sessionname'], r['degree_display'], f"{float(r['total_amount'] or 0):.2f}"] for i, r in enumerate(items)]
+    if exp == 'excel':
+        return _export_excel('fee_structure_report.xlsx', f_headers, f_rows)
+    if exp == 'pdf':
+        buf = generate_crystal_pdf(
+            title='FEE STRUCTURE REPORT', subtitle='University Approved Semester Fee Structures',
+            filters_meta={'Total Structures': total}, headers=f_headers, rows=f_rows, landscape_mode=False,
+            signature_labels=['Fee Clerk', 'Accounts Officer', 'Registrar / Dean'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="fee_structure_report.pdf"'
+        return resp
+    pagination, page_range = _paginate_meta(page, 15, total)
+    tabs, bc = _fee_tabs('Fee Structure Report')
+    return render_template('fee_management/report_structure.html',
+                           items=items, session_id=ses_id, degree_id=deg_id,
+                           sessions=FeeManagementModel.get_sessions(), degrees=FeeManagementModel.get_degrees(),
+                           pagination=pagination, page_range=page_range,
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+@fee_bp.route('/report_structure/<int:st_id>/<fmt>')
+def report_structure_single(st_id, fmt):
+    """Per-row FeeStructure.pdf / Excel export matching live FeeStructurerpt.aspx."""
+    rows = FeeManagementModel.get_fee_structure_details(st_id)
+    from app.db import DB
+    hdr = DB.fetch_one("""
+        SELECT ISNULL(SES.sessionname, '') AS sessionname,
+               ISNULL(D.degreename, '') + CASE WHEN ISNULL(ST.seatype, '') <> '' THEN ' (' + ST.seatype + ')' ELSE '' END AS degree_display
+        FROM FMS_FeeStructure_Mst M
+        LEFT JOIN SMS_AcademicSession_Mst SES ON M.SsessionId = SES.pk_sessionid
+        LEFT JOIN SMS_Degree_Mst D ON M.DegreeId = D.pk_degreeid
+        LEFT JOIN SMS_SeatType_Mst ST ON M.Fk_Seatid = ST.pk_seatypeid
+        WHERE M.Pk_stid = ?
+    """, [st_id]) or {'sessionname': '', 'degree_display': f'Structure #{st_id}'}
+    headers = ['S.No.', 'Semester', 'Fee Head', 'Amount (Rs.)']
+    data = [[i + 1, r['semester_name'], r['head_name'], f"{float(r['amount'] or 0):.2f}"] for i, r in enumerate(rows)]
+    tot = sum(float(r['amount'] or 0) for r in rows)
+    if fmt.lower() == 'excel':
+        return _export_excel(f'FeeStructure_{st_id}.xlsx', headers, data)
+    buf = generate_crystal_pdf(
+        title='FEE STRUCTURE DETAILS',
+        subtitle=f"{hdr['degree_display']} — Session: {hdr['sessionname']}",
+        filters_meta={'Structure ID': st_id, 'Heads': len(rows)},
+        headers=headers, rows=data, totals_row=['', '', 'TOTAL', f'{tot:,.2f}'],
+        landscape_mode=False, amount_in_words_value=tot,
+        signature_labels=['Fee Clerk', 'Accounts Officer', 'Registrar / Dean'],
+    )
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="FeeStructure_{st_id}.pdf"'
+    return resp
+
+
+def _render_collections(caption, headwise=False, is_receipt=False):
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
+    first_dmy = datetime.now().strftime('01/%m/%Y')
+    filters = {
+        'receipt_for': request.args.get('receipt_for', ''),
+        'receipt_type': request.args.get('receipt_type', ''),
+        'from_date': request.args.get('from_date', first_dmy if is_receipt else today_dmy),
+        'to_date': request.args.get('to_date', today_dmy),
+        'session_id': request.args.get('session_id', ''),
+        'college_id': request.args.get('college_id', ''),
+        'degree_id': request.args.get('degree_id', ''),
+        'department_id': request.args.get('department_id', ''),
+        'semester_id': request.args.get('semester_id', ''),
+        'receipt_no': request.args.get('receipt_no', ''),
+        'student_name': request.args.get('student_name', ''),
+        'admission_no': request.args.get('admission_no', ''),
+        'pay_mode': request.args.get('pay_mode', ''),
+        'report_for': request.args.get('report_for', 'R'),
+        'fetch': request.args.get('fetch', ''),
+    }
+    exp = (request.args.get('export') or '').lower()
+    rows = FeeManagementModel.get_collections_report(filters, headwise=headwise) if (filters['fetch'] == '1' or exp in ('excel', 'pdf')) else []
+    if headwise:
+        c_headers = ['S.No.', 'Fee Head', 'Fee Type', 'Receipts', 'Due Amt', 'Paid Amt', 'Exempt Amt', 'Late Fine']
+        c_rows = [[i + 1, r['head_name'], r['fee_type'], r['receipt_count'], f"{float(r['total_due'] or 0):.2f}", f"{float(r['total_paid'] or 0):.2f}", f"{float(r['total_exempt'] or 0):.2f}", f"{float(r['total_fine'] or 0):.2f}"] for i, r in enumerate(rows)]
+        tot_paid = sum(float(r['total_paid'] or 0) for r in rows)
+        tot_row = ['', 'GRAND TOTAL', '', sum(int(r['receipt_count'] or 0) for r in rows), f"{sum(float(r['total_due'] or 0) for r in rows):,.2f}", f'{tot_paid:,.2f}', f"{sum(float(r['total_exempt'] or 0) for r in rows):,.2f}", f"{sum(float(r['total_fine'] or 0) for r in rows):,.2f}"]
+    else:
+        c_headers = ['S.No.', 'Receipt No', 'Date', 'Admission No', 'Student Name', 'Degree', 'Mode', 'Due', 'Paid', 'Exempt', 'Fine']
+        c_rows = [[i + 1, r['receipt_no'], r['pay_date'], r['admission_no'], r['student_name'], r['degreename'], r['pay_mode'], f"{float(r['due_amt'] or 0):.2f}", f"{float(r['pay_amt'] or 0):.2f}", f"{float(r['exemp_amt'] or 0):.2f}", f"{float(r['late_fine'] or 0):.2f}"] for i, r in enumerate(rows)]
+        tot_paid = sum(float(r['pay_amt'] or 0) for r in rows)
+        tot_row = ['', '', 'GRAND TOTAL', '', f'{len(rows)} Receipts', '', '', f"{sum(float(r['due_amt'] or 0) for r in rows):,.2f}", f'{tot_paid:,.2f}', f"{sum(float(r['exemp_amt'] or 0) for r in rows):,.2f}", f"{sum(float(r['late_fine'] or 0) for r in rows):,.2f}"]
+    if exp == 'excel':
+        return _export_excel('fee_collections_headwise.xlsx' if headwise else 'fee_collections.xlsx', c_headers, c_rows)
+    if exp == 'pdf':
+        if is_receipt:
+            from app.fee_receipt_pdf import generate_fee_receipt_pdf
+            receipt_objs = []
+            for r in rows[:50]:
+                full = FeeManagementModel.get_receipt_full_details(r['id'])
+                if full:
+                    receipt_objs.append(full)
+            if not receipt_objs:
+                flash('No fee receipts found for the selected filters.', 'warning')
+                return redirect(url_for('fee.report_receipt', **{k: v for k, v in filters.items() if v}))
+            buf = generate_fee_receipt_pdf(receipt_objs)
+            resp = make_response(buf.getvalue())
+            resp.headers['Content-Type'] = 'application/pdf'
+            resp.headers['Content-Disposition'] = 'inline; filename="CCS_HAU_Fee_Receipt.pdf"'
+            return resp
+        rpt_mode_label = 'Student Wise' if filters['report_for'] == 'S' else 'Receipt Wise'
+        buf = generate_crystal_pdf(
+            title=f'FEE MANAGEMENT — {caption.upper()}',
+            subtitle=f"{'Head Wise Summary' if headwise else rpt_mode_label} | Period: {filters['from_date']} to {filters['to_date']}",
+            filters_meta={'From': filters['from_date'], 'To': filters['to_date'], 'Mode': filters['pay_mode'] or 'All'},
+            headers=c_headers, rows=c_rows, totals_row=tot_row, landscape_mode=True,
+            amount_in_words_value=tot_paid, signature_labels=['Cashier / Fee Clerk', 'Accounts Officer', 'Dean / Comptroller'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="fee_{"headwise" if headwise else "collections"}.pdf"'
+        return resp
+    tabs, bc = _fee_tabs(caption)
+    return render_template('fee_management/report_collections.html',
+                           heading=caption, headwise=headwise, is_receipt=is_receipt,
+                           filters=filters, rows=rows,
+                           sessions=FeeManagementModel.get_sessions(),
+                           colleges=FeeManagementModel.get_colleges(session.get('selected_loc')),
+                           degrees=FeeManagementModel.get_degrees(),
+                           departments=FeeManagementModel.get_departments(),
+                           semesters=FeeManagementModel.get_semesters(),
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+@fee_bp.route('/receipt/<int:col_id>/pdf')
+def receipt_pdf(col_id):
+    """Official CCS HAU Fee Receipt PDF (Original + Duplicate) matching live Recept.aspx."""
+    from app.fee_receipt_pdf import generate_fee_receipt_pdf
+    rec = FeeManagementModel.get_receipt_full_details(col_id)
+    if not rec:
+        flash('Fee receipt not found.', 'warning')
+        return redirect(url_for('fee.report_receipt'))
+    buf = generate_fee_receipt_pdf(rec)
+    fname = safe_filename(f"Fee_Receipt_{rec['receipt_no'] or col_id}.pdf", default=f"Fee_Receipt_{col_id}.pdf", ext=".pdf")
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+    return resp
+
+
+@fee_bp.route('/receipt/<int:col_id>/view')
+def receipt_view(col_id):
+    """Official Fee Collection Details view matching live FeeCollection_View.aspx."""
+    rec = FeeManagementModel.get_receipt_full_details(col_id)
+    if not rec:
+        flash('Fee receipt not found.', 'warning')
+        return redirect(url_for('fee.report_receipt'))
+    tabs, bc = _fee_tabs('Fee Receipt')
+    return render_template('fee_management/fee_receipt_detail.html',
+                           receipt=rec, fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+@fee_bp.route('/report_collections')
+def report_collections():
+    return _render_collections('Fee Collections', headwise=False)
+
+
+@fee_bp.route('/report_collections_headwise')
+def report_collections_headwise():
+    return _render_collections('Fee Collections Head wise', headwise=True)
+
+
+@fee_bp.route('/report_receipt')
+def report_receipt():
+    return _render_collections('Fee Receipt', headwise=False, is_receipt=True)
+
+
+@fee_bp.route('/report_dues')
+def report_dues():
+    filters = {k: request.args.get(k, '') for k in ('session_id', 'college_id', 'degree_id', 'department_id', 'semester_id', 'admission_no', 'student_name', 'only_dues', 'fetch')}
+    exp = (request.args.get('export') or '').lower()
+    rows = FeeManagementModel.get_student_dues(filters) if (filters['fetch'] == '1' or exp in ('excel', 'pdf')) else []
+    if filters['only_dues']:
+        rows = [r for r in rows if float(r['balance_due'] or 0) > 0]
+    d_headers = ['S.No.', 'Admission No', 'Student Name', 'Degree', 'Class', 'Total Due', 'Total Paid', 'Exempt', 'Balance Due']
+    d_rows = [[i + 1, r['admission_no'], r['student_name'], r['degreename'], r['semester_roman'], f"{float(r['total_due'] or 0):.2f}", f"{float(r['total_paid'] or 0):.2f}", f"{float(r['total_exempt'] or 0):.2f}", f"{float(r['balance_due'] or 0):.2f}"] for i, r in enumerate(rows)]
+    tot_bal = sum(float(r['balance_due'] or 0) for r in rows)
+    tot_row = ['', '', 'GRAND TOTAL', f'{len(rows)} Students', '', f"{sum(float(r['total_due'] or 0) for r in rows):,.2f}", f"{sum(float(r['total_paid'] or 0) for r in rows):,.2f}", f"{sum(float(r['total_exempt'] or 0) for r in rows):,.2f}", f'{tot_bal:,.2f}']
+    if exp == 'excel':
+        return _export_excel('student_dues.xlsx', d_headers, d_rows)
+    if exp == 'pdf':
+        buf = generate_crystal_pdf(
+            title='STUDENT FEE DUES REPORT', subtitle='Pending Fee Balance Statement',
+            filters_meta={'Total Students': len(rows)}, headers=d_headers, rows=d_rows, totals_row=tot_row,
+            landscape_mode=True, amount_in_words_value=tot_bal,
+            signature_labels=['Fee Clerk', 'Accounts Officer', 'Dean of College'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="student_dues.pdf"'
+        return resp
+    tabs, bc = _fee_tabs('Student Dues')
+    return render_template('fee_management/report_dues.html',
+                           filters=filters, rows=rows,
+                           sessions=FeeManagementModel.get_sessions(),
+                           colleges=FeeManagementModel.get_colleges(session.get('selected_loc')),
+                           degrees=FeeManagementModel.get_degrees(),
+                           departments=FeeManagementModel.get_departments(),
+                           semesters=FeeManagementModel.get_semesters(),
+                           fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+@fee_bp.route('/online_transactions')
+def online_transactions():
+    enroll_no = safe_str(request.args.get('enroll_no'), 50)
+    student, txns = FeeManagementModel.get_online_transactions(enroll_no) if enroll_no else (None, [])
+    tabs, bc = _fee_tabs('Student Online Transactions')
+    return render_template('fee_management/online_transactions.html',
+                           enroll_no=enroll_no, student=student, txns=txns,
+                           fee_tabs=tabs, fee_breadcrumb=bc)

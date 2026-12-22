@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ heading }}</span>
+    </div>
+    <div style="padding:15px;">
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="18%">College</td><td class="colon">:</td>
+                    <td width="32%">
+                        <select name="college_id" class="dropdown w-250" required>
+                            <option value="">-- Select College --</option>
+                            {% for c in colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="18%">{{ session_label }}</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" class="dropdown w-250" required>
+                            <option value="">-- Select {{ session_label }} --</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Semester</td><td class="colon">:</td>
+                    <td>
+                        <select name="sem_type" class="dropdown w-200" required>
+                            <option value="">-- Select Semester --</option>
+                            <option value="1" {% if filters.sem_type == '1' %}selected{% endif %}>Odd Semester</option>
+                            <option value="2" {% if filters.sem_type == '2' %}selected{% endif %}>Even Semester</option>
+                        </select><span class="required">*</span>
+                    </td>
+                    {% if show_grace %}
+                    <td class="vtext">Is Grace?</td><td class="colon">:</td>
+                    <td><label><input type="checkbox" name="is_grace" value="1" {% if filters.is_grace %}checked{% endif %}> YES</label></td>
+                    {% else %}
+                    <td colspan="3"></td>
+                    {% endif %}
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:12px;">
+                        <button type="submit" name="action" value="VIEW" class="button-common">VIEW</button>
+                        <button type="submit" name="action" value="PDF" formtarget="_blank" class="button-common">VIEW PDF</button>
+                        <button type="submit" name="action" value="EXCEL" class="button-common">EXPORT EXCEL</button>
+                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; padding:2px 10px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin:12px 0; padding:8px 12px; background:#f9f9f9; border:1px solid #ddd; font-size:11px;">
+            <strong>Status Legend:</strong>
+            <span style="background:#fff3cd; padding:2px 8px; margin-left:8px; border:1px solid #e0c46c;">Pending HOD Approval - Yellow</span>
+            <span style="background:#cfe2ff; padding:2px 8px; margin-left:8px; border:1px solid #8eb5f0;">Pending Internal Submit - Blue</span>
+            <span style="background:#d4edda; padding:2px 8px; margin-left:8px; border:1px solid #85c795;">All Approval Complete - Green</span>
+        </div>
+
+        <div class="tablesubheading"><span class="subheadingborderbottom">Marks Entry Status Detail ({{ rows|length }})</span></div>
+        <table class="table-grid-view">
+            <thead>
+                <tr class="header-style">
+                    <th>S.No.</th><th>Degree</th><th>Semester</th><th>Course Code</th><th>Course Name</th>
+                    <th>Total Students</th><th>Marks Entered</th><th>HOD Appr.</th><th>DeanPGS Appr.</th><th>COE Appr.</th><th>Registrar Appr.</th><th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr style="background:{{ r.status_color }};">
+                    <td align="center">{{ loop.index }}</td>
+                    <td>{{ r.degreename }}</td>
+                    <td align="center">{{ r.semester_roman }}</td>
+                    <td>{{ r.coursecode }}</td>
+                    <td>{{ r.coursename }}</td>
+                    <td align="center">{{ r.total_students }}</td>
+                    <td align="center">{{ r.marks_entered }}</td>
+                    <td align="center">{{ 'Yes' if r.hod_approved else 'Pending' }}</td>
+                    <td align="center">{{ 'Yes' if r.deanpgs_approved else '-' }}</td>
+                    <td align="center">{{ 'Yes' if r.coe_approved else 'Pending' }}</td>
+                    <td align="center">{{ 'Yes' if r.reg_approved else 'Pending' }}</td>
+                    <td align="center"><b>{{ r.status_text }}</b></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="12" align="center" style="padding:10px;">Select College, Session & Semester and click VIEW.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

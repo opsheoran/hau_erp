@@ -5,173 +5,164 @@
 {% endblock %}
 
 {% block content %}
-<form method="POST">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="target_emp_id" value="{{ employee_info.pk_empid if employee_info else '' }}">
-    <input type="hidden" name="loan_id" value="{{ edit_data.id if edit_data else '' }}">
+{% include 'establishment/_search_modal.html' %}
 
-    <!-- SHARED SEARCH MODAL -->
-    {% include 'establishment/_search_modal.html' %}
+<div class="hau-card">
+    <form method="POST" action="{{ url_for('establishment.employee_loan_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_loan_details') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="target_emp_id" value="{{ employee_info.pk_empid if employee_info else '' }}">
+        <input type="hidden" name="loan_id" value="{{ edit_data.id if edit_data else '' }}">
 
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-        <tbody>
-            <tr>
-                <td colspan="7" class="tableheading">
-                    <span class="mainheadingborderbottom">Employee Loan Details</span>
-                </td>
-            </tr>
-            <tr><td colspan="7" height="15"></td></tr>
-            
-            <tr>
-                <td class="vtext" width="15%">Employee Code</td>
-                <td class="colon">:</td>
-                <td class="required" width="30%">
-                    <input name="empcode" type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
-                    <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
-                        <img src="{{ url_for('static', filename='srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;">
-                    </a>
-                    <span class="required">*</span>
-                </td>
-                <td width="2%"></td>
-                <td class="vtext" width="15%">Employee Name</td>
-                <td class="colon">:</td>
-                <td width="30%">
-                    <input type="text" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly>
-                </td>
-            </tr>
-            <tr>
-                <td class="vtext">Department</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="text" class="textbox w-250" value="{{ employee_info.dept_name if employee_info else '' }}" readonly>
-                </td>
-                <td></td>
-                <td class="vtext">Designation</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="text" class="textbox w-250" value="{{ employee_info.designation if employee_info else '' }}" readonly>
-                </td>
-            </tr>
-            
-            <tr><td colspan="7" height="10"></td></tr>
-            <tr>
-                <td class="vtext">Date</td>
-                <td class="colon">:</td>
-                <td class="required">
-                    <input name="loan_date" type="text" class="textboxdate w-150" value="{{ edit_data.date_fmt if edit_data else '' }}" required placeholder="DD/MM/YYYY">
-                    <span class="required">*</span>
-                </td>
-                <td></td>
-                <td class="vtext">Amount</td>
-                <td class="colon">:</td>
-                <td class="required">
-                    <input name="amount" type="text" class="textbox w-150" value="{{ edit_data.Amount if edit_data else '' }}" required onkeypress="return isNumberKey(event)">
-                    <span class="required">*</span>
-                </td>
-            </tr>
-            <tr>
-                <td class="vtext">Purpose</td>
-                <td class="colon">:</td>
-                <td class="required">
-                    <textarea name="purpose" class="textbox w-300" rows="2" required>{{ edit_data.Purpose if edit_data else '' }}</textarea>
-                    <span class="required">*</span>
-                </td>
-                <td></td>
-                <td class="vtext">Type</td>
-                <td class="colon">:</td>
-                <td class="required">
-                    <input name="type" type="text" class="textbox w-200" value="{{ edit_data.Type if edit_data else '' }}" required>
-                    <span class="required">*</span>
-                </td>
-            </tr>
-            <tr>
-                <td class="vtext">Status</td>
-                <td class="colon">:</td>
-                <td class="required">
-                    <input name="status" type="text" class="textbox w-200" value="{{ edit_data.Status if edit_data else '' }}" required>
-                    <span class="required">*</span>
-                </td>
-                <td colspan="4"></td>
-            </tr>
-            
-            <tr><td colspan="7" height="20"></td></tr>
-            <tr>
-                <td colspan="2"></td>
-                <td colspan="5">
-                    {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
-                    <input type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">
-                    {% endif %}
-                    <input type="submit" name="action" value="RESET" class="button-common" formnovalidate>
-                </td>
-            </tr>
-            
-            {% if employee_info %}
-            <tr><td colspan="7" height="30"></td></tr>
-            <tr>
-                <td colspan="7" class="tablesubheading">
-                    <span class="subheadingborderbottom">List of Employee Loan Details</span>
-                </td>
-            </tr>
-            <tr><td colspan="7" height="10"></td></tr>
-            
-            <tr>
-                <td colspan="7">
-                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
-                        <thead>
-                            <tr class="header-style">
-                                <th width="5%">S. No.</th>
-                                <th width="15%">Date</th>
-                                <th width="15%">Amount</th>
-                                <th width="25%">Purpose</th>
-                                <th width="15%">Type</th>
-                                <th width="15%">Status</th>
-                                <th width="10%">EDIT / DELETE</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for l in loans %}
-                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                                <td align="center">{{ loop.index }}</td>
-                                <td align="center">{{ l.date_fmt }}</td>
-                                <td align="right" style="padding-right:10px;">{{ l.Amount }}</td>
-                                <td>{{ l.Purpose }}</td>
-                                <td>{{ l.Type }}</td>
-                                <td>{{ l.Status }}</td>
-                                <td align="center">
-                                    <a href="{{ url_for('establishment.employee_loan_details', emp_id=emp_id, edit_id=l.id) }}">
-                                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
-                                    </a>
-                                    {% if perm.AllowDelete %}
-                                    &nbsp;
-                                    <a href="{{ url_for('establishment.employee_loan_details', emp_id=emp_id, delete_id=l.id) }}" onclick="return confirm('Are you sure?')">
-                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
-                                    </a>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="7" align="center" style="padding:10px;">No loan details found.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </td>
-            </tr>
-            {% endif %}
-        </tbody>
-    </table>
-</form>
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td colspan="7" class="tableheading">
+                        <span class="mainheadingborderbottom">Employee Loan Details</span>
+                    </td>
+                </tr>
+                <tr><td colspan="7" height="12"></td></tr>
+
+                <tr>
+                    <td class="vtext" width="18%">Employee Code</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="30%">
+                        <input name="empcode" type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
+                        <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" alt="Search" border="0" style="vertical-align:middle; cursor:pointer;">
+                        </a>
+                        <span class="required">*</span>
+                    </td>
+                    <td width="2%"></td>
+                    <td class="vtext" width="18%">Department</td>
+                    <td class="colon">:</td>
+                    <td width="30%">
+                        <input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.dept_name if employee_info else '' }}" readonly>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">Designation</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.designation if employee_info else '' }}" readonly></td>
+                </tr>
+
+                <tr><td colspan="7" height="8"></td></tr>
+                <tr>
+                    <td class="vtext">Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input name="loan_date" id="txtLoanDate" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.date_fmt if edit_data and edit_data.date_fmt else '' }}" required placeholder="DD/MM/YYYY">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtLoanDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
+                        <span class="required">*</span>
+                    </td>
+                    <td></td>
+                    <td class="vtext">Amount</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input name="amount" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.Amount if edit_data and edit_data.Amount is not none else '' }}" onkeypress="return isNumberKey(event)">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Purpose</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <textarea name="purpose" class="textboxmultiline w-250" rows="2">{{ edit_data.Purpose if edit_data else '' }}</textarea>
+                    </td>
+                    <td></td>
+                    <td class="vtext">Type</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input name="type" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.Type if edit_data else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Status</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input name="status" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.Status if edit_data else '' }}">
+                    </td>
+                    <td colspan="4"></td>
+                </tr>
+
+                <tr><td colspan="7" height="14"></td></tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="5">
+                        {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
+                        <button type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
+                        {% endif %}
+                        <a href="{{ url_for('establishment.employee_loan_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_loan_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+
+    {% if employee_info %}
+    <div style="margin-top:20px;">
+        <div class="tablesubheading" style="background:#2d5a27; color:#fff;">List of Employee Loan Details</div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:6px;">
+            <thead>
+                <tr class="header-style">
+                    <th width="6%">S. No.</th>
+                    <th width="13%">Date</th>
+                    <th width="13%">Amount</th>
+                    <th width="26%">Purpose</th>
+                    <th width="14%">Type</th>
+                    <th width="14%">Status</th>
+                    <th width="7%">EDIT</th>
+                    <th width="7%">DELETE</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in loans %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td align="center">{{ l.date_fmt or '' }}</td>
+                    <td align="right" style="padding-right:10px;">{{ l.Amount if l.Amount is not none else '' }}</td>
+                    <td>{{ l.Purpose or '' }}</td>
+                    <td>{{ l.Type or '' }}</td>
+                    <td>{{ l.Status or '' }}</td>
+                    <td align="center">
+                        <a href="{{ url_for('establishment.employee_loan_details', emp_id=emp_id, edit_id=l.id) }}">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
+                        </a>
+                    </td>
+                    <td align="center">
+                        {% if perm.AllowDelete %}
+                        <form method="POST" action="{{ url_for('establishment.employee_loan_details', emp_id=emp_id) }}" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="target_emp_id" value="{{ emp_id }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="delete_id" value="{{ l.id }}">
+                            <button type="submit" style="border:none; background:none; cursor:pointer; padding:0;">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </button>
+                        </form>
+                        {% else %}-{% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" align="center" style="padding:10px;">No loan details found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
     function selectItem(id, name) {
-        window.location.href = "{{ url_for('establishment.employee_loan_details') }}?emp_id=" + id;
+        window.location.href = "{{ url_for('establishment.employee_loan_details') }}?emp_id=" + encodeURIComponent(id);
     }
     function isNumberKey(evt) {
-        var charCode = (evt.which) ? evt.which : event.keyCode
-        if (charCode > 31 && (charCode < 48 || charCode > 57) && charCode != 46)
-            return false;
-        return true;
+        var charCode = (evt.which) ? evt.which : evt.keyCode;
+        return !(charCode > 31 && (charCode < 48 || charCode > 57) && charCode != 46);
     }
 </script>
 {% endblock %}

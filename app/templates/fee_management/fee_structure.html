@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Fee Structure</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="fsForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="pk_id" id="fs_id">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Admitted Session</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="session_id" id="fs_ses" class="textbox w-200" required>
+                            <option value="">Select Admitted Session</option>
+                            {% for s in sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Degree Name</td><td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <select name="degree_id" id="fs_deg" class="textbox w-250" required>
+                            <option value="">Select Degree Name</option>
+                            {% for d in degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Seat Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="seat_id" id="fs_seat" class="textbox w-200" required>
+                            <option value="">Select Seat Type</option>
+                            {% for st in seat_types %}<option value="{{ st.id }}">{{ st.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="fs_br" class="textbox w-250">
+                            <option value="0">Select Department</option>
+                            {% for b in departments %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fee Collection Mode</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:12px;"><input type="radio" name="collection_mode" value="0" checked> Semester Wise</label>
+                        <label><input type="radio" name="collection_mode" value="1"> Year Wise</label>
+                    </td>
+                    <td class="vtext">Semester / Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" class="textbox w-150">
+                            {% for sem in semesters %}<option value="{{ sem.id }}">{{ sem.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin-top:12px; max-height:220px; overflow-y:auto; border:1px solid #ddd;">
+                <table class="table-grid-view" width="100%">
+                    <thead><tr class="header-style"><th width="6%">S.No.</th><th>Fee Head</th><th width="20%">Fee Type</th><th width="16%">Amount (INR)</th></tr></thead>
+                    <tbody>
+                        {% for h in fee_heads %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ h.name }}</td>
+                            <td>{{ h.fee_type_name }}</td>
+                            <td align="center"><input type="number" step="0.01" min="0" name="head_amt_{{ h.id }}" value="0" class="textbox w-100"></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div style="margin-top:10px;">
+                <input type="submit" value="SAVE" class="button-common">
+                <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('fs_id').value='';document.getElementById('fsForm').reset();">
+            </div>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Fee Structures</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th><th width="14%">Admitted Session</th><th>Degree Name</th>
+                        <th width="12%">Total (INR)</th><th width="6%">VIEW</th><th width="6%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ r.sessionname }}</td>
+                        <td align="left"><b>{{ r.degree_display }}</b></td>
+                        <td align="right">{{ '%.2f'|format(r.total_amount) }}</td>
+                        <td><button type="button" class="button-common" onclick="viewDetails({{ r.id }})">View</button></td>
+                        <td>
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this Fee Structure?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="id" value="{{ r.id }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+        </div>
+        <div id="dtlBox" style="display:none; margin-top:15px; border:1px solid #2d5a27; padding:10px;"></div>
+    </div>
+</div>
+<script>
+async function viewDetails(id) {
+    const rows = await (await fetch('/fee/api/structure_details/' + encodeURIComponent(id))).json();
+    const box = document.getElementById('dtlBox');
+    box.textContent = '';
+    const hdr = document.createElement('div');
+    hdr.className = 'tablesubheading';
+    hdr.textContent = 'Fee Structure Breakdown (ID #' + id + ')';
+    box.appendChild(hdr);
+    const tbl = document.createElement('table');
+    tbl.className = 'table-grid-view';
+    tbl.style.width = '100%';
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+    htr.className = 'header-style';
+    ['Semester', 'Fee Head', 'Amount'].forEach(t => {
+        const th = document.createElement('th');
+        th.textContent = t;
+        htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    tbl.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    rows.forEach(r => {
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td'); td1.align = 'center'; td1.textContent = r.semester_name || '';
+        const td2 = document.createElement('td'); td2.textContent = r.head_name || '';
+        const td3 = document.createElement('td'); td3.align = 'right'; td3.textContent = Number(r.amount || 0).toFixed(2);
+        tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+        tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    box.appendChild(tbl);
+    box.style.display = 'block';
+}
+</script>
+{% endblock %}

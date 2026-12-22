@@ -113,6 +113,7 @@
     </form>
 
     <form id="reportForm" method="POST" style="display:none;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="VIEW_REPORT">
         <input type="hidden" name="college_id" id="rCollege">
         <input type="hidden" name="session_id" id="rSession">
@@ -132,6 +133,7 @@
 
         <div id="singlePanel" style="display:none; padding:10px; border:1px solid #ddd; background:#fdfdfd;">
             <form method="POST" onsubmit="return validateSingleTransfer()">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="TRANSFER_SINGLE">
                 <table width="100%" class="form-table">
                     <tr>
@@ -183,6 +185,7 @@
 
         <div id="swapPanel" style="display:none; padding:10px; border:1px solid #ddd; background:#fdfdfd;">
             <form method="POST" onsubmit="return validateSwap()">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="SWAP">
                 <table width="100%" class="form-table">
                     <tr>
@@ -296,14 +299,19 @@ function setDisabled(selectEl, disabled) {
     }
 }
 
+function setSingleOpt(sel, val, txt) {
+    if (!sel) return;
+    sel.replaceChildren();
+    const o = document.createElement('option'); o.value = val; o.textContent = txt; sel.appendChild(o);
+}
+
 async function onCollegeChange() {
     const collegeId = document.getElementById('ddlCollege').value;
 
-    // Reset dependent fields
     document.getElementById('ddlSession').value = '';
-    document.getElementById('ddlDegree').innerHTML = '<option value="">-- Select Degree --</option>';
+    setSingleOpt(document.getElementById('ddlDegree'), '', '-- Select Degree --');
     document.getElementById('ddlSemester').value = '';
-    document.getElementById('ddlBranch').innerHTML = '<option value="0">--Select Department--</option>';
+    setSingleOpt(document.getElementById('ddlBranch'), '0', '--Select Department--');
     document.getElementById('txtYear').value = '';
     document.getElementById('txtAdmissionNo').value = '';
     document.getElementById('txtStudentName').value = '';
@@ -316,15 +324,12 @@ async function onCollegeChange() {
 
 async function loadDegrees(collegeId) {
     try {
-        const resp = await fetch(`{{ url_for('academics.get_college_degrees_api', college_id=0) }}`.replace('/0/', `/${collegeId}/`));
+        const resp = await fetch(`{{ url_for('academics.get_college_degrees_api', college_id=0) }}`.replace('/0/', `/${encodeURIComponent(collegeId)}/`));
         const rows = await resp.json();
         const ddl = document.getElementById('ddlDegree');
-        ddl.innerHTML = '<option value="">-- Select Degree --</option>';
+        setSingleOpt(ddl, '', '-- Select Degree --');
         (rows || []).forEach(r => {
-            const opt = document.createElement('option');
-            opt.value = r.id;
-            opt.textContent = r.name;
-            ddl.appendChild(opt);
+            const opt = document.createElement('option'); opt.value = r.id; opt.textContent = r.name; ddl.appendChild(opt);
         });
     } catch (e) {
         console.error('Degree load failed', e);
@@ -334,10 +339,9 @@ async function loadDegrees(collegeId) {
 async function onDegreeChange() {
     const degreeId = document.getElementById('ddlDegree').value;
 
-    // Reset semester/branch/year on degree change (as per live behavior)
     document.getElementById('ddlSemester').value = '';
     document.getElementById('txtYear').value = '';
-    document.getElementById('ddlBranch').innerHTML = '<option value="0">--Select Department--</option>';
+    setSingleOpt(document.getElementById('ddlBranch'), '0', '--Select Department--');
     setDisabled(document.getElementById('ddlBranch'), true);
 
     setDisabled(document.getElementById('ddlSemester'), !degreeId);
@@ -348,15 +352,12 @@ async function onDegreeChange() {
 
 async function loadBranches(degreeId) {
     try {
-        const resp = await fetch(`{{ url_for('academics.get_degree_branches_api', degree_id=0) }}`.replace('/0', `/${degreeId}`));
+        const resp = await fetch(`{{ url_for('academics.get_degree_branches_api', degree_id=0) }}`.replace('/0', `/${encodeURIComponent(degreeId)}`));
         const rows = await resp.json();
         const ddl = document.getElementById('ddlBranch');
-        ddl.innerHTML = '<option value="0">--Select Department--</option>';
+        setSingleOpt(ddl, '0', '--Select Department--');
         (rows || []).forEach(r => {
-            const opt = document.createElement('option');
-            opt.value = r.id;
-            opt.textContent = r.name;
-            ddl.appendChild(opt);
+            const opt = document.createElement('option'); opt.value = r.id; opt.textContent = r.name; ddl.appendChild(opt);
         });
         setDisabled(ddl, (rows || []).length === 0);
     } catch (e) {

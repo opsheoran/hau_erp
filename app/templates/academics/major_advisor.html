@@ -113,6 +113,7 @@
                         <td class="vtext">Advisor Name</td>
                         <td class="colon">:</td>
                         <td class="required">
+                            <input type="text" class="textbox w-300" placeholder="Quick filter advisor by name / code..." style="margin-bottom:4px; display:block;" oninput="(function(q){const s=document.getElementById('ddlAdvisor');const v=q.toLowerCase();for(let i=1;i<s.options.length;i++){s.options[i].hidden=v&&!s.options[i].text.toLowerCase().includes(v);}})(this.value)">
                             <select name="advisor_id" id="ddlAdvisor" class="textbox w-300" required onchange="loadAdvisorStudents(this)">
                                 <option value="">--Select Employees--</option>
                                 {% for e in lookups.employees %}
@@ -349,32 +350,54 @@
 {% include "includes/emp_search_modal.html" %}
 
 <script>
+const EDIT_ICON_URL = "{{ url_for('static', filename='images/Edit.gif') }}";
+const DEL_ICON_URL = "{{ url_for('static', filename='images/Delete.gif') }}";
+
+function resetDdl(ddl, val, text) {
+    if (!ddl) return;
+    ddl.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = text;
+    ddl.appendChild(o);
+}
+
+function appendEmptyRow(tbody, colspan, text) {
+    tbody.replaceChildren();
+    const tr = document.createElement('tr');
+    tr.className = 'item-style';
+    const td = document.createElement('td');
+    td.colSpan = colspan;
+    td.align = 'center';
+    td.style.cssText = 'padding:15px; color:#999;';
+    td.textContent = text;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+}
+
 function showAdvisorStudents(empId) {
-    if(!empId) return;
+    if (!empId) return;
     const sessionId = document.querySelector('select[name="session_id"]').value;
-    
-    fetch('/academics/api/advisor/' + empId + '/students?session_id=' + sessionId)
+    fetch('/academics/api/advisor/' + encodeURIComponent(empId) + '/students?session_id=' + encodeURIComponent(sessionId))
         .then(res => res.json())
         .then(data => {
             const tbody = document.querySelector('#advisorStudentsTable tbody');
-            tbody.innerHTML = "";
-            
-            if(data && data.length > 0) {
-                let html = '';
+            tbody.replaceChildren();
+            if (data && data.length > 0) {
                 data.forEach((s, index) => {
-                    let c = (index + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
-                    html += `<tr class="${c}" align="center">
-                        <td>${index + 1}</td>
-                        <td align="left">${s.fullname || ''}</td>
-                        <td align="left">${s.AdmissionNo || ''}</td>
-                        <td align="left">${s.enrollmentno || ''}</td>
-                        <td align="left">${s.degreename || ''}</td>
-                        <td align="left">${s.Branchname || ''}</td>
-                    </tr>`;
+                    const tr = document.createElement('tr');
+                    tr.className = (index + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
+                    tr.align = 'center';
+                    [String(index + 1), s.fullname || '', s.AdmissionNo || '', s.enrollmentno || '', s.degreename || '', s.Branchname || ''].forEach((val, ci) => {
+                        const td = document.createElement('td');
+                        if (ci > 0) td.align = 'left';
+                        td.textContent = val;
+                        tr.appendChild(td);
+                    });
+                    tbody.appendChild(tr);
                 });
-                tbody.innerHTML = html;
             } else {
-                tbody.innerHTML = '<tr class="item-style"><td colspan="6" align="center" style="padding:15px; color:#999;">No students allocated to this advisor for the selected session.</td></tr>';
+                appendEmptyRow(tbody, 6, 'No students allocated to this advisor for the selected session.');
             }
             document.getElementById('advisorStudentsModal').style.display = 'block';
         })
@@ -383,135 +406,133 @@ function showAdvisorStudents(empId) {
 
 function localLoadDegrees(collegeId, targetId) {
     if (!collegeId || collegeId === '0') return;
-    fetch('/academics/api/college/' + collegeId + '/degrees?is_pg_phd=1')
+    fetch('/academics/api/college/' + encodeURIComponent(collegeId) + '/degrees?is_pg_phd=1')
         .then(res => res.json())
         .then(data => {
-            let ddl = document.getElementById(targetId);
-            ddl.innerHTML = '<option value="0">--Select--</option>';
-            data.forEach(d => {
-                ddl.innerHTML += `<option value="${d.id}">${d.name}</option>`;
+            const ddl = document.getElementById(targetId);
+            resetDdl(ddl, '0', '--Select--');
+            (data || []).forEach(d => {
+                const o = document.createElement('option');
+                o.value = d.id;
+                o.textContent = d.name;
+                ddl.appendChild(o);
             });
         });
 }
 
 function localLoadBranches(degreeId, targetId) {
     if (!degreeId || degreeId === '0') return;
-    let url = '/academics/api/degree/' + degreeId + '/branches';
+    let url = '/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches';
     {% if user_dept %}
     url += '?dept_id={{ user_dept }}';
     {% endif %}
     fetch(url)
         .then(res => res.json())
         .then(data => {
-            let ddl = document.getElementById(targetId);
-            ddl.innerHTML = '<option value="0">--Select--</option>';
-            if (data && data.length > 0) {
-                data.forEach(b => {
-                    ddl.innerHTML += `<option value="${b.id}">${b.name}</option>`;
-                });
-            }
+            const ddl = document.getElementById(targetId);
+            resetDdl(ddl, '0', '--Select--');
+            (data || []).forEach(b => {
+                const o = document.createElement('option');
+                o.value = b.id;
+                o.textContent = b.name;
+                ddl.appendChild(o);
+            });
         });
 }
 
 function loadCommittee(sid) {
-    let tbody = document.getElementById('tbodyCommittee');
-    if(!sid) {
-        tbody.innerHTML = '<tr class="item-style"><td colspan="10" align="center" style="padding:15px; color:#999;">Select a student to view their committee.</td></tr>';
+    const tbody = document.getElementById('tbodyCommittee');
+    if (!sid) {
+        appendEmptyRow(tbody, 10, 'Select a student to view their committee.');
         return;
     }
-    fetch('/academics/api/student/' + sid + '/committee?type=major')
+    fetch('/academics/api/student/' + encodeURIComponent(sid) + '/committee?type=major')
         .then(res => res.json())
         .then(data => {
-            tbody.innerHTML = '';
-            
-            if(data.length > 0) {
+            tbody.replaceChildren();
+            if (data && data.length > 0) {
                 data.forEach((item, index) => {
-                    let row = `<tr class="${index % 2 === 0 ? 'item-style' : 'item-style-alt'}" align="center">
-                        <td>${index + 1}</td>
-                        <td align="left">${item.student_name || '-'}</td>
-                        <td align="left">${item.role_name || '-'}</td>
-                        <td align="left">${item.role_name || '-'}</td>
-                        <td align="left"><a href="javascript:void(0);" onclick="showAdvisorStudents('${item.fk_empid}')"><b>${item.advisor_name || '-'}</b></a></td>
-                        <td align="left">${item.designation || '-'}</td>
-                        <td align="left">${item.department || '-'}</td>
-                        <td align="left">${item.specialization || '-'}</td>
-                        <td align="center"><img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" title="Edit"></td>
-                        <td align="center"><img src="{{ url_for('static', filename='images/Delete.gif') }}" style="cursor:pointer" title="Delete"></td>
-                    </tr>`;
-                    tbody.innerHTML += row;
-                    
-                    if(item.fk_statusid == 1) {
-                        let ddlAdvisor = document.getElementById('ddlAdvisor');
+                    const tr = document.createElement('tr');
+                    tr.className = index % 2 === 0 ? 'item-style' : 'item-style-alt';
+                    tr.align = 'center';
+
+                    const td0 = document.createElement('td'); td0.textContent = String(index + 1); tr.appendChild(td0);
+                    [item.student_name || '-', item.role_name || '-', item.role_name || '-'].forEach(v => {
+                        const td = document.createElement('td'); td.align = 'left'; td.textContent = v; tr.appendChild(td);
+                    });
+
+                    const tdAdv = document.createElement('td'); tdAdv.align = 'left';
+                    const aAdv = document.createElement('a'); aAdv.href = 'javascript:void(0);';
+                    aAdv.addEventListener('click', () => showAdvisorStudents(item.fk_empid));
+                    const bAdv = document.createElement('b'); bAdv.textContent = item.advisor_name || '-';
+                    aAdv.appendChild(bAdv); tdAdv.appendChild(aAdv); tr.appendChild(tdAdv);
+
+                    [item.designation || '-', item.department || '-', item.specialization || '-'].forEach(v => {
+                        const td = document.createElement('td'); td.align = 'left'; td.textContent = v; tr.appendChild(td);
+                    });
+
+                    const tdE = document.createElement('td'); tdE.align = 'center';
+                    const imgE = document.createElement('img'); imgE.src = EDIT_ICON_URL; imgE.style.cursor = 'pointer'; imgE.title = 'Edit';
+                    tdE.appendChild(imgE); tr.appendChild(tdE);
+
+                    const tdD = document.createElement('td'); tdD.align = 'center';
+                    const imgD = document.createElement('img'); imgD.src = DEL_ICON_URL; imgD.style.cursor = 'pointer'; imgD.title = 'Delete';
+                    tdD.appendChild(imgD); tr.appendChild(tdD);
+
+                    tbody.appendChild(tr);
+
+                    if (item.fk_statusid == 1) {
+                        const ddlAdvisor = document.getElementById('ddlAdvisor');
                         ddlAdvisor.value = item.fk_empid;
                         loadAdvisorStudents(ddlAdvisor);
                     }
                 });
             } else {
-                tbody.innerHTML = '<tr class="item-style"><td colspan="10" align="center" style="padding:15px; color:#999;">No major advisor assigned.</td></tr>';
-                let ddlAdvisor = document.getElementById('ddlAdvisor');
-                if(ddlAdvisor) ddlAdvisor.value = '';
-                let divAdvisorStudents = document.getElementById('divAdvisorStudents');
-                if(divAdvisorStudents) divAdvisorStudents.innerHTML = '';
+                appendEmptyRow(tbody, 10, 'No major advisor assigned.');
+                const ddlAdvisor = document.getElementById('ddlAdvisor');
+                if (ddlAdvisor) ddlAdvisor.value = '';
+                const divAdvisorStudents = document.getElementById('divAdvisorStudents');
+                if (divAdvisorStudents) divAdvisorStudents.replaceChildren();
             }
         });
 }
 
 function loadAdvisorStudents(element) {
-    let advisorId = element.value;
-    let div = document.getElementById('divAdvisorStudents');
-    
-    if (!advisorId) {
-        div.innerHTML = '';
-        return;
-    }
+    const advisorId = element.value;
+    const div = document.getElementById('divAdvisorStudents');
+    div.replaceChildren();
+    if (!advisorId) return;
+    const advisorName = element.options[element.selectedIndex].textContent;
 
-    let advisorName = element.options[element.selectedIndex].text;
-    
-    fetch('/academics/api/advisor/' + advisorId + '/students')
+    fetch('/academics/api/advisor/' + encodeURIComponent(advisorId) + '/students')
         .then(res => res.json())
         .then(data => {
-            if(data && data.length > 0) {
-                let html = '* <a href="javascript:void(0);" onclick="showStudentsModal()" style="color:blue; text-decoration:underline;">Students List</a>';
-                html += '<div id="advisorStudentsModal" class="modal fade" tabindex="-1" aria-hidden="true" style="z-index: 10050;">';
-                html += '<div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header" style="background-color: #2d5a27; color: white;">';
-                html += '<h5 class="modal-title" style="margin: 0; font-size: 14px;">Students List under ' + advisorName + '</h5>';
-                html += '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" style="filter: invert(1); padding: 0.5rem;"></button></div>';
-                html += '<div class="modal-body" style="padding: 15px;"><table class="table-grid-view" width="100%"><thead><tr class="header-style"><th>S.No.</th><th>Student Name</th><th>Degree</th><th>Specialization</th></tr></thead><tbody>';
-                
-                data.forEach((s, index) => {
-                    html += `<tr class="${index % 2 === 0 ? 'item-style' : 'item-style-alt'}" align="center">
-                        <td>${index + 1}</td>
-                        <td align="left">${s.fullname} [${s.AdmissionNo || s.enrollmentno}]</td>
-                        <td align="left">${s.degreename}</td>
-                        <td align="left">${s.Branchname || '-'}</td>
-                    </tr>`;
-                });
-                
-                html += '</tbody></table></div></div></div></div>';
-                div.innerHTML = html;
+            div.replaceChildren();
+            if (data && data.length > 0) {
+                div.appendChild(document.createTextNode('* '));
+                const link = document.createElement('a');
+                link.href = 'javascript:void(0);';
+                link.style.cssText = 'color:blue; text-decoration:underline;';
+                link.textContent = `Students List (${data.length})`;
+                link.addEventListener('click', () => showAdvisorStudents(advisorId));
+                div.appendChild(link);
             } else {
-                div.innerHTML = '* Students List No Students are under ' + advisorName;
+                div.textContent = '* Students List: No Students are under ' + advisorName;
             }
         })
-        .catch(err => {
-            div.innerHTML = '* Students List No Students are under ' + advisorName;
+        .catch(() => {
+            div.textContent = '* Students List: No Students are under ' + advisorName;
         });
-}
-
-function showStudentsModal() {
-    let modal = new bootstrap.Modal(document.getElementById('advisorStudentsModal'));
-    modal.show();
 }
 
 function editStudentAdvisor(sid, collegeId, sessionId, degreeId, branchId) {
     document.getElementById('editSection').style.display = 'block';
     document.getElementById('ddlStudentName').value = sid;
-    
-    // Fetch student basic profile to populate filters
-    fetch('/academics/api/student/' + sid + '/advisory_committee')
+
+    fetch('/academics/api/student/' + encodeURIComponent(sid) + '/advisory_committee')
         .then(res => res.json())
         .then(data => {
-            if(!data.error) {
+            if (!data.error) {
                 const ddlCollege = document.getElementById('ddlCollege');
                 const ddlSession = document.querySelector('select[name="session_id"]');
                 const ddlDegree = document.getElementById('ddlDegree');
@@ -521,21 +542,20 @@ function editStudentAdvisor(sid, collegeId, sessionId, degreeId, branchId) {
                 if (ddlSession && data.fk_adm_session) ddlSession.value = data.fk_adm_session;
 
                 if (data.fk_collegeid) {
-                    fetch(`/academics/api/college/${data.fk_collegeid}/degrees?is_pg_phd=1`)
+                    fetch(`/academics/api/college/${encodeURIComponent(data.fk_collegeid)}/degrees?is_pg_phd=1`)
                         .then(r => r.json())
                         .then(degrees => {
                             if (ddlDegree) {
-                                ddlDegree.innerHTML = '<option value="0">--Select--</option>';
+                                resetDdl(ddlDegree, '0', '--Select--');
                                 degrees.forEach(d => {
                                     const opt = document.createElement('option');
-                                    opt.value = d.id;
-                                    opt.textContent = d.name;
+                                    opt.value = d.id; opt.textContent = d.name;
                                     ddlDegree.appendChild(opt);
                                 });
                                 ddlDegree.value = data.fk_degreeid || '0';
                             }
                             if (data.fk_degreeid) {
-                                let branchUrl = `/academics/api/degree/${data.fk_degreeid}/branches`;
+                                let branchUrl = `/academics/api/degree/${encodeURIComponent(data.fk_degreeid)}/branches`;
                                 {% if user_dept %}
                                 branchUrl += `?dept_id={{ user_dept }}`;
                                 {% endif %}
@@ -546,11 +566,10 @@ function editStudentAdvisor(sid, collegeId, sessionId, degreeId, branchId) {
                         .then(r => r ? r.json() : null)
                         .then(branches => {
                             if (branches && ddlBranch) {
-                                ddlBranch.innerHTML = '<option value="0">--Select--</option>';
+                                resetDdl(ddlBranch, '0', '--Select--');
                                 branches.forEach(b => {
                                     const opt = document.createElement('option');
-                                    opt.value = b.id;
-                                    opt.textContent = b.name;
+                                    opt.value = b.id; opt.textContent = b.name;
                                     ddlBranch.appendChild(opt);
                                 });
                                 ddlBranch.value = data.fk_branchid || '0';
@@ -561,28 +580,26 @@ function editStudentAdvisor(sid, collegeId, sessionId, degreeId, branchId) {
         });
 
     loadCommittee(sid);
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 
 function toggleFilter() {
-    let pnl = document.getElementById('pnlShowFilter');
-    let btn = document.getElementById('btnToggleFilter');
-    if(pnl.style.display === 'none') {
+    const pnl = document.getElementById('pnlShowFilter');
+    const btn = document.getElementById('btnToggleFilter');
+    if (pnl.style.display === 'none') {
         pnl.style.display = 'block';
-        btn.innerText = 'Hide Filter [-]';
+        btn.textContent = 'Hide Filter [-]';
     } else {
         pnl.style.display = 'none';
-        btn.innerText = 'Show Filter [+]';
+        btn.textContent = 'Show Filter [+]';
     }
 }
 
-// Auto-expand filter if filters are applied
 {% if filters.admission_no_f or filters.college_id_f %}
 document.getElementById('pnlShowFilter').style.display = 'block';
-document.getElementById('btnToggleFilter').innerText = 'Hide Filter [-]';
+document.getElementById('btnToggleFilter').textContent = 'Hide Filter [-]';
 {% endif %}
 
-// Auto-load committee if student is pre-selected
 {% if edit_sid or sid %}
 loadCommittee('{{ edit_sid or sid }}');
 {% endif %}

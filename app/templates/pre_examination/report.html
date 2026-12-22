@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block content %}
+<table class="form-table" style="width:100%;">
+  <tr><td class="tableheading" colspan="6">{{ heading }}</td></tr>
+  <form method="get">
+    <input type="hidden" name="view" value="1">
+    {% if slug in ('admit_card', 'roll_number_report') %}
+    <tr>
+      <td class="vtext" style="width:16%;">College <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="college_id" class="textbox w-200"><option value="">--Select College--</option>{% for c in colleges %}<option value="{{ c.id }}" {% if filters.get('college_id')==c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+      <td class="vtext" style="width:16%;">Academic Session <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="session_id" class="textbox w-200"><option value="">Select Academic Session</option>{% for s in sessions %}<option value="{{ s.id }}" {% if filters.get('session_id')==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Degree <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="degree_id" class="textbox w-200"><option value="">-- Select Degree --</option>{% for d in degrees %}<option value="{{ d.id }}" {% if filters.get('degree_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+      <td class="vtext">Semester / Class <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="sem_id" class="textbox w-200"><option value="">-- Select Semester --</option>{% for sm in semesters %}<option value="{{ sm.id }}" {% if filters.get('sem_id')==sm.id|string %}selected{% endif %}>{{ sm.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Exam Config.</td><td class="colon">:</td>
+      <td><select name="exconfig_id" class="textbox w-250"><option value="">-- Select ExamConfig. --</option>{% for ec in exam_configs %}<option value="{{ ec.id }}" {% if filters.get('exconfig_id')==ec.id|string %}selected{% endif %}>{{ ec.name }}</option>{% endfor %}</select></td>
+      <td class="vtext">Enrollment No.</td><td class="colon">:</td>
+      <td><input type="text" name="enrollment_no" value="{{ filters.get('enrollment_no','') }}" class="textbox w-200"></td>
+    </tr>
+    {% elif slug == 'exam_schedule_report' %}
+    <tr>
+      <td class="vtext" style="width:16%;">Session <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="session_id" class="textbox w-200"><option value="">--Select Session--</option>{% for s in sessions %}<option value="{{ s.id }}" {% if filters.get('session_id')==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+      <td class="vtext" style="width:16%;">Class</td><td class="colon">:</td>
+      <td><select name="sem_type" class="textbox w-200"><option value="">--Select Semester Type--</option><option value="Even">Even</option><option value="Odd">Odd</option></select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Theory/Practical</td><td class="colon">:</td>
+      <td><select name="tp" class="textbox w-200"><option value="">--Select--</option><option value="T" {% if filters.get('tp')=='T' %}selected{% endif %}>Theory</option><option value="P" {% if filters.get('tp')=='P' %}selected{% endif %}>Practical</option></select></td>
+      <td class="vtext">Exam Type</td><td class="colon">:</td>
+      <td><select name="exam_type" class="textbox w-200"><option value="">--Select--</option><option value="I" {% if filters.get('exam_type')=='I' %}selected{% endif %}>Internal</option><option value="E" {% if filters.get('exam_type')=='E' %}selected{% endif %}>External</option></select></td>
+    </tr>
+    {% else %}
+    <tr>
+      <td class="vtext" style="width:16%;">Session <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="session_id" class="textbox w-200"><option value="">--Select Session--</option>{% for s in sessions %}<option value="{{ s.id }}" {% if filters.get('session_id')==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+      <td class="vtext" style="width:16%;">Slot <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="slot_id" class="textbox w-200"><option value="">--Select Slot--</option>{% for sl in slots %}<option value="{{ sl.id }}" {% if filters.get('slot_id')==sl.id|string %}selected{% endif %}>{{ sl.slot_name }} ({{ sl.start_time }}-{{ sl.end_time }})</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Exam Center <span class="required">*</span></td><td class="colon">:</td>
+      <td><select name="center_id" class="textbox w-200"><option value="">-- Select Exam Center --</option>{% for c in centers %}<option value="{{ c.id }}" {% if filters.get('center_id')==c.id|string %}selected{% endif %}>{{ c.center_name }}</option>{% endfor %}</select></td>
+      <td class="vtext">Date of Exam</td><td class="colon">:</td>
+      <td><select name="exam_date" class="textbox w-200"><option value="">--Select Date --</option>{% for dt in exam_dates %}<option value="{{ dt.iso_date }}" {% if filters.get('exam_date')==dt.iso_date %}selected{% endif %}>{{ dt.disp_date }}</option>{% endfor %}</select></td>
+    </tr>
+    {% if slug != 'stationary_report' %}
+    <tr>
+      <td class="vtext">Hall List</td><td class="colon">:</td>
+      <td><select name="room_id" class="textbox w-200"><option value="">-- Select Hall --</option>{% for rm in rooms %}<option value="{{ rm.id }}" {% if filters.get('room_id')==rm.id|string %}selected{% endif %}>{{ rm.label }}</option>{% endfor %}</select></td>
+      <td class="vtext">{% if slug=='attendance_sheet' %}Report Type{% endif %}</td><td class="colon">{% if slug=='attendance_sheet' %}:{% endif %}</td>
+      <td>{% if slug=='attendance_sheet' %}<label><input type="radio" name="report_type" value="Generalize" checked> Generalize</label> &nbsp; <label><input type="radio" name="report_type" value="Detail"> Detail</label>{% endif %}</td>
+    </tr>
+    {% endif %}
+    {% endif %}
+
+    <tr>
+      <td class="vtext">Report Format</td><td class="colon">:</td>
+      <td colspan="4">
+        <label><input type="radio" name="report_format" value="word"> Word Format</label> &nbsp;
+        <label><input type="radio" name="report_format" value="excel"> Excel Format</label> &nbsp;
+        <label><input type="radio" name="report_format" value="pdf" checked> PDF Format</label>
+      </td>
+    </tr>
+    <tr><td colspan="6" style="padding:8px 0 8px 18%;">
+      <button type="submit" class="button-common">VIEW</button>
+      <button type="submit" name="export" value="pdf" class="button-common">EXPORT PDF</button>
+      <button type="submit" name="export" value="excel" class="button-common">EXPORT EXCEL</button>
+      <a href="{{ url_for('pre_exam.report_page', slug=slug) }}" class="button-common">RESET</a>
+    </td></tr>
+  </form>
+</table>
+
+{% if viewed %}
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">{{ heading }} — {{ data|length }} Record(s)</td></tr>
+  <tr><td style="padding:0; overflow-x:auto;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in data %}
+        <tr>{% for cell in row %}<td class="{% if loop.index==1 %}text-center{% endif %}">{{ cell }}</td>{% endfor %}</tr>
+        {% else %}<tr><td colspan="{{ headers|length or 1 }}" class="text-center">No records found for selected criteria.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </td></tr>
+</table>
+{% endif %}
+{% endblock %}

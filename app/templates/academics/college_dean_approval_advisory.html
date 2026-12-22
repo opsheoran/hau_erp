@@ -162,30 +162,37 @@ function submitAction(action) {
     }
 }
 
+function setOpt(sel, val, txt) {
+    sel.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val; o.textContent = txt;
+    sel.appendChild(o);
+}
+
 function viewCommittee(sid) {
-    fetch('/academics/api/student/' + sid + '/committee')
+    fetch('/academics/api/student/' + encodeURIComponent(sid) + '/committee')
         .then(res => res.json())
         .then(data => {
             const tbody = document.querySelector('#committeeTable tbody');
-            tbody.innerHTML = "";
-            
-            if(data && data.length > 0) {
+            tbody.replaceChildren();
+            if (data && data.length > 0) {
                 data.forEach((s, index) => {
                     const row = document.createElement('tr');
                     row.className = (index + 1) % 2 === 0 ? 'item-style-alt' : 'item-style';
-                    row.align = "center";
-                    
-                    row.innerHTML = `
-                        <td>${index + 1}</td>
-                        <td align="left">${s.role_name || ''}</td>
-                        <td align="left"><b>${s.advisor_name || ''}</b></td>
-                        <td align="left">${s.designation || ''}</td>
-                        <td align="left">${s.department || ''}</td>
-                    `;
+                    row.align = 'center';
+                    const td0 = document.createElement('td'); td0.textContent = String(index + 1); row.appendChild(td0);
+                    const td1 = document.createElement('td'); td1.align = 'left'; td1.textContent = s.role_name || ''; row.appendChild(td1);
+                    const td2 = document.createElement('td'); td2.align = 'left';
+                    const b = document.createElement('b'); b.textContent = s.advisor_name || ''; td2.appendChild(b); row.appendChild(td2);
+                    const td3 = document.createElement('td'); td3.align = 'left'; td3.textContent = s.designation || ''; row.appendChild(td3);
+                    const td4 = document.createElement('td'); td4.align = 'left'; td4.textContent = s.department || ''; row.appendChild(td4);
                     tbody.appendChild(row);
                 });
             } else {
-                tbody.innerHTML = '<tr class="item-style"><td colspan="5" align="center" style="padding:15px; color:#999;">No committee members found.</td></tr>';
+                const tr = document.createElement('tr'); tr.className = 'item-style';
+                const td = document.createElement('td'); td.colSpan = 5; td.align = 'center';
+                td.style.cssText = 'padding:15px; color:#999;'; td.textContent = 'No committee members found.';
+                tr.appendChild(td); tbody.appendChild(tr);
             }
             document.getElementById('committeeModal').style.display = 'block';
         })
@@ -194,36 +201,28 @@ function viewCommittee(sid) {
 
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.querySelector('select[name="degree_id"]');
-    if(!degSelect) return;
-    degSelect.innerHTML = '<option value="0">--Select Degree--</option>';
-    if(!collegeId || collegeId === '0') return;
-    
-    fetch(`/academics/api/college/${collegeId}/degrees?is_pg_phd=1`)
+    if (!degSelect) return;
+    setOpt(degSelect, '0', '--Select Degree--');
+    if (!collegeId || collegeId === '0') return;
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees?is_pg_phd=1`)
         .then(res => res.json())
         .then(data => {
             data.forEach(d => {
-                const opt = document.createElement('option');
-                opt.value = d.id;
-                opt.textContent = d.name;
-                degSelect.appendChild(opt);
+                const opt = document.createElement('option'); opt.value = d.id; opt.textContent = d.name; degSelect.appendChild(opt);
             });
         }).catch(err => console.error(err));
 }
 
 function ajaxLoadBranches(degreeId) {
     const brSelect = document.querySelector('select[name="branch_id"]');
-    if(!brSelect) return;
-    brSelect.innerHTML = '<option value="0">--Select Department--</option>';
-    if(!degreeId || degreeId === '0') return;
-    
-    fetch(`/academics/api/degree/${degreeId}/branches`)
+    if (!brSelect) return;
+    setOpt(brSelect, '0', '--Select Department--');
+    if (!degreeId || degreeId === '0') return;
+    fetch(`/academics/api/degree/${encodeURIComponent(degreeId)}/branches`)
         .then(res => res.json())
         .then(data => {
             data.forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b.id;
-                opt.textContent = b.name;
-                brSelect.appendChild(opt);
+                const opt = document.createElement('option'); opt.value = b.id; opt.textContent = b.name; brSelect.appendChild(opt);
             });
         }).catch(err => console.error(err));
 }

@@ -1,159 +1,223 @@
 {% extends "base.html" %}
-
 {% block content %}
 <div class="hau-card ajax-card">
-    <div class="tablesubheading"><i class="bi bi-person-badge me-2"></i>Employee Profile: {{ p.basic.empname }}</div>
-    <div style="padding: 15px;">
-        
-        <div class="section-title" style="font-weight: bold; color: #3c8dbc; margin-bottom: 10px; text-transform: uppercase;">
-            Basic Information
-        </div>
-        <table width="100%" class="form-table mb-4">
+    <div class="tableheading">Employee Details</div>
+    <div style="padding: 12px 15px;">
+
+        <!-- Exact 24-Field Live Employee Details Grid (EmployeeDetails.aspx) -->
+        <table width="100%" class="form-table mb-3">
             <tr>
                 <td class="vtext" width="18%">Employee Code</td><td class="colon">:</td>
-                <td width="30%">{{ p.basic.empcode }}</td>
-                <td class="vtext" width="18%">Code (Manual)</td><td class="colon">:</td>
-                <td>{{ p.basic.manualempcode or '-' }}</td>
+                <td width="32%">{{ p.basic.empcode or '-' }}</td>
+                <td class="vtext" width="18%">Employee Code (M)</td><td class="colon">:</td>
+                <td>{{ p.basic.manualempcode or p.basic.empcode or '-' }}</td>
             </tr>
             <tr>
+                <td class="vtext">Name</td><td class="colon">:</td>
+                <td>{{ p.basic.empname or '-' }}</td>
                 <td class="vtext">Gender</td><td class="colon">:</td>
-                <td>{{ p.basic.gender }}</td>
-                <td class="vtext">Aadhaar No</td><td class="colon">:</td>
+                <td>{{ 'Male' if p.basic.gender == 'M' else ('Female' if p.basic.gender == 'F' else (p.basic.gender or '-')) }}</td>
+            </tr>
+            <tr>
+                <td class="vtext">Father/Husband Name</td><td class="colon">:</td>
+                <td>{{ p.basic.fathername or p.basic.fname or '-' }}</td>
+                <td class="vtext">Aadhaar Number</td><td class="colon">:</td>
                 <td>{{ p.basic.AadhaarNo or '-' }}</td>
             </tr>
             <tr>
                 <td class="vtext">Date of Birth</td><td class="colon">:</td>
-                <td>{{ p.basic.dob_fmt }}</td>
+                <td>{{ p.basic.dob_fmt or '-' }}</td>
                 <td class="vtext">Joining Date</td><td class="colon">:</td>
-                <td>{{ p.basic.doj_fmt }}</td>
+                <td>{{ p.basic.doj_fmt or '-' }}</td>
             </tr>
             <tr>
+                <td class="vtext">Nature Type</td><td class="colon">:</td>
+                <td>{{ p.basic.nature_type or '-' }}</td>
                 <td class="vtext">Designation</td><td class="colon">:</td>
-                <td style="font-weight: bold;">{{ p.basic.designation }}</td>
-                <td class="vtext">Nature</td><td class="colon">:</td>
-                <td>{{ p.basic.nature_type }}</td>
+                <td>{{ p.basic.designation or '-' }}</td>
+            </tr>
+            <tr>
+                <td class="vtext">Controlling Officer</td><td class="colon">:</td>
+                <td>{{ p.basic.ctrl_name or p.basic.actual_ddo_name or '-' }}</td>
+                <td class="vtext">Posting ddo</td><td class="colon">:</td>
+                <td>{{ p.basic.posting_ddo_name or p.basic.actual_ddo_name or '-' }}</td>
+            </tr>
+            <tr>
+                <td class="vtext">Location</td><td class="colon">:</td>
+                <td>{{ p.basic.actual_location_name or '-' }}</td>
+                <td class="vtext">Posting Location</td><td class="colon">:</td>
+                <td>{{ p.basic.posting_location_name or p.basic.actual_location_name or '-' }}</td>
             </tr>
             <tr>
                 <td class="vtext">Department</td><td class="colon">:</td>
-                <td>{{ p.basic.department }}</td>
-                <td class="vtext">Location</td><td class="colon">:</td>
-                <td>{{ p.basic.actual_location_name }}</td>
+                <td>{{ p.basic.department or '-' }}</td>
+                <td class="vtext">Posting Department</td><td class="colon">:</td>
+                <td>{{ p.basic.posted_dept_name or p.basic.department or '-' }}</td>
             </tr>
             <tr>
-                <td class="vtext">DDO</td><td class="colon">:</td>
-                <td>{{ p.basic.actual_ddo_name }}</td>
                 <td class="vtext">Pay Mode</td><td class="colon">:</td>
-                <td>{{ 'Bank' if p.basic.paymode == 'B' else 'Cash' }}</td>
+                <td>{{ 'Bank' if p.basic.paymode == 'B' else ('Cash' if p.basic.paymode == 'C' else (p.basic.paymode or '-')) }}</td>
+                <td class="vtext">Bank</td><td class="colon">:</td>
+                <td>{{ p.basic.bank or '-' }}</td>
             </tr>
             <tr>
-                <td class="vtext">Basic Pay</td><td class="colon">:</td>
-                <td style="color: green; font-weight: bold;">{{ "{:,.2f}".format(p.basic.curbasic) }}</td>
+                <td class="vtext">Account No.</td><td class="colon">:</td>
+                <td>{{ p.basic.bankaccountno or '-' }}</td>
                 <td class="vtext">PAN Number</td><td class="colon">:</td>
                 <td>{{ p.basic.panno or '-' }}</td>
             </tr>
+            <tr>
+                <td class="vtext">Posting City</td><td class="colon">:</td>
+                <td>{{ p.basic.posting_city or '-' }}</td>
+                <td class="vtext">Contact No.</td><td class="colon">:</td>
+                <td>{{ p.basic.cell_number or p.basic.phoneno or '-' }}</td>
+            </tr>
+            <tr>
+                <td class="vtext">Email Id</td><td class="colon">:</td>
+                <td>{{ p.basic.email or '-' }}</td>
+                <td class="vtext">Basic</td><td class="colon">:</td>
+                <td>{{ "{:.2f}".format((p.basic.curbasic or 0)|float) }}</td>
+            </tr>
         </table>
 
-        <div class="section-title" style="font-weight: bold; color: #3c8dbc; margin-bottom: 10px; text-transform: uppercase;">
-            Qualification Details
-        </div>
-        <table class="table-grid-view mb-4">
+        <!-- Qualification Details -->
+        <div class="tablesubheading">Qualification Details</div>
+        {% if p.qualifications %}
+        <table class="table-grid-view mb-3">
             <thead>
                 <tr class="header-style">
-                    <td width="60px">S.No.</td>
-                    <td align="left">Exam Passed</td>
-                    <td align="left">Board/University</td>
-                    <td align="left">Subject</td>
-                    <td width="100px">Division</td>
-                    <td width="80px">%age</td>
+                    <th style="width:55px;">S.No.</th>
+                    <th>Exam Passed</th>
+                    <th>Board/University</th>
+                    <th>Subject</th>
+                    <th style="width:100px;">Division</th>
+                    <th style="width:85px;">%age</th>
                 </tr>
             </thead>
             <tbody>
                 {% for q in p.qualifications %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
-                    <td>{{ q.exampassed }}</td>
-                    <td>{{ q.examiningbody }}</td>
-                    <td>{{ q.subject }}</td>
-                    <td align="center">{{ q.division }}</td>
-                    <td align="center" style="font-weight: bold;">{{ q.percentage }}%</td>
+                    <td>{{ q.exampassed or '-' }}</td>
+                    <td>{{ q.examiningbody or '-' }}</td>
+                    <td>{{ q.subject or '-' }}</td>
+                    <td align="center">{{ q.division or '-' }}</td>
+                    <td align="center">{{ q.percentage or '-' }}%</td>
                 </tr>
-                {% else %}
-                <tr><td colspan="6" align="center" style="padding: 10px;">No qualification records found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        {% endif %}
 
-        <div class="section-title" style="font-weight: bold; color: #3c8dbc; margin-bottom: 10px; text-transform: uppercase;">
-            Family & Nominees
-        </div>
-        <div style="display: flex; gap: 20px;">
-            <div style="flex: 1;">
-                <table class="table-grid-view">
-                    <thead>
-                        <tr class="header-style"><td colspan="3">Family Members</td></tr>
-                        <tr class="header-style"><td>Name</td><td>Relation</td><td>DOB</td></tr>
-                    </thead>
-                    <tbody>
-                        {% for f in p.family %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td>{{ f.membername }}</td>
-                            <td align="center">{{ f.Relation_name }}</td>
-                            <td align="center">{{ f.dob_fmt }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <div style="flex: 1;">
-                <table class="table-grid-view">
-                    <thead>
-                        <tr class="header-style"><td colspan="3">Nominees</td></tr>
-                        <tr class="header-style"><td>Name</td><td>Relation</td><td>Share %</td></tr>
-                    </thead>
-                    <tbody>
-                        {% for n in p.nominees %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td>{{ n.NomineeName }}</td>
-                            <td align="center">{{ n.Ralation }}</td>
-                            <td align="center" style="font-weight: bold; color: #3c8dbc;">{{ n.SharingPart }}%</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        <!-- Previous Job Details -->
+        <div class="tablesubheading">Previous Job Details</div>
+        {% if p.previous_jobs %}
+        <table class="table-grid-view mb-3">
+            <thead>
+                <tr class="header-style">
+                    <th style="width:55px;">S.No.</th>
+                    <th>Employer / Organization</th>
+                    <th>Designation</th>
+                    <th>From Date</th>
+                    <th>To Date</th>
+                    <th>Pay Scale / Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pj in p.previous_jobs %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td>{{ pj.employername or pj.organisation or '-' }}</td>
+                    <td>{{ pj.designation or '-' }}</td>
+                    <td align="center">{{ pj.from_fmt or '-' }}</td>
+                    <td align="center">{{ pj.to_fmt or '-' }}</td>
+                    <td>{{ pj.payscale or pj.remarks or '-' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
 
-        <div class="section-title" style="font-weight: bold; color: #3c8dbc; margin-top: 20px; margin-bottom: 10px; text-transform: uppercase;">
-            Loan & Advance Status
-        </div>
+        <!-- Family Details -->
+        <div class="tablesubheading">Family Details</div>
+        {% if p.family %}
+        <table class="table-grid-view mb-3">
+            <thead>
+                <tr class="header-style">
+                    <th style="width:55px;">S.No.</th>
+                    <th>Member Name</th>
+                    <th>Relation</th>
+                    <th>Date of Birth</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in p.family %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td>{{ f.membername or '-' }}</td>
+                    <td>{{ f.Relation_name or '-' }}</td>
+                    <td>{{ f.dob_fmt or '-' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
+        <!-- Nominee Details -->
+        <div class="tablesubheading">Nominee Details</div>
+        {% if p.nominees %}
+        <table class="table-grid-view mb-3">
+            <thead>
+                <tr class="header-style">
+                    <th style="width:55px;">S.No.</th>
+                    <th>Nominee Name</th>
+                    <th>Relation</th>
+                    <th>Share %</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for n in p.nominees %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td>{{ n.NomineeName or '-' }}</td>
+                    <td align="center">{{ n.Ralation or '-' }}</td>
+                    <td align="center">{{ n.SharingPart or 0 }}%</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
+        <!-- Loan Details -->
+        <div class="tablesubheading">Loan Details</div>
+        {% if p.loans %}
         <table class="table-grid-view">
             <thead>
                 <tr class="header-style">
-                    <td>S.No.</td>
-                    <td align="left">Loan/Adv. Type</td>
-                    <td>Amount</td>
-                    <td>Balance</td>
-                    <td>Total Inst.</td>
-                    <td>Inst. Amt.</td>
-                    <td>Left Inst.</td>
+                    <th style="width:55px;">S.No.</th>
+                    <th>Loan/Adv.Type</th>
+                    <th>Loan Amount</th>
+                    <th>Bal Amount</th>
+                    <th>No. of Installments</th>
+                    <th>Installment Amount</th>
+                    <th>Left Installment</th>
                 </tr>
             </thead>
             <tbody>
                 {% for l in p.loans %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
-                    <td style="font-weight: bold;">{{ l.loan_type }}</td>
-                    <td align="right">{{ "{:,.2f}".format(l.lamount) }}</td>
-                    <td align="right" style="color: red; font-weight: bold;">{{ "{:,.2f}".format(l.balAmount) }}</td>
-                    <td align="center">{{ l.noOfInstalments }}</td>
-                    <td align="right">{{ "{:,.2f}".format(l.InstalmentAmount) }}</td>
-                    <td align="center" style="font-weight: bold; color: #3c8dbc;">{{ l.leftInstalments }}</td>
+                    <td>{{ l.loan_type }}</td>
+                    <td align="right">{{ "{:.2f}".format((l.lamount or 0)|float) }}</td>
+                    <td align="right">{{ "{:.2f}".format((l.balAmount or 0)|float) }}</td>
+                    <td align="center">{{ l.noOfInstalments or 0 }}</td>
+                    <td align="right">{{ "{:.2f}".format((l.InstalmentAmount or 0)|float) }}</td>
+                    <td align="center">{{ l.leftInstalments or 0 }}</td>
                 </tr>
-                {% else %}
-                <tr><td colspan="7" align="center" style="padding: 10px;">No active loan records found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        {% endif %}
 
     </div>
 </div>

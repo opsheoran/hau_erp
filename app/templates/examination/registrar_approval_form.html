@@ -133,11 +133,48 @@
                     </select> *
                 </td>
             </tr>
+            <tr>
+                <td class="vtext" width="15%">Cr. Hr. Theory</td>
+                <td class="colon" width="2%">:</td>
+                <td width="30%">
+                    <input type="text" id="txtCrHrTh" class="textbox w-100" readonly style="background:#f4f4f4;">
+                </td>
+                <td class="vtext" width="15%">Cr. Hr. Practical</td>
+                <td class="colon" width="2%">:</td>
+                <td width="36%">
+                    <input type="text" id="txtCrHrPr" class="textbox w-100" readonly style="background:#f4f4f4;">
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext" width="15%">Is NC</td>
+                <td class="colon" width="2%">:</td>
+                <td width="30%">
+                    <input type="checkbox" id="chkIsNC" disabled>
+                </td>
+                <td class="vtext" width="15%">Exam Type</td>
+                <td class="colon" width="2%">:</td>
+                <td width="36%">
+                    <select id="ddlExamType" class="textbox w-150">
+                        <option value="1" selected>Internal</option>
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="2"></td>
+                <td colspan="4" style="padding-top:6px;">
+                    <input type="button" value="GET MARKS FILLING SHEET >>" class="button-common" onclick="loadStudents()">
+                    <input type="button" value="RESET" class="button-common" style="margin-left:5px;" onclick="window.location.href='{{ url_for('examination.registrar_approval') }}'">
+                </td>
+            </tr>
+            <tr>
+                <td class="tablesubheading" colspan="6">Approved Sheet</td>
+            </tr>
             </tbody>
         </table>
     </form>
 
     <form method="post" action="{{ url_for('examination.registrar_approval') }}" id="approvalForm" style="display:none; margin-top:20px;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="APPROVE">
         <input type="hidden" name="college_id" id="hdnCollege">
         <input type="hidden" name="session_id" id="hdnSession">

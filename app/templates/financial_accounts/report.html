@@ -1,0 +1,375 @@
+{% extends "base.html" %}
+{% block content %}
+{% set is_schedule = slug.startswith('schedule_') and slug != 'schedule_summary' %}
+{% set show_fy = slug in ('bank_book','cash_book','ledger_book','ledger_book_scheme','trial_balance','cash_rp_expense','income_expenditure','monthly_bank_ledger','monthly_undrawn') or is_schedule %}
+<div class="hau-card">
+  <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+    <span class="mainheadingborderbottom">{{ heading }}</span>
+    {% if show_fy %}
+    <span style="font-size:11px; font-weight:bold; color:#fff;">F.Y.({{ fy.name }})</span>
+    {% endif %}
+  </div>
+  <div style="padding:10px;">
+    <form method="GET" id="faReportForm">
+      <input type="hidden" name="fetch" value="1">
+      <table class="form-table" width="100%">
+
+        {# ===== A. LEDGERWISE DAY-WISE / BETWEEN-DATES REPORTS (Bank Book, Cash Book, Ledger Book, Scheme Dep., Monthly Bank Ledger, Monthly Undrawn, R&P) ===== #}
+        {% if slug in ('bank_book','cash_book','ledger_book','ledger_book_scheme','monthly_bank_ledger','monthly_undrawn','cash_rp_expense') %}
+        <tr>
+          <td colspan="6" style="padding-bottom:6px; font-weight:bold; color:#1b5e20; font-size:11.5px;">
+            {{ 'Receipt & Payment Report' if slug == 'cash_rp_expense' else ('Monthly Bank Ledger (Ledgerwise)' if slug == 'monthly_bank_ledger' else ('Monthly Undrawn List' if slug == 'monthly_undrawn' else 'Ledger Book (Ledgerwise)')) }}
+            &nbsp;&nbsp;
+            <label style="color:#333;"><input type="radio" name="date_mode" value="day" {% if filters.date_mode != 'between' %}checked{% endif %} onchange="toggleDateMode()"> Day Wise</label>
+            <label style="color:#333; margin-left:10px;"><input type="radio" name="date_mode" value="between" {% if filters.date_mode == 'between' %}checked{% endif %} onchange="toggleDateMode()"> Between Dates</label>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext" width="16%" id="lblFromDt">{{ 'From Date' if filters.date_mode == 'between' else 'Date' }}</td><td class="colon">:</td>
+          <td width="34%"><input type="text" id="rFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td class="vtext" width="16%" id="lblToDt" style="visibility:{{ 'visible' if filters.date_mode == 'between' else 'hidden' }};">To Date</td><td class="colon" id="colToDt" style="visibility:{{ 'visible' if filters.date_mode == 'between' else 'hidden' }};">:</td>
+          <td id="inpToDt" style="visibility:{{ 'visible' if filters.date_mode == 'between' else 'hidden' }};"><input type="text" id="rTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">DDO <span class="required">*</span></td><td class="colon">:</td>
+          <td><select class="dropdown w-250" {% if slug not in ('monthly_bank_ledger','monthly_undrawn') %}disabled{% else %}name="ddo_id"{% endif %}><option value="{{ default_ddo_id }}" selected>{{ ddo_name }}</option>{% if slug in ('monthly_bank_ledger','monthly_undrawn') %}{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}{% endif %}</select></td>
+          <td class="vtext">Location <span class="required">*</span></td><td class="colon">:</td>
+          <td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td>
+        </tr>
+        {% if slug in ('ledger_book_scheme', 'monthly_undrawn') %}
+        <tr>
+          <td class="vtext">Fund Type {% if slug == 'ledger_book_scheme' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td><select name="fund_id" id="rFund" class="dropdown w-200" {% if slug == 'ledger_book_scheme' %}required{% endif %} onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme {% if slug == 'ledger_book_scheme' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td><select name="anc_id" id="rScheme" class="dropdown w-250" {% if slug == 'ledger_book_scheme' %}required{% endif %}><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+        {% if slug != 'cash_rp_expense' %}
+        <tr>
+          <td class="vtext">Group</td><td class="colon">:</td>
+          <td><select name="group_id" id="rGrp" class="dropdown w-250" onchange="loadRptLedgers()"><option value="">-- Select Group --</option>{% for g in groups %}<option value="{{ g.id }}" {% if filters.group_id == g.id|string %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Ledger <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="ledger_id" id="rLed" class="dropdown w-250" required>{% for l in ledgers %}<option value="{{ l.id }}" {% if filters.ledger_id == l.id|string %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td class="vtext">Report Type</td><td class="colon">:</td>
+          <td><select name="report_type" class="dropdown w-200"><option value="Regular-Shape" selected>Regular-Shape</option></select></td>
+          {% if slug == 'cash_rp_expense' %}
+          <td class="vtext">Suppress Zero</td><td class="colon">:</td><td><input type="checkbox" name="suppress_zero" value="1" {% if filters.suppress_zero %}checked{% endif %}></td>
+          {% else %}<td colspan="3"></td>{% endif %}
+        </tr>
+
+        {# ===== B. TRIAL BALANCE ===== #}
+        {% elif slug == 'trial_balance' %}
+        <tr>
+          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td>
+          <td class="vtext" width="16%">Location</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" required onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme: <span class="required">*</span></td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250" required><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Type</td><td class="colon">:</td><td><label><input type="radio" name="tb_type" value="balance" checked> Balance Only</label></td>
+          <td class="vtext">Supress Zero</td><td class="colon">:</td><td><input type="checkbox" name="suppress_zero" value="1" {% if filters.suppress_zero %}checked{% endif %}></td>
+        </tr>
+        <tr>
+          <td class="vtext">As On Date :</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" id="rAsOn" name="as_on_date" value="{{ filters.as_on_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rAsOn'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+
+        {# ===== C. SCHEDULE SUMMARY & MONTH WISE LEDGER ===== #}
+        {% elif slug in ('schedule_summary', 'month_wise_ledger') %}
+        <tr>
+          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td>
+          <td class="vtext" width="16%">Location <span class="required">*</span></td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" required onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Head Code <span class="required">*</span></td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250" required><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% if slug == 'schedule_summary' %}
+        <tr>
+          <td class="vtext">Schedule Name</td><td class="colon">:</td><td><select name="schedule_id" class="dropdown w-250"><option value="">--Select Schedule Name--</option>{% for s in schedules %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Group Name <span class="required">*</span></td><td class="colon">:</td><td><select name="group_id" class="dropdown w-250" required><option value="">-Select Group Name-</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">As On Date <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="text" id="rAsOn" name="as_on_date" value="{{ filters.as_on_date if fetched else '' }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rAsOn'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="vtext">Under Group</td><td class="colon">:</td><td><select name="group_id" id="rGrp" class="dropdown w-250" onchange="loadRptLedgers()"><option value="">-Select Group Name-</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Ledger <span class="required">*</span></td><td class="colon">:</td><td><select name="ledger_id" id="rLed" class="dropdown w-250" required><option value="">-- Select Ledger --</option>{% for l in ledgers %}<option value="{{ l.id }}" {% if filters.ledger_id == l.id|string %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+
+        {# ===== D. BALANCE SHEET ===== #}
+        {% elif slug == 'balance_sheet' %}
+        <tr>
+          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td>
+          <td class="vtext" width="16%">Location <span class="required">*</span></td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">As AT Date <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="text" id="rAsOn" name="as_on_date" value="{{ filters.as_on_date if fetched else '' }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rAsOn'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+
+        {# ===== E. INCOME & EXPENDITURE + ANNUAL SCHEDULES 1-23 (22 PAGES) ===== #}
+        {% elif slug == 'income_expenditure' or is_schedule %}
+        {% if slug == 'schedule_8' %}
+        <tr>
+          <td class="vtext" width="16%">Location <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td>
+          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">As on Date</td><td class="colon">:</td><td colspan="4"><input type="text" id="rAsOn" name="as_on_date" value="{{ filters.as_on_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rAsOn'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="vtext" width="16%">As on Date</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" id="rAsOn" name="as_on_date" value="{{ filters.as_on_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rAsOn'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">DDO <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td>
+          <td class="vtext" width="16%">Location <span class="required">*</span></td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" {% if slug == 'schedule_3' %}disabled{% endif %} onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Report Type</td><td class="colon">:</td><td><select name="report_type" class="dropdown w-200"><option value="Regular-Shape" selected>Regular-Shape</option></select></td>
+          <td class="vtext">Sub-Department</td><td class="colon">:</td><td><select name="sector_id" class="dropdown w-200"><option value="">--Select Sub-Department--</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+
+        {# ===== F. CLASSIFIED ABSTRACT / MONTH WISE EXPENSE / GUC REPORT ===== #}
+        {% elif slug in ('classified_abstract', 'month_wise_expense', 'guc_report') %}
+        <tr>
+          <td class="vtext" width="16%">Department</td><td class="colon">:</td><td width="34%"><select name="ddo_id" class="dropdown w-250"><option value="">--Select Department--</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Financial Year <span class="required">*</span></td><td class="colon">:</td><td><select name="fin_id" class="dropdown w-200" required>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type {% if slug != 'classified_abstract' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" {% if slug != 'classified_abstract' %}required{% endif %} onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Sub-Department</td><td class="colon">:</td><td><select name="sector_id" class="dropdown w-200"><option value="">--Select Sub-Department--</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          {% if slug == 'month_wise_expense' %}
+          <td class="vtext">Report Criteria <span class="required">*</span></td><td class="colon">:</td><td><select name="report_criteria" class="dropdown w-200" required><option value="">-- Select Report Criteria --</option><option value="SUB" {% if filters.report_criteria=='SUB' %}selected{% endif %}>On Bill Submission</option><option value="ACC" {% if filters.report_criteria=='ACC' %}selected{% endif %}>Send To Account</option><option value="POST" {% if filters.report_criteria=='POST' %}selected{% endif %}>Posted Bill</option></select></td>
+          {% else %}
+          <td class="vtext">Month</td><td class="colon">:</td><td><select name="month" class="dropdown w-150"><option value="ALL">ALL</option>{% for mn in ['APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER','JANUARY','FEBRUARY','MARCH'] %}<option value="{{ mn }}" {% if filters.month == mn %}selected{% endif %}>{{ mn }}</option>{% endfor %}</select></td>
+          {% endif %}
+        </tr>
+        {% if slug == 'classified_abstract' %}
+        <tr>
+          <td class="vtext">Report Type <span class="required">*</span></td><td class="colon">:</td><td><select name="report_type" class="dropdown w-200" required><option value="">--Select Report Type--</option><option value="Schemewise Cheque Report">Schemewise Cheque Report</option><option value="Annual Report">Annual Report</option></select></td>
+          <td class="vtext">Suppress Zero</td><td class="colon">:</td><td><input type="checkbox" name="suppress_zero" value="1" {% if filters.suppress_zero %}checked{% endif %}></td>
+        </tr>
+        {% elif slug == 'month_wise_expense' %}
+        <tr><td class="vtext">Suppress Zero</td><td class="colon">:</td><td colspan="4"><input type="checkbox" name="suppress_zero" value="1" {% if filters.suppress_zero %}checked{% endif %}></td></tr>
+        {% endif %}
+
+        {# ===== G. GUC REPORT NEW ===== #}
+        {% elif slug == 'guc_report_new' %}
+        <tr>
+          <td class="vtext" width="18%">Report Type <span class="required">*</span></td><td class="colon">:</td>
+          <td width="32%">
+            <select name="report_type" class="dropdown w-250" required>
+              <option value="">-- Select Report Type --</option>
+              {% for gt in ['Grants of Agri(A & B)','Grants of ICAR','Other Agency Grants','44','Statement of Income','Annexure B-1 (Agri-A)','Annexure B-2 (Agri-B)','Annexure B-3 (ICAR)','Annexure B-4 (Other Agency)','Annexure C','Statement of Expenditure','Statement of Expenditure (75-25)','Refund of Grants','Annexure D'] %}
+              <option value="{{ gt }}" {% if filters.report_type==gt %}selected{% endif %}>{{ gt }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td class="vtext" width="18%">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fin_id" class="dropdown w-200" required>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Name of Releasing Auth.</td><td class="colon">:</td><td><textarea name="authority" rows="1" class="textbox w-200"></textarea></td>
+          <td class="vtext">Letter No</td><td class="colon">:</td><td><textarea name="letter_no" rows="1" class="textbox w-200"></textarea></td>
+        </tr>
+        <tr>
+          <td class="vtext">Date</td><td class="colon">:</td><td><input type="text" name="guc_date" class="textbox datepicker w-150"></td>
+          <td class="vtext">Credit At Bank Date</td><td class="colon">:</td><td><input type="text" name="credit_date" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">DD/Cheque/Bank Transfer Detail</td><td class="colon">:</td><td><textarea name="details" rows="1" class="textbox w-200"></textarea></td>
+          <td class="vtext">Cash Book Page No.</td><td class="colon">:</td><td><textarea name="cashbkno" rows="1" class="textbox w-200"></textarea></td>
+        </tr>
+        <tr>
+          <td class="vtext">From Date</td><td class="colon">:</td><td><input type="text" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150"></td>
+          <td class="vtext">To Date</td><td class="colon">:</td><td><input type="text" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150"></td>
+        </tr>
+
+        {# ===== H. RECEIPT ACCOUNTING REPORTS (6 PAGES) ===== #}
+        {% elif slug == 'month_wise_income' %}
+        <tr>
+          <td class="vtext" width="16%">Financial Year <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select class="dropdown w-200" disabled><option selected>{{ fy.name }}</option></select><input type="hidden" name="fin_id" value="{{ fy.id }}"></td>
+          <td class="vtext" width="16%">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Approval Status</td><td class="colon">:</td><td><select class="dropdown w-150" disabled><option selected>Approved</option></select></td>
+        </tr>
+        <tr><td class="vtext">Suppress Zero</td><td class="colon">:</td><td colspan="4"><input type="checkbox" name="suppress_zero" value="1"></td></tr>
+
+        {% elif slug == 'date_wise_income' %}
+        <tr>
+          <td class="vtext" width="16%">From Date</td><td class="colon">:</td><td width="34%"><input type="text" id="rFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td class="vtext" width="16%">To Date</td><td class="colon">:</td><td><input type="text" id="rTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Sub-Department</td><td class="colon">:</td><td><select name="sector_id" class="dropdown w-200"><option value="">-- Select Subdepartment --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Suppress Zero</td><td class="colon">:</td><td><input type="checkbox" name="suppress_zero" value="1"></td>
+        </tr>
+
+        {% elif slug in ('dept_monthly_income', 'dept_yearly_income') %}
+        <tr>
+          <td class="vtext" width="16%">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select {% if slug == 'dept_yearly_income' %}disabled{% else %}name="ddo_id"{% endif %} class="dropdown w-250" required>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fin_id" class="dropdown w-200" required>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" required onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% if slug == 'dept_monthly_income' %}
+        <tr><td class="vtext">Month</td><td class="colon">:</td><td colspan="4"><select name="month" class="dropdown w-150"><option value="ALL">ALL</option>{% for mn in ['APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER','JANUARY','FEBRUARY','MARCH'] %}<option value="{{ mn }}">{{ mn }}</option>{% endfor %}</select></td></tr>
+        {% endif %}
+
+        {% elif slug in ('security_report', 'monthwise_income_stmt') %}
+        <tr>
+          <td class="vtext" width="16%">From Date</td><td class="colon">:</td><td width="34%"><input type="text" id="rFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td class="vtext" width="16%">To Date</td><td class="colon">:</td><td><input type="text" id="rTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        {% if slug == 'monthwise_income_stmt' %}
+        <tr><td class="vtext">Fund Type</td><td class="colon">:</td><td colspan="4"><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td></tr>
+        {% endif %}
+
+        {% else %}
+        <tr>
+          <td class="vtext" width="16%">Financial Year</td><td class="colon">:</td><td width="34%"><select name="fin_id" class="dropdown w-200">{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">DDO / Department</td><td class="colon">:</td><td><select name="ddo_id" class="dropdown w-250"><option value="">-- All DDOs --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+
+        {# ===== EXACT LIVE BUTTON ROWS ===== #}
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            {% if slug == 'guc_report' %}
+              <button type="submit" name="export" value="excel" class="button-common">EXCEL REPORT</button>
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+            {% elif slug == 'classified_abstract' %}
+              <button type="submit" class="button-common">VIEW</button>
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+              <button type="submit" name="export" value="excel" class="button-common" style="margin-left:4px;">EXCEL REPORT</button>
+            {% elif slug == 'monthwise_income_stmt' %}
+              <button type="submit" class="button-common">VIEW</button>
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+              <button type="submit" name="export" value="excel" class="button-common" style="margin-left:4px;">GENERATE EXCEL</button>
+            {% elif slug in ('monthly_bank_ledger', 'monthly_undrawn') %}
+              <button type="submit" class="button-common">VIEW</button>
+              <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:4px;">REPORT</button>
+              <button type="submit" name="export" value="excel" class="button-common" style="margin-left:4px;">EXCEL</button>
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+            {% elif slug in ('security_report', 'guc_report_new') %}
+              <button type="submit" class="button-common">VIEW</button>
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+            {% elif slug in ('trial_balance', 'cash_rp_expense', 'income_expenditure') or is_schedule %}
+              <button type="submit" class="button-common">VIEW</button>
+              <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:4px;">REPORT</button>
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+            {% else %}
+              <button type="submit" class="button-common">VIEW</button>
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+              <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:4px;">REPORT</button>
+              {% if slug in ('schedule_summary', 'month_wise_ledger') %}
+              <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="history.back()">BACK</button>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ===== INLINE CCS HAU STATEMENT OUTPUT (ONLY AFTER VIEW) ===== #}
+    {% if fetched %}
+    <div style="margin-top:14px; overflow-x:auto;">
+      <div style="text-align:center; padding:8px; border:1px solid #c5d6c5; background:#f8fbf8; margin-bottom:8px;">
+        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU" style="height:40px; vertical-align:middle; margin-right:8px;">
+        <span style="font-size:13.5px; font-weight:bold; color:#1b5e20;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</span>
+        <div style="font-size:11.5px; font-weight:bold; margin-top:2px;">
+          {% if is_schedule %}SCHEDULES FORMING PARTS OF BALANCE SHEET AS AT : {{ filters.as_on_date }} ({{ heading }}) — Amount in Rs.
+          {% else %}{{ heading }} (F.Y. {{ fy.name }}){% endif %}
+        </div>
+      </div>
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style">{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in data %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+            {% for cell in row %}
+            <td {% if loop.first %}align="center"{% elif cell is string and (',' in cell or cell.endswith('Dr') or cell.endswith('Cr')) and '.' in cell %}align="right"{% endif %}>{{ cell }}</td>
+            {% endfor %}
+          </tr>
+          {% else %}
+          <tr><td colspan="{{ headers|length or 6 }}" align="center" style="color:#c62828; font-weight:bold; padding:12px;">No Record Found!</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+function toggleDateMode() {
+  const isBet = document.querySelector('input[name="date_mode"]:checked')?.value === 'between';
+  const lblF = document.getElementById('lblFromDt');
+  if (lblF) lblF.textContent = isBet ? 'From Date' : 'Date';
+  ['lblToDt', 'colToDt', 'inpToDt'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.visibility = isBet ? 'visible' : 'hidden';
+  });
+}
+function loadRptSchemes() {
+  const f = document.getElementById('rFund')?.value || '', sc = document.getElementById('rScheme');
+  if (!sc) return;
+  fetch('/accounts/api/schemes?fund_id=' + encodeURIComponent(f)).then(r => r.json()).then(list => {
+    sc.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Scheme--'; sc.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sc.appendChild(o); });
+  });
+}
+function loadRptLedgers() {
+  const g = document.getElementById('rGrp')?.value || '', l = document.getElementById('rLed');
+  if (!l) return;
+  fetch('/accounts/api/ledgers?group_id=' + encodeURIComponent(g)).then(r => r.json()).then(list => {
+    l.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Ledger --'; l.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; l.appendChild(o); });
+  });
+}
+</script>
+{% endblock %}

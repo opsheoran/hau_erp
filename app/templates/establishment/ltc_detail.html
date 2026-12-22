@@ -1,124 +1,154 @@
 {% extends "base.html" %}
+
+{% block breadcrumbs %}
+<span>Transactions</span>&nbsp;&gt;&nbsp;<span>Personal Details</span>&nbsp;&gt;&nbsp;<strong>LTC Detail</strong>
+{% endblock %}
+
 {% block content %}
-<div id="body">
-    <div id="ctl00_brdcrums" class="brdcums">
-        <div class="brdcrmsinnerdiv">
-            <img style="float: left; margin: 2px 5px 0 0;" src="{{ url_for('static', filename='images/home-icon.png') }}">
-            <span>Transactions</span>&nbsp;&gt;&nbsp;<span>Personal Details</span>&nbsp;&gt;&nbsp;<strong>LTC Detail</strong>
-        </div>
-    </div>
-    <div class="body-form">
-        <form method="POST">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="ltc_id" value="{{ edit_data.id if edit_data else '' }}">
-            <table cellpadding="0" cellspacing="0" border="0" style="width: 100%" align="left">
-                <tr><td colspan="7" class="tableheading">Employee LTC Detail</td></tr>
-                <tr><td colspan="7" class="tdgap"></td></tr>
+{% include 'establishment/_search_modal.html' %}
+
+<div class="hau-card">
+    <form method="POST" action="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_ltc_details') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="ltc_id" value="{{ edit_data.id if edit_data else '' }}">
+        <input type="hidden" name="emp_id" id="hfEmpId" value="{{ emp.pk_empid if emp else '' }}">
+
+        <table cellpadding="0" cellspacing="0" border="0" class="form-table" width="100%">
+            <tbody>
                 <tr>
-                    <td style="width: 15%" class="vtext">Employee Code</td>
-                    <td class="colon">:</td>
-                    <td class="required">
-                        <input type="text" id="txtEmpCode" class="textboxlong" readonly value="{{ emp.empcode if emp else '' }}">
-                        <input type="hidden" name="emp_id" id="hfEmpId" value="{{ emp.pk_empid if emp else '' }}">
-                        *
-                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" onclick="openEmpSearch('hfEmpId', '')" style="cursor:pointer; vertical-align:middle;">
+                    <td colspan="7" class="tableheading">
+                        <span class="mainheadingborderbottom">Employee LTC Detail</span>
                     </td>
-                    <td></td>
-                    <td class="vtext">Employee Name</td>
+                </tr>
+                <tr><td colspan="7" height="12"></td></tr>
+
+                <tr>
+                    <td style="width: 18%" class="vtext">Employee Code</td>
                     <td class="colon">:</td>
-                    <td class="required">
-                        <input type="text" class="textboxlong" readonly value="{{ emp.empname if emp else '' }}">
+                    <td class="required" style="width: 30%">
+                        <input type="text" id="txtEmpCode" class="textbox w-150" readonly value="{{ emp.empcode if emp else '' }}">
+                        <a href="javascript:void(0);" onclick="openEmpSearch('hfEmpId', '')">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" alt="Search" border="0" style="cursor:pointer; vertical-align:middle;">
+                        </a>
+                        <span class="required">*</span>
+                    </td>
+                    <td width="2%"></td>
+                    <td style="width: 18%" class="vtext">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td style="width: 30%">
+                        <input type="text" maxlength="100" class="textbox w-250" readonly value="{{ emp.empname if emp else '' }}">
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
-                    <td class="required">
-                        <input type="text" class="textboxlong" readonly value="{{ emp.dept_name if emp else '' }}">
-                    </td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" readonly value="{{ emp.dept_name if emp else '' }}"></td>
                     <td></td>
                     <td class="vtext">Designation</td>
                     <td class="colon">:</td>
-                    <td class="required">
-                        <input type="text" class="textboxlong" readonly value="{{ emp.designation if emp else '' }}">
-                    </td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" readonly value="{{ emp.designation if emp else '' }}"></td>
                 </tr>
+
+                <tr><td colspan="7" height="8"></td></tr>
                 <tr>
                     <td class="vtext">Block Year</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input type="text" name="block_year" class="textbox" value="{{ edit_data.fromdate if edit_data else '' }}" required> *
+                        <input type="text" name="block_year" maxlength="25" class="textbox w-200" value="{{ edit_data.fromdate if edit_data else '' }}" required>
+                        <span class="required">*</span>
                     </td>
                     <td></td>
                     <td class="vtext">Date</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input type="text" name="ltc_date" class="textbox" value="{{ edit_data.todate if edit_data else '' }}" required>
-                        <span class="lblmessage">(DD/MM/YYYY)</span> *
+                        <input type="text" name="ltc_date" id="txtLtcDate" maxlength="30" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" value="{{ edit_data.todate if edit_data else '' }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtLtcDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
+                        <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Amount paid</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input type="text" name="amount" class="textbox" value="{{ edit_data.PaidAmount if edit_data else '' }}" required> *
+                        <input type="text" name="amount" maxlength="8" class="textbox w-150" value="{{ edit_data.PaidAmount if edit_data else '' }}" required>
+                        <span class="required">*</span>
                     </td>
                     <td></td>
                     <td class="vtext">Remarks</td>
                     <td class="colon">:</td>
                     <td>
-                        <textarea name="remarks" rows="2" class="textboxmultiline">{{ edit_data.remarks if edit_data else '' }}</textarea>
+                        <textarea name="remarks" rows="2" class="textboxmultiline w-250">{{ edit_data.remarks if edit_data else '' }}</textarea>
                     </td>
                 </tr>
-                <tr><td colspan="7" class="tdgap"></td></tr>
+
+                <tr><td colspan="7" height="14"></td></tr>
                 <tr>
                     <td colspan="2"></td>
                     <td colspan="5">
-                        <input type="submit" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">
-                        <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('establishment.employee_ltc_details') }}'">
+                        {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
+                        <button type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
+                        {% endif %}
+                        <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_ltc_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
                     </td>
                 </tr>
-                <tr><td colspan="7" class="tdgap"></td></tr>
-                <tr><td colspan="7" class="tablesubheading">List of Employee LTC Detail</td></tr>
-                <tr><td colspan="7" class="tdgap"></td></tr>
-                <tr>
-                    <td colspan="7">
-                        <table class="table-grid-view" style="width:100%; border-collapse:collapse;" border="1">
-                            <tr class="header-style">
-                                <td>S. No.</td><td>Block Year</td><td>Date</td><td>Amount</td><td>Remarks</td><td>EDIT</td><td>DELETE</td>
-                            </tr>
-                            {% for r in ltc_records %}
-                            <tr class="item-style">
-                                <td align="center">{{ loop.index }}</td>
-                                <td>{{ r.blockyear }}</td>
-                                <td>{{ r.ltc_date_fmt }}</td>
-                                <td align="right">{{ "{:,.2f}".format(r.totalamount|float) }}</td>
-                                <td>{{ r.remarks or '' }}</td>
-                                <td align="center">
-                                    <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id, edit_id=r.id) }}"><img src="{{ url_for('static', filename='images/Edit.gif') }}"></a>
-                                </td>
-                                <td align="center">
-                                    {% if perm.AllowDelete %}
-                                    <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id, delete_id=r.id) }}" onclick="return confirm('Are you sure?')"><img src="{{ url_for('static', filename='images/Delete.gif') }}"></a>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="7" align="center">No records found.</td></tr>
-                            {% endfor %}
-                        </table>
+            </tbody>
+        </table>
+    </form>
+
+    <div style="margin-top:20px;">
+        <div class="tablesubheading" style="background:#2d5a27; color:#fff;">List of Employee LTC Detail</div>
+        <table class="table-grid-view" style="width:100%; border-collapse:collapse; margin-top:6px;" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="7%">S. No.</th>
+                    <th width="16%">Block Year</th>
+                    <th width="14%">Date</th>
+                    <th width="14%">Amount</th>
+                    <th>Remarks</th>
+                    <th width="8%">EDIT</th>
+                    <th width="8%">DELETE</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in ltc_records %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td>{{ r.blockyear }}</td>
+                    <td align="center">{{ r.ltc_date_fmt }}</td>
+                    <td align="right">{{ "{:,.2f}".format(r.totalamount|float) }}</td>
+                    <td>{{ r.remarks or '' }}</td>
+                    <td align="center">
+                        <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id, edit_id=r.id) }}">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
+                        </a>
+                    </td>
+                    <td align="center">
+                        {% if perm.AllowDelete %}
+                        <form method="POST" action="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id) }}" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this LTC record?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="target_emp_id" value="{{ emp_id }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="delete_id" value="{{ r.id }}">
+                            <button type="submit" style="border:none; background:none; cursor:pointer; padding:0;">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </button>
+                        </form>
+                        {% else %}-{% endif %}
                     </td>
                 </tr>
-            </table>
-        </form>
+                {% else %}
+                <tr><td colspan="7" align="center" style="padding:10px;">No records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>
+{% endblock %}
 
-{% include 'establishment/_search_modal.html' %}
-
+{% block extra_js %}
 <script>
     function selectItem(id, name, code) {
-        window.location.href = "?emp_id=" + id;
+        window.location.href = "{{ url_for('establishment.employee_ltc_details') }}?emp_id=" + encodeURIComponent(id);
     }
 </script>
 {% endblock %}

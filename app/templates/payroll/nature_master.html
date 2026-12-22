@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ page_title }}</span>
+    </div>
+
+    <!-- Nature Form -->
+    <form method="POST" action="{{ url_for('payroll.nature_master') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <table class="form-table" style="width: 100%; margin-top: 15px;">
+            <tr>
+                <td class="vtext" style="width: 20%;">Nature Name</td>
+                <td class="colon">:</td>
+                <td style="width: 80%;">
+                    <input type="text" name="nature_name" class="textbox w-400" placeholder="e.g. Permanent, Temporary, Deputation" required>
+                    <button type="submit" class="button-common" style="margin-left: 10px;">SAVE</button>
+                    <button type="reset" class="button-common button-secondary" style="margin-left: 6px;">RESET</button>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    <!-- Existing Natures -->
+    <div style="margin-top: 25px;">
+        <table class="table-grid-view" style="width: 100%;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width: 40px; text-align: center;">S.No.</th>
+                    <th>Nature Category</th>
+                    <th style="width: 80px; text-align: center;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for n in natures %}
+                <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                    <td style="text-align: center;">{{ loop.index }}</td>
+                    <td><strong>{{ n.name }}</strong></td>
+                    <td style="text-align: center;">
+                        <form method="POST" action="{{ url_for('payroll.delete_nature', nature_id=n.id) }}" style="display:inline;" onsubmit="return confirm('Delete this nature category?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <button type="submit" class="crud-icon-btn" title="Delete">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

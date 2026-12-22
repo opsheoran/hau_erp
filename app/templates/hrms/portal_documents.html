@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">Download Document</div>
+        <div class="portal-body">
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:60px;">S.No.</th>
+                            <th>Title</th>
+                            <th>File Name</th>
+                            <th style="width:180px;">Upload Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in docs %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>
+                                {% if d.has_blob %}
+                                <a href="{{ url_for('hrms.download_document_file', doc_id=d.pk_empdocid) }}" style="color:#2b6f9b; font-weight:bold; text-decoration:underline;">{{ d.category_name or 'Document' }}</a>
+                                {% else %}
+                                <b>{{ d.category_name or 'Document' }}</b>
+                                {% endif %}
+                            </td>
+                            <td>{{ d.filename or d.att_designation or '-' }}</td>
+                            <td align="center">{{ d.upload_date or '-' }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="portal-empty">No documents uploaded for your profile yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

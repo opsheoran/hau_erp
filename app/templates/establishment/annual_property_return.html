@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block title %}Annual Property Return - Establishment - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Annual Property Return (APR) Declaration</span>
+    </div>
+
+    <!-- Search/Filter Form -->
+    <form method="GET" action="{{ url_for('establishment.annual_property_return') }}">
+        <table class="form-table" style="width: 100%; margin-top: 10px;">
+            <tr>
+                <td class="vtext" style="width: 15%;">Financial Year <span style="color:red;">*</span></td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <select name="fin_id" class="dropdown w-200" onchange="this.form.submit()">
+                        {% for f in fin_years %}
+                        <option value="{{ f.id }}" {% if selected_fin == f.id|string %}selected{% endif %}>{{ f.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext" style="width: 15%;">Employee Code / Name</td>
+                <td class="colon">:</td>
+                <td style="width: 35%;">
+                    <input type="text" name="emp_search" class="textbox w-200" value="{{ emp_search }}" placeholder="Search code/name...">
+                    <button type="submit" class="button-common" style="margin-left: 5px;">Search</button>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    <div style="margin-top: 20px;">
+        <div class="tablesubheading">
+            <span class="subheadingborderbottom">1. Immovable Property Details (Land, Building, House)</span>
+        </div>
+        <form method="POST" action="{{ url_for('establishment.annual_property_return') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE_IMMOVABLE">
+            <input type="hidden" name="fin_id" value="{{ selected_fin }}">
+            <table class="form-table" style="width: 100%; margin-top: 8px;">
+                <tr>
+                    <td class="vtext">Property Type</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="prop_type" class="textbox w-200" placeholder="e.g. Residential Plot, Agri Land"></td>
+                    <td class="vtext">Location / Address</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="prop_location" class="textbox w-250" placeholder="City, District, State"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Area / Land Size</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="prop_area" class="textbox w-200" placeholder="e.g. 250 Sq. Yds, 5 Acres"></td>
+                    <td class="vtext">Mode of Acquisition</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="prop_mode" class="textbox w-200" placeholder="Purchase / Inheritance / Gift"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Annual Income from Property</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="annual_income" class="textbox w-200" placeholder="Rs."></td>
+                    <td colspan="3" style="text-align: right;">
+                        <button type="submit" class="button-common">+ Add Immovable Property</button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if immovable_list %}
+        <table class="table-grid-view" style="width: 100%; margin-top: 10px;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width: 40px; text-align: center;">S.No.</th>
+                    <th>Property Type</th>
+                    <th>Location</th>
+                    <th>Area</th>
+                    <th>Mode of Acquisition</th>
+                    <th style="text-align: right;">Annual Income (Rs.)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in immovable_list %}
+                <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                    <td style="text-align: center;">{{ loop.index }}</td>
+                    <td><strong>{{ p.TypeofProperty }}</strong></td>
+                    <td>{{ p.PropertyLocated }}</td>
+                    <td>{{ p.Plot_Agri_Land or p.BuildingArea }}</td>
+                    <td>{{ p.ModeAcquisition }}</td>
+                    <td style="text-align: right;">{{ p.AnnualIncome or '0.00' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+
+    <div style="margin-top: 25px;">
+        <div class="tablesubheading">
+            <span class="subheadingborderbottom">2. Movable Property Details (Vehicles, Jewelry, Investments exceeding prescribed limits)</span>
+        </div>
+        <form method="POST" action="{{ url_for('establishment.annual_property_return') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE_MOVABLE">
+            <input type="hidden" name="fin_id" value="{{ selected_fin }}">
+            <table class="form-table" style="width: 100%; margin-top: 8px;">
+                <tr>
+                    <td class="vtext">Description of Item</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="item_desc" class="textbox w-250" placeholder="e.g. Four Wheeler, Gold Ornaments"></td>
+                    <td class="vtext">Approx. Value (Rs.)</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="item_value" class="textbox w-200" placeholder="Rs."></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Date & Manner of Acquisition</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="acq_manner" class="textbox w-200" placeholder="Date / Loan / Savings"></td>
+                    <td class="vtext">Remarks</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="remarks" class="textbox w-250"></td>
+                </tr>
+                <tr>
+                    <td colspan="6" style="text-align: right;">
+                        <button type="submit" class="button-common">+ Add Movable Property</button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if movable_list %}
+        <table class="table-grid-view" style="width: 100%; margin-top: 10px;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width: 40px; text-align: center;">S.No.</th>
+                    <th>Description</th>
+                    <th style="text-align: right;">Value (Rs.)</th>
+                    <th>Date / Manner</th>
+                    <th>Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in movable_list %}
+                <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                    <td style="text-align: center;">{{ loop.index }}</td>
+                    <td><strong>{{ m.Desc_O_Item }}</strong></td>
+                    <td style="text-align: right;">{{ m.Valuesinrs }}</td>
+                    <td>{{ m.DateOfManner }}</td>
+                    <td>{{ m.Remarks }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+
+    <div style="margin-top: 25px;">
+        <div class="tablesubheading">
+            <span class="subheadingborderbottom">3. Loan / Liability Details</span>
+        </div>
+        <form method="POST" action="{{ url_for('establishment.annual_property_return') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE_LOAN">
+            <input type="hidden" name="fin_id" value="{{ selected_fin }}">
+            <table class="form-table" style="width: 100%; margin-top: 8px;">
+                <tr>
+                    <td class="vtext">Loan Amount (Rs.)</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="loan_amount" class="textbox w-200" placeholder="Rs."></td>
+                    <td class="vtext">Name of Creditor / Bank</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="creditor_name" class="textbox w-250" placeholder="Bank Name / Institution"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Date of Loan</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="loan_date" class="textbox w-200" placeholder="DD/MM/YYYY"></td>
+                    <td class="vtext">Remarks / Purpose</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="loan_remarks" class="textbox w-250" placeholder="Home Loan, Car Loan, etc."></td>
+                </tr>
+                <tr>
+                    <td colspan="6" style="text-align: right;">
+                        <button type="submit" class="button-common">+ Add Loan / Liability</button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if loan_list %}
+        <table class="table-grid-view" style="width: 100%; margin-top: 10px;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width: 40px; text-align: center;">S.No.</th>
+                    <th style="text-align: right;">Loan Amount (Rs.)</th>
+                    <th>Creditor / Bank</th>
+                    <th>Date</th>
+                    <th>Purpose / Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in loan_list %}
+                <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                    <td style="text-align: center;">{{ loop.index }}</td>
+                    <td style="text-align: right;"><strong>{{ l.AmountOfLoan }}</strong></td>
+                    <td>{{ l.NameOfloanee or l.NameAvailedLoan }}</td>
+                    <td>{{ l.DateParticularLoan }}</td>
+                    <td>{{ l.LoanRemarks }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

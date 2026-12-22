@@ -144,8 +144,8 @@
                                                     <label>{{ m.mandate_name }}</label>
                                                 </span>
                                             </td>
-                                            <td align="center">
-                                                <input type="text" name="sub_date" class="textbox w-100" value="{{ m.submission_date }}" placeholder="dd/MM/yyyy">
+                                            <td align="center" style="white-space:nowrap;">
+                                                <input type="text" name="sub_date" class="textbox w-100 datepicker" maxlength="10" value="{{ m.submission_date }}" placeholder="DD/MM/YYYY">
                                             </td>
                                             <td align="center">
                                                 <textarea name="remarks" style="height:40px; width:100%; font-size:10px;">{{ m.remarks }}</textarea>
@@ -208,39 +208,38 @@ function calculateYear() {
 }
 
 
+function setOpt(sel, val, txt) {
+    sel.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val; o.textContent = txt;
+    sel.appendChild(o);
+}
+
 // Silent Dropdown Cascading
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.querySelector('select[name="degree_id"]');
-    if(!degSelect) return;
-    degSelect.innerHTML = '<option value="0">--Select Degree--</option>';
-    if(!collegeId || collegeId === '0') return;
-    
-    fetch(`/academics/api/college/${collegeId}/degrees`)
+    if (!degSelect) return;
+    setOpt(degSelect, '0', '--Select Degree--');
+    if (!collegeId || collegeId === '0') return;
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`)
         .then(res => res.json())
         .then(data => {
             data.forEach(d => {
-                const opt = document.createElement('option');
-                opt.value = d.id;
-                opt.textContent = d.name;
-                degSelect.appendChild(opt);
+                const opt = document.createElement('option'); opt.value = d.id; opt.textContent = d.name; degSelect.appendChild(opt);
             });
         }).catch(err => console.error(err));
 }
 
 function ajaxLoadBranches(degreeId) {
     const brSelect = document.querySelector('select[name="branch_id"]');
-    if(!brSelect) return;
-    brSelect.innerHTML = '<option value="0">--Select Specialization--</option>';
-    if(!degreeId || degreeId === '0') return;
-    
-    fetch(`/academics/api/degree/${degreeId}/branches`)
+    if (!brSelect) return;
+    setOpt(brSelect, '0', '--Select Specialization--');
+    if (!degreeId || degreeId === '0') return;
+    fetch(`/academics/api/degree/${encodeURIComponent(degreeId)}/branches`)
         .then(res => res.json())
         .then(data => {
             data.forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b.id;
-                opt.textContent = b.name;
-                brSelect.appendChild(opt);
+                const opt = document.createElement('option'); opt.value = b.id; opt.textContent = b.name; brSelect.appendChild(opt);
             });
         }).catch(err => console.error(err));
 }

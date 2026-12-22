@@ -139,7 +139,7 @@
                                     <img src="{{ url_for('static', filename='images/Edit.gif') }}" border="0">
                                 </a>
                                 {% else %}
-                                <i class="bi bi-lock" style="color:#ccc;"></i>
+                                <i class="fas fa-lock" style="color:#ccc;"></i>
                                 {% endif %}
                             </td>
                             <td align="center">
@@ -151,7 +151,7 @@
                                     <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;">
                                 </form>
                                 {% else %}
-                                <i class="bi bi-lock" style="color:#ccc;"></i>
+                                <i class="fas fa-lock" style="color:#ccc;"></i>
                                 {% endif %}
                             </td>
                         </tr>
@@ -166,18 +166,24 @@
 
 <script>
 function updateParentPages(moduleId) {
-    if (!moduleId) {
-        document.getElementById('parent_id').innerHTML = '<option value="0">-- Select Parent Name --</option>';
-        return;
-    }
-    fetch(`/api/module/pages?module_id=${moduleId}`)
+    const sel = document.getElementById('parent_id');
+    if (!sel) return;
+    sel.textContent = '';
+    const defOpt = document.createElement('option');
+    defOpt.value = '0';
+    defOpt.textContent = '-- Select Parent Name --';
+    sel.appendChild(defOpt);
+    if (!moduleId) return;
+
+    fetch(`{{ url_for('umm.api_umm_pages_by_module') }}?module_id=${encodeURIComponent(moduleId)}`)
         .then(response => response.json())
         .then(data => {
-            let options = '<option value="0">-- Select Parent Name --</option>';
             data.forEach(p => {
-                options += `<option value="${p.id}">${p.name}</option>`;
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = p.name;
+                sel.appendChild(opt);
             });
-            document.getElementById('parent_id').innerHTML = options;
         });
 }
 </script>

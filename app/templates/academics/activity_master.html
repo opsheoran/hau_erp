@@ -10,11 +10,12 @@
 <div class="tableheading" style="position:relative;">
     Activity Master
     <div class="helpbtn" style="position:absolute; right:10px; top:8px;">
-        <input type="image" src="{{ url_for('static', filename='images/help.png') }}" onclick="document.getElementById('helpModal').style.display='block'" style="height:20px;">
+        <input type="image" src="{{ url_for('static', filename='help.png') }}" onclick="document.getElementById('helpModal').style.display='block'" style="height:20px;">
     </div>
 </div>
 
 <form method="POST" id="activityForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="act_id">
     
@@ -27,10 +28,30 @@
             </tr>
             <tr><td colspan="3" height="15"></td></tr>
             <tr>
+                <td class="vtext" width="20%">Activity Code</td>
+                <td class="colon" width="2%">:</td>
+                <td>
+                    <input type="text" name="code" id="act_code" class="textbox w-150" maxlength="20" required>
+                    <span class="required-star">*</span>
+                </td>
+            </tr>
+            <tr>
                 <td class="vtext" width="20%">Activity Name</td>
                 <td class="colon" width="2%">:</td>
                 <td>
-                    <input type="text" name="name" id="act_name" class="textbox w-250" required>
+                    <input type="text" name="name" id="act_name" class="textbox w-250" maxlength="100" required>
+                    <span class="required-star">*</span>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext" width="20%">Activity Type</td>
+                <td class="colon" width="2%">:</td>
+                <td>
+                    <select name="activity_type" id="act_type" class="textbox w-200" required>
+                        <option value="">---Select Activity Type--</option>
+                        <option value="I">Indoor</option>
+                        <option value="O">Outdoor</option>
+                    </select>
                     <span class="required-star">*</span>
                 </td>
             </tr>
@@ -57,7 +78,7 @@
     <tbody>
         <tr>
             <td class="tablesubheading">
-                <span class="subheadingborderbottom">List of Activities</span>
+                <span class="subheadingborderbottom">List of Activity</span>
             </td>
         </tr>
         <tr><td height="10"></td></tr>
@@ -67,7 +88,9 @@
                 <thead>
                     <tr class="header-style">
                         <th width="50">S.No.</th>
+                        <th width="120">Activity Code</th>
                         <th>Activity Name</th>
+                        <th width="110">Activity Type</th>
                         <th>Remarks</th>
                         <th width="60">EDIT</th>
                         <th width="60">DELETE</th>
@@ -77,13 +100,16 @@
                     {% for item in items %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
+                        <td align="center">{{ item.code or '-' }}</td>
                         <td style="font-weight: bold;">{{ item.name }}</td>
+                        <td align="center">{% if item.activity_type == 'I' %}Indoor{% elif item.activity_type == 'O' %}Outdoor{% else %}{{ item.activity_type or '-' }}{% endif %}</td>
                         <td>{{ item.Remarks or '-' }}</td>
                         <td align="center">
-                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editC({{ item|tojson }})'>
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ item|tojson }}' onclick="editC(JSON.parse(this.dataset.item))">
                         </td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this activity?')">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ item.id }}">
                                 <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}">
@@ -115,6 +141,8 @@
 function editC(item) {
     document.getElementById('act_id').value = item.id;
     document.getElementById('act_name').value = item.name;
+    document.getElementById('act_code').value = item.code || '';
+    document.getElementById('act_type').value = (item.activity_type || '').trim();
     document.getElementById('act_remarks').value = item.Remarks || '';
     document.getElementById('btn_save').value = 'UPDATE';
     window.scrollTo(0,0);

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">Time Table Day Wise Report</span></div>
+    <div style="padding:10px;">
+        <form method="GET">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="session_id" class="textbox w-200" required>
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in lookups.sessions %}<option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="college_id" id="ddlCollege" class="textbox w-250" onchange="attLoadDegrees(this.value)">
+                            <option value="">-- Select College --</option>
+                            {% for c in lookups.colleges %}<option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="textbox w-250">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Day</td><td class="colon">:</td>
+                    <td>
+                        <select name="day_id" class="textbox w-200">
+                            <option value="">-- All Days --</option>
+                            {% for did, dname in days.items() %}<option value="{{ did }}" {% if filters.day_id|string == did|string %}selected{% endif %}>{{ dname }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Teacher</td><td class="colon">:</td>
+                    <td><input type="text" name="teacher" value="{{ filters.teacher }}" class="textbox w-250" placeholder="Teacher name or code"></td>
+                    <td class="vtext">Semester Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="sem_type" class="textbox w-150">
+                            <option value="">-- All --</option>
+                            <option value="odd" {% if filters.sem_type == 'odd' %}selected{% endif %}>Odd</option>
+                            <option value="even" {% if filters.sem_type == 'even' %}selected{% endif %}>Even</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="Show" class="button-common">
+                        <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">VIEW REPORT (PDF)</button>
+                        <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                        <a href="{{ url_for('attendance.timetable_report') }}" class="button-common" style="margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if rows %}
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Time Table Details ({{ rows|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th><th width="10%">Day</th><th width="12%">Time</th>
+                        <th width="12%">Course Code</th><th>Course Name</th><th width="6%">Type</th>
+                        <th>Teacher</th><th width="10%">Room</th><th>Degree / Sem</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td><td><b>{{ r.day_name }}</b></td><td>{{ r.start_time }} - {{ r.end_time }}</td>
+                        <td>{{ r.coursecode }}</td><td align="left">{{ r.coursename }}</td><td>{{ r.lecture_type }}</td>
+                        <td align="left">{{ r.teacher_name }}</td><td>{{ r.room_no }}</td><td align="left">{{ r.degreename }} ({{ r.semester_roman }})</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif filters.fetch == '1' %}
+        <div style="margin-top:15px; color:#b71c1c; text-align:center;">No Record Found!!</div>
+        {% endif %}
+    </div>
+</div>
+<script>
+async function attLoadDegrees(cid) {
+    const ddl = document.getElementById('ddlDegree'); if (!ddl) return;
+    ddl.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Degree --'; ddl.appendChild(o0);
+    try { (await (await fetch('/attendance/api/degrees' + (cid ? '?college_id=' + encodeURIComponent(cid) : ''))).json()).forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); }); } catch (e) {}
+}
+</script>
+{% endblock %}

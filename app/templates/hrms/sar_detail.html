@@ -1,0 +1,905 @@
+{% extends "base.html" %}
+{% block content %}
+{% set m = dossier.mst %}
+{% set locked = (m.IsSubmit == 'Y' or m.FinalApproval) %}
+<style>
+    .sar-step-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        background: #f4f8f4; border: 1px solid #c9d9c9; border-radius: 4px; padding: 8px 12px; margin-bottom: 12px;
+        flex-wrap: wrap;
+    }
+    .sar-step-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .sar-step-tab {
+        padding: 5px 12px; font-size: 11px; font-weight: bold; text-decoration: none; border-radius: 4px;
+        border: 1px solid #b8cbb8; background: #fff; color: #2d5a27;
+    }
+    .sar-step-tab.active { background: #2d5a27; color: #fff; border-color: #1e3d1a; }
+    .sar-step-tab:hover { background: #e8f2e8; color: #1e3d1a; }
+    .sar-step-tab.active:hover { background: #2d5a27; color: #fff; }
+    .sar-sub-label { font-size: 11.5px; font-weight: bold; color: #1e3d1a; margin: 10px 0 4px 0; }
+    .sar-textarea { width: 100%; border: 1px solid #c5ccd3; border-radius: 4px; padding: 4px 7px; font-size: 11px; font-family: Verdana, Arial, sans-serif; }
+    .sar-input { width: 100%; border: 1px solid #c5ccd3; border-radius: 4px; padding: 3px 6px; font-size: 11px; }
+    .sar-add-btn { margin-top: 6px; }
+    .sar-del-btn { background: none; border: none; padding: 0; cursor: pointer; }
+    .sar-upload-note { color: #c9302c; font-size: 10.5px; margin-left: 8px; }
+    .sar-btn-bar { display: flex; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+</style>
+
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading d-flex justify-content-between align-items-center">
+            <span>
+                {% if step == 1 %}Employee Self Assessment Form{% elif step == 2 %}For the faculty member involved in teaching:{% else %}Employee Self Assessment Form &mdash; Research, Extension &amp; Final Submission{% endif %}
+                ({{ m.fin_year }})
+            </span>
+            <div>
+                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=m.pk_sarid, kind='detail') }}" target="_blank" class="button-common" style="text-decoration:none;">Preview SAR PDF</a>
+                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=m.pk_sarid, kind='detail', download='1') }}" class="button-common portal-btn-green ms-1" style="text-decoration:none;">Download SAR PDF</a>
+            </div>
+        </div>
+
+        <div class="portal-body">
+            <!-- 3-Step Live Wizard Navigation matching SAR_Form_Step1 / Step2 / Step3 -->
+            <div class="sar-step-bar">
+                <div class="sar-step-tabs">
+                    <a href="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=1) }}" class="sar-step-tab {% if step == 1 %}active{% endif %}">Step 1: Basic Details, Leaves &amp; Publications</a>
+                    <a href="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=2) }}" class="sar-step-tab {% if step == 2 %}active{% endif %}">Step 2: Patents, Technology &amp; Teaching</a>
+                    <a href="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=3) }}" class="sar-step-tab {% if step == 3 %}active{% endif %}">Step 3: Research, Extension, Plan, Uploads &amp; Submit</a>
+                </div>
+                <div style="font-size:11px; color:#2d5a27; font-weight:bold;">
+                    {{ m.empcode }} | {{ m.empname }} | {{ m.fin_year }}
+                </div>
+            </div>
+
+            {% if locked %}
+            <div class="alert alert-info py-2 mb-3" style="font-size:11.5px;">
+                This Self-Assessment Report ({{ m.fin_year }}) has already been submitted and is read-only. You can inspect all 3 steps or click <b>Preview SAR PDF</b> / <b>Download SAR PDF</b> above.
+            </div>
+            {% endif %}
+
+            {# ======================================================================== #}
+            {# STEP 1: EXACT LIVE SAR_Form_Step1.aspx                                   #}
+            {# ======================================================================== #}
+            {% if step == 1 %}
+            <form method="POST" action="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=1) }}" id="sarStep1Form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="step" value="1">
+
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="22%">Employee Name</td><td class="colon">:</td>
+                        <td width="28%">
+                            <input type="text" class="textbox w-250" readonly value="{{ m.empname or '' }}"> <span class="required-star">*</span>
+                        </td>
+                        <td class="vtext" width="20%">Designation</td><td class="colon">:</td>
+                        <td>
+                            <select class="dropdown w-250" disabled>
+                                <option selected>{{ m.designation or '-' }}</option>
+                            </select> <span class="required-star">*</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">HAU Joining Date</td><td class="colon">:</td>
+                        <td>
+                            <input type="text" class="textbox w-150" disabled value="{{ m.doj_fmt or '' }}">
+                        </td>
+                        <td class="vtext">Department</td><td class="colon">:</td>
+                        <td>
+                            <select class="dropdown w-250" disabled>
+                                <option selected>{{ m.department or '-' }}</option>
+                            </select> <span class="required-star">*</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Present Post Joining Date</td><td class="colon">:</td>
+                        <td>
+                            <input type="text" name="JoiningPostDate" class="textbox w-150 {% if not locked %}datepicker{% endif %}" placeholder="DD/MM/YYYY" value="{{ m.joining_post_fmt or '' }}" {% if locked %}readonly{% endif %}> <span class="required-star">*</span>
+                        </td>
+                        <td class="vtext">Department Specialization</td><td class="colon">:</td>
+                        <td>
+                            <select class="dropdown w-250" disabled>
+                                <option selected>{{ m.specialization or '-- Select Specialization --' }}</option>
+                            </select>
+                        </td>
+                    </tr>
+                </table>
+
+                <div class="tablesubheading">Period Of Absence From Duty</div>
+                {% set leave_cats = [
+                    (1, '1. On leave of the kind due for personal Work:'),
+                    (2, '2. On leave of the kind due for Study Purpose:'),
+                    (3, '3. Study leave for doing Ph.D'),
+                    (4, '4. On leave for undergoing training etc :')
+                ] %}
+                {% for cat_id, cat_label in leave_cats %}
+                {% set cat_rows = dossier.leaves_by_cat.get(cat_id, []) %}
+                <div class="sar-sub-label">{{ cat_label }}</div>
+                {% if not locked %}
+                <table class="form-table mb-2" width="100%">
+                    <tr>
+                        <td class="vtext" width="14%">From Date</td><td class="colon">:</td>
+                        <td width="24%"><input type="text" id="new_lv_from_{{ cat_id }}" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                        <td class="vtext" width="12%">To Date</td><td class="colon">:</td>
+                        <td width="24%"><input type="text" id="new_lv_to_{{ cat_id }}" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                        <td><button type="button" class="button-common" onclick="addStep1Leave({{ cat_id }})">ADD</button></td>
+                    </tr>
+                </table>
+                {% endif %}
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_leave_{{ cat_id }}">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:55px;">S.No.</th>
+                                <th>From Date</th>
+                                <th>To Date</th>
+                                <th style="width:120px;">Total Days</th>
+                                {% if not locked %}<th style="width:65px;">DELETE</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for lv in cat_rows %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td align="center" class="sno-cell">{{ loop.index }}</td>
+                                <td align="center">
+                                    {% if locked %}{{ lv.from_fmt or '' }}{% else %}<input type="text" name="leave_{{ cat_id }}_from[]" class="sar-input datepicker" value="{{ lv.from_fmt or '' }}">{% endif %}
+                                </td>
+                                <td align="center">
+                                    {% if locked %}{{ lv.to_fmt or '' }}{% else %}<input type="text" name="leave_{{ cat_id }}_to[]" class="sar-input datepicker" value="{{ lv.to_fmt or '' }}">{% endif %}
+                                </td>
+                                <td align="center">
+                                    {% if locked %}{{ lv.nodays or '' }}{% else %}<input type="text" name="leave_{{ cat_id }}_days[]" class="sar-input" value="{{ lv.nodays or '' }}">{% endif %}
+                                </td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepZero(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="empty-row"><td colspan="{{ 4 if locked else 5 }}" class="portal-empty">No absence recorded under this category.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endfor %}
+
+                <div class="tablesubheading">
+                    List Of Publications in relevant disciplines / specialization / allotted field during year, with details i.e. name of authors, Year, volume, number, name of the journal and NAAS rating / Impact Factor*
+                </div>
+
+                <div class="tablesubheading mt-2" style="background:#3d6e36;">List of Publications with NAAS rating &gt; 6.0</div>
+                <div class="portal-table-wrap mb-2">
+                    <table class="table-grid-view" id="tbl_pub_hi">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:65px;">S.No.</th>
+                                <th>Description</th>
+                                {% if not locked %}<th style="width:70px;">DELETE</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in dossier.pubs %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td align="center" class="sno-cell">{{ loop.index }}</td>
+                                <td><textarea name="pub_hi[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ p.description or '' }}</textarea></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td align="center" class="sno-cell">1</td>
+                                <td><textarea name="pub_hi[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}></textarea></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addDescRow('tbl_pub_hi', 'pub_hi[]')">ADD</button>{% endif %}
+                </div>
+
+                <div class="tablesubheading mt-3" style="background:#3d6e36;">List of Publications with NAAS rating &lt; 6.0</div>
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_pub_lo">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:65px;">S.No.</th>
+                                <th>Description</th>
+                                {% if not locked %}<th style="width:70px;">DELETE</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in dossier.pubs_naas %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td align="center" class="sno-cell">{{ loop.index }}</td>
+                                <td><textarea name="pub_lo[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ p.description or '' }}</textarea></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td align="center" class="sno-cell">1</td>
+                                <td><textarea name="pub_lo[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}></textarea></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addDescRow('tbl_pub_lo', 'pub_lo[]')">ADD</button>{% endif %}
+                </div>
+
+                <div class="sar-btn-bar border-top pt-3">
+                    <a href="{{ url_for('hrms.sar_form') }}" class="button-common portal-btn-muted" style="text-decoration:none;">BACK</a>
+                    {% if not locked %}
+                    <button type="submit" name="action" value="SAVE" class="button-common">SAVE</button>
+                    <button type="reset" class="button-common portal-btn-muted">RESET</button>
+                    <button type="submit" name="action" value="NEXT" class="button-common portal-btn-green">NEXT</button>
+                    {% else %}
+                    <a href="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=2) }}" class="button-common portal-btn-green" style="text-decoration:none;">NEXT</a>
+                    {% endif %}
+                </div>
+            </form>
+
+            {# ======================================================================== #}
+            {# STEP 2: EXACT LIVE SAR_Form_Step2.aspx                                   #}
+            {# ======================================================================== #}
+            {% elif step == 2 %}
+            <form method="POST" action="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=2) }}" id="sarStep2Form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="step" value="2">
+
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="36%" valign="top">(a) Patent/copyright submited/published/granted:</td><td class="colon" valign="top">:</td>
+                        <td><textarea name="PatentCopyright" class="sar-textarea" rows="3" {% if locked %}readonly{% endif %}>{{ m.PatentCopyright or '' }}</textarea></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext" valign="top">(b) Varieties released-status thereof i.e., State or Central, submitted/identified/notified:</td><td class="colon" valign="top">:</td>
+                        <td><textarea name="VarietiesReleased" class="sar-textarea" rows="2" {% if locked %}readonly{% endif %}>{{ m.VarietiesReleased or '' }}</textarea></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext" valign="top">(c) Technology developed/Discovery /Invention/New Traits/Gene identified and submitted to Genbank:</td><td class="colon" valign="top">:</td>
+                        <td><textarea name="TechnologyDeveloped" class="sar-textarea" rows="5" {% if locked %}readonly{% endif %}>{{ m.TechnologyDeveloped or '' }}</textarea></td>
+                    </tr>
+                </table>
+
+                <div class="tablesubheading">Teaching : &nbsp; i) Semester wise courses taught/Credit hours/ independent/ shared with name:</div>
+
+                <div class="sar-sub-label">a) Independent</div>
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_course_ind">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:120px;">Semester</th>
+                                <th style="width:105px;">Year</th>
+                                <th style="width:160px;">Name of Course</th>
+                                <th>Title</th>
+                                <th style="width:85px;">Credit hours</th>
+                                <th style="width:95px;">Number of Students</th>
+                                {% if not locked %}<th style="width:65px;">DELETE</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in dossier.courses_ind %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td>
+                                    <select name="course_ind_sem[]" class="sar-input" {% if locked %}disabled{% endif %}>
+                                        <option value="1" {% if c.Semester|string == '1' %}selected{% endif %}>1st Semester</option>
+                                        <option value="2" {% if c.Semester|string == '2' %}selected{% endif %}>2nd Semester</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <select class="sar-input" disabled><option selected>{{ m.fin_year }}</option></select>
+                                </td>
+                                <td><input type="text" name="course_ind_name[]" class="sar-input" maxlength="5000" value="{{ c.course or '' }}" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_ind_title[]" class="sar-input" maxlength="5000" value="{{ c.title or '' }}" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_ind_cr[]" class="sar-input" maxlength="10" value="{{ c.creditHours or '' }}" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_ind_stu[]" class="sar-input" maxlength="10" value="{{ c.totStu or '' }}" {% if locked %}readonly{% endif %}></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td>
+                                    <select name="course_ind_sem[]" class="sar-input" {% if locked %}disabled{% endif %}>
+                                        <option value="1">1st Semester</option>
+                                        <option value="2">2nd Semester</option>
+                                    </select>
+                                </td>
+                                <td><select class="sar-input" disabled><option selected>{{ m.fin_year }}</option></select></td>
+                                <td><input type="text" name="course_ind_name[]" class="sar-input" maxlength="5000" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_ind_title[]" class="sar-input" maxlength="5000" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_ind_cr[]" class="sar-input" maxlength="10" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_ind_stu[]" class="sar-input" maxlength="10" {% if locked %}readonly{% endif %}></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addStep2Course('ind', '{{ m.fin_year }}')">ADD</button>{% endif %}
+                </div>
+
+                <div class="sar-sub-label">b) Shared</div>
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_course_sh">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:115px;">Semester</th>
+                                <th style="width:100px;">Year</th>
+                                <th style="width:135px;">Name of Course</th>
+                                <th>Title</th>
+                                <th style="width:80px;">Credit hours</th>
+                                <th style="width:155px;">Shared with</th>
+                                <th style="width:85px;">Number of Students</th>
+                                {% if not locked %}<th style="width:65px;">DELETE</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in dossier.courses_sh %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td>
+                                    <select name="course_sh_sem[]" class="sar-input" {% if locked %}disabled{% endif %}>
+                                        <option value="1" {% if c.Semester|string == '1' %}selected{% endif %}>1st Semester</option>
+                                        <option value="2" {% if c.Semester|string == '2' %}selected{% endif %}>2nd Semester</option>
+                                    </select>
+                                </td>
+                                <td><select class="sar-input" disabled><option selected>{{ m.fin_year }}</option></select></td>
+                                <td><input type="text" name="course_sh_name[]" class="sar-input" maxlength="5000" value="{{ c.course or '' }}" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_sh_title[]" class="sar-input" maxlength="5000" value="{{ c.title or '' }}" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_sh_cr[]" class="sar-input" maxlength="10" value="{{ c.creditHours or '' }}" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_sh_with[]" class="sar-input" maxlength="5000" value="{{ c.totLecture or '' }}" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_sh_stu[]" class="sar-input" maxlength="10" value="{{ c.totStu or '' }}" {% if locked %}readonly{% endif %}></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td>
+                                    <select name="course_sh_sem[]" class="sar-input" {% if locked %}disabled{% endif %}>
+                                        <option value="1">1st Semester</option>
+                                        <option value="2">2nd Semester</option>
+                                    </select>
+                                </td>
+                                <td><select class="sar-input" disabled><option selected>{{ m.fin_year }}</option></select></td>
+                                <td><input type="text" name="course_sh_name[]" class="sar-input" maxlength="5000" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_sh_title[]" class="sar-input" maxlength="5000" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_sh_cr[]" class="sar-input" maxlength="10" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_sh_with[]" class="sar-input" maxlength="5000" {% if locked %}readonly{% endif %}></td>
+                                <td><input type="text" name="course_sh_stu[]" class="sar-input" maxlength="10" {% if locked %}readonly{% endif %}></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addStep2Course('sh', '{{ m.fin_year }}')">ADD</button>{% endif %}
+                </div>
+
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="38%" valign="top">(ii) No. of student guided/Under Guidance (M.Sc. &amp; Ph.D):</td><td class="colon" valign="top">:</td>
+                        <td><textarea name="majorAdvisor" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ m.majorAdvisor or '' }}</textarea></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">(iii) No. of departmental seminars delivered (with dates):</td><td class="colon">:</td>
+                        <td><input type="text" name="seminarsdelivered" class="sar-input" maxlength="50000" value="{{ m.seminarsdelivered or '' }}" {% if locked %}readonly{% endif %}></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">(iv) No. of instructional material developed(with ISBN No.,ISSN No.,University Publication No.):</td><td class="colon">:</td>
+                        <td><input type="text" name="materialdeveloped" class="sar-input" maxlength="50000" value="{{ m.materialdeveloped or '' }}" {% if locked %}readonly{% endif %}></td>
+                    </tr>
+                </table>
+
+                <div class="sar-btn-bar border-top pt-3">
+                    <a href="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=1) }}" class="button-common portal-btn-muted" style="text-decoration:none;">BACK</a>
+                    {% if not locked %}
+                    <button type="submit" name="action" value="SAVE" class="button-common">SAVE</button>
+                    <button type="reset" class="button-common portal-btn-muted">RESET</button>
+                    <button type="submit" name="action" value="NEXT" class="button-common portal-btn-green">NEXT</button>
+                    {% else %}
+                    <a href="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=3) }}" class="button-common portal-btn-green" style="text-decoration:none;">NEXT</a>
+                    {% endif %}
+                </div>
+            </form>
+
+            {# ======================================================================== #}
+            {# STEP 3: EXACT LIVE SAR_Form_Step3.aspx                                   #}
+            {# ======================================================================== #}
+            {% else %}
+            <form method="POST" action="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=3) }}" id="sarStep3Form" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="step" value="3">
+
+                <div class="tablesubheading">Research</div>
+                <div style="font-size:11px; font-weight:bold; color:#333; margin:6px 0 8px 0;">
+                    Details of projects/schemes in which associated as PI/Co-PI, work done and the progress achieved during the year (brief progress report should be attached as annexure)
+                </div>
+                <table class="form-table mb-2" width="100%">
+                    <tr>
+                        <td class="vtext" width="34%" valign="top">No. of Schemes/Projects submitted /sanctioned /on-going:</td><td class="colon" valign="top">:</td>
+                        <td><textarea name="SchemeSubmitted" class="sar-textarea" rows="3" maxlength="50000" {% if locked %}readonly{% endif %}>{{ m.SchemeSubmitted or '' }}</textarea></td>
+                    </tr>
+                </table>
+
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_research">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:55px;">S.No.</th>
+                                <th>Name of the Scheme</th>
+                                <th>Name of the Scientist initiating the Project</th>
+                                <th style="width:100px;">PC/PI/C-PI</th>
+                                <th style="width:130px;">Funding agency</th>
+                                <th style="width:115px;">Present position</th>
+                                {% if not locked %}<th style="width:65px;">DELETE</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in dossier.research %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td align="center" class="sno-cell">{{ loop.index }}</td>
+                                <td><textarea name="res_scheme[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ r.SchemeName or '' }}</textarea></td>
+                                <td><textarea name="res_scientist[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ r.Scientistname or '' }}</textarea></td>
+                                <td><textarea name="res_pc[]" class="sar-textarea" rows="2" maxlength="100" {% if locked %}readonly{% endif %}>{{ r.PC or '' }}</textarea></td>
+                                <td><textarea name="res_funding[]" class="sar-textarea" rows="2" maxlength="500" {% if locked %}readonly{% endif %}>{{ r.FundingAgency or '' }}</textarea></td>
+                                <td><textarea name="res_pos[]" class="sar-textarea" rows="2" maxlength="500" {% if locked %}readonly{% endif %}>{{ r.PresentPosition or '' }}</textarea></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td align="center" class="sno-cell">1</td>
+                                <td><textarea name="res_scheme[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}></textarea></td>
+                                <td><textarea name="res_scientist[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}></textarea></td>
+                                <td><textarea name="res_pc[]" class="sar-textarea" rows="2" maxlength="100" {% if locked %}readonly{% endif %}></textarea></td>
+                                <td><textarea name="res_funding[]" class="sar-textarea" rows="2" maxlength="500" {% if locked %}readonly{% endif %}></textarea></td>
+                                <td><textarea name="res_pos[]" class="sar-textarea" rows="2" maxlength="500" {% if locked %}readonly{% endif %}></textarea></td>
+                                {% if not locked %}
+                                <td align="center">
+                                    <button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addStep3Research()">ADD</button>{% endif %}
+                </div>
+
+                <div class="tablesubheading">Extension</div>
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_ext">
+                        <thead>
+                            <tr class="header-style"><th style="width:60px;">S.No.</th><th>Description</th>{% if not locked %}<th style="width:65px;">DELETE</th>{% endif %}</tr>
+                        </thead>
+                        <tbody>
+                            {% for x in dossier.extensions %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td align="center" class="sno-cell">{{ loop.index }}</td>
+                                <td><textarea name="ext_desc[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ x.Extension or '' }}</textarea></td>
+                                {% if not locked %}<td align="center"><button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0"></button></td>{% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td align="center" class="sno-cell">1</td>
+                                <td><textarea name="ext_desc[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}></textarea></td>
+                                {% if not locked %}<td align="center"><button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0"></button></td>{% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addDescRow('tbl_ext', 'ext_desc[]')">ADD</button>{% endif %}
+                </div>
+
+                <div class="tablesubheading">For capacity building/monitoring/evaluation/reporting and institution building:</div>
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_cmerib">
+                        <thead>
+                            <tr class="header-style"><th style="width:60px;">S.No.</th><th>Description</th>{% if not locked %}<th style="width:65px;">DELETE</th>{% endif %}</tr>
+                        </thead>
+                        <tbody>
+                            {% for x in dossier.cmerib %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td align="center" class="sno-cell">{{ loop.index }}</td>
+                                <td><textarea name="cmerib_desc[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ x.Description or '' }}</textarea></td>
+                                {% if not locked %}<td align="center"><button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0"></button></td>{% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td align="center" class="sno-cell">1</td>
+                                <td><textarea name="cmerib_desc[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}></textarea></td>
+                                {% if not locked %}<td align="center"><button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0"></button></td>{% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addDescRow('tbl_cmerib', 'cmerib_desc[]')">ADD</button>{% endif %}
+                </div>
+
+                <div class="tablesubheading">Indicate plan of work for the next 12 months, based on previous experience, in consultation with the Head of the Department/Scheme Incharge/Technical Programme approved.</div>
+                <div class="mb-3">
+                    <textarea name="IndicatePlan" class="sar-textarea" rows="5" {% if locked %}readonly{% endif %}>{{ m.IndicatePlan or '' }}</textarea>
+                </div>
+
+                <div class="tablesubheading">National/International Symposia/Seminar(s) Workshop/Trainings/Conference attended and paper(s) presented</div>
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_nissw">
+                        <thead>
+                            <tr class="header-style"><th style="width:60px;">S.No.</th><th>Description</th>{% if not locked %}<th style="width:65px;">DELETE</th>{% endif %}</tr>
+                        </thead>
+                        <tbody>
+                            {% for x in dossier.nissw %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td align="center" class="sno-cell">{{ loop.index }}</td>
+                                <td><textarea name="nissw_desc[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ x.Description or '' }}</textarea></td>
+                                {% if not locked %}<td align="center"><button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0"></button></td>{% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td align="center" class="sno-cell">1</td>
+                                <td><textarea name="nissw_desc[]" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}></textarea></td>
+                                {% if not locked %}<td align="center"><button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0"></button></td>{% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addDescRow('tbl_nissw', 'nissw_desc[]')">ADD</button>{% endif %}
+                </div>
+
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="26%" valign="top">Awards and Honours received</td><td class="colon" valign="top">:</td>
+                        <td><textarea name="AHR" class="sar-textarea" rows="2" maxlength="50000" {% if locked %}readonly{% endif %}>{{ m.AHR or '' }}</textarea></td>
+                    </tr>
+                </table>
+
+                <div class="tablesubheading">Any other work undertaken</div>
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tbl_other_work">
+                        <thead>
+                            <tr class="header-style"><th style="width:60px;">S.No.</th><th>Any other work undertaken</th>{% if not locked %}<th style="width:65px;">DELETE</th>{% endif %}</tr>
+                        </thead>
+                        <tbody>
+                            {% for x in dossier.activities %}
+                            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                                <td align="center" class="sno-cell">{{ loop.index }}</td>
+                                <td><textarea name="other_work[]" class="sar-textarea" rows="3" maxlength="50000" {% if locked %}readonly{% endif %}>{{ x.description1 or x.description or '' }}</textarea></td>
+                                {% if not locked %}<td align="center"><button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0"></button></td>{% endif %}
+                            </tr>
+                            {% else %}
+                            <tr class="item-style">
+                                <td align="center" class="sno-cell">1</td>
+                                <td><textarea name="other_work[]" class="sar-textarea" rows="3" maxlength="50000" {% if locked %}readonly{% endif %}></textarea></td>
+                                {% if not locked %}<td align="center"><button type="button" class="sar-del-btn" onclick="delRowKeepOne(this)" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0"></button></td>{% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not locked %}<button type="button" class="button-common sar-add-btn" onclick="addDescRow('tbl_other_work', 'other_work[]')">ADD</button>{% endif %}
+                </div>
+
+                <!-- File Uploads matching exact live SAR_Form_Step3.aspx -->
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="24%" valign="top">Annexure Upload</td><td class="colon" valign="top">:</td>
+                        <td>
+                            {% if not locked %}
+                            <input type="file" name="annexure_file" accept=".pdf,.doc,.docx" class="textbox w-250">
+                            <span class="sar-upload-note">(Size should not be greater than 5MB and supported file types is .pdf/.doc)</span>
+                            {% endif %}
+                            {% if ann_display %}
+                            <div class="mt-1">
+                                <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=m.pk_sarid, kind='annexure') }}" target="_blank" style="text-decoration:underline; color:#0d47a1;">{{ ann_display }}</a>
+                                {% if not locked %}
+                                <button type="submit" name="action" value="REMOVE_ANNEXURE" class="button-common ms-2" onclick="return confirm('Remove uploaded Annexure file?')">Remove File</button>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext" valign="top">Performance Report For HOD Only</td><td class="colon" valign="top">:</td>
+                        <td>
+                            {% if not locked %}
+                            <input type="file" name="performance_file" accept=".pdf,.doc,.docx" class="textbox w-250">
+                            <span class="sar-upload-note">(Size should not be greater than 5MB and supported file types is .pdf/.doc)</span>
+                            {% endif %}
+                            {% if perf_display %}
+                            <div class="mt-1">
+                                <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=m.pk_sarid, kind='performance') }}" target="_blank" style="text-decoration:underline; color:#0d47a1;">{{ perf_display }}</a>
+                                {% if not locked %}
+                                <button type="submit" name="action" value="REMOVE_PERFORMANCE" class="button-common ms-2" onclick="return confirm('Remove uploaded Performance Report?')">Remove File</button>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                </table>
+
+                <div class="sar-btn-bar border-top pt-3">
+                    <a href="{{ url_for('hrms.sar_detail', sar_id=m.pk_sarid, step=2) }}" class="button-common portal-btn-muted" style="text-decoration:none;">BACK</a>
+                    {% if not locked %}
+                    <button type="submit" name="action" value="SAVE" class="button-common">SAVE</button>
+                    <button type="reset" class="button-common portal-btn-muted">RESET</button>
+                    {% endif %}
+                </div>
+
+                <!-- Send To & Final SUBMIT matching live SAR_Form_Step3.aspx -->
+                <table class="form-table mt-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="24%">Send To</td><td class="colon">:</td>
+                        <td>
+                            <input type="hidden" name="send_to_empid" id="sar_send_to_id" value="{{ send_to_emp.id if send_to_emp else '' }}">
+                            <input type="text" id="sar_send_to_name" class="textbox w-300" readonly value="{{ send_to_emp.label if send_to_emp else '' }}" placeholder="-- Select Reviewing Officer --">
+                            {% if not locked %}
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" style="cursor:pointer; vertical-align:middle; margin-left:4px;" title="Search Reviewing Officer" onclick="openEmpSearch('sar_send_to_id', 'sar_send_to_name')">
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% if not locked %}
+                    <tr>
+                        <td colspan="2"></td>
+                        <td style="padding-top:10px;">
+                            <button type="submit" name="action" value="SUBMIT" class="button-common portal-btn-green" onclick="return confirm('Once submitted, SAR Form cannot be edited. Submit and forward to selected officer?')">SUBMIT</button>
+                        </td>
+                    </tr>
+                    {% endif %}
+                </table>
+            </form>
+            {% endif %}
+
+            {% if dossier.trns %}
+            <div class="tablesubheading mt-4">Officer Evaluation &amp; Review Trail</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>Level</th><th>Officer Name</th><th>Grade</th><th>Integrity</th><th>Service Delivery</th><th>Status</th><th>Date</th><th>Remarks</th></tr></thead>
+                    <tbody>
+                        {% for t in dossier.trns %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ t.ApprovalLevel or t.Level or loop.index }}</td>
+                            <td>{{ t.approver_name or t.fk_approverid or '-' }}</td>
+                            <td align="center"><b>{{ t.grade_desc or '-' }}</b></td>
+                            <td>{{ t.Reputation_for_integrity or '-' }}</td>
+                            <td align="center">{{ t.CheckServDelivery or '-' }}</td>
+                            <td align="center">{{ t.Status or '-' }}</td>
+                            <td align="center">{{ t.dated_fmt or '-' }}</td>
+                            <td>{{ t.remarks or '-' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+var SAR_DELETE_IMG = "{{ url_for('static', filename='images/Delete.gif') }}";
+
+function renumberTable(tbl) {
+    if (!tbl) return;
+    var rows = tbl.querySelectorAll('tbody tr:not(.empty-row)');
+    rows.forEach(function(tr, idx) {
+        var c = tr.querySelector('.sno-cell');
+        if (c) c.textContent = String(idx + 1);
+    });
+}
+
+function delRowKeepOne(btn) {
+    var tr = btn.closest('tr');
+    var tbl = btn.closest('table');
+    if (tbl && tbl.querySelectorAll('tbody tr').length > 1) {
+        tr.remove();
+        renumberTable(tbl);
+    } else if (tr) {
+        tr.querySelectorAll('input, textarea').forEach(function(el) { el.value = ''; });
+    }
+}
+
+function delRowKeepZero(btn) {
+    var tr = btn.closest('tr');
+    var tbl = btn.closest('table');
+    if (tr) tr.remove();
+    renumberTable(tbl);
+}
+
+function _makeDelIconTd(handler) {
+    var td = document.createElement('td');
+    td.align = 'center';
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sar-del-btn';
+    b.title = 'Delete';
+    var img = document.createElement('img');
+    img.src = SAR_DELETE_IMG;
+    img.alt = 'Delete';
+    img.border = '0';
+    b.appendChild(img);
+    b.addEventListener('click', function() { handler(b); });
+    td.appendChild(b);
+    return td;
+}
+
+function addDescRow(tblId, fieldName) {
+    var tbl = document.getElementById(tblId);
+    if (!tbl) return;
+    var tbody = tbl.querySelector('tbody');
+    var tr = document.createElement('tr');
+    tr.className = (tbody.children.length % 2 === 1) ? 'item-style-alt' : 'item-style';
+    var td1 = document.createElement('td');
+    td1.align = 'center'; td1.className = 'sno-cell';
+    td1.textContent = String(tbody.children.length + 1);
+    var td2 = document.createElement('td');
+    var ta = document.createElement('textarea');
+    ta.name = fieldName; ta.className = 'sar-textarea'; ta.rows = 2; ta.maxLength = 50000;
+    td2.appendChild(ta);
+    tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(_makeDelIconTd(delRowKeepOne));
+    tbody.appendChild(tr);
+}
+
+function _parseDMY(s) {
+    if (!s) return null;
+    var p = s.trim().split('/');
+    if (p.length !== 3) return null;
+    var d = new Date(parseInt(p[2], 10), parseInt(p[1], 10) - 1, parseInt(p[0], 10));
+    return isNaN(d.getTime()) ? null : d;
+}
+
+function addStep1Leave(catId) {
+    var fInp = document.getElementById('new_lv_from_' + catId);
+    var tInp = document.getElementById('new_lv_to_' + catId);
+    var fVal = fInp ? fInp.value.trim() : '';
+    var tVal = tInp ? tInp.value.trim() : '';
+    if (!fVal || !tVal) {
+        alert('Please enter both From Date and To Date.');
+        return;
+    }
+    var days = '';
+    var d1 = _parseDMY(fVal), d2 = _parseDMY(tVal);
+    if (d1 && d2 && d2 >= d1) {
+        days = String(Math.round((d2 - d1) / 86400000) + 1);
+    }
+    var tbl = document.getElementById('tbl_leave_' + catId);
+    if (!tbl) return;
+    var tbody = tbl.querySelector('tbody');
+    var empty = tbody.querySelector('.empty-row');
+    if (empty) empty.remove();
+
+    var tr = document.createElement('tr');
+    tr.className = (tbody.children.length % 2 === 1) ? 'item-style-alt' : 'item-style';
+    var tdSno = document.createElement('td');
+    tdSno.align = 'center'; tdSno.className = 'sno-cell';
+    tdSno.textContent = String(tbody.children.length + 1);
+    tr.appendChild(tdSno);
+    [
+        {name: 'leave_' + catId + '_from[]', val: fVal, cls: 'sar-input datepicker'},
+        {name: 'leave_' + catId + '_to[]', val: tVal, cls: 'sar-input datepicker'},
+        {name: 'leave_' + catId + '_days[]', val: days, cls: 'sar-input'}
+    ].forEach(function(def) {
+        var td = document.createElement('td');
+        td.align = 'center';
+        var inp = document.createElement('input');
+        inp.type = 'text'; inp.name = def.name; inp.className = def.cls; inp.value = def.val;
+        td.appendChild(inp);
+        tr.appendChild(td);
+    });
+    tr.appendChild(_makeDelIconTd(delRowKeepZero));
+    tbody.appendChild(tr);
+    if (fInp) fInp.value = '';
+    if (tInp) tInp.value = '';
+    if (window.reinitDatePickers) window.reinitDatePickers(null, tr);
+}
+
+function addStep2Course(mode, fyLabel) {
+    var tbl = document.getElementById('tbl_course_' + mode);
+    if (!tbl) return;
+    var tbody = tbl.querySelector('tbody');
+    var tr = document.createElement('tr');
+    tr.className = (tbody.children.length % 2 === 1) ? 'item-style-alt' : 'item-style';
+
+    var tdSem = document.createElement('td');
+    var sel = document.createElement('select');
+    sel.name = 'course_' + mode + '_sem[]'; sel.className = 'sar-input';
+    [['1', '1st Semester'], ['2', '2nd Semester']].forEach(function(o) {
+        var opt = document.createElement('option');
+        opt.value = o[0]; opt.textContent = o[1];
+        sel.appendChild(opt);
+    });
+    tdSem.appendChild(sel);
+    tr.appendChild(tdSem);
+
+    var tdYr = document.createElement('td');
+    var ySel = document.createElement('select');
+    ySel.className = 'sar-input'; ySel.disabled = true;
+    var yOpt = document.createElement('option');
+    yOpt.textContent = fyLabel; yOpt.selected = true;
+    ySel.appendChild(yOpt);
+    tdYr.appendChild(ySel);
+    tr.appendChild(tdYr);
+
+    var fields = (mode === 'sh') ? ['name', 'title', 'cr', 'with', 'stu'] : ['name', 'title', 'cr', 'stu'];
+    fields.forEach(function(k) {
+        var td = document.createElement('td');
+        var inp = document.createElement('input');
+        inp.type = 'text'; inp.name = 'course_' + mode + '_' + k + '[]'; inp.className = 'sar-input';
+        td.appendChild(inp);
+        tr.appendChild(td);
+    });
+    tr.appendChild(_makeDelIconTd(delRowKeepOne));
+    tbody.appendChild(tr);
+}
+
+function addStep3Research() {
+    var tbl = document.getElementById('tbl_research');
+    if (!tbl) return;
+    var tbody = tbl.querySelector('tbody');
+    var tr = document.createElement('tr');
+    tr.className = (tbody.children.length % 2 === 1) ? 'item-style-alt' : 'item-style';
+    var tdSno = document.createElement('td');
+    tdSno.align = 'center'; tdSno.className = 'sno-cell';
+    tdSno.textContent = String(tbody.children.length + 1);
+    tr.appendChild(tdSno);
+    ['res_scheme[]', 'res_scientist[]', 'res_pc[]', 'res_funding[]', 'res_pos[]'].forEach(function(nm) {
+        var td = document.createElement('td');
+        var ta = document.createElement('textarea');
+        ta.name = nm; ta.className = 'sar-textarea'; ta.rows = 2;
+        td.appendChild(ta);
+        tr.appendChild(td);
+    });
+    tr.appendChild(_makeDelIconTd(delRowKeepOne));
+    tbody.appendChild(tr);
+}
+</script>
+{% endblock %}

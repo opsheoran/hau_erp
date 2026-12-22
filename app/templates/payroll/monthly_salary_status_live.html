@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmMonStat" action="{{ url_for('payroll.monthly_salary_status') }}">
+            <input type="hidden" name="run" value="1">
+            <input type="hidden" name="view_mode" id="ms_view_mode" value="{{ filters.view_mode }}">
+            <table class="form-table" width="60%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="30%">Month</td><td class="colon" width="2%">:</td>
+                    <td class="required">
+                        <select name="month" class="dropdown w-200" required>
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="year" class="dropdown w-200" required>
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="submit" id="btnViewReport" class="button-common">VIEW REPORT</button>
+                <button type="button" id="btnViewGraph" class="button-common" style="margin-left:6px;">VIEW GRAPH</button>
+                <a href="{{ url_for('payroll.monthly_salary_status') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+                {% if ran and rows %}
+                <button type="button" id="btnMsPdf" class="button-common" style="margin-left:6px;">PREVIEW PDF</button>
+                <button type="button" id="btnMsXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                {% endif %}
+            </div>
+        </form>
+
+        {% if ran and filters.view_mode == 'graph' %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">DDO-Wise Monthly Salary Graph ({{ month_label }} {{ filters.year }})</span></div>
+            <div style="border:1px solid #9bb6c9; background:#ffffff; padding:12px; overflow:auto; max-height:440px;">
+                {% if rows %}
+                {% set max_net = (rows | map(attribute='net_total') | map('float') | max) or 1 %}
+                <table width="100%" cellspacing="0" cellpadding="4" style="font-size:11px; border-collapse:collapse;">
+                    <thead>
+                        <tr style="background:#e8eef3; border-bottom:1px solid #9bb6c9;">
+                            <th width="28%" align="left">DDO</th>
+                            <th width="8%" align="center">Emp.</th>
+                            <th width="46%" align="left">Net Disbursement Bar</th>
+                            <th width="18%" align="right">Net Pay (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        {% set pct = ((r.net_total|float) / (max_net|float) * 100) if max_net else 0 %}
+                        <tr style="border-bottom:1px solid #ececec;">
+                            <td>{{ r.ddo }}</td>
+                            <td align="center">{{ r.emp_count }}</td>
+                            <td>
+                                <div style="background:#edf2f7; height:16px; width:100%; border-radius:2px; overflow:hidden;">
+                                    <div style="background:#2d5a27; height:16px; width:{{ '%.1f'|format(pct) }}%;"></div>
+                                </div>
+                            </td>
+                            <td align="right" style="font-weight:bold;">{{ "%.2f"|format(r.net_total|float) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div style="text-align:center; padding:12px; color:#c00;">No salary data found for selected Month / Year!</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Monthly Salary Process Status ({{ month_label }} {{ filters.year }})</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="6%">S.No.</th>
+                            <th width="34%">DDO</th>
+                            <th width="10%" style="text-align:right;">Employees</th>
+                            <th width="14%" style="text-align:right;">Gross Total</th>
+                            <th width="14%" style="text-align:right;">Total Deductions</th>
+                            <th width="14%" style="text-align:right;">Net Pay</th>
+                            <th width="8%" style="text-align:right;">Locked</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="left">{{ r.ddo }}</td>
+                            <td align="right">{{ r.emp_count }}</td>
+                            <td align="right">{{ "%.2f"|format(r.gross_total|float) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.ded_total|float) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.net_total|float) }}</td>
+                            <td align="right">{{ r.locked_count }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if rows %}
+                    <tfoot>
+                        <tr style="font-weight:bold; background:#e8eef3;">
+                            <td colspan="2" align="right">GRAND TOTAL :</td>
+                            <td align="right">{{ tot_emp }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_gross) }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_ded) }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_net) }}</td>
+                            <td align="right">{{ tot_locked }}</td>
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const MS_BASE_URL = {{ url_for('payroll.monthly_salary_status')|tojson }};
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('btnViewReport').addEventListener('click', function() {
+        document.getElementById('ms_view_mode').value = 'report';
+    });
+    document.getElementById('btnViewGraph').addEventListener('click', function() {
+        document.getElementById('ms_view_mode').value = 'graph';
+        document.getElementById('frmMonStat').submit();
+    });
+    function openExp(kind) {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmMonStat')));
+        qs.set('export', kind);
+        window.open(MS_BASE_URL + '?' + qs.toString(), '_blank');
+    }
+    const bPdf = document.getElementById('btnMsPdf');
+    const bXls = document.getElementById('btnMsXls');
+    if (bPdf) bPdf.addEventListener('click', () => openExp('pdf'));
+    if (bXls) bXls.addEventListener('click', () => openExp('excel'));
+});
+</script>
+{% endblock %}

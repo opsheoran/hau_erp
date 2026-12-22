@@ -1,0 +1,563 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmLoanTxn" action="{{ url_for('payroll.loan_advance_transaction') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="f_pk_id" value="">
+            <input type="hidden" name="loan_nature_id_hidden" id="f_lnature_hidden" value="">
+            <input type="hidden" name="page" id="f_page" value="{{ pagination.page if pagination else 1 }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code/Name</td><td class="colon" width="1%">:</td>
+                    <td width="31%">
+                        <input type="text" id="f_emp_search" class="textbox w-200" maxlength="60" value="{{ emp_search }}"
+                               placeholder="Type code or name...">
+                    </td>
+                    <td class="vtext" width="18%">Allotment/Order No.</td><td class="colon" width="1%">:</td>
+                    <td width="31%">
+                        <select name="allot_id" id="f_allot_id" class="dropdown w-250">
+                            <option value="0">--Select Allotment/Order No.--</option>
+                            {% if emp_ctx and emp_ctx.allotment_orders %}
+                                {% for o in emp_ctx.allotment_orders %}
+                                <option value="{{ o.id }}">{{ o.name }}</option>
+                                {% endfor %}
+                            {% endif %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="emp_id" id="f_emp_id" class="dropdown w-250" required>
+                            <option value="">-- Select Employee --</option>
+                            {% for e in employees %}
+                            <option value="{{ e.id }}" {% if emp_id == e.id %}selected{% endif %}>{{ e.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Employee Name</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="f_emp_name" class="textbox w-250" readonly="readonly"
+                               value="{{ emp_ctx.empname if emp_ctx else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="f_designation" class="textbox w-250" readonly="readonly"
+                               value="{{ emp_ctx.designation if emp_ctx else '' }}">
+                    </td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="f_department" class="textbox w-250" readonly="readonly"
+                               value="{{ emp_ctx.department if emp_ctx else '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Loan/Adv. Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="head_id" id="f_head_id" class="dropdown w-250" required>
+                            <option value="">-- Select Loan/Adv. Type --</option>
+                            {% for h in lookups.loan_heads %}
+                            <option value="{{ h.id }}" data-short="{{ h.name }}"
+                                    data-int-id="{{ h.int_head_id or '' }}"
+                                    data-int-short="{{ h.int_head_name or '' }}">{{ h.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Loan/Adv. Nature</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="loan_nature_id" id="f_lnature_id" class="dropdown w-250" required>
+                            <option value="">-- Select Loan/Adv. Nature --</option>
+                            {% for ln in lookups.loan_natures %}
+                            <option value="{{ ln.id }}">{{ ln.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Account No.</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="accountno" id="f_accountno" class="textbox w-250" maxlength="50"
+                               value="{{ emp_ctx.accountno if emp_ctx else '' }}">
+                    </td>
+                    <td class="vtext">Dated</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="ldated" id="f_dated" class="textbox datepicker w-120" maxlength="10"
+                               autocomplete="off" required value="{{ today_dmy if emp_ctx else '' }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" class="datepicker-trigger"
+                             alt="Calendar" title="Pick Date" style="cursor:pointer; vertical-align:middle;"
+                             onclick="var el=document.getElementById('f_dated'); if(el._flatpickr){el._flatpickr.open();} else {el.focus();}">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Loan From City</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="city_id" id="f_city_id" class="dropdown w-250" required>
+                            <option value="0">--Select Loan From City--</option>
+                            {% for c in lookups.cities %}
+                            <option value="{{ c.id }}" {% if emp_ctx and emp_ctx.city_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="remarks" id="f_remarks" class="textbox w-250" maxlength="255" value="">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Select Bank</td><td class="colon">:</td>
+                    <td>
+                        <select name="bank_id" id="f_bank_id" class="dropdown w-250">
+                            <option value="">-- Select Bank --</option>
+                            {% for b in lookups.banks %}
+                            <option value="{{ b.id }}" {% if emp_ctx and emp_ctx.bank_id == b.id %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td colspan="3"></td>
+                </tr>
+            </table>
+
+            <!-- Dynamic Principal & Interest Loan Details Panel (pnlDetails / pnlPHead / pnlIHead) -->
+            <div id="pnlDetails" style="display:none; margin-top:12px;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="3" border="1" id="tblPHead">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="12%">Loan/Adv.</th>
+                            <th width="12%">Total Amount</th>
+                            <th width="11%">Cash Recovery</th>
+                            <th width="12%">Installment Amount</th>
+                            <th width="10%">Total Installment</th>
+                            <th width="10%">Left Installment</th>
+                            <th width="12%">Balance Amount</th>
+                            <th width="12%">Interest</th>
+                            <th width="9%">Suppress</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="item-style" align="center" id="rowPrincipal">
+                            <td align="left" style="font-weight:bold;"><span id="lblPHead"></span></td>
+                            <td><input type="text" name="p_tot_amt" id="txtPTotAmt" class="textbox w-100" maxlength="10" autocomplete="off"></td>
+                            <td><input type="text" id="txtPCashRecov" class="textbox w-100" maxlength="10" value="0.00" disabled="disabled"></td>
+                            <td><input type="text" name="p_inst_amt" id="txtPInsAmt" class="textbox w-100" maxlength="10" autocomplete="off"></td>
+                            <td><input type="text" name="p_tot_ins" id="txtPTotIns" class="textbox w-75" maxlength="3" autocomplete="off"></td>
+                            <td><input type="text" name="p_left_ins" id="txtPLeftIns" class="textbox w-75" maxlength="3" autocomplete="off"></td>
+                            <td><input type="text" name="p_bal_amt" id="txtPBalAmt" class="textbox w-100" maxlength="10" autocomplete="off"></td>
+                            <td><input type="text" name="p_interest" id="txtInterest" class="textbox w-100" maxlength="10" autocomplete="off"></td>
+                            <td><input type="checkbox" name="p_suppress" id="chkPSuppress" value="1"></td>
+                        </tr>
+                        <tr class="item-style-alt" align="center" id="rowInterest" style="display:none;">
+                            <td align="left" style="font-weight:bold;"><span id="lblIHead"></span></td>
+                            <td><input type="text" name="i_tot_amt" id="txtITotAmt" class="textbox w-100" maxlength="10" value="0.00" autocomplete="off"></td>
+                            <td><input type="text" id="txtICashRecov" class="textbox w-100" maxlength="10" value="0.00" disabled="disabled"></td>
+                            <td><input type="text" name="i_inst_amt" id="txtIInsAmt" class="textbox w-100" maxlength="10" value="0.00" autocomplete="off"></td>
+                            <td><input type="text" name="i_tot_ins" id="txtITotIns" class="textbox w-75" maxlength="3" value="0" autocomplete="off"></td>
+                            <td><input type="text" name="i_left_ins" id="txtILeftIns" class="textbox w-75" maxlength="3" value="0" autocomplete="off"></td>
+                            <td><input type="text" name="i_bal_amt" id="txtIBalAmt" class="textbox w-100" maxlength="10" value="0.00" autocomplete="off"></td>
+                            <td>--</td>
+                            <td><input type="checkbox" name="i_suppress" id="chkISuppress" value="1"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="margin-top:12px;">
+                <input type="submit" name="action" id="btnLoanSave" value="SAVE" class="button-common">
+                <input type="submit" name="action" id="btnLoanReset" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+            </div>
+        </form>
+
+        <form method="POST" id="frmLoanDelete" style="display:none;" action="{{ url_for('payroll.loan_advance_transaction') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="DELETE">
+            <input type="hidden" name="id" id="del_loan_id" value="">
+            <input type="hidden" name="filter_emp_id" id="del_emp_id" value="{{ emp_id }}">
+            <input type="hidden" name="page" id="del_page" value="{{ pagination.page if pagination else 1 }}">
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee Loan/Advance Details</span></div>
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="tblLoanGrid">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S. No.</th>
+                        <th width="16%">Loan/Adv.Type</th>
+                        <th width="16%">Loan/Adv. Nature</th>
+                        <th width="18%">Loan From City</th>
+                        <th width="12%">Dated</th>
+                        <th width="18%">Allotment/Order No.</th>
+                        <th width="7%">EDIT</th>
+                        <th width="7%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody id="loanGridBody">
+                    {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                    {% for r in items %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" id="loan_row_{{ r.id }}">
+                        <td align="center">{{ sno_base + loop.index }}</td>
+                        <td align="left">{{ r.loan_type }}</td>
+                        <td align="left">{{ r.loan_nature }}</td>
+                        <td align="left">{{ r.city_name }}</td>
+                        <td align="center">{{ r.ldated_dmy }}</td>
+                        <td align="center">{{ r.order_no }}</td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                                 onclick="editLoan('{{ r.id }}');">
+                        </td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete"
+                                 onclick="deleteLoan('{{ r.id }}', '{{ r.loan_type|e }}');">
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div id="loanPagerContainer">
+                {% include 'includes/pagination.html' %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const API_LOAN_EMPS = {{ url_for('payroll.api_loan_employees')|tojson }};
+const API_LOAN_CTX = {{ url_for('payroll.api_loan_emp_context')|tojson }};
+const API_LOAN_DETAIL_BASE = {{ url_for('payroll.api_loan_detail', pk_lid='__ID__')|tojson }};
+const EDIT_ICON = {{ url_for('static', filename='images/Edit.gif')|tojson }};
+const DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+let currentEditLoanId = '';
+
+function sanitizeDecimal(el) {
+    el.value = el.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+}
+function sanitizeInt(el, maxLen) {
+    el.value = el.value.replace(/[^0-9]/g, '').slice(0, maxLen || 3);
+}
+
+function populateOptionsSafe(sel, items, placeholderVal, placeholderTxt, labelKey) {
+    if (!sel) return;
+    const prev = sel.value;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const ph = document.createElement('option');
+    ph.value = placeholderVal;
+    ph.textContent = placeholderTxt;
+    sel.appendChild(ph);
+    (items || []).forEach(function(it) {
+        const opt = document.createElement('option');
+        opt.value = String(it.id);
+        opt.textContent = String(it[labelKey || 'name']);
+        sel.appendChild(opt);
+    });
+    if (prev) sel.value = prev;
+}
+
+function toggleLoanDetailsPanel() {
+    const headSel = document.getElementById('f_head_id');
+    const natSel = document.getElementById('f_lnature_id');
+    const pnl = document.getElementById('pnlDetails');
+    const rowInt = document.getElementById('rowInterest');
+    const hid = headSel ? headSel.value : '';
+    const nid = (natSel ? natSel.value : '') || document.getElementById('f_lnature_hidden').value;
+    if (hid && nid) {
+        const opt = headSel.options[headSel.selectedIndex];
+        document.getElementById('lblPHead').textContent = opt ? (opt.getAttribute('data-short') || opt.textContent) : '';
+        const intId = opt ? opt.getAttribute('data-int-id') : '';
+        const intShort = opt ? opt.getAttribute('data-int-short') : '';
+        if (intId) {
+            document.getElementById('lblIHead').textContent = intShort;
+            rowInt.style.display = '';
+        } else {
+            rowInt.style.display = 'none';
+        }
+        pnl.style.display = '';
+    } else {
+        pnl.style.display = 'none';
+    }
+}
+
+function recalcPrincipal(source) {
+    const totEl = document.getElementById('txtPTotAmt');
+    const cashEl = document.getElementById('txtPCashRecov');
+    const insAmtEl = document.getElementById('txtPInsAmt');
+    const totInsEl = document.getElementById('txtPTotIns');
+    const leftInsEl = document.getElementById('txtPLeftIns');
+    const balEl = document.getElementById('txtPBalAmt');
+
+    const tot = parseFloat(totEl.value) || 0;
+    const cash = parseFloat(cashEl.value) || 0;
+    const insAmt = parseFloat(insAmtEl.value) || 0;
+    const totIns = parseInt(totInsEl.value, 10) || 0;
+
+    if (source === 'tot') {
+        const bal = Math.max(0, tot - cash);
+        if (!currentEditLoanId || balEl.value === '') {
+            balEl.value = bal > 0 ? bal.toFixed(2) : '';
+        }
+        if (insAmt > 0 && tot > 0) {
+            const cnt = Math.ceil(tot / insAmt);
+            totInsEl.value = String(cnt);
+            leftInsEl.value = String(Math.ceil((parseFloat(balEl.value) || bal) / insAmt));
+        }
+    } else if (source === 'insAmt') {
+        if (insAmt > 0 && tot > 0) {
+            const curBal = parseFloat(balEl.value);
+            const useBal = isNaN(curBal) ? Math.max(0, tot - cash) : curBal;
+            if (balEl.value === '') balEl.value = useBal.toFixed(2);
+            totInsEl.value = String(Math.ceil(tot / insAmt));
+            leftInsEl.value = String(Math.ceil(useBal / insAmt));
+        }
+    } else if (source === 'totIns') {
+        if (totIns > 0 && tot > 0 && (!insAmtEl.value || parseFloat(insAmtEl.value) === 0)) {
+            insAmtEl.value = (tot / totIns).toFixed(2);
+        }
+        if (totIns > 0 && !currentEditLoanId) {
+            leftInsEl.value = String(totIns);
+            if (balEl.value === '' && tot > 0) balEl.value = Math.max(0, tot - cash).toFixed(2);
+        }
+    }
+}
+
+function renderLoanGrid(items, pag, pageRange) {
+    const tbody = document.getElementById('loanGridBody');
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    const snoBase = pag ? ((pag.page - 1) * pag.per_page) : 0;
+    (items || []).forEach(function(r, idx) {
+        const tr = document.createElement('tr');
+        tr.id = 'loan_row_' + r.id;
+        tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+        if (currentEditLoanId && currentEditLoanId === r.id) tr.style.backgroundColor = '#fff9d7';
+
+        const cols = [
+            { t: String(snoBase + idx + 1), a: 'center' },
+            { t: r.loan_type || '', a: 'left' },
+            { t: r.loan_nature || '', a: 'left' },
+            { t: r.city_name || '', a: 'left' },
+            { t: r.ldated_dmy || '', a: 'center' },
+            { t: r.order_no || '--', a: 'center' },
+        ];
+        cols.forEach(function(c) {
+            const td = document.createElement('td');
+            td.align = c.a;
+            td.textContent = c.t;
+            tr.appendChild(td);
+        });
+
+        const tdEdit = document.createElement('td');
+        tdEdit.align = 'center';
+        const imgE = document.createElement('img');
+        imgE.src = EDIT_ICON;
+        imgE.className = 'crud-icon';
+        imgE.alt = 'Edit';
+        imgE.title = 'Edit';
+        imgE.addEventListener('click', function() { editLoan(r.id); });
+        tdEdit.appendChild(imgE);
+        tr.appendChild(tdEdit);
+
+        const tdDel = document.createElement('td');
+        tdDel.align = 'center';
+        const imgD = document.createElement('img');
+        imgD.src = DEL_ICON;
+        imgD.className = 'crud-icon';
+        imgD.alt = 'Delete';
+        imgD.title = 'Delete';
+        imgD.addEventListener('click', function() { deleteLoan(r.id, r.loan_type || ''); });
+        tdDel.appendChild(imgD);
+        tr.appendChild(tdDel);
+
+        tbody.appendChild(tr);
+    });
+    renderLoanPager(pag, pageRange);
+}
+
+function renderLoanPager(pag, pageRange) {
+    const box = document.getElementById('loanPagerContainer');
+    while (box.firstChild) box.removeChild(box.firstChild);
+    if (!pag || pag.total_pages <= 1) return;
+    const div = document.createElement('div');
+    div.className = 'pager-style';
+    const empId = document.getElementById('f_emp_id').value;
+    (pageRange || []).forEach(function(p) {
+        if (p === pag.page) {
+            const sp = document.createElement('span');
+            sp.className = 'active';
+            sp.textContent = String(p);
+            div.appendChild(sp);
+        } else {
+            const a = document.createElement('a');
+            a.href = '#';
+            a.textContent = String(p);
+            a.addEventListener('click', function(ev) {
+                ev.preventDefault();
+                loadEmployeeContext(empId, p, false);
+            });
+            div.appendChild(a);
+        }
+    });
+    box.appendChild(div);
+}
+
+async function loadEmployeeContext(empId, page, resetFormFields) {
+    const delEmp = document.getElementById('del_emp_id');
+    const delPg = document.getElementById('del_page');
+    const fPg = document.getElementById('f_page');
+    if (delEmp) delEmp.value = empId || '';
+    if (delPg) delPg.value = String(page || 1);
+    if (fPg) fPg.value = String(page || 1);
+
+    if (!empId) {
+        document.getElementById('f_emp_name').value = '';
+        document.getElementById('f_designation').value = '';
+        document.getElementById('f_department').value = '';
+        document.getElementById('f_accountno').value = '';
+        populateOptionsSafe(document.getElementById('f_allot_id'), [], '0', '--Select Allotment/Order No.--', 'name');
+        renderLoanGrid([], null, []);
+        return;
+    }
+    const res = await fetch(API_LOAN_CTX + '?emp_id=' + encodeURIComponent(empId) + '&page=' + encodeURIComponent(page || 1), { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const emp = data.employee || {};
+    document.getElementById('f_emp_name').value = emp.empname || '';
+    document.getElementById('f_designation').value = emp.designation || '';
+    document.getElementById('f_department').value = emp.department || '';
+    populateOptionsSafe(document.getElementById('f_allot_id'), emp.allotment_orders || [], '0', '--Select Allotment/Order No.--', 'name');
+    if (resetFormFields !== false && !currentEditLoanId) {
+        document.getElementById('f_accountno').value = emp.accountno || '';
+        const datedEl = document.getElementById('f_dated');
+        if (!datedEl.value && data.today_dmy) {
+            datedEl.value = data.today_dmy;
+            if (datedEl._flatpickr) datedEl._flatpickr.setDate(data.today_dmy, false, 'd/m/Y');
+        }
+        if (emp.city_id) document.getElementById('f_city_id').value = emp.city_id;
+        if (emp.bank_id) document.getElementById('f_bank_id').value = emp.bank_id;
+    }
+    renderLoanGrid(data.items || [], data.pagination, data.page_range || []);
+}
+
+async function editLoan(pkId) {
+    const url = API_LOAN_DETAIL_BASE.replace('__ID__', encodeURIComponent(pkId));
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const d = await res.json();
+    currentEditLoanId = d.id || '';
+    document.getElementById('f_pk_id').value = currentEditLoanId;
+    document.getElementById('f_emp_id').value = d.emp_id || '';
+    document.getElementById('f_emp_name').value = d.empname || '';
+    document.getElementById('f_designation').value = d.designation || '';
+    document.getElementById('f_department').value = d.department || '';
+    document.getElementById('f_head_id').value = String(d.head_id || '');
+    const natSel = document.getElementById('f_lnature_id');
+    natSel.value = d.loan_nature_id || '';
+    natSel.disabled = true;
+    document.getElementById('f_lnature_hidden').value = d.loan_nature_id || '';
+    document.getElementById('f_accountno').value = d.accountno || '';
+    const datedEl = document.getElementById('f_dated');
+    datedEl.value = d.ldated_dmy || '';
+    if (datedEl._flatpickr && d.ldated_dmy) datedEl._flatpickr.setDate(d.ldated_dmy, false, 'd/m/Y');
+    document.getElementById('f_city_id').value = d.city_id || '0';
+    document.getElementById('f_remarks').value = d.remarks || '';
+    document.getElementById('f_bank_id').value = d.bank_id || '';
+    document.getElementById('f_allot_id').value = d.allot_id || '0';
+
+    toggleLoanDetailsPanel();
+    const p = d.principal || {};
+    document.getElementById('lblPHead').textContent = p.head_short || d.head_short || '';
+    document.getElementById('txtPTotAmt').value = p.lamount || '';
+    document.getElementById('txtPCashRecov').value = p.cashRecovery || '0.00';
+    document.getElementById('txtPInsAmt').value = p.InstalmentAmount || '';
+    document.getElementById('txtPTotIns').value = String(p.noOfInstalments != null ? p.noOfInstalments : '');
+    document.getElementById('txtPLeftIns').value = String(p.leftInstalments != null ? p.leftInstalments : '');
+    document.getElementById('txtPBalAmt').value = p.balAmount || '';
+    document.getElementById('txtInterest').value = p.interest || '';
+    document.getElementById('chkPSuppress').checked = !!p.suppress;
+
+    if (d.interest_dtl) {
+        const it = d.interest_dtl;
+        document.getElementById('rowInterest').style.display = '';
+        document.getElementById('lblIHead').textContent = it.head_short || '';
+        document.getElementById('txtITotAmt').value = it.lamount || '0.00';
+        document.getElementById('txtICashRecov').value = it.cashRecovery || '0.00';
+        document.getElementById('txtIInsAmt').value = it.InstalmentAmount || '0.00';
+        document.getElementById('txtITotIns').value = String(it.noOfInstalments || 0);
+        document.getElementById('txtILeftIns').value = String(it.leftInstalments || 0);
+        document.getElementById('txtIBalAmt').value = it.balAmount || '0.00';
+        document.getElementById('chkISuppress').checked = !!it.suppress;
+    }
+
+    document.getElementById('btnLoanSave').value = 'UPDATE';
+    document.querySelectorAll('#loanGridBody tr').forEach(function(tr) { tr.style.backgroundColor = ''; });
+    const row = document.getElementById('loan_row_' + currentEditLoanId);
+    if (row) row.style.backgroundColor = '#fff9d7';
+    window.scrollTo(0, 0);
+}
+
+function deleteLoan(pkId, label) {
+    if (!confirm('Are you sure you want to delete this ' + (label || 'loan') + ' record?')) return;
+    document.getElementById('del_loan_id').value = pkId;
+    document.getElementById('del_emp_id').value = document.getElementById('f_emp_id').value || '';
+    document.getElementById('frmLoanDelete').submit();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const searchEl = document.getElementById('f_emp_search');
+    const empSel = document.getElementById('f_emp_id');
+    const headSel = document.getElementById('f_head_id');
+    const natSel = document.getElementById('f_lnature_id');
+    let searchTimer = null;
+
+    if (searchEl) {
+        const doFilter = async function() {
+            const q = searchEl.value.trim();
+            const res = await fetch(API_LOAN_EMPS + '?q=' + encodeURIComponent(q), { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const list = await res.json();
+            populateOptionsSafe(empSel, list, '', '-- Select Employee --', 'label');
+        };
+        searchEl.addEventListener('input', function() {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(doFilter, 250);
+        });
+        searchEl.addEventListener('change', doFilter);
+    }
+
+    if (empSel) {
+        empSel.addEventListener('change', function() {
+            currentEditLoanId = '';
+            document.getElementById('f_pk_id').value = '';
+            document.getElementById('btnLoanSave').value = 'SAVE';
+            natSel.disabled = false;
+            document.getElementById('f_lnature_hidden').value = '';
+            loadEmployeeContext(empSel.value, 1, true);
+        });
+    }
+    if (headSel) headSel.addEventListener('change', toggleLoanDetailsPanel);
+    if (natSel) {
+        natSel.addEventListener('change', function() {
+            document.getElementById('f_lnature_hidden').value = natSel.value;
+            toggleLoanDetailsPanel();
+        });
+    }
+
+    ['txtPTotAmt', 'txtPInsAmt', 'txtPBalAmt', 'txtInterest', 'txtITotAmt', 'txtIInsAmt', 'txtIBalAmt'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', function() { sanitizeDecimal(el); });
+    });
+    ['txtPTotIns', 'txtPLeftIns', 'txtITotIns', 'txtILeftIns'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', function() { sanitizeInt(el, 3); });
+    });
+    document.getElementById('txtPTotAmt').addEventListener('change', function() { recalcPrincipal('tot'); });
+    document.getElementById('txtPInsAmt').addEventListener('change', function() { recalcPrincipal('insAmt'); });
+    document.getElementById('txtPTotIns').addEventListener('change', function() { recalcPrincipal('totIns'); });
+});
+</script>
+{% endblock %}

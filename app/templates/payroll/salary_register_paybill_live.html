@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Monthly Salary Register</title>
+    <style>
+        body.repbody { background-color: #FFFFFF; margin: 12px; font-family: Arial, Verdana, Helvetica, sans-serif; color: #000000; }
+        .reportMainTable { width: 100%; border-collapse: collapse; }
+        .vtexth1rpt { margin: 0; font-family: Verdana, Arial, sans-serif; font-size: 16px; font-weight: bold; color: #000000; text-align: center; }
+        .vtexthrpt { margin: 2px 0; font-family: Verdana, Arial, sans-serif; font-size: 12px; font-weight: bold; color: #000000; text-align: center; }
+        .vtexth2rpt { margin: 2px 0; font-family: Arial, Verdana, sans-serif; font-size: 11px; font-weight: bold; color: #000000; text-align: center; }
+        .reportDataTable { width: 100%; border-collapse: collapse; border: 1px solid #000; margin-top: 8px; }
+        .reportDataTable th { font-family: Arial, Verdana, sans-serif; font-size: 10px; font-weight: bold; border: 1px solid #000; padding: 3px 4px; background: #f2f2f2; text-align: center; }
+        .reportDataTable td { font-family: Arial, Verdana, sans-serif; font-size: 10px; border: 1px solid #000; padding: 3px 4px; }
+        .num { text-align: right; white-space: nowrap; }
+        .tot-row td { font-weight: bold; background: #f7f7f7; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; }
+        .no-print { margin-bottom: 10px; display: flex; gap: 8px; justify-content: flex-end; }
+        .btn-rpt { background: #fc760a; border: 1px solid #ed6a00; color: #fff; font-family: Verdana, Arial; font-size: 11px; font-weight: bold; padding: 5px 12px; border-radius: 4px; cursor: pointer; text-decoration: none; }
+        @media print { .no-print { display: none; } @page { size: legal landscape; margin: 8mm; } }
+    </style>
+</head>
+<body class="repbody">
+    <div class="no-print">
+        <button type="button" class="btn-rpt" onclick="window.print();">PRINT</button>
+        <a class="btn-rpt" href="{{ url_for('payroll.salary_register', run=1, export='pdf', **filters) }}">EXPORT PDF</a>
+        <a class="btn-rpt" href="{{ url_for('payroll.salary_register', run=1, export='excel', **filters) }}">EXPORT EXCEL</a>
+    </div>
+
+    <table class="reportMainTable">
+        <tr>
+            <td width="70" align="left"><img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU" style="height:52px;"></td>
+            <td align="center">
+                <div class="vtexth1rpt">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
+                <div class="vtexthrpt">MONTHLY SALARY REGISTER (PAY BILL) FOR {{ month_label }} - {{ year }}</div>
+                <div class="vtexth2rpt">Salary Type: {{ salary_type }} | Total Employees: {{ rows|length }}</div>
+            </td>
+            <td width="70"></td>
+        </tr>
+    </table>
+
+    <table class="reportDataTable">
+        <thead>
+            <tr>
+                <th>S.No.</th>
+                <th>Emp Code</th>
+                <th>Employee Name &amp; Designation</th>
+                {% for _, hname in e_cols %}<th>{{ hname }}</th>{% endfor %}
+                <th>Gross Pay</th>
+                <th>IT</th>
+                {% for _, hname in d_cols %}<th>{{ hname }}</th>{% endfor %}
+                <th>Loan</th>
+                <th>Ins.</th>
+                <th>Total Ded.</th>
+                <th>Net Pay</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            {% set hm = hmap.get(r.id, {}) %}
+            <tr>
+                <td align="center">{{ loop.index }}</td>
+                <td>{{ r.empcode }}</td>
+                <td><b>{{ r.empname }}</b><br><span style="font-size:9px;">{{ r.designation }}</span></td>
+                {% for hid, _ in e_cols %}<td class="num">{{ '%.2f'|format(hm.get(hid, 0.0)) }}</td>{% endfor %}
+                <td class="num"><b>{{ '%.2f'|format(r.gross) }}</b></td>
+                <td class="num">{{ '%.2f'|format(r.it_amt) }}</td>
+                {% for hid, _ in d_cols %}<td class="num">{{ '%.2f'|format(hm.get(hid, 0.0)) }}</td>{% endfor %}
+                <td class="num">{{ '%.2f'|format(r.loan_ded) }}</td>
+                <td class="num">{{ '%.2f'|format(r.ins_ded) }}</td>
+                <td class="num"><b>{{ '%.2f'|format(r.deductions) }}</b></td>
+                <td class="num"><b>{{ '%.2f'|format(r.net_pay) }}</b></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 9 + e_cols|length + d_cols|length }}" align="center">No records found.</td></tr>
+            {% endfor %}
+            <tr class="tot-row">
+                <td colspan="3" align="right">GRAND TOTAL ({{ rows|length }} Emp.)</td>
+                {% for hid, _ in e_cols %}<td class="num">{{ '%.2f'|format(col_totals_e.get(hid, 0.0)) }}</td>{% endfor %}
+                <td class="num">{{ '%.2f'|format(tot_gross) }}</td>
+                <td class="num">{{ '%.2f'|format(tot_it) }}</td>
+                {% for hid, _ in d_cols %}<td class="num">{{ '%.2f'|format(col_totals_d.get(hid, 0.0)) }}</td>{% endfor %}
+                <td class="num">{{ '%.2f'|format(tot_loan) }}</td>
+                <td class="num">{{ '%.2f'|format(tot_ins) }}</td>
+                <td class="num">{{ '%.2f'|format(tot_ded) }}</td>
+                <td class="num">{{ '%.2f'|format(tot_net) }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div style="margin-top:10px; font-size:11px; font-weight:bold;">
+        Net Payable (in words): Rs. {{ net_words }}
+    </div>
+    <table width="100%" style="margin-top:34px; font-size:11px;">
+        <tr>
+            <td align="center">Prepared By</td>
+            <td align="center">Checked By / Accountant</td>
+            <td align="center">D.D.O / Officer Incharge</td>
+        </tr>
+    </table>
+</body>
+</html>

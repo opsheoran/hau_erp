@@ -7,6 +7,7 @@
 
 <!-- SAVE FORM -->
 <form method="POST" id="typeForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
     
@@ -23,16 +24,16 @@
                 <td class="vtext" width="15%">Course Type</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input type="text" name="name" id="t_name" class="textbox w-250" maxlength="49" required>
+                    <input type="text" name="name" id="t_name" class="textbox w-250" maxlength="39" required>
                     *
                 </td>
             </tr>
             
             <tr>
-                <td class="vtext">Order ID</td>
+                <td class="vtext">Course Type Order</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input type="number" name="order" id="t_order" class="textbox w-150" value="1" required>
+                    <input type="number" name="order" id="t_order" class="textbox w-150" value="1" min="0" max="99" required>
                     *
                 </td>
             </tr>
@@ -68,7 +69,7 @@
                         <tr class="header-style">
                             <th width="5%">S.No.</th>
                             <th width="45%">Course Type</th>
-                            <th width="40%">Order ID</th>
+                            <th width="40%">Course Type Order</th>
                             <th width="5%">EDIT</th>
                             <th width="5%">DELETE</th>
                         </tr>
@@ -84,6 +85,7 @@
                             </td>
                             <td align="center">
                                 <form method="POST" onsubmit="return confirm('Delete this course type?');" style="display:inline;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ t.pk_coursetypeid }}">
                                     <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">

@@ -55,19 +55,19 @@
                         <td class="vtext">Separator</td>
                         <td class="colon">:</td>
                         <td>
-                            <input type="text" id="txt_separator" class="textbox w-100" value="{{ config.separator if config else '' }}">
+                            <input type="text" id="txt_separator" class="textbox w-100" maxlength="25" value="{{ config.separator if config else '' }}">
                         </td>
                     </tr>
                     <tr>
                         <td class="vtext">Prefix</td>
                         <td class="colon">:</td>
                         <td>
-                            <input type="text" id="txt_prefix" class="textbox w-150" value="{{ config.prefix if config else '' }}">
+                            <input type="text" id="txt_prefix" class="textbox w-150" maxlength="25" value="{{ config.prefix if config else '' }}">
                         </td>
                         <td class="vtext">Suffix</td>
                         <td class="colon">:</td>
                         <td>
-                            <input type="text" id="txt_suffix" class="textbox w-150" value="{{ config.suffix if config else '' }}">
+                            <input type="text" id="txt_suffix" class="textbox w-150" maxlength="25" value="{{ config.suffix if config else '' }}">
                         </td>
                     </tr>
                     <tr><td colspan="6" height="15"></td></tr>
@@ -91,6 +91,7 @@
         </div>
 
         <form method="POST" id="generateForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <div style="width: 100%; overflow: auto; border:1px solid #D4D4D4;">
                 <table class="table-grid-view" width="100%" id="gvStudentDtl">
@@ -142,14 +143,22 @@ const nextSerial = {{ next_serial or 1 }};
 const config = {{ config|tojson if config else 'null' }};
 
 
+function setSelectDefault(sel, val, txt) {
+    sel.replaceChildren();
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = txt;
+    sel.appendChild(o);
+}
+
 // Silent Dropdown Cascading
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.querySelector('select[name="degree_id"]');
     if(!degSelect) return;
-    degSelect.innerHTML = '<option value="0">--Select Degree--</option>';
+    setSelectDefault(degSelect, '0', '--Select Degree--');
     if(!collegeId || collegeId === '0') return;
-    
-    fetch(`/academics/api/college/${collegeId}/degrees`)
+
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`)
         .then(res => res.json())
         .then(data => {
             data.forEach(d => {
@@ -164,10 +173,10 @@ function ajaxLoadDegrees(collegeId) {
 function ajaxLoadBranches(degreeId) {
     const brSelect = document.querySelector('select[name="branch_id"]');
     if(!brSelect) return;
-    brSelect.innerHTML = '<option value="0">--Select Specialization--</option>';
+    setSelectDefault(brSelect, '0', '--Select Specialization--');
     if(!degreeId || degreeId === '0') return;
-    
-    fetch(`/academics/api/degree/${degreeId}/branches`)
+
+    fetch(`/academics/api/degree/${encodeURIComponent(degreeId)}/branches`)
         .then(res => res.json())
         .then(data => {
             data.forEach(b => {

@@ -137,20 +137,24 @@ class AppointingAuthorityModel:
         query = f"""
             SELECT TOP {top}
                 A.[{pk}] as auth_id,
+                A.fk_EmpId,
                 A.OrderNo,
-                CONVERT(varchar, A.OrderDate, 23) as order_date_fmt,
+                CONVERT(varchar, A.OrderDate, 103) as order_date_fmt,
+                CONVERT(varchar, A.RelievingDate, 103) as relieving_date_fmt,
+                CONVERT(varchar, A.ApproveDate, 103) as approve_date_fmt,
                 A.EmpCode,
                 E.empname,
                 DS.designation,
-                DP.description as dept_name,
+                ISNULL(ODP.description, DP.description) as dept_name,
                 NDP.description as new_dept_name,
                 A.Status,
                 A.Remarks
             FROM {AppointingAuthorityModel.TABLE} A
             LEFT JOIN SAL_Employee_Mst E ON A.fk_EmpId = E.pk_empid
-            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst DS ON ISNULL(A.Old_fk_desgid, E.fk_desgid) = DS.pk_desgid
+            LEFT JOIN Department_Mst ODP ON A.Old_fk_deptid = ODP.pk_deptid
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-            LEFT JOIN Department_Mst NDP ON A.NewDepartment = NDP.pk_deptid
+            LEFT JOIN Department_Mst NDP ON A.New_fk_deptid = NDP.pk_deptid
             {where}
             ORDER BY A.[{pk}] DESC
         """
@@ -181,26 +185,35 @@ class AppointingAuthorityModel:
             fields["Remarks"] = form.get("remarks")
 
         mapping_pairs = [
-            ("OldControllingOffice", "old_controlling"),
-            ("NewControllingOffice", "new_controlling"),
-            ("OldDDO", "old_ddo"),
-            ("NewDDO", "new_ddo"),
-            ("OldDepartment", "old_dept"),
-            ("NewDepartment", "new_dept"),
-            ("OldSection", "old_section"),
-            ("NewSection", "new_section"),
-            ("OldDesig", "old_desg"),
-            ("NewDesig", "new_desg"),
-            ("OldFundType", "old_fund"),
-            ("NewFundType", "new_fund"),
-            ("OldSchemeGroup", "old_scheme_group"),
-            ("NewSchemeGroup", "new_scheme_group"),
-            ("OldSchemeCode", "old_scheme_code"),
-            ("NewSchemeCode", "new_scheme_code"),
+            ("Old_fk_controllingid", "old_controlling"),
+            ("New_fk_controllingid", "new_controlling"),
+            ("Old_fk_ddoid", "old_ddo"),
+            ("New_fk_ddoid", "new_ddo"),
+            ("Old_fk_deptid", "old_dept"),
+            ("New_fk_deptid", "new_dept"),
+            ("Old_fk_sectionid", "old_section"),
+            ("New_fk_sectionid", "new_section"),
+            ("Old_fk_desgid", "old_desg"),
+            ("New_fk_desgid", "new_desg"),
+            ("Old_fk_fundid", "old_fund"),
+            ("New_fk_fundid", "new_fund"),
+            ("Old_fk_SubGroupId", "old_scheme_group"),
+            ("New_fk_SubGroupId", "new_scheme_group"),
+            ("Old_fk_anc", "old_scheme_code"),
+            ("New_fk_anc", "new_scheme_code"),
+            ("JoinDirectorId", "join_director_id"),
         ]
         for col, key in mapping_pairs:
             if col.lower() in cols:
-                fields[col] = form.get(key)
+                v = (form.get(key) or "").strip() if isinstance(form.get(key), str) else form.get(key)
+                if v in ("", None):
+                    continue
+                if col.endswith("_anc"):
+                    try:
+                        v = int(v)
+                    except Exception:
+                        continue
+                fields[col] = v
 
         if auth_id:
             fields.update(AppointingAuthorityModel._audit_fields(user_id, mode="update"))
@@ -227,21 +240,28 @@ class AppointingAuthorityModel:
         if "remarks" in cols:
             fields["Remarks"] = form.get("remarks")
 
+        if "orderdate" in cols and form.get("order_date"):
+            fields["OrderDate"] = _parse_date(form.get("order_date"))
+        if "relievingby" in cols:
+            fields["Relievingby"] = user_id
+
         mapping_pairs = [
-            ("OldControllingOffice", "old_controlling"),
-            ("NewControllingOffice", "new_controlling"),
-            ("OldDDO", "old_ddo"),
-            ("NewDDO", "new_ddo"),
-            ("OldDepartment", "old_dept"),
-            ("NewDepartment", "new_dept"),
-            ("OldSection", "old_section"),
-            ("NewSection", "new_section"),
-            ("OldDesig", "old_desg"),
-            ("NewDesig", "new_desg"),
+            ("Old_fk_controllingid", "old_controlling"),
+            ("New_fk_controllingid", "new_controlling"),
+            ("Old_fk_ddoid", "old_ddo"),
+            ("New_fk_ddoid", "new_ddo"),
+            ("Old_fk_deptid", "old_dept"),
+            ("New_fk_deptid", "new_dept"),
+            ("Old_fk_sectionid", "old_section"),
+            ("New_fk_sectionid", "new_section"),
+            ("Old_fk_desgid", "old_desg"),
+            ("New_fk_desgid", "new_desg"),
         ]
         for col, key in mapping_pairs:
             if col.lower() in cols:
-                fields[col] = form.get(key)
+                v = (form.get(key) or "").strip() if isinstance(form.get(key), str) else form.get(key)
+                if v not in ("", None):
+                    fields[col] = v
 
         fields.update(AppointingAuthorityModel._audit_fields(user_id, mode="insert"))
         sql, params = AppointingAuthorityModel._build_insert_sql(fields)
@@ -267,6 +287,10 @@ class AppointingAuthorityModel:
             return 0
 
         fields: Dict[str, Any] = {"ApproveDate": _parse_date(approve_date)}
+        if "joiningdate" in cols:
+            fields["JoiningDate"] = _parse_date(approve_date)
+        if "joinedby" in cols:
+            fields["JoinedBy"] = user_id
         fields.update(AppointingAuthorityModel._audit_fields(user_id, mode="update"))
         sql, params = AppointingAuthorityModel._build_update_sql(pk, row["auth_id"], fields)
         return DB.execute(sql, params)
@@ -473,8 +497,8 @@ class NonTeachingPromotionModel:
                 conds.append(
                     f"({val} = LTRIM(RTRIM(TRY_CONVERT(varchar(50), E.pk_empid))) OR {val} = LTRIM(RTRIM(E.empcode)))"
                 )
-            join = f" LEFT JOIN SAL_Employee_Mst E ON ({' OR '.join(conds)}) LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid"
-            select_emp = ", E.empcode as empcode, E.empname as empname, DS.designation as designation"
+            join = f" LEFT JOIN SAL_Employee_Mst E ON ({' OR '.join(conds)}) LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid"
+            select_emp = ", E.pk_empid as emp_id, E.empcode as empcode, E.empname as empname, DS.designation as designation, DP.description as dept_name"
 
         q = f"SELECT TOP {top} V.*{select_emp} FROM {table} V{join}{where}{order}"
         try:
@@ -483,7 +507,11 @@ class NonTeachingPromotionModel:
             return []
 
     @staticmethod
-    def set_verify_status(row_id: Any, status: str) -> int:
+    def set_verify_status(row_id: Any, status: str):
+        if not row_id or not str(row_id).strip():
+            return False, "warning", "No promotion verification record selected to submit."
+        if not status or not str(status).strip():
+            return False, "warning", "Please select a valid status."
         table = NonTeachingPromotionModel._pick_table(
             NonTeachingPromotionModel.TABLE_VERIFY_CANDIDATES,
             NonTeachingPromotionModel.TABLE_VERIFY,
@@ -491,8 +519,15 @@ class NonTeachingPromotionModel:
         pk = NonTeachingPromotionModel._pk_col(table)
         status_col = NonTeachingPromotionModel._status_col(table)
         if not pk or not status_col:
-            return 0
-        return DB.execute(f"UPDATE {table} SET [{status_col}] = ? WHERE [{pk}] = ?", [status, row_id])
+            return False, "danger", "Verification table schema not configured."
+        existing = DB.fetch_one(f"SELECT [{pk}], [{status_col}] AS cur_st FROM {table} WHERE [{pk}] = ?", [row_id])
+        if not existing:
+            return False, "warning", "Promotion verification record not found."
+        cur = str(existing.get("cur_st") or "").strip().lower()
+        if cur == str(status).strip().lower():
+            return False, "warning", f"Record is already marked as '{status}' — no changes made."
+        DB.execute(f"UPDATE {table} SET [{status_col}] = ? WHERE [{pk}] = ?", [status, row_id])
+        return True, "success", f"Verification status updated to '{status}' successfully."
 
     @staticmethod
     def list_approval(
@@ -540,7 +575,7 @@ class NonTeachingPromotionModel:
         v_empcode_col = v_cols.get("empcode") or v_cols.get("emp_code") or v_cols.get("employeecode")
 
         join = ""
-        select_emp = ", E.empcode as empcode, E.empname as empname, DS.designation as designation"
+        select_emp = ", E.pk_empid as emp_id, E.empcode as empcode, E.empname as empname, DS.designation as designation, DP.description as dept_name"
         if fk_ver_col:
             join = f" LEFT JOIN {v_table} V ON A.[{fk_ver_col}] = V.[{v_pk}]"
             if v_empid_col:
@@ -554,6 +589,7 @@ class NonTeachingPromotionModel:
                 join += f" LEFT JOIN SAL_Designation_Mst DS ON V.[{v_desg_col}] = DS.pk_desgid"
             else:
                 join += " LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid"
+            join += " LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid"
         else:
             # Fallback: if there's no fk_VerId, try joining directly by any emp columns on approval table.
             emp_join_cols = NonTeachingPromotionModel._emp_join_cols(table)
@@ -564,7 +600,7 @@ class NonTeachingPromotionModel:
                     conds.append(
                         f"({val} = LTRIM(RTRIM(TRY_CONVERT(varchar(50), E.pk_empid))) OR {val} = LTRIM(RTRIM(E.empcode)))"
                     )
-                join = f" LEFT JOIN SAL_Employee_Mst E ON ({' OR '.join(conds)}) LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid"
+                join = f" LEFT JOIN SAL_Employee_Mst E ON ({' OR '.join(conds)}) LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid"
             else:
                 select_emp = ""
 
@@ -575,7 +611,11 @@ class NonTeachingPromotionModel:
             return []
 
     @staticmethod
-    def set_approval_status(row_id: Any, status: str, table_override: Optional[str] = None) -> int:
+    def set_approval_status(row_id: Any, status: str, table_override: Optional[str] = None):
+        if not row_id or not str(row_id).strip():
+            return False, "warning", "No promotion approval record selected to submit."
+        if not status or not str(status).strip():
+            return False, "warning", "Please select a valid approval status."
         table = table_override or NonTeachingPromotionModel._pick_table(
             NonTeachingPromotionModel.TABLE_APPROVAL_CANDIDATES,
             NonTeachingPromotionModel.TABLE_APPROVAL,
@@ -583,8 +623,15 @@ class NonTeachingPromotionModel:
         pk = NonTeachingPromotionModel._pk_col(table)
         status_col = NonTeachingPromotionModel._status_col(table)
         if not pk or not status_col:
-            return 0
-        return DB.execute(f"UPDATE {table} SET [{status_col}] = ? WHERE [{pk}] = ?", [status, row_id])
+            return False, "danger", "Approval table schema not configured."
+        existing = DB.fetch_one(f"SELECT [{pk}], [{status_col}] AS cur_st FROM {table} WHERE [{pk}] = ?", [row_id])
+        if not existing:
+            return False, "warning", "Promotion approval record not found."
+        cur = str(existing.get("cur_st") or "").strip().lower()
+        if cur == str(status).strip().lower():
+            return False, "warning", f"Record is already marked as '{status}' — no changes made."
+        DB.execute(f"UPDATE {table} SET [{status_col}] = ? WHERE [{pk}] = ?", [status, row_id])
+        return True, "success", f"Approval status updated to '{status}' successfully."
 
     @staticmethod
     def list_vc_approval(status: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
@@ -595,7 +642,7 @@ class NonTeachingPromotionModel:
         return NonTeachingPromotionModel.list_approval(status, limit, table_override=table)
 
     @staticmethod
-    def set_vc_approval_status(row_id: Any, status: str) -> int:
+    def set_vc_approval_status(row_id: Any, status: str):
         table = NonTeachingPromotionModel._pick_table(
             NonTeachingPromotionModel.TABLE_VC_APPROVAL_CANDIDATES,
             NonTeachingPromotionModel.TABLE_VC_APPROVAL,

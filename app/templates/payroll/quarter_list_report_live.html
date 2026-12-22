@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmQtrLst" action="{{ url_for('payroll.report_quarter_list') }}">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="60%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="32%">City</td><td class="colon" width="2%">:</td>
+                    <td>
+                        <select name="city_id" class="dropdown w-250">
+                            <option value="">-- Select City --</option>
+                            {% for ct in lookups.cities %}
+                            <option value="{{ ct.id }}" {% if filters.city_id == ct.id %}selected{% endif %}>{{ ct.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Quarter Category</td><td class="colon">:</td>
+                    <td>
+                        <select name="qcat_id" class="dropdown w-250">
+                            <option value="">-- Select Quarter Category --</option>
+                            {% for qc in lookups.quarter_cats %}
+                            <option value="{{ qc.id }}" {% if filters.qcat_id == qc.id %}selected{% endif %}>{{ qc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Condition</td><td class="colon">:</td>
+                    <td>
+                        <select name="condition" class="dropdown w-200">
+                            <option value="A" {% if filters.condition == 'A' %}selected{% endif %}>All</option>
+                            <option value="G" {% if filters.condition == 'G' %}selected{% endif %}>Good</option>
+                            <option value="S" {% if filters.condition == 'S' %}selected{% endif %}>Satisfactory</option>
+                            <option value="B" {% if filters.condition == 'B' %}selected{% endif %}>Bad</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" class="dropdown w-200">
+                            <option value="A" {% if filters.report_type == 'A' %}selected{% endif %}>All</option>
+                            <option value="V" {% if filters.report_type == 'V' %}selected{% endif %}>Vacant Quarter List</option>
+                            <option value="L" {% if filters.report_type == 'L' %}selected{% endif %}>Alloted Quarter List</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="button" id="btnQtrPreview" class="button-common">PREVIEW</button>
+                <button type="submit" class="button-common" style="margin-left:6px;">VIEW</button>
+                <button type="button" id="btnQtrXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                <a href="{{ url_for('payroll.report_quarter_list') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">{{ report_type_label }} ({{ total_count }} Quarters)</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="6%">S.No.</th>
+                            <th width="12%">City</th>
+                            <th width="14%">Category</th>
+                            <th width="10%">Quarter No</th>
+                            <th width="8%">Area</th>
+                            <th width="10%">Condition</th>
+                            <th width="8%">Allotted</th>
+                            <th width="22%">Allottee</th>
+                            <th width="10%" style="text-align:right;">Rent (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in page_rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ start_idx + loop.index }}</td>
+                            <td>{{ r.city_name }}</td>
+                            <td>{{ r.cat_name }}</td>
+                            <td>{{ r.quarterno }}</td>
+                            <td>{{ r.carpetarea }}</td>
+                            <td>{{ r.cond_label }}</td>
+                            <td align="center">{{ 'Yes' if r.isallotted else 'No' }}</td>
+                            <td>{{ (r.allottee_code ~ ' ' ~ r.allottee_name)|trim or '-' }}</td>
+                            <td align="right">{{ "%.2f"|format(r.rent) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="9" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if pagination and pagination.total_pages > 1 %}
+            {% include "includes/pagination.html" %}
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const QTR_BASE_URL = {{ url_for('payroll.report_quarter_list')|tojson }};
+document.addEventListener('DOMContentLoaded', function() {
+    function openExp(kind) {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmQtrLst')));
+        qs.set('export', kind);
+        window.open(QTR_BASE_URL + '?' + qs.toString(), '_blank');
+    }
+    document.getElementById('btnQtrPreview').addEventListener('click', () => openExp('pdf'));
+    document.getElementById('btnQtrXls').addEventListener('click', () => openExp('excel'));
+});
+</script>
+{% endblock %}

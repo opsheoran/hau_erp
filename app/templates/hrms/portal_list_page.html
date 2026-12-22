@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">{{ page_title }}</div>
+        <div class="portal-body">
+            {% if emp %}
+            <div class="portal-emp-banner">
+                <table>
+                    <tr>
+                        <td class="vtext" width="16%">Employee Name</td><td width="2%">:</td><td width="32%"><b>{{ emp.empname }}</b></td>
+                        <td class="vtext" width="16%">Employee Code</td><td width="2%">:</td><td width="32%"><b>{{ emp.empcode }}</b></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Designation</td><td>:</td><td>{{ emp.designation or '-' }}</td>
+                        <td class="vtext">Department</td><td>:</td><td>{{ emp.dept_name or '-' }}</td>
+                    </tr>
+                </table>
+            </div>
+            {% endif %}
+
+            <div class="tablesubheading">Records ({{ rows|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            {% for col in columns %}
+                            <th>{{ col }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            {% for cell in row %}
+                            <td>{{ cell }}</td>
+                            {% endfor %}
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="{{ columns|length }}" class="portal-empty">No records found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

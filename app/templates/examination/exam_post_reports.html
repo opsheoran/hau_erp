@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ heading }}</span>
+    </div>
+    <div style="padding:15px;">
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                {% if report_mode in ('consolidate_results', 'student_certificate_report') %}
+                <tr>
+                    <td class="vtext" width="18%">Enrollment No</td><td class="colon">:</td>
+                    <td width="32%"><input type="text" name="enrollment_no" class="textbox w-200" value="{{ filters.enrollment_no or '' }}" required><span class="required">*</span></td>
+                    {% if report_mode == 'student_certificate_report' %}
+                    <td class="vtext" width="18%">Serial No</td><td class="colon">:</td>
+                    <td><input type="text" name="serial_no" class="textbox w-150" value="{{ filters.serial_no or '' }}"></td>
+                    {% else %}<td colspan="3"></td>{% endif %}
+                </tr>
+                {% if report_mode == 'student_certificate_report' %}
+                <tr>
+                    <td class="vtext">Report Selection</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" class="dropdown w-200">
+                            <option value="Transcript" {% if filters.report_type == 'Transcript' %}selected{% endif %}>Transcript</option>
+                            <option value="+1&+2Certificate" {% if filters.report_type == '+1&+2Certificate' %}selected{% endif %}>+1&amp;+2Certificate</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Report Format</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' %}checked{% endif %}> PDF Format</label>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="EXCEL" {% if filters.report_format == 'EXCEL' %}checked{% endif %}> Excel Format</label>
+                        <label><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
+                    </td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:12px;">
+                        <button type="submit" name="action" value="VIEW" class="button-common">View</button>
+                        <button type="submit" name="action" value="PDF" formtarget="_blank" class="button-common">Print PDF</button>
+                    </td>
+                </tr>
+
+                {% elif report_mode in ('degree_certificates_ug', 'degree_certificates_pg') %}
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="33%">
+                        <select name="college_id" id="extCollege" class="dropdown w-250" onchange="extLoadDegrees()">
+                            <option value="">-- Select College --</option>
+                            {% for c in colleges %}<option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" class="dropdown w-250">
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in sessions %}<option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="extDegree" class="dropdown w-250">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class / Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" class="dropdown" style="width:110px;">
+                            <option value="">-- Class --</option>
+                            {% for sm in semesters %}<option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>{% endfor %}
+                        </select>
+                        <select name="year_id" class="dropdown" style="width:110px; margin-left:5px;">
+                            <option value="">-- Year --</option>
+                            {% for y in years %}<option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month and Year</td><td class="colon">:</td>
+                    <td><input type="text" name="month_year" class="textbox w-200" placeholder="e.g. July 2025" value="{{ filters.month_year or '' }}"></td>
+                    <td class="vtext">Month and Year (Hindi)</td><td class="colon">:</td>
+                    <td><input type="text" name="month_year_h" class="textbox w-200" value="{{ filters.month_year_h or '' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Selection</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" class="dropdown w-250" required>
+                            {% for ct in cert_types %}<option value="{{ ct }}" {% if filters.report_type == ct %}selected{% endif %}>{{ ct }}</option>{% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Enrollment / Serial No.</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="enrollment_no" class="textbox" style="width:130px;" placeholder="Enrollment No." value="{{ filters.enrollment_no or '' }}">
+                        <input type="text" name="serial_no" class="textbox" style="width:95px; margin-left:5px;" placeholder="Serial No." value="{{ filters.serial_no or '' }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:12px;">
+                        <button type="submit" name="action" value="PRINT" formtarget="_blank" class="button-common">PRINT</button>
+                        <a href="{{ request.path }}" class="button-common" style="text-decoration:none; display:inline-block; padding:2px 10px;">RESET</a>
+                        {% if report_mode == 'degree_certificates_ug' %}
+                        <label style="margin-left:14px; font-size:12px; color:#333;">
+                            <input type="checkbox" name="preprinted" value="1" {% if filters.preprinted == '1' %}checked{% endif %}>
+                            Pre-printed Stationery (Hide Header &amp; Logo)
+                        </label>
+                        {% endif %}
+                    </td>
+                </tr>
+
+                {% else %}
+                <tr>
+                    {% if colleges is defined %}
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="33%">
+                        <select name="college_id" id="extCollege" class="dropdown w-250" onchange="extLoadDegrees()" {% if report_mode == 'dmc_notification_report' %}required{% endif %}>
+                            <option value="">-- Select College --</option>
+                            {% for c in colleges %}<option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select>{% if report_mode == 'dmc_notification_report' %}<span class="required">*</span>{% endif %}
+                    </td>
+                    {% endif %}
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="extSession" class="dropdown w-250" required>
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in sessions %}<option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="extDegree" class="dropdown w-250" {% if report_mode == 'dmc_notification_report' %}required{% endif %}>
+                            <option value="">-- Select Degree --</option>
+                            {% for d in degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        </select>{% if report_mode == 'dmc_notification_report' %}<span class="required">*</span>{% endif %}
+                    </td>
+                    {% if semesters is defined %}
+                    <td class="vtext">Class / Semester</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" class="dropdown w-200">
+                            <option value="">-- Select Class --</option>
+                            {% for sm in semesters %}<option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    {% else %}
+                    <td class="vtext">Semester</td><td class="colon">:</td>
+                    <td>
+                        <select name="sem_type" class="dropdown w-200">
+                            <option value="">-- All Semesters --</option>
+                            <option value="1" {% if filters.sem_type == '1' %}selected{% endif %}>Odd Semester</option>
+                            <option value="2" {% if filters.sem_type == '2' %}selected{% endif %}>Even Semester</option>
+                        </select>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% if report_mode == 'dmc_notification_report' %}
+                <tr>
+                    <td class="vtext">Report Type</td><td class="colon">:</td>
+                    <td colspan="4">
+                        {% for rt in ['DMC', 'Result Notification', 'Notify Students', 'DMC Supplementary'] %}
+                        <label style="margin-right:12px;"><input type="radio" name="report_type" value="{{ rt }}" {% if filters.report_type == rt %}checked{% endif %}> {{ rt }}</label>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% elif report_mode == 'revised_rechecking_report' %}
+                <tr>
+                    <td class="vtext">Type</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <label style="margin-right:15px;"><input type="radio" name="mode_type" value="Revised" {% if filters.mode_type == 'Revised' %}checked{% endif %}> Revised</label>
+                        <label><input type="radio" name="mode_type" value="ReChecking" {% if filters.mode_type == 'ReChecking' %}checked{% endif %}> ReChecking</label>
+                    </td>
+                </tr>
+                {% elif report_mode == 'print_result_report' %}
+                <tr>
+                    <td class="vtext">Exam Type</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:12px;"><input type="radio" name="exam_type" value="REGULAR" {% if filters.exam_type == 'REGULAR' %}checked{% endif %}> Regular/Back</label>
+                        <label><input type="radio" name="exam_type" value="SUPPLY" {% if filters.exam_type == 'SUPPLY' %}checked{% endif %}> Supplementry/Summer</label>
+                    </td>
+                    <td class="vtext">Report Format</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' %}checked{% endif %}> PDF</label>
+                        <label><input type="radio" name="report_format" value="EXCEL" {% if filters.report_format == 'EXCEL' %}checked{% endif %}> Excel</label>
+                    </td>
+                </tr>
+                {% elif report_mode == 'topper_list' and courses is defined %}
+                <tr>
+                    <td class="vtext">Course (Optional)</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="course_id" class="dropdown" style="width:360px;">
+                            <option value="">-- All Courses (College Topper) --</option>
+                            {% for cr in courses %}<option value="{{ cr.id }}" {% if filters.course_id|string == cr.id|string %}selected{% endif %}>{{ cr.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:12px;">
+                        {% if report_mode == 'print_result_report' %}
+                        <button type="submit" name="action" value="GET_COURSE" class="button-common">Get Course</button>
+                        <button type="submit" name="action" value="WITHOUT_GRACE" formtarget="_blank" class="button-common">Without Grace</button>
+                        <button type="submit" name="action" value="AFTER_GRACE" formtarget="_blank" class="button-common">After Grace</button>
+                        <button type="submit" name="action" value="GRACE_AWARDED" formtarget="_blank" class="button-common">Grace Awarded</button>
+                        <button type="submit" name="action" value="MARKS_DETAIL" formtarget="_blank" class="button-common">Marks Detail</button>
+                        {% elif report_mode == 'rechecking_status' %}
+                        <button type="submit" name="action" value="GET_STATUS" class="button-common">GET STATUS</button>
+                        <button type="submit" name="action" value="APPROVAL_STATUS" class="button-common">GET Approval Status</button>
+                        <button type="submit" name="action" value="VIEW_REPORT" formtarget="_blank" class="button-common">VIEW REPORT</button>
+                        {% elif report_mode == 'dmc_notification_report' %}
+                        <button type="submit" name="action" value="VIEW" class="button-common">VIEW</button>
+                        <button type="submit" name="action" value="PRINT" formtarget="_blank" class="button-common">PRINT</button>
+                        {% elif report_mode == 'topper_list' %}
+                        <button type="submit" name="action" value="GET_STUDENTS" class="button-common">GET STUDENTS</button>
+                        <button type="submit" name="action" value="PDF" formtarget="_blank" class="button-common">PRINT PDF</button>
+                        <button type="submit" name="action" value="EXCEL" class="button-common">EXPORT EXCEL</button>
+                        {% else %}
+                        <button type="submit" name="action" value="VIEW" class="button-common">VIEW</button>
+                        <button type="submit" name="action" value="PDF" formtarget="_blank" class="button-common">VIEW PDF</button>
+                        <button type="submit" name="action" value="EXCEL" class="button-common">EXPORT EXCEL</button>
+                        {% endif %}
+                        <a href="{{ request.path }}" class="button-common" style="text-decoration:none; display:inline-block; padding:2px 10px;">RESET</a>
+                    </td>
+                </tr>
+                {% endif %}
+            </table>
+        </form>
+
+        {% if student is defined and student %}
+        <div style="margin:14px 0; padding:10px 14px; background:#f4f9f4; border:1px solid #c8e0c8; font-size:12px;">
+            <b>Enrollment:</b> {{ student.enrollmentno }} &nbsp;|&nbsp;
+            <b>Name:</b> {{ student.fullname }} &nbsp;|&nbsp;
+            <b>Father:</b> {{ student.fname or '' }} &nbsp;|&nbsp;
+            <b>Degree:</b> {{ student.degreename or '' }} &nbsp;|&nbsp;
+            <b>College:</b> {{ student.collegename or '' }}
+        </div>
+        {% endif %}
+
+        {% if rows %}
+        <div style="margin-top:18px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">{% if report_mode == 'dmc_notification_report' %}Report List{% else %}Report Results{% endif %} ({{ rows|length }} records)</span></div>
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th>S.No.</th>
+                        {% for col in rows[0].keys() %}
+                        <th>{% if ' ' in col or col in ('GP', 'CP', 'GPA', 'OGPA') %}{{ col }}{% else %}{{ col.replace('_', ' ')|title }}{% endif %}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        {% for k, v in r.items() %}
+                        <td>{{ v if v is not none else '' }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+<script>
+async function extLoadDegrees() {
+    const cEl = document.getElementById('extCollege');
+    const dEl = document.getElementById('extDegree');
+    if (!cEl || !dEl) return;
+    dEl.textContent = '';
+    const d0 = document.createElement('option'); d0.value = ''; d0.textContent = '-- Select Degree --'; dEl.appendChild(d0);
+    if (!cEl.value) return;
+    const degType = {% if report_mode == 'degree_certificates_ug' %}'UG'{% elif report_mode == 'degree_certificates_pg' %}'PG'{% else %}''{% endif %};
+    const res = await fetch(`{{ url_for('examination.api_ext_degrees') }}?college_id=${encodeURIComponent(cEl.value)}${degType ? '&degree_type=' + degType : ''}`);
+    const data = await res.json();
+    data.forEach(x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; dEl.appendChild(o); });
+}
+</script>
+{% endblock %}

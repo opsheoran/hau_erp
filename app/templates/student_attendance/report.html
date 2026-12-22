@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="rptForm">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="college_id" id="ddlCollege" class="textbox w-250" required onchange="attLoadDegrees(this.value)">
+                            <option value="">-- Select College --</option>
+                            {% for c in lookups.colleges %}<option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="session_id" id="ddlSession" class="textbox w-200" required onchange="attLoadCourses(); attLoadBatches();">
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in lookups.sessions %}<option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="textbox w-250" onchange="attLoadSemesters(this.value); attLoadDepts(this.value); attLoadCourses(); attLoadBatches();">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="ddlSem" class="textbox w-200" onchange="attLoadCourses(); attLoadBatches();">
+                            <option value="">-- Select Class --</option>
+                            {% for sem in lookups.semesters %}<option value="{{ sem.id }}" {% if filters.semester_id|string == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="ddlBranch" class="textbox w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for b in lookups.departments %}<option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    {% if mode not in ('benefits', 'sms') %}
+                    <td class="vtext">Batch</td><td class="colon">:</td>
+                    <td>
+                        <select name="batch_id" id="ddlBatch" class="textbox w-200">
+                            <option value="">-- Select Batch --</option>
+                            {% for b in lookups.batches %}<option value="{{ b.id }}" {% if filters.batch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    {% else %}<td colspan="3"></td>{% endif %}
+                </tr>
+                {% if mode in ('status', 'monthly', 'monthly_back', 'monthly_cons', 'monthly_cons_back') %}
+                <tr>
+                    <td class="vtext">Course</td><td class="colon">:</td>
+                    <td>
+                        <select name="course_id" id="ddlCourse" class="textbox w-250">
+                            <option value="">-- Select Course --</option>
+                            {% for c in lookups.courses %}<option value="{{ c.id }}" {% if filters.course_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Theory/Practical</td><td class="colon">:</td>
+                    <td>
+                        <select name="theory_practical" id="ddlTP" class="textbox w-200" onchange="attLoadBatches()">
+                            <option value="">-- All --</option>
+                            <option value="T" {% if filters.theory_practical == 'T' %}selected{% endif %}>Theory</option>
+                            <option value="P" {% if filters.theory_practical == 'P' %}selected{% endif %}>Practical</option>
+                        </select>
+                    </td>
+                </tr>
+                {% endif %}
+                {% if mode in ('monthly', 'monthly_back', 'monthly_cons', 'monthly_cons_back') %}
+                <tr>
+                    <td class="vtext">Month / Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="month" class="textbox w-150">
+                            {% if mode in ('monthly_cons', 'monthly_cons_back') %}<option value="">-- All Months --</option>{% endif %}
+                            {% for m_num, m_name in lookups.months %}<option value="{{ m_num }}" {% if filters.month|string == m_num|string %}selected{% endif %}>{{ m_name }}</option>{% endfor %}
+                        </select>
+                        <select name="year" class="textbox w-100" style="margin-left:5px;">
+                            {% if mode in ('monthly_cons', 'monthly_cons_back') %}<option value="">-- All --</option>{% endif %}
+                            {% for yr in lookups.cal_years %}<option value="{{ yr }}" {% if filters.year|string == yr|string %}selected{% endif %}>{{ yr }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    {% if mode in ('monthly', 'monthly_back') %}
+                    <td class="vtext">Admission No.</td><td class="colon">:</td>
+                    <td><input type="text" name="admission_no" value="{{ filters.admission_no }}" class="textbox w-200"></td>
+                    {% else %}<td colspan="3"></td>{% endif %}
+                </tr>
+                {% endif %}
+                {% if mode == 'status' %}
+                <tr>
+                    <td class="vtext">Status</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <label style="margin-right:12px;"><input type="checkbox" name="chk35" value="1" checked> 35 Days</label>
+                        <label style="margin-right:12px;"><input type="checkbox" name="chk70" value="1" checked> 70 Days</label>
+                        <label><input type="checkbox" name="chk100" value="1" checked> 100 Days</label>
+                    </td>
+                </tr>
+                {% elif mode == 'min_pct' %}
+                <tr>
+                    <td class="vtext">Percentage</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="percentage" class="textbox w-200">
+                            <option value="33" {% if filters.percentage == '33' %}selected{% endif %}>Below 33%</option>
+                            <option value="50" {% if filters.percentage == '50' %}selected{% endif %}>Below 50%</option>
+                            <option value="75" {% if filters.percentage == '75' %}selected{% endif %}>Below 75%</option>
+                        </select>
+                    </td>
+                </tr>
+                {% elif mode in ('sms', 'coursewise') %}
+                <tr>
+                    <td class="vtext">From Date</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="attRptFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('attRptFrom'); if(el && el._flatpickr) el._flatpickr.open();">
+                    </td>
+                    <td class="vtext">To Date</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" id="attRptTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('attRptTo'); if(el && el._flatpickr) el._flatpickr.open();">
+                    </td>
+                </tr>
+                {% endif %}
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="{{ 'VIEW' if mode in ('status','benefits') else 'GET STUDENT' }}" class="button-common">
+                        <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">VIEW REPORT (PDF)</button>
+                        <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                        <a href="{{ request.path }}" class="button-common" style="margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if rows %}
+        <div style="margin-top:20px; overflow-x:auto;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Report Results ({{ rows|length }})</span></div>
+            {% if mode in ('monthly', 'monthly_back') %}
+            <div style="font-size:11px; margin:4px 0;">P = Present, A = Absent, OD = On Duty, B = Benefit, H = Holiday, W = Weekly Off, S = Suspended</div>
+            {% endif %}
+            <table class="table-grid-view" width="100%">
+                {% if mode in ('monthly', 'monthly_back', 'monthly_cons', 'monthly_cons_back') %}
+                <thead>
+                    <tr class="header-style">
+                        <th>S.No.</th><th>Admission No.</th><th>Student Name</th>
+                        {% for c in matrix_cols %}<th style="font-size:10px;">{{ c.code if c is mapping else c }}</th>{% endfor %}
+                        <th>Held</th><th>Attended</th><th>%</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td><td>{{ r.admission_no }}</td><td align="left" style="white-space:nowrap;">{{ r.fullname }}</td>
+                        {% for c in matrix_cols %}
+                        {% set v = (r.courses.get(c.id, '-') if c is mapping else r.days.get(c, '')) %}
+                        <td style="font-size:10px;{% if v == 'A' %} color:#c0392b; font-weight:bold;{% endif %}">{{ v }}</td>
+                        {% endfor %}
+                        <td>{{ r.total_classes }}</td><td>{{ r.present_cnt }}</td>
+                        <td style="font-weight:bold; color:{{ '#2d5a27' if r.percentage >= 75 else '#c0392b' }};">{{ '%.2f'|format(r.percentage) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% elif mode == 'coursewise' %}
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th><th width="14%">Course Code</th><th>Course Name</th>
+                        <th width="10%">Lectures</th><th width="10%">Students</th><th width="10%">Present</th><th width="10%">Avg %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td><td><b>{{ r.coursecode }}</b></td><td align="left">{{ r.coursename }}</td>
+                        <td>{{ r.lectures_held }}</td><td>{{ r.students_count }}</td><td>{{ r.total_present }}</td><td><b>{{ r.avg_pct }}%</b></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% elif mode == 'benefits' %}
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th><th width="16%">Admission No.</th><th>Student Name</th>
+                        <th width="12%">Date</th><th width="8%">Flag</th><th width="10%">Medical</th><th>Remarks</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td><td>{{ r.admission_no }}</td><td align="left">{{ r.fullname }}</td>
+                        <td>{{ r.att_date }}</td><td><b>{{ r.att_flag }}</b></td><td>{{ r.is_medical }}</td><td align="left">{{ r.remarks }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% else %}
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th><th width="18%">Admission No.</th><th>Student Name</th>
+                        <th width="10%">Total</th><th width="10%">Present</th><th width="10%">Absent</th><th width="12%">Percentage</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                        <td>{{ loop.index }}</td><td>{{ r.admission_no }}</td><td align="left"><b>{{ r.fullname }}</b></td>
+                        <td>{{ r.total_classes }}</td><td style="color:#2d5a27;">{{ r.effective_present if r.effective_present is defined else r.present_cnt }}</td>
+                        <td style="color:#c0392b;">{{ r.absent_cnt }}</td>
+                        <td style="font-weight:bold; color:{{ '#2d5a27' if r.percentage >= 75 else '#c0392b' }};">{{ '%.2f'|format(r.percentage) }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% endif %}
+            </table>
+        </div>
+        {% elif filters.fetch == '1' %}
+        <div style="margin-top:15px; color:#b71c1c; text-align:center;">No records found for the selected filters.</div>
+        {% endif %}
+    </div>
+</div>
+<script>
+async function _attFill(id, url, placeholder) {
+    const ddl = document.getElementById(id);
+    if (!ddl) return;
+    ddl.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = placeholder; ddl.appendChild(o0);
+    if (!url) return;
+    try {
+        const rows = await (await fetch(url)).json();
+        rows.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; ddl.appendChild(o); });
+    } catch (e) {}
+}
+function attLoadDegrees(cid) {
+    _attFill('ddlDegree', cid ? '/attendance/api/degrees?college_id=' + encodeURIComponent(cid) : '', '-- Select Degree --');
+    _attFill('ddlSem', '', '-- Select Class --');
+    attLoadCourses(); attLoadBatches();
+}
+function attLoadSemesters(did) {
+    _attFill('ddlSem', did ? '/attendance/api/semesters?degree_id=' + encodeURIComponent(did) : '', '-- Select Class --');
+}
+function attLoadDepts(did) {
+    _attFill('ddlBranch', did ? '/attendance/api/departments?degree_id=' + encodeURIComponent(did) : '', '-- Select Department --');
+}
+function attLoadCourses() {
+    const c = document.getElementById('ddlCollege')?.value || '';
+    const s = document.getElementById('ddlSession')?.value || '';
+    const d = document.getElementById('ddlDegree')?.value || '';
+    const m = document.getElementById('ddlSem')?.value || '';
+    _attFill('ddlCourse', c ? `/attendance/api/courses?college_id=${encodeURIComponent(c)}&session_id=${encodeURIComponent(s)}&degree_id=${encodeURIComponent(d)}&semester_id=${encodeURIComponent(m)}` : '', '-- Select Course --');
+}
+function attLoadBatches() {
+    const c = document.getElementById('ddlCollege')?.value || '';
+    const s = document.getElementById('ddlSession')?.value || '';
+    const d = document.getElementById('ddlDegree')?.value || '';
+    const m = document.getElementById('ddlSem')?.value || '';
+    const tp = document.getElementById('ddlTP')?.value || '';
+    _attFill('ddlBatch', (c && d && m) ? `/attendance/api/batches?college_id=${encodeURIComponent(c)}&session_id=${encodeURIComponent(s)}&degree_id=${encodeURIComponent(d)}&semester_id=${encodeURIComponent(m)}&tp=${encodeURIComponent(tp)}` : '', '-- Select Batch --');
+}
+</script>
+{% endblock %}

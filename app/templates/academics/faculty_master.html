@@ -2,6 +2,7 @@
 {% block content %}
 
 <form method="POST" id="facultyForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_facultyid" id="f_id">
     
@@ -96,6 +97,7 @@
                             </td>
                             <td align="center">
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this faculty?');" style="display:inline;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ f.pk_facultyid }}">
                                     <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">

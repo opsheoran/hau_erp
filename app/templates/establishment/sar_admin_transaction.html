@@ -4,224 +4,280 @@
 {% endblock %}
 
 {% block content %}
-<div class="vtext" style="padding: 10px;">
-    <div class="tableheading" style="margin-bottom: 10px;">SAR / ACR Admin Transaction Details</div>
-
-    <form method="GET" class="filter-box" style="background: #f4f4f4; padding: 10px; border: 1px solid #ddd; margin-bottom: 15px;">
-        <table width="100%">
-            <tr>
-                <td width="10%">Category:</td>
-                <td width="20%">
-                    <select name="category" class="vtext" style="width: 150px;" onchange="this.form.submit()">
+<div class="hau-card">
+    <form method="GET" id="sarFilterForm">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td colspan="7" class="tableheading">
+                        <span class="mainheadingborderbottom">SAR/ACR Admin Transaction</span>
+                    </td>
+                </tr>
+                <tr><td colspan="7" height="10"></td></tr>
+                <tr>
+                    <td class="vtext" width="16%">Select A Category</td>
+                    <td class="colon">:</td>
+                    <td colspan="5">
                         {% for cat in lookups.categories %}
-                        <option value="{{ cat.id }}" {% if category == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+                        <label style="margin-right:18px; cursor:pointer; font-weight:{% if category == cat.id %}600{% else %}normal{% endif %};">
+                            <input type="radio" name="category" value="{{ cat.id }}" {% if category == cat.id %}checked{% endif %} onchange="this.form.submit()">
+                            {{ cat.name }}
+                        </label>
                         {% endfor %}
-                    </select>
-                </td>
-                <td width="10%">Session:</td>
-                <td width="20%">
-                    <select name="session_id" class="vtext" style="width: 150px;">
-                        <option value="">--Select Session--</option>
-                        {% for s in lookups.sessions %}
-                        <option value="{{ s.id }}" {% if request.args.get('session_id') == s.id %}selected{% endif %}>{{ s.name }}</option>
-                        {% endfor %}
-                    </select>
-                </td>
-                <td width="10%">Department:</td>
-                <td>
-                    <select name="dept_id" class="vtext" style="width: 250px;">
-                        <option value="">--Select Department--</option>
-                        {% for d in lookups.departments %}
-                        <option value="{{ d.pk_deptid }}" {% if request.args.get('dept_id')|int == d.pk_deptid %}selected{% endif %}>{{ d.dept_name }}</option>
-                        {% endfor %}
-                    </select>
-                </td>
-                <td align="right">
-                    <input type="submit" value="Search" class="vtext" style="padding: 2px 10px;">
-                </td>
-            </tr>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Session</td>
+                    <td class="colon">:</td>
+                    <td width="28%">
+                        <select name="session_id" class="dropdown w-200">
+                            <option value="">--Select Session--</option>
+                            {% for s in lookups.sessions %}
+                            <option value="{{ s.id }}" {% if (request.args.get('session_id') or '') == (s.id|string) %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td width="2%"></td>
+                    <td class="vtext" width="14%">Department</td>
+                    <td class="colon">:</td>
+                    <td width="38%">
+                        <select name="dept_id" class="dropdown w-250">
+                            <option value="">--Select Department--</option>
+                            {% for d in lookups.departments %}
+                            <option value="{{ d.pk_deptid }}" {% if (request.args.get('dept_id') or '') == (d.pk_deptid|string) %}selected{% endif %}>{{ d.dept_name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="submit" value="SEARCH" class="button-common" style="margin-left:6px;">
+                        <a href="{{ request.path }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 10px; margin-left:4px;">RESET</a>
+                    </td>
+                </tr>
+            </tbody>
         </table>
     </form>
 
-    <div class="tabs-container">
-        <div style="border-bottom: 2px solid #3c8dbc; margin-bottom: 10px;">
-            <button class="tab-btn active" onclick="showTab('to_report')">To Report ({{ sar_data.to_report|length }})</button>
-            <button class="tab-btn" onclick="showTab('to_forward')">To Forward ({{ sar_data.to_forward|length }})</button>
-            <button class="tab-btn" onclick="showTab('to_accept')">To Accept ({{ sar_data.to_accept|length }})</button>
-            <button class="tab-btn" onclick="showTab('submitted')">Submitted ({{ sar_data.submitted|length }})</button>
+    <div class="tabs-container" style="margin-top:14px;">
+        <div style="border-bottom: 2px solid #2d5a27; margin-bottom: 10px;">
+            <button type="button" class="tab-btn active" onclick="showTab('to_report', this)">To Report ({{ sar_data.to_report|length }})</button>
+            <button type="button" class="tab-btn" onclick="showTab('to_forward', this)">To Forward ({{ sar_data.to_forward|length }})</button>
+            <button type="button" class="tab-btn" onclick="showTab('to_accept', this)">To Accept ({{ sar_data.to_accept|length }})</button>
+            <button type="button" class="tab-btn" onclick="showTab('submitted', this)">Submitted ({{ sar_data.submitted|length }})</button>
         </div>
 
         <!-- Tab: To Report -->
         <div id="to_report" class="tab-content">
-            <table class="table-grid-view" width="100%">
-                <tr class="header-style">
-                    <th width="5%">S.No</th>
-                    <th>Employee Name</th>
-                    <th>Department</th>
-                    <th width="15%">DOJ</th>
-                    <th width="10%">Basic</th>
-                    <th width="10%">Grade Pay</th>
-                    <th width="8%">View</th>
-                </tr>
-                {% for item in sar_data.to_report %}
-                <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ item.empname }}</td>
-                    <td>{{ item.dept_name }}</td>
-                    <td align="center">{{ item.doj_fmt }}</td>
-                    <td align="right">{{ item.basic }}</td>
-                    <td align="right">{{ item.gp }}</td>
-                    <td align="center">
-                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" 
-                             style="cursor: pointer;" onclick="viewSarDetails('{{ item.pk_sarid }}')">
-                    </td>
-                </tr>
-                {% else %}
-                <tr><td colspan="7" align="center" style="padding:10px;">No pending SAR to report.</td></tr>
-                {% endfor %}
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th>
+                        <th>Employee Name</th>
+                        <th>Department</th>
+                        <th width="13%">Joining Date</th>
+                        <th width="10%">Basic</th>
+                        <th width="10%">GP</th>
+                        <th width="7%">View</th>
+                        <th width="7%">Print</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in sar_data.to_report %}
+                    <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ item.empname }}</td>
+                        <td>{{ item.dept_name }}</td>
+                        <td align="center">{{ item.doj_fmt }}</td>
+                        <td align="right">{{ item.basic }}</td>
+                        <td align="right">{{ item.gp }}</td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="crud-icon" style="cursor:pointer;" onclick="viewSarDetails('{{ item.pk_sarid }}')" alt="View" title="View SAR">
+                        </td>
+                        <td align="center">
+                            <a href="javascript:void(0);" onclick="printSarDetails('{{ item.pk_sarid }}')" title="Print SAR">
+                                <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:10px;">No pending SAR to report.</td></tr>
+                    {% endfor %}
+                </tbody>
             </table>
         </div>
 
         <!-- Tab: To Forward -->
         <div id="to_forward" class="tab-content" style="display: none;">
-            <table class="table-grid-view" width="100%">
-                <tr class="header-style">
-                    <th width="5%">S.No</th>
-                    <th>Employee Name</th>
-                    <th>Department</th>
-                    <th width="15%">DOJ</th>
-                    <th width="8%">View</th>
-                </tr>
-                {% for item in sar_data.to_forward %}
-                <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ item.empname }}</td>
-                    <td>{{ item.dept_name }}</td>
-                    <td align="center">{{ item.doj_fmt }}</td>
-                    <td align="center">
-                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" 
-                             style="cursor: pointer;" onclick="viewSarDetails('{{ item.pk_sarid }}')">
-                    </td>
-                </tr>
-                {% else %}
-                <tr><td colspan="5" align="center" style="padding:10px;">No pending SAR to forward.</td></tr>
-                {% endfor %}
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th>
+                        <th>Employee Name</th>
+                        <th>Department</th>
+                        <th width="13%">Joining Date</th>
+                        <th width="10%">Basic</th>
+                        <th width="10%">GP</th>
+                        <th width="7%">View</th>
+                        <th width="7%">Print</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in sar_data.to_forward %}
+                    <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ item.empname }}</td>
+                        <td>{{ item.dept_name }}</td>
+                        <td align="center">{{ item.doj_fmt }}</td>
+                        <td align="right">{{ item.basic }}</td>
+                        <td align="right">{{ item.gp }}</td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="crud-icon" style="cursor:pointer;" onclick="viewSarDetails('{{ item.pk_sarid }}')" alt="View">
+                        </td>
+                        <td align="center">
+                            <a href="javascript:void(0);" onclick="printSarDetails('{{ item.pk_sarid }}')" title="Print SAR">
+                                <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:10px;">No pending SAR to forward.</td></tr>
+                    {% endfor %}
+                </tbody>
             </table>
         </div>
 
         <!-- Tab: To Accept -->
         <div id="to_accept" class="tab-content" style="display: none;">
-            <table class="table-grid-view" width="100%">
-                <tr class="header-style">
-                    <th width="5%">S.No</th>
-                    <th>Employee Name</th>
-                    <th>Department</th>
-                    <th width="15%">DOJ</th>
-                    <th width="8%">View</th>
-                </tr>
-                {% for item in sar_data.to_accept %}
-                <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ item.empname }}</td>
-                    <td>{{ item.dept_name }}</td>
-                    <td align="center">{{ item.doj_fmt }}</td>
-                    <td align="center">
-                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" 
-                             style="cursor: pointer;" onclick="viewSarDetails('{{ item.pk_sarid }}')">
-                    </td>
-                </tr>
-                {% else %}
-                <tr><td colspan="5" align="center" style="padding:10px;">No pending SAR to accept.</td></tr>
-                {% endfor %}
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th>
+                        <th>Employee Name</th>
+                        <th>Department</th>
+                        <th width="13%">Joining Date</th>
+                        <th width="10%">Basic</th>
+                        <th width="10%">GP</th>
+                        <th width="7%">View</th>
+                        <th width="7%">Print</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in sar_data.to_accept %}
+                    <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ item.empname }}</td>
+                        <td>{{ item.dept_name }}</td>
+                        <td align="center">{{ item.doj_fmt }}</td>
+                        <td align="right">{{ item.basic }}</td>
+                        <td align="right">{{ item.gp }}</td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="crud-icon" style="cursor:pointer;" onclick="viewSarDetails('{{ item.pk_sarid }}')" alt="View">
+                        </td>
+                        <td align="center">
+                            <a href="javascript:void(0);" onclick="printSarDetails('{{ item.pk_sarid }}')" title="Print SAR">
+                                <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:10px;">No pending SAR to accept.</td></tr>
+                    {% endfor %}
+                </tbody>
             </table>
         </div>
 
         <!-- Tab: Submitted -->
         <div id="submitted" class="tab-content" style="display: none;">
-            <table class="table-grid-view" width="100%">
-                <tr class="header-style">
-                    <th width="5%">S.No</th>
-                    <th>Employee Name</th>
-                    <th>Department</th>
-                    <th width="15%">DOJ</th>
-                    <th width="8%">View</th>
-                    <th width="8%">Print</th>
-                </tr>
-                {% for item in sar_data.submitted %}
-                <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ item.empname }}</td>
-                    <td>{{ item.dept_name }}</td>
-                    <td align="center">{{ item.doj_fmt }}</td>
-                    <td align="center">
-                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" 
-                             style="cursor: pointer;" onclick="viewSarDetails('{{ item.pk_sarid }}')">
-                    </td>
-                    <td align="center">
-                        <a href="#" style="color: blue;">Print</a>
-                    </td>
-                </tr>
-                {% else %}
-                <tr><td colspan="6" align="center" style="padding:10px;">No submitted SAR found.</td></tr>
-                {% endfor %}
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th>
+                        <th>Employee Name</th>
+                        <th>Department</th>
+                        <th width="13%">Joining Date</th>
+                        <th width="10%">Basic</th>
+                        <th width="10%">GP</th>
+                        <th width="7%">View</th>
+                        <th width="7%">Print</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in sar_data.submitted %}
+                    <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ item.empname }}</td>
+                        <td>{{ item.dept_name }}</td>
+                        <td align="center">{{ item.doj_fmt }}</td>
+                        <td align="right">{{ item.basic }}</td>
+                        <td align="right">{{ item.gp }}</td>
+                        <td align="center">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" class="crud-icon" style="cursor:pointer;" onclick="viewSarDetails('{{ item.pk_sarid }}')" alt="View">
+                        </td>
+                        <td align="center">
+                            <a href="javascript:void(0);" onclick="printSarDetails('{{ item.pk_sarid }}')" title="Print SAR">
+                                <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:10px;">No submitted SAR found.</td></tr>
+                    {% endfor %}
+                </tbody>
             </table>
         </div>
     </div>
 </div>
 
-<!-- SAR Detail Modal -->
-<div id="sarModal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.4);">
-    <div class="modal-content" style="background-color: #fefefe; margin: 5% auto; padding: 0; border: 1px solid #888; width: 80%; border-radius: 4px; box-shadow: 0 4px 8px 0 rgba(0,0,0,0.2);">
-        <div style="background: #3c8dbc; color: white; padding: 10px; font-weight: bold;">
-            SAR Details
-            <span style="float: right; cursor: pointer;" onclick="closeSarModal()">&times;</span>
+<!-- SAR Detail Modal (Sandboxed Iframe) -->
+<div id="sarModal" class="modal" style="display:none; position:fixed; z-index:1000; left:0; top:0; width:100%; height:100%; overflow:auto; background-color:rgba(0,0,0,0.45);">
+    <div class="modal-content" style="background-color:#fefefe; margin:2% auto; padding:0; border:1px solid #888; width:94%; max-width:1180px; border-radius:4px; box-shadow:0 4px 12px rgba(0,0,0,0.25);">
+        <div style="background:#2d5a27; color:#fff; padding:10px 14px; font-weight:bold;">
+            Self Appraisal Report (SAR) — Complete Review Dossier
+            <span style="float:right; cursor:pointer; font-size:16px;" onclick="closeSarModal()">&times;</span>
         </div>
-        <div id="sarModalBody" style="padding: 20px;">
-            Loading...
+        <div style="padding:0;">
+            <iframe id="sarDetailFrame" src="about:blank" title="SAR Details" style="width:100%; height:78vh; border:none;"></iframe>
         </div>
-        <div style="padding: 10px; border-top: 1px solid #ddd; text-align: right;">
-            <button class="vtext" onclick="closeSarModal()">Close</button>
+        <div style="padding:10px 14px; border-top:1px solid #ddd; text-align:right;">
+            <button type="button" class="button-common" onclick="closeSarModal()">Close</button>
         </div>
     </div>
 </div>
 
 <style>
-    .tab-btn { background: #eee; border: 1px solid #ddd; border-bottom: none; padding: 8px 15px; cursor: pointer; font-family: Verdana; font-size: 11px; margin-right: 2px; border-radius: 4px 4px 0 0; }
-    .tab-btn.active { background: #3c8dbc; color: white; border-color: #3c8dbc; font-weight: bold; }
-    .filter-box table td { font-family: Verdana; font-size: 11px; }
+    .tab-btn { background: #f1f3f1; border: 1px solid #c5d1c5; border-bottom: none; padding: 7px 14px; cursor: pointer; font-family: Verdana, sans-serif; font-size: 11px; margin-right: 2px; border-radius: 4px 4px 0 0; }
+    .tab-btn.active { background: #2d5a27; color: #fff; border-color: #2d5a27; font-weight: bold; }
 </style>
 
 <script>
-function showTab(tabId) {
-    document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
-    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-    document.getElementById(tabId).style.display = 'block';
-    event.currentTarget.classList.add('active');
+function showTab(tabId, btnEl) {
+    document.querySelectorAll('.tab-content').forEach(function(el) { el.style.display = 'none'; });
+    document.querySelectorAll('.tab-btn').forEach(function(btn) { btn.classList.remove('active'); });
+    var target = document.getElementById(tabId);
+    if (target) { target.style.display = 'block'; }
+    if (btnEl) { btnEl.classList.add('active'); }
 }
 
+var _sarDetailBase = {{ ('/sar_admin/details/' if request.path.startswith('/sar_admin') else '/establishment/api/sar/details/')|tojson }};
 function viewSarDetails(sarId) {
-    document.getElementById('sarModal').style.display = 'block';
-    document.getElementById('sarModalBody').innerHTML = 'Loading SAR details...';
-    
-    fetch(`/establishment/api/sar/details/${sarId}`)
-        .then(response => response.text())
-        .then(html => {
-            document.getElementById('sarModalBody').innerHTML = html;
-        })
-        .catch(err => {
-            document.getElementById('sarModalBody').innerHTML = 'Error loading details.';
-            console.error(err);
-        });
+    var modal = document.getElementById('sarModal');
+    var frame = document.getElementById('sarDetailFrame');
+    if (frame) { frame.src = _sarDetailBase + encodeURIComponent(sarId); }
+    if (modal) { modal.style.display = 'block'; }
+}
+
+function printSarDetails(sarId) {
+    window.open(_sarDetailBase + encodeURIComponent(sarId) + '?print=1', '_blank', 'width=960,height=740,scrollbars=yes');
 }
 
 function closeSarModal() {
-    document.getElementById('sarModal').style.display = 'none';
+    var modal = document.getElementById('sarModal');
+    var frame = document.getElementById('sarDetailFrame');
+    if (frame) { frame.src = 'about:blank'; }
+    if (modal) { modal.style.display = 'none'; }
 }
 
-window.onclick = function(event) {
-    if (event.target == document.getElementById('sarModal')) {
+window.addEventListener('click', function(ev) {
+    if (ev.target === document.getElementById('sarModal')) {
         closeSarModal();
     }
-}
+});
 </script>
 {% endblock %}

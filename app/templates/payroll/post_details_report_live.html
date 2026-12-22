@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmPostDet" action="{{ url_for('payroll.report_post_details') }}">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="65%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="30%">Controlling Office</td><td class="colon" width="2%">:</td>
+                    <td class="required">
+                        <select name="controlling_id" id="pd_ctrl" class="dropdown w-250" required>
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for co in lookups.controlling_offices %}
+                            <option value="{{ co.id }}" {% if filters.controlling_id == co.id %}selected{% endif %}>{{ co.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td>
+                        <select name="ddo_id" id="pd_ddo" class="dropdown w-250">
+                            <option value="">--Select DDO--</option>
+                            {% for d in lookups.ddos_filtered %}
+                            <option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="dept_id" id="pd_dept" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for dp in lookups.depts_filtered %}
+                            <option value="{{ dp.id }}" {% if filters.dept_id == dp.id %}selected{% endif %}>{{ dp.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Section</td><td class="colon">:</td>
+                    <td>
+                        <select name="section_id" class="dropdown w-250">
+                            <option value="">-- Select Section --</option>
+                            {% for sec in lookups.sections %}
+                            <option value="{{ sec.id }}" {% if filters.section_id == sec.id %}selected{% endif %}>{{ sec.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td>
+                        <select name="desig_id" class="dropdown w-250">
+                            <option value="">-- Select Designation --</option>
+                            {% for ds in lookups.designations %}
+                            <option value="{{ ds.id }}" {% if filters.desig_id == ds.id %}selected{% endif %}>{{ ds.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Grade</td><td class="colon">:</td>
+                    <td>
+                        <select name="grade_id" class="dropdown w-250">
+                            <option value="">-- Select Grade --</option>
+                            {% for g in lookups.grades %}
+                            <option value="{{ g.id }}" {% if filters.grade_id == g.id %}selected{% endif %}>{{ g.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="fund_id" id="pd_fund" class="dropdown w-250">
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
+                    <td>
+                        <select name="scheme_id" id="pd_scheme" class="dropdown w-250">
+                            <option value="">-- Select Scheme Code --</option>
+                            {% for sc in lookups.schemes_filtered %}
+                            <option value="{{ sc.id }}" {% if filters.scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="emp_type" class="dropdown w-200">
+                            <option value="A" {% if filters.emp_type == 'A' %}selected{% endif %}>-- All Employee --</option>
+                            <option value="U" {% if filters.emp_type == 'U' %}selected{% endif %}>Teaching</option>
+                            <option value="N" {% if filters.emp_type == 'N' %}selected{% endif %}>Non Teaching</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="submit" class="button-common">View</button>
+                <a href="{{ url_for('payroll.report_post_details') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+            </div>
+        </form>
+
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Post Detail ({{ total_count }} Records)</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            {% for c in cols %}<th>{{ c }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for gr in page_rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            {% for val in gr %}
+                            <td align="{{ 'center' if loop.first else ('right' if loop.index > 8 else 'left') }}">{{ val }}</td>
+                            {% endfor %}
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="{{ cols|length }}" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if page_rows and totals_row %}
+                    <tfoot>
+                        <tr style="font-weight:bold; background:#e8eef3;">
+                            {% for tv in totals_row %}<td align="{{ 'right' if loop.index > 8 else 'left' }}">{{ tv }}</td>{% endfor %}
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+            {% if pagination and pagination.total_pages > 1 %}
+            {% include "includes/pagination.html" %}
+            {% endif %}
+            <div style="margin-top:10px;">
+                <button type="button" class="button-common pd-pdf-btn" data-mode="PREVIEW">PREVIEW</button>
+                <button type="button" class="button-common pd-pdf-btn" data-mode="SCHEME WISE" style="margin-left:6px;">SCHEME WISE</button>
+                <button type="button" class="button-common pd-pdf-btn" data-mode="CONSOLIDATE WISE" style="margin-left:6px;">CONSOLIDATE WISE</button>
+                <button type="button" id="btnPdXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const PD_API_DDO  = {{ url_for('payroll.api_ddos')|tojson }};
+const PD_API_DEPT = {{ url_for('payroll.api_departments')|tojson }};
+const PD_API_SCH  = {{ url_for('payroll.api_scheme_codes')|tojson }};
+const PD_BASE_URL = {{ url_for('payroll.report_post_details')|tojson }};
+function pdFill(sel, items, ph) {
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const d = document.createElement('option'); d.value = ''; d.textContent = ph; sel.appendChild(d);
+    (items || []).forEach(it => {
+        const o = document.createElement('option');
+        o.value = String(it.id ?? ''); o.textContent = String(it.name ?? '');
+        sel.appendChild(o);
+    });
+}
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('pd_ctrl').addEventListener('change', async function() {
+        const ddos = await fetch(PD_API_DDO + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        pdFill(document.getElementById('pd_ddo'), ddos, '--Select DDO--');
+    });
+    document.getElementById('pd_ddo').addEventListener('change', async function() {
+        const depts = await fetch(PD_API_DEPT + '?ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        pdFill(document.getElementById('pd_dept'), depts, '-- Select Department --');
+    });
+    document.getElementById('pd_fund').addEventListener('change', async function() {
+        const sch = await fetch(PD_API_SCH + '?fund_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        pdFill(document.getElementById('pd_scheme'), sch, '-- Select Scheme Code --');
+    });
+    document.querySelectorAll('.pd-pdf-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const qs = new URLSearchParams(new FormData(document.getElementById('frmPostDet')));
+            qs.set('view_mode', this.dataset.mode);
+            qs.set('export', 'pdf');
+            window.open(PD_BASE_URL + '?' + qs.toString(), '_blank');
+        });
+    });
+    document.getElementById('btnPdXls').addEventListener('click', function() {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmPostDet')));
+        qs.set('export', 'excel');
+        window.open(PD_BASE_URL + '?' + qs.toString(), '_blank');
+    });
+});
+</script>
+{% endblock %}

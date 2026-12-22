@@ -1,0 +1,659 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="mainheadingborderbottom">{{ heading }}</span>
+        <span style="font-size:12px; font-weight:bold;">F.Y ({{ lookups.fy_name }})</span>
+    </div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmEduBill" action="{{ url_for('payroll.education_allowance_bill') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="edit_bill_id" value="{{ filters.edit_bill_id }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="17%">Reissue Bill</td><td class="colon" width="1%">:</td>
+                    <td width="32%">
+                        <select name="reissue_bill_id" class="dropdown w-200" {% if filters.edit_bill_id %}disabled{% endif %}>
+                            <option value="">-- Select Bill No --</option>
+                            {% for rb in lookups.rejected_bills %}
+                            <option value="{{ rb.id }}" {% if filters.reissue_bill_id == rb.id %}selected{% endif %}>{{ rb.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span style="font-size:11px; color:#555;">(Rejected Bills If Any)</span>
+                    </td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Budget Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="budget_ddo_id" id="ed_bddo" class="dropdown w-250" required>
+                            <option value="">-- Select Department --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.budget_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="17%">Sub-Department</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="32%">
+                        <select name="sub_dept_id" id="ed_sub_dept" class="dropdown w-250" required>
+                            <option value="">-- Select Sub-Department --</option>
+                            {% for sd in lookups.sub_departments %}
+                            <option value="{{ sd.id }}" {% if filters.sub_dept_id|string == sd.id|string %}selected{% endif %}>{{ sd.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill No.</td><td class="colon">:</td>
+                    <td><span id="ed_auto_bill_no" style="color:#c00; font-weight:bold;">{{ bill_no_display }}</span></td>
+                    <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="manual_bill_no" id="ed_manual_bill_no" class="textbox w-200" maxlength="50" value="{{ filters.manual_bill_no }}" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="fund_id" id="ed_fund" class="dropdown w-250" required>
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="scheme_id" id="ed_scheme" class="dropdown w-250" required>
+                            <option value="">-- Select Scheme --</option>
+                            {% for sc in lookups.schemes %}
+                            <option value="{{ sc.id }}" {% if filters.scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">SOE</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="soe_id" id="ed_soe" class="dropdown w-250" required>
+                            <option value="">-- Select SOE --</option>
+                            {% for soe in lookups.soes %}
+                            <option value="{{ soe.id }}" {% if filters.soe_id|string == soe.id|string %}selected{% endif %}>{{ soe.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Bill Date</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="bill_date" id="ed_bill_date" class="textbox w-150 datepicker" maxlength="10" value="{{ filters.bill_date }}" required autocomplete="off">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="ed_bill_date" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Budget Summary</td><td class="colon">:</td>
+                    <td colspan="4" style="font-size:12px;">
+                        <span>Alloted Budget: <b id="ed_b_allot">{{ '%.2f'|format(lookups.budget_summary.alloted) }}</b></span> &nbsp;|&nbsp;
+                        <span>Balance: <b id="ed_b_bal">{{ '%.2f'|format(lookups.budget_summary.balance) }}</b></span> &nbsp;|&nbsp;
+                        <span>Expense Consume: <b id="ed_b_exp">{{ '%.2f'|format(lookups.budget_summary.expense) }}</b></span> &nbsp;|&nbsp;
+                        <span>Advance Consume: <b id="ed_b_adv">{{ '%.2f'|format(lookups.budget_summary.advance) }}</b></span> &nbsp;|&nbsp;
+                        <span>Provision: <b id="ed_b_prov">{{ '%.2f'|format(lookups.budget_summary.provision) }}</b></span>
+                        &nbsp;&nbsp;Provision File No:
+                        <select name="provision_id" class="dropdown w-150">
+                            <option value="">--Select File No--</option>
+                            {% for p in lookups.provisions %}
+                            <option value="{{ p.id }}" {% if filters.provision_id|string == p.id|string %}selected{% endif %}>{{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Sanction Accorded by</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="sanction_by" class="dropdown w-250" required>
+                            <option value="">-- Select Department --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.sanction_by == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Vide Date</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="vide_date" id="ed_vide_date" class="textbox w-150 datepicker" maxlength="10" value="{{ filters.vide_date }}" autocomplete="off">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="ed_vide_date" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Vide No.</td><td class="colon">:</td>
+                    <td><input type="text" name="vide_no" class="textbox w-200" maxlength="15" value="{{ filters.vide_no }}"></td>
+                    <td class="vtext">Sub Voucher No</td><td class="colon">:</td>
+                    <td><input type="text" name="sub_voucher_no" class="textbox w-200" maxlength="50" value="{{ filters.sub_voucher_no }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">In Favour Of IT</td><td class="colon">:</td>
+                    <td><input type="text" name="in_favour_of_it" class="textbox w-250" maxlength="50" value="{{ filters.in_favour_of_it }}"></td>
+                    <td class="vtext">Bill Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="hidden" name="bill_ddo_id" value="{{ filters.bill_ddo_id or 'VC-37' }}">
+                        <select class="dropdown w-250" disabled>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if (filters.bill_ddo_id or 'VC-37') == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <textarea name="remarks" rows="2" maxlength="250" class="textbox" style="width:650px; max-width:95%; min-height:42px;">{{ filters.remarks }}</textarea>
+                    </td>
+                </tr>
+            </table>
+
+            <!-- Employee Search -->
+            <div style="margin-top:14px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Employee Search</span></div>
+                <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                    <tr>
+                        <td class="vtext" width="17%">Employee Code</td><td class="colon" width="1%">:</td>
+                        <td width="32%"><input type="text" id="ees_emp_code" class="textbox w-200" maxlength="25"></td>
+                        <td class="vtext" width="17%">Controlling Office</td><td class="colon" width="1%">:</td>
+                        <td class="required" width="32%">
+                            <select id="ees_controlling" class="dropdown w-250">
+                                <option value="">-- Select Controlling Office --</option>
+                                {% for c in lookups.controlling_offices %}
+                                <option value="{{ c.id }}">{{ c.name }}</option>
+                                {% endfor %}
+                            </select><span class="required-star">*</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Employee Name</td><td class="colon">:</td>
+                        <td><input type="text" id="ees_emp_name" class="textbox w-200" maxlength="255"></td>
+                        <td class="vtext">DDO</td><td class="colon">:</td>
+                        <td>
+                            <select id="ees_ddo" class="dropdown w-250">
+                                <option value="">-- Select DDO --</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Remarks</td><td class="colon">:</td>
+                        <td><input type="text" id="ees_remarks" class="textbox w-250" maxlength="255"></td>
+                        <td class="vtext">Department</td><td class="colon">:</td>
+                        <td>
+                            <select id="ees_dept" class="dropdown w-250">
+                                <option value="">-- Select Department --</option>
+                                {% for dp in lookups.departments %}
+                                <option value="{{ dp.id }}">{{ dp.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                </table>
+                <div style="margin:8px 0;">
+                    <button type="button" id="btnEduEmpSearch" class="button-common">SEARCH</button>
+                    <button type="button" id="btnEduEmpReset" class="button-common" style="margin-left:6px;">RESET</button>
+                </div>
+            </div>
+
+            <!-- Grid 1: List of Employee(s) -->
+            <div style="margin-top:8px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee(s)</span></div>
+                <div style="max-height:200px; overflow:auto;">
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="gvEmp">
+                        <thead>
+                            <tr class="header-style">
+                                <th>S.No.</th><th>EmpCode</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>Emp Status</th><th>SELECT</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbEduSrc">
+                            <tr><td colspan="7" align="center" style="padding:8px;">Click SEARCH to list employees.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Grid 2: Selected Employees on Bill -->
+            <div style="margin-top:12px;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgFMAEmpDetails">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S.No.</th><th>EmpCode</th><th>Employee Name</th><th>From Date</th><th>To Date</th><th>SELECT (Add Child)</th><th>DELETE</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbEduSelEmp">
+                        {% for e in selected_emps %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" data-emp-id="{{ e.pk_empid }}" data-emp-code="{{ e.empcode }}" data-emp-name="{{ e.empname }}">
+                            <td align="center" class="e-sno">{{ loop.index }}</td>
+                            <td align="left">{{ e.empcode }}<input type="hidden" name="edu_emp_id" value="{{ e.pk_empid }}"><input type="hidden" name="edu_emp_remarks" value="{{ e.remarks }}"></td>
+                            <td align="left">{{ e.empname }} <span style="font-size:11px; color:#555;">{{ e.bank_id }} {{ e.bank_name }}</span></td>
+                            <td align="center"><input type="text" name="edu_from_date" class="textbox w-100" maxlength="10" placeholder="DD/MM/YYYY" value="{{ e.from_date }}"></td>
+                            <td align="center"><input type="text" name="edu_to_date" class="textbox w-100" maxlength="10" placeholder="DD/MM/YYYY" value="{{ e.to_date }}"></td>
+                            <td align="center"><a href="javascript:void(0);" class="lnk-add-child" style="color:#0b5394; font-weight:bold;">SELECT</a></td>
+                            <td align="center">
+                                <button type="button" class="crud-icon btn-del-edu-emp" style="background:none;border:none;padding:0;cursor:pointer;">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Grid 3: List of Employee(s) Child Detail -->
+            <div style="margin-top:12px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee(s) Child Detail</span></div>
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="gvchileddetail">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S.No.</th><th>EmpCode</th><th>Parent Name</th><th>Child Name</th><th>Date Of Birth</th>
+                            <th>Class</th><th>School Name</th><th>Total Amount</th><th>Income Tax</th><th>Net Amount</th><th>DELETE</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbEduChild">
+                        {% for c in child_rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" data-child-emp="{{ c.pk_empid }}">
+                            <td align="center" class="c-sno">{{ loop.index }}</td>
+                            <td align="left">{{ c.empcode }}<input type="hidden" name="child_emp_id" value="{{ c.pk_empid }}"><input type="hidden" name="child_parent_name" value="{{ c.parent_name }}"></td>
+                            <td align="left">{{ c.parent_name }}</td>
+                            <td align="left"><input type="text" name="child_name" class="textbox w-120" maxlength="50" value="{{ c.child_name }}"></td>
+                            <td align="center"><input type="text" name="child_dob" class="textbox w-100" maxlength="10" placeholder="DD/MM/YYYY" value="{{ c.dob_child }}"></td>
+                            <td align="left"><input type="text" name="child_class" class="textbox w-75" maxlength="50" value="{{ c.child_class }}"></td>
+                            <td align="left"><input type="text" name="child_school" class="textbox w-150" maxlength="100" value="{{ c.school_name }}"></td>
+                            <td align="right"><input type="text" name="child_total_amt" class="textbox w-75 ch-tot" maxlength="8" style="text-align:right;" value="{{ '%.2f'|format(c.total_amt) }}"></td>
+                            <td align="right"><input type="text" name="child_it_amt" class="textbox w-75 ch-it" maxlength="8" style="text-align:right;" value="{{ '%.2f'|format(c.income_tax) }}"></td>
+                            <td align="right"><input type="text" class="textbox w-75 ch-net" readonly style="text-align:right; font-weight:bold;" value="{{ '%.2f'|format(c.net_amt) }}"></td>
+                            <td align="center">
+                                <button type="button" class="crud-icon btn-del-child" style="background:none;border:none;padding:0;cursor:pointer;">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Grand Total, Submit, In Favour Of & Save -->
+            <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:24px; font-weight:bold; font-size:13px;">
+                <span>Grand Total : <span id="lblGrandTotalAmount" style="color:#2d5a27;">0.00</span></span>
+            </div>
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:8px;">
+                <tr>
+                    <td class="vtext" width="17%">Submit Bill</td><td class="colon" width="1%">:</td>
+                    <td width="32%"><input type="checkbox" name="is_submit" value="1" {% if is_submitted_edit %}checked{% endif %}></td>
+                    <td class="vtext" width="17%">In Favour Of</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" name="in_favour_of" class="textbox w-250" maxlength="150" value="{{ filters.in_favour_of }}" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+
+            <div style="margin-top:10px;">
+                <button type="submit" name="action" value="SAVE" class="button-common">{{ 'UPDATE' if filters.edit_bill_id else 'SAVE' }}</button>
+                <button type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;" formnovalidate>RESET</button>
+            </div>
+        </form>
+
+        <!-- Expandable Search Bill(s) -->
+        <div style="margin-top:18px; border-top:1px solid #ccc; padding-top:10px;">
+            <a href="javascript:void(0);" id="lnkToggleSearch" style="font-weight:bold; color:#0b5394; text-decoration:underline;">
+                {{ 'Hide Search Criteria' if show_search_panel else 'Show Search Criteria' }}
+            </a>
+            <div id="pnlSearchBills" style="display:{{ 'block' if show_search_panel else 'none' }}; margin-top:10px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Search Bill(s)</span></div>
+                <form method="POST" action="{{ url_for('payroll.education_allowance_bill') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="target_bill_id" id="esb_target_bill_id" value="">
+                    <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td class="vtext" width="17%">From Date</td><td class="colon" width="1%">:</td>
+                            <td class="required" width="32%">
+                                <input type="text" name="s_from_date" id="esb_from" class="textbox w-150 datepicker" value="{{ filters.s_from_date }}" autocomplete="off">
+                                <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="esb_from" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                                <span class="required-star">*</span>
+                            </td>
+                            <td class="vtext" width="17%">To Date</td><td class="colon" width="1%">:</td>
+                            <td class="required" width="32%">
+                                <input type="text" name="s_to_date" id="esb_to" class="textbox w-150 datepicker" value="{{ filters.s_to_date }}" autocomplete="off">
+                                <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="esb_to" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                                <span class="required-star">*</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="vtext">Bill Department</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_ddo_id" class="dropdown w-250">
+                                    <option value="">-- Select Department --</option>
+                                    {% for d in lookups.ddos %}
+                                    <option value="{{ d.id }}" {% if filters.s_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td class="vtext">Sub-Department</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_sub_dept_id" class="dropdown w-250">
+                                    <option value="">-- Select Sub-Department --</option>
+                                    {% for sd in lookups.sub_departments %}
+                                    <option value="{{ sd.id }}" {% if filters.s_sub_dept_id|string == sd.id|string %}selected{% endif %}>{{ sd.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="vtext">Fund Type</td><td class="colon">:</td>
+                            <td>
+                                <select name="s_fund_id" class="dropdown w-250">
+                                    <option value="">-- Select Fund Type --</option>
+                                    {% for f in lookups.fund_types %}
+                                    <option value="{{ f.id }}" {% if filters.s_fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
+                            <td><input type="text" name="s_manual_bill" class="textbox w-200" value="{{ filters.s_manual_bill }}"></td>
+                        </tr>
+                        <tr>
+                            <td class="vtext">Bill No</td><td class="colon">:</td>
+                            <td><input type="text" name="s_bill_no" class="textbox w-200" value="{{ filters.s_bill_no }}"></td>
+                            <td class="vtext">Bill Amount</td><td class="colon">:</td>
+                            <td><input type="text" name="s_bill_amt" class="textbox w-150" value="{{ filters.s_bill_amt }}"></td>
+                        </tr>
+                    </table>
+                    <div style="margin:8px 0;">
+                        <button type="submit" name="action" value="SEARCH_BILLS" class="button-common">SEARCH</button>
+                        <button type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;">RESET</button>
+                    </div>
+
+                    {% if searched_bills %}
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" style="margin-top:8px;">
+                        <thead>
+                            <tr class="header-style">
+                                <th>S.No.</th><th>Bill Date</th><th>Bill No.</th><th>Loan Type</th><th>Gross Amount</th><th>Net Amount</th>
+                                <th>EDIT</th><th>DELETE</th><th>UNDO SUBMIT BILL</th>
+                                <th>PRINT</th><th>PRINT IT</th><th>PRINT BUDGET</th><th>PRINT BILL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in bill_results %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" {% if b.is_submit %}style="background:#e6f4ea;"{% endif %}>
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="center">{{ b.bill_date }}</td>
+                                <td align="left">{{ b.bill_no }}</td>
+                                <td align="left">{{ b.loan_type_name or 'Education Allowance' }}</td>
+                                <td align="right">{{ '%.2f'|format(b.gross_amt) }}</td>
+                                <td align="right">{{ '%.2f'|format(b.net_amt) }}</td>
+                                <td align="center">
+                                    <a href="{{ url_for('payroll.education_allowance_bill', edit_id=b.id) }}" class="crud-icon" title="Edit Bill">
+                                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" border="0">
+                                    </a>
+                                </td>
+                                <td align="center">
+                                    {% if not b.is_submit and not b.is_sent %}
+                                    <button type="submit" name="action" value="DELETE_BILL" class="crud-icon" data-bid="{{ b.id }}" style="background:none;border:none;padding:0;cursor:pointer;" onclick="document.getElementById('esb_target_bill_id').value=this.dataset.bid; return confirm('Delete this Education Allowance bill?');">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                    {% else %}-{% endif %}
+                                </td>
+                                <td align="center">
+                                    {% if b.is_submit and not b.is_sent %}
+                                    <button type="submit" name="action" value="UNDO_SUBMIT" class="button-common" data-bid="{{ b.id }}" onclick="document.getElementById('esb_target_bill_id').value=this.dataset.bid; return confirm('Undo Submit for this bill?');">Undo Submit</button>
+                                    {% else %}-{% endif %}
+                                </td>
+                                <td align="center"><a href="{{ url_for('payroll.edu_bill_print', bill_id=b.id, kind='print') }}" target="_blank">Print</a></td>
+                                <td align="center"><a href="{{ url_for('payroll.edu_bill_print', bill_id=b.id, kind='it') }}" target="_blank">Print IT</a></td>
+                                <td align="center"><a href="{{ url_for('payroll.edu_bill_print', bill_id=b.id, kind='budget') }}" target="_blank">Budget</a></td>
+                                <td align="center"><a href="{{ url_for('payroll.edu_bill_print', bill_id=b.id, kind='bill') }}" target="_blank">Print Bill</a></td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="13" align="center" style="padding:8px;">No Education Allowance bills found.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const ED_DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+const ED_API_SUB = {{ url_for('payroll.api_budget_sub_departments')|tojson }};
+const ED_API_SCH = {{ url_for('payroll.api_budget_schemes')|tojson }};
+const ED_API_DDO = {{ url_for('payroll.api_ddos')|tojson }};
+const ED_API_NO  = {{ url_for('payroll.api_special_bill_autono')|tojson }};
+const ED_API_BUD = {{ url_for('payroll.api_special_bill_budget')|tojson }};
+const ED_API_EMP = {{ url_for('payroll.api_edu_emp_search')|tojson }};
+
+function edNum(v) { const n = parseFloat(String(v || '0')); return isNaN(n) ? 0 : n; }
+
+function edFill(sel, items, placeholder) {
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const d = document.createElement('option'); d.value = ''; d.textContent = placeholder; sel.appendChild(d);
+    (items || []).forEach(it => { const o = document.createElement('option'); o.value = String(it.id ?? ''); o.textContent = String(it.name ?? ''); sel.appendChild(o); });
+}
+
+function recalcEduTotals() {
+    let grand = 0;
+    document.querySelectorAll('#tbEduSelEmp tr[data-emp-id]').forEach((tr, idx) => {
+        const s = tr.querySelector('.e-sno'); if (s) s.textContent = String(idx + 1);
+        tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+    });
+    document.querySelectorAll('#tbEduChild tr[data-child-emp]').forEach((tr, idx) => {
+        const s = tr.querySelector('.c-sno'); if (s) s.textContent = String(idx + 1);
+        tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+        const tot = edNum((tr.querySelector('.ch-tot') || {}).value);
+        const itv = edNum((tr.querySelector('.ch-it') || {}).value);
+        const net = Math.max(0, tot - itv);
+        const netEl = tr.querySelector('.ch-net');
+        if (netEl) netEl.value = net.toFixed(2);
+        grand += net;
+    });
+    document.getElementById('lblGrandTotalAmount').textContent = grand.toFixed(2);
+}
+
+function addChildRow(empId, empCode, parentName) {
+    const tb = document.getElementById('tbEduChild');
+    const tr = document.createElement('tr'); tr.setAttribute('data-child-emp', empId);
+    const tdSno = document.createElement('td'); tdSno.align = 'center'; tdSno.className = 'c-sno'; tr.appendChild(tdSno);
+    const tdCode = document.createElement('td'); tdCode.textContent = empCode;
+    const h1 = document.createElement('input'); h1.type = 'hidden'; h1.name = 'child_emp_id'; h1.value = empId;
+    const h2 = document.createElement('input'); h2.type = 'hidden'; h2.name = 'child_parent_name'; h2.value = parentName;
+    tdCode.appendChild(h1); tdCode.appendChild(h2); tr.appendChild(tdCode);
+
+    const tdPar = document.createElement('td'); tdPar.textContent = parentName; tr.appendChild(tdPar);
+    const mkIn = (name, cls, ml, ph, val) => {
+        const td = document.createElement('td');
+        const el = document.createElement('input'); el.type = 'text'; el.name = name; el.className = 'textbox ' + cls;
+        if (ml) el.maxLength = ml; if (ph) el.placeholder = ph; if (val !== undefined) el.value = val;
+        td.appendChild(el); return [td, el];
+    };
+    const [tdNm] = mkIn('child_name', 'w-120', 50, 'Child Name', '');
+    const [tdDob] = mkIn('child_dob', 'w-100', 10, 'DD/MM/YYYY', '');
+    const [tdCls] = mkIn('child_class', 'w-75', 50, 'Class', '');
+    const [tdSch] = mkIn('child_school', 'w-150', 100, 'School Name', '');
+    const [tdTot, inTot] = mkIn('child_total_amt', 'w-75 ch-tot', 8, '', '6750.00'); inTot.style.textAlign = 'right';
+    const [tdIt, inIt] = mkIn('child_it_amt', 'w-75 ch-it', 8, '', '0.00'); inIt.style.textAlign = 'right';
+    const [tdNet, inNet] = mkIn('', 'w-75 ch-net', 8, '', '6750.00'); inNet.readOnly = true; inNet.style.textAlign = 'right'; inNet.style.fontWeight = 'bold';
+    inTot.addEventListener('input', recalcEduTotals);
+    inIt.addEventListener('input', recalcEduTotals);
+    [tdNm, tdDob, tdCls, tdSch, tdTot, tdIt, tdNet].forEach(td => tr.appendChild(td));
+
+    const tdDel = document.createElement('td'); tdDel.align = 'center';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'crud-icon'; b.style.cssText = 'background:none;border:none;padding:0;cursor:pointer;';
+    const img = document.createElement('img'); img.src = ED_DEL_ICON; img.alt = 'Delete'; img.border = '0';
+    b.appendChild(img); b.addEventListener('click', function() { tr.remove(); recalcEduTotals(); });
+    tdDel.appendChild(b); tr.appendChild(tdDel);
+
+    tb.appendChild(tr);
+    recalcEduTotals();
+}
+
+function addEduEmpRow(emp) {
+    const tb = document.getElementById('tbEduSelEmp');
+    if (tb.querySelector('tr[data-emp-id="' + emp.pk_empid + '"]')) { alert('Employee already added.'); return; }
+    const tr = document.createElement('tr');
+    tr.setAttribute('data-emp-id', emp.pk_empid);
+    tr.setAttribute('data-emp-code', emp.empcode || '');
+    tr.setAttribute('data-emp-name', emp.empname || '');
+
+    const tdSno = document.createElement('td'); tdSno.align = 'center'; tdSno.className = 'e-sno'; tr.appendChild(tdSno);
+    const tdCode = document.createElement('td'); tdCode.textContent = emp.empcode || '';
+    const h1 = document.createElement('input'); h1.type = 'hidden'; h1.name = 'edu_emp_id'; h1.value = emp.pk_empid;
+    const h2 = document.createElement('input'); h2.type = 'hidden'; h2.name = 'edu_emp_remarks'; h2.value = document.getElementById('ees_remarks').value || '';
+    tdCode.appendChild(h1); tdCode.appendChild(h2); tr.appendChild(tdCode);
+
+    const tdName = document.createElement('td');
+    tdName.textContent = (emp.empname || '') + (emp.bank_name ? (' (' + emp.bank_id + ' ' + emp.bank_name + ')') : '');
+    tr.appendChild(tdName);
+
+    const tdF = document.createElement('td'); tdF.align = 'center';
+    const iF = document.createElement('input'); iF.type = 'text'; iF.name = 'edu_from_date'; iF.className = 'textbox w-100'; iF.maxLength = 10; iF.placeholder = 'DD/MM/YYYY'; iF.value = '01/04/2026';
+    tdF.appendChild(iF); tr.appendChild(tdF);
+
+    const tdT = document.createElement('td'); tdT.align = 'center';
+    const iT = document.createElement('input'); iT.type = 'text'; iT.name = 'edu_to_date'; iT.className = 'textbox w-100'; iT.maxLength = 10; iT.placeholder = 'DD/MM/YYYY'; iT.value = '30/09/2026';
+    tdT.appendChild(iT); tr.appendChild(tdT);
+
+    const tdAdd = document.createElement('td'); tdAdd.align = 'center';
+    const a = document.createElement('a'); a.href = 'javascript:void(0);'; a.textContent = 'SELECT'; a.style.cssText = 'color:#0b5394;font-weight:bold;';
+    a.addEventListener('click', function() { addChildRow(emp.pk_empid, emp.empcode || '', emp.empname || ''); });
+    tdAdd.appendChild(a); tr.appendChild(tdAdd);
+
+    const tdDel = document.createElement('td'); tdDel.align = 'center';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'crud-icon'; b.style.cssText = 'background:none;border:none;padding:0;cursor:pointer;';
+    const img = document.createElement('img'); img.src = ED_DEL_ICON; img.alt = 'Delete'; img.border = '0';
+    b.appendChild(img);
+    b.addEventListener('click', function() {
+        document.querySelectorAll('#tbEduChild tr[data-child-emp="' + emp.pk_empid + '"]').forEach(cr => cr.remove());
+        tr.remove(); recalcEduTotals();
+    });
+    tdDel.appendChild(b); tr.appendChild(tdDel);
+
+    tb.appendChild(tr);
+    addChildRow(emp.pk_empid, emp.empcode || '', emp.empname || '');
+}
+
+async function refreshEdAutoNo() {
+    const bddo = document.getElementById('ed_bddo').value;
+    const sub = document.getElementById('ed_sub_dept').value;
+    const dt = document.getElementById('ed_bill_date').value;
+    if (!bddo || !sub) return;
+    const qs = new URLSearchParams({ budget_ddo_id: bddo, sub_dept_id: sub, bill_type_id: '26', bill_date: dt });
+    const d = await fetch(ED_API_NO + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {});
+    if (d.bill_no) {
+        document.getElementById('ed_auto_bill_no').textContent = d.bill_no;
+        const mb = document.getElementById('ed_manual_bill_no');
+        if (mb && !mb.value.trim()) mb.value = d.bill_no;
+    }
+}
+
+async function refreshEdBudget() {
+    const qs = new URLSearchParams({
+        budget_ddo_id: document.getElementById('ed_bddo').value,
+        sub_dept_id: document.getElementById('ed_sub_dept').value,
+        fund_id: document.getElementById('ed_fund').value,
+        scheme_id: document.getElementById('ed_scheme').value,
+        soe_id: document.getElementById('ed_soe').value,
+    });
+    const b = await fetch(ED_API_BUD + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null);
+    if (b) {
+        document.getElementById('ed_b_allot').textContent = edNum(b.alloted).toFixed(2);
+        document.getElementById('ed_b_bal').textContent = edNum(b.balance).toFixed(2);
+        document.getElementById('ed_b_exp').textContent = edNum(b.expense).toFixed(2);
+        document.getElementById('ed_b_adv').textContent = edNum(b.advance).toFixed(2);
+        document.getElementById('ed_b_prov').textContent = edNum(b.provision).toFixed(2);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    recalcEduTotals();
+    document.querySelectorAll('#tbEduSelEmp .lnk-add-child').forEach(a => a.addEventListener('click', function() {
+        const tr = this.closest('tr');
+        addChildRow(tr.dataset.empId, tr.dataset.empCode, tr.dataset.empName);
+    }));
+    document.querySelectorAll('#tbEduSelEmp .btn-del-edu-emp').forEach(b => b.addEventListener('click', function() {
+        const tr = this.closest('tr');
+        document.querySelectorAll('#tbEduChild tr[data-child-emp="' + tr.dataset.empId + '"]').forEach(cr => cr.remove());
+        tr.remove(); recalcEduTotals();
+    }));
+    document.querySelectorAll('#tbEduChild .btn-del-child').forEach(b => b.addEventListener('click', function() { this.closest('tr').remove(); recalcEduTotals(); }));
+    document.querySelectorAll('#tbEduChild .ch-tot, #tbEduChild .ch-it').forEach(el => el.addEventListener('input', recalcEduTotals));
+
+    document.getElementById('ed_bddo').addEventListener('change', async function() {
+        const subs = await fetch(ED_API_SUB + '?budget_ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        edFill(document.getElementById('ed_sub_dept'), subs, '-- Select Sub-Department --');
+    });
+    document.getElementById('ed_sub_dept').addEventListener('change', async function() {
+        await refreshEdAutoNo();
+        const fund = document.getElementById('ed_fund').value;
+        if (fund) {
+            const sch = await fetch(ED_API_SCH + '?budget_ddo_id=' + encodeURIComponent(document.getElementById('ed_bddo').value) + '&sub_dept_id=' + encodeURIComponent(this.value) + '&budget_fund_id=' + encodeURIComponent(fund), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+            edFill(document.getElementById('ed_scheme'), sch, '-- Select Scheme --');
+        }
+        refreshEdBudget();
+    });
+    document.getElementById('ed_fund').addEventListener('change', async function() {
+        const sch = await fetch(ED_API_SCH + '?budget_ddo_id=' + encodeURIComponent(document.getElementById('ed_bddo').value) + '&sub_dept_id=' + encodeURIComponent(document.getElementById('ed_sub_dept').value) + '&budget_fund_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        edFill(document.getElementById('ed_scheme'), sch, '-- Select Scheme --');
+        refreshEdBudget();
+    });
+    document.getElementById('ed_scheme').addEventListener('change', refreshEdBudget);
+    document.getElementById('ed_soe').addEventListener('change', refreshEdBudget);
+
+    document.getElementById('ees_controlling').addEventListener('change', async function() {
+        const ddos = await fetch(ED_API_DDO + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        edFill(document.getElementById('ees_ddo'), ddos, '-- Select DDO --');
+    });
+
+    document.getElementById('btnEduEmpSearch').addEventListener('click', async function() {
+        const qs = new URLSearchParams({
+            emp_code: document.getElementById('ees_emp_code').value,
+            emp_name: document.getElementById('ees_emp_name').value,
+            controlling_id: document.getElementById('ees_controlling').value,
+            emp_ddo_id: document.getElementById('ees_ddo').value,
+            dept_id: document.getElementById('ees_dept').value,
+        });
+        const list = await fetch(ED_API_EMP + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        const tb = document.getElementById('tbEduSrc');
+        while (tb.firstChild) tb.removeChild(tb.firstChild);
+        if (!list.length) {
+            const tr = document.createElement('tr'); const td = document.createElement('td');
+            td.colSpan = 7; td.align = 'center'; td.textContent = 'No employees found.'; tr.appendChild(td); tb.appendChild(tr); return;
+        }
+        list.forEach(function(e, idx) {
+            const tr = document.createElement('tr');
+            tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+            [String(idx + 1), e.empcode, e.empname, e.designation, e.department, e.emp_status].forEach((v, i) => {
+                const td = document.createElement('td'); td.align = (i === 0 || i === 5) ? 'center' : 'left'; td.textContent = String(v || ''); tr.appendChild(td);
+            });
+            const tdSel = document.createElement('td'); tdSel.align = 'center';
+            const a = document.createElement('a'); a.href = 'javascript:void(0);'; a.textContent = 'SELECT'; a.style.cssText = 'color:#0b5394;font-weight:bold;';
+            a.addEventListener('click', function() { addEduEmpRow(e); });
+            tdSel.appendChild(a); tr.appendChild(tdSel);
+            tb.appendChild(tr);
+        });
+    });
+
+    document.getElementById('btnEduEmpReset').addEventListener('click', function() {
+        ['ees_emp_code', 'ees_emp_name', 'ees_remarks', 'ees_controlling', 'ees_ddo', 'ees_dept'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    });
+
+    document.getElementById('lnkToggleSearch').addEventListener('click', function() {
+        const p = document.getElementById('pnlSearchBills');
+        const vis = p.style.display === 'block';
+        p.style.display = vis ? 'none' : 'block';
+        this.textContent = vis ? 'Show Search Criteria' : 'Hide Search Criteria';
+    });
+    document.querySelectorAll('.cal-trigger').forEach(img => img.addEventListener('click', function() {
+        const el = document.getElementById(this.dataset.target);
+        if (el && el._flatpickr) el._flatpickr.open(); else if (el) el.focus();
+    }));
+});
+</script>
+{% endblock %}

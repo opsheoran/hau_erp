@@ -8,14 +8,14 @@ from .academics import (
     StudentModel, CourseAllocationModel, ResearchModel, ThesisModel, AdvisoryStatusModel, IGradeModel, BatchModel,
     AdvisorApprovalModel, TeacherApprovalModel, EventModel, EventAssignmentModel, SemesterRegistrationModel,
     CounsellingModel, PaperUploadModel, MessagingModel, StudentExtensionModel, MiscAcademicsModel, RecheckingModel,
-    RevisedResultModel, ExtensionManagementModel, AdvisorAllocationModel, DswApprovalModel, LibraryApprovalModel, FeeApprovalModel, DeanApprovalModel, DeanPgsApprovalModel
+    RevisedResultModel, ExtensionManagementModel, AdvisorAllocationModel, DswApprovalModel, LibraryApprovalModel, FeeApprovalModel, DeanApprovalModel, DeanPgsApprovalModel, RegistrarApprovalModel
 )
 
 # Explicit exports (defensive): prevents missing-name ImportError if the grouped import list above is edited/merged incorrectly.
-from .academics import FeeApprovalModel as FeeApprovalModel, DeanApprovalModel as DeanApprovalModel, DeanPgsApprovalModel as DeanPgsApprovalModel
+from .academics import FeeApprovalModel as FeeApprovalModel, DeanApprovalModel as DeanApprovalModel, DeanPgsApprovalModel as DeanPgsApprovalModel, RegistrarApprovalModel as RegistrarApprovalModel, StaffwiseApprovalHelper as StaffwiseApprovalHelper
 from .leave import LeaveModel, HolidayModel, LeaveEncashmentModel, LeaveReportModel, LeaveConfigModel, LeaveAssignmentModel, WeeklyOffModel, LeaveTypeModel
 from .hrms import (
-    LoanModel, IncomeTaxModel, EmployeePortalModel, EmployeeModel, DesignationCategoryModel,
+    LoanModel, EmployeeLoanModel, IncomeTaxModel, EmployeePortalModel, EmployeeModel, DesignationCategoryModel,
     EmployeeDocumentModel, EmployeeQualificationModel, EmployeePermissionModel, 
     EmployeeFamilyModel, EmployeeNomineeModel, EmployeeBookModel, LTCModel,
     PreviousJobModel, ForeignVisitModel, TrainingModel, DeptExamModel,

@@ -27,7 +27,7 @@
                 <td class="required" width="30%">
                     <input name="empcode" type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
                     <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
-                        <img src="{{ url_for('static', filename='srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;">
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;">
                     </a>
                     <span class="required">*</span>
                 </td>
@@ -64,7 +64,8 @@
                 <td class="vtext">Date</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input name="date" type="text" class="textboxdate w-100" value="{{ edit_data.date_fmt if edit_data else '' }}" required placeholder="DD/MM/YYYY">
+                    <input name="date" id="txtLtcDateLegacy" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.date_fmt if edit_data else '' }}" required placeholder="DD/MM/YYYY">
+                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtLtcDateLegacy'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                     <span class="required">*</span>
                 </td>
             </tr>
@@ -94,59 +95,58 @@
                 </td>
             </tr>
             
-            {% if employee_info %}
-            <tr><td colspan="7" height="30"></td></tr>
-            <tr>
-                <td colspan="7" class="tablesubheading">
-                    <span class="subheadingborderbottom">List of Employee LTC Detail</span>
-                </td>
-            </tr>
-            <tr><td colspan="7" height="10"></td></tr>
-            
-            <tr>
-                <td colspan="7">
-                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
-                        <thead>
-                            <tr class="header-style">
-                                <th width="10%">S. No.</th>
-                                <th width="20%">Block Year</th>
-                                <th width="20%">Date</th>
-                                <th width="20%">Amount</th>
-                                <th width="10%">EDIT</th>
-                                <th width="10%">DELETE</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for l in ltc_list %}
-                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                                <td align="center">{{ loop.index }}</td>
-                                <td align="center">{{ l.block_year }}</td>
-                                <td align="center">{{ l.date_fmt }}</td>
-                                <td align="right" style="padding-right:10px;">{{ l.PaidAmount }}</td>
-                                <td align="center">
-                                    <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id, edit_id=l.id) }}">
-                                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
-                                    </a>
-                                </td>
-                                <td align="center">
-                                    {% if perm.AllowDelete %}
-                                    <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id, delete_id=l.id) }}" onclick="return confirm('Are you sure you want to delete this record?')">
-                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
-                                    </a>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="6" align="center" style="padding:10px;">No LTC records found.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </td>
-            </tr>
-            {% endif %}
-        </tbody>
-    </table>
-</form>
+            </tbody>
+        </table>
+    </form>
+    {% if employee_info %}
+    <div style="margin-top:20px;">
+        <div class="tablesubheading" style="margin-bottom:8px;">
+            <span class="subheadingborderbottom">List of Employee LTC Detail</span>
+        </div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="10%">S. No.</th>
+                    <th width="20%">Block Year</th>
+                    <th width="20%">Date</th>
+                    <th width="20%">Amount</th>
+                    <th width="15%">EDIT</th>
+                    <th width="15%">DELETE</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in ltc_list %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td align="center">{{ l.block_year }}</td>
+                    <td align="center">{{ l.date_fmt }}</td>
+                    <td align="right" style="padding-right:10px;">{{ l.PaidAmount }}</td>
+                    <td align="center">
+                        <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id, edit_id=l.id) }}">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
+                        </a>
+                    </td>
+                    <td align="center">
+                        {% if perm.AllowDelete %}
+                        <form method="POST" style="display:inline; margin:0;" onsubmit="return confirm('Are you sure you want to delete this record?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="target_emp_id" value="{{ emp_id }}">
+                            <input type="hidden" name="delete_id" value="{{ l.id }}">
+                            <button type="submit" style="background:none; border:none; padding:0; cursor:pointer;" title="Delete">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                            </button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" align="center" style="padding:10px;">No LTC records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
 {% endblock %}
 
 {% block extra_js %}

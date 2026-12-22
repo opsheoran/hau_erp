@@ -142,8 +142,6 @@ class NavModel:
             'SUPER ADMIN',
             'SOFTWARE MANAGER',
             'MIS ADMIN',
-            'MODULE ADMIN',
-            'ADMIN'
         ]
         if any(tok in role for tok in global_role_tokens):
             return True
@@ -263,12 +261,46 @@ class NavModel:
         return DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname")
 
     @staticmethod
+    def get_assigned_module_ids(user_id, loc_id):
+        """Return the set of module IDs explicitly assigned to this user at loc_id via UM_UserModuleDetails."""
+        loc_id = str(loc_id)
+        is_global = NavModel._is_global_access_user(user_id)
+        if is_global:
+            rows = DB.fetch_all(
+                "SELECT DISTINCT fk_moduleId FROM UM_UserModuleDetails WHERE fk_userId = ? AND fk_moduleId IS NOT NULL",
+                [str(user_id)]
+            )
+        else:
+            rows = DB.fetch_all(
+                "SELECT DISTINCT fk_moduleId FROM UM_UserModuleDetails WHERE fk_userId = ? AND fk_locid = ? AND fk_moduleId IS NOT NULL",
+                [str(user_id), loc_id]
+            )
+        mod_ids = {str(r['fk_moduleId']) for r in rows if r.get('fk_moduleId') is not None}
+        # Include any modules granted via Support_Team_Page_Rights if present.
+        for r in NavModel._support_team_rights_rows(user_id):
+            if r.get('AllowView') and r.get('fk_moduleId') is not None:
+                mod_ids.add(str(r['fk_moduleId']))
+        return mod_ids
+
+    @staticmethod
     def get_user_modules(user_id, loc_id):
-        # Effective modules = modules with any AllowView from either:
-        # - per-user rights (UM_UserPageRights)
-        # - role rights (UM_RolePage_Rights via UM_RoleModule_Details)
-        rights = NavModel.get_user_page_rights(user_id, loc_id)
-        module_ids = sorted({str(r.get('fk_moduleId')) for r in rights if r.get('AllowView')})
+        # Super admins see every module that has active web pages.
+        if NavModel._is_super_admin(user_id):
+            return DB.fetch_all("""
+                SELECT DISTINCT M.pk_moduleId, M.modulename, M.remarks as moduledescription
+                FROM UM_Module_Mst M
+                INNER JOIN UM_WebPage_Mst W ON W.fk_moduleId = M.pk_moduleId
+                WHERE W.activestatus = 1
+                ORDER BY M.modulename
+            """)
+
+        # Live IUMS behavior: modules shown on Modules.aspx come strictly from
+        # UM_UserModuleDetails for (fk_userId, fk_locid), NOT from unrelated role-level modules.
+        module_ids = sorted(NavModel.get_assigned_module_ids(user_id, loc_id))
+        if not module_ids:
+            # Fallback only when a user has zero UM_UserModuleDetails rows at all.
+            rights = NavModel.get_user_page_rights(user_id, loc_id)
+            module_ids = sorted({str(r.get('fk_moduleId')) for r in rights if r.get('AllowView') and r.get('fk_moduleId') is not None})
         if not module_ids:
             return []
 
@@ -283,22 +315,40 @@ class NavModel:
 
     @staticmethod
     def get_all_fin_years():
-        """Fetches all financial years formatted as '2025-2026'"""
-        return DB.fetch_all("SELECT pk_finid as id, CAST(Lyear-1 as varchar) + '-' + CAST(Lyear as varchar) as name FROM SAL_Financial_Year WHERE Lyear IS NOT NULL ORDER BY Lyear DESC")
+        """Fetches all financial years formatted as '2025-2026' derived cleanly from date1/date2."""
+        return DB.fetch_all("""
+            SELECT pk_finid as id,
+                   CASE WHEN date1 IS NOT NULL AND date2 IS NOT NULL
+                        THEN CAST(YEAR(date1) AS varchar) + '-' + CAST(YEAR(date2) AS varchar)
+                        ELSE CAST(Lyear - 1 AS varchar) + '-' + CAST(Lyear AS varchar)
+                   END as name
+            FROM SAL_Financial_Year
+            WHERE date1 IS NOT NULL OR Lyear IS NOT NULL
+            ORDER BY ISNULL(date1, CAST(CAST(Lyear AS varchar) + '-04-01' AS date)) DESC, orderno DESC
+        """)
 
     @staticmethod
     def get_years():
-        """Returns distinct Lyear values for selection"""
-        return DB.fetch_all("SELECT DISTINCT Lyear as id, CAST(Lyear as varchar) as name FROM SAL_Financial_Year ORDER BY Lyear DESC")
+        """Returns distinct calendar year values for selection."""
+        return DB.fetch_all("""
+            SELECT DISTINCT
+                   CASE WHEN date2 IS NOT NULL THEN YEAR(date2) ELSE Lyear END as id,
+                   CAST(CASE WHEN date2 IS NOT NULL THEN YEAR(date2) ELSE Lyear END AS varchar) as name
+            FROM SAL_Financial_Year
+            WHERE date2 IS NOT NULL OR (Lyear IS NOT NULL AND Lyear >= 1990)
+            ORDER BY id DESC
+        """)
 
     @staticmethod
     def get_current_fin_year():
-        """Fetches the active financial year details"""
-        query = "SELECT TOP 1 pk_finid, Lyear, date1, date2 FROM SAL_Financial_Year WHERE active = 'Y' ORDER BY orderno DESC"
+        """Fetches the active financial year details with normalized Lyear from date2."""
+        query = "SELECT TOP 1 pk_finid, Lyear, date1, date2 FROM SAL_Financial_Year WHERE active = 'Y' ORDER BY date1 DESC, orderno DESC"
         res = DB.fetch_one(query)
         if not res:
             curr_yr = datetime.now().year
             return {'pk_finid': None, 'Lyear': curr_yr, 'date1': datetime(curr_yr, 4, 1), 'date2': datetime(curr_yr+1, 3, 31)}
+        if res.get('date2') is not None and hasattr(res['date2'], 'year'):
+            res['Lyear'] = int(res['date2'].year)
         return res
 
     @staticmethod
@@ -329,8 +379,9 @@ class NavModel:
                 r['PageName'] = NavModel._normalize_caption(r.get('PageName'))
             return rows
 
-        # --- User-specific rights (location-scoped) ---
+        # --- User-specific rights (strictly location-scoped for non-global users) ---
         is_global = NavModel._is_global_access_user(user_id)
+        assigned_mod_ids = NavModel.get_assigned_module_ids(user_id, loc_id)
         query_user = f"""
         SELECT 
         M.modulename,
@@ -346,17 +397,24 @@ class NavModel:
         INNER JOIN UM_UserModuleDetails UD ON UP.fk_usermoddetailId = UD.pk_usermoddetailId
         INNER JOIN UM_WebPage_Mst W ON UP.fk_webpageId = W.pk_webpageId
         INNER JOIN UM_Module_Mst M ON W.fk_moduleId = M.pk_moduleId
-        WHERE UD.fk_userId = ? {'' if is_global else 'AND UD.fk_locid = ?'}
+        WHERE W.activestatus = 1 AND UD.fk_userId = ? {'' if is_global else 'AND UD.fk_locid = ?'}
         GROUP BY M.modulename, M.pk_moduleId, W.pk_webpageId, W.menucaption, W.parentId
         """
         user_params = [str(user_id)] + ([] if is_global else [loc_id])
         user_rows = DB.fetch_all(query_user, user_params)
 
-        # --- Role-specific rights ---
+        # --- Role-specific default rights (strictly scoped to user's assigned modules at loc_id) ---
         role_rows = []
         role_ids = NavModel._get_user_role_ids(user_id)
         if role_ids:
             role_placeholders = ",".join(["?"] * len(role_ids))
+            mod_filter_sql = ""
+            role_params = list(role_ids)
+            if assigned_mod_ids:
+                mod_list = sorted(assigned_mod_ids)
+                mod_placeholders = ",".join(["?"] * len(mod_list))
+                mod_filter_sql = f" AND W.fk_moduleId IN ({mod_placeholders})"
+                role_params.extend(mod_list)
             query_role = f"""
                 SELECT
                     M.modulename,
@@ -372,10 +430,10 @@ class NavModel:
                 INNER JOIN UM_RoleModule_Details RMD ON RP.fk_rolemodid = RMD.pk_rolemodid
                 INNER JOIN UM_WebPage_Mst W ON RP.fk_webpageId = W.pk_webpageId
                 INNER JOIN UM_Module_Mst M ON W.fk_moduleId = M.pk_moduleId
-                WHERE RMD.fk_roleId IN ({role_placeholders})
+                WHERE W.activestatus = 1 AND RMD.fk_roleId IN ({role_placeholders}){mod_filter_sql}
                 GROUP BY M.modulename, M.pk_moduleId, W.pk_webpageId, W.menucaption, W.parentId
             """
-            role_rows = DB.fetch_all(query_role, list(role_ids))
+            role_rows = DB.fetch_all(query_role, role_params)
 
         # --- Merge (role rights + user rights) with user taking precedence via MAX semantics ---
         merged = {}
@@ -390,26 +448,26 @@ class NavModel:
                 merged[key]['AllowUpdate'] = max(int(merged[key].get('AllowUpdate') or 0), int(r.get('AllowUpdate') or 0))
                 merged[key]['AllowDelete'] = max(int(merged[key].get('AllowDelete') or 0), int(r.get('AllowDelete') or 0))
 
-        # --- TRANSACTION PAGE OVERRIDES (ESTABLISHMENT ID 72) ---
-        transaction_pages = [
-            'Employee Demographic Details', 'Employee Document Details', 'Education Qualification Details',
-            'Employee Permission of Qualification Details', 'Employee Family Details',
-            'Employee Nominee Details', 'Employee Books Details', 'LTC Detail', 'Earned Leave Details',
-            'Employee Previous Job Details', 'Employee Foreign Visit Details', 'Employee Training Details',
-            'Employee Departmental Exam Details', 'Employee Service Verification Details',
-            'Disciplinary Action/Reward Details', 'Employee Loan Details', 'Employee Book Grant Amount Details',
-            'Employee Bonus Amount Details', 'SAR/ACR Admin Transaction', 'Employee First Appointment Details',
-            'Emp Increment Payrevision', 'Employee Promotion/Financial Up-gradation', 'Employee No-Dues Detail',
-            'Appointing Authority', 'Controlling DDO Department Reliving', 'Controlling DDO Department Joining',
-            'Non Teaching Employee Promotion Verification', 'Non Teaching Employee Promotion Approval',
-            'Non Teaching VC Promotion Approval'
-        ]
-        
-        for p_name in transaction_pages:
-            merged[('72', p_name)] = {
-                'modulename': 'Establishment', 'fk_moduleId': 72, 'pk_webpageId': p_name,
-                'PageName': p_name, 'parentId': 0, 'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1
-            }
+        # --- TRANSACTION PAGE OVERRIDES (ONLY when user actually has Establishment ID 72 assigned) ---
+        if '72' in assigned_mod_ids:
+            transaction_pages = [
+                'Employee Demographic Details', 'Employee Document Details', 'Education Qualification Details',
+                'Employee Permission of Qualification Details', 'Employee Family Details',
+                'Employee Nominee Details', 'Employee Books Details', 'LTC Detail', 'Earned Leave Details',
+                'Employee Previous Job Details', 'Employee Foreign Visit Details', 'Employee Training Details',
+                'Employee Departmental Exam Details', 'Employee Service Verification Details',
+                'Disciplinary Action/Reward Details', 'Employee Loan Details', 'Employee Book Grant Amount Details',
+                'Employee Bonus Amount Details', 'SAR/ACR Admin Transaction', 'Employee First Appointment Details',
+                'Emp Increment Payrevision', 'Employee Promotion/Financial Up-gradation', 'Employee No-Dues Detail',
+                'Appointing Authority', 'Controlling DDO Department Reliving', 'Controlling DDO Department Joining',
+                'Non Teaching Employee Promotion Verification', 'Non Teaching Employee Promotion Approval',
+                'Non Teaching VC Promotion Approval'
+            ]
+            for p_name in transaction_pages:
+                merged[('72', p_name)] = {
+                    'modulename': 'Establishment', 'fk_moduleId': 72, 'pk_webpageId': p_name,
+                    'PageName': p_name, 'parentId': 0, 'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1
+                }
 
         rows = list(merged.values())
         for r in rows:
@@ -465,7 +523,12 @@ class NavModel:
             if any_loc_perm:
                 return any_loc_perm
 
-        # 2) Fallback to role-based rights (global; optionally filter to assigned modules if present).
+        # 2) Fallback to role-based rights (only if the page's module is assigned to this user at loc_id).
+        assigned_mod_ids = NavModel.get_assigned_module_ids(user_id, loc_id)
+        page_mod_id = str(page.get('fk_moduleId') or '')
+        if assigned_mod_ids and page_mod_id and page_mod_id not in assigned_mod_ids:
+            return {'AllowView': 0, 'AllowAdd': 0, 'AllowUpdate': 0, 'AllowDelete': 0}
+
         role_ids = NavModel._get_user_role_ids(user_id)
         if not role_ids:
             # Try support-team table as final fallback.

@@ -1,0 +1,1325 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+    <span class="mainheadingborderbottom">{{ heading }}</span>
+    {% if mode not in ('transfer', 'provision', 'exp_transfer') %}
+    <span style="font-size:11px; font-weight:bold; color:#fff;">F.Y ({{ fy.name }})</span>
+    {% endif %}
+  </div>
+  <div style="padding:10px;">
+    {% if mode == 'ta' %}
+    <div style="margin-bottom:6px;"><a href="javascript:void(0)" onclick="alert('No pending TA bill requests found for current user.')" style="color:#1565c0; font-size:11px; font-weight:bold; text-decoration:underline;">Show Pending TA Bill Requests</a></div>
+    {% endif %}
+
+    {# =================================================================== #}
+    {# 1. IMPREST ADVANCE BILL (MINIMAL FORM + INITIAL 6-COL GRID)         #}
+    {# =================================================================== #}
+    {% if mode == 'imprest_adv' %}
+    <form method="POST" id="btBillForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="pk_id" id="ia_pk" value="">
+      <input type="hidden" name="auto_bill_no" value="{{ auto_no_label }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Bill No.</td><td class="colon">:</td>
+          <td width="34%"><b style="color:#c62828;" id="ia_billno">{{ auto_no_label }}</b></td>
+          <td class="vtext" width="16%">Bill Date <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" id="btBillDate" name="bill_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('btBillDate'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Details</span></div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Party Category <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select name="party_cat_id" id="ia_pcat" class="dropdown w-200" onchange="loadBtParties('ia_pcat','ia_party')"><option value="">-- Select Party Category --</option>{% for c in party_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Party <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="party_id" id="ia_party" class="dropdown w-250"><option value="">-- Select Party --</option>{% for p in parties %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0.01" name="gross_amt" id="ia_amt" class="textbox w-150" required></td>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td><textarea name="remarks" id="ia_rem" rows="2" class="textbox w-250"></textarea></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:6px;">
+            <button type="button" class="button-common" onclick="addDetailLine()">ADD</button>
+            <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="clearDetailLine()">RESET</button>
+          </td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">List of Details</span></div>
+      <div style="min-height:60px; max-height:180px; overflow:auto; border:1px solid #c5d6c5; margin-bottom:10px;">
+        <table class="table-grid-view" width="100%" id="detailLinesTbl" style="margin:0;">
+          <thead><tr class="header-style"><th width="6%">S.No.</th><th>Party</th><th width="14%">Amount</th><th>Remarks</th><th width="8%">DELETE</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div style="margin-bottom:14px;">
+        <button type="submit" id="btnIaSave" class="button-common">SAVE</button>
+        <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+      </div>
+    </form>
+
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-bottom:8px; font-size:11px;">
+      <b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelIaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a>
+    </div>
+    <table class="table-grid-view" width="100%" id="btMainGrid">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th width="14%">Bill Date</th><th>Bill No.</th><th width="16%">Net Amount</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td>{{ r.bill_date }}</td><td><b>{{ r.bill_no }}</b></td>
+          <td align="right">{{ '%.2f'|format(r.net_amt or 0) }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editIaRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this Imprest Advance Bill?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% else %}<tr><td colspan="6" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+
+    {# =================================================================== #}
+    {# 2. BILL TRANSFER & EXPENDITURE TRANSFER (CREATE + INITIAL GRID)     #}
+    {# =================================================================== #}
+    {% elif mode in ('transfer', 'exp_transfer') %}
+    <form method="POST" id="btBillForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="from_ddo_id" value="{{ default_ddo_id }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">From Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td width="32%"><select class="dropdown w-200" disabled><option selected>{{ fy.name }}</option></select></td>
+          <td class="vtext" width="18%">{{ 'Expenditure Transfer Date' if mode == 'exp_transfer' else 'Bill Transfer Date' }} <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" id="trfDt" name="bill_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('trfDt'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">From Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select class="dropdown w-250" disabled>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">To Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="to_ddo_id" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">From Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="from_fund_id" id="trfFromFund" class="dropdown w-200" required onchange="loadBtSchemes('trfFromFund','trfFromSch')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">To Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="to_fund_id" id="trfToFund" class="dropdown w-200" required onchange="loadBtSchemes('trfToFund','trfToSch')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">From Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="from_sector_id" class="dropdown w-200" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">To Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="to_sector_id" class="dropdown w-200" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">From Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="from_anc_id" id="trfFromSch" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">To Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="to_anc_id" id="trfToSch" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">{{ 'Expenditure Transfer No.' if mode == 'exp_transfer' else 'Transfer No.' }} <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="transfer_no" class="textbox w-200" required></td>
+        </tr>
+        {% if mode == 'exp_transfer' %}
+        <tr>
+          <td class="vtext">Auditor Type</td><td class="colon">:</td>
+          <td colspan="4"><label><input type="radio" name="auditor_type" value="Internal" checked> Internal</label> <label style="margin-left:12px;"><input type="radio" name="auditor_type" value="External"> External</label></td>
+        </tr>
+        <tr>
+          <td class="vtext">Auditor <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><select name="auditor_id" class="dropdown w-250" required><option value="">-- Select Auditor --</option>{% for a in auditors %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <button type="button" class="button-common" onclick="document.getElementById('trfSoeBox').style.display='block';">CREATE</button>
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+      <div id="trfSoeBox" style="display:none; margin-top:10px; padding:10px; border:1px solid #c5d6c5; background:#f8fbf8;">
+        <table class="form-table" width="100%">
+          <tr>
+            <td class="vtext" width="16%">From SOE <span class="required">*</span></td><td class="colon">:</td>
+            <td width="34%"><select name="from_soe_id" class="dropdown w-250"><option value="">-- Select SOE --</option>{% for b in soes %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td>
+            <td class="vtext" width="16%">To SOE <span class="required">*</span></td><td class="colon">:</td>
+            <td><select name="to_soe_id" class="dropdown w-250"><option value="">-- Select SOE --</option>{% for b in soes %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td>
+          </tr>
+          <tr>
+            <td class="vtext">Transfer Amount <span class="required">*</span></td><td class="colon">:</td>
+            <td><input type="number" step="0.01" min="0.01" name="gross_amt" class="textbox w-150" required></td>
+            <td class="vtext">Reason</td><td class="colon">:</td>
+            <td><input type="text" name="remarks" class="textbox w-250"> <button type="submit" class="button-common" style="margin-left:6px;">SAVE</button></td>
+          </tr>
+        </table>
+      </div>
+    </form>
+
+    <div class="tablesubheading" style="margin-top:14px;"><span class="subheadingborderbottom">{{ 'List of Expenditure Transfers' if mode == 'exp_transfer' else 'List of Bill Transfers' }}</span></div>
+    <table class="table-grid-view" width="100%">
+      <thead>
+        <tr class="header-style">
+          <th>S.No.</th><th>Financial Year</th><th>Transfer Date</th><th>From Fund Type</th><th>From Sub-Department/Dept/Scheme</th><th>From SOE</th>
+          <th>To Fund Type</th><th>To Sub-Department/Dept/Scheme</th><th>To SOE</th><th>{{ 'Transfer Amount' if mode == 'exp_transfer' else 'Total Transfer Amount' }}</th><th>Reason</th>
+          {% if mode == 'exp_transfer' %}<th>PRINT</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td>{{ r.fin_year }}</td><td>{{ r.transfer_date }}</td><td>{{ r.from_fund }}</td><td align="left">{{ r.from_desc }}</td><td>{{ r.from_soe }}</td>
+          <td>{{ r.to_fund }}</td><td align="left">{{ r.to_desc }}</td><td>{{ r.to_soe }}</td>
+          <td align="right">{{ '%.2f'|format(r.amount or 0) }}</td><td align="left">{{ r.reason }}</td>
+          {% if mode == 'exp_transfer' %}<td><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"></td>{% endif %}
+        </tr>
+        {% else %}<tr><td colspan="{{ 12 if mode == 'exp_transfer' else 11 }}" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+
+    {# =================================================================== #}
+    {# 3. EXPENDITURE PROVISION (FORM + ALWAYS-VISIBLE INLINE SEARCH)      #}
+    {# =================================================================== #}
+    {% elif mode == 'provision' %}
+    <form method="POST" id="btBillForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="file_no" value="{{ auto_no_label }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select name="ddo_id" id="btDdo" class="dropdown w-250" required onchange="refreshBudget()"><option value="">-- Select DDO/Department --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sector_id" id="btSec" class="dropdown w-200" required onchange="refreshBudget()"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="btFund" class="dropdown w-200" required onchange="loadBtSchemes('btFund','btScheme'); refreshBudget();"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="btScheme" class="dropdown w-250" required onchange="refreshBudget()"><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">SOE <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="soe_id" id="btSoe" class="dropdown w-250" required onchange="refreshBudget()"><option value="">-- Select SOE --</option>{% for b in soes %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Total Budget</td><td class="colon">:</td>
+          <td><b style="color:#c62828;" id="cntAllot">0.00</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">Advance Consume</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntAdv">0.00</b></td>
+          <td class="vtext">Expense Consume</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntExp">0.00</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">Provision</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntProv">0.00</b></td>
+          <td class="vtext">Balance</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntBal">0.00</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">File No</td><td class="colon">:</td><td><b style="color:#c62828;">{{ auto_no_label }}</b></td>
+          <td class="vtext">File Date <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" id="provDt" name="file_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('provDt'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">File Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="file_name" class="textbox w-250" required></td>
+          <td class="vtext">Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0.01" name="gross_amt" class="textbox w-150" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td colspan="4"><textarea name="remarks" rows="2" class="textbox w-350"></textarea></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <button type="submit" class="button-common">SAVE</button>
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    <div class="tablesubheading" style="margin-top:16px;"><span class="subheadingborderbottom">List of Expenditure Provision</span></div>
+    <form method="GET">
+      <input type="hidden" name="searched" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">From Date <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><input type="text" id="psFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('psFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td class="vtext" width="16%">To Date <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" id="psTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('psTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Department</td><td class="colon">:</td>
+          <td><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO/Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sector_id" class="dropdown w-200"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td>
+          <td><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td>
+          <td><select name="anc_id" class="dropdown w-250"><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">SOE</td><td class="colon">:</td>
+          <td><select name="soe_id" class="dropdown w-250"><option value="">-- Select SOE --</option>{% for b in soes %}<option value="{{ b.id }}" {% if filters.soe_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">File No</td><td class="colon">:</td>
+          <td><input type="text" name="file_no" value="{{ filters.file_no }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">File Name</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="file_name" value="{{ filters.file_name }}" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:6px;">
+            <input type="submit" value="SEARCH" class="button-common">
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+    {% if searched %}
+    <div style="margin-top:10px;">
+      {% if rows %}
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style"><th>S.No.</th><th>File Date</th><th>File No</th><th>File Name</th><th>Department</th><th>Fund/Scheme/SOE</th><th>Amount</th><th>Remarks</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td><td>{{ r.file_date }}</td><td><b>{{ r.file_no }}</b></td><td align="left">{{ r.file_name }}</td>
+            <td align="left">{{ r.ddo_name }}</td><td align="left">{{ r.fund_type }} / {{ r.scheme_code }} / {{ r.soe_name }}</td>
+            <td align="right">{{ '%.2f'|format(r.amount or 0) }}</td><td align="left">{{ r.remarks }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div style="color:#c62828; font-weight:bold; padding:8px;">No Record Found!</div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {# =================================================================== #}
+    {# 4. INCOME TRANSFER, SALARY DEDUCTION/TAX, HRMS, AND ALL STANDARD    #}
+    {#    BILLS (17 PAGES WITH EXACT LIVE SECTIONS + COLLAPSIBLE SEARCH)   #}
+    {# =================================================================== #}
+    {% else %}
+    <form method="POST" id="btBillForm" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="fin_id" value="{{ fy.id }}">
+      <input type="hidden" name="bill_type_id" id="hidBtId" value="{{ default_bt_id }}">
+      {% if mode in ('imprest', 'security', 'income_transfer') %}<input type="hidden" name="ddo_id" value="{{ default_ddo_id }}">{% endif %}
+
+      <table class="form-table" width="100%">
+        {# --- INCOME TRANSFER BILL --- #}
+        {% if mode == 'income_transfer' %}
+        <tr>
+          <td class="vtext" width="16%">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select class="dropdown w-200" disabled><option selected>F.Y {{ fy.name }}</option></select></td>
+          <td class="vtext" width="16%">Income Transfer Date <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" id="btBillDate" name="bill_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('btBillDate'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select class="dropdown w-250" disabled>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sector_id" class="dropdown w-200" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Bill No.</td><td class="colon">:</td><td><span style="color:#666;"></span></td>
+          <td class="vtext">Manual Bill No. <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="manual_bill_no" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="btFund" class="dropdown w-200" required onchange="loadBtSchemes('btFund','btScheme')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="btScheme" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">SOE <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><select name="soe_id" class="dropdown w-250" required><option value="">-- Select SOE --</option>{% for b in soes %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Auditor Type</td><td class="colon">:</td>
+          <td colspan="4"><label><input type="radio" name="auditor_type" value="Internal" checked> Internal</label> <label style="margin-left:12px;"><input type="radio" name="auditor_type" value="External"> External</label></td>
+        </tr>
+        <tr>
+          <td class="vtext">Auditor <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><select name="auditor_id" class="dropdown w-250" required><option value="">-- Select Auditor --</option>{% for a in auditors %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><textarea name="remarks" rows="2" class="textbox w-350" required></textarea></td>
+        </tr>
+        <tr>
+          <td class="vtext">Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="number" step="0.01" min="0.01" name="gross_amt" class="textbox w-150" required></td>
+        </tr>
+
+        {# --- SALARY DEDUCTION/TAX BILL --- #}
+        {% elif mode == 'sal_ded' %}
+        <tr>
+          <td class="vtext" width="16%">HRMS Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select name="hrms_bill_type" class="dropdown w-200" required><option value="">-- Select --</option><option value="Salary">Salary</option><option value="Arrear">Arrear</option></select></td>
+          <td class="vtext" width="16%">Deduction Head <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="deduction_head_id" class="dropdown w-250" required><option value="">-- Select Deduction Head --</option>{% for h in deduction_heads %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Deduction Bill <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><select name="deduction_bill_ref" class="dropdown w-250"><option value="">-- Select Deduction Bill --</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select class="dropdown w-200" disabled><option selected>Deduction</option></select></td>
+          <td class="vtext">Bill Date <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" id="btBillDate" name="bill_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('btBillDate'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Bill No.</td><td class="colon">:</td><td></td>
+          <td class="vtext">Manual Bill No. <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="manual_bill_no" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="month_id" class="dropdown w-150" required><option value="">-- Select Month --</option>{% for idx, mn in [(1,'JANUARY'),(2,'FEBRUARY'),(3,'MARCH'),(4,'APRIL'),(5,'MAY'),(6,'JUNE'),(7,'JULY'),(8,'AUGUST'),(9,'SEPTEMBER'),(10,'OCTOBER'),(11,'NOVEMBER'),(12,'DECEMBER')] %}<option value="{{ idx }}">{{ mn }}</option>{% endfor %}</select></td>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="year_id" class="dropdown w-150" required><option value="">-- Select Year --</option>{% for y in range(2027, 1984, -1) %}<option value="{{ y }}">{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">DDO/Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="ddo_id" class="dropdown w-250" required>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sector_id" class="dropdown w-200" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="btFund" class="dropdown w-200" required onchange="loadBtSchemes('btFund','btScheme')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="btScheme" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Salary Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sal_bill_type" class="dropdown w-200" required><option value="R" selected>Regular</option><option value="S">Stopped Bill</option></select></td>
+          <td class="vtext">For Multiple Cheque</td><td class="colon">:</td>
+          <td><label><input type="radio" name="multi_cheque" value="2"> 2 Cheque</label> <label style="margin-left:10px;"><input type="radio" name="multi_cheque" value="3"> 3 Cheque</label></td>
+        </tr>
+        <tr>
+          <td class="vtext">Salary Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sal_ddo_id" class="dropdown w-250" required>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Employee Type</td><td class="colon">:</td>
+          <td><label><input type="radio" name="emp_type" value="HAU"> HAU Employee</label> <label style="margin-left:10px;"><input type="radio" name="emp_type" value="State"> State Employee</label></td>
+        </tr>
+        <tr>
+          <td class="vtext">For Ex-Gratia</td><td class="colon">:</td>
+          <td><label><input type="checkbox" name="is_ex_gratia" value="1"> Is Ex-Gratia</label></td>
+          <td class="vtext">In Favour Of <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="in_favour_of" class="textbox w-250" required placeholder="Comptroller, CCS HAU, Hisar"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="number" step="0.01" min="0.01" name="gross_amt" class="textbox w-150" required> <b style="font-size:11px; margin-left:6px;">(Total Deduction Amount of All Scheme)</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">Auditor Type</td><td class="colon">:</td>
+          <td><label><input type="radio" name="auditor_type" value="Internal" checked> Internal</label> <label style="margin-left:12px;"><input type="radio" name="auditor_type" value="External"> External</label></td>
+          <td class="vtext">Employeer Amount</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0" name="employer_amt" class="textbox w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Auditor <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="auditor_id" class="dropdown w-250" required><option value="">-- Select Auditor --</option>{% for a in auditors %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub Voucher No</td><td class="colon">:</td>
+          <td><input type="text" name="sub_voucher_no" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><textarea name="remarks" rows="2" class="textbox w-350" required></textarea></td>
+        </tr>
+
+        {# --- HRMS BILL --- #}
+        {% elif mode == 'hrms' %}
+        <tr>
+          <td class="vtext" width="16%">Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <select name="bill_type_id" class="dropdown w-200" required>
+              <option value="7">Salary</option><option value="8">Arrear</option><option value="41">Honorarium Bill</option>
+              <option value="39">Remuneration Bill</option><option value="34">Sewer Allowance</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Salary Bill <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select name="salary_bill_ref" class="dropdown w-250"><option value="">-- Select Salary Bill --</option></select></td>
+          <td class="vtext" width="16%">Bill Date <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" id="btBillDate" name="bill_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('btBillDate'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Bill No.</td><td class="colon">:</td><td></td>
+          <td class="vtext">Manual Bill No. <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="manual_bill_no" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="month_id" class="dropdown w-150" required><option value="">-- Select Month --</option>{% for idx, mn in [(1,'JANUARY'),(2,'FEBRUARY'),(3,'MARCH'),(4,'APRIL'),(5,'MAY'),(6,'JUNE'),(7,'JULY'),(8,'AUGUST'),(9,'SEPTEMBER'),(10,'OCTOBER'),(11,'NOVEMBER'),(12,'DECEMBER')] %}<option value="{{ idx }}">{{ mn }}</option>{% endfor %}</select></td>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="year_id" class="dropdown w-150" required><option value="">-- Select Year --</option>{% for y in range(2027, 1984, -1) %}<option value="{{ y }}">{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">DDO/Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="ddo_id" id="btDdo" class="dropdown w-250" required onchange="refreshBudget()">{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sector_id" id="btSec" class="dropdown w-200" required onchange="refreshBudget()"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="btFund" class="dropdown w-200" required onchange="loadBtSchemes('btFund','btScheme'); refreshBudget();"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="btScheme" class="dropdown w-250" required onchange="refreshBudget()"><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">In Favour Of <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="in_favour_of" class="textbox w-250" required></td>
+          <td class="vtext">Salary Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sal_bill_type" class="dropdown w-200" required><option value="R" selected>Regular</option><option value="S">Stopped Bill</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Salary Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sal_ddo_id" class="dropdown w-250" required>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Is Ex-Gratia Bill</td><td class="colon">:</td>
+          <td><label><input type="checkbox" name="is_ex_gratia" value="1"> Is Ex-Gratia</label></td>
+        </tr>
+        <tr>
+          <td colspan="6" style="padding:6px 0;">
+            {% for blk_title in ['Pay, SP, NPA, HRA, M.C. etc.', 'Dearness Allowance (ADA)', 'CPF /GPF/ NPS'] %}
+            <div style="border:1px solid #c5d6c5; margin-bottom:6px; padding:6px 10px; background:#f8fbf8;">
+              <div style="font-weight:bold; color:#1b5e20; font-size:11px; margin-bottom:4px;">{{ blk_title }}</div>
+              <span style="font-size:11px;">Alloted Budget : <b style="color:#c62828;">0.00</b> &nbsp;|&nbsp; Balance : <b style="color:#c62828;">0.00</b> &nbsp;|&nbsp; Expense Consume : <b style="color:#c62828;">0.00</b></span>
+            </div>
+            {% endfor %}
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Bill Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0.01" name="gross_amt" class="textbox w-150" required></td>
+          <td class="vtext">Sub Voucher No</td><td class="colon">:</td>
+          <td><input type="text" name="sub_voucher_no" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><textarea name="remarks" rows="2" class="textbox w-350" required></textarea></td>
+        </tr>
+
+        {# --- ALL 14 STANDARD BILLS (ADVANCE, IMPREST, CONTINGENT, SECURITY, MEDICAL, TA, STIPEND, 7 DEDUCTIONS) --- #}
+        {% else %}
+        {% if mode == 'advance' %}
+        <tr>
+          <td class="vtext" width="16%">Advance Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select name="bill_type_id" class="dropdown w-200" required><option value="2">Contingent Advance</option><option value="5">Medical Advance</option><option value="6">TA Advance</option></select></td>
+          <td class="vtext" width="16%">Reissue Bill</td><td class="colon">:</td>
+          <td><select name="reissue_bill_id" class="dropdown w-200"><option value="">-- Select Bill No --</option>{% for ob in objection_bills %}<option value="{{ ob.id }}">{{ ob.name }}</option>{% endfor %}</select> <span style="color:#777; font-size:10px;">(Objection Bills If Any)</span></td>
+        </tr>
+        {% elif mode == 'medical' %}
+        <tr>
+          <td class="vtext" width="16%">Medical Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select class="dropdown w-200" disabled><option selected>Medical</option></select></td>
+          <td class="vtext" width="16%">Reissue Bill</td><td class="colon">:</td>
+          <td><select name="reissue_bill_id" class="dropdown w-200"><option value="">-- Select Bill No --</option>{% for ob in objection_bills %}<option value="{{ ob.id }}">{{ ob.name }}</option>{% endfor %}</select> <span style="color:#777; font-size:10px;">(Objection Bills If Any)</span></td>
+        </tr>
+        {% elif mode != 'security' %}
+        <tr>
+          <td class="vtext" width="16%">Reissue Bill</td><td class="colon">:</td>
+          <td colspan="4"><select name="reissue_bill_id" class="dropdown w-200"><option value="">-- Select Bill No --</option>{% for ob in objection_bills %}<option value="{{ ob.id }}">{{ ob.name }}</option>{% endfor %}</select> <span style="color:#777; font-size:10px;">(Objection Bills If Any)</span></td>
+        </tr>
+        {% endif %}
+
+        <tr>
+          <td class="vtext" width="16%">{{ 'Department' if mode == 'ta' else 'Budget Department' }} <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%">
+            <select {% if mode not in ('imprest', 'security') %}name="ddo_id"{% endif %} id="btDdo" class="dropdown w-250" {% if mode in ('imprest', 'security') %}disabled{% else %}required{% endif %} onchange="refreshBudget()">
+              <option value="">-- Select Department --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext" width="16%">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sector_id" id="btSec" class="dropdown w-200" required onchange="refreshBudget()"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Bill No.</td><td class="colon">:</td><td></td>
+          <td class="vtext">Manual Bill No. <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="manual_bill_no" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fund_id" id="btFund" class="dropdown w-200" {% if mode == 'security' %}disabled{% else %}required{% endif %} onchange="loadBtSchemes('btFund','btScheme'); refreshBudget();">
+              <option value="">-- Select Fund Type --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}" {% if mode == 'security' and f.name == '---' %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="btScheme" class="dropdown w-250" {% if mode == 'security' %}disabled{% else %}required{% endif %} onchange="refreshBudget()"><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">SOE <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="soe_id" id="btSoe" class="dropdown w-250" {% if mode == 'security' %}disabled{% else %}required{% endif %} onchange="refreshBudget()">
+              <option value="">-- Select SOE --</option>
+              {% for b in soes %}<option value="{{ b.id }}" {% if mode == 'security' and 'Civil Work' in b.name %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Bill Date <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" id="btBillDate" name="bill_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('btBillDate'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+
+        {% if mode != 'security' %}
+        <tr>
+          <td class="vtext">Bill DDO <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><select name="bill_ddo_id" class="dropdown w-250">{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Bill Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="bill_dept_id" class="dropdown w-250"><option value="">-- Select Bill Department --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Bill Sub-Department/Sector</td><td class="colon">:</td>
+          <td><select name="bill_sector_id" class="dropdown w-200"><option value="">-- Select Bill Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+
+        {# --- EXACT LIVE 5 RED BUDGET COUNTERS + PROVISION FILE NO --- #}
+        <tr>
+          <td class="vtext">{{ 'Budget Alloted' if mode in ('contingent', 'stipend') else 'Alloted Budget' }}</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntAllot">0.00</b></td>
+          <td class="vtext">Balance</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntBal">0.00</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">{{ 'Expenditure To Date' if mode in ('contingent', 'stipend') else 'Expense Consume' }}</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntExp">0.00</b></td>
+          <td class="vtext">Advance Consume</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntAdv">0.00</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">Provision</td><td class="colon">:</td><td><b style="color:#c62828;" id="cntProv">0.00</b></td>
+          <td class="vtext">Provision File No</td><td class="colon">:</td>
+          <td><select name="provision_id" class="dropdown w-200"><option value="">--Select File No--</option>{% for pf in provision_files %}<option value="{{ pf.id }}">{{ pf.name }}</option>{% endfor %}</select></td>
+        </tr>
+
+        {# --- SANCTION / VIDE / AUDITOR / PAYMENT ROWS PER LIVE PAGE --- #}
+        {% if mode in ('advance', 'security') %}
+        <tr>
+          <td class="vtext">Sanction Accorded by <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="accorded_by" class="dropdown w-250">{% for d in ddos %}<option value="{{ d.short_name or d.name }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          {% if mode == 'security' %}
+          <td class="vtext">Vide Date</td><td class="colon">:</td>
+          <td><input type="text" id="vidDt" name="vide_date" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('vidDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          {% else %}<td colspan="3"></td>{% endif %}
+        </tr>
+        {% elif mode in ('imprest', 'contingent', 'stipend', 'gst', 'deduction') %}
+        <tr>
+          <td class="vtext">Sanction Accorded by <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="accorded_by" class="textbox w-250"></td>
+          <td class="vtext">Vide Date</td><td class="colon">:</td>
+          <td><input type="text" id="vidDt" name="vide_date" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('vidDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        {% endif %}
+
+        <tr>
+          <td class="vtext">Auditor Type</td><td class="colon">:</td>
+          <td><label><input type="radio" name="auditor_type" value="Internal" checked> Internal</label> <label style="margin-left:12px;"><input type="radio" name="auditor_type" value="External"> External</label></td>
+          {% if mode in ('imprest', 'contingent', 'security', 'stipend', 'gst', 'deduction') %}
+          <td class="vtext">Vide No.</td><td class="colon">:</td>
+          <td><input type="text" name="vide_no" class="textbox w-200"></td>
+          {% else %}
+          <td class="vtext">Payment Type</td><td class="colon">:</td>
+          <td><label><input type="radio" name="payment_type" value="Cheque" checked> Cheque</label> <label style="margin-left:10px;"><input type="radio" name="payment_type" value="Bank Scroll"> Bank Scroll</label></td>
+          {% endif %}
+        </tr>
+        <tr>
+          <td class="vtext">Auditor <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="auditor_id" class="dropdown w-250"><option value="">-- Select Auditor --</option>{% for a in auditors %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></td>
+          {% if mode in ('contingent', 'security', 'stipend', 'gst', 'deduction') %}
+          <td class="vtext">Payment Type</td><td class="colon">:</td>
+          <td><label><input type="radio" name="payment_type" value="Cheque" checked> Cheque</label> <label style="margin-left:10px;"><input type="radio" name="payment_type" value="Bank Scroll"> Bank Scroll</label></td>
+          {% elif mode == 'imprest' %}
+          <td class="vtext">Page No</td><td class="colon">:</td><td><input type="text" name="page_no" class="textbox w-150"></td>
+          {% else %}<td colspan="3"></td>{% endif %}
+        </tr>
+
+        {% if mode in ('gst', 'deduction') %}
+        <tr>
+          <td class="vtext">InFavour Of</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="in_favour_of" class="textbox w-250"></td>
+        </tr>
+        {% endif %}
+
+        <tr>
+          <td class="vtext">Remarks {% if mode in ('advance', 'medical', 'ta') %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td colspan="4"><textarea name="remarks" rows="2" class="textbox w-350" {% if mode in ('advance', 'medical', 'ta') %}required{% endif %}></textarea></td>
+        </tr>
+
+        {% if mode != 'stipend' %}
+        <tr>
+          <td class="vtext">Sub Voucher No</td><td class="colon">:</td>
+          <td><input type="text" name="sub_voucher_no" class="textbox w-200"></td>
+          {% if mode == 'contingent' %}
+          <td class="vtext">Place Of Supply</td><td class="colon">:</td><td><input type="text" name="place_of_supply" class="textbox w-200"></td>
+          {% elif mode == 'medical' %}
+          <td class="vtext">Entry Page in Medical Register <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="med_reg_page" class="textbox w-100"></td>
+          {% elif mode == 'imprest' %}
+          <td class="vtext">Bill Payment Type</td><td class="colon">:</td><td><label><input type="radio" name="imprest_pay_type" value="Pay" checked> Pay</label> <label style="margin-left:10px;"><input type="radio" name="imprest_pay_type" value="Adjustment"> Adjustment</label></td>
+          {% else %}<td colspan="3"></td>{% endif %}
+        </tr>
+        {% endif %}
+
+        {% if mode == 'contingent' %}
+        <tr>
+          <td class="vtext">Advance Adjustment</td><td class="colon">:</td><td><input type="checkbox" name="adv_adj" value="1"></td>
+          <td class="vtext">Page No</td><td class="colon">:</td><td><input type="text" name="page_no" class="textbox w-150"></td>
+        </tr>
+        {% endif %}
+        {% endif %}
+      </table>
+
+      {# ===== SPECIAL SUB-SECTIONS BY BILL MODE ===== #}
+
+      {# A. REFUND SECURITY SCROLL BOX #}
+      {% if mode == 'security' %}
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Show Security Refund(s)</span></div>
+      <div style="min-height:55px; max-height:140px; overflow:auto; border:1px solid #c5d6c5; padding:6px; font-size:11px; color:#666; margin-bottom:8px;">Select Sub-Department to view pending Security Refunds.</div>
+      {% endif %}
+
+      {# B. MEDICAL & TA EMPLOYEE SEARCH + RELATION/EXPENSE SECTIONS #}
+      {% if mode in ('medical', 'ta') %}
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Employee Search</span></div>
+      <table class="form-table" width="100%">
+        {% if mode == 'ta' %}
+        <tr><td class="vtext" width="16%">Employee Type</td><td class="colon">:</td><td colspan="4"><label><input type="radio" name="ta_emp_type" value="Internal" checked> Internal</label> <label style="margin-left:10px;"><input type="radio" name="ta_emp_type" value="External"> External</label></td></tr>
+        {% endif %}
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td width="34%"><input type="text" id="es_code" class="textbox w-200"></td>
+          <td class="vtext" width="16%">Employee Name</td><td class="colon">:</td><td><input type="text" id="es_name" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Location</td><td class="colon">:</td><td><select id="es_loc" class="dropdown w-200"><option value="">-- Select Location --</option>{% for l in locations %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select id="es_dept" class="dropdown w-250"><option value="">-- Select Department --</option>{% for dp in departments %}<option value="{{ dp.id }}">{{ dp.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td>
+          <td colspan="4">
+            <select id="es_desig" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for ds in designations %}<option value="{{ ds.id }}">{{ ds.name }}</option>{% endfor %}</select>
+            <button type="button" class="button-common" style="margin-left:8px;" onclick="searchBtEmployees()">SEARCH</button>
+            <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="clearBtEmpSearch()">RESET</button>
+          </td>
+        </tr>
+      </table>
+      <div id="empSearchBox" style="min-height:40px; max-height:160px; overflow:auto; border:1px solid #c5d6c5; margin:6px 0;">
+        <table class="table-grid-view" width="100%" id="empSearchTbl" style="margin:0;">
+          <thead><tr class="header-style"><th width="6%">Select</th><th width="14%">Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="tablesubheading" style="margin-top:8px;"><span class="subheadingborderbottom">Employee &amp; Bill Details</span></div>
+      <input type="hidden" name="selected_emp_id" id="sel_emp_id" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td width="34%"><b style="color:#c62828;" id="lbl_emp_code">None</b></td>
+          <td class="vtext" width="16%">Employee Name</td><td class="colon">:</td><td><b style="color:#c62828;" id="lbl_emp_name">None</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td colspan="4"><b style="color:#c62828;" id="lbl_emp_desig">None</b></td>
+        </tr>
+        {% if mode == 'ta' %}
+        <tr><td class="vtext">Purpose of Journey</td><td class="colon">:</td><td colspan="4"><textarea name="purpose_journey" rows="2" class="textbox w-350"></textarea></td></tr>
+        <tr>
+          <td class="vtext">Date of Meeting/Examination</td><td class="colon">:</td><td><input type="text" name="meeting_date" class="textbox datepicker w-150"></td>
+          <td class="vtext">Section if any</td><td class="colon">:</td><td><input type="text" name="ta_section" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">T.A. Check Register Page No.</td><td class="colon">:</td><td><input type="text" name="ta_page_no" class="textbox w-150"></td>
+          <td class="vtext">Place of Posting/Residence</td><td class="colon">:</td><td><input type="text" name="posting_place" class="textbox w-200"></td>
+        </tr>
+        {% endif %}
+      </table>
+
+      {% if mode == 'medical' %}
+      <div class="tablesubheading" style="margin-top:8px;"><span class="subheadingborderbottom">Relation Details</span></div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">From Date <span class="required">*</span></td><td class="colon">:</td><td width="34%"><input type="text" id="medFrom" class="textbox datepicker w-150"></td>
+          <td class="vtext" width="16%">To Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" id="medTo" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Amount <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" min="0.01" name="gross_amt" id="medAmt" class="textbox w-150" required></td>
+          <td class="vtext">Relation <span class="required">*</span></td><td class="colon">:</td><td><select id="medRel" class="dropdown w-200"><option value="">-- Select Relation --</option><option>Self</option><option>Spouse</option><option>Son</option><option>Daughter</option><option>Father</option><option>Mother</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Patient Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" id="medPat" class="textbox w-200"></td>
+          <td class="vtext">Patient Age <span class="required">*</span></td><td class="colon">:</td><td><input type="number" id="medAge" class="textbox w-100"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td colspan="4"><textarea id="medRem" rows="2" class="textbox w-350"></textarea> <button type="button" class="button-common" style="margin-left:6px;" onclick="addMedLine()">ADD</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="document.getElementById('medPat').value='';">RESET</button></td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin-top:8px;"><span class="subheadingborderbottom">List of Relation Details</span></div>
+      <div style="min-height:55px; max-height:160px; overflow:auto; border:1px solid #c5d6c5;">
+        <table class="table-grid-view" width="100%" id="medLinesTbl" style="margin:0;"><thead><tr class="header-style"><th>S.No.</th><th>Patient</th><th>Relation</th><th>From - To</th><th>Amount</th><th>DELETE</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div style="text-align:right; font-weight:bold; padding:4px 0;">Total : <span id="lineTotal">0.00</span></div>
+      {% else %}
+      {# TA JOURNEY & EXPENSE BLOCKS #}
+      <div class="tablesubheading" style="margin-top:8px;"><span class="subheadingborderbottom">Departure / Arrival / Mode of Journey / Expenses</span></div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Departure (From Station)</td><td class="colon">:</td><td width="34%"><input type="text" id="taFromSt" class="textbox w-150" placeholder="From Station"> <input type="text" id="taDepDt" class="textbox datepicker w-100" placeholder="DD/MM/YYYY"></td>
+          <td class="vtext" width="16%">Arrival (To Station)</td><td class="colon">:</td><td><input type="text" id="taToSt" class="textbox w-150" placeholder="To Station"> <input type="text" id="taArrDt" class="textbox datepicker w-100" placeholder="DD/MM/YYYY"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Mode of Journey</td><td class="colon">:</td>
+          <td><select id="taMode" class="dropdown w-150"><option value="By Bus">By Bus</option><option value="By Train">By Train</option><option value="By Air">By Air</option><option value="By Car">By Car</option><option value="University Vehicle">University Vehicle</option><option value="By Taxi">By Taxi</option><option value="By Truck">By Truck</option></select> KM: <input type="number" step="0.1" id="taKm" class="textbox" style="width:65px;"></td>
+          <td class="vtext">Fare / Journey Amount</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0" name="gross_amt" id="taAmt" class="textbox w-150" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Local Mileage (KM/Rate/Amt)</td><td class="colon">:</td><td><input type="number" step="0.1" class="textbox" style="width:60px;" placeholder="KM"> <input type="number" step="0.01" class="textbox" style="width:60px;" placeholder="Rate"> <input type="number" step="0.01" class="textbox" style="width:75px;" placeholder="Amt"></td>
+          <td class="vtext">Daily Allowance (Days/Rate/Amt)</td><td class="colon">:</td><td><input type="number" step="0.5" class="textbox" style="width:60px;" placeholder="Days"> <input type="number" step="0.01" class="textbox" style="width:60px;" placeholder="Rate"> <input type="number" step="0.01" class="textbox" style="width:75px;" placeholder="Amt"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Actual Expenses (Particulars/Amt)</td><td class="colon">:</td><td><input type="text" class="textbox w-150" placeholder="Particulars"> <input type="number" step="0.01" class="textbox" style="width:80px;" placeholder="Amt"></td>
+          <td class="vtext">Accomudation Expenses</td><td class="colon">:</td><td><input type="number" step="0.01" class="textbox w-150" placeholder="Accommodation"> <button type="button" class="button-common" style="margin-left:6px;" onclick="addTaLine()">ADD</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;">RESET</button></td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin-top:8px;"><span class="subheadingborderbottom">List of Expenses</span></div>
+      <div style="min-height:55px; max-height:160px; overflow:auto; border:1px solid #c5d6c5;">
+        <table class="table-grid-view" width="100%" id="taLinesTbl" style="margin:0;"><thead><tr class="header-style"><th>S.No.</th><th>From</th><th>To</th><th>Mode</th><th>Amount</th><th>DELETE</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div style="text-align:right; font-weight:bold; padding:4px 0;">Total : <input type="text" id="taTotalBox" value="0.00" class="textbox w-100" readonly></div>
+      {% endif %}
+
+      {# C. STUDENT STIPEND / SCHOLARSHIP BILL #}
+      {% elif mode == 'stipend' %}
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Student Search</span></div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">From Date <span class="required">*</span></td><td class="colon">:</td><td width="34%"><input type="text" id="stFrom" class="textbox datepicker w-150" value="{{ filters.from_date }}"></td>
+          <td class="vtext" width="16%">To Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" id="stTo" class="textbox datepicker w-150" value="{{ filters.to_date }}"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Degree <span class="required">*</span></td><td class="colon">:</td><td><select id="stDeg" class="dropdown w-250"><option value="">-- Select Degree --</option>{% for dg in degrees %}<option value="{{ dg.id }}">{{ dg.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Academic Session</td><td class="colon">:</td><td><select id="stSess" class="dropdown w-200"><option value="">--Select Academic Session--</option>{% for ac in acad_sessions %}<option value="{{ ac.id }}">{{ ac.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Amount / Rate <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <input type="number" step="0.01" min="0.01" id="stRate" name="gross_amt" class="textbox w-150" required>
+            <button type="button" class="button-common" style="margin-left:8px;" onclick="searchStipendStudents()">SEARCH</button>
+            <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="document.querySelector('#stListTbl tbody').textContent='';">RESET</button>
+          </td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin-top:8px;"><span class="subheadingborderbottom">List of Student(s)</span></div>
+      <div style="min-height:55px; max-height:170px; overflow:auto; border:1px solid #c5d6c5;">
+        <table class="table-grid-view" width="100%" id="stListTbl" style="margin:0;"><thead><tr class="header-style"><th width="5%">Select</th><th>Registration No</th><th>Student Name</th><th>Father Name</th><th>Degree</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div style="margin:6px 0;"><button type="button" class="button-common" onclick="processStipendStudents()">PROCESS</button></div>
+      <div style="overflow-x:auto; border:1px solid #c5d6c5;">
+        <table class="table-grid-view" width="100%" id="stProcTbl" style="margin:0;">
+          <thead><tr class="header-style"><th width="5%"><input type="checkbox" onclick="document.querySelectorAll('.chk-stp').forEach(c=>c.checked=this.checked)"> All</th><th>S. No.</th><th>Registration No</th><th>Student Name</th><th>Father Name</th><th>Degree</th><th>Account No.</th><th>From Date</th><th>To Date</th><th>Total Amount</th><th>Remarks</th><th>DELETE</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div style="margin:6px 0;"><button type="button" class="button-common" onclick="unprocessStipendStudents()">UNPROCESS</button></div>
+      <div class="tablesubheading" style="margin-top:6px;"><span class="subheadingborderbottom">List of Allready Processed Student(s)</span></div>
+      <div style="min-height:40px; max-height:120px; overflow:auto; border:1px solid #c5d6c5; margin-bottom:6px;"></div>
+      <div style="text-align:right; font-weight:bold; font-size:11px;">Total : <span id="stTotal">0.00</span> &nbsp;|&nbsp; Grand Total : <span id="stGrandTotal">0.00</span></div>
+
+      {# D. STANDARD PARTY DETAILS (ADVANCE, IMPREST, CONTINGENT, SECURITY, 7 DEDUCTION BILLS) #}
+      {% elif mode in ('advance', 'imprest', 'contingent', 'security', 'gst', 'deduction') %}
+      <div class="tablesubheading" style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
+        <span class="subheadingborderbottom">Details</span>
+        {% if mode in ('gst', 'deduction') %}
+        <button type="button" class="button-common" style="padding:2px 10px; font-size:11px;" onclick="fetchPendingDeductions()">FETCH DATA</button>
+        {% endif %}
+      </div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Party Category <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select name="party_cat_id" id="btPcat" class="dropdown w-200" onchange="loadBtParties('btPcat','btParty')"><option value="">-- Select Party Category --</option>{% for c in party_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Party <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="party_id" id="btParty" class="dropdown w-250"><option value="">-- Select Party --</option>{% for p in parties %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% if mode != 'advance' %}
+        <tr>
+          <td class="vtext">Firm Bill No {% if mode == 'contingent' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td><input type="text" name="firm_bill_no" id="dtFirmNo" class="textbox w-200"></td>
+          <td class="vtext">Firm Bill Date</td><td class="colon">:</td>
+          <td><input type="text" id="dtFirmDt" name="firm_bill_date" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('dtFirmDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        {% endif %}
+        {% if mode == 'imprest' %}
+        <tr><td class="vtext">Advance Amount</td><td class="colon">:</td><td><b>0.00</b></td><td class="vtext">Expense Amount</td><td class="colon">:</td><td><b>0.00</b></td></tr>
+        <tr>
+          <td class="vtext">Balance Amount</td><td class="colon">:</td><td><b>0.00</b></td>
+          <td class="vtext">Bill Amount <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" min="0.01" name="gross_amt" id="ia_amt" class="textbox w-150" required></td>
+        </tr>
+        <tr><td class="vtext">Is Final Submit</td><td class="colon">:</td><td colspan="4"><input type="checkbox" name="is_final_submit" value="1"></td></tr>
+        {% elif mode == 'gst' %}
+        <tr>
+          <td class="vtext">IGST Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="number" step="0.01" min="0" id="gst_igst" value="0" class="textbox w-150" oninput="syncGstTotal()"></td>
+        </tr>
+        <tr>
+          <td class="vtext">SGST Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0" id="gst_sgst" value="0" class="textbox w-150" oninput="syncGstTotal()"></td>
+          <td class="vtext">CGST Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0" id="gst_cgst" value="0" class="textbox w-150" oninput="syncGstTotal()"><input type="hidden" name="gross_amt" id="ia_amt" value="0"></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="vtext">Amount <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="number" step="0.01" min="0.01" name="gross_amt" id="ia_amt" class="textbox w-150" required></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td class="vtext">Remarks {% if mode != 'advance' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td colspan="4"><textarea id="ia_rem" rows="2" class="textbox w-350"></textarea></td>
+        </tr>
+      </table>
+
+      {% if mode in ('advance', 'contingent') %}
+      <div class="tablesubheading" style="margin-top:8px;"><span class="subheadingborderbottom">Add Deduction Details</span></div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Deduction Type</td><td class="colon">:</td>
+          <td width="34%">
+            <select id="ded_type" class="dropdown w-200">
+              <option value="">-- Select Deduction Type --</option>
+              {% if mode == 'advance' %}<option value="GST">GST</option>
+              {% else %}{% for t in taxes %}<option value="{{ t.name }}">{{ t.name }}</option>{% endfor %}{% endif %}
+            </select>
+          </td>
+          <td class="vtext" width="16%">Deduction Amount</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" min="0" id="ded_amt" class="textbox w-150"> <input type="hidden" name="tax_amt" id="hidTaxAmt" value="0"> <button type="button" class="button-common" style="margin-left:6px;" onclick="addDedLine()">ADD</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="document.getElementById('ded_amt').value='';">RESET</button></td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin-top:6px;"><span class="subheadingborderbottom">List of Deduction Details</span></div>
+      <div style="min-height:45px; max-height:130px; overflow:auto; border:1px solid #c5d6c5; margin-bottom:8px;">
+        <table class="table-grid-view" width="100%" id="dedLinesTbl" style="margin:0;"><thead><tr class="header-style"><th>S.No.</th><th>Deduction Type</th><th>Amount</th><th>DELETE</th></tr></thead><tbody></tbody></table>
+      </div>
+      {% endif %}
+
+      <div style="margin:6px 0;">
+        <button type="button" class="button-common" onclick="addDetailLine()">ADD</button>
+        <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="clearDetailLine()">RESET</button>
+      </div>
+      <div class="tablesubheading" style="margin-top:6px;"><span class="subheadingborderbottom">List of Details</span></div>
+      <div style="min-height:55px; max-height:170px; overflow:auto; border:1px solid #c5d6c5;">
+        <table class="table-grid-view" width="100%" id="detailLinesTbl" style="margin:0;">
+          <thead><tr class="header-style"><th width="6%">S.No.</th><th>Party / Particulars</th><th width="14%">Amount</th><th>Remarks</th><th width="8%">DELETE</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      {% if mode == 'contingent' %}
+      <div style="text-align:right; font-weight:bold; font-size:11px; margin-top:4px;">Total : <span id="lineTotal">0.00</span> &nbsp;|&nbsp; Grand Total : <span id="lineGrandTotal">0.00</span></div>
+      {% endif %}
+      {% endif %}
+
+      {# ===== SHARED SUBMISSION / UPLOAD FOOTER ===== #}
+      <table class="form-table" width="100%" style="margin-top:10px;">
+        {% if mode in ('medical', 'ta') %}
+        <tr><td class="vtext" width="16%">Advance Adjustment</td><td class="colon">:</td><td colspan="4"><input type="checkbox" name="adv_adj" value="1"></td></tr>
+        {% endif %}
+        <tr>
+          <td class="vtext" width="16%">Submit Bill</td><td class="colon">:</td>
+          <td colspan="4"><input type="checkbox" name="submit_bill" value="1"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Upload Bills</td><td class="colon">:</td>
+          <td colspan="4">
+            <input type="file" name="upload_bill" style="font-size:11px;">
+            <span style="color:#c62828; font-size:10.5px; margin-left:8px;">File size should not be more than 10 MB</span>
+            &nbsp;&nbsp;<a href="javascript:void(0)" onclick="alert('No uploaded files attached to current draft.')" style="color:#1565c0; font-style:italic; font-size:11px;">Show Upload Files</a>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <button type="submit" class="button-common">SAVE</button>
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ===== COLLAPSIBLE SHOW SEARCH CRITERIA (EXACT LIVE BEHAVIOR) ===== #}
+    <div style="margin-top:14px; border-top:1px solid #d4e2d4; padding-top:8px;">
+      <a href="javascript:void(0)" id="toggleSearchLink" onclick="toggleBillSearch()" style="color:#1565c0; font-weight:bold; font-size:12px; text-decoration:underline;">
+        {{ 'Hide Search Criteria' if searched else 'Show Search Criteria' }}
+      </a>
+      <div id="billSearchSection" style="display:{{ 'block' if searched else 'none' }}; margin-top:8px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">Search Bill(s)</span></div>
+        <form method="GET">
+          <input type="hidden" name="searched" value="1">
+          <table class="form-table" width="100%">
+            <tr>
+              <td class="vtext" width="16%">From Date <span class="required">*</span></td><td class="colon">:</td>
+              <td width="34%"><input type="text" id="sbFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('sbFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+              <td class="vtext" width="16%">To Date <span class="required">*</span></td><td class="colon">:</td>
+              <td><input type="text" id="sbTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('sbTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+            </tr>
+            <tr>
+              <td class="vtext">Department</td><td class="colon">:</td>
+              <td><select name="ddo_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+              <td class="vtext">Sub-Department</td><td class="colon">:</td>
+              <td><select name="sector_id" class="dropdown w-200"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+            </tr>
+            <tr>
+              <td class="vtext">Fund Type</td><td class="colon">:</td>
+              <td><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+              <td class="vtext">Scheme</td><td class="colon">:</td>
+              <td><select name="anc_id" class="dropdown w-250"><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+            </tr>
+            <tr>
+              <td class="vtext">SOE</td><td class="colon">:</td>
+              <td><select name="soe_id" class="dropdown w-250"><option value="">-- Select SOE --</option>{% for b in soes %}<option value="{{ b.id }}" {% if filters.soe_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></td>
+              <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
+              <td><input type="text" name="manual_bill_no" value="{{ filters.manual_bill_no }}" class="textbox w-200"></td>
+            </tr>
+            <tr>
+              <td class="vtext">Bill No</td><td class="colon">:</td>
+              <td><input type="text" name="bill_no" value="{{ filters.bill_no }}" class="textbox w-200"></td>
+              <td class="vtext">Bill Amount</td><td class="colon">:</td>
+              <td><input type="text" name="gross_amt" value="{{ filters.gross_amt }}" class="textbox w-150"></td>
+            </tr>
+            <tr>
+              <td colspan="2"></td>
+              <td colspan="4" style="padding-top:6px;">
+                <input type="submit" value="SEARCH" class="button-common">
+                <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+              </td>
+            </tr>
+          </table>
+        </form>
+
+        {% if searched %}
+        {% set is_ded_grid = mode in ('gst', 'deduction') %}
+        <div style="margin-top:10px; overflow-x:auto;">
+          <table class="table-grid-view" width="100%">
+            <thead>
+              <tr class="header-style">
+                <th width="4%">S.No.</th><th width="9%">Bill Date</th><th>Bill No.</th>
+                <th width="10%">Gross Amount</th><th width="10%">Net Amount</th>
+                <th width="5%">EDIT</th><th width="6%">DELETE</th><th width="9%">UNDO SUBMIT BILL</th>
+                <th width="6%">PRINT</th>
+                {% if not is_ded_grid %}<th width="10%">PRINT WITHOUT BUDGET</th><th width="9%">PRINT BANK SCROLL</th>{% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in rows %}
+              <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+                <td>{{ r.bill_date }}</td><td><b>{{ r.bill_no or r.manual_bill_no }}</b></td>
+                <td align="right">{{ '%.2f'|format(r.gross_amt or 0) }}</td>
+                <td align="right"><b>{{ '%.2f'|format(r.net_amt or 0) }}</b></td>
+                <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" title="View/Edit" style="opacity:0.75;"></td>
+                <td>
+                  <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this bill?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form>
+                </td>
+                <td>
+                  {% if r.is_submit and not r.is_final %}
+                  <form method="POST" style="display:inline;" onsubmit="return confirm('Undo submit for this bill?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="UNDO_SUBMIT"><input type="hidden" name="id" value="{{ r.id }}"><button type="submit" class="button-common" style="padding:1px 6px; font-size:10px;">Undo</button></form>
+                  {% else %}-{% endif %}
+                </td>
+                <td><a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id) }}" target="_blank" title="Print"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"></a></td>
+                {% if not is_ded_grid %}
+                <td><a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id, mode='no_budget') }}" target="_blank" title="Print Without Budget"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"></a></td>
+                <td><a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id, mode='bank_scroll') }}" target="_blank" title="Print Bank Scroll"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"></a></td>
+                {% endif %}
+              </tr>
+              {% else %}
+              <tr><td colspan="{{ 9 if is_ded_grid else 11 }}" align="center" style="padding:12px; color:#c62828;">No Record Found!</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+const BT_MODE = {{ mode | tojson }};
+const BT_SLUG = {{ slug | tojson }};
+
+function toggleBillSearch() {
+  const box = document.getElementById('billSearchSection');
+  const lnk = document.getElementById('toggleSearchLink');
+  if (!box || !lnk) return;
+  const show = (box.style.display === 'none');
+  box.style.display = show ? 'block' : 'none';
+  lnk.textContent = show ? 'Hide Search Criteria' : 'Show Search Criteria';
+}
+
+function loadBtSchemes(fundId, schId) {
+  const f = document.getElementById(fundId)?.value || '';
+  const sc = document.getElementById(schId);
+  if (!sc) return;
+  fetch('/bill_tracking/api/schemes?fund_id=' + encodeURIComponent(f)).then(r => r.json()).then(list => {
+    sc.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Scheme --'; sc.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sc.appendChild(o); });
+  });
+}
+
+function loadBtParties(catId, partyId) {
+  const c = document.getElementById(catId)?.value || '';
+  const p = document.getElementById(partyId);
+  if (!p) return;
+  fetch('/bill_tracking/api/parties?cat_id=' + encodeURIComponent(c)).then(r => r.json()).then(list => {
+    p.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Party --'; p.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; p.appendChild(o); });
+  });
+}
+
+async function refreshBudget() {
+  const ddo = document.getElementById('btDdo')?.value || '';
+  if (!ddo) return;
+  const sec = document.getElementById('btSec')?.value || '', f = document.getElementById('btFund')?.value || '', sc = document.getElementById('btScheme')?.value || '', soe = document.getElementById('btSoe')?.value || '';
+  const d = await (await fetch(`/bill_tracking/api/budget_counters?ddo_id=${encodeURIComponent(ddo)}&sector_id=${encodeURIComponent(sec)}&fund_id=${encodeURIComponent(f)}&anc_id=${encodeURIComponent(sc)}&soe_id=${encodeURIComponent(soe)}`)).json();
+  const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = Number(v || 0).toFixed(2); };
+  setT('cntAllot', d.allotted); setT('cntExp', d.expense); setT('cntAdv', d.advance); setT('cntProv', d.provision); setT('cntBal', d.balance);
+}
+
+function syncGstTotal() {
+  const i = parseFloat(document.getElementById('gst_igst')?.value || 0) || 0;
+  const s = parseFloat(document.getElementById('gst_sgst')?.value || 0) || 0;
+  const c = parseFloat(document.getElementById('gst_cgst')?.value || 0) || 0;
+  const hid = document.getElementById('ia_amt');
+  if (hid) hid.value = (i + s + c).toFixed(2);
+}
+
+function addDetailLine() {
+  const tb = document.querySelector('#detailLinesTbl tbody');
+  if (!tb) return;
+  const pSel = document.getElementById('btParty') || document.getElementById('ia_party');
+  const pTxt = pSel && pSel.selectedIndex > 0 ? pSel.options[pSel.selectedIndex].textContent : 'Party';
+  const amt = parseFloat(document.getElementById('ia_amt')?.value || 0) || 0;
+  if (amt <= 0) { alert('Please enter Amount > 0'); return; }
+  const rem = document.getElementById('ia_rem')?.value || '';
+  const tr = document.createElement('tr'); tr.className = 'item-style'; tr.align = 'center';
+  const td1 = document.createElement('td'); td1.textContent = String(tb.children.length + 1);
+  const td2 = document.createElement('td'); td2.align = 'left'; td2.textContent = pTxt;
+  const td3 = document.createElement('td'); td3.align = 'right'; td3.textContent = amt.toFixed(2);
+  const td4 = document.createElement('td'); td4.align = 'left'; td4.textContent = rem;
+  const td5 = document.createElement('td');
+  const del = document.createElement('a'); del.href = 'javascript:void(0)'; del.textContent = 'Remove'; del.onclick = () => { tr.remove(); recalcDetailTotals(); };
+  td5.appendChild(del);
+  tr.append(td1, td2, td3, td4, td5); tb.appendChild(tr);
+  recalcDetailTotals();
+}
+function clearDetailLine() {
+  const a = document.getElementById('ia_amt'), r = document.getElementById('ia_rem');
+  if (a) a.value = ''; if (r) r.value = '';
+}
+function recalcDetailTotals() {
+  const tb = document.querySelector('#detailLinesTbl tbody'); if (!tb) return;
+  let tot = 0; Array.from(tb.rows).forEach(r => { tot += parseFloat(r.cells[2]?.textContent || 0) || 0; });
+  const ded = parseFloat(document.getElementById('hidTaxAmt')?.value || 0) || 0;
+  const lt = document.getElementById('lineTotal'), lg = document.getElementById('lineGrandTotal');
+  if (lt) lt.textContent = tot.toFixed(2);
+  if (lg) lg.textContent = Math.max(0, tot - ded).toFixed(2);
+}
+
+function addDedLine() {
+  const tb = document.querySelector('#dedLinesTbl tbody'); if (!tb) return;
+  const dt = document.getElementById('ded_type')?.value || '';
+  const da = parseFloat(document.getElementById('ded_amt')?.value || 0) || 0;
+  if (!dt || da <= 0) { alert('Select Deduction Type and positive Amount'); return; }
+  const tr = document.createElement('tr'); tr.className = 'item-style'; tr.align = 'center';
+  const td1 = document.createElement('td'); td1.textContent = String(tb.children.length + 1);
+  const td2 = document.createElement('td'); td2.align = 'left'; td2.textContent = dt;
+  const td3 = document.createElement('td'); td3.align = 'right'; td3.textContent = da.toFixed(2);
+  const td4 = document.createElement('td');
+  const rm = document.createElement('a'); rm.href = 'javascript:void(0)'; rm.textContent = 'Remove'; rm.onclick = () => { tr.remove(); syncDedTotal(); };
+  td4.appendChild(rm); tr.append(td1, td2, td3, td4); tb.appendChild(tr);
+  syncDedTotal();
+}
+function syncDedTotal() {
+  const tb = document.querySelector('#dedLinesTbl tbody'); if (!tb) return;
+  let tot = 0; Array.from(tb.rows).forEach(r => { tot += parseFloat(r.cells[2]?.textContent || 0) || 0; });
+  const h = document.getElementById('hidTaxAmt'); if (h) h.value = tot.toFixed(2);
+  recalcDetailTotals();
+}
+
+function fetchPendingDeductions() {
+  const ddo = document.getElementById('btDdo')?.value || '';
+  const kwMap = { gst_deduction: 'GST', tds_deduction: 'TDS', water_deduction: 'Water', electricity_deduction: 'Electricity', security_deduction: 'Security', labour_cess_deduction: 'Labour', recovery_deduction: 'Recovery' };
+  const kw = kwMap[BT_SLUG] || '';
+  fetch(`/bill_tracking/api/pending_deductions?ddo_id=${encodeURIComponent(ddo)}&keyword=${encodeURIComponent(kw)}`).then(r => r.json()).then(list => {
+    const tb = document.querySelector('#detailLinesTbl tbody'); if (!tb) return;
+    tb.textContent = '';
+    let tot = 0;
+    (list || []).forEach((x, idx) => {
+      tot += Number(x.amount || 0);
+      const tr = document.createElement('tr'); tr.className = idx % 2 ? 'item-style-alt' : 'item-style'; tr.align = 'center';
+      const c1 = document.createElement('td'); c1.textContent = String(idx + 1);
+      const c2 = document.createElement('td'); c2.align = 'left'; c2.textContent = `${x.bill_no} (${x.bill_date}) - ${x.party_name || x.tax_name}`;
+      const c3 = document.createElement('td'); c3.align = 'right'; c3.textContent = Number(x.amount || 0).toFixed(2);
+      const c4 = document.createElement('td'); c4.align = 'left'; c4.textContent = x.tax_name || '';
+      const c5 = document.createElement('td'); const rm = document.createElement('a'); rm.href = 'javascript:void(0)'; rm.textContent = 'Remove'; rm.onclick = () => tr.remove(); c5.appendChild(rm);
+      tr.append(c1, c2, c3, c4, c5); tb.appendChild(tr);
+    });
+    if (!list || !list.length) {
+      const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 5; td.align = 'center'; td.textContent = 'No pending deduction rows found.'; tr.appendChild(td); tb.appendChild(tr);
+    } else {
+      const a = document.getElementById('ia_amt'); if (a) a.value = tot.toFixed(2);
+    }
+  });
+}
+
+function searchBtEmployees() {
+  const p = new URLSearchParams({
+    code: document.getElementById('es_code')?.value || '',
+    name: document.getElementById('es_name')?.value || '',
+    loc_id: document.getElementById('es_loc')?.value || '',
+    dept_id: document.getElementById('es_dept')?.value || '',
+    desig_id: document.getElementById('es_desig')?.value || '',
+  });
+  fetch('/bill_tracking/api/employees?' + p.toString()).then(r => r.json()).then(list => {
+    const tb = document.querySelector('#empSearchTbl tbody'); if (!tb) return;
+    tb.textContent = '';
+    (list || []).forEach((e, i) => {
+      const tr = document.createElement('tr'); tr.className = i % 2 ? 'item-style-alt' : 'item-style'; tr.align = 'center';
+      const c1 = document.createElement('td'); const btn = document.createElement('a'); btn.href = 'javascript:void(0)'; btn.textContent = 'Select'; btn.style.fontWeight = 'bold';
+      btn.onclick = () => {
+        document.getElementById('sel_emp_id').value = e.id;
+        document.getElementById('lbl_emp_code').textContent = e.empcode || '-';
+        document.getElementById('lbl_emp_name').textContent = e.empname || '-';
+        document.getElementById('lbl_emp_desig').textContent = e.designation || '-';
+      };
+      c1.appendChild(btn);
+      const c2 = document.createElement('td'); c2.textContent = e.empcode || '';
+      const c3 = document.createElement('td'); c3.align = 'left'; c3.textContent = e.empname || '';
+      const c4 = document.createElement('td'); c4.align = 'left'; c4.textContent = e.designation || '';
+      const c5 = document.createElement('td'); c5.align = 'left'; c5.textContent = e.dept_name || '';
+      tr.append(c1, c2, c3, c4, c5); tb.appendChild(tr);
+    });
+  });
+}
+function clearBtEmpSearch() {
+  ['es_code', 'es_name', 'es_loc', 'es_dept', 'es_desig'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  const tb = document.querySelector('#empSearchTbl tbody'); if (tb) tb.textContent = '';
+}
+
+function addMedLine() {
+  const tb = document.querySelector('#medLinesTbl tbody'); if (!tb) return;
+  const amt = parseFloat(document.getElementById('medAmt')?.value || 0) || 0;
+  if (amt <= 0) return;
+  const tr = document.createElement('tr'); tr.className = 'item-style'; tr.align = 'center';
+  const vals = [String(tb.children.length + 1), document.getElementById('medPat')?.value || 'Self', document.getElementById('medRel')?.value || 'Self', (document.getElementById('medFrom')?.value || '') + ' - ' + (document.getElementById('medTo')?.value || ''), amt.toFixed(2)];
+  vals.forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+  const tdD = document.createElement('td'); const rm = document.createElement('a'); rm.href = 'javascript:void(0)'; rm.textContent = 'Delete'; rm.onclick = () => tr.remove(); tdD.appendChild(rm); tr.appendChild(tdD);
+  tb.appendChild(tr);
+  let tot = 0; Array.from(tb.rows).forEach(r => tot += parseFloat(r.cells[4].textContent || 0) || 0);
+  const lt = document.getElementById('lineTotal'); if (lt) lt.textContent = tot.toFixed(2);
+}
+
+function addTaLine() {
+  const tb = document.querySelector('#taLinesTbl tbody'); if (!tb) return;
+  const amt = parseFloat(document.getElementById('taAmt')?.value || 0) || 0;
+  if (amt <= 0) return;
+  const tr = document.createElement('tr'); tr.className = 'item-style'; tr.align = 'center';
+  const vals = [String(tb.children.length + 1), document.getElementById('taFromSt')?.value || '-', document.getElementById('taToSt')?.value || '-', document.getElementById('taMode')?.value || '-', amt.toFixed(2)];
+  vals.forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+  const tdD = document.createElement('td'); const rm = document.createElement('a'); rm.href = 'javascript:void(0)'; rm.textContent = 'Delete'; rm.onclick = () => tr.remove(); tdD.appendChild(rm); tr.appendChild(tdD);
+  tb.appendChild(tr);
+  let tot = 0; Array.from(tb.rows).forEach(r => tot += parseFloat(r.cells[4].textContent || 0) || 0);
+  const tbBox = document.getElementById('taTotalBox'); if (tbBox) tbBox.value = tot.toFixed(2);
+}
+
+function searchStipendStudents() {
+  const deg = document.getElementById('stDeg')?.value || '';
+  if (!deg) { alert('Please select Degree'); return; }
+  fetch('/bill_tracking/api/stipend_students?degree_id=' + encodeURIComponent(deg)).then(r => r.json()).then(list => {
+    const tb = document.querySelector('#stListTbl tbody'); if (!tb) return;
+    tb.textContent = '';
+    (list || []).forEach((s, i) => {
+      const tr = document.createElement('tr'); tr.className = i % 2 ? 'item-style-alt' : 'item-style'; tr.align = 'center';
+      const c0 = document.createElement('td'); const chk = document.createElement('input'); chk.type = 'checkbox'; chk.className = 'chk-st-elig'; chk.setAttribute('data-st', JSON.stringify(s)); c0.appendChild(chk);
+      const c1 = document.createElement('td'); c1.textContent = s.reg_no || '';
+      const c2 = document.createElement('td'); c2.align = 'left'; c2.textContent = s.student_name || '';
+      const c3 = document.createElement('td'); c3.align = 'left'; c3.textContent = s.father_name || '';
+      const c4 = document.createElement('td'); c4.align = 'left'; c4.textContent = s.degree_name || '';
+      tr.append(c0, c1, c2, c3, c4); tb.appendChild(tr);
+    });
+  });
+}
+
+function processStipendStudents() {
+  const ptb = document.querySelector('#stProcTbl tbody'); if (!ptb) return;
+  const rate = parseFloat(document.getElementById('stRate')?.value || 0) || 0;
+  const fd = document.getElementById('stFrom')?.value || '', td = document.getElementById('stTo')?.value || '';
+  document.querySelectorAll('.chk-st-elig:checked').forEach(chk => {
+    const s = JSON.parse(chk.getAttribute('data-st') || '{}');
+    const tr = document.createElement('tr'); tr.className = 'item-style'; tr.align = 'center';
+    const c0 = document.createElement('td'); const pc = document.createElement('input'); pc.type = 'checkbox'; pc.className = 'chk-stp'; c0.appendChild(pc);
+    const cells = [String(ptb.children.length + 1), s.reg_no || '', s.student_name || '', s.father_name || '', s.degree_name || '', '-', fd, td, rate.toFixed(2), ''];
+    tr.appendChild(c0);
+    cells.forEach(v => { const c = document.createElement('td'); c.textContent = v; tr.appendChild(c); });
+    const cd = document.createElement('td'); const rm = document.createElement('a'); rm.href = 'javascript:void(0)'; rm.textContent = 'Delete'; rm.onclick = () => { tr.remove(); recalcStipend(); }; cd.appendChild(rm); tr.appendChild(cd);
+    ptb.appendChild(tr); chk.checked = false;
+  });
+  recalcStipend();
+}
+function unprocessStipendStudents() {
+  document.querySelectorAll('.chk-stp:checked').forEach(c => c.closest('tr')?.remove());
+  recalcStipend();
+}
+function recalcStipend() {
+  const ptb = document.querySelector('#stProcTbl tbody'); if (!ptb) return;
+  let tot = 0; Array.from(ptb.rows).forEach(r => tot += parseFloat(r.cells[9]?.textContent || 0) || 0);
+  document.getElementById('stTotal').textContent = tot.toFixed(2);
+  document.getElementById('stGrandTotal').textContent = tot.toFixed(2);
+}
+
+function editIaRow(btn) {
+  const r = JSON.parse(btn.getAttribute('data-row') || '{}');
+  document.getElementById('ia_pk').value = r.id || '';
+  document.getElementById('ia_billno').textContent = r.bill_no || '';
+  document.getElementById('btBillDate').value = r.bill_date || '';
+  document.getElementById('ia_amt').value = Number(r.net_amt || 0).toFixed(2);
+  document.getElementById('ia_rem').value = r.remarks || '';
+  document.getElementById('btnIaSave').textContent = 'UPDATE';
+  const rowTr = btn.closest('tr');
+  document.querySelectorAll('#btMainGrid tbody tr').forEach(tr => {
+    if (tr === rowTr) { tr.style.display = ''; tr.style.backgroundColor = '#e3f2fd'; } else tr.style.display = 'none';
+  });
+  document.getElementById('btEditBanner').style.display = 'block';
+}
+function cancelIaEdit() {
+  document.getElementById('ia_pk').value = '';
+  document.getElementById('btBillForm').reset();
+  document.getElementById('btnIaSave').textContent = 'SAVE';
+  document.getElementById('btEditBanner').style.display = 'none';
+  document.querySelectorAll('#btMainGrid tbody tr').forEach(tr => { tr.style.display = ''; tr.style.backgroundColor = ''; });
+}
+</script>
+{% endblock %}

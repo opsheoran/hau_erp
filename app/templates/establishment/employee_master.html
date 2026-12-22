@@ -1,13 +1,12 @@
 {% extends "base.html" %}
-
-{% block breadcrumbs %}
-<span>Masters</span>&nbsp;&gt;&nbsp;<span>Employee Masters</span>&nbsp;&gt;&nbsp;<strong>Employee Master</strong>
-{% endblock %}
+{% set emp_ep = form_endpoint or 'establishment.employee_master' %}
 
 {% block content %}
-<form method="POST" id="aspnetForm" action="#results_table">
+<form method="POST" id="aspnetForm" action="{{ url_for(emp_ep) }}">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="edit_id" value="{{ edit_data.pk_empid if edit_data else '' }}">
+    <input type="hidden" name="del_emp_id" id="del_emp_id" value="">
+    <input type="hidden" name="action" id="hidden_action_field" value="">
 
     <!-- SHARED SEARCH MODAL -->
     {% include 'establishment/_search_modal.html' %}
@@ -16,7 +15,7 @@
         <tbody>
             <tr>
                 <td colspan="7" class="tableheading">
-                    <span class="mainheadingborderbottom">Employee Master</span>
+                    <span class="mainheadingborderbottom">{{ page_heading or 'Employee Master' }}</span>
                 </td>
             </tr>
             <tr><td colspan="7" class="tdgap" height="10"></td></tr>
@@ -27,28 +26,28 @@
                     <span class="subheadingborderbottom">Employee Search</span>
                 </td>
                 <td class="tablesubheading" align="right">
-                    <a href="javascript:void(0);" data-bs-toggle="collapse" data-bs-target="#searchPanel" style="font-size:11px;">Show / Hide</a>
+                    <a href="javascript:void(0);" id="lnkToggleSearch" onclick="toggleSearchPanel()" style="font-size:11px; color:#fff; text-decoration:underline;">Show / Hide</a>
                 </td>
             </tr>
             <tr>
                 <td colspan="7">
-                    <div class="collapse show" id="searchPanel">
-                        <div style="background:#f9f9f9; padding:15px; border:1px solid var(--hau-border); margin-bottom:15px;">
+                    <div id="searchPanel">
+                        <div style="background:#f9f9f9; padding:12px; border:1px solid var(--hau-border); margin-bottom:12px;">
                             <table border="0" width="100%">
                                 <tr>
-                                    <td class="vtext" width="15%">Employee Code</td><td class="colon">:</td>
+                                    <td class="vtext" width="18%">Employee Code</td><td class="colon" width="1%">:</td>
                                     <td width="30%"><input type="text" name="s_emp_code" class="textbox w-200" value="{{ filters.empcode or '' }}"></td>
-                                    <td width="5%"></td>
-                                    <td class="vtext" width="15%">Manual Employee Code</td><td class="colon">:</td>
+                                    <td width="2%"></td>
+                                    <td class="vtext" width="18%">Manual Employee Code</td><td class="colon" width="1%">:</td>
                                     <td width="30%"><input type="text" name="s_manual_emp_code" class="textbox w-200" value="{{ filters.manual_empcode or '' }}"></td>
                                 </tr>
                                 <tr>
                                     <td class="vtext">Employee Name</td><td class="colon">:</td>
-                                    <td><input type="text" name="s_emp_name" class="textboxlong w-250" value="{{ filters.empname or '' }}"></td>
+                                    <td><input type="text" name="s_emp_name" class="textbox w-250" value="{{ filters.empname or '' }}"></td>
                                     <td></td>
                                     <td class="vtext">Controlling Office</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_ctrl_id" class="dropdownlong w-250">
+                                        <select name="s_ctrl_id" id="s_ctrl_id" class="dropdown w-250">
                                             <option value="">--Select Controlling Office--</option>
                                             {% for c in lookups.controlling_offices %}
                                             <option value="{{ c.id }}" {% if filters.ctrl_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
@@ -59,9 +58,9 @@
                                 <tr>
                                     <td class="vtext">Location</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_loc_id" class="dropdownlong w-250">
+                                        <select name="s_loc_id" id="s_loc_id" class="dropdown w-250">
                                             <option value="">--Select Location--</option>
-                                            {% for l in lookups.locations %}
+                                            {% for l in search_locs %}
                                             <option value="{{ l.id }}" {% if filters.loc_id|string == l.id|string %}selected{% endif %}>{{ l.name }}</option>
                                             {% endfor %}
                                         </select>
@@ -69,9 +68,9 @@
                                     <td></td>
                                     <td class="vtext">DDO</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_ddo_id" class="dropdownlong w-250">
+                                        <select name="s_ddo_id" id="s_ddo_id" class="dropdown w-250">
                                             <option value="">--Select DDO--</option>
-                                            {% for d in lookups.ddos %}
+                                            {% for d in search_ddos %}
                                             <option value="{{ d.id }}" {% if filters.ddo_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                                             {% endfor %}
                                         </select>
@@ -80,7 +79,7 @@
                                 <tr>
                                     <td class="vtext">Designation</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_desg_id" class="dropdownlong w-250">
+                                        <select name="s_desg_id" class="dropdown w-250">
                                             <option value="">-- Select Designation --</option>
                                             {% for d in lookups.designations %}
                                             <option value="{{ d.id }}" {% if filters.desg_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
@@ -90,9 +89,9 @@
                                     <td></td>
                                     <td class="vtext">Department</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_dept_id" class="dropdownlong w-250">
+                                        <select name="s_dept_id" id="s_dept_id" class="dropdown w-250">
                                             <option value="">--Select Department--</option>
-                                            {% for d in lookups.departments %}
+                                            {% for d in search_depts %}
                                             <option value="{{ d.id }}" {% if filters.dept_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                                             {% endfor %}
                                         </select>
@@ -101,8 +100,8 @@
                                 <tr>
                                     <td class="vtext">Nature Type</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_nature_id" class="dropdownlong w-250">
-                                            <option value=""> -- Select Nature Type --</option>
+                                        <select name="s_nature_id" class="dropdown w-250">
+                                            <option value="">-- Select Nature Type --</option>
                                             {% for n in lookups.nature_types %}
                                             <option value="{{ n.id }}" {% if filters.nature_id|string == n.id|string %}selected{% endif %}>{{ n.name }}</option>
                                             {% endfor %}
@@ -111,9 +110,9 @@
                                     <td></td>
                                     <td class="vtext">Section</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_section_id" class="dropdownlong w-250">
+                                        <select name="s_section_id" id="s_section_id" class="dropdown w-250">
                                             <option value="">-- Select Section --</option>
-                                            {% for s in lookups.sections %}
+                                            {% for s in search_secs %}
                                             <option value="{{ s.id }}" {% if filters.section_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                                             {% endfor %}
                                         </select>
@@ -122,8 +121,8 @@
                                 <tr>
                                     <td class="vtext">Fund Type</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_fund_id" class="dropdownlong w-250">
-                                            <option value=""> -- Select Fund Type --</option>
+                                        <select name="s_fund_id" id="s_fund_id" class="dropdown w-250">
+                                            <option value="">-- Select Fund Type --</option>
                                             {% for f in lookups.fund_types %}
                                             <option value="{{ f.id }}" {% if filters.fund_id|string == f.id|string %}selected{% endif %}>{{ f.name }}</option>
                                             {% endfor %}
@@ -132,7 +131,7 @@
                                     <td></td>
                                     <td class="vtext">Posting City</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_city_id" class="dropdownlong w-250">
+                                        <select name="s_city_id" class="dropdown w-250">
                                             <option value="">-- Select Posting City --</option>
                                             {% for c in lookups.cities %}
                                             <option value="{{ c.id }}" {% if filters.city_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
@@ -143,17 +142,17 @@
                                 <tr>
                                     <td class="vtext">Scheme Group</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_scheme_group" class="dropdownlong w-250">
+                                        <select name="s_scheme_group" id="s_scheme_group" class="dropdown w-250">
                                             <option value="">--Select Scheme Group--</option>
-                                            {% for g in lookups.scheme_groups %}
-                                            <option value="{{ g.id }}" {% if filters.scheme_group == g.id %}selected{% endif %}>{{ g.name }}</option>
+                                            {% for g in search_sgroups %}
+                                            <option value="{{ g.id }}" {% if filters.scheme_group|string == g.id|string %}selected{% endif %}>{{ g.name }}</option>
                                             {% endfor %}
                                         </select>
                                     </td>
                                     <td></td>
                                     <td class="vtext">Employee Status</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_status" class="dropdownlong w-250">
+                                        <select name="s_status" class="dropdown w-250">
                                             <option value="A" {% if filters.status == 'A' %}selected{% endif %}>-- All Employee --</option>
                                             <option value="T" {% if filters.status == 'T' %}selected{% endif %}>TRANSFERD</option>
                                             <option value="S" {% if filters.status == 'S' %}selected{% endif %}>SUSPENDED</option>
@@ -163,40 +162,44 @@
                                 <tr>
                                     <td class="vtext">Scheme Code</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_scheme_id" class="dropdownlong w-250">
-                                            <option value=""> -- Select Scheme Code --</option>
-                                            {% for s in lookups.schemes %}
-                                            <option value="{{ s.id }}" {% if filters.scheme_id|string == s.id|string %}selected{% endif %}>{{ s.id }} | {{ s.name }}</option>
+                                        <select name="s_scheme_id" id="s_scheme_id" class="dropdown w-250">
+                                            <option value="">-- Select Scheme Code --</option>
+                                            {% for s in search_scodes %}
+                                            <option value="{{ s.id }}" {% if filters.scheme_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                                             {% endfor %}
                                         </select>
                                     </td>
                                     <td></td>
                                     <td class="vtext">Sort By</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_sort_by" class="dropdownlong w-250">
-                                            <option value="manualempcode">Employee Code</option>
-                                            <option value="empname">Employee Name</option>
-                                            <option value="fk_locid">Location</option>
-                                            <option value="fk_deptid">Department</option>
+                                        <select name="s_sort_by" class="dropdown w-250">
+                                            <option value="manualempcode" {% if filters.sort_by == 'manualempcode' %}selected{% endif %}>Employee Code</option>
+                                            <option value="empname" {% if filters.sort_by == 'empname' %}selected{% endif %}>Employee Name</option>
+                                            <option value="fk_locid" {% if filters.sort_by == 'fk_locid' %}selected{% endif %}>Location</option>
+                                            <option value="fk_deptid" {% if filters.sort_by == 'fk_deptid' %}selected{% endif %}>Department</option>
+                                            <option value="fk_desgid" {% if filters.sort_by == 'fk_desgid' %}selected{% endif %}>Designation</option>
+                                            <option value="fk_natureid" {% if filters.sort_by == 'fk_natureid' %}selected{% endif %}>Nature Type</option>
+                                            <option value="fk_cityid" {% if filters.sort_by == 'fk_cityid' %}selected{% endif %}>City</option>
                                         </select>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td class="vtext">Type of Medical Allowance</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_med_type" class="dropdownlong w-250">
+                                        <select name="s_med_type" class="dropdown w-250">
                                             <option value="">-- Select Medical Allowance Type --</option>
-                                            <option value="F">Fixed Medical Allowance</option>
-                                            <option value="C">Chronic Patient reimbursement </option>
-                                            <option value="W">Without Medical Allowance </option>
+                                            <option value="F" {% if filters.med_type == 'F' %}selected{% endif %}>Fixed Medical Allowance</option>
+                                            <option value="C" {% if filters.med_type == 'C' %}selected{% endif %}>Chronic Patient reimbursement</option>
+                                            <option value="W" {% if filters.med_type == 'W' %}selected{% endif %}>Without Medical Allowance</option>
                                         </select>
                                     </td>
                                     <td colspan="4"></td>
                                 </tr>
                                 <tr>
-                                    <td colspan="7" align="left" style="padding-top:10px;">
+                                    <td colspan="2"></td>
+                                    <td colspan="5" align="left" style="padding-top:10px;">
                                         <input type="submit" name="action" value="VIEW" class="button-common" formnovalidate>
-                                        <input type="submit" name="action" value="RESET" class="button-common" formnovalidate>
+                                        <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;" formnovalidate>
                                     </td>
                                 </tr>
                             </table>
@@ -218,32 +221,38 @@
                             <tr class="header-style">
                                 <th width="5%">S. No.</th>
                                 <th width="10%">Employee Code</th>
-                                <th width="20%">Employee Name</th>
+                                <th width="19%">Employee Name</th>
                                 <th width="15%">Controlling Officer</th>
                                 <th width="15%">Department</th>
                                 <th width="15%">Designation</th>
-                                <th width="15%">Posting Department</th>
-                                <th width="8%">EDIT</th>
-                                <th width="8%">DELETE</th>
+                                <th width="13%">Posting Department</th>
+                                <th width="4%">EDIT</th>
+                                <th width="4%">DELETE</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for e in employees %}
-                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" {% if edit_id and e.id|string == edit_id|string %}style="background:#e8f0fe;"{% endif %}>
                                 <td align="center">{{ loop.index + pagination.per_page * (pagination.page - 1) }}</td>
                                 <td align="center">{{ e.empcode }}</td>
                                 <td>{{ e.empname }}</td>
-                                <td>{{ e.ctrl_name }}</td>
-                                <td>{{ e.dept_name }}</td>
-                                <td>{{ e.designation }}</td>
-                                <td>{{ e.posted_dept_name }}</td>
+                                <td>{{ e.ctrl_name or '' }}</td>
+                                <td>{{ e.dept_name or '' }}</td>
+                                <td>{{ e.designation or '' }}</td>
+                                <td>{{ e.posted_dept_name or ('-' if is_retired_mode else '') }}</td>
                                 <td align="center">
-                                    <a href="{{ url_for('establishment.employee_master', edit_id=e.id, page=pagination.page, s_emp_code=filters.empcode, s_emp_name=filters.empname) }}">
-                                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
+                                    <a href="{{ url_for(emp_ep, edit_id=e.id, page=pagination.page, **filter_query_args) }}#main_detail_section" title="Edit Employee">
+                                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
                                     </a>
                                 </td>
                                 <td align="center">
-                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
+                                    {% if perm.AllowDelete %}
+                                    <a href="javascript:void(0);" onclick="confirmDeleteEmp('{{ e.id }}', '{{ e.empcode|e }}')" title="Delete Employee">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                                    </a>
+                                    {% else %}
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon" style="opacity:0.4;">
+                                    {% endif %}
                                 </td>
                             </tr>
                             {% else %}
@@ -251,35 +260,35 @@
                             {% endfor %}
                         </tbody>
                     </table>
-                    <div style="margin-top:10px;">
+                    <div style="margin-top:8px;">
                         {% include 'includes/pagination.html' %}
                     </div>
                 </td>
             </tr>
 
             <!-- MAIN DETAIL SECTION -->
-            <tr><td colspan="7" height="20"></td></tr>
+            <tr><td colspan="7" height="16"></td></tr>
             <tr>
-                <td colspan="7" class="tablesubheading">
+                <td colspan="7" class="tablesubheading" id="main_detail_section">
                     <span class="subheadingborderbottom">Main Detail</span>
                 </td>
             </tr>
             <tr>
-                <td class="vtext" width="15%">Employee Code</td>
-                <td class="colon">:</td>
+                <td class="vtext" width="18%">Employee Code</td>
+                <td class="colon" width="1%">:</td>
                 <td class="required" width="30%">
-                    <input name="empcode" type="text" class="textbox w-150" value="{{ edit_data.empcode if edit_data else '' }}" readonly>
-                    <a href="javascript:void(0);" onclick="openEmpSearch('edit_id', '')">
-                        <img src="{{ url_for('static', filename='srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;">
+                    <input name="empcode" type="text" class="textbox w-150" value="{{ edit_data.empcode if edit_data else next_empcode }}" readonly>
+                    <a href="javascript:void(0);" onclick="openEmpSearch('edit_id', '')" title="Search Employee">
+                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;">
                     </a>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td width="2%"></td>
-                <td class="vtext" width="20%">Employee Code (M)</td>
-                <td class="colon">:</td>
-                <td class="required" width="25%">
-                    <input name="manualcode" type="text" class="textbox w-150" value="{{ edit_data.manualempcode if edit_data else '' }}">
-                    <span class="required">*</span>
+                <td class="vtext" width="18%">Employee Code (M)</td>
+                <td class="colon" width="1%">:</td>
+                <td class="required" width="30%">
+                    <input name="manualcode" type="text" class="textbox w-200" value="{{ edit_data.manualempcode if edit_data and edit_data.manualempcode else '' }}">
+                    <span class="required-star">*</span>
                 </td>
             </tr>
             <tr>
@@ -292,21 +301,21 @@
                         {% endfor %}
                     </select>
                     <input name="empname" type="text" class="textbox w-180" value="{{ edit_data.empname if edit_data else '' }}" required>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Father/Husband Name</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="fathername" type="text" class="textbox w-250" value="{{ edit_data.fathername if edit_data else '' }}"></td>
+                <td><input name="fathername" type="text" class="textbox w-250" value="{{ edit_data.fathername if edit_data and edit_data.fathername else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">ID Card No.</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="idcard" type="text" class="textbox w-250" value="{{ edit_data.idcard if edit_data else '' }}"></td>
+                <td><input name="idcard" type="text" class="textbox w-200" value="{{ edit_data.idcard if edit_data and edit_data.idcard else '' }}"></td>
                 <td></td>
                 <td class="vtext">Order No. of First Appointment</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="orderno" type="text" class="textbox w-250" value="{{ edit_data.first_order_no if edit_data else '' }}"></td>
+                <td><input name="orderno" type="text" class="textbox w-250" value="{{ edit_data.first_order_no if edit_data and edit_data.first_order_no else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Gender</td>
@@ -317,7 +326,7 @@
                         <option value="M" {% if edit_data and edit_data.gender == 'M' %}selected{% endif %}>Male</option>
                         <option value="F" {% if edit_data and edit_data.gender == 'F' %}selected{% endif %}>Female</option>
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Category</td>
@@ -329,7 +338,7 @@
                         <option value="{{ c.id }}" {% if edit_data and edit_data.fk_catid|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
             </tr>
             <tr>
@@ -342,66 +351,66 @@
                         <option value="{{ r.id }}" {% if edit_data and edit_data.fk_religionid|string == r.id|string %}selected{% endif %}>{{ r.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Marital Status</td>
                 <td class="colon">:</td>
                 <td class="required">
                     <select name="marital_id" class="dropdown w-200">
-                        <option value="">-- Select Status --</option>
+                        <option value="">-- Select Marital Status --</option>
                         {% for m in lookups.marital_statuses %}
                         <option value="{{ m.id }}" {% if edit_data and edit_data.martialstatus|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
             </tr>
             <tr>
                 <td class="vtext">Date of Birth</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input name="dob" type="date" class="textbox w-150" value="{{ edit_data.dob_fmt if edit_data else '' }}" required onchange="getretirement()">
-                    <span class="required">*</span>
+                    <input name="dob" id="txtDOB" type="text" class="textbox w-150 datepicker" value="{{ edit_data.dob_fmt if edit_data and edit_data.dob_fmt else '' }}" onchange="getretirement()">
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Email Id</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="email" type="text" class="textbox w-250" value="{{ edit_data.email if edit_data else '' }}"></td>
+                <td><input name="email" type="text" class="textbox w-250" value="{{ edit_data.email if edit_data and edit_data.email else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">PAN Number</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="panno" type="text" class="textbox w-150" value="{{ edit_data.panno if edit_data else '' }}"></td>
+                <td><input name="panno" type="text" class="textbox w-150" value="{{ edit_data.panno if edit_data and edit_data.panno else '' }}"></td>
                 <td></td>
                 <td class="vtext">ECR No.</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="ecrno" type="text" class="textbox w-250" value="{{ edit_data.ecrno if edit_data else '' }}"></td>
+                <td><input name="ecrno" type="text" class="textbox w-200" value="{{ edit_data.ecrno if edit_data and edit_data.ecrno is not none else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Aadhaar Number</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="aadhaarno" type="text" class="textbox w-150" value="{{ edit_data.AadhaarNo if edit_data else '' }}"></td>
+                <td><input name="aadhaarno" type="text" class="textbox w-150" value="{{ edit_data.AadhaarNo if edit_data and edit_data.AadhaarNo else '' }}"></td>
                 <td></td>
                 <td class="vtext">ECR Page No.</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="ecrpageno" type="text" class="textbox w-250" value="{{ edit_data.ecrpageno if edit_data else '' }}"></td>
+                <td><input name="ecrpageno" type="text" class="textbox w-200" value="{{ edit_data.ecrpageno if edit_data and edit_data.ecrpageno is not none else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Library Card Number</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input name="libcardno" type="text" class="textbox w-150" value="{{ edit_data.LibraryCardNo if edit_data else '' }}">
-                    <span class="required">*</span>
+                    <input name="libcardno" type="text" class="textbox w-150" value="{{ edit_data.LibraryCardNo if edit_data and edit_data.LibraryCardNo else '' }}">
+                    {% if not is_retired_mode %}<span class="required-star">*</span>{% endif %}
                 </td>
                 <td></td>
                 <td class="vtext">Remarks</td>
                 <td class="colon">:</td>
-                <td><textarea name="remarks" class="textbox w-250" rows="2">{{ edit_data.remarks if edit_data else '' }}</textarea></td>
+                <td><textarea name="remarks" class="textbox w-250" rows="2">{{ edit_data.remarks if edit_data and edit_data.remarks else '' }}</textarea></td>
             </tr>
 
-            <!-- BANK DETAILS SECTION -->
-            <tr><td colspan="7" height="20"></td></tr>
+            <!-- BANK DETAIL SECTION -->
+            <tr><td colspan="7" height="16"></td></tr>
             <tr>
                 <td colspan="7" class="tablesubheading">
                     <span class="subheadingborderbottom">Bank Detail</span>
@@ -412,22 +421,22 @@
                 <td class="colon">:</td>
                 <td class="required">
                     <select name="paymode" class="dropdown w-150">
-                        <option value="B" {% if edit_data and edit_data.paymode == 'B' %}selected{% endif %}>Bank</option>
+                        <option value="B" {% if not edit_data or edit_data.paymode == 'B' %}selected{% endif %}>Bank</option>
                         <option value="Q" {% if edit_data and edit_data.paymode == 'Q' %}selected{% endif %}>Cheque</option>
                         <option value="C" {% if edit_data and edit_data.paymode == 'C' %}selected{% endif %}>Cash</option>
                         <option value="D" {% if edit_data and edit_data.paymode == 'D' %}selected{% endif %}>Direct</option>
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Account No.</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="accno" type="text" class="textbox w-200" value="{{ edit_data.bankaccountno if edit_data else '' }}"></td>
+                <td><input name="accno" type="text" class="textbox w-200" value="{{ edit_data.bankaccountno if edit_data and edit_data.bankaccountno else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Bank</td>
                 <td class="colon">:</td>
-                <td class="required">
+                <td>
                     <select name="bank_id" class="dropdown w-250">
                         <option value="">-- Select Bank --</option>
                         {% for b in lookups.banks %}
@@ -439,7 +448,7 @@
             </tr>
 
             <!-- OTHER DETAIL SECTION -->
-            <tr><td colspan="7" height="20"></td></tr>
+            <tr><td colspan="7" height="16"></td></tr>
             <tr>
                 <td colspan="7" class="tablesubheading">
                     <span class="subheadingborderbottom">Other Detail</span>
@@ -449,20 +458,20 @@
                 <td class="vtext">Actual Controlling Office</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="actual_ctrl_id" class="dropdown w-250">
-                        <option value="">--Select Controlling Office</option>
+                    <select name="actual_ctrl_id" id="actual_ctrl_id" class="dropdown w-250">
+                        <option value="">--Select Controlling Office--</option>
                         {% for c in lookups.controlling_offices %}
                         <option value="{{ c.id }}" {% if edit_data and edit_data.fk_controllingid|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Posting Controlling Office</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="posted_ctrl_id" class="dropdown w-250">
-                        <option value="">--Select Controlling Office</option>
+                    <select name="posted_ctrl_id" id="posted_ctrl_id" class="dropdown w-250">
+                        <option value="">--Select Controlling Office--</option>
                         {% for c in lookups.controlling_offices %}
                         <option value="{{ c.id }}" {% if edit_data and edit_data.fk_postedcontrollingid|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                         {% endfor %}
@@ -473,19 +482,19 @@
                 <td class="vtext">Actual DDO</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="actual_ddo_id" class="dropdown w-250">
+                    <select name="actual_ddo_id" id="actual_ddo_id" class="dropdown w-250" data-current="{{ edit_data.fk_ddoid if edit_data and edit_data.fk_ddoid else '' }}">
                         <option value="">--Select DDO--</option>
                         {% for d in lookups.ddos %}
                         <option value="{{ d.id }}" {% if edit_data and edit_data.fk_ddoid|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Posting DDO</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="posted_ddo_id" class="dropdown w-250">
+                    <select name="posted_ddo_id" id="posted_ddo_id" class="dropdown w-250" data-current="{{ edit_data.postingddo if edit_data and edit_data.postingddo else '' }}">
                         <option value="">--Select DDO--</option>
                         {% for d in lookups.ddos %}
                         <option value="{{ d.id }}" {% if edit_data and edit_data.postingddo|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
@@ -497,22 +506,22 @@
                 <td class="vtext">Actual Location</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="actual_loc_id" class="dropdown w-250">
-                        <option value="">-- Select Posting Location --</option>
+                    <select name="actual_loc_id" id="actual_loc_id" class="dropdown w-250" data-current="{{ edit_data.fk_locid if edit_data and edit_data.fk_locid else '' }}">
+                        <option value="">--Select Location--</option>
                         {% for l in lookups.locations %}
                         <option value="{{ l.id }}" {% if edit_data and edit_data.fk_locid|string == l.id|string %}selected{% endif %}>{{ l.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Posting Location</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="posted_loc_id" class="dropdown w-250">
+                <td>
+                    <select name="posted_loc_id" id="posted_loc_id" class="dropdown w-250" data-current="{{ edit_data.posted_loc_id if edit_data and edit_data.posted_loc_id else '' }}">
                         <option value="">--Select Location--</option>
                         {% for l in lookups.locations %}
-                        <option value="{{ l.id }}" {% if edit_data and edit_data.fk_postedlocid|string == l.id|string %}selected{% endif %}>{{ l.name }}</option>
+                        <option value="{{ l.id }}" {% if edit_data and edit_data.posted_loc_id|string == l.id|string %}selected{% endif %}>{{ l.name }}</option>
                         {% endfor %}
                     </select>
                 </td>
@@ -521,19 +530,19 @@
                 <td class="vtext">Actual Department</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="actual_dept_id" class="dropdown w-250">
+                    <select name="actual_dept_id" id="actual_dept_id" class="dropdown w-250" data-current="{{ edit_data.fk_deptid if edit_data and edit_data.fk_deptid else '' }}">
                         <option value="">--Select Department--</option>
                         {% for d in lookups.departments %}
                         <option value="{{ d.id }}" {% if edit_data and edit_data.fk_deptid|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Posted Department</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="posted_dept_id" class="dropdown w-250">
+                <td>
+                    <select name="posted_dept_id" id="posted_dept_id" class="dropdown w-250" data-current="{{ edit_data.fk_Pdeptid if edit_data and edit_data.fk_Pdeptid else '' }}">
                         <option value="">--Select Department--</option>
                         {% for d in lookups.departments %}
                         <option value="{{ d.id }}" {% if edit_data and edit_data.fk_Pdeptid|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
@@ -544,8 +553,8 @@
             <tr>
                 <td class="vtext">Section</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="section_id" class="dropdown w-200">
+                <td>
+                    <select name="section_id" id="section_id" class="dropdown w-250" data-current="{{ edit_data.fk_sectionid if edit_data and edit_data.fk_sectionid else '' }}">
                         <option value="">-- Select Section --</option>
                         {% for s in lookups.sections %}
                         <option value="{{ s.id }}" {% if edit_data and edit_data.fk_sectionid|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
@@ -555,8 +564,8 @@
                 <td></td>
                 <td class="vtext">Posted Section</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="posted_section_id" class="dropdown w-200">
+                <td>
+                    <select name="posted_section_id" id="posted_section_id" class="dropdown w-250" data-current="{{ edit_data.fk_postedsectionid if edit_data and edit_data.fk_postedsectionid else '' }}">
                         <option value="">-- Select Section --</option>
                         {% for s in lookups.sections %}
                         <option value="{{ s.id }}" {% if edit_data and edit_data.fk_postedsectionid|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
@@ -568,19 +577,21 @@
                 <td class="vtext">Date of Appointment</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input name="doa" type="date" class="textbox w-150" value="{{ edit_data.doa_fmt if edit_data else '' }}">
-                    <span class="required">*</span>
+                    <input name="doa" type="text" class="textbox w-150 datepicker" value="{{ edit_data.doa_fmt if edit_data and edit_data.doa_fmt else '' }}">
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Date of Joining</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input name="doj" type="date" class="textbox w-150" value="{{ edit_data.doj_fmt if edit_data else '' }}">
-                    <span class="required">*</span>
+                    <input name="doj" type="text" class="textbox w-150 datepicker" value="{{ edit_data.doj_fmt if edit_data and edit_data.doj_fmt else '' }}">
+                    <span class="required-star">*</span>
+                    {% if not is_retired_mode %}
                     <select name="joining_time" class="dropdown w-100">
-                        <option value="F" {% if edit_data and edit_data.AppointmentTime == 'F' %}selected{% endif %}>Fore Noon</option>
+                        <option value="F" {% if not edit_data or edit_data.AppointmentTime == 'F' %}selected{% endif %}>Fore Noon</option>
                         <option value="A" {% if edit_data and edit_data.AppointmentTime == 'A' %}selected{% endif %}>After Noon</option>
                     </select>
+                    {% endif %}
                 </td>
             </tr>
             <tr>
@@ -588,7 +599,7 @@
                 <td class="colon">:</td>
                 <td>
                     <select name="discipline_id" class="dropdown w-250">
-                        <option value=""> -- Select Discipline Name --</option>
+                        <option value="">-- Select Discipline Name --</option>
                         {% for d in lookups.disciplines %}
                         <option value="{{ d.id }}" {% if edit_data and edit_data.fk_disid|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                         {% endfor %}
@@ -597,19 +608,19 @@
                 <td></td>
                 <td class="vtext">Last Appointment Date</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <input name="last_doa" type="date" class="textbox w-150" value="{{ edit_data.last_doa_fmt if edit_data else '' }}">
+                <td>
+                    <input name="last_doa" type="text" class="textbox w-150 datepicker" value="{{ edit_data.last_doa_fmt if edit_data and edit_data.last_doa_fmt else '' }}">
                 </td>
             </tr>
             <tr>
                 <td class="vtext">Date of Retirement</td>
                 <td class="colon">:</td>
-                <td><input name="dor" type="date" id="txtDOR" class="textbox w-150" value="{{ edit_data.dor_fmt if edit_data else '' }}" readonly></td>
+                <td><input name="dor" type="text" id="txtDOR" class="textbox w-150 datepicker" value="{{ edit_data.dor_fmt if edit_data and edit_data.dor_fmt else '' }}"></td>
                 <td></td>
                 <td class="vtext">Last Joining Date</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <input name="last_doj" type="date" class="textbox w-150" value="{{ edit_data.last_doj_fmt if edit_data else '' }}">
+                <td>
+                    <input name="last_doj" type="text" class="textbox w-150 datepicker" value="{{ edit_data.last_doj_fmt if edit_data and edit_data.last_doj_fmt else '' }}">
                 </td>
             </tr>
             <tr>
@@ -617,30 +628,30 @@
                 <td class="colon">:</td>
                 <td class="required">
                     <select name="nature_id" class="dropdown w-250">
-                        <option value=""> -- Select Nature Type --</option>
+                        <option value="">-- Select Nature Type --</option>
                         {% for n in lookups.nature_types %}
                         <option value="{{ n.id }}" {% if edit_data and edit_data.fk_natureid|string == n.id|string %}selected{% endif %}>{{ n.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Employee's Left Status</td>
                 <td class="colon">:</td>
-                <td class="required">
+                <td>
                     <select name="left_status" class="dropdown w-100">
-                        <option value="N" {% if edit_data and edit_data.employeeleftstatus == 'N' %}selected{% endif %}>NO</option>
+                        <option value="N" {% if not edit_data or edit_data.employeeleftstatus == 'N' %}selected{% endif %}>NO</option>
                         <option value="Y" {% if edit_data and edit_data.employeeleftstatus == 'Y' %}selected{% endif %}>YES</option>
                     </select>
                     <select name="left_reason" class="dropdown w-150">
-                        <option value="N">-- Select Reason --</option>
-                        <option value="R">Retirement</option>
-                        <option value="D">Death</option>
-                        <option value="G">Resignation</option>
-                        <option value="T">Termination</option>
-                        <option value="U">Deputation</option>
-                        <option value="V">Voluntary Retirement</option>
-                        <option value="S">Supermation</option>
+                        <option value="N" {% if not edit_data or edit_data.leftreason == 'N' %}selected{% endif %}>-- Select Reason --</option>
+                        <option value="R" {% if edit_data and edit_data.leftreason == 'R' %}selected{% endif %}>Retirement</option>
+                        <option value="D" {% if edit_data and edit_data.leftreason == 'D' %}selected{% endif %}>Death</option>
+                        <option value="G" {% if edit_data and edit_data.leftreason == 'G' %}selected{% endif %}>Resignation</option>
+                        <option value="T" {% if edit_data and edit_data.leftreason == 'T' %}selected{% endif %}>Termination</option>
+                        <option value="U" {% if edit_data and edit_data.leftreason == 'U' %}selected{% endif %}>Deputation</option>
+                        <option value="V" {% if edit_data and edit_data.leftreason == 'V' %}selected{% endif %}>Voluntary Retirement</option>
+                        <option value="S" {% if edit_data and edit_data.leftreason == 'S' %}selected{% endif %}>Supermation</option>
                     </select>
                 </td>
             </tr>
@@ -648,81 +659,81 @@
                 <td class="vtext">Fund Type</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="fund_id" class="dropdown w-250">
-                        <option value=""> -- Select Fund Type --</option>
+                    <select name="fund_id" id="fund_id" class="dropdown w-250">
+                        <option value="">-- Select Fund Type --</option>
                         {% for f in lookups.fund_types %}
                         <option value="{{ f.id }}" {% if edit_data and edit_data.fk_fundid|string == f.id|string %}selected{% endif %}>{{ f.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    {% if not is_retired_mode %}<span class="required-star">*</span>{% endif %}
                 </td>
                 <td></td>
                 <td class="vtext">Leaving Date</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <input name="left_date" type="date" class="textbox w-150" value="{{ edit_data.left_date_fmt if edit_data else '' }}">
+                <td>
+                    <input name="left_date" type="text" class="textbox w-150 datepicker" value="{{ edit_data.left_date_fmt if edit_data and edit_data.left_date_fmt else '' }}">
                 </td>
             </tr>
             <tr>
                 <td class="vtext">Scheme</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="scheme_id" class="dropdownlong w-250">
+                    <select name="scheme_id" id="scheme_id" class="dropdown w-250" data-current="{{ edit_data.scheme_group_id if edit_data and edit_data.scheme_group_id else '' }}">
                         <option value="">--Select Scheme Group--</option>
                         {% for s in lookups.scheme_groups %}
-                        <option value="{{ s.id }}" {% if edit_data and edit_data.fk_subanc|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                        <option value="{{ s.id }}" {% if edit_data and edit_data.scheme_group_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    {% if not is_retired_mode %}<span class="required-star">*</span>{% endif %}
                 </td>
+                <td colspan="4"></td>
             </tr>
             <tr>
                 <td class="vtext">Scheme Code</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="scheme_code_id" class="dropdownlong w-250">
-                        <option value=""> -- Select Scheme Code --</option>
+                    <select name="scheme_code_id" id="scheme_code_id" class="dropdown w-250" data-current="{{ edit_data.scheme_code_id if edit_data and edit_data.scheme_code_id else '' }}">
+                        <option value="">-- Select Scheme Code --</option>
                         {% for s in lookups.schemes %}
-                        <option value="{{ s.id }}" {% if edit_data and edit_data.fk_anc|string == s.id|string %}selected{% endif %}>{{ s.id }} | {{ s.name }}</option>
+                        <option value="{{ s.id }}" {% if edit_data and edit_data.scheme_code_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    {% if not is_retired_mode %}<span class="required-star">*</span>{% endif %}
                 </td>
                 <td></td>
                 <td class="vtext">Leaving Remarks</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="left_remarks" type="text" class="textbox w-250" value="{{ edit_data.leftremarks if edit_data else '' }}"></td>
+                <td><input name="left_remarks" type="text" class="textbox w-250" value="{{ edit_data.leftremarks if edit_data and edit_data.leftremarks else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Reporting To</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="reporting_to" class="dropdownlong w-250">
+                <td>
+                    <select name="reporting_to" class="dropdown w-250">
                         <option value="">-- Select Reporting To --</option>
                         {% for e in lookups.employees %}
                         <option value="{{ e.id }}" {% if edit_data and edit_data.reportingto == e.id %}selected{% endif %}>{{ e.name }}</option>
                         {% endfor %}
                     </select>
                 </td>
+                <td colspan="4"></td>
             </tr>
             <tr>
                 <td class="vtext">Increment Due Date</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <input name="inc_date" type="date" class="textbox w-150" value="{{ edit_data.inc_date_fmt if edit_data else '' }}">
-                    <span class="required">*</span>
+                <td>
+                    <input name="inc_date" type="text" class="textbox w-150 datepicker" value="{{ edit_data.inc_date_fmt if edit_data and edit_data.inc_date_fmt else '' }}">
                 </td>
                 <td></td>
                 <td class="vtext">PF Bank</td>
                 <td class="colon">:</td>
-                <td class="required">
+                <td>
                     <select name="pf_bank_id" class="dropdown w-250">
                         <option value="">--Select PF Bank--</option>
                         {% for b in lookups.banks %}
-                        <option value="{{ b.id }}" {% if edit_data and edit_data.fk_bankid|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                        <option value="{{ b.id }}" {% if edit_data and edit_data.pf_bank_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
                 </td>
             </tr>
             <tr>
@@ -730,45 +741,37 @@
                 <td class="colon">:</td>
                 <td><input type="checkbox" name="on_deputation" value="1" {% if edit_data and edit_data.ondeputation %}checked{% endif %}></td>
                 <td></td>
-            <tr>
                 <td class="vtext">PF Number/PRAN Number</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="pf_no" type="text" class="textbox w-150" value="{{ edit_data.gpfno if edit_data else '' }}"></td>
-                <td></td>
+                <td><input name="pf_no" type="text" class="textbox w-200" value="{{ edit_data.gpfno if edit_data and edit_data.gpfno else '' }}"></td>
+            </tr>
+            <tr>
                 <td class="vtext">Welfare Number</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="welfare_no" type="text" class="textbox w-250" value="{{ edit_data.mbfno if edit_data else '' }}"></td>
+                <td><input name="welfare_no" type="text" class="textbox w-200" value="{{ edit_data.mbfno if edit_data and edit_data.mbfno else '' }}"></td>
+                <td></td>
+                <td class="vtext">From DDO</td>
+                <td class="colon">:</td>
+                <td><input name="from_ddo" type="text" class="textbox w-250" value="{{ edit_data.fromddo if edit_data and edit_data.fromddo else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">PF Balance</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="pf_balance" type="text" class="textbox w-150" value="{{ edit_data.gpf_balance if edit_data else '0' }}"></td>
+                <td><input name="pf_balance" type="text" class="textbox w-150" value="{{ edit_data.gpf_balance if edit_data and edit_data.gpf_balance is not none else '' }}"></td>
                 <td></td>
-                <td class="vtext">From DDO</td>
-                <td class="colon">:</td>
-                <td class="required"><input name="from_ddo" type="text" class="textbox w-250" value="{{ edit_data.fromddo if edit_data else '' }}"></td>
-            </tr>
-            <tr>
                 <td class="vtext">PG Teacher Code</td>
                 <td class="colon">:</td>
-                <td><input name="pg_teacher_code" type="text" class="textbox w-150" value="{{ edit_data.pgteachercode if edit_data else '' }}"></td>
-                <td></td>
-                <td class="vtext">PF Type</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="text" class="textbox w-150" value="{{ edit_data.pftype_desc if edit_data else '' }}" readonly>
-                </td>
-            </tr>
+                <td><input name="pg_teacher_code" type="text" class="textbox w-200" value="{{ edit_data.pgteachercode if edit_data and edit_data.pgteachercode else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">SI Prem. No.</td>
                 <td class="colon">:</td>
-                <td><input name="si_prem_no" type="text" class="textbox w-250" value="{{ edit_data.sipremno if edit_data else '' }}"></td>
+                <td><input name="si_prem_no" type="text" class="textbox w-200" value="{{ edit_data.sipremno if edit_data and edit_data.sipremno else '' }}"></td>
                 <td></td>
                 <td class="vtext">Association</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="asso_id" class="dropdown w-200">
+                    <select name="asso_id" class="dropdown w-250">
                         <option value="">-- Select Association --</option>
                         {% for a in lookups.associations %}
                         <option value="{{ a.id }}" {% if edit_data and edit_data.fK_Asso_ID|string == a.id|string %}selected{% endif %}>{{ a.name }}</option>
@@ -779,69 +782,82 @@
             <tr>
                 <td class="vtext">Additional Charge</td>
                 <td class="colon">:</td>
-                <td><input name="add_charge" type="text" class="textbox w-250" value="{{ edit_data.addcharge if edit_data else '' }}"></td>
+                <td><input name="add_charge" type="text" class="textbox w-250" value="{{ edit_data.addcharge if edit_data and edit_data.addcharge else '' }}"></td>
                 <td></td>
                 <td class="vtext">Type of Medical Allowance</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="medical_allowance_type" class="dropdown w-200">
+                <td>
+                    <select name="medical_allowance_type" class="dropdown w-250">
+                        <option value="">-- Select Medical Allowance Type --</option>
                         <option value="F" {% if edit_data and edit_data.typeofallowance == 'F' %}selected{% endif %}>Fixed Medical Allowance</option>
-                        <option value="C" {% if edit_data and edit_data.typeofallowance == 'C' %}selected{% endif %}>Chronic Patient reimbursement </option>
-                        <option value="W" {% if edit_data and edit_data.typeofallowance == 'W' %}selected{% endif %}>Without Medical Allowance </option>
+                        <option value="C" {% if edit_data and edit_data.typeofallowance == 'C' %}selected{% endif %}>Chronic Patient reimbursement</option>
+                        <option value="W" {% if edit_data and edit_data.typeofallowance == 'W' %}selected{% endif %}>Without Medical Allowance</option>
                     </select>
                 </td>
             </tr>
             <tr>
                 <td class="vtext">Employee Type</td>
                 <td class="colon">:</td>
-                <td class="required">
+                <td>
                     <select name="emp_type" class="dropdown w-150">
-                        <option value="H">HAU</option>
-                        <option value="S">State Govt.</option>
+                        <option value="H" {% if not edit_data or edit_data.emp_type_code != 'S' %}selected{% endif %}>HAU</option>
+                        <option value="S" {% if edit_data and edit_data.emp_type_code == 'S' %}selected{% endif %}>State Govt.</option>
                     </select>
                 </td>
                 <td></td>
-                <td class="vtext">Medical Allowance Effective From</td>
+                <td class="vtext">{{ 'Effective From' if is_retired_mode else 'Medical Allowance Effective From' }}</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="med_eff_date" type="date" class="textbox w-150" value="{{ edit_data.med_eff_date_fmt if edit_data else '' }}"></td>
+                <td><input name="med_eff_date" type="text" class="textbox w-150 datepicker" value="{{ edit_data.med_eff_date_fmt if edit_data and edit_data.med_eff_date_fmt else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Stop Salary</td>
                 <td class="colon">:</td>
-                <td class="required"><input type="checkbox" name="stop_salary" value="1" {% if edit_data and edit_data.stopsalary %}checked{% endif %}></td>
+                <td><input type="checkbox" name="stop_salary" id="chkStopSal" value="1" {% if edit_data and edit_data.stopsalary %}checked{% endif %} onchange="toggleStopSalDate()"></td>
                 <td></td>
                 <td class="vtext">Is Handicapped?</td>
                 <td class="colon">:</td>
-                <td class="required"><input type="checkbox" name="is_handicap" value="1" {% if edit_data and edit_data.ishandicap %}checked{% endif %}></td>
+                <td><input type="checkbox" name="is_handicap" value="1" {% if edit_data and edit_data.ishandicap %}checked{% endif %}></td>
             </tr>
+            {% if not is_retired_mode %}
+            <tr>
+                <td class="vtext">Stop Salary Effective From</td>
+                <td class="colon">:</td>
+                <td>
+                    <span id="pnlStopSalary" style="{% if not (edit_data and (edit_data.stopsalary or edit_data.stop_sal_date_fmt)) %}display:none;{% endif %}">
+                        <input name="stop_sal_date" type="text" class="textbox w-150 datepicker" value="{{ edit_data.stop_sal_date_fmt if edit_data and edit_data.stop_sal_date_fmt else '' }}">
+                    </span>
+                </td>
+                <td colspan="4"></td>
+            </tr>
+            {% endif %}
             <tr>
                 <td class="vtext">Stop GPF</td>
                 <td class="colon">:</td>
-                <td class="required"><input type="checkbox" name="stop_gpf" value="1" {% if edit_data and edit_data.stoppf %}checked{% endif %}></td>
+                <td><input type="checkbox" name="stop_gpf" value="1" {% if edit_data and edit_data.stoppf %}checked{% endif %}></td>
                 <td></td>
                 <td class="vtext">Stop Attendance</td>
                 <td class="colon">:</td>
-                <td class="required"><input type="checkbox" name="stop_attendance" value="1" {% if edit_data and edit_data.stopattendance %}checked{% endif %}></td>
+                <td><input type="checkbox" name="stop_attendance" value="1" {% if edit_data and edit_data.stopattendance %}checked{% endif %}></td>
             </tr>
             <tr>
                 <td class="vtext">HRA/HRD Not Applicable</td>
                 <td class="colon">:</td>
-                <td class="required"><input type="checkbox" name="hra_not_app" value="1" {% if edit_data and edit_data.hrahrdnotapplicable %}checked{% endif %}></td>
+                <td><input type="checkbox" name="hra_not_app" value="1" {% if edit_data and edit_data.hrahrdnotapplicable %}checked{% endif %}></td>
                 <td></td>
                 <td class="vtext">Is Gazetted?</td>
                 <td class="colon">:</td>
-                <td class="required"><input type="checkbox" name="is_gazetted" value="1" {% if edit_data and edit_data.isgazetted %}checked{% endif %}></td>
+                <td><input type="checkbox" name="is_gazetted" value="1" {% if edit_data and edit_data.isgazetted %}checked{% endif %}></td>
             </tr>
             <tr>
                 <td colspan="3"></td>
                 <td></td>
                 <td class="vtext">Work Details</td>
                 <td class="colon">:</td>
-                <td class="required"><textarea name="work_details" class="textbox w-250" rows="2">{{ edit_data.workdetails if edit_data else '' }}</textarea></td>
+                <td><textarea name="work_details" class="textbox w-250" rows="2">{{ edit_data.workdetails if edit_data and edit_data.workdetails else '' }}</textarea></td>
             </tr>
 
             <!-- DEFINE SALARY STRUCTURE SECTION -->
-            <tr><td colspan="7" height="20"></td></tr>
+            <tr><td colspan="7" height="16"></td></tr>
             <tr>
                 <td colspan="7" class="tablesubheading">
                     <span class="subheadingborderbottom">Define Salary Structure</span>
@@ -852,17 +868,19 @@
                 <td class="colon">:</td>
                 <td class="required">
                     <select name="sal_type_id" class="dropdown w-200">
+                        <option value="0">-- Select Salary Type --</option>
                         {% for s in lookups.salary_types %}
                         <option value="{{ s.id }}" {% if edit_data and edit_data.fk_saltypeid|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Posting Station</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="posting_city_id" class="dropdown w-200">
+                <td>
+                    <select name="posting_city_id" class="dropdown w-250">
+                        <option value="">-- Select Posting City --</option>
                         {% for c in lookups.cities %}
                         <option value="{{ c.id }}" {% if edit_data and edit_data.fk_cityid|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                         {% endfor %}
@@ -874,40 +892,41 @@
                 <td class="colon">:</td>
                 <td class="required">
                     <select name="post_desg_id" class="dropdown w-250">
+                        <option value="">-- Select Designation --</option>
                         {% for d in lookups.designations %}
                         <option value="{{ d.id }}" {% if edit_data and edit_data.fk_desgid|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Working Designation</td>
                 <td class="colon">:</td>
                 <td class="required">
                     <select name="working_desg_id" class="dropdown w-250">
+                        <option value="">-- Select Designation --</option>
                         {% for d in lookups.designations %}
-                        <option value="{{ d.id }}" {% if edit_data and edit_data.fk_desgid|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                        <option value="{{ d.id }}" {% if edit_data and (edit_data.fk_pdesgid or edit_data.fk_desgid)|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
             </tr>
             <tr>
                 <td class="vtext">Department Specialization</td>
                 <td class="colon">:</td>
-                <td class="required">
+                <td>
                     <select name="spec_id" class="dropdown w-250">
                         <option value="">-- Select Specialization --</option>
                         {% for s in lookups.specializations %}
                         <option value="{{ s.id }}" {% if edit_data and edit_data.fK_DesignspecId|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Posted Department Specialization</td>
                 <td class="colon">:</td>
-                <td class="required">
+                <td>
                     <select name="posted_spec_id" class="dropdown w-250">
                         <option value="">-- Select Specialization --</option>
                         {% for s in lookups.specializations %}
@@ -920,66 +939,78 @@
                 <td class="vtext">Grade</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="grade_id" class="dropdown w-250">
+                    <select name="grade_id" id="grade_id" class="dropdown w-250">
+                        <option value="">-- Select Grade --</option>
                         {% for g in lookups.grades %}
                         <option value="{{ g.id }}" {% if edit_data and edit_data.fk_gradeid|string == g.id|string %}selected{% endif %}>{{ g.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
                 <td></td>
                 <td class="vtext">Current Grade</td>
                 <td class="colon">:</td>
                 <td class="required">
                     <select name="current_grade_id" class="dropdown w-250">
+                        <option value="">--Select Current Grade--</option>
                         {% for g in lookups.grades %}
                         <option value="{{ g.id }}" {% if edit_data and edit_data.fk_cgradeid|string == g.id|string %}selected{% endif %}>{{ g.name }}</option>
                         {% endfor %}
                     </select>
-                    <span class="required">*</span>
+                    <span class="required-star">*</span>
                 </td>
             </tr>
             <tr>
                 <td class="vtext">Level Type</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="level_type" class="dropdown w-150">
-                        <option value="ACADEMIC">Academic Level</option>
+                <td>
+                    <select name="level_type" id="level_type" class="dropdown w-200">
+                        <option value="0">--Select Level--</option>
+                        {% for lt in lookups.level_types %}
+                        <option value="{{ lt.id }}" {% if edit_data and edit_data.level_type|string == lt.id|string %}selected{% endif %}>{{ lt.name }}</option>
+                        {% endfor %}
                     </select>
                 </td>
                 <td></td>
                 <td class="vtext">Level Number</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="level_name" class="dropdown w-150">
-                        <option value="14">L14</option>
+                <td>
+                    <select name="level_name" id="level_name" class="dropdown w-200">
+                        <option value="">--Select Level Number--</option>
+                        {% for ln in lookups.level_numbers %}
+                        <option value="{{ ln.id }}" {% if edit_data and edit_data.level_name|string == ln.id|string %}selected{% endif %}>{{ ln.name }}</option>
+                        {% endfor %}
                     </select>
                 </td>
             </tr>
             <tr>
                 <td class="vtext">Cell Number</td>
                 <td class="colon">:</td>
-                <td class="required">
-                    <select name="cell_number" class="dropdown w-150">
-                        <option value="10">10</option>
+                <td>
+                    <select name="cell_number" id="cell_number" class="dropdown w-200">
+                        <option value="">--Select Cell Number--</option>
+                        {% for cn in lookups.cell_numbers %}
+                        <option value="{{ cn.id }}" {% if edit_data and edit_data.cell_number|string == cn.id|string %}selected{% endif %}>{{ cn.name }}</option>
+                        {% endfor %}
                     </select>
                 </td>
                 <td></td>
                 <td class="vtext">Grade Pay</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="gradepay" type="text" class="textbox w-150" value="{{ edit_data.gradepay if edit_data else '' }}"></td>
+                <td><input name="gradepay" type="text" class="textbox w-150" value="{{ edit_data.gradepay if edit_data and edit_data.gradepay is not none else '0' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Current Grade Pay</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="cgradepay" type="text" class="textbox w-150" value="{{ edit_data.cgradepay if edit_data else '' }}"></td>
+                <td><input name="cgradepay" type="text" class="textbox w-150" value="{{ edit_data.cgradepay if edit_data and edit_data.cgradepay is not none else '0' }}"></td>
                 <td></td>
                 <td class="vtext">PF Type</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="pf_type" class="dropdown w-100">
-                        <option value="G" {% if edit_data and edit_data.pftype_code == 'G' %}selected{% endif %}>GPF</option>
+                    <select name="pf_type" class="dropdown w-150">
+                        <option value="">-- Select PF Type --</option>
                         <option value="C" {% if edit_data and edit_data.pftype_code == 'C' %}selected{% endif %}>CPF/EPF</option>
+                        <option value="G" {% if edit_data and edit_data.pftype_code == 'G' %}selected{% endif %}>GPF</option>
                         <option value="P" {% if edit_data and edit_data.pftype_code == 'P' %}selected{% endif %}>NPS</option>
                     </select>
                 </td>
@@ -988,97 +1019,166 @@
                 <td class="vtext">Quarter No.</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="quarter_id" class="dropdown w-200">
+                    <select name="quarter_id" class="dropdown w-250">
                         <option value="">-- Select Quarter --</option>
+                        {% for q in lookups.quarters %}
+                        <option value="{{ q.id }}" {% if edit_data and edit_data.fk_quarterid|string == q.id|string %}selected{% endif %}>{{ q.name }}</option>
+                        {% endfor %}
                     </select>
                 </td>
                 <td></td>
                 <td class="vtext">Basic</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="basic" type="text" class="textbox w-150" value="{{ edit_data.curbasic if edit_data else '0' }}"> *</td>
+                <td class="required">
+                    <input name="basic" id="txtBasic" type="text" class="textbox w-150" value="{{ edit_data.curbasic if edit_data and edit_data.curbasic is not none else '0' }}">
+                    <span class="required-star">*</span>
+                </td>
             </tr>
-            <tr>
-                <td class="vtext">Quarter Effective From</td>
-                <td class="colon">:</td>
-                <td><input name="qtr_eff_date" type="date" class="textbox w-150" value="{{ edit_data.qtr_eff_date_fmt if edit_data else '' }}"></td>
-            </tr>
+            {% if is_retired_mode %}
             <tr>
                 <td class="vtext">Increment Percentage</td>
                 <td class="colon">:</td>
-                <td class="required"><input name="inc_percentage" type="text" class="textbox w-150" value="{{ edit_data.nextincamount if edit_data else '0' }}"></td>
+                <td><input name="inc_percentage" type="text" class="textbox w-150" value="{{ edit_data.nextincamount if edit_data and edit_data.nextincamount is not none else '3' }}"></td>
                 <td></td>
+                <td class="vtext">Special Pay</td>
+                <td class="colon">:</td>
+                <td><input name="specialpay" type="text" class="textbox w-150" value="{{ edit_data.specialpay if edit_data and edit_data.specialpay is not none else '0' }}"></td>
+            </tr>
+            <tr>
                 <td class="vtext">Current Special Pay</td>
                 <td class="colon">:</td>
-                <td><input name="cspecialpay" type="text" class="textbox w-150" value="{{ edit_data.cspecialpay if edit_data else '0' }}"></td>
+                <td><input name="cspecialpay" type="text" class="textbox w-150" value="{{ edit_data.cspecialpay if edit_data and edit_data.cspecialpay is not none else '0' }}"></td>
+                <td></td>
+                <td class="vtext">CA</td>
+                <td class="colon">:</td>
+                <td><input name="ca" type="text" class="textbox w-150" value="{{ edit_data.ca if edit_data and edit_data.ca is not none else '0' }}" disabled></td>
             </tr>
             <tr>
                 <td class="vtext">Current CA</td>
                 <td class="colon">:</td>
-                <td><input name="cuca" type="text" class="textbox w-150" value="{{ edit_data.cuca if edit_data else '0' }}"></td>
+                <td><input name="cuca" type="text" class="textbox w-150" value="{{ edit_data.cuca if edit_data and edit_data.cuca is not none else '0' }}"></td>
                 <td></td>
+                <td class="vtext">Special Allowance</td>
+                <td class="colon">:</td>
+                <td><input name="specialallowance" type="text" class="textbox w-150" value="{{ edit_data.specialallowance if edit_data and edit_data.specialallowance is not none else '0' }}" disabled></td>
+            </tr>
+            <tr>
                 <td class="vtext">Current Special Allowance</td>
                 <td class="colon">:</td>
-                <td><input name="cspecialallowance" type="text" class="textbox w-150" value="{{ edit_data.cspecialallowance if edit_data else '0' }}"></td>
+                <td><input name="cspecialallowance" type="text" class="textbox w-150" value="{{ edit_data.cspecialallowance if edit_data and edit_data.cspecialallowance is not none else '' }}"></td>
+                <td></td>
+                <td class="vtext">Personal Pay</td>
+                <td class="colon">:</td>
+                <td><input name="personalpay" type="text" class="textbox w-150" value="{{ edit_data.personalpay if edit_data and edit_data.personalpay is not none else '0' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Phd. Allowance</td>
                 <td class="colon">:</td>
-                <td><input name="phd_allowance" type="text" class="textbox w-150" value="{{ edit_data.PhdAllowance if edit_data else '0' }}"></td>
+                <td><input name="phd_allowance" type="text" class="textbox w-150" value="{{ edit_data.PhdAllowance if edit_data and edit_data.PhdAllowance is not none else '0' }}"></td>
                 <td></td>
                 <td class="vtext">GPF Share Percentage</td>
                 <td class="colon">:</td>
-                <td><input name="gpf_share" type="text" class="textbox w-150" value="{{ edit_data.gpf_share_pct if edit_data else '' }}"></td>
+                <td><input name="gpf_share" type="text" class="textbox w-150" value="{{ edit_data.gpf_share_pct if edit_data and edit_data.gpf_share_pct is not none else '' }}" readonly></td>
+            </tr>
+            {% else %}
+            <tr>
+                <td class="vtext">Quarter Effective From</td>
+                <td class="colon">:</td>
+                <td><input name="qtr_eff_date" type="text" class="textbox w-150 datepicker" value="{{ edit_data.qtr_eff_date_fmt if edit_data and edit_data.qtr_eff_date_fmt else '' }}"></td>
+                <td colspan="4"></td>
+            </tr>
+            <tr>
+                <td class="vtext">Increment Percentage</td>
+                <td class="colon">:</td>
+                <td><input name="inc_percentage" type="text" class="textbox w-150" value="{{ edit_data.nextincamount if edit_data and edit_data.nextincamount is not none else '3' }}"></td>
+                <td></td>
+                <td class="vtext">Current Special Pay</td>
+                <td class="colon">:</td>
+                <td><input name="cspecialpay" type="text" class="textbox w-150" value="{{ edit_data.cspecialpay if edit_data and edit_data.cspecialpay is not none else '0' }}"></td>
+            </tr>
+            <tr>
+                <td class="vtext">Current CA</td>
+                <td class="colon">:</td>
+                <td><input name="cuca" type="text" class="textbox w-150" value="{{ edit_data.cuca if edit_data and edit_data.cuca is not none else '0' }}"></td>
+                <td></td>
+                <td class="vtext">Current Special Allowance</td>
+                <td class="colon">:</td>
+                <td><input name="cspecialallowance" type="text" class="textbox w-150" value="{{ edit_data.cspecialallowance if edit_data and edit_data.cspecialallowance is not none else '' }}"></td>
+            </tr>
+            <tr>
+                <td class="vtext">Phd. Allowance</td>
+                <td class="colon">:</td>
+                <td><input name="phd_allowance" type="text" class="textbox w-150" value="{{ edit_data.PhdAllowance if edit_data and edit_data.PhdAllowance is not none else '0' }}"></td>
+                <td></td>
+                <td class="vtext">GPF Share Percentage</td>
+                <td class="colon">:</td>
+                <td><input name="gpf_share" type="text" class="textbox w-150" value="{{ edit_data.gpf_share_pct if edit_data and edit_data.gpf_share_pct is not none else '' }}"></td>
             </tr>
             <tr>
                 <td class="vtext">Month</td>
                 <td class="colon">:</td>
-                <td class="required">
+                <td>
                     <select name="sal_month" class="dropdown w-150">
-                        <option value="1">JANUARY</option>
-                        <option value="2" selected>FEBRUARY</option>
+                        <option value="">-- Select Month --</option>
+                        {% for m in lookups.months %}
+                        <option value="{{ m.id }}" {% if curr_month == m.id %}selected{% endif %}>{{ m.name }}</option>
+                        {% endfor %}
                     </select>
                 </td>
                 <td></td>
                 <td class="vtext">Year</td>
                 <td class="colon">:</td>
-                <td class="required">
+                <td>
                     <select name="sal_year" class="dropdown w-150">
-                        <option value="2026" selected>2026</option>
+                        <option value="">-- Select Year --</option>
+                        {% for y in lookups.years %}
+                        <option value="{{ y.id }}" {% if curr_year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                        {% endfor %}
                     </select>
+                </td>
+            </tr>
+            {% endif %}
+            <tr>
+                <td colspan="7" align="left" style="padding-top:12px;">
+                    <input type="submit" name="action" value="HEADS" class="button-common" formnovalidate>
+                    <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;" formnovalidate>
+                    {% if perm.AllowAdd or perm.AllowUpdate %}
+                    <input type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common" style="margin-left:6px;">
+                    {% endif %}
                 </td>
             </tr>
 
             <!-- EARNINGS / DEDUCTIONS HEADS -->
-            {% if edit_id %}
-            <tr><td colspan="7" height="30"></td></tr>
+            {% if show_heads or edit_id %}
+            <tr><td colspan="7" height="20" id="heads_section"></td></tr>
             <tr>
                 <td colspan="7">
-                    <div style="display: flex; gap: 20px;">
-                        <div style="flex: 1;">
+                    <div style="display:flex; gap:16px; align-items:flex-start;">
+                        <div style="flex:1;">
                             <div class="tablesubheading">Earnings Head</div>
-                            <table class="table-grid-view" cellspacing="1" cellpadding="1" border="1">
+                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
                                 <thead>
                                     <tr class="header-style">
-                                        <th width="10%">S.No.</th>
+                                        <th width="8%">S.No.</th>
                                         <th>Description</th>
-                                        <th width="15%">Mapping</th>
-                                        <th width="25%">Amount</th>
-                                        <th width="25%">Effective From</th>
-                                        <th width="10%">Manual</th>
+                                        <th width="12%">Mapping</th>
+                                        <th width="20%">Amount</th>
+                                        <th width="24%">Effective From</th>
+                                        <th width="8%">Manual</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for h in earning_heads %}
-                                    <tr class="item-style">
+                                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                                         <td align="center">{{ loop.index }}</td>
                                         <td>{{ h.description }}</td>
-                                        <td align="center">{{ h.mapping }}</td>
+                                        <td align="center">{{ h.mapping or '' }}</td>
                                         <td align="center">
                                             <input type="hidden" name="earn_head_id" value="{{ h.head_id }}">
                                             <input name="earn_amount_{{ h.head_id }}" type="text" class="textbox w-75" style="text-align:right;" value="{{ h.amount if h.amount is not none else '' }}">
                                         </td>
                                         <td align="center">
-                                            <input name="earn_effect_{{ h.head_id }}" type="date" class="textbox w-75" value="{{ h.effect_date or '' }}">
+                                            <input name="earn_effect_{{ h.head_id }}" type="text" class="textbox w-100 datepicker" value="{{ h.effect_date or '' }}">
                                         </td>
                                         <td align="center">
                                             <input type="checkbox" name="earn_manual_{{ h.head_id }}" value="1" {% if h.ismanual %}checked{% endif %}>
@@ -1088,31 +1188,31 @@
                                 </tbody>
                             </table>
                         </div>
-                        <div style="flex: 1;">
+                        <div style="flex:1;">
                             <div class="tablesubheading">Deductions Head</div>
-                            <table class="table-grid-view" cellspacing="1" cellpadding="1" border="1">
+                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
                                 <thead>
                                     <tr class="header-style">
-                                        <th width="10%">S.No.</th>
+                                        <th width="8%">S.No.</th>
                                         <th>Description</th>
-                                        <th width="15%">Mapping</th>
-                                        <th width="25%">Amount</th>
-                                        <th width="25%">Effective From</th>
-                                        <th width="10%">Manual</th>
+                                        <th width="12%">Mapping</th>
+                                        <th width="20%">Amount</th>
+                                        <th width="24%">Effective From</th>
+                                        <th width="8%">Manual</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for h in deduction_heads %}
-                                    <tr class="item-style">
+                                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                                         <td align="center">{{ loop.index }}</td>
                                         <td>{{ h.description }}</td>
-                                        <td align="center">{{ h.mapping }}</td>
+                                        <td align="center">{{ h.mapping or '' }}</td>
                                         <td align="center">
                                             <input type="hidden" name="ded_head_id" value="{{ h.head_id }}">
                                             <input name="ded_amount_{{ h.head_id }}" type="text" class="textbox w-75" style="text-align:right;" value="{{ h.amount if h.amount is not none else '0.00' }}">
                                         </td>
                                         <td align="center">
-                                            <input name="ded_effect_{{ h.head_id }}" type="date" class="textbox w-75" value="{{ h.effect_date or '' }}">
+                                            <input name="ded_effect_{{ h.head_id }}" type="text" class="textbox w-100 datepicker" value="{{ h.effect_date or '' }}">
                                         </td>
                                         <td align="center">
                                             <input type="checkbox" name="ded_manual_{{ h.head_id }}" value="1" {% if h.ismanual %}checked{% endif %}>
@@ -1127,20 +1227,24 @@
             </tr>
             <tr>
                 <td colspan="7">
-                    <div style="float:right; width:300px; margin-top:15px; border:1px solid var(--hau-border); padding:15px; background:#f9f9f9;">
+                    <div style="float:right; width:300px; margin-top:12px; border:1px solid var(--hau-border); padding:12px; background:#f9f9f9;">
                         <table width="100%">
                             <tr><td class="vtext">Total Earnings:</td><td align="right"><b>{{ "%.2f"|format(total_earnings) }}</b></td></tr>
+                            {% if not is_retired_mode %}
                             <tr><td class="vtext">Income Tax:</td><td align="right"><b>{{ "%.2f"|format(income_tax) }}</b></td></tr>
+                            {% endif %}
                             <tr><td class="vtext">Total Deductions:</td><td align="right"><b>{{ "%.2f"|format(total_deductions) }}</b></td></tr>
-                            <tr style="border-top:1px solid #ccc; height:10px;"><td></td><td></td></tr>
+                            {% if not is_retired_mode %}
+                            <tr style="border-top:1px solid #ccc; height:8px;"><td></td><td></td></tr>
                             <tr><td class="vtext" style="color:var(--hau-blue); font-size:12px;">Net Pay:</td><td align="right"><b style="color:var(--hau-blue); font-size:12px;">{{ "%.2f"|format(net_pay) }}</b></td></tr>
+                            {% endif %}
                         </table>
                     </div>
                 </td>
             </tr>
 
             <!-- DOCUMENT DETAILS -->
-            <tr><td colspan="7" height="30"></td></tr>
+            <tr><td colspan="7" height="20"></td></tr>
             <tr>
                 <td colspan="7" class="tablesubheading">
                     <span class="subheadingborderbottom">Document Details</span>
@@ -1164,17 +1268,16 @@
                     </table>
                 </td>
             </tr>
-            {% endif %}
-
-            <tr><td colspan="7" height="30"></td></tr>
+            <tr><td colspan="7" height="16"></td></tr>
             <tr>
                 <td colspan="7" align="center">
                     {% if perm.AllowAdd or perm.AllowUpdate %}
                     <input type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">
                     {% endif %}
-                    <input type="submit" name="action" value="RESET" class="button-common">
+                    <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;" formnovalidate>
                 </td>
             </tr>
+            {% endif %}
         </tbody>
     </table>
 </form>
@@ -1182,40 +1285,230 @@
 
 {% block extra_js %}
 <script>
+    const EMP_MASTER_URL = {{ url_for(emp_ep)|tojson }};
+    const CASCADE_API_URL = {{ url_for('establishment.api_emp_cascade')|tojson }};
+    window.EMP_SEARCH_RETIRED = {{ 'true' if is_retired_mode else 'false' }};
+
+    function toggleSearchPanel() {
+        const panel = document.getElementById('searchPanel');
+        if (!panel) return;
+        panel.style.display = (panel.style.display === 'none') ? '' : 'none';
+    }
+
+    function toggleStopSalDate() {
+        const chk = document.getElementById('chkStopSal');
+        const pnl = document.getElementById('pnlStopSalary');
+        if (!chk || !pnl) return;
+        pnl.style.display = chk.checked ? '' : 'none';
+    }
+
+    function confirmDeleteEmp(empId, empCode) {
+        if (!confirm('Are you sure you want to delete employee ' + empCode + '?')) return;
+        document.getElementById('del_emp_id').value = empId;
+        document.getElementById('hidden_action_field').value = 'DELETE';
+        const form = document.getElementById('aspnetForm');
+        form.noValidate = true;
+        form.submit();
+    }
+
     function getretirement() {
-        var dobVal = document.getElementsByName("dob")[0].value;
-        if(!dobVal) return;
-        
-        var datearray = dobVal.split("-"); // HTML5 date is YYYY-MM-DD
-        if(datearray.length < 3) return;
-        
-        var year = parseInt(datearray[0], 10);
-        var month = parseInt(datearray[1], 10);
-        var day = parseInt(datearray[2], 10);
-        
-        var dor;
-        if (day == 1)
-            dor = new Date(year + 60, month - 1, 0); // Last day of previous month
-        else
-            dor = new Date(year + 60, month, 0);     // Last day of birth month
-        
-        var nyear = dor.getFullYear();
-        var nmonth = dor.getMonth() + 1;
-        var nday = dor.getDate();
-        
-        var dor_str = nyear + '-' + (nmonth < 10 ? '0' + nmonth : nmonth) + '-' + (nday < 10 ? '0' + nday : nday);
-        document.getElementById("txtDOR").value = dor_str;
+        const dobEl = document.getElementById('txtDOB');
+        if (!dobEl || !dobEl.value) return;
+        const raw = dobEl.value.trim();
+        let year, month, day;
+        if (raw.includes('-')) {
+            const p = raw.split('-');
+            if (p.length < 3) return;
+            year = parseInt(p[0], 10);
+            month = parseInt(p[1], 10);
+            day = parseInt(p[2], 10);
+        } else if (raw.includes('/')) {
+            const p = raw.split('/');
+            if (p.length < 3) return;
+            day = parseInt(p[0], 10);
+            month = parseInt(p[1], 10);
+            year = parseInt(p[2], 10);
+        } else {
+            return;
+        }
+        if (isNaN(year) || isNaN(month) || isNaN(day)) return;
+        const dor = (day === 1) ? new Date(year + 60, month - 1, 0) : new Date(year + 60, month, 0);
+        const ny = dor.getFullYear();
+        const nm = String(dor.getMonth() + 1).padStart(2, '0');
+        const nd = String(dor.getDate()).padStart(2, '0');
+        const dorIso = ny + '-' + nm + '-' + nd;
+        const dorEl = document.getElementById('txtDOR');
+        if (dorEl) {
+            if (dorEl._flatpickr) {
+                dorEl._flatpickr.setDate(dorIso, true);
+            } else {
+                dorEl.value = dorIso;
+            }
+        }
     }
 
     function selectItem(id, name) {
-        window.location.href = "{{ url_for('establishment.employee_master') }}?edit_id=" + id;
+        window.location.href = EMP_MASTER_URL + '?edit_id=' + encodeURIComponent(id) + '#main_detail_section';
+    }
+
+    function populateSelectSafe(sel, items, placeholder, keepValue) {
+        if (!sel) return;
+        const prev = (keepValue !== undefined) ? String(keepValue || '') : sel.value;
+        while (sel.firstChild) sel.removeChild(sel.firstChild);
+        const ph = document.createElement('option');
+        ph.value = '';
+        ph.textContent = placeholder;
+        sel.appendChild(ph);
+        let matched = false;
+        (items || []).forEach(function(item) {
+            const opt = document.createElement('option');
+            opt.value = String(item.id);
+            opt.textContent = String(item.name);
+            if (prev && String(item.id) === prev) {
+                opt.selected = true;
+                matched = true;
+            }
+            sel.appendChild(opt);
+        });
+        if (!matched) sel.value = '';
+    }
+
+    async function fetchCascade(params) {
+        const qs = new URLSearchParams(params);
+        const res = await fetch(CASCADE_API_URL + '?' + qs.toString(), { credentials: 'same-origin' });
+        if (!res.ok) return [];
+        return await res.json();
+    }
+
+    function bindOfficeCascade(ctrlId, ddoId, locId, deptId, secId) {
+        const ctrlSel = document.getElementById(ctrlId);
+        const ddoSel = document.getElementById(ddoId);
+        const locSel = document.getElementById(locId);
+        const deptSel = document.getElementById(deptId);
+        const secSel = document.getElementById(secId);
+
+        if (ctrlSel) {
+            ctrlSel.addEventListener('change', async function() {
+                const cid = ctrlSel.value;
+                if (!cid) {
+                    populateSelectSafe(ddoSel, [], '--Select DDO--', '');
+                    populateSelectSafe(locSel, [], '--Select Location--', '');
+                    populateSelectSafe(deptSel, [], '--Select Department--', '');
+                    populateSelectSafe(secSel, [], '-- Select Section --', '');
+                    return;
+                }
+                const [ddos, locs] = await Promise.all([
+                    fetchCascade({ kind: 'ddos', controlling_id: cid }),
+                    fetchCascade({ kind: 'locations', controlling_id: cid }),
+                ]);
+                populateSelectSafe(ddoSel, ddos, '--Select DDO--', '');
+                populateSelectSafe(locSel, locs, '--Select Location--', '');
+                populateSelectSafe(deptSel, [], '--Select Department--', '');
+                populateSelectSafe(secSel, [], '-- Select Section --', '');
+            });
+        }
+
+        if (ddoSel) {
+            ddoSel.addEventListener('change', async function() {
+                const cid = ctrlSel ? ctrlSel.value : '';
+                const did = ddoSel.value;
+                if (!did) {
+                    populateSelectSafe(deptSel, [], '--Select Department--', '');
+                    populateSelectSafe(secSel, [], '-- Select Section --', '');
+                    return;
+                }
+                const [depts, locs] = await Promise.all([
+                    fetchCascade({ kind: 'departments', ddo_id: did }),
+                    fetchCascade({ kind: 'locations', controlling_id: cid, ddo_id: did }),
+                ]);
+                populateSelectSafe(deptSel, depts, '--Select Department--', '');
+                if (locs && locs.length) {
+                    populateSelectSafe(locSel, locs, '--Select Location--', locSel ? locSel.value : '');
+                }
+                populateSelectSafe(secSel, [], '-- Select Section --', '');
+            });
+        }
+
+        if (deptSel) {
+            deptSel.addEventListener('change', async function() {
+                const dpid = deptSel.value;
+                if (!dpid) {
+                    populateSelectSafe(secSel, [], '-- Select Section --', '');
+                    return;
+                }
+                const secs = await fetchCascade({ kind: 'sections', dept_id: dpid });
+                populateSelectSafe(secSel, secs, '-- Select Section --', '');
+            });
+        }
+    }
+
+    function bindFundSchemeCascade(fundId, groupId, codeId) {
+        const fundSel = document.getElementById(fundId);
+        const grpSel = document.getElementById(groupId);
+        const codeSel = document.getElementById(codeId);
+
+        if (fundSel) {
+            fundSel.addEventListener('change', async function() {
+                const fid = fundSel.value;
+                if (!fid) {
+                    populateSelectSafe(grpSel, [], '--Select Scheme Group--', '');
+                    populateSelectSafe(codeSel, [], '-- Select Scheme Code --', '');
+                    return;
+                }
+                const [groups, codes] = await Promise.all([
+                    fetchCascade({ kind: 'scheme_groups', fund_id: fid }),
+                    fetchCascade({ kind: 'scheme_codes', fund_id: fid }),
+                ]);
+                populateSelectSafe(grpSel, groups, '--Select Scheme Group--', '');
+                populateSelectSafe(codeSel, codes, '-- Select Scheme Code --', '');
+            });
+        }
+
+        if (grpSel) {
+            grpSel.addEventListener('change', async function() {
+                const fid = fundSel ? fundSel.value : '';
+                const gid = grpSel.value;
+                const codes = await fetchCascade({ kind: 'scheme_codes', fund_id: fid, group_id: gid });
+                populateSelectSafe(codeSel, codes, '-- Select Scheme Code --', '');
+            });
+        }
+    }
+
+    function bindPayMatrixAutoFill() {
+        const ltSel = document.getElementById('level_type');
+        const grdSel = document.getElementById('grade_id');
+        const hlSel = document.getElementById('level_name');
+        const vlSel = document.getElementById('cell_number');
+        const basicEl = document.getElementById('txtBasic');
+        if (!ltSel || !hlSel || !vlSel || !basicEl) return;
+
+        async function refreshBasic() {
+            const lt = ltSel.value;
+            const hl = hlSel.value;
+            const vl = vlSel.value;
+            const gid = grdSel ? grdSel.value : '';
+            if (!lt || lt === '0' || !hl || !vl) return;
+            const data = await fetchCascade({ kind: 'paymatrix_basic', level_type: lt, grade_id: gid, hl: hl, vl: vl });
+            if (data && data.found && data.basic) {
+                basicEl.value = data.basic;
+            }
+        }
+        ltSel.addEventListener('change', refreshBasic);
+        hlSel.addEventListener('change', refreshBasic);
+        vlSel.addEventListener('change', refreshBasic);
     }
 
     document.addEventListener('DOMContentLoaded', function() {
-        var dobInput = document.getElementsByName("dob")[0];
-        if(dobInput) {
-            dobInput.addEventListener('change', getretirement);
-        }
+        const dobInput = document.getElementById('txtDOB');
+        if (dobInput) dobInput.addEventListener('change', getretirement);
+
+        // Cascading dropdowns for Search, Actual Office, and Posting Office (strict DDO-Department Mapping)
+        bindOfficeCascade('s_ctrl_id', 's_ddo_id', 's_loc_id', 's_dept_id', 's_section_id');
+        bindOfficeCascade('actual_ctrl_id', 'actual_ddo_id', 'actual_loc_id', 'actual_dept_id', 'section_id');
+        bindOfficeCascade('posted_ctrl_id', 'posted_ddo_id', 'posted_loc_id', 'posted_dept_id', 'posted_section_id');
+        bindFundSchemeCascade('s_fund_id', 's_scheme_group', 's_scheme_id');
+        bindFundSchemeCascade('fund_id', 'scheme_id', 'scheme_code_id');
+        bindPayMatrixAutoFill();
     });
 </script>
 {% endblock %}

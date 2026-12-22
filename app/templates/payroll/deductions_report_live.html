@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="GET" id="frmDedRpt" action="{{ url_for('payroll.deductions_pay_sheet') }}">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Employee Code</td><td class="colon" width="1%">:</td>
+                    <td width="33%"><input type="text" name="emp_code" class="textbox w-200" maxlength="25" value="{{ filters.emp_code }}"></td>
+                    <td class="vtext" width="16%">Controlling Office</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%">
+                        <select name="controlling_id" id="dr_ctrl" class="dropdown w-250" required>
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for co in lookups.controlling_offices %}
+                            <option value="{{ co.id }}" {% if filters.controlling_id == co.id %}selected{% endif %}>{{ co.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_name" class="textbox w-200" maxlength="120" value="{{ filters.emp_name }}"></td>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td>
+                        <select name="ddo_id" id="dr_ddo" class="dropdown w-250">
+                            <option value="">--Select DDO--</option>
+                            {% for d in lookups.ddos_filtered %}
+                            <option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bank Name</td><td class="colon">:</td>
+                    <td>
+                        <select name="bank_id" class="dropdown w-250">
+                            <option value="">-- Select Bank --</option>
+                            {% for bk in lookups.banks %}
+                            <option value="{{ bk.id }}" {% if filters.bank_id == bk.id %}selected{% endif %}>{{ bk.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="dept_id" id="dr_dept" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for dp in lookups.depts_filtered %}
+                            <option value="{{ dp.id }}" {% if filters.dept_id == dp.id %}selected{% endif %}>{{ dp.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="month" id="dr_month" class="dropdown w-200" required>
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="fund_id" id="dr_fund" class="dropdown w-250">
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="year" id="dr_year" class="dropdown w-200" required>
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
+                    <td>
+                        <select name="scheme_id" id="dr_scheme" class="dropdown w-250">
+                            <option value="">-- Select Scheme Code --</option>
+                            {% for sc in lookups.schemes_filtered %}
+                            <option value="{{ sc.id }}" {% if filters.scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Deduction Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="deduction_type" id="dr_dtype" class="dropdown w-200" required>
+                            <option value="">-- Select Deduction Type --</option>
+                            {% for code, lbl in ded_types %}
+                            <option value="{{ code }}" {% if filters.deduction_type == code %}selected{% endif %}>{{ lbl }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Class Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="class_id" class="dropdown w-200">
+                            <option value="">-- Select Class --</option>
+                            {% for c in lookups.classes %}
+                            <option value="{{ c.id }}" {% if filters.class_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Deduction Head</td><td class="colon">:</td>
+                    <td>
+                        <select name="head_id" id="dr_head" class="dropdown w-250">
+                            <option value="">-- All Heads --</option>
+                            {% for h in lookups.ded_heads_filtered %}
+                            <option value="{{ h.id }}" {% if filters.head_id|string == h.id|string %}selected{% endif %}>{{ h.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Suppress Zero</td><td class="colon">:</td>
+                    <td>
+                        <label style="font-size:11px; cursor:pointer;">
+                            <input type="checkbox" name="suppress_zero" value="1" {% if filters.suppress_zero == '1' %}checked{% endif %}>
+                            Suppress Zero Deduction Rows
+                        </label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Bill No.</td><td class="colon">:</td>
+                    <td>
+                        <select name="bill_id" id="dr_bill" class="dropdown w-250">
+                            <option value="">-- Select Bill No. --</option>
+                            {% for b in lookups.bills_filtered %}
+                            <option value="{{ b.id }}" {% if filters.bill_id == b.id %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Bill Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="bill_type" id="dr_btype" class="dropdown w-200">
+                            <option value="R" {% if filters.bill_type == 'R' %}selected{% endif %}>Regular Bill</option>
+                            <option value="S" {% if filters.bill_type == 'S' %}selected{% endif %}>Stop Salary Bill</option>
+                        </select>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="submit" class="button-common">VIEW</button>
+                <a href="{{ url_for('payroll.deductions_pay_sheet') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+                {% if ran and rows %}
+                <button type="button" id="btnDedPdf" class="button-common" style="margin-left:6px;">PREVIEW PDF</button>
+                <button type="button" id="btnDedXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                {% endif %}
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Deductions Schedule ({{ ded_type_label }} — {{ month_label }} {{ filters.year }})</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="5%">S.No.</th>
+                            <th width="11%">Emp Code</th>
+                            <th width="20%">Employee Name</th>
+                            <th width="15%">Department</th>
+                            <th width="15%">DDO</th>
+                            <th width="12%">{{ ref_col_label }}</th>
+                            <th width="12%">Deduction Head</th>
+                            <th width="10%" style="text-align:right;">Amount (Rs.)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="left">{{ r.empcode }}</td>
+                            <td align="left">{{ r.empname }}</td>
+                            <td align="left">{{ r.department }}</td>
+                            <td align="left">{{ r.ddo }}</td>
+                            <td align="left">{{ r.ref_no }}</td>
+                            <td align="left">{{ r.head_name }}</td>
+                            <td align="right">{{ "%.2f"|format(r.amount) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if rows %}
+                    <tfoot>
+                        <tr style="font-weight:bold; background:#e8eef3;">
+                            <td colspan="7" align="right">GRAND TOTAL ({{ rows|length }} Entries) :</td>
+                            <td align="right">{{ "%.2f"|format(tot_amt) }}</td>
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const DR_API_DDO   = {{ url_for('payroll.api_ddos')|tojson }};
+const DR_API_DEPT  = {{ url_for('payroll.api_departments')|tojson }};
+const DR_API_SCH   = {{ url_for('payroll.api_scheme_codes')|tojson }};
+const DR_API_BILLS = {{ url_for('payroll.api_salary_report_bills')|tojson }};
+const DR_API_HEADS = {{ url_for('payroll.api_deduction_heads_by_type')|tojson }};
+const DR_BASE_URL  = {{ url_for('payroll.deductions_pay_sheet')|tojson }};
+
+function drFill(sel, items, ph) {
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const d = document.createElement('option'); d.value = ''; d.textContent = ph; sel.appendChild(d);
+    (items || []).forEach(it => {
+        const o = document.createElement('option');
+        o.value = String(it.id ?? ''); o.textContent = String(it.name ?? '');
+        sel.appendChild(o);
+    });
+}
+async function drReloadBills() {
+    const qs = new URLSearchParams({
+        month: document.getElementById('dr_month').value,
+        year: document.getElementById('dr_year').value,
+        controlling_id: document.getElementById('dr_ctrl').value,
+        ddo_id: document.getElementById('dr_ddo').value,
+        fund_id: document.getElementById('dr_fund').value,
+        scheme_id: document.getElementById('dr_scheme').value,
+        salary_type: document.getElementById('dr_btype').value,
+    });
+    const bills = await fetch(DR_API_BILLS + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+    drFill(document.getElementById('dr_bill'), bills, '-- Select Bill No. --');
+}
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('dr_ctrl').addEventListener('change', async function() {
+        const ddos = await fetch(DR_API_DDO + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        drFill(document.getElementById('dr_ddo'), ddos, '--Select DDO--');
+        drReloadBills();
+    });
+    document.getElementById('dr_ddo').addEventListener('change', async function() {
+        const depts = await fetch(DR_API_DEPT + '?ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        drFill(document.getElementById('dr_dept'), depts, '-- Select Department --');
+        drReloadBills();
+    });
+    document.getElementById('dr_fund').addEventListener('change', async function() {
+        const sch = await fetch(DR_API_SCH + '?fund_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        drFill(document.getElementById('dr_scheme'), sch, '-- Select Scheme Code --');
+        drReloadBills();
+    });
+    document.getElementById('dr_dtype').addEventListener('change', async function() {
+        const heads = await fetch(DR_API_HEADS + '?deduction_type=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        drFill(document.getElementById('dr_head'), heads, '-- All Heads --');
+    });
+    ['dr_month', 'dr_year', 'dr_scheme', 'dr_btype'].forEach(id => document.getElementById(id).addEventListener('change', drReloadBills));
+
+    function openExp(kind) {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmDedRpt')));
+        qs.set('export', kind);
+        window.open(DR_BASE_URL + '?' + qs.toString(), '_blank');
+    }
+    const bPdf = document.getElementById('btnDedPdf');
+    const bXls = document.getElementById('btnDedXls');
+    if (bPdf) bPdf.addEventListener('click', () => openExp('pdf'));
+    if (bXls) bXls.addEventListener('click', () => openExp('excel'));
+});
+</script>
+{% endblock %}

@@ -1,192 +1,207 @@
 {% extends "base.html" %}
-{% from "includes/pager_macro.html" import render_pager %}
 {% block content %}
-<style>
-    /* Exact styles from live system */
-    .vtext { font-family: Verdana; font-size: 11px; font-weight: bold; color: #333333; }
-    .colon { font-family: Verdana; font-size: 11px; font-weight: bold; color: #333333; text-align: center; width: 15px; }
-    .textboxlong { font-family: Verdana; font-size: 11px; border: 1px solid #c0c0c0; height: 18px; width: 300px; }
-    .textboxmultiline { font-family: Verdana; font-size: 11px; border: 1px solid #c0c0c0; }
-    .dropdown { font-family: Verdana; font-size: 11px; border: 1px solid #c0c0c0; height: 22px; }
-    .button-common { font-family: Verdana; font-size: 11px; font-weight: bold; height: 24px; cursor: pointer; }
-    .tableheading { font-family: Verdana; font-size: 13px; font-weight: bold; color: #ffffff !important; background-color: #2d5a27 !important; padding: 5px; text-transform: uppercase; border: 1px solid #1e3d1a; }
-    .tablesubheading { font-family: Verdana; font-size: 12px; font-weight: bold; color: #ffffff !important; background-color: #2d5a27 !important; padding: 5px; border: 1px solid #1e3d1a; }
-    .table-grid-view { font-family: Verdana; font-size: 11px; border-collapse: collapse; width: 100%; }
-    .header-style { background-color: #eeeeee; color: #333333; font-weight: bold; text-align: center; }
-    .item-style { background-color: #ffffff; color: #333333; }
-    .item-style-alt { background-color: #f0f0f0; color: #333333; }
-    .box { border: 1px solid #d4d4d4; background: #fff; margin-bottom: 20px; padding: 10px; }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
 
-<div style="padding: 10px;">
-    <!-- Balance Grid -->
-    <div class="box">
-        <table border="0" cellpadding="0" cellspacing="0" style="width: 100%">
-            <tr><td class="tableheading">Leave Adjustment Request</td></tr>
-            <tr><td style="height:10px;"></td></tr>
-            <tr><td><b style="color: Blue;">{{ session.user_name }}</b></td></tr>
-            <tr><td style="height:10px;"></td></tr>
-            <tr>
-                <td>
-                    <table class="table-grid-view" border="1" style="border:1px solid #D4D4D4;">
-                        <tr class="header-style">
-                            <td>S.No.</td><td>Leave Type</td><td>Total Leave (Days)</td><td>Availed Leave (Days)</td><td>Adjusted Leave (Days)</td><td>Balance Leave (Days)</td><td>Applied Leave (Days)</td><td>Applied Balance Leave(Days)</td>
-                        </tr>
-                        {% for b in balances %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td align="center">{{ loop.index }}</td>
-                            <td>{{ b.leavetype }}</td>
-                            <td align="right">{{ "{:,.2f}".format(b.total|float) }}</td>
-                            <td align="right">{{ "{:,.2f}".format(b.availed|float) }}</td>
-                            <td align="right">{{ "{:,.2f}".format(b.adjusted|float) }}</td>
-                            <td align="right"><b>{{ "{:,.2f}".format(b.balance|float) }}</b></td>
-                            <td align="right" style="color:red;">{{ "{:,.2f}".format(b.applied|float) }}</td>
-                            <td align="right"><b>{{ "{:,.2f}".format(b.applied_balance|float) }}</b></td>
-                        </tr>
-                        {% endfor %}
-                    </table>
-                </td>
-            </tr>
-        </table>
-    </div>
+<div class="leave-page">
+    <div class="tableheading">Leave Adjustment Request</div>
 
-    <!-- Request Form -->
-    <div class="box">
-        <form method="POST">
-            <table border="0" cellpadding="3" cellspacing="0" width="100%">
+    <div class="hau-card">
+        {% if emp %}
+        <div style="margin-bottom:8px; font-weight:bold; color:#1b6ec2; font-size:12.5px;">
+            {{ emp.empcode }} | {{ emp.empname }} | {{ emp.designation }}
+        </div>
+        {% endif %}
+
+        <!-- Live ERP Top 8-Column Employee Leave Balance Table (gvEmpLeaves) -->
+        <div class="grid-scroll" style="margin-bottom:14px;">
+            <table class="table-grid-view" id="gvEmpLeaves">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:50px;">S.No.</th>
+                        <th>Leave Type</th>
+                        <th>Total Leave (Days)</th>
+                        <th>Availed Leave (Days)</th>
+                        <th>Adjusted Leave (Days)</th>
+                        <th>Balance Leave (Days)</th>
+                        <th>Applied Leave (Days)</th>
+                        <th>Applied Balance Leave(Days)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in balances %}
+                    {% set has_app = (row.applied|float) > 0 %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ row.leavetype }}</td>
+                        <td align="right">{{ "{:,.3f}".format(row.total|float) }}</td>
+                        <td align="right">{{ "{:,.2f}".format(row.availed|float) }}</td>
+                        <td align="right">{{ "{:,.2f}".format(row.adjusted|float) }}</td>
+                        <td align="right">{{ "{:,.3f}".format(row.balance|float) }}</td>
+                        <td align="right" {% if has_app %}style="color:#ff0000; font-weight:bold;"{% endif %}>{{ "{:,.2f}".format(row.applied|float) }}</td>
+                        <td align="right" {% if has_app %}style="color:#cc0000; font-weight:bold;"{% endif %}>{{ "{:,.3f}".format(row.applied_balance|float) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:12px; color:#777;">No leave balance records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <form method="GET" id="viewAdjForm">
+            <table class="form-table">
                 <tr>
-                    <td class="vtext" style="width: 15%">Leave Request</td><td class="colon">:</td>
+                    <td class="vtext" width="20%">Leave Request</td>
+                    <td class="colon">:</td>
                     <td class="required">
-                        <select name="leave_id" id="ddlLeave" class="dropdown" style="width:350px;" onchange="onLeaveSelect()">
+                        <select name="leave_id" id="ddlLeave" class="dropdown w-350" required>
                             <option value="">-- Leave Type | From Date | To Date --</option>
                             {% for l in leaves %}
-                            <option value="{{ l.RequestID }}" {% if selected_leave_id == l.RequestID|string %}selected{% endif %}>
-                                {{ l.display_text }}
-                            </option>
+                            <option value="{{ l.RequestID }}" {% if selected_leave_id == l.RequestID|string %}selected{% endif %}>{{ l.display_text }}</option>
                             {% endfor %}
-                        </select> *
+                        </select> <span class="required-star">*</span>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Reporting To</td><td class="colon">:</td>
-                    <td><input type="text" class="textboxlong" value="{{ taken_details.reporting_to_name if taken_details else '' }}" readonly></td>
+                    <td class="vtext">Reporting To</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" class="textbox w-350" value="{{ reporting_to.name if reporting_to else '' }}" readonly>
+                    </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Purpose</td><td class="colon">:</td>
+                    <td class="vtext">Purpose</td>
+                    <td class="colon">:</td>
                     <td class="required">
-                        <select name="purpose" class="dropdown" style="width:225px;" required>
-                            <option value="0">Select Purpose</option>
-                            <option value="1">Leave Extend</option>
-                            <option value="2">Leave Reduce</option>
-                        </select> *
+                        <select name="purpose" id="ddlPurpose" class="dropdown w-250">
+                            <option value="">Select Purpose</option>
+                            <option value="Leave Extend" {% if request.args.get('purpose') == 'Leave Extend' %}selected{% endif %}>Leave Extend</option>
+                            <option value="Leave Reduce" {% if request.args.get('purpose') == 'Leave Reduce' %}selected{% endif %}>Leave Reduce</option>
+                        </select> <span class="required-star">*</span>
                     </td>
                 </tr>
-                <tr>
-                    <td class="vtext">Remarks</td><td class="colon">:</td>
-                    <td><textarea name="remarks" class="textboxmultiline" style="width:400px; height:40px;">{{ taken_details.remarks if taken_details else '' }}</textarea></td>
-                </tr>
-            </table>
-
-            <div style="border-top: 3px solid #2d5a27; margin: 20px 0;"></div>
-
-            <table border="0" cellpadding="3" cellspacing="0" width="100%" style="padding-top:15px;">
-                <tr>
-                    <td class="vtext" width="15%">Reporting To</td><td class="colon">:</td>
-                    <td class="required" width="33%"><input type="text" class="textbox" style="width:200px;" value="{{ taken_details.reporting_to_name if taken_details else '' }}" readonly>*</td>
-                    <td class="vtext" width="15%">Leave Type</td><td class="colon">:</td>
-                    <td class="required"><input type="text" class="textbox" style="width:200px;" value="{{ taken_details.leavetype if taken_details else '' }}" readonly>*</td>
-                </tr>
-                <tr>
-                    <td class="vtext">From Date</td><td class="colon">:</td>
-                    <td class="required"><input type="text" class="textbox" style="width:100px;" value="{{ taken_details.fromdate.strftime('%d/%m/%Y') if taken_details and taken_details.fromdate else '' }}" readonly>*</td>
-                    <td class="vtext">To Date</td><td class="colon">:</td>
-                    <td class="required"><input type="text" class="textbox" style="width:100px;" value="{{ taken_details.todate.strftime('%d/%m/%Y') if taken_details and taken_details.todate else '' }}" readonly>*</td>
-                </tr>
-                <tr>
-                    <td class="vtext">Station Leave From</td><td class="colon">:</td>
-                    <td><input type="text" class="textbox" style="width:100px;" value="{{ taken_details.Stationfromdate.strftime('%d/%m/%Y') if taken_details and taken_details.Stationfromdate and taken_details.Stationfromdate.strftime('%Y-%m-%d') != '1900-01-01' else '' }}" readonly></td>
-                    <td class="vtext">Station Leave To</td><td class="colon">:</td>
-                    <td><input type="text" class="textbox" style="width:100px;" value="{{ taken_details.Stationtodate.strftime('%d/%m/%Y') if taken_details and taken_details.Stationtodate and taken_details.Stationtodate.strftime('%Y-%m-%d') != '1900-01-01' else '' }}" readonly></td>
-                </tr>
-                <tr>
-                    <td class="vtext">Contact Number</td><td class="colon">:</td>
-                    <td class="required"><input type="text" class="textbox" style="width:200px;" value="{{ taken_details.contact if taken_details else '' }}" readonly>*</td>
-                    <td class="vtext">With Medical</td><td class="colon">:</td>
-                    <td><input type="checkbox" disabled {% if taken_details and taken_details.HPLWMed %}checked{% endif %}></td>
-                </tr>
-                <tr>
-                    <td class="vtext">Recommend Code</td><td class="colon">:</td>
-                    <td><input type="text" class="textbox" style="width:200px;" value="{{ taken_details.recommendEmpCode if taken_details else '' }}" readonly></td>
-                    <td class="vtext">Commuted leave</td><td class="colon">:</td>
-                    <td><input type="checkbox" disabled {% if taken_details and taken_details.CommutedLeave %}checked{% endif %}></td>
-                </tr>
-                <tr>
-                    <td class="vtext">Reason For Leave</td><td class="colon">:</td>
-                    <td class="required"><textarea class="textboxmultiline" rows="2" style="width:90%;" readonly>{{ taken_details.reason if taken_details else '' }}</textarea>*</td>
-                    <td class="vtext">Leave of Kind Due</td><td class="colon">:</td>
-                    <td><input type="checkbox" disabled {% if taken_details and taken_details.HPLFStd %}checked{% endif %}></td>
-                </tr>
-                <tr>
-                    <td class="vtext">Address During Leave</td><td class="colon">:</td>
-                    <td class="required">
-                        {% set is_optional = taken_details and (taken_details.fk_leaveid|string == '9' or taken_details.fk_leaveid|string == '7') %}
-                        <textarea class="textboxmultiline" rows="2" style="width:90%;" readonly>{{ taken_details.address if taken_details else '' }}</textarea>
-                        {% if not is_optional %}<span style="color:red; font-weight:bold;">*</span>{% endif %}
-                    </td>
-                    <td class="vtext">Adjust Days</td><td class="colon">:</td>
-                    <td class="required"><input type="number" step="0.5" name="adj_days" class="dropdown" style="width:80px;" required>*</td>
-                </tr>
-                <tr><td colspan="6" style="height:15px;"></td></tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4">
-                        <input type="submit" value="DONE" class="button-common" style="width:120px; background:#2d5a27; color:white; border:1px solid #1e3d1a;">
-                        <input type="reset" value="RESET" class="button-common" style="margin-left:10px; width:100px; background:#eee; color:#333; border:1px solid #ccc;">
+                    <td style="padding-top:8px;">
+                        <button type="submit" class="button-common">VIEW</button>
+                        <a href="{{ url_for('leave.leave_adjustment') }}" class="button-common button-secondary" style="margin-left:8px;">RESET</a>
                     </td>
                 </tr>
             </table>
         </form>
+
+        {% if selected_leave_id and taken_details %}
+        <div class="tablesubheading">Leave Detail</div>
+        <form method="POST" style="margin-top:10px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SUBMIT">
+            <input type="hidden" name="leave_id" value="{{ selected_leave_id }}">
+
+            <div class="grid-scroll">
+                <table class="table-grid-view" id="gvLeaves">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:55px;">S.No.</th>
+                            <th>Date</th>
+                            <th>Day</th>
+                            <th>Leave Type</th>
+                            <th style="width:100px;">Half Day</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in daywise_details or [] %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ d.leavedate }}</td>
+                            <td align="center">{{ d.day_name }}</td>
+                            <td>{{ d.LeaveType }}</td>
+                            <td align="center">{{ 'Yes' if d.ishalfday else 'No' }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" align="center" style="padding:10px; color:#777;">Original leave: {{ taken_details.leavetype }} ({{ taken_details.from_iso }} to {{ taken_details.to_iso }}) &mdash; {{ taken_details.totalleavedays }} day(s).</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <table class="form-table" style="margin-top:10px;">
+                <tr>
+                    <td class="vtext" width="20%">Adjusted Leave Days</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="number" step="0.5" min="0.5" max="{{ taken_details.totalleavedays }}" name="adj_days" class="textbox w-150" value="{{ taken_details.totalleavedays }}" required> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext" valign="top">Remarks</td>
+                    <td class="colon" valign="top">:</td>
+                    <td class="required">
+                        <textarea name="remarks" class="textbox w-350" rows="2" required></textarea> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:8px;">
+                        <button type="submit" class="button-common button-success">SUBMIT</button>
+                        <a href="{{ url_for('leave.leave_adjustment') }}" class="button-common button-secondary" style="margin-left:8px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+        {% endif %}
     </div>
 
-<script>
-function onLeaveSelect() {
-    var val = document.getElementById('ddlLeave').value;
-    if (val) {
-        window.location = '?leave_id=' + val;
-    }
-}
-</script>
-
-    <!-- History Grid -->
-    <div class="box">
-        <table cellpadding="0" cellspacing="0" border="0" style="width: 100%">
-            <tr><td class="tablesubheading">List of Leave Adjustment Request</td></tr>
-            <tr><td style="height:10px;"></td></tr>
-            <tr>
-                <td>
-                    <table class="table-grid-view" border="1" style="border:1px solid #D4D4D4;">
-                        <tr class="header-style">
-                            <td>S.No.</td><td>Reporting To</td><td>Leave Type</td><td>Adj. Req. Date</td><td>From Date</td><td>To Date</td><td>Total Leave Days</td><td>Status</td><td>EDIT</td>
-                        </tr>
-                        {% for h in history %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td align="center">{{ loop.index + (pagination.page - 1) * 10 }}</td>
-                            <td>{{ h.ReportingTo or '' }}</td>
-                            <td>{{ h.LeaveType }}</td>
-                            <td align="center">{{ h.RequestDate }}</td>
-                            <td align="center">{{ h.FromDate }}</td>
-                            <td align="center">{{ h.ToDate }}</td>
-                            <td align="right">{{ "{:,.2f}".format(h.Days|float) }}</td>
-                            <td align="center"><b>{{ h.Status }}</b></td>
-                            <td align="center"><img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer"></td>
-                        </tr>
-                        {% endfor %}
-                    </table>
-                </div>
-                {{ render_pager(pagination) }}
-            </td>
-        </tr>
-    </table>
+    <div class="tablesubheading">List of Leave Adjustment Request</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:48px;">S.No.</th>
+                        <th>Reporting To</th>
+                        <th>Leave Type</th>
+                        <th>Adj. Req. Date</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Status</th>
+                        <th>Remarks</th>
+                        <th style="width:65px;">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in history %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ h.ReportingTo or '-' }}</td>
+                        <td>{{ h.LeaveType }}</td>
+                        <td align="center">{{ h.RequestDate }}</td>
+                        <td align="center">{{ h.FromDate }}</td>
+                        <td align="center">{{ h.ToDate }}</td>
+                        <td align="right">{{ "{:,.2f}".format(h.Days|float) }}</td>
+                        <td align="center">
+                            <span class="status-badge {% if h.Status == 'Approved' %}status-approved{% elif h.Status == 'Rejected' %}status-rejected{% else %}status-pending{% endif %}">{{ h.Status }}</span>
+                        </td>
+                        <td>{{ h.Remarks }}</td>
+                        <td align="center">
+                            {% if h.StatusCode == 'S' %}
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this pending adjustment request?')">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="adj_id" value="{{ h.RequestID }}">
+                                <button type="submit" class="crud-icon-btn" title="Delete">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "includes/pagination.html" %}
     </div>
 </div>
 {% endblock %}

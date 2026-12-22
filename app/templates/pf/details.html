@@ -1,0 +1,734 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .row-editing { background:#d6eaf8 !important; }
+  .pf-scroll-grid { max-height:340px; overflow:auto; border:1px solid #ccc; }
+  .pf-toggle-link { color:#1d4ed8; font-weight:bold; text-decoration:underline; cursor:pointer; font-size:11px; }
+</style>
+
+<table class="form-table" style="width:100%;">
+  <tr><td class="tableheading" colspan="6">{{ heading }} {% if slug in ('final_bill_payment','advance_bill') %}<span style="float:right; font-weight:normal;">F.Y ({{ fy.name }})</span>{% endif %}</td></tr>
+
+{# ==================== 6. GPF/CPF VOUCHER RECEIVING ==================== #}
+{% if slug == 'voucher_receiving' %}
+  <form method="get"><input type="hidden" name="viewed" value="1">
+    <tr>
+      <td class="vtext" style="width:18%;">Voucher Mark From Date</td><td class="colon">:</td>
+      <td><input type="text" name="from_date" id="from_date" value="{{ filters.get('from_date','') }}" class="textbox w-150 flatpickr-date" placeholder="dd/mm/yyyy"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('from_date').focus();"></td>
+      <td class="vtext" style="width:18%;">Voucher Mark To Date</td><td class="colon">:</td>
+      <td><input type="text" name="to_date" id="to_date" value="{{ filters.get('to_date','') }}" class="textbox w-150 flatpickr-date" placeholder="dd/mm/yyyy"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('to_date').focus();"></td>
+    </tr>
+    <tr>
+      <td class="vtext">PF Type</td><td class="colon">:</td>
+      <td><select name="pf_type" class="textbox w-200" required><option value="">-- Select PF Type --</option><option value="C" {% if filters.get('pf_type')=='C' %}selected{% endif %}>CPF/EPF</option><option value="P" {% if filters.get('pf_type')=='P' %}selected{% endif %}>NPS</option><option value="G" {% if filters.get('pf_type')=='G' %}selected{% endif %}>GPF</option></select> <span class="required">*</span></td>
+      <td class="vtext">Fund Type</td><td class="colon">:</td>
+      <td><select name="fund_id" class="textbox w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id')==f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Check No.</td><td class="colon">:</td>
+      <td colspan="4"><input type="text" name="cheque_no" value="{{ filters.get('cheque_no','') }}" class="textbox w-200"></td>
+    </tr>
+    <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;">
+      <button type="submit" class="button-common">VIEW</button>
+      <a href="{{ url_for('pf.details_page', slug=slug) }}" class="button-common">RESET</a>
+    </td></tr>
+  </form>
+</table>
+{% if viewed %}
+<div style="margin:6px 0; color:#b91c1c; font-weight:bold; font-size:11px;">Unprocessed Vouchers : No Record Found!</div>
+<form method="post">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <table class="form-table" style="width:100%; margin-top:4px;">
+    <tr><td class="tablesubheading">Processed Vouchers ({{ rows|length }} records)</td></tr>
+    <tr><td style="padding:0;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead><tr><th>S.No.</th><th>Receiving Date</th><th>Cheque No</th><th>Employee Contribution</th><th>University Contribution</th><th>Contribution chequeNo</th><th>No Of Bills</th><th>EDIT</th><th>DELETE</th><th><input type="checkbox" onclick="toggleAll(this,'vno_ids')"></th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="text-center">{{ loop.index }}</td>
+            <td class="text-center">{{ r.recv_date or '' }}</td>
+            <td>{{ r.cheque_no }}</td>
+            <td class="text-right">{{ "%.0f"|format(r.emp_contrib) }}</td>
+            <td class="text-right">{{ "%.0f"|format(r.uni_contrib) }}</td>
+            <td>{{ r.contri_cheque }}</td>
+            <td class="text-center">{{ r.bill_count }}</td>
+            <td class="text-center"><a href="javascript:void(0)" onclick="alert('Voucher #{{ r.id }} (Cheque: {{ r.cheque_no }}, Bills: {{ r.bill_count }})')"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+            <td class="text-center"><button type="submit" name="action" value="DELETE" onclick="document.getElementById('del_vid').value='{{ r.id }}'; return confirm('Delete voucher receiving #{{ r.id }}?');" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></button></td>
+            <td class="text-center"><input type="checkbox" name="vno_ids" value="{{ r.id }}"></td>
+          </tr>
+          {% else %}<tr><td colspan="10" class="text-center">No Record Found!</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      <input type="hidden" name="id" id="del_vid" value="">
+      <div style="padding:6px 0 4px 18%;"><button type="submit" name="action" value="RECEIVING" class="button-common">Receiving</button></div>
+    </td></tr>
+  </table>
+</form>
+{% endif %}
+
+{# ==================== 7. MONTHLY PF PROCESS & 11. ON DEPUTATION ==================== #}
+{% elif slug in ('monthly_process', 'monthly_deputation') %}
+  <form method="get"><input type="hidden" name="viewed" value="1">
+    <tr>
+      <td class="vtext" style="width:16%;">PF No</td><td class="colon">:</td><td><input type="text" name="pf_no" id="mp_pf_no" value="{{ filters.get('pf_no','') }}" class="textbox w-200" onchange="autoFillMonthlyFromPf(this.value)" onblur="autoFillMonthlyFromPf(this.value)"></td>
+      <td class="vtext" style="width:16%;">Controlling Office</td><td class="colon">:</td>
+      <td><select name="co_id" id="co_id" class="textbox w-200" onchange="cascadeCoToDdo(this.value)"><option value="">--Select Controlling Office--</option>{% for c in controlling_offices %}<option value="{{ c.id }}" {% if filters.get('co_id')==c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" id="mp_emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-200"></td>
+      <td class="vtext">DDO</td><td class="colon">:</td>
+      <td><select name="ddo_id" id="ddo_id" class="textbox w-200" onchange="cascadeDdoToDept(this.value)"><option value="">--Select DDO--</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">PF Type</td><td class="colon">:</td>
+      <td>
+        <select name="pf_type" id="mp_pf_type" class="textbox w-200" {% if slug=='monthly_deputation' %}required{% endif %}>
+          {% if slug=='monthly_deputation' %}<option value="">-- Select PF Type --</option><option value="C" {% if filters.get('pf_type')=='C' %}selected{% endif %}>CPF/EPF</option><option value="P" {% if filters.get('pf_type')=='P' %}selected{% endif %}>NPS</option><option value="G" {% if filters.get('pf_type')=='G' %}selected{% endif %}>GPF</option>
+          {% else %}<option value="G" {% if filters.get('pf_type','G')=='G' %}selected{% endif %}>GPF</option><option value="C" {% if filters.get('pf_type')=='C' %}selected{% endif %}>CPF</option><option value="P" {% if filters.get('pf_type')=='P' %}selected{% endif %}>NPS</option>{% endif %}
+        </select>{% if slug=='monthly_deputation' %} <span class="required">*</span>{% endif %}
+      </td>
+      <td class="vtext">Department</td><td class="colon">:</td>
+      <td><select name="dept_id" id="dept_id" class="textbox w-200"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Financial Year</td><td class="colon">:</td>
+      <td><select name="fin_id" class="textbox w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.get('fin_id')==f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+      <td class="vtext">Designation</td><td class="colon">:</td>
+      <td><select name="desg_id" class="textbox w-200"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+    </tr>
+    <tr>
+      <td class="vtext">Month</td><td class="colon">:</td>
+      <td colspan="4"><select name="month" class="textbox w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select> <span class="required">*</span></td>
+    </tr>
+    <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;">
+      <button type="submit" class="button-common">VIEW</button>
+      <a href="{{ url_for('pf.details_page', slug=slug) }}" class="button-common">RESET</a>
+    </td></tr>
+  </form>
+</table>
+{% if viewed %}
+<form method="post" style="margin-top:8px;">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <table class="form-table" style="width:100%;">
+    <tr><td class="tablesubheading">List of Employee (PF Not Processed)</td></tr>
+    <tr><td style="padding:0;">
+      <div class="pf-scroll-grid">
+        <table class="table-grid-view" style="width:100%;">
+          {% if slug == 'monthly_deputation' %}
+          <thead><tr><th><input type="checkbox" onclick="toggleAll(this,'emp_ids')"></th><th>S.No.</th><th>Employee Code</th><th>Employee Name</th><th>DDO</th><th>Location</th><th>Designation</th><th>FundType</th><th>Budget Head</th></tr></thead>
+          <tbody>
+            {% for r in not_processed %}
+            <tr><td class="text-center"><input type="checkbox" name="emp_ids" value="{{ r.emp_id }}"></td><td class="text-center">{{ loop.index }}</td><td>{{ r.emp_code }}</td><td>{{ r.emp_name }}</td><td>{{ r.ddo_name }}</td><td>{{ r.loc_name }}</td><td>{{ r.desg_name }}</td><td>{{ r.fund_type }}</td><td class="text-center">{{ r.budget_head }}</td></tr>
+            {% else %}<tr><td colspan="9" class="text-center">No records found.</td></tr>{% endfor %}
+          </tbody>
+          {% else %}
+          <thead><tr><th><input type="checkbox" onclick="toggleAll(this,'emp_ids')"></th><th>S.No.</th><th>Employee Code</th><th>PFNO</th><th>Employee Name</th><th>DDO</th><th>Designation</th><th>FundType</th><th>Budget Head</th></tr></thead>
+          <tbody>
+            {% for r in not_processed %}
+            <tr><td class="text-center"><input type="checkbox" name="emp_ids" value="{{ r.emp_id }}"></td><td class="text-center">{{ loop.index }}</td><td>{{ r.emp_code }}</td><td class="text-center">{{ r.pf_no }}</td><td>{{ r.emp_name }}</td><td>{{ r.ddo_name }}</td><td>{{ r.desg_name }}</td><td>{{ r.fund_type }}</td><td class="text-center">{{ r.budget_head }}</td></tr>
+            {% else %}<tr><td colspan="9" class="text-center">Total 0 Employee Found!</td></tr>{% endfor %}
+          </tbody>
+          {% endif %}
+        </table>
+      </div>
+      <div style="padding:4px 8px; font-weight:bold; font-size:11px; color:#2d5a27;">Total {{ not_processed|length }} Employee Found!</div>
+    </td></tr>
+  </table>
+  <div style="padding:6px 0;"><button type="submit" name="action" value="PROCESS" class="button-common">PROCESS</button></div>
+</form>
+
+{% if slug == 'monthly_process' %}
+<form method="post" style="margin-top:8px;">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <table class="form-table" style="width:100%;">
+    <tr><td class="tablesubheading">List of Employee (PF Processed)</td></tr>
+    <tr><td style="padding:0;">
+      <div class="pf-scroll-grid">
+        <table class="table-grid-view" style="width:100%;">
+          <thead><tr><th><input type="checkbox" onclick="toggleAll(this,'emp_ids')"></th><th>S.No.</th><th>Code</th><th>PFNO</th><th>Employee Name</th><th>DDO</th><th>Designation</th><th>FundType</th><th>Budget Head</th></tr></thead>
+          <tbody>
+            {% for r in processed %}
+            <tr><td class="text-center"><input type="checkbox" name="emp_ids" value="{{ r.emp_id }}"></td><td class="text-center">{{ loop.index }}</td><td>{{ r.emp_code }}</td><td class="text-center">{{ r.pf_no }}</td><td>{{ r.emp_name }}</td><td>{{ r.ddo_name }}</td><td>{{ r.desg_name }}</td><td>{{ r.fund_type }}</td><td class="text-center">{{ r.budget_head }}</td></tr>
+            {% else %}<tr><td colspan="9" class="text-center">Total 0 Employee Found!</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div style="padding:4px 8px; font-weight:bold; font-size:11px; color:#2d5a27;">Total {{ processed|length }} Employee Found!</div>
+    </td></tr>
+  </table>
+  <div style="padding:6px 0;"><button type="submit" name="action" value="UNPROCESS" class="button-common">UNPROCESS</button></div>
+</form>
+{% endif %}
+{% endif %}
+
+{# ==================== 8. YEARLY MANUAL PF PROCESS ==================== #}
+{% elif slug == 'yearly_manual' %}
+  <form method="get"><input type="hidden" name="viewed" value="1">
+    <tr>
+      <td colspan="6" style="padding:4px 8px;">
+        <label style="font-weight:bold;"><input type="checkbox" id="chkEmpSearch" onchange="document.getElementById('empSearchSub').style.display=this.checked?'table-row':'none';"> Employee Search</label>
+      </td>
+    </tr>
+    <tr id="empSearchSub" style="display:none; background:#f4f8f4;">
+      <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" id="ys_name" class="textbox w-150"></td>
+      <td class="vtext">PF NO <span class="required">*</span></td><td class="colon">:</td>
+      <td><input type="text" id="ys_pfno" class="textbox w-150"> <button type="button" class="button-common" onclick="filterYearlyEmployees()">SEARCH</button></td>
+    </tr>
+    <tr>
+      <td class="vtext" style="width:18%;">Financial Year</td><td class="colon">:</td>
+      <td><select name="fin_id" id="ym_fin_id" class="textbox w-200" onchange="fillYearlyEmpMeta(document.getElementById('ym_emp_id').value || document.getElementById('ym_pf_no').value)" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.get('fin_id')==f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+      <td class="vtext" style="width:18%;">PF Type</td><td class="colon">:</td>
+      <td><select name="pf_type" id="ym_pf_type" class="textbox w-200" onchange="filterYearlyEmployees()"><option value="">-- Select PF Type --</option><option value="C" {% if filters.get('pf_type')=='C' %}selected{% endif %}>CPF/EPF</option><option value="P" {% if filters.get('pf_type')=='P' %}selected{% endif %}>NPS</option><option value="G" {% if filters.get('pf_type')=='G' %}selected{% endif %}>GPF</option></select></td>
+    </tr>
+    <tr>
+      <td class="vtext">PF NO.</td><td class="colon">:</td>
+      <td>
+        <input type="text" name="pf_no" id="ym_pf_no" value="{{ filters.get('pf_no','') }}" class="textbox" style="width:85px;" onchange="fillYearlyEmpMeta(this.value)" onblur="fillYearlyEmpMeta(this.value)">
+        <select name="emp_id" id="ym_emp_id" class="textbox w-200" onchange="fillYearlyEmpMeta(this.value)"><option value="">-- Select Employee --</option>{% for e in pf_employees %}<option value="{{ e.id }}" {% if filters.get('emp_id')==e.id or (emp_info and emp_info.emp_id==e.id) %}selected{% endif %}>{{ e.label }}</option>{% endfor %}</select> <span class="required">*</span>
+      </td>
+      <td class="vtext">Employee Name</td><td class="colon">:</td>
+      <td><input type="text" id="ym_emp_name" value="{{ emp_info.emp_name if emp_info else '' }}" class="textbox w-200"></td>
+    </tr>
+    <tr>
+      <td class="vtext">Designation</td><td class="colon">:</td><td><input type="text" id="ym_desg" value="{{ emp_info.desg_name if emp_info else '' }}" class="textbox w-200"></td>
+      <td class="vtext">Department</td><td class="colon">:</td><td><input type="text" id="ym_dept" value="{{ emp_info.dept_name if emp_info else '' }}" class="textbox w-200"></td>
+    </tr>
+    <tr>
+      <td class="vtext">Employee Opening Balance</td><td class="colon">:</td>
+      <td colspan="4"><input type="text" id="ym_ob" value="{{ '%.2f'|format(emp_info.opening_bal) if emp_info else '' }}" class="textbox w-200"></td>
+    </tr>
+    <tr>
+      <td class="vtext">Month</td><td class="colon">:</td>
+      <td colspan="4"><select name="month" class="textbox w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select> <span class="required">*</span></td>
+    </tr>
+    <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;">
+      <button type="submit" class="button-common">VIEW</button>
+      <a href="{{ url_for('pf.details_page', slug=slug) }}" class="button-common">RESET</a>
+    </td></tr>
+  </form>
+</table>
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">Month Wise PF Details</td></tr>
+  <tr><td style="padding:0;">
+    {% if viewed %}
+    <form method="post">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="table-grid-view" style="width:100%;">
+        <thead><tr><th>S.No</th><th>Month</th><th>Op Bal Employee</th><th>Employee Sub.</th><th>Optional</th><th>Employee Recovery</th><th>Employee Arrear</th><th>Employee Total</th><th>Employee Withdrawal</th><th>Employee Interest</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="text-center">{{ loop.index }}</td>
+            <td class="text-center">{{ r.month_id }}/{{ r.year_id }}</td>
+            <td><input type="text" value="{{ '%.2f'|format(r.op_bal) }}" class="textbox ym-bal" style="width:80px; text-align:right;" readonly></td>
+            <td><input type="number" step="0.01" name="sub_{{ loop.index }}" value="{{ '%.2f'|format(r.sub_amt) }}" class="textbox ym-inp" style="width:80px; text-align:right;" oninput="recalcYmRow(this)"></td>
+            <td><input type="number" step="0.01" name="opt_{{ loop.index }}" value="{{ '%.2f'|format(r.opt_amt) }}" class="textbox ym-inp" style="width:75px; text-align:right;" oninput="recalcYmRow(this)"></td>
+            <td><input type="number" step="0.01" name="rec_{{ loop.index }}" value="{{ '%.2f'|format(r.rec_amt) }}" class="textbox ym-inp" style="width:75px; text-align:right;" oninput="recalcYmRow(this)"></td>
+            <td><input type="number" step="0.01" name="arr_{{ loop.index }}" value="{{ '%.2f'|format(r.arr_amt) }}" class="textbox ym-inp" style="width:75px; text-align:right;" oninput="recalcYmRow(this)"></td>
+            <td><input type="text" value="{{ '%.2f'|format(r.tot_amt) }}" class="textbox ym-tot" style="width:85px; text-align:right;" readonly></td>
+            <td><input type="number" step="0.01" name="wd_{{ loop.index }}" value="{{ '%.2f'|format(r.wd_amt) }}" class="textbox ym-wd" style="width:80px; text-align:right;" oninput="recalcYmRow(this)"></td>
+            <td><input type="text" value="{{ '%.2f'|format(r.int_amt) }}" class="textbox ym-int" style="width:80px; text-align:right;" data-rate="{{ r.int_rate or 7.1 }}" readonly></td>
+          </tr>
+          {% else %}<tr><td colspan="10" class="text-center">No month-wise PF records found.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      <div style="padding:6px 0 4px 18%;">
+        <button type="submit" class="button-common">SAVE</button>
+        <a href="{{ url_for('pf.details_page', slug=slug) }}" class="button-common">RESET</a>
+        <a href="{{ url_for('pf.report_page', slug='yearly_report', view=1, export='pdf', fin_id=filters.get('fin_id',''), pf_no=filters.get('pf_no','')) }}" target="_blank" class="button-common">PRINT</a>
+      </div>
+    </form>
+    {% endif %}
+  </td></tr>
+</table>
+
+{# ==================== 9. PF ACTIVE/DEACTIVE (EXACT LIVE ROW-EDIT -> LOWER APPROVAL) ==================== #}
+{% elif slug == 'active_deactive' %}
+  <form method="get"><input type="hidden" name="viewed" value="1">
+    <tr>
+      <td class="vtext" style="width:18%;">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" id="ad_emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200" onchange="autoFillActiveDeact(this.value)"></td>
+      <td class="vtext" style="width:18%;">Employee Code (M)</td><td class="colon">:</td><td><input type="text" name="manual_code" id="ad_manual_code" value="{{ filters.get('manual_code','') }}" class="textbox w-200"></td>
+    </tr>
+    <tr>
+      <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" id="ad_emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-200"></td>
+      <td class="vtext">PF Number/PRAN Number</td><td class="colon">:</td><td><input type="text" name="pf_no" id="ad_pf_no" value="{{ filters.get('pf_no','') }}" class="textbox w-200" onchange="autoFillActiveDeact(this.value)" onblur="autoFillActiveDeact(this.value)"></td>
+    </tr>
+    <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;">
+      <button type="submit" class="button-common">VIEW</button>
+      <a href="{{ url_for('pf.details_page', slug=slug) }}" class="button-common">RESET</a>
+    </td></tr>
+  </form>
+</table>
+{% if viewed %}
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td class="tablesubheading">Employee List ({{ rows|length }} records)</td></tr>
+  <tr><td style="padding:0;">
+    <div class="pf-scroll-grid">
+      <table class="table-grid-view" style="width:100%;">
+        <thead><tr><th>S.No.</th><th>Employee Code</th><th>PF No.</th><th>Employee Name</th><th>Employee Department</th><th>Employee Designation</th><th>EDIT</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="text-center">{{ loop.index }}</td><td>{{ r.emp_code }}</td><td>{{ r.pf_no }}</td><td>{{ r.emp_name }}</td><td>{{ r.dept_name }}</td><td>{{ r.desg_name }}</td>
+            <td class="text-center"><a href="javascript:void(0)" onclick='pickPfApproval({{ r|tojson }}, this)'><img src="{{ url_for("static", filename="images/Edit.gif") }}" alt="Edit"></a></td>
+          </tr>
+          {% else %}<tr><td colspan="7" class="text-center">No employees found.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </td></tr>
+</table>
+{% endif %}
+<form method="post" style="margin-top:8px;">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="selected_emp_id" id="appr_emp_id" value="">
+  <table class="form-table" style="width:100%;">
+    <tr>
+      <td class="vtext" style="width:18%;">Employee Name</td><td class="colon">:</td>
+      <td colspan="4"><input type="text" id="appr_emp_name" class="textbox w-250" readonly></td>
+    </tr>
+    <tr>
+      <td class="vtext">PF Approval</td><td class="colon">:</td>
+      <td colspan="4"><select name="pf_approval" id="appr_status" class="textbox w-150"><option value="Deactive" selected>Deactive</option><option value="Active">Active</option></select></td>
+    </tr>
+    <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;"><button type="submit" class="button-common">Approved</button></td></tr>
+  </table>
+</form>
+
+{# ==================== 10. PF ACCOUNT TRANSFER ==================== #}
+{% elif slug == 'account_transfer' %}
+  <form method="post" id="pfTrfForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <tr>
+      <td class="vtext" style="width:16%;">PF Type</td><td class="colon">:</td>
+      <td><select name="old_pf_type" id="old_pf_type" class="textbox w-200"><option value="C" selected>CPF</option></select></td>
+      <td class="vtext" style="width:16%;">New PF Type</td><td class="colon">:</td>
+      <td><select name="new_pf_type" id="new_pf_type" class="textbox w-200"><option value="G" selected>GPF</option><option value="C">CPF</option><option value="P">NPS</option></select></td>
+    </tr>
+    <tr>
+      <td class="vtext">PFNO</td><td class="colon">:</td>
+      <td>
+        <input type="text" name="old_pf_no" id="old_pf_no" class="textbox" style="width:85px;" onchange="autoFillTransferFromPf(this.value)" onblur="autoFillTransferFromPf(this.value)">
+        <select name="emp_id" id="emp_id" class="textbox w-200" onchange="autoFillTransferFromEmp(this.value)" required><option value="">--Select Employee--</option>{% for e in pf_employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select>
+      </td>
+      <td class="vtext">New PFNO</td><td class="colon">:</td>
+      <td><input type="text" name="new_pf_no" id="new_pf_no" class="textbox w-200" required> <span class="required">*</span></td>
+    </tr>
+    <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;">
+      <button type="submit" class="button-common" id="btnSave">Save</button>
+      <button type="button" class="button-common" onclick="resetTransferForm()">RESET</button>
+    </td></tr>
+  </form>
+</table>
+<table class="form-table" style="width:100%; margin-top:8px;">
+  <tr><td style="padding:0;">
+    <div class="pf-scroll-grid">
+      <table class="table-grid-view" style="width:100%;">
+        <thead><tr><th>S.No.</th><th>Employee Code</th><th>Name</th><th>OldPFType</th><th>NewPFType</th><th>OldPFNo.</th><th>NewPFNo.</th><th>EDIT</th><th>Delete</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="text-center">{{ loop.index }}</td><td>{{ r.emp_code }}</td><td>{{ r.emp_name }}</td>
+            <td class="text-center">{{ r.old_pf_type }}</td><td class="text-center">{{ r.new_pf_type }}</td>
+            <td>{{ r.old_pf_no }}</td><td>{{ r.new_pf_no }}</td>
+            <td class="text-center"><a href="javascript:void(0)" onclick='editTransfer({{ r|tojson }}, this)'><img src="{{ url_for("static", filename="images/Edit.gif") }}" alt="Edit"></a></td>
+            <td class="text-center"><form method="post" style="display:inline;" onsubmit="return confirm('Delete this transfer?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><button type="submit" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for("static", filename="images/Delete.gif") }}" alt="Delete"></button></form></td>
+          </tr>
+          {% else %}<tr><td colspan="9" class="text-center">No PF transfers recorded.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div style="padding:4px 8px; font-weight:bold; font-size:11px; color:#2d5a27;">Total Employees Found : {{ rows|length }}</div>
+  </td></tr>
+</table>
+
+{# ==================== 12. EMPLOYEE FINAL PAYMENT BILL & 13. GPF/CPF ADVANCE BILL ==================== #}
+{% else %}
+  <form method="post" id="pfBillForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    {% if slug == 'advance_bill' %}
+    <tr>
+      <td class="vtext" style="width:18%;">Loan Type</td><td class="colon">:</td>
+      <td><select name="loan_type" class="textbox w-200" required><option value="">-- Select Loan Type --</option>{% for bt in pf_bill_types %}<option value="{{ bt.id }}">{{ bt.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+      <td class="vtext" style="width:18%;">Reissue Bill</td><td class="colon">:</td>
+      <td><select name="reissue_bill" class="textbox w-150"><option value="">-- Select Bill No --</option></select> <span style="font-size:10px;color:#555;">(Rejected Bills If Any)</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Department</td><td class="colon">:</td>
+      <td><select class="textbox w-200" disabled>{% for d in all_ddos %}<option value="{{ d.id }}" {% if d.id==default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+      <td class="vtext">Sub-Department</td><td class="colon">:</td>
+      <td><select name="sector_id" class="textbox w-200" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Bill No.</td><td class="colon">:</td><td><span style="font-weight:bold; color:#2d5a27;">(Auto-Generated)</span></td>
+      <td class="vtext">Manual Bill No.</td><td class="colon">:</td><td><input type="text" name="manual_bill_no" class="textbox w-200" required> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Bill Date</td><td class="colon">:</td><td><input type="text" name="bill_date" id="bill_date" value="{{ today }}" class="textbox w-150 flatpickr-date" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('bill_date').focus();"> <span class="required">*</span></td>
+      <td class="vtext">Sanction Accorded by</td><td class="colon">:</td><td><select name="sanction_by" class="textbox w-200" required>{% for d in all_ddos %}<option value="{{ d.id }}" {% if d.id==default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Vide Date</td><td class="colon">:</td><td><input type="text" name="vide_date" id="vide_date" class="textbox w-150 flatpickr-date"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('vide_date').focus();"></td>
+      <td class="vtext">Auditor Type</td><td class="colon">:</td><td><label><input type="radio" name="auditor_type" value="Internal" checked onchange="cascadeAuditors('Internal')"> Internal</label> &nbsp; <label><input type="radio" name="auditor_type" value="External" onchange="cascadeAuditors('External')"> External</label></td>
+    </tr>
+    <tr>
+      <td class="vtext">Vide No.</td><td class="colon">:</td><td><input type="text" name="vide_no" class="textbox w-200"></td>
+      <td class="vtext">Auditor</td><td class="colon">:</td><td><select name="auditor_id" id="auditor_id" class="textbox w-200" required><option value="">-- Select Auditor --</option>{% for a in auditors %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Loan/Adv. Nature</td><td class="colon">:</td><td><select name="nature_id" id="adv_nature" class="textbox w-200" onchange="cascadeNatureToPurpose(this.value)" required><option value="">-- Select Loan/Adv. Nature --</option>{% for n in loan_natures %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+      <td class="vtext">In Favour Of</td><td class="colon">:</td><td><input type="text" name="in_favour_of" class="textbox w-200" required> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Loan Purpose</td><td class="colon">:</td><td><select name="loan_purpose" id="adv_purpose" class="textbox w-200" onchange="cascadePurposeToDetail(this.value)"><option value="">--Select Loan Purpose--</option></select></td>
+      <td class="vtext">Sub Voucher No</td><td class="colon">:</td><td><input type="text" name="sub_voucher_no" class="textbox w-200"></td>
+    </tr>
+    <tr>
+      <td class="vtext">Loan Purpose Details</td><td class="colon">:</td><td><select name="loan_detail" id="adv_detail" class="textbox w-200"><option value="">--Select Loan Purpose Details--</option></select></td>
+      <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" class="textbox w-200"></td>
+    </tr>
+    {% else %}
+    <tr>
+      <td class="vtext" style="width:18%;">Reissue Bill</td><td class="colon">:</td>
+      <td><select name="reissue_bill" class="textbox w-150"><option value="">-- Select Bill No --</option></select> <span style="font-size:10px;color:#555;">(Rejected Bills If Any)</span></td>
+      <td class="vtext" style="width:18%;">Department</td><td class="colon">:</td>
+      <td><select class="textbox w-200" disabled>{% for d in all_ddos %}<option value="{{ d.id }}" {% if d.id==default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Sub-Department</td><td class="colon">:</td><td><select name="sector_id" class="textbox w-200" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+      <td class="vtext">Sanction Accorded by</td><td class="colon">:</td><td><select name="sanction_by" class="textbox w-200" required>{% for d in all_ddos %}<option value="{{ d.id }}" {% if d.id==default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Bill No.</td><td class="colon">:</td><td><span style="font-weight:bold; color:#2d5a27;">(Auto-Generated)</span></td>
+      <td class="vtext">Bill Date</td><td class="colon">:</td><td><input type="text" name="bill_date" id="bill_date" value="{{ today }}" class="textbox w-150 flatpickr-date" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('bill_date').focus();"> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Manual Bill No.</td><td class="colon">:</td><td><input type="text" name="manual_bill_no" class="textbox w-200" required> <span class="required">*</span></td>
+      <td class="vtext">Sub Voucher No</td><td class="colon">:</td><td><input type="text" name="sub_voucher_no" class="textbox w-200"></td>
+    </tr>
+    <tr>
+      <td class="vtext">From Date</td><td class="colon">:</td><td><input type="text" name="from_date" id="b_fdt" class="textbox w-150 flatpickr-date"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('b_fdt').focus();"></td>
+      <td class="vtext">Vide No.</td><td class="colon">:</td><td><input type="text" name="vide_no" class="textbox w-200"></td>
+    </tr>
+    <tr>
+      <td class="vtext">To Date</td><td class="colon">:</td><td><input type="text" name="to_date" id="b_tdt" class="textbox w-150 flatpickr-date"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('b_tdt').focus();"></td>
+      <td class="vtext">In Favour Of</td><td class="colon">:</td><td><input type="text" name="in_favour_of" class="textbox w-200" required> <span class="required">*</span></td>
+    </tr>
+    <tr>
+      <td class="vtext">Remarks</td><td class="colon">:</td><td colspan="4"><textarea name="remarks" class="textbox w-250" rows="2"></textarea></td>
+    </tr>
+    {% endif %}
+
+    <tr><td class="tablesubheading" colspan="6">Employee Search</td></tr>
+    <tr>
+      <td class="vtext">PFNO</td><td class="colon">:</td>
+      <td>
+        <input type="text" id="es_pfno" class="textbox" style="width:85px;" onchange="billLookupEmp(this.value)" onblur="billLookupEmp(this.value)">
+        <select name="emp_id" id="es_emp_id" class="textbox w-200" onchange="billLookupEmp(this.value)"><option value="">-- Select Employee --</option>{% for e in pf_employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select> <span class="required">*</span>
+      </td>
+      <td class="vtext">{% if slug=='advance_bill' %}Department{% else %}Employee Name{% endif %}</td><td class="colon">:</td>
+      <td><input type="text" id="{% if slug=='advance_bill' %}es_dept{% else %}es_name{% endif %}" class="textbox w-200" readonly></td>
+    </tr>
+    <tr>
+      <td class="vtext">Employee Code</td><td class="colon">:</td><td><input type="text" id="es_code" class="textbox w-200" onchange="billLookupEmp(this.value)" onblur="billLookupEmp(this.value)"></td>
+      <td class="vtext">Designation</td><td class="colon">:</td><td><input type="text" id="es_desg" class="textbox w-200" readonly></td>
+    </tr>
+    {% if slug == 'advance_bill' %}
+    <tr><td class="vtext">Total Subscription</td><td class="colon">:</td><td colspan="4"><input type="number" step="0.01" id="es_tot_sub" value="0.00" class="textbox w-200"></td></tr>
+    <tr><td class="vtext">Eligible Subscription</td><td class="colon">:</td><td colspan="4"><input type="number" step="0.01" id="es_elig_sub" value="0.00" class="textbox w-200"></td></tr>
+    <tr><td class="vtext">Loan Amount Passed</td><td class="colon">:</td><td colspan="4"><input type="number" step="0.01" id="es_passed" value="0.00" class="textbox w-200"></td></tr>
+    <tr>
+      <td class="vtext">Total Principal</td><td class="colon">:</td><td><input type="number" step="0.01" name="total_principal" id="es_princ" value="0.00" class="textbox w-200"> <span class="required">*</span></td>
+      <td class="vtext">No of Installment</td><td class="colon">:</td><td><input type="text" id="es_inst" class="textbox w-200" disabled></td>
+    </tr>
+    <tr><td class="vtext">Interest Rate</td><td class="colon">:</td><td colspan="4"><input type="text" id="es_irate" class="textbox w-200" disabled></td></tr>
+    {% else %}
+    <tr><td class="vtext">Department</td><td class="colon">:</td><td colspan="4"><input type="text" id="es_dept" class="textbox w-200" readonly></td></tr>
+    {% endif %}
+    <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;">
+      <button type="button" class="button-common" onclick="addEmpToBillList()">VIEW</button>
+      <button type="button" class="button-common" onclick="resetBillEmpSearch()">RESET</button>
+    </td></tr>
+
+    <tr><td class="tablesubheading" colspan="6">List of Employee(s)</td></tr>
+    <tr><td colspan="6" style="padding:0;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead><tr><th>S. No.</th><th>Emp Code</th><th>EmpName</th><th>Account No</th><th>EmpBalance</th><th>EmpInterest</th><th>Total Amount</th><th>Upload File</th><th>DELETE</th></tr></thead>
+        <tbody id="billEmpListBody"><tr><td colspan="9" class="text-center">Select an employee and click VIEW to add.</td></tr></tbody>
+      </table>
+    </td></tr>
+
+    <tr>
+      <td class="vtext">Submit Bill</td><td class="colon">:</td>
+      <td colspan="4"><input type="checkbox" name="submit_bill" value="1"> &nbsp;&nbsp; <span class="pf-toggle-link" onclick="toggleSection('uploadFilesDiv', this, 'Show Upload Files', 'Hide Upload Files')">Show Upload Files</span></td>
+    </tr>
+    <tr id="uploadFilesDiv" style="display:none;"><td colspan="6" style="padding:6px;"><div class="tablesubheading">List of Uploaded Files</div><div style="padding:6px; color:#666;">No files uploaded for this bill.</div></td></tr>
+    <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;">
+      <button type="submit" class="button-common">SAVE</button>
+      <a href="{{ url_for('pf.details_page', slug=slug) }}" class="button-common">RESET</a> &nbsp;&nbsp;
+      <span class="pf-toggle-link" onclick="toggleSection('searchBillsSection', this, 'Show Search Criteria', 'Hide Search Criteria')">{{ 'Hide Search Criteria' if search_bills else 'Show Search Criteria' }}</span>
+    </td></tr>
+  </form>
+</table>
+
+{# Exact Live Collapsible Search Bill(s) Section #}
+<div id="searchBillsSection" style="display:{{ 'block' if search_bills else 'none' }}; margin-top:8px;">
+  <form method="get">
+    <input type="hidden" name="search_bills" value="1">
+    <table class="form-table" style="width:100%;">
+      <tr><td class="tablesubheading" colspan="6">Search Bill(s)</td></tr>
+      <tr>
+        <td class="vtext" style="width:18%;">From Date</td><td class="colon">:</td><td><input type="text" name="s_from_date" id="s_fdt" value="{{ filters.get('s_from_date','') }}" class="textbox w-150 flatpickr-date"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('s_fdt').focus();"> <span class="required">*</span></td>
+        <td class="vtext" style="width:18%;">To Date</td><td class="colon">:</td><td><input type="text" name="s_to_date" id="s_tdt" value="{{ filters.get('s_to_date','') }}" class="textbox w-150 flatpickr-date"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" class="cal-trigger" onclick="document.getElementById('s_tdt').focus();"> <span class="required">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Department</td><td class="colon">:</td><td><select name="s_ddo_id" class="textbox w-200"><option value="">-- Select Department --</option>{% for d in all_ddos %}<option value="{{ d.id }}" {% if filters.get('s_ddo_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        <td class="vtext">Sub-Department</td><td class="colon">:</td><td><select name="s_sector_id" class="textbox w-200"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.get('s_sector_id')==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+      </tr>
+      <tr>
+        <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="s_fund_id" class="textbox w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('s_fund_id')==f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+        <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="s_anc_id" class="textbox w-200"><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('s_anc_id')==sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+      </tr>
+      <tr>
+        <td class="vtext">SOE</td><td class="colon">:</td><td><select name="s_soe_id" class="textbox w-200"><option value="">-- Select SOE --</option>{% for soe in soes %}<option value="{{ soe.id }}" {% if filters.get('s_soe_id')==soe.id|string %}selected{% endif %}>{{ soe.name }}</option>{% endfor %}</select></td>
+        <td class="vtext">Manual Bill No.</td><td class="colon">:</td><td><input type="text" name="s_manual_no" value="{{ filters.get('s_manual_no','') }}" class="textbox w-200"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Bill No</td><td class="colon">:</td><td><input type="text" name="s_bill_no" value="{{ filters.get('s_bill_no','') }}" class="textbox w-200"></td>
+        <td class="vtext">Bill Amount</td><td class="colon">:</td><td><input type="text" name="s_bill_amt" value="{{ filters.get('s_bill_amt','') }}" class="textbox w-200"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Loan Type</td><td class="colon">:</td>
+        <td colspan="4"><select name="s_loan_type" class="textbox w-200"><option value="">-- Select Loan Type --</option>{% for bt in pf_bill_types %}<option value="{{ bt.id }}" {% if filters.get('s_loan_type')==bt.id %}selected{% endif %}>{{ bt.name }}</option>{% endfor %}</select></td>
+      </tr>
+      <tr><td colspan="2"></td><td colspan="4" style="padding:6px 0;">
+        <button type="submit" class="button-common">SEARCH</button>
+        <a href="{{ url_for('pf.details_page', slug=slug, search_bills=1) }}" class="button-common">RESET</a>
+      </td></tr>
+    </table>
+  </form>
+  {% if search_bills %}
+  <table class="form-table" style="width:100%; margin-top:6px;">
+    <tr><td style="padding:0;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead><tr><th>S.No.</th><th>Bill Date</th><th>Bill No.</th><th>Loan Type</th><th>Gross Amount</th><th>Net Amount</th><th>EDIT</th><th>DELETE</th><th>UNDO SUBMIT BILL</th><th>PRINT</th><th>PRINT BILL</th><th>Ref/Non-Ref Adv</th></tr></thead>
+        <tbody>
+          {% for b in bill_rows %}
+          <tr>
+            <td class="text-center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            <td class="text-center">{{ b.bill_date }}</td>
+            <td>{{ b.bill_no }}</td>
+            <td>{{ b.loan_type }}</td>
+            <td class="text-right">{{ "%.2f"|format(b.gross_amt) }}</td>
+            <td class="text-right">{{ "%.2f"|format(b.net_amt) }}</td>
+            <td class="text-center"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></td>
+            <td class="text-center"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></td>
+            <td class="text-center">{% if b.is_submit %}<form method="post" style="display:inline;"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="UNDO_SUBMIT"><input type="hidden" name="id" value="{{ b.id }}"><button type="submit" class="button-common" style="padding:1px 5px; font-size:9.5px;">Undo</button></form>{% endif %}</td>
+            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print"></a></td>
+            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print Bill"></a></td>
+            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank" style="font-size:10px;">Print</a></td>
+          </tr>
+          {% else %}<tr><td colspan="12" class="text-center">No Record Found!</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      {% include "includes/pagination.html" %}
+    </td></tr>
+  </table>
+  {% endif %}
+</div>
+{% endif %}
+
+<script>
+function toggleAll(src, name){ document.querySelectorAll('input[name="'+name+'"]').forEach(c=>c.checked=src.checked); }
+function toggleSection(id, link, showTxt, hideTxt){
+  const el=document.getElementById(id); if(!el) return;
+  const open = (el.style.display==='none');
+  el.style.display = open ? (el.tagName==='TR' ? 'table-row' : 'block') : 'none';
+  link.textContent = open ? hideTxt : showTxt;
+}
+function cascadeCoToDdo(coId){
+  const ddo=document.getElementById('ddo_id'); if(!ddo) return;
+  ddo.innerHTML='<option value="">--Select DDO--</option>';
+  if(!coId) return;
+  fetch('{{ url_for("pf.api_co_ddos") }}?co_id='+encodeURIComponent(coId))
+    .then(r=>r.json()).then(d=>{ (d.ddos||[]).forEach(x=>ddo.add(new Option(x.name, x.id))); });
+}
+function cascadeDdoToDept(ddoId){
+  const dept=document.getElementById('dept_id'); if(!dept) return;
+  dept.innerHTML='<option value="">-- Select Department --</option>';
+  if(!ddoId) return;
+  fetch('{{ url_for("pf.api_ddo_depts_locs") }}?ddo_id='+encodeURIComponent(ddoId))
+    .then(r=>r.json()).then(d=>{ (d.departments||[]).forEach(x=>dept.add(new Option(x.name, x.id))); });
+}
+function filterYearlyEmployees(){
+  const pft=(document.getElementById('ym_pf_type')||{}).value||'';
+  const q=((document.getElementById('ys_name')||{}).value||'').trim() || ((document.getElementById('ys_pfno')||{}).value||'').trim();
+  fetch('{{ url_for("pf.api_pf_employees") }}?pf_type='+encodeURIComponent(pft)+'&q='+encodeURIComponent(q))
+    .then(r=>r.json()).then(d=>{
+      const sel=document.getElementById('ym_emp_id'); if(!sel) return;
+      sel.innerHTML='<option value="">-- Select Employee --</option>';
+      (d.employees||[]).forEach(e=>sel.add(new Option(e.label, e.id)));
+    });
+}
+function fillYearlyEmpMeta(empId){
+  const q=(empId||'').trim(); if(!q) return;
+  const finId = (document.getElementById('ym_fin_id')||{}).value || '';
+  fetch('{{ url_for("pf.api_employee_lookup") }}?q='+encodeURIComponent(q)+'&fin_id='+encodeURIComponent(finId))
+    .then(r=>r.json()).then(d=>{
+      if(!d||!d.emp_id) return;
+      document.getElementById('ym_pf_no').value=d.pf_no||'';
+      const sel=document.getElementById('ym_emp_id');
+      if(sel){
+        if(!Array.from(sel.options).some(o=>o.value===d.emp_id)){
+          sel.add(new Option((d.emp_name||'')+' | '+(d.emp_code||'')+' ('+(d.pf_no||'')+')', d.emp_id));
+        }
+        sel.value=d.emp_id;
+      }
+      if(document.getElementById('ym_pf_type') && d.pf_type) document.getElementById('ym_pf_type').value=(d.pf_type==='N'?'P':d.pf_type);
+      document.getElementById('ym_emp_name').value=d.emp_name||'';
+      document.getElementById('ym_desg').value=d.desg_name||'';
+      document.getElementById('ym_dept').value=d.dept_name||'';
+      document.getElementById('ym_ob').value=Number(d.opening_bal||0).toFixed(2);
+    });
+}
+function autoFillMonthlyFromPf(val){
+  const q=(val||'').trim(); if(!q) return;
+  fetch('{{ url_for("pf.api_employee_lookup") }}?q='+encodeURIComponent(q))
+    .then(r=>r.json()).then(d=>{
+      if(!d||!d.emp_id) return;
+      if(document.getElementById('mp_pf_no')) document.getElementById('mp_pf_no').value=d.pf_no||'';
+      if(document.getElementById('mp_emp_name')) document.getElementById('mp_emp_name').value=d.emp_name||'';
+      if(document.getElementById('mp_pf_type') && d.pf_type) document.getElementById('mp_pf_type').value=(d.pf_type==='N'?'P':d.pf_type);
+    });
+}
+function autoFillActiveDeact(val){
+  const q=(val||'').trim(); if(!q) return;
+  fetch('{{ url_for("pf.api_employee_lookup") }}?q='+encodeURIComponent(q))
+    .then(r=>r.json()).then(d=>{
+      if(!d||!d.emp_id) return;
+      if(document.getElementById('ad_pf_no')) document.getElementById('ad_pf_no').value=d.pf_no||'';
+      if(document.getElementById('ad_emp_code')) document.getElementById('ad_emp_code').value=d.emp_code||'';
+      if(document.getElementById('ad_manual_code')) document.getElementById('ad_manual_code').value=d.manual_code||'';
+      if(document.getElementById('ad_emp_name')) document.getElementById('ad_emp_name').value=d.emp_name||'';
+    });
+}
+function autoFillTransferFromPf(val){
+  const q=(val||'').trim(); if(!q) return;
+  fetch('{{ url_for("pf.api_employee_lookup") }}?q='+encodeURIComponent(q))
+    .then(r=>r.json()).then(d=>{
+      if(!d||!d.emp_id) return;
+      const sel=document.getElementById('emp_id');
+      if(sel){
+        if(!Array.from(sel.options).some(o=>o.value===d.emp_id)){
+          sel.add(new Option((d.emp_name||'')+' | '+(d.emp_code||'')+' ('+(d.pf_no||'')+')', d.emp_id));
+        }
+        sel.value=d.emp_id;
+      }
+    });
+}
+function autoFillTransferFromEmp(empId){
+  if(!empId) return;
+  fetch('{{ url_for("pf.api_employee_lookup") }}?q='+encodeURIComponent(empId))
+    .then(r=>r.json()).then(d=>{
+      if(d && d.pf_no && document.getElementById('old_pf_no')) document.getElementById('old_pf_no').value=d.pf_no;
+    });
+}
+function recalcYmRow(inp){
+  const tr=inp.closest('tr'); if(!tr) return;
+  const bal=parseFloat(tr.querySelector('.ym-bal').value)||0;
+  let add=0; tr.querySelectorAll('.ym-inp').forEach(i=>add+=(parseFloat(i.value)||0));
+  const wd=parseFloat(tr.querySelector('.ym-wd').value)||0;
+  const tot=Math.max(0, bal+add-wd);
+  tr.querySelector('.ym-tot').value=tot.toFixed(2);
+  const intEl=tr.querySelector('.ym-int');
+  const rate=parseFloat(intEl.dataset.rate)||7.1;
+  intEl.value=((tot*rate)/1200).toFixed(2);
+}
+function pickPfApproval(r, el){
+  document.querySelectorAll('.row-editing').forEach(tr=>tr.classList.remove('row-editing'));
+  if(el && el.closest('tr')) el.closest('tr').classList.add('row-editing');
+  document.getElementById('appr_emp_id').value=r.emp_id||'';
+  document.getElementById('appr_emp_name').value=r.emp_name||'';
+  document.getElementById('appr_status').value=(r.pf_approval && !r.stop_pf) ? 'Active' : 'Deactive';
+}
+function resetTransferForm(){
+  document.getElementById('pfTrfForm').reset();
+  document.getElementById('pk_id').value='';
+  document.getElementById('btnSave').textContent='Save';
+  document.querySelectorAll('.row-editing').forEach(tr=>tr.classList.remove('row-editing'));
+}
+function editTransfer(r, el){
+  document.querySelectorAll('.row-editing').forEach(tr=>tr.classList.remove('row-editing'));
+  if(el && el.closest('tr')) el.closest('tr').classList.add('row-editing');
+  document.getElementById('pk_id').value=r.id;
+  document.getElementById('old_pf_type').value=r.old_pf_type||'C';
+  document.getElementById('new_pf_type').value=(r.new_pf_type==='N'?'P':(r.new_pf_type||'G'));
+  document.getElementById('emp_id').value=r.emp_id||'';
+  document.getElementById('old_pf_no').value=r.new_pf_no||r.old_pf_no||'';
+  document.getElementById('new_pf_no').value='';
+  document.getElementById('btnSave').textContent='UPDATE';
+}
+function cascadeAuditors(t){
+  const sel=document.getElementById('auditor_id'); if(!sel) return;
+  sel.innerHTML='<option value="">-- Select Auditor --</option>';
+  fetch('{{ url_for("pf.api_auditors") }}?auditor_type='+encodeURIComponent(t))
+    .then(r=>r.json()).then(d=>{ (d.auditors||[]).forEach(a=>sel.add(new Option(a.name, a.id))); });
+}
+function cascadeNatureToPurpose(natId){
+  const p=document.getElementById('adv_purpose'), dt=document.getElementById('adv_detail');
+  if(p) p.innerHTML='<option value="">--Select Loan Purpose--</option>';
+  if(dt) dt.innerHTML='<option value="">--Select Loan Purpose Details--</option>';
+  if(!natId) return;
+  fetch('{{ url_for("pf.api_loan_purposes") }}?nature_id='+encodeURIComponent(natId))
+    .then(r=>r.json()).then(d=>{ (d.purposes||[]).forEach(x=>p.add(new Option(x.name, x.id))); });
+}
+function cascadePurposeToDetail(loanId){
+  const dt=document.getElementById('adv_detail'); if(!dt) return;
+  dt.innerHTML='<option value="">--Select Loan Purpose Details--</option>';
+  if(!loanId) return;
+  fetch('{{ url_for("pf.api_loan_details") }}?loan_id='+encodeURIComponent(loanId))
+    .then(r=>r.json()).then(d=>{ (d.details||[]).forEach(x=>dt.add(new Option(x.description, x.id))); });
+}
+window._billEmpCache = null;
+function billLookupEmp(val){
+  const q=(val||'').trim(); if(!q) return;
+  fetch('{{ url_for("pf.api_employee_lookup") }}?q='+encodeURIComponent(q))
+    .then(r=>r.json()).then(d=>{
+      if(!d||!d.emp_id) return;
+      window._billEmpCache = d;
+      if(document.getElementById('es_pfno')) document.getElementById('es_pfno').value=d.pf_no||'';
+      const sel=document.getElementById('es_emp_id');
+      if(sel){
+        if(!Array.from(sel.options).some(o=>o.value===d.emp_id)){
+          sel.add(new Option((d.emp_name||'')+' | '+(d.emp_code||'')+' ('+(d.pf_no||'')+')', d.emp_id));
+        }
+        sel.value=d.emp_id;
+      }
+      if(document.getElementById('es_code')) document.getElementById('es_code').value=d.emp_code||'';
+      if(document.getElementById('es_name')) document.getElementById('es_name').value=d.emp_name||'';
+      if(document.getElementById('es_dept')) document.getElementById('es_dept').value=d.dept_name||'';
+      if(document.getElementById('es_desg')) document.getElementById('es_desg').value=d.desg_name||'';
+      if(document.getElementById('es_tot_sub')) document.getElementById('es_tot_sub').value=Number(d.closing_bal||0).toFixed(2);
+      if(document.getElementById('es_elig_sub')) document.getElementById('es_elig_sub').value=(Number(d.closing_bal||0)*0.75).toFixed(2);
+    });
+}
+function addEmpToBillList(){
+  const d = window._billEmpCache;
+  if(!d){ alert('Please select an employee first.'); return; }
+  const tb = document.getElementById('billEmpListBody');
+  const tot = (Number(d.opening_bal||0)+Number(d.total_interest||0)).toFixed(2);
+  tb.innerHTML = `<tr>
+    <td class="text-center">1</td><td>${d.emp_code||''}</td><td>${d.emp_name||''}</td><td>${d.saving_acno||''}</td>
+    <td class="text-right">${Number(d.opening_bal||0).toFixed(2)}</td><td class="text-right">${Number(d.total_interest||0).toFixed(2)}</td>
+    <td class="text-right">${tot}</td><td class="text-center"><input type="file" style="width:135px;font-size:10px;"></td>
+    <td class="text-center"><a href="javascript:void(0)" onclick="this.closest('tr').remove()"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></a></td>
+  </tr>`;
+}
+function resetBillEmpSearch(){
+  ['es_pfno','es_emp_id','es_code','es_name','es_dept','es_desg'].forEach(id=>{ const x=document.getElementById(id); if(x) x.value=''; });
+  window._billEmpCache = null;
+}
+</script>
+{% endblock %}

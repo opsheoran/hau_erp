@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="GET">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="15%">Month</td><td class="colon">:</td>
+                    <td width="18%"><select name="month" class="dropdown w-150">{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="12%">Year</td><td class="colon">:</td>
+                    <td width="18%"><select name="year" class="dropdown w-150">{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="12%">DDO</td><td class="colon">:</td>
+                    <td width="25%"><select name="ddo_id" class="dropdown w-200"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td><select name="dept_id" class="dropdown w-200"><option value="">-- Select Department --</option>{% for dp in lookups.departments %}<option value="{{ dp.id }}" {{ 'selected' if filters.dept_id==dp.id else '' }}>{{ dp.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Employee</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200" placeholder="Code or Name"></td>
+                    <td colspan="3">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <a href="{{ request.path }}" class="button-common" style="margin-left:8px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if rows %}
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Employee Attendance Sheet ({{ rows|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Designation</th><th>Total Days</th><th>Present</th><th>LWP</th><th>Paid Days</th><th width="8%">SAVE</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.designation }}</td><td>{{ r.totdays }}</td>
+                    <td colspan="4">
+                        <form method="POST" style="display:inline-flex; gap:8px; align-items:center;">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="UPDATE_ATT">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="hidden" name="month" value="{{ filters.month }}"><input type="hidden" name="year" value="{{ filters.year }}">
+                            <input type="number" step="0.5" name="present" value="{{ r.present }}" class="textbox w-75">
+                            <input type="number" step="0.5" name="lwp" value="{{ r.lwp }}" class="textbox w-75">
+                            <input type="number" step="0.5" name="paiddays" value="{{ r.paiddays }}" class="textbox w-75">
+                            <input type="submit" value="SAVE" class="button-common" style="min-height:24px !important; padding:2px 10px !important;">
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

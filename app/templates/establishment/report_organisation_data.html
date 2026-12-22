@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block breadcrumbs %}
+<span>Reports</span>&nbsp;&gt;&nbsp;<span>Reports</span>&nbsp;&gt;&nbsp;<strong>Organisation Data</strong>
+{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="mainheadingborderbottom">Organisation Data</span>
+        <div>
+            <a href="{{ url_for('establishment.report_organisation_data', ctrl_id=filters.ctrl_id or None, ddo_id=filters.ddo_id or None, dept_id=filters.dept_id or None, q=filters.q or None, export='pdf') }}" target="_blank" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">PRINT REPORT</a>
+            <a href="{{ url_for('establishment.report_organisation_data', ctrl_id=filters.ctrl_id or None, ddo_id=filters.ddo_id or None, dept_id=filters.dept_id or None, q=filters.q or None, export='excel') }}" class="button-common" style="margin-left:6px; background:#2d5a27; border-color:#1e4219; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">EXPORT EXCEL</a>
+        </div>
+    </div>
+
+    <div style="text-align:center; margin:10px 0 14px;">
+        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" style="height:48px; margin-bottom:4px;">
+        <div style="font-size:13px; font-weight:bold; color:#2d5a27;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
+        <div style="font-size:11px; color:#444; margin-top:4px;">
+            Controlling Offices: <b>{{ totals.offices }}</b> |
+            DDOs: <b>{{ totals.ddos }}</b> |
+            Departments: <b>{{ totals.depts }}</b> |
+            Teaching: <b>{{ totals.teaching }}</b> |
+            Non-Teaching: <b>{{ totals.nonteaching }}</b> |
+            Total Active Strength: <b style="color:#2d5a27;">{{ totals.active_emp }}</b>
+        </div>
+    </div>
+
+    <form method="GET" action="{{ url_for('establishment.report_organisation_data') }}" style="margin-bottom:12px;">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+                <td class="vtext" width="14%">Controlling Office</td>
+                <td class="colon">:</td>
+                <td width="30%">
+                    <select name="ctrl_id" class="dropdown w-250">
+                        <option value="">-- All Controlling Offices --</option>
+                        {% for c in lookups.controlling_offices %}
+                        <option value="{{ c.id }}" {% if filters.ctrl_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td width="2%"></td>
+                <td class="vtext" width="12%">Department</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="dept_id" class="dropdown w-250">
+                        <option value="">-- All Departments --</option>
+                        {% for d in lookups.departments %}
+                        <option value="{{ d.id }}" {% if filters.dept_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Search</td>
+                <td class="colon">:</td>
+                <td colspan="5">
+                    <input type="text" name="q" maxlength="100" class="textbox w-250" value="{{ filters.q }}" placeholder="Code, Name, Office, Dept, Designation...">
+                    <input type="submit" value="FILTER" class="button-common" style="margin-left:6px;">
+                    <a href="{{ url_for('establishment.report_organisation_data') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">RESET</a>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    <div class="tablesubheading" style="margin-bottom:8px;">
+        <span class="subheadingborderbottom">Organisation Data Directory (Showing {{ rows|length }} of {{ totals.active_emp }} Active Employees)</span>
+    </div>
+    <div style="overflow-x:auto;">
+        <table class="table-grid-view" id="orgTable" width="100%" cellspacing="1" cellpadding="1" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="14%">Controlling Office</th>
+                    <th width="16%">DDO</th>
+                    <th width="16%">Department</th>
+                    <th width="12%">Section</th>
+                    <th width="13%">Specialization</th>
+                    <th width="9%">Employee Code</th>
+                    <th width="20%">Employee</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td>{{ r.ctrl_office }}</td>
+                    <td>{{ r.ddo_name }}</td>
+                    <td>{{ r.department }}</td>
+                    <td>{{ r.section_name }}</td>
+                    <td>{{ r.specialization }}</td>
+                    <td align="center"><b>{{ r.empcode }}</b></td>
+                    <td>{{ r.employee_label }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" align="center" style="padding:14px;">No organisational records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

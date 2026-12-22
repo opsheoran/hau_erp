@@ -1,0 +1,372 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="POST" id="salHeadForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="sh_pk_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Description</td><td class="colon" width="2%">:</td>
+                    <td class="required" width="30%">
+                        <input type="text" name="description" id="sh_desc" class="textbox w-250" maxlength="100" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="20%">Interest Calculated</td><td class="colon" width="2%">:</td>
+                    <td width="28%">
+                        <input type="checkbox" name="calcinterest" id="sh_calcint" value="Y" onchange="syncSalaryHeadDeps();">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Short Description</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="shortdesc" id="sh_short" class="textbox w-250" maxlength="25" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Interest Percent</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="interestper" id="sh_intper" class="textbox w-150" maxlength="6" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');" disabled>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Head Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="headtype" id="sh_htype" class="dropdown w-200" onchange="syncSalaryHeadDeps();" required>
+                            <option value="">-- Select Head Type --</option>
+                            <option value="E">Earnings</option>
+                            <option value="D">Deductions</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Parent Head</td><td class="colon">:</td>
+                    <td>
+                        <select name="parent_head_id" id="sh_parent" class="dropdown w-200">
+                            <option value="">-- Select Parent Head --</option>
+                            {% for ph in lookups.parent_heads %}<option value="{{ ph.id }}">{{ ph.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Deduction Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="deductiontype" id="sh_dedtype" class="dropdown w-200" disabled>
+                            <option value="">-- Select Deduction Type --</option>
+                            <option value="L">LOAN</option>
+                            <option value="A">ADVANCE</option>
+                            <option value="I">INSURANCE</option>
+                            <option value="O">OTHERS</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Rounding</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="rounding" id="sh_round" class="dropdown w-200" required>
+                            <option value="">-- Select Rounding --</option>
+                            <option value="0">None</option>
+                            <option value="1">50 Paise</option>
+                            <option value="2">1 Rupees</option>
+                            <option value="3">10 Rupees</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Mapping</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="mapping" id="sh_map" value="Y"></td>
+                    <td class="vtext">Effect Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="effecttype" id="sh_eff" class="dropdown w-200">
+                            <option value="M" selected>Monthly</option>
+                            <option value="O">One Time</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Formula</td><td class="colon">:</td>
+                    <td>
+                        <select name="fk_formulaid" id="sh_form" class="dropdown w-200" onchange="syncSalaryHeadDeps();">
+                            <option value="">-- Select Formula --</option>
+                            {% for f in lookups.formulas %}<option value="{{ f.id }}">{{ f.formula_desc }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Is Basic</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="isbasic" id="sh_isbasic" value="Y"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Amount</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="amount" id="sh_amt" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');">
+                    </td>
+                    <td class="vtext">Part Of Gross</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="gross_Part" id="sh_gross" value="1" checked></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Display Level</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="displayorder" id="sh_dord" class="textbox w-100" maxlength="2" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Present Dependent</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="prsence_dep" id="sh_pdep" value="1" checked></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Order Level</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="orderlevel" id="sh_oord" class="textbox w-100" maxlength="2" inputmode="numeric"
+                               oninput="this.value=this.value.replace(/[^0-9]/g,'');" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Half On Suspended</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="halfonsuspended" id="sh_half" value="1"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Taxable</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="taxable" id="sh_tax" class="dropdown w-200" onchange="syncSalaryHeadDeps();" required>
+                            <option value="">-- Select Taxable --</option>
+                            <option value="T">Taxable</option>
+                            <option value="P">Partial Taxable</option>
+                            <option value="N">Non Taxable</option>
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Show On Register</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="SalRegShow_Flag" id="sh_reg" value="Y" checked></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Partially Taxable Limit</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="non_taxable_limit" id="sh_ntlim" class="textbox w-150" maxlength="8" inputmode="decimal"
+                               oninput="this.value=this.value.replace(/[^0-9.]/g,'');" disabled>
+                    </td>
+                    <td class="vtext">Show On Salary Slip</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="SalSlipShow_Flag" id="sh_slip" value="Y" checked></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fixed Head</td><td class="colon">:</td>
+                    <td>
+                        <select name="fk_headfixedid" id="sh_fixed" class="dropdown w-200">
+                            <option value="">-- Select Fixed Head --</option>
+                            {% for fh in lookups.fixed_heads %}<option value="{{ fh.id }}">{{ fh.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Show On Arrear Report</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="ArrearShow_Flag" id="sh_arr" value="Y"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">ChapterVI Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="chapVItype" id="sh_chap6" class="dropdown w-200">
+                            <option value="">-- Select Chapter VI Type --</option>
+                            <option value="80C">80C</option>
+                            <option value="80CCC">80CCC</option>
+                            <option value="80CCD">80CCD</option>
+                            <option value="80D">80D</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Calculate On Increment</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="calculateOnInc" id="sh_inc" value="1" checked></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Section Part</td><td class="colon">:</td>
+                    <td>
+                        <select name="undersection" id="sh_sec" class="dropdown w-200">
+                            <option value="">-- Select Section Part --</option>
+                            <option value="0">Under Section 10</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Use In Pension</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="useinpensiongratuitycalc" id="sh_pen" value="1"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Import Desc.</td><td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="importdesc" id="sh_imp" class="textbox w-250" maxlength="25" required>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Block Summation</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="blocksummation" id="sh_blk" value="1"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Category</td><td class="colon">:</td>
+                    <td>
+                        <select name="category" id="sh_cat" class="dropdown w-200" disabled>
+                            <option value="">-- Select Category --</option>
+                            <option value="A">Other Allow</option>
+                            <option value="D">Other Deduct.</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Active</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="active" id="sh_act" value="Y" checked></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Recovery Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="recoverytype" id="sh_rec" class="dropdown w-200" disabled>
+                            <option value="">-- Select Recovery Type --</option>
+                            <option value="O">DDO</option>
+                            <option value="U">University</option>
+                        </select>
+                    </td>
+                    <td class="vtext">For Nominee</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="isnominee" id="sh_nom" value="1"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td><textarea name="remarks" id="sh_rem" rows="2" class="textbox w-250" maxlength="255"></textarea></td>
+                    <td class="vtext">Is Show In Earning</td><td class="colon">:</td>
+                    <td><input type="checkbox" name="isshowearning" id="sh_showearn" value="1"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" id="btnShSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetSalaryHeadForm();">
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Salary Heads</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S. No.</th>
+                        <th>Description</th>
+                        <th>Short Description</th>
+                        <th width="12%">Head Type</th>
+                        <th width="9%">Mapping</th>
+                        <th width="10%">Order Level</th>
+                        <th width="10%">Display Level</th>
+                        <th width="7%">EDIT</th>
+                        <th width="7%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
+                {% for r in items %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ sno_base + loop.index }}</td>
+                    <td align="left">{{ r.description }}</td>
+                    <td align="left">{{ r.shortdesc }}</td>
+                    <td align="left">{{ 'Earnings' if r.headtype == 'E' else 'Deductions' }}</td>
+                    <td>{{ 'YES' if (r.mapping or '')|upper == 'Y' else 'NO' }}</td>
+                    <td>{{ r.orderlevel }}</td>
+                    <td>{{ r.displayorder }}</td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             onclick="editSalaryHead({{ r.id }});">
+                    </td>
+                    <td>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this salary head?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ r.id }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" title="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="9" align="center" style="padding:12px; color:#666;">No salary heads found.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+    </div>
+</div>
+<script>
+function syncSalaryHeadDeps() {
+    var calcInt = document.getElementById('sh_calcint').checked;
+    var intPer = document.getElementById('sh_intper');
+    intPer.disabled = !calcInt;
+    if (!calcInt) intPer.value = '';
+
+    var htype = document.getElementById('sh_htype').value;
+    var isDed = (htype === 'D');
+    var dedType = document.getElementById('sh_dedtype');
+    var recType = document.getElementById('sh_rec');
+    var cat = document.getElementById('sh_cat');
+    dedType.disabled = !isDed;
+    recType.disabled = !isDed;
+    cat.disabled = (htype === '');
+    if (!isDed) {
+        dedType.value = '';
+        recType.value = '';
+    }
+    if (htype === '') cat.value = '';
+
+    var hasForm = document.getElementById('sh_form').value !== '';
+    var amt = document.getElementById('sh_amt');
+    amt.disabled = hasForm;
+    if (hasForm) amt.value = '';
+
+    var isPartial = (document.getElementById('sh_tax').value === 'P');
+    var ntLim = document.getElementById('sh_ntlim');
+    ntLim.disabled = !isPartial;
+    if (!isPartial) ntLim.value = '';
+}
+
+function editSalaryHead(pkId) {
+    fetch('/payroll/api/salary_head_detail/' + encodeURIComponent(pkId), { credentials: 'same-origin' })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(d) {
+            if (!d || !d.found || !d.record) return;
+            var r = d.record;
+            document.getElementById('sh_pk_id').value = r.id || '';
+            document.getElementById('sh_desc').value = r.description || '';
+            document.getElementById('sh_short').value = r.shortdesc || '';
+            document.getElementById('sh_imp').value = r.importdesc || '';
+            document.getElementById('sh_htype').value = r.headtype || '';
+            document.getElementById('sh_parent').value = r.parent_head_id || '';
+            document.getElementById('sh_round').value = r.rounding || '';
+            document.getElementById('sh_eff').value = r.effecttype || 'M';
+            document.getElementById('sh_form').value = r.fk_formulaid || '';
+            document.getElementById('sh_dord').value = r.displayorder !== null ? String(r.displayorder) : '';
+            document.getElementById('sh_oord').value = r.orderlevel !== null ? String(r.orderlevel) : '';
+            document.getElementById('sh_tax').value = r.taxable || '';
+            document.getElementById('sh_fixed').value = r.fk_headfixedid || '';
+            document.getElementById('sh_chap6').value = r.chapVItype || '';
+            document.getElementById('sh_sec').value = r.undersection || '';
+            document.getElementById('sh_rem').value = r.remarks || '';
+
+            document.getElementById('sh_calcint').checked = (r.calcinterest === 'Y');
+            document.getElementById('sh_map').checked = (r.mapping === 'Y');
+            document.getElementById('sh_isbasic').checked = (r.isbasic === 'Y');
+            document.getElementById('sh_gross').checked = !!r.gross_Part;
+            document.getElementById('sh_pdep').checked = !!r.prsence_dep;
+            document.getElementById('sh_half').checked = !!r.halfonsuspended;
+            document.getElementById('sh_reg').checked = (r.SalRegShow_Flag === 'Y');
+            document.getElementById('sh_slip').checked = (r.SalSlipShow_Flag === 'Y');
+            document.getElementById('sh_arr').checked = (r.ArrearShow_Flag === 'Y');
+            document.getElementById('sh_inc').checked = !!r.calculateOnInc;
+            document.getElementById('sh_pen').checked = !!r.useinpensiongratuitycalc;
+            document.getElementById('sh_blk').checked = !!r.blocksummation;
+            document.getElementById('sh_act').checked = (r.active === 'Y');
+            document.getElementById('sh_nom').checked = !!r.isnominee;
+            document.getElementById('sh_showearn').checked = !!r.isshowearning;
+
+            syncSalaryHeadDeps();
+            document.getElementById('sh_dedtype').value = r.deductiontype || '';
+            document.getElementById('sh_rec').value = r.recoverytype || '';
+            document.getElementById('sh_cat').value = r.category || '';
+            document.getElementById('sh_intper').value = (r.calcinterest === 'Y' && r.interestper) ? r.interestper : '';
+            document.getElementById('sh_amt').value = (!r.fk_formulaid && r.amount) ? r.amount : '';
+            document.getElementById('sh_ntlim').value = (r.taxable === 'P' && r.non_taxable_limit) ? r.non_taxable_limit : '';
+
+            document.getElementById('btnShSave').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        })
+        .catch(function() {});
+}
+
+function resetSalaryHeadForm() {
+    document.getElementById('salHeadForm').reset();
+    document.getElementById('sh_pk_id').value = '';
+    document.getElementById('btnShSave').value = 'SAVE';
+    syncSalaryHeadDeps();
+}
+document.addEventListener('DOMContentLoaded', syncSalaryHeadDeps);
+</script>
+{% endblock %}

@@ -29,6 +29,26 @@ class AuthModel:
 
     @staticmethod
     def log_login(user_id, ip_address):
-        """Logs user login attempt"""
+        """Logs user login attempt; returns pk_ulogid so logout time can be stamped (live User Wise Log)."""
         query = "INSERT INTO UM_UserLoginLog (fk_userid, logintime, UserIP) VALUES (?, GETDATE(), ?)"
         DB.execute(query, [user_id, ip_address])
+        try:
+            return DB.fetch_scalar(
+                "SELECT MAX(pk_ulogid) FROM UM_UserLoginLog WHERE fk_userid = ? AND logouttime IS NULL", [user_id]
+            ) or None
+        except Exception:
+            return None
+
+    @staticmethod
+    def log_logout(log_id, user_id=None):
+        """Stamp logouttime on the session's login row (falls back to the user's latest open row)."""
+        try:
+            if log_id:
+                DB.execute("UPDATE UM_UserLoginLog SET logouttime = GETDATE() WHERE pk_ulogid = ? AND logouttime IS NULL", [log_id])
+            elif user_id:
+                DB.execute("""
+                    UPDATE UM_UserLoginLog SET logouttime = GETDATE()
+                    WHERE pk_ulogid = (SELECT MAX(pk_ulogid) FROM UM_UserLoginLog WHERE fk_userid = ? AND logouttime IS NULL)
+                """, [user_id])
+        except Exception:
+            pass

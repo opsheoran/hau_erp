@@ -1,0 +1,676 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+  <div style="padding:10px;">
+
+    {# ===== 9. CHANGE FINANCIAL YEAR ===== #}
+    {% if slug == 'change_fin_year' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="22%">DDO</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td></tr>
+        <tr><td class="vtext">Location</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td></tr>
+        <tr><td class="vtext">Current Financial Year</td><td class="colon">:</td><td><strong style="color:#1b5e20;">{{ fy.name }} ( Customized )</strong></td></tr>
+        <tr>
+          <td class="vtext">Change Financial Year To <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fin_id" class="dropdown w-250" required>
+              <option value="">--Select Change Financial Year To--</option>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td style="padding-top:8px;">
+            <button type="submit" class="button-common">CHANGE</button>
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ===== 1. APPROVAL LEVEL MASTER ===== #}
+    {% elif slug == 'approval_level' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="22%">Department <span class="required">*</span></td><td class="colon">:</td><td><select name="ddo_id" id="bt_ddo" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Sub-Department/Sector <span class="required">*</span></td><td class="colon">:</td><td><select name="sector_id" id="bt_sec" class="dropdown w-250" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Bill Type <span class="required">*</span></td><td class="colon">:</td><td><select name="bill_type_id" id="bt_bt" class="dropdown w-250" required><option value="">-- Select Bill Type --</option>{% for b in bill_types %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Level Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="level_name" id="bt_lname" class="textbox w-250" required></td></tr>
+        <tr><td class="vtext">Level Order <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="level_order" id="bt_lord" min="1" class="textbox" style="width:80px;" required></td></tr>
+        <tr>
+          <td class="vtext">Level Type</td><td class="colon">:</td>
+          <td>
+            <label style="margin-right:12px;"><input type="radio" name="level_type" id="lt_rao" value="RAO"> RAO</label>
+            <label style="margin-right:12px;"><input type="radio" name="level_type" id="lt_rsa" value="RSA"> RSA</label>
+            <label><input type="radio" name="level_type" id="lt_jd" value="JD"> JD</label>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td style="padding-top:8px;">
+            <button type="submit" id="btnBtSave" class="button-common">SAVE</button>
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Approval Level(s) ({{ pagination.total }})</span></div>
+    <table class="table-grid-view" id="btMasterGrid" width="100%">
+      <thead><tr class="header-style"><th width="5%">S.No.</th><th>Department</th><th>Sub-Department</th><th>Bill Type</th><th>Level Name</th><th width="9%">Level Order</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td align="left">{{ r.ddo_name }}</td><td align="left">{{ r.sector_name }}</td>
+          <td>{{ r.bill_type }}</td><td><b>{{ r.LevelName }}</b></td><td>{{ r.LevelOrder }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this level?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 2. APPROVAL LEVEL & EMPLOYEE MAPPING ===== #}
+    {% elif slug == 'approval_emp_map' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="22%">Department <span class="required">*</span></td><td class="colon">:</td><td><select id="bt_ddo" class="dropdown w-250" onchange="cascadeBtLevels()" required><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td><td><select id="bt_sec" class="dropdown w-250" onchange="cascadeBtLevels()" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Bill Type <span class="required">*</span></td><td class="colon">:</td><td><select id="bt_bt" class="dropdown w-250" onchange="cascadeBtLevels()" required><option value="">-- Select Bill Type --</option>{% for b in bill_types %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Approval Level <span class="required">*</span></td><td class="colon">:</td><td><select name="app_id" id="bt_app" class="dropdown w-250" required><option value="">--Select Approval Level--</option>{% for l in levels %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></td></tr>
+        <tr>
+          <td class="vtext">User Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="map_user_id" id="bt_uid" class="dropdown w-250" required onchange="syncBtEmpName()"><option value="">-- Select User --</option>{% for u in users %}<option value="{{ u.id }}" data-emp="{{ u.emp_name }}">{{ u.loginname }}</option>{% endfor %}</select>
+            <input type="text" id="bt_u_search" class="textbox" style="width:160px;margin-left:6px;" placeholder="Search user..." oninput="searchBtUsers(this.value)">
+          </td>
+        </tr>
+        <tr><td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" id="bt_emp_name" class="textbox w-250" readonly style="background:#f5f5f5;"></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Mapped Employee(s) ({{ pagination.total }})</span></div>
+    <table class="table-grid-view" id="btMasterGrid" width="100%">
+      <thead><tr class="header-style"><th width="5%">S.No.</th><th>Department</th><th>Sub-Department</th><th>Bill Type</th><th>Approval Level</th><th>User Name</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td align="left">{{ r.ddo_name }}</td><td align="left">{{ r.sector_name }}</td>
+          <td>{{ r.bill_type }}</td><td>{{ r.level_label }}</td><td align="left"><b>{{ r.user_name }}</b></td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete mapping?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 3. PARTY CATEGORY MASTER ===== #}
+    {% elif slug == 'party_category' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="22%">Party Category Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="description" id="bt_pcat" class="textbox w-250" required></td></tr>
+        <tr>
+          <td class="vtext">Is Advance Type</td><td class="colon">:</td>
+          <td><select name="is_advance" id="bt_isadv" class="dropdown w-200" onchange="document.getElementById('bt_advfor').disabled=(this.value!=='Advance')"><option value="">---Select---</option><option value="Advance">Advance</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Advance Type For</td><td class="colon">:</td>
+          <td><select name="advance_for" id="bt_advfor" class="dropdown w-200" disabled><option value="">---Select---</option><option value="Employee">Employee</option><option value="College">College</option><option value="Deduction">Deduction</option></select></td>
+        </tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Party Category(s) ({{ rows|length }})</span></div>
+    <table class="table-grid-view" id="btMasterGrid" width="100%">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>Party Category Name</th><th width="14%">Type</th><th width="16%">Advance Type</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td>{{ r.type }}</td><td>{{ r.adv_type }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 4 & 7. PARTY MASTER / PARTY SEARCH ===== #}
+    {% elif slug in ('party_master', 'party_search') %}
+    {% if slug == 'party_master' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <input type="hidden" name="cat_id" id="bt_pcat_hid" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Party Category <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><select name="cat_id" id="bt_pcat_id" class="dropdown w-250" required onchange="document.getElementById('bt_pcat_hid').value=this.value"><option value="">-- Select Party Category --</option>{% for c in party_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin:8px 0;">Add Party Detail</div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Party Name <span class="required">*</span></td><td class="colon">:</td><td width="34%"><input type="text" name="party_name" id="bt_pname" class="textbox w-250" required></td>
+          <td class="vtext" width="16%">Address</td><td class="colon">:</td><td width="34%"><textarea name="address" id="bt_paddr" class="textbox w-250" rows="2"></textarea></td>
+        </tr>
+        <tr>
+          <td class="vtext">Contact No.1</td><td class="colon">:</td><td><input type="text" name="contact1" id="bt_pc1" class="textbox w-200"></td>
+          <td class="vtext">Bank Name</td><td class="colon">:</td><td><input type="text" name="bank_name" id="bt_pbank" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Contact No.2</td><td class="colon">:</td><td><input type="text" name="contact2" id="bt_pc2" class="textbox w-200"></td>
+          <td class="vtext">Email id</td><td class="colon">:</td><td><input type="text" name="email" id="bt_pemail" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Branch Name</td><td class="colon">:</td><td><input type="text" name="branch_name" id="bt_pbranch" class="textbox w-200"></td>
+          <td class="vtext">Account No.</td><td class="colon">:</td><td><input type="text" name="acc_no" id="bt_pacc" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">IFSC Code</td><td class="colon">:</td><td><input type="text" name="ifsc" id="bt_pifsc" class="textbox w-200"></td>
+          <td class="vtext">PAN Card No. <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="pan" id="bt_ppan" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">TIN No.</td><td class="colon">:</td><td><input type="text" name="tin" id="bt_ptin" class="textbox w-200"></td>
+          <td class="vtext">GST No.</td><td class="colon">:</td><td><input type="text" name="gst" id="bt_pgst" class="textbox w-200"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div class="tablesubheading" style="margin:12px 0 6px 0;">Search Criteria</div>
+    {% endif %}
+    <form method="GET">
+      <input type="hidden" name="searched" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Party Name</td><td class="colon">:</td><td width="34%"><input type="text" name="party_name" value="{{ filters.get('party_name','') }}" class="textbox w-250"></td>
+          <td class="vtext" width="16%">Party Category</td><td class="colon">:</td><td width="34%"><select name="cat_id" class="dropdown w-200"><option value="">-- Select Party Category --</option>{% for c in party_cats %}<option value="{{ c.id }}" {% if filters.get('cat_id','')==c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pan Card No.</td><td class="colon">:</td><td><input type="text" name="pan" value="{{ filters.get('pan','') }}" class="textbox w-200"></td>
+          <td class="vtext">Tin No.</td><td class="colon">:</td><td><input type="text" name="tin" value="{{ filters.get('tin','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">SEARCH</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Party(s){% if searched %} ({{ pagination.total }}){% endif %}</span></div>
+    {% if searched %}
+    <table class="table-grid-view" id="btMasterGrid" width="100%">
+      <thead><tr class="header-style"><th width="5%">S.No.</th><th>Party Category</th><th>Party Name</th><th>Address</th><th>Contact No.1</th><th>Contact No.2</th><th>Email Id</th>{% if slug == 'party_master' %}<th width="6%">EDIT</th><th width="6%">DELETE</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td align="left">{{ r.cat_name }}</td><td align="left"><b>{{ r.party_name }}</b></td>
+          <td align="left">{{ r.address }}</td><td>{{ r.contact1 }}</td><td>{{ r.contact2 }}</td><td>{{ r.email }}</td>
+          {% if slug == 'party_master' %}
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete party?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="9" align="center" style="color:#777;padding:10px;">No matching parties found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {# ===== 5. PARTY LEDGER MAPPING ===== #}
+    {% elif slug == 'party_ledger_map' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Group <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select id="bt_grp" class="dropdown w-250" required onchange="cascadeBtLedgers('bt_grp','bt_led')"><option value="">-- Select Group --</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Ledger <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select name="ledger_id" id="bt_led" class="dropdown w-250" required><option value="">-- Select Ledger --</option>{% for l in ledgers %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Party Category <span class="required">*</span></td><td class="colon">:</td>
+          <td><select id="bt_plm_cat" class="dropdown w-250" required onchange="cascadeBtParties('bt_plm_cat','bt_plm_party')"><option value="">-- Select Party Category --</option>{% for c in party_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Party <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="party_id" id="bt_plm_party" class="dropdown w-250" required><option value="">-- Select Party --</option>{% for p in parties %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">MAP</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <table class="table-grid-view" id="btMasterGrid" width="100%" style="margin-top:12px;">
+      <thead><tr class="header-style"><th width="5%">S.No.</th><th>Party Category</th><th>Party</th><th>Group Name</th><th>Ledger Name</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+          <td align="left">{{ r.cat_name }}</td><td align="left"><b>{{ r.party_name }}</b></td>
+          <td align="left">{{ r.group_name }}</td><td align="left">{{ r.ledger_name }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Remove mapping?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if pagination and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    <div class="tablesubheading" style="margin-top:14px;">Search</div>
+    <form method="GET" style="margin-top:6px;">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Group Name</td><td class="colon">:</td><td width="34%"><input type="text" name="group_q" value="{{ filters.get('group_q','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">Ledger Name</td><td class="colon">:</td><td width="34%"><input type="text" name="ledger_q" value="{{ filters.get('ledger_q','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Party Category Name</td><td class="colon">:</td><td><input type="text" name="cat_q" value="{{ filters.get('cat_q','') }}" class="textbox w-200"></td>
+          <td class="vtext">Party Name</td><td class="colon">:</td><td><input type="text" name="party_q" value="{{ filters.get('party_q','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">SEARCH</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+
+    {# ===== 6. AUDITOR MASTER ===== #}
+    {% elif slug == 'auditor_master' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="22%">Auditor Type</td><td class="colon">:</td><td><label><input type="radio" name="auditor_type" id="at_int" value="Internal" checked> Internal</label> <label style="margin-left:10px;"><input type="radio" name="auditor_type" id="at_ext" value="External"> External</label> <label style="margin-left:10px;"><input type="radio" name="auditor_type" id="at_oth" value="Other"> Other</label></td></tr>
+        <tr><td class="vtext">IsActive</td><td class="colon">:</td><td><input type="checkbox" name="is_active" id="bt_aud_act" value="1" checked></td></tr>
+        <tr><td class="vtext">Level Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="level_name" id="bt_lname" class="textbox w-250" required></td></tr>
+        <tr>
+          <td class="vtext">User Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="map_user_id" id="bt_uid" class="dropdown w-250" required onchange="syncBtEmpName()"><option value="">---Select User---</option>{% for u in users %}<option value="{{ u.id }}" data-emp="{{ u.emp_name }}">{{ u.loginname }}</option>{% endfor %}</select>
+            <input type="text" id="bt_u_search" class="textbox" style="width:160px;margin-left:6px;" placeholder="Search user..." oninput="searchBtUsers(this.value)">
+          </td>
+        </tr>
+        <tr><td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" id="bt_emp_name" class="textbox w-250" readonly style="background:#f5f5f5;"></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <table class="table-grid-view" id="btMasterGrid" width="100%" style="margin-top:12px;">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>Level Name</th><th>User Name</th><th width="14%">Auditor Type</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td><td align="left"><b>{{ r.LevelName }}</b></td><td align="left">{{ r.name }}</td><td>{{ r.AuditorType }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 8. STATION MASTER ===== #}
+    {% elif slug == 'station_master' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <table class="form-table" width="100%">
+        <tr><td class="vtext" width="22%">Station Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="st_name" id="bt_st" class="textbox w-250" required></td></tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Station(s) ({{ rows|length }})</span></div>
+    <table class="table-grid-view" id="btMasterGrid" width="100%">
+      <thead><tr class="header-style"><th width="8%">S.No.</th><th>Station Name</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
+      <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td align="left">{{ r.name }}</td><td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td><td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td></tr>{% endfor %}</tbody>
+    </table>
+
+    {# ===== 10. TAX/OTHER DEDUCTION MASTER ===== #}
+    {% elif slug == 'tax_master' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Group <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select id="bt_grp" class="dropdown w-250" required onchange="cascadeBtLedgers('bt_grp','bt_led')"><option value="">-- Select Group --</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Ledger <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select name="ledger_id" id="bt_led" class="dropdown w-250" required><option value="">-- Select Ledger --</option>{% for l in ledgers %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Description <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="description" id="bt_tdesc" class="textbox w-250" required></td>
+          <td class="vtext">Party Name</td><td class="colon">:</td><td><select name="party_id" id="bt_tparty" class="dropdown w-250"><option value="">-- Select Party --</option>{% for p in parties %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Percentage</td><td class="colon">:</td><td><input type="number" step="0.01" name="percentage" id="bt_tpct" class="textbox w-150"></td>
+          <td class="vtext">Calculation</td><td class="colon">:</td><td><select name="calculation" id="bt_tcalc" class="dropdown w-200"><option value="Gross Amount">Gross Amount</option><option value="Net Amount">Net Amount</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Nature</td><td class="colon">:</td><td colspan="4"><select name="nature" id="bt_tnat" class="dropdown w-200"><option value="DED">Deduction</option><option value="ADD">Addition</option></select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List Of Tax/Other Deduction ({{ rows|length }})</span></div>
+    <table class="table-grid-view" id="btMasterGrid" width="100%">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>Description</th><th>Ledger Name</th><th>Group Name</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td align="left">{{ r.ledger_name }}</td><td align="left">{{ r.group_name }}</td><td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td><td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td></tr>{% endfor %}</tbody>
+    </table>
+
+    {# ===== 11 & 12. APPROVAL LEVEL HIERARCHY & METACON APPROVAL HIERARCHY ===== #}
+    {% elif slug in ('approval_hierarchy', 'metacon_hierarchy') %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td width="32%"><select name="ddo_id" id="bt_ddo" class="dropdown w-250" required onchange="cascadeBtLevels()"><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="18%">Sub-Department/Sector <span class="required">*</span></td><td class="colon">:</td>
+          <td width="32%"><select name="sector_id" id="bt_sec" class="dropdown w-200" required onchange="cascadeBtLevels()"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% if slug == 'metacon_hierarchy' %}
+        <tr>
+          <td class="vtext">Bill Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="bill_ddo_id" id="bt_bddo" class="dropdown w-250" required><option value="">-- Select Bill Department --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Bill Sub-Department/Sector</td><td class="colon">:</td>
+          <td><select name="bill_sector_id" id="bt_bsec" class="dropdown w-200"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td class="vtext">Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="bill_type_id" id="bt_bt" class="dropdown w-250" required onchange="cascadeBtLevels()"><option value="">-- Select Bill Type --</option>{% for b in bill_types %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Approval Level</td><td class="colon">:</td>
+          <td><select name="app_id" id="bt_app" class="dropdown w-200"><option value="">--Select Approval Level--</option>{% for l in levels %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Auditor</td><td class="colon">:</td>
+          <td><select name="auditor_id" id="bt_aud" class="dropdown w-250"><option value="">-- Select Auditor --</option>{% for a in auditors %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Pay Cell</td><td class="colon">:</td>
+          <td><select name="paycell_id" id="bt_pc" class="dropdown w-200"><option value="">-- Select Pay Cell --</option>{% for p in paycells %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% if slug == 'metacon_hierarchy' %}
+        <tr>
+          <td class="vtext">Is External</td><td class="colon">:</td>
+          <td colspan="4"><input type="checkbox" name="is_external" id="bt_ext" value="1"></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td class="vtext">Level Order <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" name="level_order" id="bt_lord" min="1" class="textbox" style="width:80px;" required></td>
+          <td class="vtext">Is Sent To Account</td><td class="colon">:</td>
+          <td><input type="checkbox" name="is_sent_to_acct" id="bt_sent" value="1"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Approval Level(s) ({{ pagination.total }})</span></div>
+    <div style="overflow-x:auto;">
+      <table class="table-grid-view" id="btMasterGrid" width="100%">
+        <thead>
+          <tr class="header-style">
+            <th width="4%">S.No.</th><th>Department</th><th>Sub-Department</th>
+            {% if slug == 'metacon_hierarchy' %}<th>Bill Department</th><th>Bill Sub-Department</th>{% endif %}
+            <th>Bill Type</th><th>Level Order</th><th>Approval Level</th><th>Auditor</th><th>Pay Cell</th>
+            {% if slug == 'metacon_hierarchy' %}<th>Is External</th>{% endif %}
+            <th>Is Sent To Account</th><th width="5%">EDIT</th><th width="5%">DELETE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+            <td align="left">{{ r.ddo_name }}</td><td>{{ r.sector_name }}</td>
+            {% if slug == 'metacon_hierarchy' %}<td align="left">{{ r.bill_ddo_name }}</td><td>{{ r.bill_sector_name }}</td>{% endif %}
+            <td>{{ r.bill_type }}</td><td>{{ r.LevelOrder }}</td><td><b>{{ r.approval_level }}</b></td>
+            <td>{{ r.auditor_name }}</td><td>{{ r.paycell_name }}</td>
+            {% if slug == 'metacon_hierarchy' %}<td>{{ r.is_external_txt }}</td>{% endif %}
+            <td>{{ r.sent_to_acct }}</td>
+            <td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+            <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete hierarchy row?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# ===== 13. DA RATE MASTER ===== #}
+    {% elif slug == 'da_rate' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="pk_id" id="bt_pk_id" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Select Grade <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <select name="grade" id="bt_grade" class="dropdown w-200" required>
+              <option value="">--- Select Grade ---</option>
+              {% for g in ['Grade-1','Grade-2','Grade-3','Grade-4','Grade-5'] %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">In Haryana <span class="required">*</span></td><td class="colon">:</td><td width="30%"><input type="number" step="0.01" name="in_haryana" id="bt_inhr" class="textbox w-150" required></td>
+          <td class="vtext" width="18%">Outside Haryana <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="out_haryana" id="bt_outhr" class="textbox w-150" required></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" id="btnBtSave" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div id="btEditBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin:8px 0; font-size:11px;"><strong>Editing Single Record</strong> — <a href="javascript:void(0)" onclick="cancelBtEdit()" style="color:#b71c1c;font-weight:bold;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of DA(Records) ({{ rows|length }})</span></div>
+    <table class="table-grid-view" id="btMasterGrid" width="100%">
+      <thead><tr class="header-style"><th width="6%">S.No.</th><th>Grade</th><th width="16%">In Haryana</th><th width="16%">Outside Haryana</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td><b>{{ r.grade }}</b></td><td align="right">{{ '%.2f'|format(r.in_haryana or 0) }}</td><td align="right">{{ '%.2f'|format(r.out_haryana or 0) }}</td><td><a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editBtRow(this)" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td><td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td></tr>{% endfor %}</tbody>
+    </table>
+
+    {# ===== 14. STUDENT STIPEND MARKING ===== #}
+    {% elif slug == 'stipend_marking' %}
+    <form method="GET">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Degree <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="degree_id" class="dropdown w-250" required>
+              <option value="">-- Select Degree --</option>
+              {% for d in degrees %}<option value="{{ d.id }}" {% if selected_degree_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr><td colspan="2"></td><td style="padding-top:6px;"><button type="submit" class="button-common">SEARCH</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    {% if search_students %}
+    <form method="POST" style="margin-top:10px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <div style="max-height:280px; overflow-y:auto; border:1px solid #90caf9;">
+        <table class="table-grid-view" width="100%" style="margin:0;">
+          <thead><tr class="header-style"><th width="5%">S. No.</th><th>Registration No</th><th>Student Name</th><th>Fathers Name</th><th>Degree</th><th>College</th><th width="7%">Select</th></tr></thead>
+          <tbody>
+            {% for st in search_students %}
+            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+              <td>{{ loop.index }}</td><td>{{ st.reg_no }}</td><td align="left">{{ st.student_name }}</td><td align="left">{{ st.father_name }}</td>
+              <td align="left">{{ st.degree_name }}</td><td align="left">{{ st.college_name }}</td>
+              <td><input type="checkbox" name="student_ids" value="{{ st.sid }}" {% if st.is_marked %}checked{% endif %}></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:8px;">
+        <button type="submit" class="button-common">SAVE</button>
+        <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+      </div>
+    </form>
+    {% endif %}
+    <div class="tablesubheading" style="margin-top:14px;"><span class="subheadingborderbottom">List of Student(s) Marked For Stipend ({{ pagination.total }})</span></div>
+    <table class="table-grid-view" width="100%">
+      <thead><tr class="header-style"><th width="5%">S.No.</th><th width="13%">Registration No</th><th>Student Name</th><th>College Name</th><th>Department</th><th width="10%">Domicile</th><th>Degree</th><th width="6%">DELETE</th></tr></thead>
+      <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td><td><b>{{ r.reg_no }}</b></td><td align="left">{{ r.student_name }}</td><td align="left">{{ r.college_name }}</td><td align="left">{{ r.dept_name }}</td><td>{{ r.domicile }}</td><td align="left">{{ r.degree_name }}</td><td><form method="POST" style="display:inline;" onsubmit="return confirm('Remove student?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td></tr>{% endfor %}</tbody>
+    </table>
+
+    {# ===== 15. BILL CONFIGURATION (EXACT LIVE: 4 REQUIRED FIELDS + USER SEARCH, NO LIST GRID) ===== #}
+    {% elif slug == 'bill_config' %}
+    <form method="POST" id="btMasterForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">DDO/Department <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select name="ddo_id" class="dropdown w-250" required><option value="">-- Select DDO --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sector_id" class="dropdown w-200" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Bill Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="bill_type_id" class="dropdown w-200" required><option value="">-- Select Bill Type --</option>{% for b in bill_types %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">User Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="map_user_id" id="bt_uid" class="dropdown w-200" required><option value="">-- Select User Name --</option>{% for u in users %}<option value="{{ u.id }}">{{ u.loginname }}</option>{% endfor %}</select>
+            <input type="text" placeholder="Search user..." class="textbox" style="width:110px; margin-left:4px;" oninput="searchBtUsers(this.value)" title="Search User Name">
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <button type="submit" class="button-common">SAVE</button>
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+    {% endif %}
+
+    {% if slug != 'party_ledger_map' and pagination and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+  </div>
+</div>
+
+<script>
+const BT_SLUG = {{ slug | tojson }};
+function cascadeBtLevels(preserveId) {
+  const ddo = document.getElementById('bt_ddo')?.value || '';
+  const sec = document.getElementById('bt_sec')?.value || '';
+  const bt = document.getElementById('bt_bt')?.value || '';
+  const app = document.getElementById('bt_app');
+  if (!app) return;
+  const cur = preserveId !== undefined ? String(preserveId || '') : app.value;
+  const p = new URLSearchParams({ ddo_id: ddo, sector_id: sec, bill_type_id: bt });
+  fetch('/bill_tracking/api/approval_levels?' + p.toString()).then(r => r.json()).then(list => {
+    app.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Approval Level--'; app.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; if (String(x.id) === cur) o.selected = true; app.appendChild(o); });
+  });
+}
+function cascadeBtLedgers(grpId, ledId, preserveId) {
+  const g = document.getElementById(grpId)?.value || '';
+  const l = document.getElementById(ledId);
+  if (!l) return;
+  const cur = preserveId !== undefined ? String(preserveId || '') : l.value;
+  fetch('/bill_tracking/api/ledgers?group_id=' + encodeURIComponent(g)).then(r => r.json()).then(list => {
+    l.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Ledger --'; l.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; if (String(x.id) === cur) o.selected = true; l.appendChild(o); });
+  });
+}
+function cascadeBtParties(catId, partyId, preserveId) {
+  const c = document.getElementById(catId)?.value || '';
+  const p = document.getElementById(partyId);
+  if (!p) return;
+  const cur = preserveId !== undefined ? String(preserveId || '') : p.value;
+  fetch('/bill_tracking/api/parties?cat_id=' + encodeURIComponent(c)).then(r => r.json()).then(list => {
+    p.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Party --'; p.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; if (String(x.id) === cur) o.selected = true; p.appendChild(o); });
+  });
+}
+let _btUTimer = null;
+function searchBtUsers(q) {
+  clearTimeout(_btUTimer);
+  _btUTimer = setTimeout(() => {
+    const sel = document.getElementById('bt_uid');
+    if (!sel) return;
+    fetch('/bill_tracking/api/users?q=' + encodeURIComponent((q || '').trim())).then(r => r.json()).then(list => {
+      sel.textContent = '';
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select User --'; sel.appendChild(o0);
+      (list || []).forEach(u => { const o = document.createElement('option'); o.value = String(u.id); o.textContent = u.loginname; o.setAttribute('data-emp', u.emp_name || u.loginname); sel.appendChild(o); });
+      if (list && list.length === 1 && q.trim()) sel.value = String(list[0].id);
+      syncBtEmpName();
+    });
+  }, 200);
+}
+function syncBtEmpName() {
+  const sel = document.getElementById('bt_uid'), emp = document.getElementById('bt_emp_name');
+  if (!sel || !emp) return;
+  const opt = sel.options[sel.selectedIndex];
+  emp.value = opt ? (opt.getAttribute('data-emp') || '') : '';
+}
+function cancelBtEdit() {
+  const pk = document.getElementById('bt_pk_id'); if (pk) pk.value = '';
+  const form = document.getElementById('btMasterForm'); if (form) form.reset();
+  const pcat = document.getElementById('bt_pcat_id'); if (pcat) pcat.disabled = false;
+  const btn = document.getElementById('btnBtSave'); if (btn) btn.textContent = (BT_SLUG === 'party_ledger_map' ? 'MAP' : 'SAVE');
+  const ban = document.getElementById('btEditBanner'); if (ban) ban.style.display = 'none';
+  document.querySelectorAll('#btMasterGrid tbody tr').forEach(tr => { tr.style.display = ''; tr.style.backgroundColor = ''; });
+}
+function editBtRow(btn) {
+  const r = JSON.parse(btn.getAttribute('data-row') || '{}');
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; };
+  const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+  setV('bt_pk_id', r.id);
+  const b = document.getElementById('btnBtSave'); if (b) b.textContent = 'UPDATE';
+  const rowTr = btn.closest('tr');
+  if (rowTr) {
+    document.querySelectorAll('#btMasterGrid tbody tr').forEach(tr => {
+      if (tr === rowTr) { tr.style.display = ''; tr.style.backgroundColor = '#e3f2fd'; }
+      else tr.style.display = 'none';
+    });
+    const ban = document.getElementById('btEditBanner'); if (ban) ban.style.display = 'block';
+  }
+  if (BT_SLUG === 'approval_level') {
+    setV('bt_ddo', r.Fk_ddoId); setV('bt_sec', r.Fk_sectorId); setV('bt_bt', r.Fk_billTypeId);
+    setV('bt_lname', r.LevelName); setV('bt_lord', r.LevelOrder);
+    setC('lt_rao', r.is_rao); setC('lt_rsa', r.is_rsa); setC('lt_jd', r.is_jd);
+  } else if (BT_SLUG === 'approval_emp_map') {
+    setV('bt_ddo', r.ddo_id); setV('bt_sec', r.sector_id); setV('bt_bt', r.bill_type_id);
+    cascadeBtLevels(r.Fk_appId);
+    const uSel = document.getElementById('bt_uid');
+    if (uSel && r.Fk_UserId && !Array.from(uSel.options).some(o => String(o.value) === String(r.Fk_UserId))) {
+      const o = document.createElement('option'); o.value = r.Fk_UserId; o.textContent = r.user_name || r.Fk_UserId; o.setAttribute('data-emp', r.emp_name || ''); uSel.appendChild(o);
+    }
+    setV('bt_uid', r.Fk_UserId); setV('bt_emp_name', r.emp_name || r.user_name);
+  } else if (BT_SLUG === 'party_category') {
+    setV('bt_pcat', r.name); setV('bt_isadv', r.type);
+    const af = document.getElementById('bt_advfor'); if (af) { af.disabled = (r.type !== 'Advance'); af.value = r.adv_type || ''; }
+  } else if (BT_SLUG === 'party_master') {
+    setV('bt_pcat_id', r.cat_id); setV('bt_pcat_hid', r.cat_id);
+    const pcat = document.getElementById('bt_pcat_id'); if (pcat) pcat.disabled = true;
+    setV('bt_pname', r.party_name); setV('bt_paddr', r.address); setV('bt_pc1', r.contact1); setV('bt_pc2', r.contact2);
+    setV('bt_pemail', r.email); setV('bt_pbank', r.bank_name); setV('bt_pbranch', r.branch_name);
+    setV('bt_pacc', r.acc_no); setV('bt_pifsc', r.ifsc); setV('bt_ppan', r.pan); setV('bt_ptin', r.tin); setV('bt_pgst', r.gst);
+  } else if (BT_SLUG === 'party_ledger_map') {
+    setV('bt_grp', r.group_id); cascadeBtLedgers('bt_grp', 'bt_led', r.ledger_id);
+    setV('bt_plm_cat', r.cat_id); cascadeBtParties('bt_plm_cat', 'bt_plm_party', r.id);
+  } else if (BT_SLUG === 'auditor_master') {
+    setC('at_int', r.AuditorType === 'Internal'); setC('at_ext', r.AuditorType === 'External'); setC('at_oth', r.AuditorType === 'Other');
+    setV('bt_lname', r.LevelName); setV('bt_uid', r.Fk_userId);
+  } else if (BT_SLUG === 'station_master') {
+    setV('bt_st', r.name);
+  } else if (BT_SLUG === 'tax_master') {
+    setV('bt_tdesc', r.name); setV('bt_led', r.fk_lid); setV('bt_tparty', r.fk_PartyId);
+    setV('bt_tpct', r.pct); setV('bt_tnat', r.is_add ? 'ADD' : 'DED');
+  } else if (BT_SLUG === 'approval_hierarchy' || BT_SLUG === 'metacon_hierarchy') {
+    setV('bt_ddo', r.ddo_id); setV('bt_sec', r.sector_id); setV('bt_bt', r.bill_type_id);
+    cascadeBtLevels(r.app_id); setV('bt_aud', r.auditor_id); setV('bt_pc', r.paycell_id);
+    setV('bt_lord', r.LevelOrder); setC('bt_sent', r.is_sent_bit);
+    if (BT_SLUG === 'metacon_hierarchy') { setV('bt_bddo', r.bill_ddo_id); setV('bt_bsec', r.bill_sector_id); setC('bt_ext', r.is_external_bit); }
+  } else if (BT_SLUG === 'da_rate') {
+    setV('bt_grade', r.grade); setV('bt_inhr', r.in_haryana); setV('bt_outhr', r.out_haryana);
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+</script>
+{% endblock %}

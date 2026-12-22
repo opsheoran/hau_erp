@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">{{ page_title }}</div>
+        <div class="portal-body">
+            <div class="tablesubheading">Approval / Verification Queue ({{ rows|length }})</div>
+            <div class="portal-table-wrap">
+                {% if mode == 'tax_decl' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Request Date</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ r.empcode or '-' }}</td>
+                            <td><b>{{ r.empname or '-' }}</b></td>
+                            <td>{{ r.designation or '-' }}</td>
+                            <td align="center">{{ r.req_date or '-' }}</td>
+                            <td align="center"><span class="portal-badge {{ 'portal-badge-ok' if r.status == 'Approved' else ('portal-badge-err' if r.status == 'Rejected' else 'portal-badge-warn') }}">{{ r.status }}</span></td>
+                            <td>
+                                <form method="POST" class="d-flex gap-1 align-items-center">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="app_id" value="{{ r.Pk_Appid }}">
+                                    <input type="text" name="remarks" class="textbox" style="width:130px;" placeholder="Remarks" value="{{ r.remarks or '' }}">
+                                    <button type="submit" name="decision" value="APPROVE" class="button-common portal-btn-green" style="padding:2px 8px; font-size:10px;">Approve</button>
+                                    <button type="submit" name="decision" value="REJECT" class="button-common portal-btn-danger" style="padding:2px 8px; font-size:10px;">Reject</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}<tr><td colspan="7" class="portal-empty">No tax declaration approval requests pending.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+
+                {% elif mode == 'acp' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Department</th><th>Order No / Date</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ r.empcode or '-' }}</td>
+                            <td><b>{{ r.empname or '-' }}</b></td>
+                            <td>{{ r.department or '-' }}</td>
+                            <td>{{ r.OrderNo or '-' }} ({{ r.order_date or '-' }})</td>
+                            <td align="center"><span class="portal-badge {{ 'portal-badge-ok' if r.status == 'Approved' else 'portal-badge-warn' }}">{{ r.status }}</span></td>
+                            <td>
+                                <form method="POST" class="d-flex gap-1 align-items-center">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="acp_id" value="{{ r.Pk_AcpVerId }}">
+                                    <input type="text" name="remarks" class="textbox" style="width:120px;" placeholder="Remarks">
+                                    <button type="submit" name="decision" value="APPROVE" class="button-common portal-btn-green" style="padding:2px 8px; font-size:10px;">Approve</button>
+                                    <button type="submit" name="decision" value="REJECT" class="button-common portal-btn-danger" style="padding:2px 8px; font-size:10px;">Reject</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}<tr><td colspan="7" class="portal-empty">No ACP cases pending for your approval.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+
+                {% elif mode == 'apr' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Department</th><th>Financial Year</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ r.empcode or '-' }}</td>
+                            <td><b>{{ r.empname or '-' }}</b></td>
+                            <td>{{ r.department or '-' }}</td>
+                            <td align="center">{{ r.fin_year or '-' }}</td>
+                            <td align="center">
+                                <span class="portal-badge {{ 'portal-badge-ok' if r.status == 'A' else ('portal-badge-err' if r.status == 'R' else 'portal-badge-warn') }}">
+                                    {{ 'Approved' if r.status == 'A' else ('Rejected' if r.status == 'R' else ('Submitted' if r.status == 'Y' else 'Draft')) }}
+                                </span>
+                            </td>
+                            <td align="center">
+                                <form method="POST" class="d-inline-flex gap-1">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="pro_id" value="{{ r.PkAnnualID }}">
+                                    <button type="submit" name="decision" value="APPROVE" class="button-common portal-btn-green" style="padding:2px 8px; font-size:10px;">Approve</button>
+                                    <button type="submit" name="decision" value="REJECT" class="button-common portal-btn-danger" style="padding:2px 8px; font-size:10px;">Reject</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}<tr><td colspan="7" class="portal-empty">No Annual Property Returns pending for your approval.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+
+                {% elif mode in ('promotion', 'iqac') %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Emp Code</th><th>Teacher Name</th><th>Designation</th><th>GP From &rarr; To</th><th>Entitlement Date</th><th>Status</th>{% if mode == 'promotion' %}<th>Action</th>{% endif %}</tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ r.empcode or '-' }}</td>
+                            <td><b>{{ r.empname or '-' }}</b></td>
+                            <td>{{ r.designation or '-' }}</td>
+                            <td align="center">{{ r.GradePayFrom or 0 }} &rarr; {{ r.GradePayTo or 0 }}</td>
+                            <td align="center">{{ r.entitlement_date or '-' }}</td>
+                            <td align="center"><span class="portal-badge portal-badge-info">{{ r.status or 'Pending' }}</span></td>
+                            {% if mode == 'promotion' %}
+                            <td>
+                                <form method="POST" class="d-flex gap-1 align-items-center">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="tp_id" value="{{ r.pk_TPid }}">
+                                    <input type="text" name="remarks" class="textbox" style="width:110px;" placeholder="Remarks">
+                                    <button type="submit" name="decision" value="APPROVE" class="button-common portal-btn-green" style="padding:2px 8px; font-size:10px;">Approve</button>
+                                    <button type="submit" name="decision" value="REJECT" class="button-common portal-btn-danger" style="padding:2px 8px; font-size:10px;">Reject</button>
+                                </form>
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% else %}<tr><td colspan="{{ 8 if mode == 'promotion' else 7 }}" class="portal-empty">No CAS / promotion screening cases pending.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+
+                {% elif mode == 'leave_verify' %}
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Emp Code</th><th>Employee</th><th>Leave Type</th><th>From</th><th>To</th><th>Days</th><th>Reporting Officer</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ r.empcode or '-' }}</td>
+                            <td><b>{{ r.empname or '-' }}</b></td>
+                            <td>{{ r.leavetype or '-' }}</td>
+                            <td align="center">{{ r.from_date or '-' }}</td>
+                            <td align="center">{{ r.to_date or '-' }}</td>
+                            <td align="center">{{ r.totalleavedays or 0 }}</td>
+                            <td>{{ r.reporting_officer or '-' }}</td>
+                            <td align="center">
+                                <span class="portal-badge {{ 'portal-badge-ok' if r.leavestatus == 'A' else ('portal-badge-err' if r.leavestatus == 'R' else 'portal-badge-warn') }}">
+                                    {{ 'Approved' if r.leavestatus == 'A' else ('Rejected' if r.leavestatus == 'R' else ('Pending' if r.leavestatus == 'S' else r.leavestatus)) }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% else %}<tr><td colspan="9" class="portal-empty">No leave verification records found.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

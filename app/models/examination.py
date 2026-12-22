@@ -311,8 +311,9 @@ class ExaminationModel:
         addr = data.get('Adddress')
         is_active = 1 if data.get('IsActive') else 0
         is_internal = 1 if data.get('IsInternal') else 0
-        from_date = data.get('FromDate') or None
-        to_date = data.get('ToDate') or None
+        from app.security import safe_date_iso
+        from_date = safe_date_iso(data.get('FromDate'))
+        to_date = safe_date_iso(data.get('ToDate'))
 
         if pk_id:
             DB.execute("""

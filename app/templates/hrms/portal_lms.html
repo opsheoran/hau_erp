@@ -1,0 +1,504 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="portal-page">
+    <div class="portal-card">
+        <div class="tableheading">{{ page_title }}</div>
+        <div class="portal-body">
+
+            {# ==================== 1. VIEW ASSIGNED COURSES (EXACT LIVE SMS_TeacherCourse_Dtl.aspx) ==================== #}
+            {% if mode == 'assigned_courses' %}
+            <form method="GET" action="{{ url_for('hrms.lms_assigned_courses') }}">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="14%">Degree</td><td class="colon">:</td>
+                        <td width="36%">
+                            <select name="degree_id" class="dropdown w-250" onchange="this.form.submit()">
+                                <option value="">Select Degree</option>
+                                {% for d in degrees or [] %}<option value="{{ d.id }}" {% if selected_deg|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="14%">Semester</td><td class="colon">:</td>
+                        <td>
+                            <select name="semester_id" class="dropdown w-200" onchange="this.form.submit()">
+                                <option value="">Select Semester</option>
+                                {% for s in semesters or [] %}<option value="{{ s.id }}" {% if selected_sem|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                            <a href="{{ url_for('hrms.lms_assigned_courses') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">List of Assigned Courses ({{ courses|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th>
+                            <th>Course Name</th>
+                            <th>College Name</th>
+                            <th>Degree Name</th>
+                            <th>Semester</th>
+                            <th>Theory/Practical</th>
+                            <th>Batch Name</th>
+                            <th>Regular Student</th>
+                            <th>Back Student</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in courses %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>
+                                <a href="{{ url_for('hrms.lms_course_students', session_id=c.fk_sessionid, course_id=c.fk_courseid) }}" style="color:#2b6f9b; font-weight:bold; text-decoration:underline;">
+                                    {{ c.coursename }} [{{ c.coursecode }}]
+                                </a>
+                            </td>
+                            <td>{{ c.collegename or '-' }}</td>
+                            <td>{{ c.degreename or '-' }}</td>
+                            <td align="center">{{ c.semester_name or '-' }}</td>
+                            <td align="center">{{ c.theory_practical or 'Theory' }}</td>
+                            <td align="center">{{ c.batch_name or 'ALL' }}</td>
+                            <td align="center">{{ c.regular_count or 0 }}</td>
+                            <td align="center">{{ c.back_count or 0 }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="9" class="portal-empty">No assigned courses found for this filter.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {# ==================== 2. MANAGE COURSE PLAN (EXACT LIVE SMS_CoursePlan_Mst.aspx) ==================== #}
+            {% elif mode == 'course_plan' %}
+            <form method="POST" action="{{ url_for('hrms.lms_course_plan') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">Degree <span class="required">*</span></td><td class="colon">:</td>
+                        <td width="34%">
+                            <select name="degree_id" class="dropdown w-250" required>
+                                <option value="">Select Degree</option>
+                                {% for d in degrees or [] %}<option value="{{ d.id }}" {% if selected_deg|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="16%">Semester <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="semester_id" class="dropdown w-200" required>
+                                <option value="">Select Semester</option>
+                                {% for s in semesters or [] %}<option value="{{ s.id }}" {% if selected_sem|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Course <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="course_id" class="dropdown w-250" required>
+                                <option value="">Select Course</option>
+                                {% for c in courses %}<option value="{{ c.fk_courseid }}">{{ c.coursecode }} - {{ c.coursename }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">No. of Weeks <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="number" name="weekcount" maxlength="2" class="textbox w-100" value="16" min="1" max="52" required></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Start Date <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="startdate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" required></td>
+                        <td class="vtext">Academic Session</td><td class="colon">:</td>
+                        <td>
+                            <select name="session_id" class="dropdown w-200">
+                                {% for s in sessions or [] %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" class="button-common">GENERATE</button>
+                            <a href="{{ url_for('hrms.lms_course_plan') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">Course Weekly Plan ({{ plans|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Session</th><th>Degree</th><th>Semester</th><th>Course</th><th>Start Date</th><th>No. of Weeks</th><th>Updated</th></tr></thead>
+                    <tbody>
+                        {% for p in plans %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ p.sessionname or '-' }}</td>
+                            <td>{{ p.degreename or '-' }}</td><td align="center">{{ p.semester_name or '-' }}</td>
+                            <td><b>{{ p.coursecode }}</b> - {{ p.coursename }}</td>
+                            <td align="center">{{ p.start_date or '-' }}</td><td align="center">{{ p.weekcount or 0 }}</td>
+                            <td align="center">{{ p.modified_date or '-' }}</td>
+                        </tr>
+                        {% else %}<tr><td colspan="8" class="portal-empty">No course weekly plans generated yet.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {# ==================== 3. EMPLOYEE TIME TABLE (EXACT LIVE TimeTable_forEmployee.aspx) ==================== #}
+            {% elif mode == 'timetable' %}
+            <form method="GET" action="{{ url_for('hrms.lms_timetable') }}">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">Academic Session <span class="required">*</span></td><td class="colon">:</td>
+                        <td width="34%">
+                            <select name="session_id" class="dropdown w-200">
+                                <option value="">-- Select Session --</option>
+                                {% for s in sessions or [] %}<option value="{{ s.id }}" {% if selected_sess|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="14%">Degree</td><td class="colon">:</td>
+                        <td>
+                            <select name="degree_id" class="dropdown w-250">
+                                <option value="">-- Select Degree --</option>
+                                {% for d in degrees or [] %}<option value="{{ d.id }}" {% if selected_deg|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Semester</td><td class="colon">:</td>
+                        <td colspan="4">
+                            <select name="semester_id" class="dropdown w-200">
+                                <option value="">-- Select Semester --</option>
+                                {% for s in semesters or [] %}<option value="{{ s.id }}" {% if selected_sem|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                            <button type="submit" class="button-common ms-2">VIEW</button>
+                            <a href="{{ url_for('hrms.lms_timetable') }}" class="button-common portal-btn-muted ms-1" style="text-decoration:none;">RESET</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">Teaching Load &amp; Time Table Schedule ({{ courses|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Session</th><th>Course Code</th><th>Course Name</th><th>Degree</th><th>Semester</th><th>Type</th><th>Credit Hours</th></tr></thead>
+                    <tbody>
+                        {% for c in courses %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ c.sessionname or '-' }}</td>
+                            <td align="center"><b>{{ c.coursecode }}</b></td><td>{{ c.coursename }}</td>
+                            <td>{{ c.degreename or '-' }}</td><td align="center">{{ c.semester_name or '-' }}</td>
+                            <td align="center">{{ c.theory_practical or 'Theory' }}</td>
+                            <td align="center">{{ c.crhr_theory }}+{{ c.crhr_practical }}</td>
+                        </tr>
+                        {% else %}<tr><td colspan="8" class="portal-empty">No active teaching schedule entries found.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {# ==================== 4. MANAGE COURSE WEEKLY CONTENTS (EXACT LIVE SMS_WeeklyContent_Dtl.aspx) ==================== #}
+            {% elif mode == 'weekly_contents' %}
+            <form method="POST" action="{{ url_for('hrms.lms_weekly_contents') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">Degree <span class="required">*</span></td><td class="colon">:</td>
+                        <td width="34%">
+                            <select name="degree_id" class="dropdown w-250">
+                                <option value="">Select Degree</option>
+                                {% for d in degrees or [] %}<option value="{{ d.id }}" {% if selected_deg|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="16%">Semester <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="semester_id" class="dropdown w-200">
+                                <option value="">Select Semester</option>
+                                {% for s in semesters or [] %}<option value="{{ s.id }}" {% if selected_sem|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Course <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="course_id" class="dropdown w-250">
+                                <option value="">Select Course</option>
+                                {% for c in courses %}<option value="{{ c.fk_courseid }}" {% if selected_course|string == c.fk_courseid|string %}selected{% endif %}>{{ c.coursecode }} - {{ c.coursename }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Course Week <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="week_id" class="dropdown w-200">
+                                <option value="">-- Select --</option>
+                                {% for w in weeks or [] %}<option value="{{ w.Pk_CWPid }}">{{ w.coursecode }} ({{ w.start_fmt }} - {{ w.end_fmt }})</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Content Type <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="assignment_type" class="dropdown w-200" required>
+                                <option value="">Select Content Type</option>
+                                {% for ct in content_types or [] %}
+                                <option value="{{ ct.name }}">{{ ct.name }}</option>
+                                {% else %}
+                                <option value="File">File</option>
+                                <option value="Page">Page</option>
+                                <option value="URL">URL</option>
+                                <option value="Assignment">Assignment</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Topic Title <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="name" class="textbox w-250" required></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Start Date</td><td class="colon">:</td>
+                        <td><input type="text" name="start_date" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                        <td class="vtext">Due Date</td><td class="colon">:</td>
+                        <td><input type="text" name="due_date" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Description / Content</td><td class="colon">:</td>
+                        <td colspan="4"><textarea name="description" class="textboxmultiline" rows="2" style="width:100%;" placeholder="Weekly lecture notes, URL or assignment details"></textarea></td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" name="action" value="ADD" class="button-common">ADD DETAILS</button>
+                            <a href="{{ url_for('hrms.lms_weekly_contents') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                            <button type="submit" name="action" value="SEND_ALERT" formnovalidate class="button-common portal-btn-green ms-2">SEND UPDATE ALERT</button>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">List of Course Weekly Contents ({{ contents|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Title</th><th>Content Type</th><th>Start Date</th><th>Due Date</th><th>Description</th></tr></thead>
+                    <tbody>
+                        {% for w in contents %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td><b>{{ w.Name }}</b></td>
+                            <td align="center">{{ w.AssignmentType or '-' }}</td>
+                            <td align="center">{{ w.start_date or '-' }}</td><td align="center">{{ w.due_date or '-' }}</td>
+                            <td>{{ w.Description or w.ContentDetail or '-' }}</td>
+                        </tr>
+                        {% else %}<tr><td colspan="6" class="portal-empty">No weekly course contents available.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {# ==================== 5. VIEW COURSE WISE STUDENT LIST (EXACT LIVE Studentdetails.aspx) ==================== #}
+            {% elif mode == 'course_students' %}
+            <form method="GET" action="{{ url_for('hrms.lms_course_students') }}">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="14%">Degree <span class="required">*</span></td><td class="colon">:</td>
+                        <td width="36%">
+                            <select name="degree_id" class="dropdown w-250">
+                                <option value="">Select Degree</option>
+                                {% for d in degrees or [] %}<option value="{{ d.id }}" {% if selected_deg|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="14%">Semester <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="semester_id" class="dropdown w-200">
+                                <option value="">Select Semester</option>
+                                {% for s in semesters or [] %}<option value="{{ s.id }}" {% if selected_sem|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Course <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="course_id" class="dropdown w-250">
+                                <option value="">Select Course</option>
+                                {% for c in courses %}<option value="{{ c.fk_courseid }}" {% if selected_course|string == c.fk_courseid|string %}selected{% endif %}>{{ c.coursecode }} - {{ c.coursename }} ({{ c.sessionname }})</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Academic Session</td><td class="colon">:</td>
+                        <td>
+                            <select name="session_id" class="dropdown w-200">
+                                <option value="">-- Latest / All --</option>
+                                {% for s in sessions or [] %}<option value="{{ s.id }}" {% if selected_sess|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" class="button-common">GET STUDENTS</button>
+                            <a href="{{ url_for('hrms.lms_course_students') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                            <a href="{{ url_for('hrms.lms_course_students_pdf', session_id=selected_sess, degree_id=selected_deg, semester_id=selected_sem, course_id=selected_course) }}" target="_blank" class="button-common portal-btn-green ms-2" style="text-decoration:none;">Print</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">List of Student(s) ({{ students|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th>S.No.</th><th>Admission No.</th><th>Student Name</th><th>Father's Name</th><th>Degree</th><th>College</th><th>Attendance</th><th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for st in students %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center"><b>{{ st.admission_no or '-' }}</b></td>
+                            <td>{{ st.fullname or '-' }}</td>
+                            <td>{{ st.fname or '-' }}</td>
+                            <td>{{ st.degreename or '-' }}</td>
+                            <td>{{ st.collegename or '-' }}</td>
+                            <td align="center">{{ st.Attendance if st.Attendance is not none else '-' }}</td>
+                            <td align="center">{{ 'Passed' if st.ispassed else ('Backlog' if st.isbacklog else 'Enrolled') }}</td>
+                        </tr>
+                        {% else %}<tr><td colspan="8" class="portal-empty">No students enrolled for the selected filters.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {# ==================== 6. STUDENT LIST (EXACT LIVE StudentList_AdvisorWise.aspx) ==================== #}
+            {% elif mode == 'student_list' %}
+            <table class="tabbing-table mb-3" cellpadding="0" cellspacing="0">
+                <tr>
+                    <td class="tabbing-td">
+                        <a href="{{ url_for('hrms.lms_student_list', tab='PG') }}" class="{{ 'tabgs' if tab != 'UG' else 'tabg' }}" style="text-decoration:none; display:inline-block;">Post Graduate</a>
+                    </td>
+                    <td class="tabbing-td">
+                        <a href="{{ url_for('hrms.lms_student_list', tab='UG') }}" class="{{ 'tabgs' if tab == 'UG' else 'tabg' }}" style="text-decoration:none; display:inline-block;">Under Graduate</a>
+                    </td>
+                </tr>
+            </table>
+
+            <div class="tablesubheading">{{ 'Student For PG Degree' if tab != 'UG' else 'Student For UG Degree' }}</div>
+            <form method="GET" action="{{ url_for('hrms.lms_student_list') }}">
+                <input type="hidden" name="tab" value="{{ tab or 'PG' }}">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                        <td width="34%">
+                            <select name="college_id" class="dropdown w-250">
+                                <option value="">-- Select College --</option>
+                                {% for col in colleges or [] %}<option value="{{ col.id }}" {% if selected_col|string == col.id|string %}selected{% endif %}>{{ col.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="16%">Admitted Session</td><td class="colon">:</td>
+                        <td>
+                            <select name="session_id" class="dropdown w-200">
+                                <option value="">-- Select Session --</option>
+                                {% for s in sessions or [] %}<option value="{{ s.id }}" {% if selected_sess|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Degree</td><td class="colon">:</td>
+                        <td>
+                            <select name="degree_id" class="dropdown w-250">
+                                <option value="">-- Select Degree --</option>
+                                {% for d in degrees or [] %}<option value="{{ d.id }}" {% if selected_deg|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Semester</td><td class="colon">:</td>
+                        <td>
+                            <select name="semester_id" class="dropdown w-200">
+                                <option value="">-- Select Semester --</option>
+                                {% for s in semesters or [] %}<option value="{{ s.id }}" {% if selected_sem|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Advisor Type</td><td class="colon">:</td>
+                        <td colspan="4">
+                            <select name="advisor_type_id" class="dropdown w-250">
+                                <option value="">-- Select Advisor Type --</option>
+                                {% for a in advisor_types or [] %}<option value="{{ a.id }}" {% if selected_adv|string == a.id|string %}selected{% endif %}>{{ a.name }}</option>{% endfor %}
+                            </select>
+                            <button type="submit" class="button-common ms-2">VIEW</button>
+                            <a href="{{ url_for('hrms.lms_student_list', tab=tab or 'PG') }}" class="button-common portal-btn-muted ms-1" style="text-decoration:none;">RESET</a>
+                            <a href="{{ url_for('hrms.lms_student_list_pdf', tab=tab or 'PG', college_id=selected_col, session_id=selected_sess, degree_id=selected_deg, semester_id=selected_sem, advisor_type_id=selected_adv) }}" target="_blank" class="button-common portal-btn-green ms-1" style="text-decoration:none;">PRINT</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">Student List Under the Advisor ({{ students|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:50px;">S.No.</th>
+                            <th>Admission No.</th>
+                            <th>Student Name</th>
+                            <th>Degree</th>
+                            <th>Semester</th>
+                            <th>Advisor Type</th>
+                            <th style="width:65px;">Print</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for st in students %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center"><b>{{ st.admission_no or '-' }}</b></td>
+                            <td>{{ st.fullname or '-' }}</td>
+                            <td>{{ st.degreename or '-' }}</td>
+                            <td align="center">{{ st.semester_name or '-' }}</td>
+                            <td>{{ st.advisor_type or (st.coursecode ~ ' - ' ~ st.coursename if st.coursecode is defined else '-') }}</td>
+                            <td align="center">
+                                <a href="{{ url_for('hrms.lms_advisor_student_pdf', sid=st.pk_sid) }}" target="_blank" title="Print Student Advisory Committee">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="portal-empty">No students found under advisor for selected filters.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {# ==================== 7. CREATE & MANAGE NOTICE ==================== #}
+            {% elif mode == 'notices' %}
+            <div class="tablesubheading">Publish New Notice / Circular</div>
+            <form method="POST" action="{{ url_for('hrms.lms_notices') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <table class="portal-form-table">
+                    <tr>
+                        <td class="vtext">Subject <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="subject" class="textbox w-300" required></td>
+                        <td class="vtext">Audience</td><td class="colon">:</td>
+                        <td>
+                            <select name="notice_for" class="dropdown w-150">
+                                <option value="A">All</option>
+                                <option value="S">Students</option>
+                                <option value="E">Employees</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Notice Content <span class="required">*</span></td><td class="colon">:</td>
+                        <td colspan="4"><textarea name="content" class="textbox" required></textarea></td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-2"><button type="submit" class="button-common portal-btn-green">PUBLISH NOTICE</button></td>
+                    </tr>
+                </table>
+            </form>
+            <div class="tablesubheading">Active Circulars &amp; Notices ({{ notices|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Date</th><th>Subject</th><th>Notice Content</th><th>Posted By</th></tr></thead>
+                    <tbody>
+                        {% for n in notices %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ n.sent_date or '-' }}</td>
+                            <td><b>{{ n.NoticSubject }}</b></td>
+                            <td>{{ (n.Contant or '')|striptags|truncate(220) }}</td>
+                            <td align="center">{{ n.Lastupdatedby or '-' }}</td>
+                        </tr>
+                        {% else %}<tr><td colspan="5" class="portal-empty">No notices published yet.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

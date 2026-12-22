@@ -50,28 +50,28 @@
     </table>
 </form>
 
-{% if sel_module and sel_loc %}
+{% if users or (sel_module and sel_loc) %}
 <form method="POST" id="aspnetForm" style="margin-top:20px;">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="module_id" value="{{ sel_module }}">
-    <input type="hidden" name="loc_id" value="{{ sel_loc }}">
+    <input type="hidden" name="module_id" value="{{ sel_module or '' }}">
+    <input type="hidden" name="loc_id" value="{{ sel_loc or '' }}">
+    <input type="hidden" name="user_type" value="{{ sel_type or 'HOD' }}">
     
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
                 <td colspan="3">
                     <div class="tablesubheading">
-                        <span class="subheadingborderbottom">Select User(s)</span>
+                        <span class="subheadingborderbottom">Select {{ 'HOD' if sel_type == 'HOD' else 'Teacher' }}(s)</span>
                     </div>
                     <div style="height: 250px; overflow-y: scroll; border: 1px solid #ccc; background: #fff; margin-top:5px;">
-                        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="border-collapse:collapse;" id="ctl00_ContentPlaceHolder1_gvUserDtl">
+                        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="border-collapse:collapse;" id="ctl00_ContentPlaceHolder1_gv_hodDtl">
                             <thead>
                                 <tr class="header-style">
                                     <th width="50px">S.No.</th>
                                     <th width="50px"><input type="checkbox" id="chkAllUsers" onclick="checkAllRows(this, 'user-chk')"></th>
-                                    <th align="left">Login ID</th>
-                                    <th align="left">Name</th>
-                                    <th align="left">Department</th>
+                                    <th align="left">HOD Name</th>
+                                    <th align="left">Department Name</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -81,19 +81,19 @@
                                     <td align="center">
                                         <input type="checkbox" name="user_ids" value="{{ u.id }}" class="user-chk">
                                     </td>
-                                    <td><b>{{ u.loginname }}</b></td>
-                                    <td>{{ u.name }}</td>
+                                    <td><b>{{ u.loginname }}</b> ~ {{ u.name }}</td>
                                     <td>{{ u.dept_name or '' }}</td>
                                 </tr>
                                 {% endfor %}
                                 {% if not users %}
-                                <tr><td colspan="5" align="center" style="padding:15px; color:#999;">No users found for selected location/type.</td></tr>
+                                <tr><td colspan="4" align="center" style="padding:15px; color:#999;">No users found for selected type.</td></tr>
                                 {% endif %}
                             </tbody>
                         </table>
                     </div>
                 </td>
             </tr>
+            {% if sel_module and sel_loc %}
             <tr><td height="20"></td></tr>
             <tr>
                 <td colspan="3">
@@ -123,10 +123,10 @@
                                     </td>
                                     <td style="font-weight:bold;">{{ p.name }}</td>
                                     <td>{{ p.parent_name }}</td>
-                                    <td align="center"><input type="checkbox" name="allow_add" class="col-add"></td>
-                                    <td align="center"><input type="checkbox" name="allow_update" class="col-update"></td>
-                                    <td align="center"><input type="checkbox" name="allow_delete" class="col-delete"></td>
-                                    <td align="center"><input type="checkbox" name="allow_view" class="col-view" checked></td>
+                                    <td align="center"><input type="checkbox" name="add_{{ p.id }}" value="1" class="col-add"></td>
+                                    <td align="center"><input type="checkbox" name="update_{{ p.id }}" value="1" class="col-update"></td>
+                                    <td align="center"><input type="checkbox" name="delete_{{ p.id }}" value="1" class="col-delete"></td>
+                                    <td align="center"><input type="checkbox" name="view_{{ p.id }}" value="1" class="col-view" checked></td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
@@ -134,19 +134,18 @@
                     </div>
                 </td>
             </tr>
+            {% endif %}
             <tr><td height="20"></td></tr>
             <tr>
                 <td align="center">
-                    <input type="submit" value="ASSIGN RIGHTS" class="button-common" style="height:35px; width:200px; font-weight:bold;" onclick="return validateAndSubmit()">
+                    <input type="submit" name="action" value="SAVE" class="button-common" style="height:30px; width:140px; font-weight:bold;" onclick="return validateAndSubmit()">
+                    <span style="margin-left:10px;"></span>
+                    <a href="{{ url_for('umm.multiple_user_page_rights') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 16px; vertical-align:middle;">RESET</a>
                 </td>
             </tr>
         </tbody>
     </table>
 </form>
-{% else %}
-<div style="text-align:center; padding: 40px; color: #666; font-style: italic; border: 1px solid #ddd; background: #fafafa; margin-top:20px;">
-    Please select Module and Location to manage multiple user rights.
-</div>
 {% endif %}
 
 <script>

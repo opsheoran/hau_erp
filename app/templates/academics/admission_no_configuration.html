@@ -5,6 +5,7 @@
     
     <div style="padding: 10px;">
         <form method="POST" id="configForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="pk_AdmConid">
             
@@ -58,21 +59,19 @@
                         <td class="vtext">Separator</td>
                         <td class="colon">:</td>
                         <td class="required">
-                            <input name="separator" type="text" id="txt_Separator" class="textbox w-150">
+                            <input name="separator" type="text" id="txt_Separator" class="textbox w-150" maxlength="25">
                         </td>
                     </tr>
                     <tr>
                         <td class="vtext">Prefix</td>
                         <td class="colon">:</td>
                         <td class="required">
-                            <input name="suffix" type="text" id="R_txtsuffix" class="textbox w-150"> *
-                            <small style="color:#999; display:block;">(Saves to 'suffix' column as per live system)</small>
+                            <input name="suffix" type="text" id="R_txtsuffix" class="textbox w-150" maxlength="25" required> *
                         </td>
                         <td class="vtext">Suffix</td>
                         <td class="colon">:</td>
                         <td class="required">
-                            <input name="prefix" type="text" id="R_txtpostfix" class="textbox w-150"> *
-                            <small style="color:#999; display:block;">(Saves to 'Prefix' column as per live system)</small>
+                            <input name="prefix" type="text" id="R_txtpostfix" class="textbox w-150" maxlength="25" required> *
                         </td>
                     </tr>
                     <tr><td colspan="6" height="15"></td></tr>
@@ -133,6 +132,27 @@
 </div>
 
 <script>
+function ajaxLoadDegrees(collegeId) {
+    const degSelect = document.getElementById('ddlDegree');
+    if (!degSelect) return;
+    degSelect.replaceChildren();
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = '-- Select Degree --';
+    degSelect.appendChild(defOpt);
+    if (!collegeId || collegeId === '0') return;
+    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`)
+        .then(r => r.json())
+        .then(data => {
+            data.forEach(d => {
+                const o = document.createElement('option');
+                o.value = d.id;
+                o.textContent = d.name;
+                degSelect.appendChild(o);
+            });
+        }).catch(() => {});
+}
+
 function editConfig(item) {
     document.getElementById('pk_AdmConid').value = item.pk_AdmConid;
     document.getElementById('ddl_college').value = item.Fk_collegeid;

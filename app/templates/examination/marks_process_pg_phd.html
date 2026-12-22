@@ -109,10 +109,10 @@
             </tr>
         </table>
         
-        {% if students %}
+        {% if show_grids or students or locked_students %}
         <div style="margin-bottom: 10px;">
-            <span>Total Student = {{ filters.total_students }}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-            <span style="color:red;">Fail Student = {{ filters.fail_students }}</span>
+            <span>Total Student = {{ filters.total_students|default(0) }}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+            <span style="color:red;">Fail Student = {{ filters.fail_students|default(0) }}</span>
         </div>
         <table border="0" cellpadding="0" cellspacing="0" class="form-table" width="100%">
             <tr>
@@ -123,7 +123,7 @@
             </tr>
             <tr>
                 <td colspan="6">
-                    <div style="height: 250px; overflow-y: auto;">
+                    <div style="max-height: 250px; overflow-y: auto;">
                     <table class="table-grid-view" cellspacing="1" cellpadding="1" border="1" style="width:100%;border:1px solid #D4D4D4;border-collapse:collapse;">
                         <thead>
                             <tr class="header-style" style="position: sticky; top: 0; z-index: 1;">
@@ -137,6 +137,7 @@
                             </tr>
                         </thead>
                         <tbody>
+                            {% if students %}
                             {% for student in students %}
                             <tr class="item-style" style="background-color:White;">
                                 <td align="center">{{ loop.index }}</td>
@@ -150,6 +151,9 @@
                                 </td>
                             </tr>
                             {% endfor %}
+                            {% else %}
+                            <tr><td colspan="5" align="center" style="color:red;">No unprocessed/unlocked records to display.</td></tr>
+                            {% endif %}
                         </tbody>
                     </table>
                     </div>
@@ -160,7 +164,7 @@
             </tr>
             <tr>
                 <td colspan="6">
-                    <button type="button" class="button-common" onclick="submitProcess()">Process</button>
+                    <button type="button" class="button-common" onclick="submitProcess()" {% if not students %}disabled{% endif %}>Process</button>
                 </td>
             </tr>
             
@@ -168,6 +172,7 @@
             <tr id="trStudentDetails" style="display:none;">
                 <td colspan="6">
                     <div style="margin-top:20px; width:100%; overflow:auto;">
+                        <div class="tablesubheading" style="margin-bottom:6px;">Student Course</div>
                         <div id="studentDetailsContainer"></div>
                         <div style="margin-top:10px;">
                             <span id="lblTotalCourse">Total Course = 0</span> &nbsp;&nbsp;&nbsp;
@@ -191,9 +196,14 @@
             </tr>
             <tr>
                 <td colspan="6">
+                    <div style="margin-bottom: 6px;">
+                        <span>Total Locked Student = {{ filters.total_locked_students|default(0) }}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                        <span style="color:red;">Fail Student = {{ filters.locked_fail_students|default(0) }}</span>
+                    </div>
+                    <div style="max-height: 250px; overflow-y: auto;">
                     <table class="table-grid-view" cellspacing="1" cellpadding="1" border="1" style="width:100%;border:1px solid #D4D4D4;border-collapse:collapse;">
                         <thead>
-                            <tr class="header-style">
+                            <tr class="header-style" style="position: sticky; top: 0; z-index: 1;">
                                 <th scope="col" style="width:5%;">S.No.</th>
                                 <th scope="col" style="width:30%; text-align:left;">Student Name</th>
                                 <th scope="col" style="width:15%;">
@@ -204,12 +214,35 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <!-- Locked students placeholder -->
+                            {% if locked_students %}
+                            {% for student in locked_students %}
+                            <tr class="item-style" style="background-color:White;">
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="left" {% if student.is_fail %}style="color:red;"{% endif %}>{{ student.name }}</td>
+                                <td align="center">
+                                    <span class="chkbox"><input type="checkbox" name="chk_locked_student[]" value="{{ student.id }}" class="chk-locked-student"></span>
+                                </td>
+                                <td align="center">{{ student.last_process_date }}</td>
+                                <td align="center">
+                                    <a href="javascript:void(0);" onclick="viewStudentResult('{{ student.id }}')">View</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                            {% else %}
                             <tr><td colspan="5" align="center" style="color:red;">No records to display.</td></tr>
+                            {% endif %}
                         </tbody>
                     </table>
+                    </div>
                 </td>
             </tr>
+            {% if locked_students %}
+            <tr>
+                <td colspan="6" style="padding-top:8px;">
+                    <button type="button" class="button-common" onclick="submitUnlock()">Unlock / Unprocess</button>
+                </td>
+            </tr>
+            {% endif %}
         </table>
         {% endif %}
     </form>
@@ -225,14 +258,11 @@
 <script>
 window.onload = function() {
     if (document.getElementById('college_id').value) {
-        fetchDegrees('{{ filters.degree_id }}');
-    }
-    if (document.getElementById('degree_id').value && document.getElementById('session_id').value) {
-        fetchExamConfigs('{{ filters.exam_config_id }}');
+        fetchDegrees('{{ filters.degree_id }}', '{{ filters.exam_config_id }}');
     }
 };
 
-function fetchDegrees(selectedDegreeId = null) {
+function fetchDegrees(selectedDegreeId = null, selectedConfigId = null) {
     const college_id = document.getElementById('college_id').value;
     const degreeSelect = document.getElementById('degree_id');
     const branchSelect = document.getElementById('branch_id');
@@ -254,6 +284,9 @@ function fetchDegrees(selectedDegreeId = null) {
             
             if (selectedDegreeId) {
                 fetchBranches('{{ filters.branch_id }}');
+                if (document.getElementById('session_id').value) {
+                    fetchExamConfigs(selectedConfigId);
+                }
             }
         });
 }
@@ -355,12 +388,31 @@ function submitProcess() {
     }
 }
 
+function submitUnlock() {
+    const checkboxes = document.querySelectorAll('.chk-locked-student:checked');
+    if (checkboxes.length === 0) {
+        alert("Please select at least one locked student to unlock.");
+        return;
+    }
+    if (confirm("Are you sure you want to Unlock / Unprocess the selected student(s)?")) {
+        document.getElementById('formAction').value = 'UNLOCK';
+        document.getElementById('mainForm').submit();
+    }
+}
+
 function resetForm() {
     window.location.href = "{{ url_for('examination.marks_process_pg_phd') }}";
 }
 
 function toggleAll(source) {
     var checkboxes = document.querySelectorAll('.chk-student');
+    for (var i = 0; i < checkboxes.length; i++) {
+        checkboxes[i].checked = source.checked;
+    }
+}
+
+function toggleAllLocked(source) {
+    var checkboxes = document.querySelectorAll('.chk-locked-student');
     for (var i = 0; i < checkboxes.length; i++) {
         checkboxes[i].checked = source.checked;
     }
@@ -403,15 +455,17 @@ function viewStudentResult(studentId) {
             } else {
                 total = data.length;
                 data.forEach((c, idx) => {
+                    if (c.is_fail) fail++;
+                    const rowColor = c.is_fail ? 'color:red;' : '';
                     html += `
-                        <tr class="item-style" style="background-color: ${idx % 2 === 0 ? 'White' : '#FAFAFA'}">
+                        <tr class="item-style" style="background-color: ${idx % 2 === 0 ? 'White' : '#FAFAFA'}; ${rowColor}">
                             <td align="center">${idx + 1}</td>
                             <td align="center"><span class="chkbox"><input type="checkbox" class="chk-inner-${studentId}" value="${c.coursecode}"></span></td>
                             <td align="left">${c.coursename} [${c.coursecode}]</td>
                             <td align="center">${c.in_th}</td>
                             <td align="center">${c.in_pr}</td>
-                            <td align="center"></td>
-                            <td align="center"></td>
+                            <td align="center">${c.ith_grade || ''}</td>
+                            <td align="center">${c.ipr_grade || ''}</td>
                             <td align="center">${c.gp}</td>
                             <td align="center">${c.cp}</td>
                             <td align="center">${c.gpa}</td>

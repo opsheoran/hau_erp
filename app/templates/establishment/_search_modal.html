@@ -1,11 +1,11 @@
-<!-- Search Modal (Shared) -->
+<!-- Search Modal (Shared — Pure DOM, Zero XSS Risk) -->
 <div class="modal fade" id="searchModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="tablesubheading" id="searchModalTitle">Search</div>
             <div class="modal-body">
                 <div class="input-group mb-3">
-                    <input type="text" id="search_term" class="form-control form-control-sm" placeholder="Enter name or code..." onkeydown="if(event.keyCode==13){ event.preventDefault(); performSearch(); }">
+                    <input type="text" id="search_term" class="form-control form-control-sm" placeholder="Enter name or code..." onkeydown="if(event.keyCode===13){ event.preventDefault(); performSearch(); }">
                     <button type="button" class="btn btn-sm btn-primary" onclick="performSearch()">Search</button>
                 </div>
                 <div id="search_results" style="max-height: 300px; overflow-y: auto;">
@@ -21,13 +21,23 @@ let activeTargetId = '';
 let activeTargetName = '';
 let searchType = 'employee';
 
+function _setSearchMessage(msg, clsName) {
+    const box = document.getElementById('search_results');
+    if (!box) return;
+    box.textContent = '';
+    const p = document.createElement('p');
+    p.className = clsName || 'text-muted small text-center';
+    p.textContent = msg;
+    box.appendChild(p);
+}
+
 function openEmpSearch(targetId, targetName) {
     searchType = 'employee';
     activeTargetId = targetId;
     activeTargetName = targetName;
-    document.getElementById('searchModalTitle').innerText = 'Employee Search';
+    document.getElementById('searchModalTitle').textContent = 'Employee Search';
     document.getElementById('search_term').value = '';
-    document.getElementById('search_results').innerHTML = '<p class="text-muted small text-center">Enter at least 2 characters to search.</p>';
+    _setSearchMessage('Enter at least 2 characters to search.', 'text-muted small text-center');
     new bootstrap.Modal(document.getElementById('searchModal')).show();
 }
 
@@ -35,68 +45,95 @@ function openSearch(type) {
     searchType = type;
     activeTargetId = (type === 'student') ? 'student_id' : activeTargetId;
     activeTargetName = (type === 'student') ? 'student_name' : activeTargetName;
-    document.getElementById('searchModalTitle').innerText = type.charAt(0).toUpperCase() + type.slice(1) + ' Search';
+    document.getElementById('searchModalTitle').textContent = type.charAt(0).toUpperCase() + type.slice(1) + ' Search';
     document.getElementById('search_term').value = '';
-    document.getElementById('search_results').innerHTML = '<p class="text-muted small text-center">Enter at least 2 characters to search.</p>';
+    _setSearchMessage('Enter at least 2 characters to search.', 'text-muted small text-center');
     new bootstrap.Modal(document.getElementById('searchModal')).show();
 }
 
 async function performSearch() {
     const term = document.getElementById('search_term').value;
-    if(term.length < 2) return;
+    if (term.length < 2) return;
     try {
+        const retiredQ = (searchType === 'employee' && window.EMP_SEARCH_RETIRED) ? '&retired=1' : '';
         const endpoint = searchType === 'employee' ? '/establishment/api/employee/search' : '/establishment/api/student/search';
-        const res = await fetch(`${endpoint}?term=${term}`);
+        const res = await fetch(`${endpoint}?term=${encodeURIComponent(term)}${retiredQ}`);
         const data = await res.json();
-        let html = '<table class="table table-sm table-hover small"><thead><tr><th>Code</th><th>Name</th>' + (searchType === 'employee' ? '<th>Desg</th>' : '') + '</tr></thead><tbody>';
-        if (data.length === 0) {
-            html = '<p class="text-center text-danger">No results found.</p>';
-        } else {
-            data.forEach(e => {
-                const code = e.empcode || e.code;
-                const name = e.empname || e.name;
-                const safeName = (name + ' (' + code + ')').replace(/'/g, "\\'");
-                html += `<tr style="cursor:pointer" onclick="selectItem('${e.id}', '${safeName}')">
-                    <td>${code}</td><td>${name}</td>` + (searchType === 'employee' ? `<td>${e.designation || ''}</td>` : '') + `
-                </tr>`;
-            });
-            html += '</tbody></table>';
+        const box = document.getElementById('search_results');
+        box.textContent = '';
+        if (!Array.isArray(data) || data.length === 0) {
+            _setSearchMessage('No results found.', 'text-center text-danger');
+            return;
         }
-        document.getElementById('search_results').innerHTML = html;
+        const tbl = document.createElement('table');
+        tbl.className = 'table table-sm table-hover small';
+        const thead = document.createElement('thead');
+        const htr = document.createElement('tr');
+        ['Code', 'Name'].concat(searchType === 'employee' ? ['Desg'] : []).forEach(function(h) {
+            const th = document.createElement('th');
+            th.textContent = h;
+            htr.appendChild(th);
+        });
+        thead.appendChild(htr);
+        tbl.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        data.forEach(function(e) {
+            const code = e.empcode || e.code || '';
+            const name = e.empname || e.name || '';
+            const tr = document.createElement('tr');
+            tr.style.cursor = 'pointer';
+            tr.addEventListener('click', function() {
+                selectItem(e.id, name + ' (' + code + ')');
+            });
+            const tdCode = document.createElement('td');
+            tdCode.textContent = code;
+            const tdName = document.createElement('td');
+            tdName.textContent = name;
+            tr.appendChild(tdCode);
+            tr.appendChild(tdName);
+            if (searchType === 'employee') {
+                const tdDesg = document.createElement('td');
+                tdDesg.textContent = e.designation || '';
+                tr.appendChild(tdDesg);
+            }
+            tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        box.appendChild(tbl);
     } catch (err) {
         console.error(err);
-        document.getElementById('search_results').innerHTML = '<p class="text-danger text-center">Error fetching data.</p>';
+        _setSearchMessage('Error fetching data.', 'text-danger text-center');
     }
 }
 
 function selectItem(id, name) {
-    if(document.getElementById(activeTargetId)) document.getElementById(activeTargetId).value = id;
-    if(document.getElementById(activeTargetName)) document.getElementById(activeTargetName).value = name;
-    
-    // Callback for student selection if on Major Advisor page
+    if (document.getElementById(activeTargetId)) document.getElementById(activeTargetId).value = id;
+    if (document.getElementById(activeTargetName)) document.getElementById(activeTargetName).value = name;
+
     if (searchType === 'student' && typeof onStudentSelect === 'function') {
         onStudentSelect(id);
     }
-    
-    // Callback for employee details if needed
+
     if (searchType === 'employee') {
-        fetch(`/establishment/api/employee/details/${id}`)
+        fetch(`/establishment/api/employee/details/${encodeURIComponent(id)}`)
             .then(res => res.json())
             .then(data => {
-                if (data.fk_deptid && document.getElementById('dept_id')) {
+                if (data && data.fk_deptid && document.getElementById('dept_id')) {
                     document.getElementById('dept_id').value = data.fk_deptid;
                 }
             });
     }
 
-    bootstrap.Modal.getInstance(document.getElementById('searchModal')).hide();
+    const inst = bootstrap.Modal.getInstance(document.getElementById('searchModal'));
+    if (inst) inst.hide();
 }
 
 function onStudentSelect(id) {
-    fetch(`/establishment/api/student/details/${id}`)
+    fetch(`/establishment/api/student/details/${encodeURIComponent(id)}`)
         .then(res => res.json())
         .then(data => {
-            if (data.fk_branchid && document.getElementById('branch_id')) {
+            if (data && data.fk_branchid && document.getElementById('branch_id')) {
                 document.getElementById('branch_id').value = data.fk_branchid;
             }
         });

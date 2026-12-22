@@ -12,7 +12,7 @@
                     <td class="vtext" width="20%">Search Student</td>
                     <td class="colon">:</td>
                     <td>
-                        <input type="text" name="enrollment_no" class="textbox w-200" placeholder="Admission/Enrollment No." value="{{ request.args.get('enrollment_no', '') }}" required>
+                        <input type="text" name="enrollment_no" class="textbox w-200" maxlength="20" placeholder="Admission/Enrollment No." value="{{ request.args.get('enrollment_no', '') }}" required>
                         <input type="submit" value="Show" class="button-common" style="margin-left:5px;">
                         <input type="button" value="Reset" class="button-common" onclick="location.href='{{ url_for('academics.achievement_disciplinary') }}'" style="margin-left:5px;">
                     </td>
@@ -59,7 +59,10 @@
                             </select>
                         </td>
                         <td><textarea name="dtl[]" class="textbox" style="width:95%; height:30px;"></textarea></td>
-                        <td align="center"><input type="date" name="date[]" class="textbox w-120"></td>
+                        <td align="center" style="white-space:nowrap;">
+                            <input type="text" name="date[]" id="ach_date_1" class="textbox w-120 datepicker" maxlength="10" placeholder="DD/MM/YYYY">
+                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('ach_date_1').focus();">
+                        </td>
                         <td align="center"><img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer"></td>
                     </tr>
                 </tbody>

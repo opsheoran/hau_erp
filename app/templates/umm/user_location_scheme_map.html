@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block content %}
+
+<form method="POST" id="userLocSchemeForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+
+    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tbody>
+            <tr>
+                <td colspan="3" class="tableheading">
+                    <span class="mainheadingborderbottom">User Location Scheme Mapping</span>
+                </td>
+            </tr>
+            <tr><td colspan="3" height="10"></td></tr>
+
+            <tr>
+                <td class="vtext" width="20%">Module Name</td>
+                <td class="colon" width="2%">:</td>
+                <td class="required">
+                    <select name="module_id" id="ddlModuleName" class="dropdown w-250" required
+                            onchange="window.location.href='{{ url_for('umm.user_location_scheme_map') }}?module_id=' + encodeURIComponent(this.value) + '&target_user_id=' + encodeURIComponent(document.getElementById('ddlUser').value);">
+                        <option value="">-- Select Module Name --</option>
+                        {% for m in modules %}
+                        <option value="{{ m.id }}" {% if sel_module == (m.id|string) %}selected{% endif %}>{{ m.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <span class="required-star">*</span>
+                </td>
+            </tr>
+
+            <tr>
+                <td class="vtext">User</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="target_user_id" id="ddlUser" class="dropdown w-250" required>
+                        <option value="">-- Select User --</option>
+                        {% for u in users %}
+                        <option value="{{ u.id }}" {% if sel_user == (u.id|string) %}selected{% endif %}>{{ u.name }} ({{ u.loginname }})</option>
+                        {% endfor %}
+                    </select>
+                    <span class="required-star">*</span>
+                </td>
+            </tr>
+
+            <tr>
+                <td class="vtext" valign="top" style="padding-top:6px;">Location</td>
+                <td class="colon" valign="top" style="padding-top:6px;">:</td>
+                <td class="required">
+                    <div style="max-height:170px; overflow-y:auto; border:1px solid #ccc; padding:6px 10px; width:460px; background:#fafafa;">
+                        <label style="display:block; border-bottom:1px solid #e0e0e0; padding-bottom:4px; margin-bottom:4px; font-weight:bold;">
+                            <input type="checkbox" id="chkAllLoc" onclick="toggleAllLocs(this)"> Select All Locations
+                        </label>
+                        {% for loc in locations %}
+                        <label style="display:block; margin-bottom:2px; font-weight:normal;">
+                            <input type="checkbox" name="loc_ids" value="{{ loc.id }}" class="loc-chk"> {{ loc.name }}
+                        </label>
+                        {% endfor %}
+                    </div>
+                </td>
+            </tr>
+
+            <tr>
+                <td class="vtext">Scheme</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="scheme_id" id="ddlScheme" class="dropdown w-250" required>
+                        <option value="">-- Select Scheme --</option>
+                        {% for s in schemes %}
+                        <option value="{{ s.id }}">{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <span class="required-star">*</span>
+                    {% if not schemes %}
+                    <span style="color:#b71c1c; font-size:10px; margin-left:6px;">
+                        (No active schemes yet — add one in <a href="{{ url_for('umm.scheme_master') }}">Scheme Master</a>)
+                    </span>
+                    {% endif %}
+                </td>
+            </tr>
+
+            <tr>
+                <td class="vtext">Species Name</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="species_id" id="ddlSpecies" class="dropdown w-250">
+                        <option value="">-- Select Species (Optional) --</option>
+                        {% for sp in species_list %}
+                        <option value="{{ sp.id }}">{{ sp.name }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+
+            <tr>
+                <td class="vtext">Remarks</td>
+                <td class="colon">:</td>
+                <td>
+                    <textarea name="remarks" class="textbox w-250" rows="2" maxlength="200"></textarea>
+                </td>
+            </tr>
+
+            <tr><td colspan="3" height="12"></td></tr>
+            <tr>
+                <td colspan="2"></td>
+                <td>
+                    {% if perm.AllowAdd or perm.AllowUpdate %}
+                    <input type="submit" value="SAVE" class="button-common">
+                    {% endif %}
+                    <span style="margin-left:8px;"></span>
+                    <a href="{{ url_for('umm.user_location_scheme_map') }}" class="button-common"
+                       style="text-decoration:none; display:inline-block; line-height:22px; padding:0 12px; vertical-align:middle;">RESET</a>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</form>
+
+<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:24px;">
+    <tbody>
+        <tr>
+            <td class="tablesubheading">
+                <span class="subheadingborderbottom">List of User Location Scheme Mappings</span>
+            </td>
+        </tr>
+        <tr><td height="8"></td></tr>
+        <tr>
+            <td>
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" style="border-collapse:collapse;">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="6%">S.No.</th>
+                            <th>Module</th>
+                            <th>User</th>
+                            <th>Location</th>
+                            <th>Scheme</th>
+                            <th>Species</th>
+                            <th>Remarks</th>
+                            <th width="7%">DELETE</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in mappings %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                            <td>{{ m.module_name or '' }}</td>
+                            <td>{{ m.user_name }} ({{ m.loginname }})</td>
+                            <td>{{ m.loc_name or m.fk_locid }}</td>
+                            <td>{{ m.scheme_name or m.fk_schemeid }}</td>
+                            <td>{{ m.species_name or '' }}</td>
+                            <td>{{ m.remarks or '' }}</td>
+                            <td align="center">
+                                {% if perm.AllowDelete %}
+                                <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this mapping?');">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="action" value="DELETE">
+                                    <input type="hidden" name="delete_id" value="{{ m.id }}">
+                                    <button type="submit" style="background:none;border:none;cursor:pointer;padding:0;">
+                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" border="0">
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="8" align="center" style="padding:10px;">No mappings found.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% include 'includes/pagination.html' %}
+            </td>
+        </tr>
+    </tbody>
+</table>
+
+<script>
+function toggleAllLocs(src) {
+    document.querySelectorAll('.loc-chk').forEach(function(cb) { cb.checked = src.checked; });
+}
+</script>
+{% endblock %}

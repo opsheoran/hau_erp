@@ -1,0 +1,1026 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">{{ heading }}</div>
+  <div class="card-body">
+
+    <form id="bmsMasterForm" method="POST" action="{{ url_for('budget.master_page', slug=slug, **filters) }}" style="margin-bottom:14px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="pk_id" id="edit_pk_id" value="">
+
+      <table class="form-table">
+        {% if slug == 'sub_department' %}
+        <tr>
+          <td class="vtext">Sub-Department Code <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="code" id="f_code" class="textbox w-200" required></td>
+          <td class="vtext">Description <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="description" id="f_desc" class="textbox w-250" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Alias <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="alias" id="f_alias" class="textbox w-200" required></td>
+        </tr>
+
+        {% elif slug == 'fund_category' %}
+        <tr>
+          <td class="vtext">Fund Category <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="category" id="f_cat" class="textbox w-250" required></td>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td><input type="text" name="remarks" id="f_rem" class="textbox w-250"></td>
+        </tr>
+
+        {% elif slug == 'fund_type' %}
+        <tr>
+          <td class="vtext">Fund Category <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fundcat_id" id="f_fundcat" class="dropdown w-250" required><option value="">-- Select Fund Category --</option>{% for c in fund_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Funding Agency <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="agency_id" id="f_agency" class="dropdown w-250" required><option value="">-- Select Funding Agency --</option>{% for a in agencies %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Description <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="fundtype" id="f_ft" class="textbox w-250" required></td>
+        </tr>
+
+        {% elif slug == 'scheme_group' %}
+        <tr>
+          <td class="vtext">Scheme Group Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="name" id="f_sgname" class="textbox w-250" required></td>
+          <td class="vtext">Scheme Description <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="description" id="f_sgdesc" class="textbox w-250" required></td>
+        </tr>
+
+        {% elif slug == 'approval_level' %}
+        <tr>
+          <td class="vtext">Department</td><td class="colon">:</td>
+          <td><select name="ddo_id" id="f_ddo" class="dropdown w-250"><option value="">-- Select --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub-Department</td><td class="colon">:</td>
+          <td><select name="sector_id" id="f_sec" class="dropdown w-250"><option value="">-- Select --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Level Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="level_name" id="f_lname" class="textbox w-250" required></td>
+          <td class="vtext">Level Order</td><td class="colon">:</td>
+          <td>
+            <input type="number" name="level_order" id="f_lord" class="textbox" style="width:80px;" value="1" min="1">
+            <label style="margin-left:10px;"><input type="checkbox" name="is_common" id="f_common" value="1"> Is Common</label>
+          </td>
+        </tr>
+
+        {% elif slug == 'approval_emp_map' %}
+        <tr>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="ddo_id" id="f_emp_ddo" class="dropdown w-250" onchange="filterEmpMapLevels()">
+              <option value="">-- Select Department --</option>
+              {% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="sector_id" id="f_emp_sec" class="dropdown w-250" onchange="filterEmpMapLevels()">
+              <option value="">-- Select Sub-Department --</option>
+              {% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Approval Level <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="app_id" id="f_appid" class="dropdown w-250" required>
+              <option value="">-- Select Approval Level --</option>
+              {% for l in levels %}
+              <option value="{{ l.id }}" data-ddo="{{ l.ddo_id or '' }}" data-sec="{{ l.sector_id or '' }}">{{ l.label }} ({{ l.ddo_name }}{% if l.sector_name and l.sector_name != '-' %} / {{ l.sector_name }}{% endif %})</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td class="vtext">User Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+              <input type="text" id="f_uid_search" class="textbox" style="width:130px;" placeholder="Search User..." oninput="searchBudgetUsers(this.value)">
+              <select name="map_user_id" id="f_uid" class="dropdown" style="width:200px;" required onchange="syncEmpNameFromUser()">
+                <option value="">-- Select User Name --</option>
+                {% for u in users %}
+                <option value="{{ u.id }}" data-emp="{{ u.emp_name or u.loginname }}">{{ u.loginname }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td>
+          <td colspan="4">
+            <input type="text" name="emp_name" id="f_emp_name" class="textbox w-250" readonly style="background:#f5f5f5;" placeholder="Auto-filled from User Name">
+          </td>
+        </tr>
+
+        {% elif slug == 'da_rate' %}
+        <tr>
+          <td class="vtext">DA Rate <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="rate" id="f_rate" class="textbox w-150" required></td>
+          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fin_id" id="f_fin" class="dropdown w-200" required>{% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+
+        {% elif slug == 'approval_process_map' %}
+        <tr>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="ddo_id" id="f_ap_ddo" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub-Department</td><td class="colon">:</td>
+          <td><select name="sector_id" id="f_ap_sec" class="dropdown w-250"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="f_ap_fund" class="dropdown w-250" required onchange="cascadeMasterSchemes('f_ap_fund','f_ap_anc')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="anc_id" id="f_ap_anc" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Controlling Office ID <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <select name="controlling_ddo_id" id="f_ap_co" class="dropdown w-250" required>
+              <option value="">-- Select Controlling Office --</option>
+              {% for co in controlling_offices %}
+              <option value="{{ co.Controlling_id }}">{{ co.Controlling_id }} ({{ co.name }})</option>
+              {% endfor %}
+            </select>
+          </td>
+        </tr>
+
+        {% elif slug in ('major_head', 'minor_head', 'sub_major_head', 'sub_minor_head') %}
+        <tr>
+          <td class="vtext">{{ heading }} Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="name" id="f_hname" class="textbox w-250" required></td>
+          <td class="vtext">{{ heading }} Code</td><td class="colon">:</td>
+          <td><input type="text" name="code" id="f_hcode" class="textbox w-200"></td>
+        </tr>
+
+        {% elif slug == 'govt_head_code' %}
+        <tr>
+          <td class="vtext">Major Head</td><td class="colon">:</td>
+          <td><select name="major_id" id="f_maj" class="dropdown w-250">{% for x in majors %}<option value="{{ x.id }}">{{ x.code }} / {{ x.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub Major Head</td><td class="colon">:</td>
+          <td><select name="sub_major_id" id="f_smaj" class="dropdown w-250">{% for x in sub_majors %}<option value="{{ x.id }}">{{ x.code }} / {{ x.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Minor Head</td><td class="colon">:</td>
+          <td><select name="minor_id" id="f_min" class="dropdown w-250">{% for x in minors %}<option value="{{ x.id }}">{{ x.code }} / {{ x.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sub Minor Head</td><td class="colon">:</td>
+          <td><select name="sub_minor_id" id="f_smin" class="dropdown w-250">{% for x in sub_minors %}<option value="{{ x.id }}">{{ x.code }} / {{ x.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td><input type="text" name="remarks" id="f_grem" class="textbox w-250"></td>
+          <td class="vtext">Order Level</td><td class="colon">:</td>
+          <td><input type="number" name="order_level" id="f_gord" class="textbox w-150" value="1"></td>
+        </tr>
+
+        {% elif slug == 'scheme_master' %}
+        <input type="hidden" name="funding_sources_json" id="f_sources_json" value="[]">
+        <tr>
+          <td class="vtext">Government Budget Head <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="govt_head_id" id="f_sgovt" class="dropdown w-250" required>
+              {% for gh in govt_heads %}
+              <option value="{{ gh.id }}">{{ gh.major_head }} {{ gh.sub_major_head }} {{ gh.minor_head }} {{ gh.sub_minor_head }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fund_id" id="f_sfund" class="dropdown w-250" required>
+              <option value="">-- Select Fund Type --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Category</td><td class="colon">:</td>
+          <td>
+            <select name="fund_cat_id" id="f_sfcat" class="dropdown w-250">
+              <option value="">-- Select Fund Category --</option>
+              {% for c in fund_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Scheme Code <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="head_code" id="f_scode" class="textbox w-250" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="head_desc" id="f_sdesc" class="textbox w-250" required></td>
+          <td class="vtext">Year of Start <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="year_start" id="f_syear" class="dropdown w-250" required>
+              <option value="">-- Select Year --</option>
+              {% for y in start_years %}<option value="{{ y }}">{{ y }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td><textarea name="remarks" id="f_srem" class="textbox w-250" rows="2"></textarea></td>
+          <td class="vtext">Probable Period of Expiry of Scheme</td><td class="colon">:</td>
+          <td><input type="text" name="expiry_scheme" id="f_sexpiry" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">HQ Details</td><td class="colon">:</td>
+          <td><textarea name="hq_details" id="f_shq" class="textbox w-250" rows="2"></textarea></td>
+          <td class="vtext">Is Active?</td><td class="colon">:</td>
+          <td><input type="checkbox" name="is_active" id="f_sact" value="1" checked></td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme Group <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <select name="scheme_group_id" id="f_ssg" class="dropdown w-250" required>
+              <option value="">--Select Scheme Group--</option>
+              {% for sg in scheme_groups %}<option value="{{ sg.id }}">{{ sg.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="6" style="padding-top:12px;">
+            <div class="tablesubheading">Source of Finance</div>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Funding Agency <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select id="f_src_agency" class="dropdown w-250">
+              <option value="">--Select Funding Agency--</option>
+              {% for a in agencies %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Funding Percentage <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="number" step="0.01" min="0" max="100" id="f_src_pct" class="textbox w-150" placeholder="e.g. 100">
+            <button type="button" class="button-common" style="margin-left:6px;" onclick="addFundingSource()">ADD</button>
+            <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="resetFundingSourceInputs()">RESET</button>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="6" style="padding-top:8px;">
+            <div class="tablesubheading">List of Funding Agency(s)</div>
+            <table class="table-grid-view" id="fundingSourcesTable" style="margin-bottom:8px;">
+              <thead>
+                <tr>
+                  <th style="width:55px;">S.No.</th>
+                  <th>Funding Agency</th>
+                  <th style="width:160px;text-align:right;">Funding Percentage (%)</th>
+                  <th style="width:65px;text-align:center;">DELETE</th>
+                </tr>
+              </thead>
+              <tbody id="fundingSourcesBody">
+                <tr><td colspan="4" align="center" style="color:#777;padding:8px;">No funding agency added yet.</td></tr>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+
+        {% elif slug == 'source_of_income' %}
+        <tr>
+          <td class="vtext">Description <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="description" id="f_soi" class="textbox" style="width:360px;" required></td>
+        </tr>
+
+        {% elif slug == 'soe_group' %}
+        <tr>
+          <td class="vtext">Budget Category <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="cat_id" id="f_soeg_cat" class="dropdown w-250" required onchange="syncSoeGroupNatures()">
+              {% for c in cats %}<option value="{{ c.id }}" {% if c.id == 2 %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Budget Nature <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="nature_id" id="f_soeg_nat" class="dropdown w-250" required onchange="syncSoeGroupRevenue()">
+              {% for n in natures %}<option value="{{ n.id }}" data-cat="{{ n.Fk_BudgetCatId }}" {% if n.id == 6 %}selected{% endif %}>{{ n.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Revenue Nature</td><td class="colon">:</td>
+          <td>
+            <select name="rev_id" id="f_soeg_rev" class="dropdown w-250">
+              <option value="">-- Select Revenue Nature --</option>
+              {% for r in rev_natures %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">SOE Group Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="description" id="f_soeg_name" class="textbox w-250" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">SOE Group Code <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="group_code" id="f_soeg_code" class="textbox w-200" maxlength="50" required placeholder="e.g. CPF/G, DA, IT"></td>
+        </tr>
+
+        {% elif slug == 'soe_master' %}
+        <tr>
+          <td class="vtext">SOE Group <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="group_id" id="f_soe_grp" class="dropdown w-250" required onchange="syncSoeFromGroup()">
+              <option value="">--Select SOE Group--</option>
+              {% for g in soe_groups %}
+              <option value="{{ g.id }}" data-cat="{{ g.fk_budgetcatid or '' }}" data-nat="{{ g.Fk_BudgetNatureID or '' }}" data-rev="{{ g.Fk_BudgetRevenueId or '' }}">{{ g.name }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Budget Category <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="cat_id" id="f_soe_cat" class="dropdown w-250" required>
+              <option value="">-- Select Budget Category --</option>
+              {% for c in cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Budget Nature <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="nature_id" id="f_soe_nat" class="dropdown w-250" required>
+              <option value="">--Select Budget Nature--</option>
+              {% for n in natures %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Revenue Nature</td><td class="colon">:</td>
+          <td>
+            <select name="rev_id" id="f_soe_rev" class="dropdown w-250">
+              <option value="">--Select Revenue Nature--</option>
+              {% for r in rev_natures %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">SOE Code</td><td class="colon">:</td>
+          <td><input type="text" name="code" id="f_soe_code" class="textbox w-250"></td>
+          <td class="vtext">SOE Description <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="description" id="f_soe_desc" class="textbox w-250" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Short Description <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="short_desc" id="f_soe_short" class="textbox w-250" maxlength="50" required></td>
+          <td class="vtext">SOE Alias <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="alias" id="f_soe_alias" class="textbox w-250" maxlength="50" required></td>
+        </tr>
+
+        {% elif slug in ('dept_scheme_map_inc', 'dept_soe_map_exp') %}
+        <tr>
+          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fin_id" id="f_dm_fin" class="dropdown w-250" required>{% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="ddo_id" id="f_dm_ddo" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="sector_id" id="f_dm_sec" class="dropdown w-250" required>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Budget Category <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" class="textbox w-250" value="{{ 'Income' if slug == 'dept_scheme_map_inc' else 'Expenditure' }}" readonly style="background:#f5f5f5;"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Budget Nature <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="nature_id" id="f_dm_nat" class="dropdown w-250" required>
+              {% for n in natures %}
+                {% if (slug == 'dept_scheme_map_inc' and n.Fk_BudgetCatId == 1) or (slug == 'dept_soe_map_exp' and n.Fk_BudgetCatId == 2) %}
+                <option value="{{ n.id }}">{{ n.name }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </td>
+          {% if slug == 'dept_soe_map_exp' %}
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="fund_id" id="f_dm_fund" class="dropdown w-250" onchange="cascadeMasterSchemes('f_dm_fund','f_dm_anc')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          {% else %}
+          <td class="vtext"></td><td class="colon"></td><td></td>
+          {% endif %}
+        </tr>
+        {% if slug == 'dept_soe_map_exp' %}
+        <tr>
+          <td class="vtext">Scheme Name <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4"><select name="anc_id" id="f_dm_anc" class="dropdown w-250"><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:4px; padding-bottom:8px;">
+            <button type="button" class="button-common" onclick="showDmMappingGrid()">VIEW</button>
+            <a href="{{ url_for('budget.master_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+          </td>
+        </tr>
+        <tr id="dmMappingGridRow" style="display:none;">
+          <td colspan="6" style="padding-top:6px;">
+            <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center;">
+              <span>{{ 'Scheme List (Check Relevant Schemes & Set Order)' if slug == 'dept_scheme_map_inc' else 'SOE List (Check Relevant SOEs & Set Order)' }}</span>
+              <input type="text" id="dmQuickFilter" class="textbox" style="width:220px; height:20px; font-weight:normal; color:#333;" placeholder="Quick filter code / description..." oninput="filterDmRows(this.value)">
+            </div>
+            <div style="max-height:360px; overflow-y:auto; border:1px solid #c5d6c5;">
+              {% if slug == 'dept_scheme_map_inc' %}
+              <table class="table-grid-view" id="dmSchemeTable" style="margin:0;">
+                <thead>
+                  <tr>
+                    <th style="width:55px;">S.No.</th>
+                    <th style="width:130px;">Scheme Name</th>
+                    <th>Scheme Description</th>
+                    <th style="width:85px;text-align:center;">Order</th>
+                    <th style="width:65px;text-align:center;">Select</th>
+                  </tr>
+                </thead>
+                <tbody id="dmSchemeTbody">
+                  {% for sc in map_schemes %}
+                  <tr data-item-id="{{ sc.id }}" data-orig-idx="{{ loop.index }}" data-search="{{ (sc.code ~ ' ' ~ sc.description)|lower }}">
+                    <td align="center" class="dm-sno">{{ loop.index }}</td>
+                    <td>{{ sc.code }}</td>
+                    <td>{{ sc.description }}</td>
+                    <td align="center"><input type="number" name="scheme_order_{{ sc.id }}" id="dm_ord_{{ sc.id }}" class="textbox dm-ord-input" style="width:60px; text-align:center;" value="0" min="0"></td>
+                    <td align="center"><input type="checkbox" name="scheme_ids" value="{{ sc.id }}" id="dm_chk_{{ sc.id }}" class="dm-item-chk"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              {% else %}
+              <table class="table-grid-view" id="dmSoeTable" style="margin:0;">
+                <thead>
+                  <tr>
+                    <th style="width:55px;">S.No.</th>
+                    <th style="width:110px;">SOE Code</th>
+                    <th>SOE Description</th>
+                    <th>SOE Group</th>
+                    <th style="width:85px;text-align:center;">Order</th>
+                    <th style="width:65px;text-align:center;">Select</th>
+                  </tr>
+                </thead>
+                <tbody id="dmSoeTbody">
+                  {% for s in soes %}
+                  <tr data-item-id="{{ s.id }}" data-orig-idx="{{ loop.index }}" data-search="{{ (s.code ~ ' ' ~ s.name ~ ' ' ~ s.group_name)|lower }}">
+                    <td align="center" class="dm-sno">{{ loop.index }}</td>
+                    <td>{{ s.code }}</td>
+                    <td>{{ s.name }}</td>
+                    <td>{{ s.group_name }}</td>
+                    <td align="center"><input type="number" name="soe_order_{{ s.id }}" id="dm_ord_{{ s.id }}" class="textbox dm-ord-input" style="width:60px; text-align:center;" value="0" min="0"></td>
+                    <td align="center"><input type="checkbox" name="soe_ids" value="{{ s.id }}" id="dm_chk_{{ s.id }}" class="dm-item-chk"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endif %}
+
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <button type="submit" id="btnMasterSave" class="button-common">SAVE</button>
+            <a href="{{ url_for('budget.master_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {% if slug == 'scheme_master' %}
+    {% set has_sch_filter = filters.get('fund_id') or filters.get('fund_cat_id') or filters.get('scheme_group_id') or filters.get('scheme_code') or filters.get('q') or filters.get('is_active') %}
+    <div style="margin-bottom:10px;">
+      <a href="javascript:void(0)" onclick="const b=document.getElementById('schemeSearchBox'); b.style.display=(b.style.display==='none'?'block':'none');" style="font-weight:bold; color:#0d47a1; text-decoration:underline; font-size:12px;">
+        Show Search Fields
+      </a>
+      <form id="schemeSearchBox" method="GET" style="display:{{ 'block' if has_sch_filter else 'none' }}; margin-top:8px; padding:10px; background:#f4f7f4; border:1px solid #d5e2d5;">
+        <table class="form-table">
+          <tr>
+            <td class="vtext">Fund Type</td><td class="colon">:</td>
+            <td><select name="fund_id" class="dropdown w-200"><option value="">-- All Fund Types --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id')==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+            <td class="vtext">Fund Category</td><td class="colon">:</td>
+            <td><select name="fund_cat_id" class="dropdown w-200"><option value="">-- All Categories --</option>{% for c in fund_cats %}<option value="{{ c.id }}" {% if filters.get('fund_cat_id')==c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+          </tr>
+          <tr>
+            <td class="vtext">Scheme Code</td><td class="colon">:</td>
+            <td><input type="text" name="scheme_code" value="{{ filters.get('scheme_code','') }}" class="textbox w-200" placeholder="Scheme Code"></td>
+            <td class="vtext">Scheme Name</td><td class="colon">:</td>
+            <td><input type="text" name="q" value="{{ filters.get('q','') }}" class="textbox w-200" placeholder="Scheme Description"></td>
+          </tr>
+          <tr>
+            <td class="vtext">Scheme Group</td><td class="colon">:</td>
+            <td><select name="scheme_group_id" class="dropdown w-200"><option value="">-- All Groups --</option>{% for sg in scheme_groups %}<option value="{{ sg.id }}" {% if filters.get('scheme_group_id')==sg.id|string %}selected{% endif %}>{{ sg.name }}</option>{% endfor %}</select></td>
+            <td class="vtext">Is Active?</td><td class="colon">:</td>
+            <td>
+              <select name="is_active" class="dropdown w-150">
+                <option value="">-- All --</option>
+                <option value="1" {% if filters.get('is_active')=='1' %}selected{% endif %}>Yes</option>
+                <option value="0" {% if filters.get('is_active')=='0' %}selected{% endif %}>No</option>
+              </select>
+              <button type="submit" class="button-common" style="margin-left:8px;">SEARCH</button>
+              <a href="{{ url_for('budget.master_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+            </td>
+          </tr>
+        </table>
+      </form>
+    </div>
+    {% elif slug == 'soe_master' %}
+    {% set has_soe_filter = filters.get('group_id') or filters.get('cat_id') or filters.get('soe_code') or filters.get('q') %}
+    <div style="margin-bottom:10px;">
+      <a href="javascript:void(0)" onclick="const b=document.getElementById('soeSearchBox'); b.style.display=(b.style.display==='none'?'block':'none');" style="font-weight:bold; color:#0d47a1; text-decoration:underline; font-size:12px;">
+        Show Search
+      </a>
+      <form id="soeSearchBox" method="GET" style="display:{{ 'block' if has_soe_filter else 'none' }}; margin-top:8px; padding:10px; background:#f4f7f4; border:1px solid #d5e2d5;">
+        <table class="form-table">
+          <tr>
+            <td class="vtext">SOE Group</td><td class="colon">:</td>
+            <td><select name="group_id" class="dropdown w-200"><option value="">-- All SOE Groups --</option>{% for g in soe_groups %}<option value="{{ g.id }}" {% if filters.get('group_id')==g.id|string %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+            <td class="vtext">Budget Category</td><td class="colon">:</td>
+            <td><select name="cat_id" class="dropdown w-200"><option value="">-- All Categories --</option>{% for c in cats %}<option value="{{ c.id }}" {% if filters.get('cat_id')==c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+          </tr>
+          <tr>
+            <td class="vtext">SOE Code</td><td class="colon">:</td>
+            <td><input type="text" name="soe_code" value="{{ filters.get('soe_code','') }}" class="textbox w-200" placeholder="SOE Code"></td>
+            <td class="vtext">SOE Description</td><td class="colon">:</td>
+            <td>
+              <input type="text" name="q" value="{{ filters.get('q','') }}" class="textbox w-200" placeholder="SOE Description / Alias">
+              <button type="submit" class="button-common" style="margin-left:8px;">SEARCH</button>
+              <a href="{{ url_for('budget.master_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+            </td>
+          </tr>
+        </table>
+      </form>
+    </div>
+    {% elif slug in ('approval_level', 'approval_emp_map', 'approval_process_map', 'dept_scheme_map_inc', 'dept_soe_map_exp') %}
+    <form method="GET" style="margin-bottom:10px; padding:8px; background:#f4f7f4; border:1px solid #d5e2d5; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <strong>Filter:</strong>
+      {% if ddos is defined %}
+      <select name="ddo_id" class="dropdown w-200"><option value="">-- All Departments --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+      {% endif %}
+      {% if fund_types is defined %}
+      <select name="fund_id" class="dropdown w-150"><option value="">-- All Funds --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id')==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select>
+      {% endif %}
+      {% if slug == 'scheme_master' %}
+      <input type="text" name="q" value="{{ filters.get('q','') }}" class="textbox w-200" placeholder="Search scheme code/name">
+      {% elif slug == 'approval_emp_map' %}
+      <input type="text" name="user_q" value="{{ filters.get('user_q','') }}" class="textbox w-200" placeholder="Search User / Employee Name">
+      {% endif %}
+      <button type="submit" class="button-common">VIEW</button>
+    </form>
+    {% endif %}
+
+    <div class="tablesubheading">{{ grid_heading }} ({{ pagination.total }} Records)</div>
+    <div id="editingSingleRowBanner" style="display:none; background:#fff8e1; border:1px solid #f0c36d; padding:6px 10px; margin-bottom:6px; font-size:11px;">
+      <strong>Editing Single Record</strong> — Modify fields above and click <strong>UPDATE</strong>, or click
+      <a href="javascript:void(0)" onclick="cancelSingleRowEdit()" style="color:#b71c1c; font-weight:bold; text-decoration:underline;">Show All Records</a>.
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="table-grid-view" id="bmsMasterGrid">
+        <thead>
+          <tr>
+            <th style="width:45px;">S.No.</th>
+            {% if slug == 'sub_department' %}<th>Sub-Department Code</th><th>Description</th><th>Alias</th>
+            {% elif slug == 'fund_category' %}<th>Fund Category</th><th>Remarks</th>
+            {% elif slug == 'fund_type' %}<th>Description</th>
+            {% elif slug == 'scheme_group' %}<th>Scheme Group Name</th><th>Scheme Description</th>
+            {% elif slug == 'approval_level' %}<th>Department</th><th>Sub-Department</th><th>Level Name</th><th>Level Order</th><th>Is Common</th>
+            {% elif slug == 'approval_emp_map' %}<th>Department</th><th>Sub-Department</th><th>Approval Level</th><th>User Name</th>
+            {% elif slug == 'da_rate' %}<th>DA Rate</th><th>Financial Year</th>
+            {% elif slug == 'approval_process_map' %}<th>Department</th><th>Sub-Department</th><th>Fund Type</th><th>Scheme</th><th>Controlling OfficeId</th>
+            {% elif slug == 'govt_head_code' %}<th>Major Head</th><th>Sub Major Head</th><th>Minor Head</th><th>Sub Minor Head</th><th>Remarks</th><th>Order Level</th>
+            {% elif slug in ('major_head','minor_head','sub_major_head','sub_minor_head') %}<th>{{ heading }} Name</th><th>{{ heading }} Code</th>
+            {% elif slug == 'scheme_master' %}<th>Government Budget Head</th><th>Scheme Code</th><th>Fund Type</th><th>Fund Category</th><th>Scheme Description</th><th>Is Active?</th>
+            {% elif slug == 'source_of_income' %}<th>Source Of Income</th>
+            {% elif slug == 'soe_group' %}<th>SOE Group Name</th><th>SOE Group Code</th>
+            {% elif slug == 'soe_master' %}<th>SOE Description</th><th>SOE Code</th><th>SOE Group</th><th>Budget Category</th><th>Budget Nature</th><th>Revenue Nature</th><th>Short description</th><th>SOE Alias</th>
+            {% elif slug == 'dept_scheme_map_inc' %}<th>Financial Year</th><th>Department</th><th>Sub-Department</th><th>Budget Category</th><th>Budget Nature</th>
+            {% elif slug == 'dept_soe_map_exp' %}<th>Financial Year</th><th>Department</th><th>Sub-Department</th><th>Budget Category</th><th>Budget Nature</th><th>Scheme Name</th>
+            {% endif %}
+            <th style="width:55px;text-align:center;">EDIT</th>
+            <th style="width:65px;text-align:center;">DELETE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr data-row-id="{{ r.id }}">
+            <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            {% if slug == 'sub_department' %}<td>{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.alias }}</td>
+            {% elif slug == 'fund_category' %}<td>{{ r.name }}</td><td>{{ r.remarks }}</td>
+            {% elif slug == 'fund_type' %}<td>{{ r.name }}</td>
+            {% elif slug == 'scheme_group' %}<td>{{ r.name }}</td><td>{{ r.description }}</td>
+            {% elif slug == 'approval_level' %}<td>{{ r.ddo_name }}</td><td>{{ r.sector_name }}</td><td>{{ r.LevelName }}</td><td align="center">{{ r.LevelOrder }}</td><td align="center">{{ r.is_common }}</td>
+            {% elif slug == 'approval_emp_map' %}<td>{{ r.ddo_name }}</td><td>{{ r.sector_name }}</td><td>{{ r.level_label }}</td><td>{{ r.user_login }}</td>
+            {% elif slug == 'da_rate' %}<td align="center">{{ "%.0f"|format(r.rate or 0) if (r.rate or 0) == (r.rate or 0)|int else "%.2f"|format(r.rate or 0) }}</td><td align="center">{{ r.fin_year }}</td>
+            {% elif slug == 'approval_process_map' %}<td>{{ r.ddo_name }}</td><td>{{ r.sector_name }}</td><td>{{ r.fund_type }}</td><td>{{ r.scheme_name }}</td><td>{{ r.controlling_office }}</td>
+            {% elif slug == 'govt_head_code' %}<td>{{ r.major_head }}</td><td>{{ r.sub_major_head }}</td><td>{{ r.minor_head }}</td><td>{{ r.sub_minor_head }}</td><td>{{ r.remarks }}</td><td align="center">{{ r.ord }}</td>
+            {% elif slug in ('major_head','minor_head','sub_major_head','sub_minor_head') %}<td>{{ r.name }}</td><td>{{ r.code }}</td>
+            {% elif slug == 'scheme_master' %}<td>{{ r.govt_head }}</td><td><strong>{{ r.code }}</strong></td><td>{{ r.fund_type }}</td><td>{{ r.fund_cat }}</td><td>{{ r.name }}</td><td align="center">{{ r.status_txt }}</td>
+            {% elif slug == 'source_of_income' %}<td>{{ r.name }}</td>
+            {% elif slug == 'soe_group' %}<td>{{ r.name }}</td><td>{{ r.code }}</td>
+            {% elif slug == 'soe_master' %}<td>{{ r.name }}</td><td>{{ r.code }}</td><td>{{ r.group_name }}</td><td>{{ r.cat_name }}</td><td>{{ r.nature_name }}</td><td>{{ r.rev_name }}</td><td>{{ r.short_desc }}</td><td>{{ r.alias }}</td>
+            {% elif slug == 'dept_scheme_map_inc' %}<td align="center">{{ r.fin_year }}</td><td>{{ r.ddo_name }}</td><td>{{ r.sector_name }}</td><td>{{ r.cat_name }}</td><td>{{ r.nature_name }}</td>
+            {% elif slug == 'dept_soe_map_exp' %}<td align="center">{{ r.fin_year }}</td><td>{{ r.ddo_name }}</td><td>{{ r.sector_name }}</td><td>{{ r.cat_name }}</td><td>{{ r.nature_name }}</td><td>{{ r.scheme_name }}</td>
+            {% endif %}
+            <td align="center">
+              <a href="javascript:void(0)" data-row='{{ r | tojson }}' onclick="editMasterRow(this)" title="Edit">
+                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none; cursor:pointer;">
+              </a>
+            </td>
+            <td align="center">
+              <form method="POST" action="{{ url_for('budget.master_page', slug=slug, **filters) }}" style="display:inline;" onsubmit="return confirm('Delete this record?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="DELETE">
+                <input type="hidden" name="id" value="{{ r.id }}">
+                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" title="Delete" style="border:none; cursor:pointer; vertical-align:middle;">
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="12" align="center" style="color:#777;padding:12px;">No records found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "includes/pagination.html" %}
+  </div>
+</div>
+
+<script>
+const ALL_LEVEL_OPTS = (() => {
+  const el = document.getElementById('f_appid');
+  if (!el) return [];
+  return Array.from(el.options).slice(1).map(o => ({
+    value: o.value, text: o.textContent,
+    ddo: o.getAttribute('data-ddo') || '',
+    sec: o.getAttribute('data-sec') || ''
+  }));
+})();
+
+function filterEmpMapLevels(preserveVal) {
+  const ddo = (document.getElementById('f_emp_ddo')?.value || '').trim();
+  const sec = (document.getElementById('f_emp_sec')?.value || '').trim();
+  const ddl = document.getElementById('f_appid');
+  if (!ddl || !ALL_LEVEL_OPTS.length) return;
+  const cur = preserveVal !== undefined ? String(preserveVal || '') : ddl.value;
+  ddl.textContent = '';
+  const o0 = document.createElement('option');
+  o0.value = ''; o0.textContent = '-- Select Approval Level --';
+  ddl.appendChild(o0);
+  ALL_LEVEL_OPTS.forEach(opt => {
+    const matchDdo = !ddo || opt.ddo === ddo;
+    const matchSec = !sec || opt.sec === sec;
+    if (matchDdo && matchSec) {
+      const o = document.createElement('option');
+      o.value = opt.value; o.textContent = opt.text;
+      if (opt.value === cur) o.selected = true;
+      ddl.appendChild(o);
+    }
+  });
+}
+
+let _userSearchTimer = null;
+function searchBudgetUsers(term) {
+  clearTimeout(_userSearchTimer);
+  _userSearchTimer = setTimeout(() => {
+    const sel = document.getElementById('f_uid');
+    if (!sel) return;
+    const prev = sel.value;
+    fetch('/budget/api/users?q=' + encodeURIComponent((term || '').trim()))
+      .then(r => r.json())
+      .then(list => {
+        sel.textContent = '';
+        const o0 = document.createElement('option');
+        o0.value = ''; o0.textContent = '-- Select User Name --';
+        sel.appendChild(o0);
+        list.forEach(u => {
+          const o = document.createElement('option');
+          o.value = u.id;
+          o.textContent = u.loginname;
+          o.setAttribute('data-emp', u.emp_name || u.loginname);
+          if (String(u.id) === String(prev)) o.selected = true;
+          sel.appendChild(o);
+        });
+        if (list.length === 1 && term.trim()) {
+          sel.value = list[0].id;
+        }
+        syncEmpNameFromUser();
+      });
+  }, 220);
+}
+
+function syncEmpNameFromUser() {
+  const sel = document.getElementById('f_uid');
+  const emp = document.getElementById('f_emp_name');
+  if (!sel || !emp) return;
+  const opt = sel.options[sel.selectedIndex];
+  emp.value = opt ? (opt.getAttribute('data-emp') || '') : '';
+}
+
+let _fundingSources = [];
+const DELETE_ICON_URL = {{ url_for('static', filename='images/Delete.gif') | tojson }};
+
+function renderFundingSources() {
+  const body = document.getElementById('fundingSourcesBody');
+  const hid = document.getElementById('f_sources_json');
+  if (hid) hid.value = JSON.stringify(_fundingSources);
+  if (!body) return;
+  body.textContent = '';
+  if (!_fundingSources.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 4; td.align = 'center'; td.style.color = '#777'; td.style.padding = '8px';
+    td.textContent = 'No funding agency added yet.';
+    tr.appendChild(td); body.appendChild(tr);
+    return;
+  }
+  _fundingSources.forEach((s, idx) => {
+    const tr = document.createElement('tr');
+    const td0 = document.createElement('td'); td0.align = 'center'; td0.textContent = String(idx + 1);
+    const td1 = document.createElement('td'); td1.textContent = s.agency_name;
+    const td2 = document.createElement('td'); td2.align = 'right'; td2.textContent = Number(s.pct || 0).toFixed(2) + '%';
+    const td3 = document.createElement('td'); td3.align = 'center';
+    const a = document.createElement('a'); a.href = 'javascript:void(0)'; a.title = 'Delete';
+    a.onclick = () => { _fundingSources.splice(idx, 1); renderFundingSources(); };
+    const img = document.createElement('img'); img.src = DELETE_ICON_URL; img.alt = 'Delete'; img.style.border = 'none';
+    a.appendChild(img); td3.appendChild(a);
+    tr.append(td0, td1, td2, td3);
+    body.appendChild(tr);
+  });
+}
+
+function addFundingSource() {
+  const agSel = document.getElementById('f_src_agency');
+  const pctEl = document.getElementById('f_src_pct');
+  if (!agSel || !pctEl) return;
+  const aid = parseInt(agSel.value || '0', 10);
+  const pct = parseFloat(pctEl.value || '0');
+  if (!aid || !(pct > 0 && pct <= 100)) {
+    alert('Please select a Funding Agency and enter a valid Funding Percentage (0.01 - 100).');
+    return;
+  }
+  const existingTot = _fundingSources.reduce((acc, x) => acc + (x.agency_id === aid ? 0 : Number(x.pct || 0)), 0);
+  if (existingTot + pct > 100.01) {
+    alert('Total Funding Percentage cannot exceed 100%.');
+    return;
+  }
+  const aname = agSel.options[agSel.selectedIndex]?.textContent || '';
+  const idx = _fundingSources.findIndex(x => x.agency_id === aid);
+  if (idx >= 0) _fundingSources[idx].pct = pct;
+  else _fundingSources.push({ agency_id: aid, agency_name: aname, pct: pct });
+  renderFundingSources();
+  resetFundingSourceInputs();
+}
+
+function resetFundingSourceInputs() {
+  const agSel = document.getElementById('f_src_agency');
+  const pctEl = document.getElementById('f_src_pct');
+  if (agSel) agSel.value = '';
+  if (pctEl) pctEl.value = '';
+}
+
+function cancelSingleRowEdit() {
+  document.getElementById('edit_pk_id').value = '';
+  document.getElementById('btnMasterSave').textContent = 'SAVE';
+  const form = document.getElementById('bmsMasterForm');
+  if (form) form.reset();
+  if (ALL_LEVEL_OPTS.length) filterEmpMapLevels('');
+  _fundingSources = [];
+  renderFundingSources();
+  const dmRow = document.getElementById('dmMappingGridRow');
+  if (dmRow) dmRow.style.display = 'none';
+  const dmFilt = document.getElementById('dmQuickFilter');
+  if (dmFilt) { dmFilt.value = ''; filterDmRows(''); }
+  document.querySelectorAll('#dmSchemeTbody tr, #dmSoeTbody tr').forEach(tr => { tr.style.backgroundColor = ''; });
+  const banner = document.getElementById('editingSingleRowBanner');
+  if (banner) banner.style.display = 'none';
+  document.querySelectorAll('#bmsMasterGrid tbody tr').forEach(tr => {
+    tr.style.display = '';
+    tr.style.backgroundColor = '';
+  });
+}
+
+function editMasterRow(btn) {
+  const r = JSON.parse(btn.getAttribute('data-row') || '{}');
+  const slug = {{ slug | tojson }};
+  document.getElementById('edit_pk_id').value = r.id || '';
+  document.getElementById('btnMasterSave').textContent = 'UPDATE';
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; };
+  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+
+  // Live ERP single-row edit focus: display only the selected row in grid while editing
+  const rowTr = btn.closest('tr');
+  if (rowTr) {
+    document.querySelectorAll('#bmsMasterGrid tbody tr').forEach(tr => {
+      if (tr === rowTr) {
+        tr.style.display = '';
+        tr.style.backgroundColor = '#fffde7';
+      } else {
+        tr.style.display = 'none';
+      }
+    });
+    const banner = document.getElementById('editingSingleRowBanner');
+    if (banner) banner.style.display = 'block';
+  }
+
+  if (slug === 'sub_department') {
+    setVal('f_code', r.code); setVal('f_desc', r.name); setVal('f_alias', r.alias); setVal('f_sorder', r.sorder);
+    setChk('f_inc', r.is_income); setChk('f_exp', r.is_expense);
+  } else if (slug === 'fund_category') {
+    setVal('f_cat', r.name); setVal('f_rem', r.remarks);
+  } else if (slug === 'fund_type') {
+    setVal('f_ft', r.name); setVal('f_fundcat', r.fk_fundcatid); setVal('f_agency', r.fk_fundagencyid); setVal('f_ord', r.OrderNo);
+  } else if (slug === 'scheme_group') {
+    setVal('f_sgname', r.name); setVal('f_sgdesc', r.description); setVal('f_sgfund', r.fk_fundid);
+  } else if (slug === 'approval_level') {
+    setVal('f_ddo', r.ddo_id); setVal('f_sec', r.sector_id); setVal('f_lname', r.LevelName); setVal('f_lord', r.LevelOrder);
+    setChk('f_common', r.is_common_bit);
+  } else if (slug === 'approval_emp_map') {
+    setVal('f_emp_ddo', r.ddo_id);
+    setVal('f_emp_sec', r.sector_id);
+    filterEmpMapLevels(r.app_id);
+    setVal('f_appid', r.app_id);
+    const uidSel = document.getElementById('f_uid');
+    if (uidSel && r.user_id && !Array.from(uidSel.options).some(o => String(o.value) === String(r.user_id))) {
+      const o = document.createElement('option');
+      o.value = r.user_id;
+      o.textContent = r.user_login || r.user_id;
+      o.setAttribute('data-emp', r.emp_name || r.user_name || r.user_login || '');
+      uidSel.appendChild(o);
+    }
+    setVal('f_uid', r.user_id);
+    setVal('f_uid_search', r.user_login || '');
+    setVal('f_emp_name', r.emp_name || r.user_name || r.user_login);
+  } else if (slug === 'da_rate') {
+    setVal('f_rate', r.rate); setVal('f_fin', r.fin_id);
+  } else if (slug === 'approval_process_map') {
+    setVal('f_ap_ddo', r.ddo_id); setVal('f_ap_sec', r.sector_id); setVal('f_ap_fund', r.fund_id); setVal('f_ap_anc', r.anc_id); setVal('f_ap_co', r.controlling_office);
+  } else if (['major_head','minor_head','sub_major_head','sub_minor_head'].includes(slug)) {
+    setVal('f_hname', r.name); setVal('f_hcode', r.code);
+  } else if (slug === 'govt_head_code') {
+    setVal('f_maj', r.fk_majorheadid); setVal('f_smaj', r.fk_submajorheadid); setVal('f_min', r.fk_minorheadid); setVal('f_smin', r.fk_subminorheadid);
+    setVal('f_grem', r.remarks); setVal('f_gord', r.ord);
+  } else if (slug === 'scheme_master') {
+    setVal('f_sgovt', r.fk_govtcodeid);
+    setVal('f_scode', r.code); setVal('f_sdesc', r.name); setVal('f_sfund', r.fk_fundid);
+    setVal('f_sfcat', r.fk_FundCatID); setVal('f_ssg', r.fk_SchemeGroupId);
+    setVal('f_syear', r.year_start); setVal('f_srem', r.remarks);
+    setVal('f_sexpiry', r.expiry_scheme); setVal('f_shq', r.hq_details);
+    setChk('f_sact', r.active_bit);
+    _fundingSources = [];
+    renderFundingSources();
+    if (r.id) {
+      fetch('/budget/api/scheme_sources/' + encodeURIComponent(r.id))
+        .then(resp => resp.json())
+        .then(list => { _fundingSources = list || []; renderFundingSources(); });
+    }
+  } else if (slug === 'source_of_income') {
+    setVal('f_soi', r.name);
+  } else if (slug === 'soe_group') {
+    setVal('f_soeg_cat', r.fk_budgetcatid);
+    syncSoeGroupNatures(r.Fk_BudgetNatureID);
+    setVal('f_soeg_rev', r.Fk_BudgetRevenueId);
+    setVal('f_soeg_name', r.name);
+    setVal('f_soeg_code', r.code);
+  } else if (slug === 'soe_master') {
+    setVal('f_soe_grp', r.Fk_budgetgroupid);
+    syncSoeFromGroup();
+    if (r.fk_budgetcatid) setVal('f_soe_cat', r.fk_budgetcatid);
+    if (r.Fk_BudgetNatureID) setVal('f_soe_nat', r.Fk_BudgetNatureID);
+    if (r.Fk_BudgetRevenueId) setVal('f_soe_rev', r.Fk_BudgetRevenueId);
+    setVal('f_soe_code', r.code); setVal('f_soe_desc', r.name);
+    setVal('f_soe_short', r.short_desc); setVal('f_soe_alias', r.alias);
+  } else if (slug === 'dept_scheme_map_inc' || slug === 'dept_soe_map_exp') {
+    setVal('f_dm_fin', r.fin_id); setVal('f_dm_ddo', r.ddo_id); setVal('f_dm_sec', r.sector_id);
+    if (slug === 'dept_soe_map_exp') {
+      setVal('f_dm_fund', r.fund_id || '');
+      if (r.fund_id) cascadeMasterSchemes('f_dm_fund', 'f_dm_anc', r.anc_id);
+      else setVal('f_dm_anc', r.anc_id);
+    }
+    setVal('f_dm_nat', r.nature_id);
+    const catId = (slug === 'dept_scheme_map_inc') ? 1 : 2;
+    showDmMappingGrid();
+    document.querySelectorAll('.dm-item-chk').forEach(c => { c.checked = false; });
+    document.querySelectorAll('.dm-ord-input').forEach(inp => { inp.value = '0'; });
+    if (r.id) {
+      fetch('/budget/api/ddo_mapping_soes/' + encodeURIComponent(r.id) + '?cat_id=' + catId)
+        .then(resp => resp.json())
+        .then(items => {
+          const ordMap = new Map();
+          (items || []).forEach(it => ordMap.set(String(it.item_id), it.ord));
+          const tbody = document.getElementById(catId === 1 ? 'dmSchemeTbody' : 'dmSoeTbody');
+          if (!tbody) return;
+          const allTrs = Array.from(tbody.querySelectorAll('tr'));
+          const checkedTrs = [], uncheckedTrs = [];
+          allTrs.forEach(tr => {
+            const id = String(tr.getAttribute('data-item-id') || '');
+            const chk = tr.querySelector('.dm-item-chk');
+            const ordInp = tr.querySelector('.dm-ord-input');
+            if (ordMap.has(id)) {
+              if (chk) chk.checked = true;
+              if (ordInp) ordInp.value = String(ordMap.get(id) ?? 0);
+              tr.style.backgroundColor = '#e8f5e9';
+              checkedTrs.push(tr);
+            } else {
+              if (chk) chk.checked = false;
+              if (ordInp) ordInp.value = '0';
+              tr.style.backgroundColor = '';
+              uncheckedTrs.push(tr);
+            }
+          });
+          // Reorder: checked/mapped items first (sorted by Order, then original index), then remaining items in original order
+          const origIdx = tr => parseInt(tr.getAttribute('data-orig-idx') || '999999', 10);
+          checkedTrs.sort((a, b) => {
+            const oa = Number(ordMap.get(String(a.getAttribute('data-item-id'))) || 0);
+            const ob = Number(ordMap.get(String(b.getAttribute('data-item-id'))) || 0);
+            const ka = oa > 0 ? oa : 999999;
+            const kb = ob > 0 ? ob : 999999;
+            return (ka - kb) || (origIdx(a) - origIdx(b));
+          });
+          uncheckedTrs.sort((a, b) => origIdx(a) - origIdx(b));
+          const frag = document.createDocumentFragment();
+          let sno = 1;
+          checkedTrs.concat(uncheckedTrs).forEach(tr => {
+            const snoTd = tr.querySelector('.dm-sno');
+            if (snoTd) snoTd.textContent = String(sno++);
+            frag.appendChild(tr);
+          });
+          tbody.appendChild(frag);
+        });
+    }
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function showDmMappingGrid() {
+  const row = document.getElementById('dmMappingGridRow');
+  if (row) row.style.display = '';
+}
+
+function filterDmRows(q) {
+  const term = (q || '').trim().toLowerCase();
+  const tbody = document.getElementById('dmSchemeTbody') || document.getElementById('dmSoeTbody');
+  if (!tbody) return;
+  tbody.querySelectorAll('tr').forEach(tr => {
+    const hay = tr.getAttribute('data-search') || '';
+    tr.style.display = (!term || hay.includes(term)) ? '' : 'none';
+  });
+}
+
+function syncSoeFromGroup() {
+  const gSel = document.getElementById('f_soe_grp');
+  if (!gSel) return;
+  const opt = gSel.options[gSel.selectedIndex];
+  if (!opt || !opt.value) return;
+  const cat = opt.getAttribute('data-cat') || '';
+  const nat = opt.getAttribute('data-nat') || '';
+  const rev = opt.getAttribute('data-rev') || '';
+  const cEl = document.getElementById('f_soe_cat');
+  const nEl = document.getElementById('f_soe_nat');
+  const rEl = document.getElementById('f_soe_rev');
+  if (cEl && cat) cEl.value = cat;
+  if (nEl && nat) nEl.value = nat;
+  if (rEl) {
+    rEl.value = rev;
+    rEl.disabled = (String(nat) !== '6');
+  }
+}
+
+function cascadeMasterSchemes(fundId, ancId, selectedVal) {
+  const fEl = document.getElementById(fundId);
+  const aEl = document.getElementById(ancId);
+  if (!fEl || !aEl) return;
+  fetch('/budget/api/schemes?fund_id=' + encodeURIComponent(fEl.value || ''))
+    .then(r => r.json())
+    .then(list => {
+      aEl.textContent = '';
+      const o0 = document.createElement('option');
+      o0.value = ''; o0.textContent = '-- Select Scheme --';
+      aEl.appendChild(o0);
+      list.forEach(s => {
+        const o = document.createElement('option');
+        o.value = s.id; o.textContent = s.name;
+        if (selectedVal !== undefined && selectedVal !== null && String(s.id) === String(selectedVal)) o.selected = true;
+        aEl.appendChild(o);
+      });
+    });
+}
+
+function syncSoeGroupNatures(preserveNat) {
+  const cat = document.getElementById('f_soeg_cat')?.value || '';
+  const natSel = document.getElementById('f_soeg_nat');
+  if (!natSel) return;
+  let firstVis = '';
+  Array.from(natSel.options).forEach(o => {
+    const ok = !cat || (o.getAttribute('data-cat') === String(cat));
+    o.hidden = !ok;
+    o.disabled = !ok;
+    if (ok && !firstVis) firstVis = o.value;
+  });
+  if (preserveNat !== undefined && preserveNat !== null && preserveNat !== '') {
+    natSel.value = String(preserveNat);
+  } else if (natSel.selectedOptions[0]?.disabled) {
+    natSel.value = firstVis;
+  }
+  syncSoeGroupRevenue();
+}
+
+function syncSoeGroupRevenue() {
+  const nat = document.getElementById('f_soeg_nat')?.value || '';
+  const revSel = document.getElementById('f_soeg_rev');
+  if (!revSel) return;
+  const isRev = (String(nat) === '6');
+  revSel.disabled = !isRev;
+  if (!isRev) revSel.value = '';
+}
+document.addEventListener('DOMContentLoaded', () => { if (document.getElementById('f_soeg_cat')) syncSoeGroupNatures(); });
+</script>
+{% endblock %}

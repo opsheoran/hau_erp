@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div style="text-align:center; color:#8B1A1A; font-size:15px; font-weight:bold; padding:8px 0 4px; border-bottom:1px solid #ddd;">
+        CCS HARYANA AGRICULTURAL UNIVERSITY
+    </div>
+    <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="mainheadingborderbottom">Fee {{ 'Refund' if receipt.coll_or_refund == 'R' else 'Collection' }}</span>
+        <span>
+            <a href="{{ url_for('fee.receipt_pdf', col_id=receipt.id) }}" target="_blank" class="button-common" style="margin-right:6px;">VIEW / PRINT RECEIPT (PDF)</a>
+            <a href="{{ url_for('fee.report_receipt', receipt_no=receipt.receipt_no, fetch='1') }}" class="button-common">BACK TO RECEIPTS</a>
+        </span>
+    </div>
+    <div style="padding:10px;">
+        <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+                <td class="vtext" width="16%">Admission No.</td><td class="colon">:</td>
+                <td width="34%"><input type="text" class="textbox w-200" value="{{ receipt.enrollment_no }}" readonly></td>
+                <td class="vtext" width="16%">Receipt No.</td><td class="colon">:</td>
+                <td width="34%"><input type="text" class="textbox w-200" value="{{ receipt.receipt_no }}" readonly></td>
+            </tr>
+            <tr>
+                <td class="vtext">Student Name</td><td class="colon">:</td>
+                <td><input type="text" class="textbox w-250" value="{{ receipt.student_name }}" readonly></td>
+                <td class="vtext">College</td><td class="colon">:</td>
+                <td><input type="text" class="textbox w-250" value="{{ receipt.collegename }}" readonly></td>
+            </tr>
+            <tr>
+                <td class="vtext">Degree</td><td class="colon">:</td>
+                <td><input type="text" class="textbox w-250" value="{{ receipt.degreename }}" readonly></td>
+                <td class="vtext">Class</td><td class="colon">:</td>
+                <td><input type="text" class="textbox w-150" value="{{ receipt.semester_roman }}" readonly></td>
+            </tr>
+            <tr>
+                <td class="vtext">Academic Session</td><td class="colon">:</td>
+                <td><input type="text" class="textbox w-200" value="{{ receipt.sessionname }}" readonly></td>
+                <td class="vtext">Status</td><td class="colon">:</td>
+                <td>
+                    {% if receipt.is_cancel %}
+                        <span style="color:#b71c1c; font-weight:bold;">Cancelled</span>
+                    {% elif receipt.coll_or_refund == 'R' %}
+                        <span style="color:#1565c0; font-weight:bold;">Refund</span>
+                    {% else %}
+                        <span style="color:#1b5e20; font-weight:bold;">Normal (Collection)</span>
+                    {% endif %}
+                </td>
+            </tr>
+        </table>
+
+        <div class="tablesubheading" style="margin-top:12px;">
+            <span class="subheadingborderbottom">Fee Collection Details</span>
+        </div>
+        <fieldset style="border:1px solid #ccc; padding:8px; margin-top:4px;">
+            <legend style="font-size:11px; color:#555; padding:0 5px;">Fee Details</legend>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th>
+                        <th>Fee Head Name</th>
+                        <th width="16%">Due Amount</th>
+                        <th width="16%">Late Fine</th>
+                        <th width="16%">Pay Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for it in receipt['items'] %}
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ it.head_name }}</td>
+                        <td align="right">{{ it.due_fmt }}</td>
+                        <td align="right">{{ it.fine_fmt }}</td>
+                        <td align="right">{{ it.amount_fmt }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" align="center" style="padding:12px; color:#666;">No fee head entries recorded for this receipt.</td></tr>
+                    {% endfor %}
+                    <tr style="font-weight:bold; background:#f5f5f5;">
+                        <td></td>
+                        <td>Total</td>
+                        <td align="right">Rs. {{ '{:,.2f}'.format(receipt.total_due_heads) }}</td>
+                        <td align="right">Rs. {{ '{:,.2f}'.format(receipt.total_fine_heads) }}</td>
+                        <td align="right">Rs. {{ '{:,.2f}'.format(receipt.pay_amt) }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </fieldset>
+
+        <table class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:10px;">
+            <tr>
+                <td class="vtext" width="16%">Payment Mode</td><td class="colon">:</td>
+                <td width="34%"><input type="text" class="textbox w-200" value="{{ receipt.pay_mode_full }}" readonly></td>
+                <td class="vtext" width="16%">Payment Date</td><td class="colon">:</td>
+                <td width="34%"><input type="text" class="textbox w-150" value="{{ receipt.pay_date }}" readonly></td>
+            </tr>
+            {% if receipt.urn or receipt.draft_no %}
+            <tr>
+                <td class="vtext">{{ 'URN' if receipt.urn else 'Draft No.' }}</td><td class="colon">:</td>
+                <td colspan="4"><input type="text" class="textbox w-200" value="{{ receipt.urn or receipt.draft_no }}" readonly></td>
+            </tr>
+            {% endif %}
+            <tr>
+                <td class="vtext">Remarks</td><td class="colon">:</td>
+                <td colspan="4"><textarea class="textbox" style="width:360px; height:45px;" readonly>{{ receipt.remarks or '' }}</textarea></td>
+            </tr>
+        </table>
+        <div style="text-align:right; color:#b71c1c; font-weight:bold; font-size:11px; margin-top:4px;">
+            Minus Sign (-) Indicates that Excess Amount taken by the Fee Department.
+        </div>
+    </div>
+</div>
+{% endblock %}

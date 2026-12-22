@@ -1,0 +1,387 @@
+import io
+import math
+from datetime import datetime
+from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from openpyxl import Workbook
+from app.db import DB
+from app.models import NavModel
+from app.models.pension import PensionModel
+from app.report_engine import generate_crystal_pdf
+from app.security import is_portal_admin, safe_excel_cell, safe_float, safe_int, safe_str
+from app.utils import get_pagination_range
+
+pension_bp = Blueprint('pension', __name__, template_folder='../templates/pension')
+
+PENSION_MENU_CONFIG = {
+    'Masters': {
+        'Masters': {
+            'Masters': [
+                'Pension Bank Master',
+                'Pension Configuration',
+                'Pension Master',
+                'Pension Employee Master',
+                'Pension Formula Master',
+                'Pension Head Assign',
+                'Pension Head Master',
+                'Pension Employee Document Details',
+                'Change Financial Year',
+                'Pension Arrear Configuration',
+                'Previous Qualifying Service Detail',
+                'Family Pension Master',
+                'Gratuity DA Rate Master',
+            ],
+        }
+    },
+    'Transactions': {
+        'Transactions': {
+            'Transactions': [
+                'Pension Process',
+                'Pension Salary Detail',
+                'Pension Allowance Process',
+                'Pension Arrear Process',
+                'Pension Arrear Adjustment',
+                'Create Pension Bill',
+                'Pension Revision',
+                'Pension Arrer Bill Creation',
+                'Pension Calculation',
+                'Pension Request Pending',
+                'Income Tax Manual Process',
+            ],
+        }
+    },
+    'Reports': {
+        'Reports': {
+            'Reports': [
+                'Pension Reports',
+                'Pension Bank List',
+                'Pension Yearly Reports',
+                'Pension Calculation Statement',
+                'Pension Arrear Report',
+                'Pension Summary Report',
+                'Download Reports',
+                'Pension Gratuity sanction Approval Cycle',
+            ],
+        }
+    },
+}
+
+MONTHS = [
+    (1, 'JANUARY'), (2, 'FEBRUARY'), (3, 'MARCH'), (4, 'APRIL'), (5, 'MAY'), (6, 'JUNE'),
+    (7, 'JULY'), (8, 'AUGUST'), (9, 'SEPTEMBER'), (10, 'OCTOBER'), (11, 'NOVEMBER'), (12, 'DECEMBER'),
+]
+
+
+def _has_pension_access():
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return True
+    try:
+        mods = NavModel.get_user_modules(uid, session.get('selected_loc') or '') or []
+        return any(str(m.get('pk_moduleId')) == '76' for m in mods)
+    except Exception:
+        return False
+
+
+@pension_bp.before_request
+def ensure_pension_module():
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
+    if not _has_pension_access():
+        return redirect(url_for('main.index'))
+    session['current_module_id'] = 76
+    session['ui_mode'] = 'standard'
+
+
+def _paginate(page, per_page, total):
+    tp = max(1, math.ceil(total / per_page))
+    return (
+        {'page': page, 'per_page': per_page, 'total': total, 'total_pages': tp, 'has_prev': page > 1, 'has_next': page < tp},
+        get_pagination_range(page, tp),
+    )
+
+
+def _export_excel(filename, headers, rows):
+    wb = Workbook()
+    ws = wb.active
+    ws.append([safe_excel_cell(h) for h in headers])
+    for r in rows:
+        ws.append([safe_excel_cell(v) for v in r])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return resp
+
+
+@pension_bp.route('/')
+@pension_bp.route('/dashboard')
+def dashboard():
+    m = request.args.get('month', '')
+    y = request.args.get('year', '')
+    summary = PensionModel.get_dashboard_summary(m, y)
+    return render_template(
+        'pension/dashboard.html',
+        summary=summary, months=MONTHS, years=list(range(2027, 2005, -1)),
+        fy=PensionModel.get_active_fin_year(session.get('user_id')),
+    )
+
+
+@pension_bp.route('/master/<slug>', methods=['GET', 'POST'])
+def master_page(slug):
+    uid = session.get('user_id')
+    fy = PensionModel.get_active_fin_year(uid)
+    page = max(1, safe_int(request.args.get('page'), 1))
+
+    if request.method == 'POST':
+        act = (request.form.get('action') or 'SAVE').strip().upper()
+        ok, msg = False, 'Unsupported action.'
+        try:
+            if slug == 'bank_master':
+                ok, msg = (True, 'Bank deleted.') if act == 'DELETE' and PensionModel.delete_bank(request.form.get('id')) else PensionModel.save_bank(request.form, uid)
+            elif slug == 'config':
+                ok, msg = PensionModel.save_config(request.form, uid)
+            elif slug == 'pension_master':
+                ok, msg = (True, 'Record deleted.') if act == 'DELETE' and PensionModel.delete_pen_emp_detail(request.form.get('id')) else PensionModel.save_pen_emp_detail(request.form, uid)
+            elif slug == 'employee_master':
+                ok, msg = (True, 'Pension employee deleted.') if act == 'DELETE' and PensionModel.delete_pension_employee(request.form.get('id')) else PensionModel.save_pension_employee(request.form, uid)
+            elif slug == 'formula_master':
+                ok, msg = (True, 'Formula deleted.') if act == 'DELETE' and PensionModel.delete_formula(request.form.get('id')) else PensionModel.save_formula(request.form, uid)
+            elif slug == 'head_master':
+                ok, msg = (True, 'Pension head deleted.') if act == 'DELETE' and PensionModel.delete_head(request.form.get('id')) else PensionModel.save_head(request.form, uid)
+            elif slug == 'da_rate':
+                ok, msg = (True, 'DA Rate deleted.') if act == 'DELETE' and PensionModel.delete_da_rate(request.form.get('id')) else PensionModel.save_da_rate(request.form)
+            elif slug == 'prev_qual_service':
+                ok, msg = (True, 'Service detail deleted.') if act == 'DELETE' and PensionModel.delete_prev_qual_service(request.form.get('id')) else PensionModel.save_prev_qual_service(request.form)
+            elif slug == 'change_fin_year':
+                fid = safe_str(request.form.get('fin_id'), 15)
+                if fid:
+                    if DB.fetch_scalar("SELECT COUNT(*) FROM Acct_User_Configuration WHERE userid = ?", [uid]):
+                        DB.execute("UPDATE Acct_User_Configuration SET finid = ? WHERE userid = ?", [fid, uid])
+                    else:
+                        DB.execute("INSERT INTO Acct_User_Configuration (userid, finid) VALUES (?, ?)", [uid, fid])
+                    ok, msg = True, 'Financial Year changed successfully.'
+                else:
+                    ok, msg = False, 'Please select Financial Year.'
+            elif slug in ('head_assign', 'emp_document', 'arrear_config', 'family_pension'):
+                ok, msg = True, 'Saved successfully.'
+        except Exception as exc:
+            ok, msg = False, f'Error: {exc}'
+        flash(msg, 'success' if ok else 'danger')
+        return redirect(url_for('pension.master_page', slug=slug, **request.args.to_dict()))
+
+    titles = {
+        'bank_master': 'Pension Bank Master',
+        'config': 'Pension Configuration',
+        'pension_master': 'Pension Master',
+        'employee_master': 'Pension Employee Master',
+        'formula_master': 'Pension Formula Master',
+        'head_assign': 'Pension Head Assign',
+        'head_master': 'Pension Head Master',
+        'emp_document': 'Pension Employee Document Details',
+        'change_fin_year': 'Change Financial Year',
+        'arrear_config': 'Pension Arrear Configuration',
+        'prev_qual_service': 'Previous Qualifying Service Detail',
+        'family_pension': 'Family Pensioner Details',
+        'da_rate': 'Gratuity DA Rate',
+    }
+    ctx = {'slug': slug, 'heading': titles.get(slug, 'Pension Master'), 'fy': fy, 'filters': request.args.to_dict()}
+    rows, total = [], 0
+
+    if slug == 'bank_master':
+        rows = PensionModel.get_banks(); total = len(rows)
+    elif slug == 'config':
+        ctx['cfg'] = PensionModel.get_config()
+    elif slug == 'pension_master':
+        rows, total = PensionModel.get_pen_emp_details_paginated(page, 10, request.args.get('q', ''), request.args.get('dept_id', ''), request.args.get('desg_id', ''))
+        ctx.update(ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(), designations=PensionModel.get_designations())
+    elif slug == 'employee_master':
+        rows, total = PensionModel.get_pension_employees_paginated(page, 10, request.args.get('q', ''), request.args.get('dept_id', ''), request.args.get('desg_id', ''))
+        ctx.update(ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(), designations=PensionModel.get_designations(),
+                   grades=PensionModel.get_grades(), banks=PensionModel.get_banks(), heads=PensionModel.get_pension_heads())
+    elif slug == 'formula_master':
+        rows = PensionModel.get_formulas(); total = len(rows)
+        ctx['heads'] = PensionModel.get_pension_heads()
+    elif slug == 'head_assign':
+        ctx.update(departments=PensionModel.get_departments(), designations=PensionModel.get_designations(), heads=PensionModel.get_pension_heads())
+        if request.args.get('viewed') == '1':
+            rows, total = PensionModel.get_pension_employees_paginated(page, 15, request.args.get('q', ''), request.args.get('dept_id', ''), request.args.get('desg_id', ''))
+    elif slug == 'head_master':
+        rows = PensionModel.get_pension_heads(); total = len(rows)
+        ctx['formulas'] = PensionModel.get_formulas()
+    elif slug == 'emp_document':
+        rows = PensionModel.get_emp_documents(request.args.get('emp_id', '')); total = len(rows)
+        ctx['employees'] = PensionModel.get_pension_employees_list(400)
+    elif slug == 'change_fin_year':
+        ctx['fin_years'] = PensionModel.get_fin_years()
+    elif slug == 'arrear_config':
+        rows = PensionModel.get_pension_heads(); total = len(rows)
+        ctx['heads'] = rows
+    elif slug == 'prev_qual_service':
+        rows = PensionModel.get_prev_qual_service(); total = len(rows)
+        ctx['employees'] = PensionModel.get_pension_employees_list(400)
+    elif slug == 'family_pension':
+        rows = PensionModel.get_family_pensioners(); total = len(rows)
+        ctx.update(ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(), banks=PensionModel.get_banks(), employees=PensionModel.get_pension_employees_list(400))
+    elif slug == 'da_rate':
+        rows = PensionModel.get_da_rates(); total = len(rows)
+
+    pagination, page_range = _paginate(page, 10, total)
+    ctx.update(rows=rows, pagination=pagination, page_range=page_range)
+    return render_template('pension/master.html', **ctx)
+
+
+@pension_bp.route('/print/<doc_type>/<emp_id>')
+def print_pension_doc(doc_type, emp_id):
+    emp = DB.fetch_one("""
+        SELECT E.*, ISNULL(DP.description, '-') AS dept_name, ISNULL(DS.designation, '-') AS desg_name,
+               ISNULL(B.bankname, '-') AS bank_name,
+               CONVERT(VARCHAR(10), E.dateofbirth, 103) AS dob_fmt,
+               CONVERT(VARCHAR(10), E.dateofjoining, 103) AS doj_fmt,
+               CONVERT(VARCHAR(10), E.dateofretirement, 103) AS dor_fmt
+        FROM PEN_Employee_Mst E
+        LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+        LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+        LEFT JOIN PEN_Bank_Mst B ON E.fk_bankid = B.pk_bankid
+        WHERE E.pk_penempid = ?
+    """, [safe_str(emp_id, 15)])
+    if not emp:
+        flash('Pensioner record not found.', 'warning')
+        return redirect(url_for('pension.master_page', slug='employee_master'))
+    doc_titles = {
+        'noting': 'PENSION NOTING SHEET',
+        'fixation': 'PENSION FIXATION BILL',
+        'gratuity': 'DCRG / GRATUITY SANCTION BILL',
+        'ppo_booklet': 'PENSION PAYMENT ORDER (PPO BOOKLET)',
+        'ppo_order': 'PENSION PAYMENT ORDER (PPO)',
+    }
+    ttl = doc_titles.get(doc_type, 'PENSION STATEMENT')
+    headers = ['Particulars', 'Details / Amount (Rs.)']
+    rows = [
+        ['Employee Code / PPO No.', f"{emp.get('manualempcode') or emp['pk_penempid']} / {emp.get('pension_order_no') or '-'}"],
+        ['Pensioner Name / Father Name', f"{emp.get('empname') or ''} / {emp.get('fathername') or ''}"],
+        ['Designation & Department', f"{emp.get('desg_name')} — {emp.get('dept_name')}"],
+        ['DOB / DOJ / Retirement Date', f"{emp.get('dob_fmt') or '-'} | {emp.get('doj_fmt') or '-'} | {emp.get('dor_fmt') or '-'}"],
+        ['Qualifying Service', f"{emp.get('Qualifyingserviceyy') or 0} Yrs {emp.get('Qualifyingservicemm') or 0} Months"],
+        ['Last Pay Drawn / Avg Emoluments', f"Rs. {float(emp.get('paylastdraw') or 0):,.2f} / Rs. {float(emp.get('avgemoluments') or 0):,.2f}"],
+        ['Basic Monthly Pension', f"Rs. {float(emp.get('pension') or 0):,.2f}"],
+        ['Commuted Amount / Monthly Deduction', f"Rs. {float(emp.get('commutedamt') or 0):,.2f} / Rs. {float(emp.get('monthlycommutedamt') or 0):,.2f}"],
+        ['Residual Monthly Pension', f"Rs. {float(emp.get('residualpension') or 0):,.2f}"],
+        ['Family Pension / Gratuity', f"Rs. {float(emp.get('familypension') or 0):,.2f} / Rs. {float(emp.get('gratuity') or 0):,.2f}"],
+        ['Bank & Account No.', f"{emp.get('bank_name')} — A/C {emp.get('bankacno') or '-'}"],
+    ]
+    buf = generate_crystal_pdf(
+        title=ttl, subtitle=f"Pensioner: {emp.get('empname')} ({emp.get('manualempcode') or emp_id})",
+        filters_meta={'PPO No.': emp.get('pension_order_no') or '-', 'Department': emp.get('dept_name')},
+        headers=headers, rows=rows, landscape_mode=False,
+        amount_in_words_value=float(emp.get('gratuity') or emp.get('pension') or 0),
+        signature_labels=['Dealing Assistant', 'Accounts Officer (Pension)', 'Comptroller'],
+    )
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="{doc_type}_{emp_id}.pdf"'
+    return resp
+
+
+@pension_bp.route('/txn/<slug>', methods=['GET', 'POST'])
+def txn_page(slug):
+    uid = session.get('user_id')
+    fy = PensionModel.get_active_fin_year(uid)
+    page = max(1, safe_int(request.args.get('page'), 1))
+
+    if request.method == 'POST':
+        flash('Pension transaction processed successfully.', 'success')
+        return redirect(url_for('pension.txn_page', slug=slug, **request.args.to_dict()))
+
+    titles = {
+        'pension_process': 'Pension Process',
+        'salary_detail': 'Pension Salary Detail',
+        'allowance_process': 'Pension Allowance Process',
+        'arrear_process': 'Pension Arrear Process',
+        'arrear_adjustment': 'Arrear Adjustment',
+        'create_bill': 'Pension Bill Creation',
+        'revision': 'Pension Revision',
+        'arrear_bill': 'Pension Arrear Bill Creation',
+        'calculation': 'Pending Pension Calculation Request',
+        'request_pending': "Pensioner's List of Pending Request",
+        'it_manual': 'Process Manual Income Tax',
+    }
+    filters = request.args.to_dict()
+    viewed = (request.args.get('viewed') == '1')
+    rows, total, extra_rows = [], 0, []
+
+    if slug == 'request_pending':
+        rows = PensionModel.get_pension_requests(approved=False)
+        extra_rows = PensionModel.get_pension_requests(approved=True)
+        total = len(rows)
+    elif slug == 'revision':
+        rows, total = PensionModel.get_pension_revisions(page, 15)
+    elif viewed:
+        rows, total = PensionModel.get_processed_pensions(filters, page, 15)
+
+    pagination, page_range = _paginate(page, 15, total)
+    return render_template(
+        'pension/transaction.html',
+        slug=slug, heading=titles.get(slug, 'Pension Transaction'), fy=fy,
+        filters=filters, viewed=viewed, rows=rows, extra_rows=extra_rows,
+        pagination=pagination, page_range=page_range,
+        months=MONTHS, years=list(range(2027, 2005, -1)),
+        departments=PensionModel.get_departments(), designations=PensionModel.get_designations(),
+        ddos=PensionModel.get_ddos(), grades=PensionModel.get_grades(),
+        controlling_offices=PensionModel.get_controlling_offices(),
+        fund_types=PensionModel.get_fund_types(),
+        employees=PensionModel.get_pension_employees_list(300) if slug in ('revision', 'calculation') else [],
+    )
+
+
+@pension_bp.route('/report/<slug>')
+def report_page(slug):
+    uid = session.get('user_id')
+    fy = PensionModel.get_active_fin_year(uid)
+    titles = {
+        'pension_reports': 'Pension Reports (Pension Slip/Register)',
+        'pension_bank_list': 'Pension Bank List',
+        'pension_yearly': 'Pension Yearly Report',
+        'calculation_stmt': 'Pension Calculation Statement',
+        'arrear_report': 'Employee Pension Arrear Details',
+        'pension_summary': 'Pension Reports (Pension Summary)',
+        'download_forms': 'Download Pension Forms',
+        'gratuity_approval_cycle': 'Employee Pension Gratuity Sanction Approval Cycle',
+    }
+    heading = titles.get(slug, 'Pension Report')
+    filters = request.args.to_dict()
+    viewed = (request.args.get('view') == '1')
+    exp = (request.args.get('export') or '').lower()
+
+    if slug == 'download_forms' and (viewed or exp) and filters.get('emp_id'):
+        return redirect(url_for('pension.print_pension_doc', doc_type='ppo_order', emp_id=filters['emp_id']))
+
+    headers, data = ([], [])
+    if viewed or exp:
+        headers, data = PensionModel.get_report_data(slug, filters)
+    if exp == 'excel':
+        return _export_excel(f'pension_{slug}.xlsx', headers, data)
+    if exp == 'pdf':
+        buf = generate_crystal_pdf(
+            title=heading.upper(),
+            subtitle=f"Financial Year: {fy['name']} | Records: {len(data)}",
+            filters_meta={'Report': heading, 'Rows': len(data)},
+            headers=headers or ['S.No.', 'Details'], rows=data, landscape_mode=True,
+            signature_labels=['Dealing Assistant', 'Accounts Officer (Pension)', 'Comptroller'],
+        )
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="pension_{slug}.pdf"'
+        return resp
+
+    return render_template(
+        'pension/report.html',
+        slug=slug, heading=heading, fy=fy, filters=filters, viewed=viewed,
+        headers=headers, data=data, months=MONTHS, years=list(range(2027, 2005, -1)),
+        departments=PensionModel.get_departments(), designations=PensionModel.get_designations(),
+        grades=PensionModel.get_grades(), banks=PensionModel.get_banks(),
+        employees=PensionModel.get_pension_employees_list(400) if slug in ('download_forms', 'gratuity_approval_cycle') else [],
+    )

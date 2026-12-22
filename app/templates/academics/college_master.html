@@ -3,9 +3,12 @@
 
 <!-- SAVE FORM -->
 <form method="POST" id="collegeForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
-    
+
+    <datalist id="empList"></datalist>
+
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
@@ -14,7 +17,7 @@
                 </td>
             </tr>
             <tr><td colspan="6" height="10"></td></tr>
-            
+
             <tr>
                 <td class="vtext" width="15%">College Name</td>
                 <td class="colon">:</td>
@@ -25,7 +28,7 @@
                 <td class="vtext" width="15%">Location</td>
                 <td class="colon">:</td>
                 <td width="35%">
-                    <select name="loc_id" id="c_loc" class="textbox w-200 w-200" required>
+                    <select name="loc_id" id="c_loc" class="textbox w-200" required>
                         <option value="">--Select Location --</option>
                         {% for l in lookups.locations %}
                         <option value="{{ l.id }}">{{ l.locname }}</option>
@@ -34,7 +37,7 @@
                     <span class="required">*</span>
                 </td>
             </tr>
-            
+
             <tr>
                 <td class="vtext">College Code</td>
                 <td class="colon">:</td>
@@ -45,10 +48,10 @@
                 <td class="vtext">DDO Name</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="text" id="c_ddo" class="textbox w-200" readonly style="background:#f4f4f4">
+                    <input type="text" id="c_ddo" maxlength="40" class="textbox w-200" readonly style="background:#f4f4f4">
                 </td>
             </tr>
-            
+
             <tr>
                 <td class="vtext">Contact Person</td>
                 <td class="colon">:</td>
@@ -61,7 +64,7 @@
                     <input type="text" name="contactno" id="c_no" class="textbox w-150" maxlength="10">
                 </td>
             </tr>
-            
+
             <tr>
                 <td class="vtext">Email Id</td>
                 <td class="colon">:</td>
@@ -75,12 +78,12 @@
                     <input type="text" name="website" id="c_web" class="textbox w-200" maxlength="50">
                 </td>
             </tr>
-            
+
             <tr>
                 <td class="vtext">College Type</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="type_id" id="c_type" class="textbox w-200 w-200" required>
+                    <select name="type_id" id="c_type" class="textbox w-200" required>
                         <option value="">-- Select College Type --</option>
                         {% for t in lookups.types %}
                         <option value="{{ t.pk_collegetypeid }}">{{ t.collegypedesc }}</option>
@@ -91,7 +94,7 @@
                 <td class="vtext">City</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="city_id" id="c_city" class="textbox w-200 w-150" required>
+                    <select name="city_id" id="c_city" class="textbox w-150" required>
                         <option value="">--Select City --</option>
                         {% for ci in lookups.cities %}
                         <option value="{{ ci.id }}">{{ ci.name }}</option>
@@ -100,7 +103,7 @@
                     <span class="required">*</span>
                 </td>
             </tr>
-            
+
             <tr>
                 <td class="vtext">Address</td>
                 <td class="colon">:</td>
@@ -108,7 +111,7 @@
                     <textarea name="address" id="c_address" class="textbox w-300" style="height:40px;"></textarea>
                 </td>
             </tr>
-            
+
             <tr>
                 <td class="vtext">Remarks</td>
                 <td class="colon">:</td>
@@ -116,9 +119,9 @@
                     <textarea name="remarks" id="c_remarks" class="textbox w-300" style="height:40px;"></textarea>
                 </td>
             </tr>
-            
+
             <tr><td colspan="6" height="15"></td></tr>
-            
+
             <!-- COLLEGE DETAIL (DEAN/PRINCIPAL) -->
             <tr>
                 <td colspan="6" class="tablesubheading">
@@ -132,26 +135,24 @@
                         <thead>
                             <tr class="header-style">
                                 <th width="5%">S.No.</th>
-                                <th width="25%">Dean/Principal Search</th>
-                                <th width="25%">Dean</th>
+                                <th width="20%">Dean/Principal Search</th>
+                                <th width="21%">Dean</th>
                                 <th width="20%">About Dean/Principal</th>
-                                <th width="10%">From Date</th>
-                                <th width="10%">To Date</th>
-                                <th width="5%">DELETE</th>
+                                <th width="14%">From Date</th>
+                                <th width="14%">To Date</th>
+                                <th width="6%">DELETE</th>
                             </tr>
                         </thead>
-                        <tbody id="dtlBody">
-                            <!-- Dynamic Rows -->
-                        </tbody>
+                        <tbody id="dtlBody"></tbody>
                     </table>
                     <div style="text-align:right; margin-top:5px;">
                         <input type="button" value="Add More College Detail" class="button-common" onclick="addRow()" style="width:180px;">
                     </div>
                 </td>
             </tr>
-            
+
             <tr><td colspan="6" height="15"></td></tr>
-            
+
             <tr>
                 <td colspan="2"></td>
                 <td colspan="4">
@@ -197,6 +198,7 @@
                             </td>
                             <td align="center">
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this college?');" style="display:inline;">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ item.pk_collegeid }}">
                                     <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
@@ -206,7 +208,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
-                
+
                 {% if pagination.total_pages > 1 %}
                 {% include "includes/pagination.html" %}
                 {% endif %}
@@ -216,57 +218,162 @@
 </table>
 
 <script>
+const CAL_ICON_SRC = "{{ url_for('static', filename='images/calbtn.gif') }}";
+const DEL_ICON_SRC = "{{ url_for('static', filename='images/delete.gif') }}";
 let employees = [];
 let employeesLoaded = null;
+
+function _populateEmpDatalist() {
+    const dl = document.getElementById('empList');
+    if (!dl) return;
+    dl.textContent = '';
+    employees.forEach(function(e) {
+        const opt = document.createElement('option');
+        opt.value = e.name || '';
+        opt.setAttribute('data-id', e.id || '');
+        dl.appendChild(opt);
+    });
+}
+
+function _formatToDmy(dmy, iso) {
+    if (dmy) return dmy;
+    if (!iso) return '';
+    const s = String(iso).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        const p = s.slice(0, 10).split('-');
+        return p[2] + '/' + p[1] + '/' + p[0];
+    }
+    return s;
+}
 
 document.addEventListener('DOMContentLoaded', function() {
     employeesLoaded = fetch('/academics/api/get_all_employees')
         .then(r => r.json())
-        .then(data => { employees = data; });
+        .then(data => {
+            employees = Array.isArray(data) ? data : [];
+            _populateEmpDatalist();
+            // Refresh existing row dropdowns if any
+            document.querySelectorAll('#dtlBody .dean-id-select').forEach(function(sel) {
+                const cur = sel.value;
+                sel.length = 0;
+                sel.appendChild(new Option('--select Dean--', ''));
+                employees.forEach(e => sel.appendChild(new Option(e.name || '', e.id || '')));
+                sel.value = cur;
+            });
+        });
 
-    document.getElementById('c_loc').addEventListener('change', function() {
-        setDDOFromLocation();
-    });
-
-    addRow(); // Start with one empty row
+    document.getElementById('c_loc').addEventListener('change', setDDOFromLocation);
+    addRow();
 });
 
-function addRow(data = null) {
+function _makeDateCell(inputName, initialVal) {
+    const td = document.createElement('td');
+    td.style.whiteSpace = 'nowrap';
+    const wrap = document.createElement('div');
+    wrap.className = 'date-container';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.name = inputName;
+    inp.maxLength = 10;
+    inp.className = 'textbox datepicker';
+    inp.style.width = '88px';
+    inp.placeholder = 'DD/MM/YYYY';
+    inp.value = initialVal || '';
+    inp.dataset.fp_init = 'true';
+    const img = document.createElement('img');
+    img.src = CAL_ICON_SRC;
+    img.alt = 'Calendar';
+    img.className = 'date-icon';
+    img.addEventListener('click', function(ev) {
+        ev.preventDefault();
+        if (inp._flatpickr) inp._flatpickr.open();
+        else inp.focus();
+    });
+    wrap.appendChild(inp);
+    wrap.appendChild(img);
+    td.appendChild(wrap);
+    if (typeof flatpickr === 'function') {
+        flatpickr(inp, { dateFormat: 'd/m/Y', allowInput: true, disableMobile: true });
+    }
+    return td;
+}
+
+function addRow(data) {
     const tbody = document.getElementById('dtlBody');
     const rowCount = tbody.rows.length;
     const row = tbody.insertRow();
     row.className = rowCount % 2 === 0 ? 'item-style' : 'item-style-alt';
-    
-    const sNo = rowCount + 1;
-    
-    row.innerHTML = `
-        <td align="center">${sNo}</td>
-        <td>
-            <input type="text" class="textbox dean-search" list="empList" onchange="syncDean(this)" value="${data ? (data.Deanname || '') : ''}">
-            <datalist id="empList">
-                ${employees.map(e => `<option value="${e.name}" data-id="${e.id}">`).join('')}
-            </datalist>
-        </td>
-        <td>
-            <select name="dean_id[]" class="textbox w-200 dean-id-select" style="width:100%">
-                <option value=""> -- Select dean-- </option>
-                ${employees.map(e => `<option value="${e.id}" ${data && data.fk_deanid == e.id ? 'selected' : ''}>${e.name}</option>`).join('')}
-            </select>
-            <input type="hidden" name="dean_name[]" class="dean-name-hidden" value="${data ? (data.Deanname || '') : ''}">
-        </td>
-        <td>
-            <textarea name="dean_about[]" class="textbox" rows="1" style="width:100%">${data ? (data.deanhistory || '') : ''}</textarea>
-        </td>
-        <td>
-            <input type="date" name="from_date[]" class="textbox" value="${data ? (data.fromdate_iso || '') : ''}">
-        </td>
-        <td>
-            <input type="date" name="to_date[]" class="textbox" value="${data ? (data.todate_iso || '') : ''}">
-        </td>
-        <td align="center">
-            <img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer" onclick="this.closest('tr').remove(); renumberRows();">
-        </td>
-    `;
+
+    const tdSno = document.createElement('td');
+    tdSno.setAttribute('align', 'center');
+    tdSno.textContent = String(rowCount + 1);
+
+    const tdSearch = document.createElement('td');
+    const inpSearch = document.createElement('input');
+    inpSearch.type = 'text';
+    inpSearch.maxLength = 50;
+    inpSearch.className = 'textbox dean-search';
+    inpSearch.style.width = '96%';
+    inpSearch.setAttribute('list', 'empList');
+    inpSearch.value = data ? (data.Deanname || '') : '';
+    inpSearch.addEventListener('change', function() { syncDean(inpSearch); });
+    tdSearch.appendChild(inpSearch);
+
+    const tdDean = document.createElement('td');
+    const selDean = document.createElement('select');
+    selDean.name = 'dean_id[]';
+    selDean.className = 'textbox dean-id-select';
+    selDean.style.width = '100%';
+    selDean.appendChild(new Option('--select Dean--', ''));
+    employees.forEach(function(e) {
+        const opt = new Option(e.name || '', e.id || '');
+        if (data && String(data.fk_deanid || '') === String(e.id || '')) opt.selected = true;
+        selDean.appendChild(opt);
+    });
+    const hidName = document.createElement('input');
+    hidName.type = 'hidden';
+    hidName.name = 'dean_name[]';
+    hidName.className = 'dean-name-hidden';
+    hidName.value = data ? (data.Deanname || '') : '';
+    selDean.addEventListener('change', function() {
+        const txt = selDean.selectedIndex > 0 ? selDean.options[selDean.selectedIndex].textContent : '';
+        hidName.value = txt;
+        inpSearch.value = txt;
+    });
+    tdDean.appendChild(selDean);
+    tdDean.appendChild(hidName);
+
+    const tdAbout = document.createElement('td');
+    const taAbout = document.createElement('textarea');
+    taAbout.name = 'dean_about[]';
+    taAbout.className = 'textbox';
+    taAbout.rows = 1;
+    taAbout.style.width = '98%';
+    taAbout.value = data ? (data.deanhistory || '') : '';
+    tdAbout.appendChild(taAbout);
+
+    const tdFrom = _makeDateCell('from_date[]', data ? _formatToDmy(data.fromdate_fmt, data.fromdate_iso) : '');
+    const tdTo = _makeDateCell('to_date[]', data ? _formatToDmy(data.todate_fmt, data.todate_iso) : '');
+
+    const tdDel = document.createElement('td');
+    tdDel.setAttribute('align', 'center');
+    const delImg = document.createElement('img');
+    delImg.src = DEL_ICON_SRC;
+    delImg.alt = 'Delete';
+    delImg.style.cursor = 'pointer';
+    delImg.addEventListener('click', function() {
+        row.remove();
+        renumberRows();
+    });
+    tdDel.appendChild(delImg);
+
+    row.appendChild(tdSno);
+    row.appendChild(tdSearch);
+    row.appendChild(tdDean);
+    row.appendChild(tdAbout);
+    row.appendChild(tdFrom);
+    row.appendChild(tdTo);
+    row.appendChild(tdDel);
 }
 
 function syncDean(input) {
@@ -274,22 +381,17 @@ function syncDean(input) {
     const select = row.querySelector('.dean-id-select');
     const hiddenName = row.querySelector('.dean-name-hidden');
     const val = input.value;
-    
-    // Find matching employee
     const option = Array.from(document.getElementById('empList').options).find(opt => opt.value === val);
     if (option) {
-        const id = option.getAttribute('data-id');
-        select.value = id;
-        hiddenName.value = val;
-    } else {
-        hiddenName.value = val;
+        select.value = option.getAttribute('data-id');
     }
+    hiddenName.value = val;
 }
 
 function renumberRows() {
     const tbody = document.getElementById('dtlBody');
-    Array.from(tbody.rows).forEach((row, i) => {
-        row.cells[0].textContent = i + 1;
+    Array.from(tbody.rows).forEach(function(row, i) {
+        row.cells[0].textContent = String(i + 1);
         row.className = i % 2 === 0 ? 'item-style' : 'item-style-alt';
     });
 }
@@ -313,20 +415,20 @@ function setDDOFromLocation() {
                 document.getElementById('c_ddo').value = ddos[0].name;
             } else {
                 const namePart = txt.split(',')[0].trim();
-                document.getElementById('c_ddo').value = namePart ? `A&AO, ${namePart}` : '';
+                document.getElementById('c_ddo').value = namePart ? ('A&AO, ' + namePart) : '';
             }
         })
         .catch(() => {
             const namePart = txt.split(',')[0].trim();
-            document.getElementById('c_ddo').value = namePart ? `A&AO, ${namePart}` : '';
+            document.getElementById('c_ddo').value = namePart ? ('A&AO, ' + namePart) : '';
         });
 }
 
 function editCollege(id) {
-    fetch(`/academics/api/get_college_details/${id}`)
+    fetch(`/academics/api/get_college_details/${encodeURIComponent(id)}`)
         .then(r => r.json())
         .then(data => {
-            const toStr = (v) => (v === null || v === undefined) ? '' : String(v).trim();
+            const toStr = v => (v === null || v === undefined) ? '' : String(v).trim();
             document.getElementById('pk_id').value = data.pk_collegeid;
             document.getElementById('c_name').value = toStr(data.collegename);
             document.getElementById('c_loc').value = toStr(data.fk_locid);
@@ -353,37 +455,28 @@ function editCollege(id) {
                     .find(o => (o.textContent || '').trim().toLowerCase() === String(data.cityname).trim().toLowerCase());
                 if (opt) citySelect.value = opt.value;
             }
-            if (!citySelect.value && data.locname && String(data.locname).includes(',')) {
-                const locCity = String(data.locname).split(',')[1].trim();
-                const opt = Array.from(citySelect.options)
-                    .find(o => (o.textContent || '').trim().toLowerCase() === locCity.toLowerCase());
-                if (opt) citySelect.value = opt.value;
-            }
             document.getElementById('c_address').value = toStr(data.address);
             document.getElementById('c_remarks').value = toStr(data.remarks);
-            
             document.getElementById('btnSave').value = 'UPDATE';
-            
-            // Clear and populate details after employee list is ready
+
             const done = employeesLoaded || Promise.resolve();
             done.then(() => {
                 const tbody = document.getElementById('dtlBody');
-                tbody.innerHTML = '';
+                tbody.textContent = '';
                 if (data.details && data.details.length > 0) {
                     data.details.forEach(dtl => addRow(dtl));
                 } else {
                     addRow();
                 }
             });
-            
-            window.scrollTo(0,0);
+            window.scrollTo(0, 0);
         });
 }
 
 function resetForm() {
     document.getElementById('pk_id').value = '';
     document.getElementById('collegeForm').reset();
-    document.getElementById('dtlBody').innerHTML = '';
+    document.getElementById('dtlBody').textContent = '';
     document.getElementById('btnSave').value = 'SAVE';
     addRow();
 }

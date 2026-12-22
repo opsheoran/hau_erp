@@ -1,0 +1,651 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="GET" id="salBillFilterForm">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Controlling Office</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="32%">
+                        <select id="ddlControllingOffice" name="controlling_id" class="dropdown w-250" required>
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {{ 'selected' if filters.controlling_id == c.id else '' }}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Fund Type</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="32%">
+                        <select id="ddlFundType" name="fund_id" class="dropdown w-250" required>
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {{ 'selected' if filters.fund_id == f.id else '' }}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlDDO" name="ddo_id" class="dropdown w-250">
+                            <option value="">-- Select DDO --</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {{ 'selected' if filters.ddo_id == d.id else '' }}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Scheme Group</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlSchemeGroup" name="scheme_group_id" class="dropdown w-250">
+                            <option value="">-- Select Scheme Group --</option>
+                            {% for sg in lookups.scheme_groups %}
+                            <option value="{{ sg.id }}" {{ 'selected' if filters.scheme_group_id|string == sg.id|string else '' }}>{{ sg.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlMonth" name="month" class="dropdown w-200" required>
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {{ 'selected' if filters.month|string == m.id|string else '' }}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Scheme</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlSchemeCode" name="scheme_code_id" class="dropdown w-250">
+                            <option value="">-- Select Scheme --</option>
+                            {% for sc in lookups.scheme_codes %}
+                            <option value="{{ sc.id }}" {{ 'selected' if filters.scheme_code_id|string == sc.id|string else '' }}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlYear" name="year" class="dropdown w-200" required>
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {{ 'selected' if filters.year|string == y.id|string else '' }}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Bill Type</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlBillType" name="bill_type" class="dropdown w-250">
+                            <option value="R" {{ 'selected' if filters.bill_type != 'S' else '' }}>Regular Bill</option>
+                            <option value="S" {{ 'selected' if filters.bill_type == 'S' else '' }}>Stop Salary Bill</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Budget Department</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlBudgetDept" name="budget_ddo_id" class="dropdown w-250">
+                            <option value="0">-- Select Department --</option>
+                            {% for bd in lookups.budget_ddos %}
+                            <option value="{{ bd.id }}" {{ 'selected' if filters.budget_ddo_id == bd.id else '' }}>{{ bd.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Budget Fund Type</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlBudgetFund" name="budget_fund_id" class="dropdown w-250">
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {{ 'selected' if filters.budget_fund_id == f.id else '' }}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Sub-Department</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlSubDept" name="sub_dept_id" class="dropdown w-250">
+                            <option value="0">-- Select Sub-Department --</option>
+                            {% for sd in lookups.sub_departments %}
+                            <option value="{{ sd.id }}" {{ 'selected' if filters.sub_dept_id|string == sd.id|string else '' }}>{{ sd.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Budget Scheme</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlBudgetScheme" name="budget_anc_id" class="dropdown w-250">
+                            <option value="">-- Select Budget Scheme --</option>
+                            {% for bs in lookups.budget_schemes %}
+                            <option value="{{ bs.id }}" {{ 'selected' if filters.budget_anc_id|string == bs.id|string else '' }}>{{ bs.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Sort By</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select id="ddlSortBy" name="sort_by" class="dropdown w-200">
+                            <option value="manualempcode" {{ 'selected' if filters.sort_by == 'manualempcode' else '' }}>Employee Code</option>
+                            <option value="empname" {{ 'selected' if filters.sort_by == 'empname' else '' }}>Employee Name</option>
+                            <option value="fk_locid" {{ 'selected' if filters.sort_by == 'fk_locid' else '' }}>Location</option>
+                            <option value="fk_deptid" {{ 'selected' if filters.sort_by == 'fk_deptid' else '' }}>Department</option>
+                            <option value="fk_desgid" {{ 'selected' if filters.sort_by == 'fk_desgid' else '' }}>Designation</option>
+                            <option value="fk_natureid" {{ 'selected' if filters.sort_by == 'fk_natureid' else '' }}>Nature Type</option>
+                            <option value="fk_cityid" {{ 'selected' if filters.sort_by == 'fk_cityid' else '' }}>City</option>
+                        </select>
+                    </td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <a href="{{ request.path }}" class="button-common" style="margin-left:8px;">RESET ALL</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <form method="POST" id="salBillWorkflowForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" id="hdnBillAction" value="">
+            <input type="hidden" name="delete_bill_id" id="hdnDeleteBillId" value="">
+            <input type="hidden" name="fetch" value="1">
+            {% for k, v in filters.items() %}
+                {% if k not in ('fetch', 'auditor_type', 'auditor_id') %}
+                <input type="hidden" name="{{ k }}" value="{{ v }}" class="wf-filter-sync" data-sync="{{ k }}">
+                {% endif %}
+            {% endfor %}
+
+            <!-- SECTION 1: List of Employee (Salary Processed) -->
+            <div style="margin-top:18px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee (Salary Processed)</span></div>
+                <div style="max-height:220px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" width="100%">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="5%" align="center"><input type="checkbox" id="chkAllEmp" {{ 'checked' if processed_emps else '' }}> All</th>
+                                <th width="5%">S.No.</th>
+                                <th width="8%">FundType</th>
+                                <th width="7%">Scheme</th>
+                                <th width="10%">Code</th>
+                                <th width="19%">Name</th>
+                                <th width="18%">Designation</th>
+                                <th width="7%">PF Type</th>
+                                <th width="7%">Earn Gross</th>
+                                <th width="7%">Total Deductions</th>
+                                <th width="7%">NetPay</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for r in processed_emps %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                            <td><input type="checkbox" name="sal_ids" value="{{ r.pk_salid }}" class="chk-emp-sal" checked></td>
+                            <td>{{ loop.index }}</td>
+                            <td align="left">{{ r.fund_type }}</td>
+                            <td>{{ r.scheme_code }}</td>
+                            <td>{{ r.empcode }}</td>
+                            <td align="left"><b>{{ r.empname }}</b></td>
+                            <td align="left">{{ r.designation }}</td>
+                            <td>{{ r.pf_type }}</td>
+                            <td align="right">{{ "%.2f"|format(r.earn_gross or 0) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.total_deductions or 0) }}</td>
+                            <td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="11" align="center" style="padding:10px;">{% if fetched %}No unbilled processed salary employee found for selected criteria.{% else %}Select criteria and click VIEW to load processed employees.{% endif %}</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="color:#cc0000; font-weight:bold; font-size:11px; padding:4px 2px;">Total {{ processed_emps|length }} Employee Found!</div>
+                <div style="margin-top:6px;">
+                    <input type="button" id="btnCreateBills" value="Create Salary Bills" class="button-common" {{ '' if processed_emps else 'disabled' }}>
+                    <input type="button" id="btnResetEmpSel" value="RESET" class="button-common" style="margin-left:8px;">
+                </div>
+            </div>
+
+            <!-- SECTION 2: List of Salary Bills (Not Sent for Pre Audit) -->
+            <div style="margin-top:18px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Salary Bills (Not Sent for Pre Audit)</span></div>
+                <div style="text-align:right; color:#cc0000; font-weight:bold; font-size:11px; padding:2px 0;">
+                    *Note: Red Color Bill Numbers are rejected by Department.
+                </div>
+                <div style="max-height:220px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" width="100%">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="4%" align="center"><input type="checkbox" id="chkAllDraftBill" title="Select All"></th>
+                                <th width="5%">S.No.</th>
+                                <th width="20%">Bill No.</th>
+                                <th width="9%">Date</th>
+                                <th width="16%">DDO</th>
+                                <th width="8%">Fund Type</th>
+                                <th width="7%">Scheme</th>
+                                <th width="5%">PF</th>
+                                <th width="5%">Emp</th>
+                                <th width="7%">Gross</th>
+                                <th width="7%">Net Pay</th>
+                                <th width="4%">PRINT</th>
+                                <th width="4%">DELETE</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for b in bills_not_sent %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                            <td><input type="checkbox" name="bill_ids" value="{{ b.pk_billid }}" class="chk-draft-bill"></td>
+                            <td>{{ loop.index }}</td>
+                            <td align="left" style="font-weight:bold; {{ 'color:#cc0000;' if b.is_reject else '' }}">{{ b.billno }}</td>
+                            <td>{{ b.bill_date }}</td>
+                            <td align="left">{{ b.ddo_name }}</td>
+                            <td>{{ b.fund_type }}</td>
+                            <td>{{ b.scheme_code }}</td>
+                            <td>{{ b.pf_type }}</td>
+                            <td>{{ b.emp_count }}</td>
+                            <td align="right">{{ "%.2f"|format(b.total_gross or 0) }}</td>
+                            <td align="right"><b>{{ "%.2f"|format(b.total_net or 0) }}</b></td>
+                            <td>
+                                <a href="{{ url_for('payroll.salary_bill_print', bill_id=b.pk_billid) }}" target="_blank" title="Print Pay Bill PDF">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                                </a>
+                            </td>
+                            <td>
+                                <a href="javascript:void(0);" class="btn-del-bill" data-bill-id="{{ b.pk_billid }}" data-bill-no="{{ b.billno }}" title="Delete Draft Salary Bill">
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="13" align="center" style="padding:10px;">No draft salary bills awaiting Pre Audit.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="color:#cc0000; font-weight:bold; font-size:11px; padding:4px 2px;">Total {{ bills_not_sent|length }} Salary Bill Created!</div>
+
+                <!-- Auditor Selection & Send To Pre Audit -->
+                <table class="form-table" cellspacing="0" cellpadding="0" style="margin-top:8px; width:auto;">
+                    <tr>
+                        <td class="vtext" width="110">Auditor Type</td>
+                        <td class="colon" width="14">:</td>
+                        <td class="required">
+                            <label style="margin-right:14px; font-weight:normal; cursor:pointer;">
+                                <input type="radio" name="auditor_type" value="I" class="rad-auditor-type" {{ 'checked' if filters.auditor_type != 'E' else '' }}> Internal
+                            </label>
+                            <label style="font-weight:normal; cursor:pointer;">
+                                <input type="radio" name="auditor_type" value="E" class="rad-auditor-type" {{ 'checked' if filters.auditor_type == 'E' else '' }}> External
+                            </label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Auditor</td>
+                        <td class="colon">:</td>
+                        <td class="required">
+                            <select id="ddlAuditor" name="auditor_id" class="dropdown w-250">
+                                <option value="0">-- Select Auditor --</option>
+                                {% for a in lookups.auditors %}
+                                <option value="{{ a.id }}" {{ 'selected' if filters.auditor_id|string == a.id|string else '' }}>{{ a.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <span class="required-star">*</span>
+                        </td>
+                    </tr>
+                </table>
+                <div style="margin-top:8px;">
+                    <input type="button" id="btnSendPreAudit" value="Send To Pre Audit" class="button-common" {{ '' if bills_not_sent else 'disabled' }}>
+                    <input type="button" id="btnResetDraftSel" value="RESET" class="button-common" style="margin-left:8px;">
+                </div>
+            </div>
+
+            <!-- SECTION 3: List of Salary Bills (Sent for Pre Audit) -->
+            <div style="margin-top:18px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Salary Bills (Sent for Pre Audit)</span></div>
+                <div style="text-align:right; color:#cc0000; font-weight:bold; font-size:11px; padding:2px 0;">
+                    *Note: Green Color Bill Numbers are approved by Department. &nbsp;&nbsp;
+                    *Note: Red Color Bill Numbers are rejected by Department.
+                </div>
+                <div style="max-height:220px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" width="100%">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="4%" align="center"><input type="checkbox" id="chkAllSentBill" title="Select All for Print"></th>
+                                <th width="5%">S.No.</th>
+                                <th width="19%">Bill No.</th>
+                                <th width="9%">Pre-Audit Ref</th>
+                                <th width="8%">Date</th>
+                                <th width="15%">DDO</th>
+                                <th width="7%">Fund</th>
+                                <th width="6%">Scheme</th>
+                                <th width="4%">Emp</th>
+                                <th width="7%">Gross</th>
+                                <th width="7%">Net Pay</th>
+                                <th width="6%">Status</th>
+                                <th width="3%">Print</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for b in bills_sent %}
+                        {% set is_rej = (b.is_reject or b.acct_reject or b.auditor_status == 'R') %}
+                        {% set is_app = (b.auditor_status == 'A' or b.passed) %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                            <td><input type="checkbox" name="print_bill_ids" value="{{ b.pk_billid }}" class="chk-sent-bill"></td>
+                            <td>{{ loop.index }}</td>
+                            <td align="left" style="font-weight:bold; {{ 'color:#008000;' if is_app else ('color:#cc0000;' if is_rej else '') }}">{{ b.billno }}</td>
+                            <td>{{ b.manualbillno }}</td>
+                            <td>{{ b.bill_date }}</td>
+                            <td align="left">{{ b.ddo_name }}</td>
+                            <td>{{ b.fund_type }}</td>
+                            <td>{{ b.scheme_code }}</td>
+                            <td>{{ b.emp_count }}</td>
+                            <td align="right">{{ "%.2f"|format(b.total_gross or 0) }}</td>
+                            <td align="right"><b>{{ "%.2f"|format(b.total_net or 0) }}</b></td>
+                            <td>{{ 'Approved' if is_app else ('Rejected' if is_rej else 'Pending') }}</td>
+                            <td>
+                                <a href="{{ url_for('payroll.salary_bill_print', bill_id=b.pk_billid) }}" target="_blank" title="Print Pay Bill PDF">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                                </a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="13" align="center" style="padding:10px;">No salary bills transferred for Pre Audit for selected criteria.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="color:#cc0000; font-weight:bold; font-size:11px; padding:4px 2px;">Total {{ bills_sent|length }} Salary Bills Transferred To Account!</div>
+                <div style="margin-top:10px;">
+                    <input type="button" id="btnPrintBill" value="PRINT BILL" class="button-common">
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function() {
+    var ddlCtrl = document.getElementById('ddlControllingOffice');
+    var ddlDDO = document.getElementById('ddlDDO');
+    var ddlFund = document.getElementById('ddlFundType');
+    var ddlSGroup = document.getElementById('ddlSchemeGroup');
+    var ddlSCode = document.getElementById('ddlSchemeCode');
+    var ddlBDept = document.getElementById('ddlBudgetDept');
+    var ddlSubDept = document.getElementById('ddlSubDept');
+    var ddlBFund = document.getElementById('ddlBudgetFund');
+    var ddlBScheme = document.getElementById('ddlBudgetScheme');
+    var ddlAuditor = document.getElementById('ddlAuditor');
+
+    function populateSelect(sel, items, placeholder, emptyVal) {
+        if (!sel) return;
+        var prev = sel.value;
+        while (sel.firstChild) sel.removeChild(sel.firstChild);
+        var opt0 = document.createElement('option');
+        opt0.value = (emptyVal !== undefined) ? emptyVal : '';
+        opt0.textContent = placeholder;
+        sel.appendChild(opt0);
+        (items || []).forEach(function(it) {
+            var opt = document.createElement('option');
+            opt.value = String(it.id);
+            opt.textContent = it.name;
+            if (String(it.id) === String(prev)) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    }
+
+    function fetchJson(url, cb) {
+        fetch(url, { credentials: 'same-origin' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) { if (d) cb(d); })
+            .catch(function() {});
+    }
+
+    function syncHiddenFilters() {
+        var map = {
+            controlling_id: ddlCtrl, fund_id: ddlFund, ddo_id: ddlDDO,
+            scheme_group_id: ddlSGroup, month: document.getElementById('ddlMonth'),
+            scheme_code_id: ddlSCode, year: document.getElementById('ddlYear'),
+            bill_type: document.getElementById('ddlBillType'),
+            budget_ddo_id: ddlBDept, budget_fund_id: ddlBFund,
+            sub_dept_id: ddlSubDept, budget_anc_id: ddlBScheme,
+            sort_by: document.getElementById('ddlSortBy')
+        };
+        document.querySelectorAll('.wf-filter-sync').forEach(function(h) {
+            var key = h.getAttribute('data-sync');
+            if (map[key]) h.value = map[key].value || '';
+        });
+    }
+
+    function autoFillBudgetMapping() {
+        var cid = encodeURIComponent((ddlCtrl && ddlCtrl.value) || '');
+        var did = encodeURIComponent((ddlDDO && ddlDDO.value) || '');
+        var fid = encodeURIComponent((ddlFund && ddlFund.value) || '');
+        var sc = encodeURIComponent((ddlSCode && ddlSCode.value) || '');
+        if (!cid && !fid) return;
+        fetchJson('/payroll/api/salary_bill_budget_autofill?controlling_id=' + cid + '&ddo_id=' + did + '&fund_id=' + fid + '&scheme_code_id=' + sc, function(d) {
+            if (!d || !d.found) return;
+            if (ddlBDept && d.budget_ddo_id) ddlBDept.value = d.budget_ddo_id;
+            if (ddlBFund && d.budget_fund_id) ddlBFund.value = d.budget_fund_id;
+            if (ddlSubDept && d.sub_departments) {
+                populateSelect(ddlSubDept, d.sub_departments, '-- Select Sub-Department --', '0');
+                if (d.sub_dept_id) ddlSubDept.value = String(d.sub_dept_id);
+            }
+            if (ddlBScheme && d.budget_schemes) {
+                populateSelect(ddlBScheme, d.budget_schemes, '-- Select Budget Scheme --', '');
+                if (d.budget_anc_id) ddlBScheme.value = String(d.budget_anc_id);
+            }
+        });
+    }
+
+    if (ddlCtrl) {
+        ddlCtrl.addEventListener('change', function() {
+            var cid = encodeURIComponent(ddlCtrl.value || '');
+            fetchJson('/payroll/api/ddos?controlling_id=' + cid, function(rows) {
+                populateSelect(ddlDDO, rows, '-- Select DDO --', '');
+                autoFillBudgetMapping();
+            });
+        });
+    }
+
+    if (ddlDDO) {
+        ddlDDO.addEventListener('change', autoFillBudgetMapping);
+    }
+
+    if (ddlFund) {
+        ddlFund.addEventListener('change', function() {
+            var fid = encodeURIComponent(ddlFund.value || '');
+            fetchJson('/payroll/api/scheme_groups?fund_id=' + fid, function(rows) {
+                populateSelect(ddlSGroup, rows, '-- Select Scheme Group --', '');
+            });
+            fetchJson('/payroll/api/scheme_codes?fund_id=' + fid, function(rows) {
+                populateSelect(ddlSCode, rows, '-- Select Scheme --', '');
+                autoFillBudgetMapping();
+            });
+        });
+    }
+
+    if (ddlSGroup) {
+        ddlSGroup.addEventListener('change', function() {
+            var fid = encodeURIComponent((ddlFund && ddlFund.value) || '');
+            var gid = encodeURIComponent(ddlSGroup.value || '');
+            fetchJson('/payroll/api/scheme_codes?fund_id=' + fid + '&group_id=' + gid, function(rows) {
+                populateSelect(ddlSCode, rows, '-- Select Scheme --', '');
+                autoFillBudgetMapping();
+            });
+        });
+    }
+
+    if (ddlSCode) {
+        ddlSCode.addEventListener('change', autoFillBudgetMapping);
+    }
+
+    function refreshBudgetSchemes() {
+        var bddo = encodeURIComponent((ddlBDept && ddlBDept.value) || '');
+        var sdept = encodeURIComponent((ddlSubDept && ddlSubDept.value) || '');
+        var bfund = encodeURIComponent((ddlBFund && ddlBFund.value) || '');
+        fetchJson('/payroll/api/budget_schemes?budget_ddo_id=' + bddo + '&sub_dept_id=' + sdept + '&budget_fund_id=' + bfund, function(rows) {
+            populateSelect(ddlBScheme, rows, '-- Select Budget Scheme --', '');
+        });
+    }
+
+    if (ddlBDept) {
+        ddlBDept.addEventListener('change', function() {
+            var bddo = encodeURIComponent(ddlBDept.value || '');
+            fetchJson('/payroll/api/budget_sub_departments?budget_ddo_id=' + bddo, function(rows) {
+                populateSelect(ddlSubDept, rows, '-- Select Sub-Department --', '0');
+                refreshBudgetSchemes();
+            });
+        });
+    }
+    if (ddlSubDept) ddlSubDept.addEventListener('change', refreshBudgetSchemes);
+    if (ddlBFund) ddlBFund.addEventListener('change', refreshBudgetSchemes);
+
+    document.querySelectorAll('.rad-auditor-type').forEach(function(rad) {
+        rad.addEventListener('change', function() {
+            if (!rad.checked) return;
+            fetchJson('/payroll/api/auditors?auditor_type=' + encodeURIComponent(rad.value), function(rows) {
+                populateSelect(ddlAuditor, rows, '-- Select Auditor --', '0');
+            });
+        });
+    });
+
+    // Select-all checkboxes
+    var chkAllEmp = document.getElementById('chkAllEmp');
+    if (chkAllEmp) {
+        chkAllEmp.addEventListener('change', function() {
+            document.querySelectorAll('.chk-emp-sal').forEach(function(c) { c.checked = chkAllEmp.checked; });
+        });
+    }
+    var chkAllDraft = document.getElementById('chkAllDraftBill');
+    if (chkAllDraft) {
+        chkAllDraft.addEventListener('change', function() {
+            document.querySelectorAll('.chk-draft-bill').forEach(function(c) { c.checked = chkAllDraft.checked; });
+        });
+    }
+    var chkAllSent = document.getElementById('chkAllSentBill');
+    if (chkAllSent) {
+        chkAllSent.addEventListener('change', function() {
+            document.querySelectorAll('.chk-sent-bill').forEach(function(c) { c.checked = chkAllSent.checked; });
+        });
+    }
+
+    var wfForm = document.getElementById('salBillWorkflowForm');
+    var hdnAction = document.getElementById('hdnBillAction');
+    var hdnDelId = document.getElementById('hdnDeleteBillId');
+
+    // Create Salary Bills
+    var btnCreate = document.getElementById('btnCreateBills');
+    if (btnCreate) {
+        btnCreate.addEventListener('click', function() {
+            syncHiddenFilters();
+            var checked = document.querySelectorAll('.chk-emp-sal:checked');
+            if (!checked.length) {
+                alert('Please select at least one employee from List of Employee (Salary Processed).');
+                return;
+            }
+            if (!ddlBDept.value || ddlBDept.value === '0' || !ddlSubDept.value || ddlSubDept.value === '0' || !ddlBFund.value || !ddlBScheme.value) {
+                alert('Please select Budget Department, Sub-Department, Budget Fund Type, and Budget Scheme.');
+                return;
+            }
+            if (!confirm('Create Salary Bill for ' + checked.length + ' selected employee(s)?')) return;
+            hdnAction.value = 'CREATE_BILL';
+            wfForm.submit();
+        });
+    }
+
+    var btnResetEmp = document.getElementById('btnResetEmpSel');
+    if (btnResetEmp) {
+        btnResetEmp.addEventListener('click', function() {
+            if (chkAllEmp) chkAllEmp.checked = false;
+            document.querySelectorAll('.chk-emp-sal').forEach(function(c) { c.checked = false; });
+        });
+    }
+
+    // Delete Draft Bill
+    document.querySelectorAll('.btn-del-bill').forEach(function(a) {
+        a.addEventListener('click', function() {
+            var bid = a.getAttribute('data-bill-id');
+            var bno = a.getAttribute('data-bill-no');
+            if (!confirm('Delete draft Salary Bill ' + bno + ' and return employees to Salary Processed list?')) return;
+            syncHiddenFilters();
+            hdnAction.value = 'DELETE_BILL';
+            hdnDelId.value = bid;
+            wfForm.submit();
+        });
+    });
+
+    // Send To Pre Audit
+    var btnSend = document.getElementById('btnSendPreAudit');
+    if (btnSend) {
+        btnSend.addEventListener('click', function() {
+            var checked = document.querySelectorAll('.chk-draft-bill:checked');
+            if (!checked.length) {
+                alert('Please select at least one Salary Bill from Not Sent for Pre Audit list.');
+                return;
+            }
+            if (!ddlAuditor.value || ddlAuditor.value === '0') {
+                alert('Please select an Auditor before sending to Pre Audit.');
+                return;
+            }
+            if (!confirm('Send ' + checked.length + ' Salary Bill(s) to Pre Audit and lock attached salaries?')) return;
+            syncHiddenFilters();
+            hdnAction.value = 'SEND_PRE_AUDIT';
+            wfForm.submit();
+        });
+    }
+
+    var btnResetDraft = document.getElementById('btnResetDraftSel');
+    if (btnResetDraft) {
+        btnResetDraft.addEventListener('click', function() {
+            if (chkAllDraft) chkAllDraft.checked = false;
+            document.querySelectorAll('.chk-draft-bill').forEach(function(c) { c.checked = false; });
+            if (ddlAuditor) ddlAuditor.value = '0';
+        });
+    }
+
+    // PRINT BILL
+    var btnPrint = document.getElementById('btnPrintBill');
+    if (btnPrint) {
+        btnPrint.addEventListener('click', function() {
+            var ids = [];
+            document.querySelectorAll('.chk-sent-bill:checked, .chk-draft-bill:checked').forEach(function(c) {
+                ids.push(c.value);
+            });
+            if (!ids.length) {
+                document.querySelectorAll('.chk-sent-bill, .chk-draft-bill').forEach(function(c) {
+                    ids.push(c.value);
+                });
+            }
+            if (!ids.length) {
+                alert('No Salary Bill available to print.');
+                return;
+            }
+            var qs = ids.map(function(id) { return 'bill_ids=' + encodeURIComponent(id); }).join('&');
+            window.open('/payroll/salary_bill_print?' + qs, '_blank');
+        });
+    }
+})();
+</script>
+{% endblock %}

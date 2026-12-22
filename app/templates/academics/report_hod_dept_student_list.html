@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card ajax-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">HOD Department Student List Report</span></div>
+    <form method="POST" target="_blank">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <table width="100%" class="form-table">
+            <tr>
+                <td class="vtext">Department</td><td class="colon">:</td>
+                <td class="required">
+                    <select name="branch_id" class="textbox w-300">
+                        <option value="">-- Select Department --</option>
+                        {% for b in lookups.branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+                    </select> *
+                </td>
+                <td class="vtext">ALL</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="all_flag" value="1"> Include All Departments</label></td>
+            </tr>
+            <tr>
+                <td></td>
+                <td colspan="5" style="padding-top:10px;">
+                    <input type="submit" value="VIEW" class="button-common">
+                    <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('academics_reports.report_hod_dept_student_list') }}'">
+                </td>
+            </tr>
+        </table>
+    </form>
+</div>
+{% endblock %}

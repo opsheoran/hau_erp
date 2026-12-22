@@ -196,7 +196,7 @@
                             <td>{{ w.exam }}</td>
                             <td><span class="chkbox"><input type="checkbox" disabled="disabled" {% if w.iscoursebasedwei %}checked="checked"{% endif %}/></span></td>
                             <td>
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editWeightage({{ w|tojson|safe }})'>
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ w|tojson }}' onclick="editWeightage(JSON.parse(this.dataset.item))">
                             </td>
                             <td>
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this weightage?');" style="display:inline;">

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">PreAdmission — Dash Board</span></div>
+    <div style="padding:10px;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+            <div style="flex:1; min-width:150px; background:#f2f7f2; border:1px solid #2d5a27; border-radius:4px; padding:10px; text-align:center;">
+                <div style="font-size:11px; color:#444; font-weight:bold;">Admitted (Selected Session)</div>
+                <div style="font-size:22px; font-weight:bold; color:#2d5a27;">{{ kpis.admitted_session }}</div>
+            </div>
+            <div style="flex:1; min-width:150px; background:#fff6f6; border:1px solid #c0392b; border-radius:4px; padding:10px; text-align:center;">
+                <div style="font-size:11px; color:#444; font-weight:bold;">Cancelled Admissions</div>
+                <div style="font-size:22px; font-weight:bold; color:#c0392b;">{{ kpis.cancelled_session }}</div>
+            </div>
+            <div style="flex:1; min-width:150px; background:#f4f8fc; border:1px solid #2c6ea4; border-radius:4px; padding:10px; text-align:center;">
+                <div style="font-size:11px; color:#444; font-weight:bold;">PreAdmission Applicants</div>
+                <div style="font-size:22px; font-weight:bold; color:#2c6ea4;">{{ kpis.temp_applicants }}</div>
+            </div>
+            <div style="flex:1; min-width:150px; background:#fdf8ee; border:1px solid #b57c16; border-radius:4px; padding:10px; text-align:center;">
+                <div style="font-size:11px; color:#444; font-weight:bold;">PreAdmission Qualifications</div>
+                <div style="font-size:22px; font-weight:bold; color:#b57c16;">{{ kpis.qual_records }}</div>
+            </div>
+        </div>
+
+        <form method="GET">
+            <input type="hidden" name="tab" value="{{ filters.tab }}">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="session_id" class="dropdown w-200">
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="college_id" class="dropdown w-250">
+                            <option value="0">-- All Colleges --</option>
+                            {% for c in colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" class="dropdown w-250">
+                            <option value="0">-- All Degrees --</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td colspan="3" style="padding-top:6px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">VIEW REPORT (PDF)</button>
+                        <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                        <a href="{{ url_for('preadmission.dashboard') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:16px; border-bottom:2px solid #2d5a27; margin-bottom:10px;">
+            <a href="{{ url_for('preadmission.dashboard', session_id=filters.session_id, college_id=filters.college_id, degree_id=filters.degree_id, tab='summary') }}"
+               class="button-common" style="text-decoration:none; display:inline-block; {% if filters.tab == 'summary' %}background:#2d5a27; color:#fff;{% endif %}">College / Degree Admission Summary ({{ total_summary }})</a>
+            <a href="{{ url_for('preadmission.dashboard', session_id=filters.session_id, college_id=filters.college_id, degree_id=filters.degree_id, tab='applicants') }}"
+               class="button-common" style="text-decoration:none; display:inline-block; margin-left:4px; {% if filters.tab == 'applicants' %}background:#2d5a27; color:#fff;{% endif %}">PreAdmission Applicants ({{ temp_rows|length }})</a>
+            <a href="{{ url_for('preadmission.dashboard', session_id=filters.session_id, college_id=filters.college_id, degree_id=filters.degree_id, tab='qualifications') }}"
+               class="button-common" style="text-decoration:none; display:inline-block; margin-left:4px; {% if filters.tab == 'qualifications' %}background:#2d5a27; color:#fff;{% endif %}">PreAdmission Qualification Records ({{ qual_rows|length }})</a>
+        </div>
+
+        {% if filters.tab == 'applicants' %}
+        <div class="tablesubheading"><span class="subheadingborderbottom">PreAdmission Registered Applicants</span></div>
+        <table class="table-grid-view" width="100%">
+            <thead>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th><th width="10%">Reg. ID</th><th width="14%">Registration No.</th>
+                    <th>Applicant Name</th><th>Father Name</th><th width="8%">Gender</th><th width="11%">DOB</th><th width="11%">Reg. Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in temp_rows %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td>{{ r.reg_id }}</td><td><b>{{ r.reg_no }}</b></td>
+                    <td align="left">{{ r.applicant_name }}</td><td align="left">{{ r.father_name }}</td>
+                    <td>{{ r.gender }}</td><td>{{ r.dob_fmt or '-' }}</td><td>{{ r.reg_date or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" align="center" style="padding:12px;">No applicant records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% elif filters.tab == 'qualifications' %}
+        <div class="tablesubheading"><span class="subheadingborderbottom">Student PreAdmission Qualification Details</span></div>
+        <table class="table-grid-view" width="100%">
+            <thead>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th><th width="14%">Enrollment No.</th><th>Student Name</th>
+                    <th>Board / University</th><th width="7%">Year</th><th width="10%">Roll No.</th>
+                    <th width="9%">Marks</th><th width="8%">Max</th><th width="8%">%</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in qual_rows %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td>{{ r.admission_no }}</td><td align="left"><b>{{ r.student_name }}</b></td>
+                    <td align="left">{{ r.board_name }}</td><td>{{ r.pass_year }}</td><td>{{ r.roll_no }}</td>
+                    <td>{{ '%g'|format(r.marks_obt|float) }}</td><td>{{ '%g'|format(r.max_marks|float) }}</td>
+                    <td><b>{{ '%.2f'|format(r.pct|float) }}%</b></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" align="center" style="padding:12px;">No qualification records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="tablesubheading"><span class="subheadingborderbottom">College &amp; Degree Wise Admission Summary</span></div>
+        <table class="table-grid-view" width="100%">
+            <thead>
+                <tr class="header-style">
+                    <th width="6%">S.No.</th><th>College Name</th><th>Degree Name</th>
+                    <th width="10%">Male</th><th width="10%">Female</th><th width="12%">Total Admitted</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in summary_rows %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                    <td align="left">{{ r.collegename }}</td>
+                    <td align="left"><b>{{ r.degreename }}</b></td>
+                    <td>{{ r.male_cnt }}</td><td>{{ r.female_cnt }}</td>
+                    <td style="font-weight:bold; color:#2d5a27;">{{ r.total_admitted }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" align="center" style="padding:12px;">No admission records found for the selected session.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

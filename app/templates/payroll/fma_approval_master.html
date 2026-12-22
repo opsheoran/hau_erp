@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="POST" id="fmaForm" onsubmit="return validateFmaSave();">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="emp_id" id="fma_emp_id" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code</td>
+                    <td class="colon" width="2%">:</td>
+                    <td width="30%">
+                        <input type="text" name="emp_code" id="fma_emp_code" value="{{ filters.emp_code }}" class="textbox w-200" maxlength="25">
+                    </td>
+                    <td class="vtext" width="20%">Employee Code (M)</td>
+                    <td class="colon" width="2%">:</td>
+                    <td width="28%">
+                        <input type="text" name="manual_emp_code" id="fma_manual_code" value="{{ filters.manual_emp_code }}" class="textbox w-200" maxlength="25">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" name="emp_name" id="fma_emp_name" value="{{ filters.emp_name }}" class="textbox w-200" maxlength="50">
+                    </td>
+                    <td class="vtext">PF Number/PRAN Number</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" name="pf_no" id="fma_pf_no" value="{{ filters.pf_no }}" class="textbox w-200" maxlength="50">
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:8px;">
+                        <input type="button" id="btnFmaView" value="VIEW" class="button-common" onclick="loadFmaEmployees();">
+                        <input type="button" id="btnFmaReset" value="RESET" class="button-common" style="margin-left:6px;" onclick="resetFmaForm();">
+                        <span id="fmaSearchMsg" class="lblmessage" style="margin-left:10px; color:#b91c1c; font-weight:600;"></span>
+                    </td>
+                </tr>
+            </table>
+
+            <div id="fmaGridWrap" style="width:100%; height:250px; overflow:auto; border:1px solid #4a8bc2; background:#fff; margin-top:10px;">
+                {% if rows %}
+                <table class="table-grid-view" width="100%" id="fmaGridTable">
+                    <thead>
+                        <tr class="header-style" align="center">
+                            <th width="5%">S.No.</th>
+                            <th width="10%">Employee Code</th>
+                            <th width="10%">Employee Code (M)</th>
+                            <th>Employee Name</th>
+                            <th width="12%">PF / PRAN No.</th>
+                            <th>Designation</th>
+                            <th>Department</th>
+                            <th>DDO</th>
+                            <th width="9%">FMA Status</th>
+                            <th width="6%">EDIT</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for r in rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" style="cursor:pointer;"
+                            data-empid="{{ r.id }}" data-empname="{{ r.empname }}" data-fma="{{ r.fma_approval }}"
+                            onclick="selectFmaRow(this);">
+                            <td>{{ loop.index }}</td>
+                            <td>{{ r.empcode }}</td>
+                            <td>{{ r.manualempcode }}</td>
+                            <td align="left"><b>{{ r.empname }}</b></td>
+                            <td>{{ r.pfno }}</td>
+                            <td align="left">{{ r.designation }}</td>
+                            <td align="left">{{ r.department }}</td>
+                            <td align="left">{{ r.ddo }}</td>
+                            <td style="font-weight:bold; color:{{ '#15803d' if r.fma_approval else '#b91c1c' }};">{{ 'Approved' if r.fma_approval else 'Rejected' }}</td>
+                            <td>
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Select" title="Select Employee">
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </div>
+
+            <div style="margin:6px 0 12px 0;">
+                <span id="fmaCountLbl" style="color:#d32f2f; font-weight:bold;">Total Employees Found : {{ rows|length }}</span>
+            </div>
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Name</td>
+                    <td class="colon" width="2%">:</td>
+                    <td width="80%">
+                        <input type="text" id="fma_sel_name" class="textbox w-250" maxlength="50" readonly>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">FMA Approval</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="fma_approved" id="fma_status" class="dropdown w-200">
+                            <option value="0">Rejected</option>
+                            <option value="1">Approved</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:8px;">
+                        <input type="submit" id="btnFmaSave" value="Approved" class="button-common">
+                        <span id="fmaSaveMsg" class="lblmessage" style="margin-left:10px; color:#b91c1c; font-weight:600;"></span>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+<script>
+(function() {
+    var codeEl = document.getElementById('fma_emp_code');
+    var mcodeEl = document.getElementById('fma_manual_code');
+    var nameEl = document.getElementById('fma_emp_name');
+    var pfEl = document.getElementById('fma_pf_no');
+    var gridWrap = document.getElementById('fmaGridWrap');
+    var countLbl = document.getElementById('fmaCountLbl');
+    var selIdEl = document.getElementById('fma_emp_id');
+    var selNameEl = document.getElementById('fma_sel_name');
+    var statusEl = document.getElementById('fma_status');
+    var searchMsg = document.getElementById('fmaSearchMsg');
+    var saveMsg = document.getElementById('fmaSaveMsg');
+    var editImgUrl = {{ url_for('static', filename='images/Edit.gif')|tojson }};
+    var reqSeq = 0;
+
+    function clearEl(el) {
+        while (el && el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function highlightRow(tr) {
+        var rows = gridWrap.querySelectorAll('tbody tr');
+        for (var i = 0; i < rows.length; i++) {
+            rows[i].style.backgroundColor = '';
+        }
+        if (tr) tr.style.backgroundColor = '#fef9c3';
+    }
+
+    window.selectFmaRow = function(tr) {
+        if (!tr) return;
+        highlightRow(tr);
+        if (selIdEl) selIdEl.value = tr.getAttribute('data-empid') || '';
+        if (selNameEl) selNameEl.value = tr.getAttribute('data-empname') || '';
+        if (statusEl) statusEl.value = tr.getAttribute('data-fma') === '1' ? '1' : '0';
+        if (saveMsg) saveMsg.textContent = '';
+    };
+
+    function renderFmaGrid(rows) {
+        clearEl(gridWrap);
+        if (countLbl) countLbl.textContent = 'Total Employees Found : ' + String((rows && rows.length) || 0);
+        if (!rows || !rows.length) return;
+
+        var tbl = document.createElement('table');
+        tbl.className = 'table-grid-view';
+        tbl.style.width = '100%';
+        tbl.id = 'fmaGridTable';
+
+        var thead = document.createElement('thead');
+        var htr = document.createElement('tr');
+        htr.className = 'header-style';
+        htr.align = 'center';
+        [
+            { t: 'S.No.', w: '5%' },
+            { t: 'Employee Code', w: '10%' },
+            { t: 'Employee Code (M)', w: '10%' },
+            { t: 'Employee Name', w: '' },
+            { t: 'PF / PRAN No.', w: '12%' },
+            { t: 'Designation', w: '' },
+            { t: 'Department', w: '' },
+            { t: 'DDO', w: '' },
+            { t: 'FMA Status', w: '9%' },
+            { t: 'EDIT', w: '6%' }
+        ].forEach(function(h) {
+            var th = document.createElement('th');
+            if (h.w) th.style.width = h.w;
+            th.textContent = h.t;
+            htr.appendChild(th);
+        });
+        thead.appendChild(htr);
+        tbl.appendChild(thead);
+
+        var tbody = document.createElement('tbody');
+        rows.forEach(function(r, idx) {
+            var tr = document.createElement('tr');
+            tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
+            tr.align = 'center';
+            tr.style.cursor = 'pointer';
+            tr.setAttribute('data-empid', r.id || '');
+            tr.setAttribute('data-empname', r.empname || '');
+            tr.setAttribute('data-fma', r.fma_approval ? '1' : '0');
+            tr.addEventListener('click', function() { window.selectFmaRow(tr); });
+
+            var cells = [
+                { v: String(idx + 1), align: '' },
+                { v: r.empcode || '', align: '' },
+                { v: r.manualempcode || '', align: '' },
+                { v: r.empname || '', align: 'left', bold: true },
+                { v: r.pfno || '', align: '' },
+                { v: r.designation || '', align: 'left' },
+                { v: r.department || '', align: 'left' },
+                { v: r.ddo || '', align: 'left' }
+            ];
+            cells.forEach(function(c) {
+                var td = document.createElement('td');
+                if (c.align) td.align = c.align;
+                if (c.bold) {
+                    var b = document.createElement('b');
+                    b.textContent = c.v;
+                    td.appendChild(b);
+                } else {
+                    td.textContent = c.v;
+                }
+                tr.appendChild(td);
+            });
+
+            var tdSt = document.createElement('td');
+            tdSt.style.fontWeight = 'bold';
+            tdSt.style.color = r.fma_approval ? '#15803d' : '#b91c1c';
+            tdSt.textContent = r.fma_approval ? 'Approved' : 'Rejected';
+            tr.appendChild(tdSt);
+
+            var tdEd = document.createElement('td');
+            var img = document.createElement('img');
+            img.src = editImgUrl;
+            img.className = 'crud-icon';
+            img.alt = 'Select';
+            img.title = 'Select Employee';
+            tdEd.appendChild(img);
+            tr.appendChild(tdEd);
+
+            tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        gridWrap.appendChild(tbl);
+    }
+
+    window.loadFmaEmployees = function() {
+        if (searchMsg) searchMsg.textContent = '';
+        if (saveMsg) saveMsg.textContent = '';
+        var seq = ++reqSeq;
+        var q = new URLSearchParams();
+        if (codeEl && codeEl.value.trim()) q.set('emp_code', codeEl.value.trim());
+        if (mcodeEl && mcodeEl.value.trim()) q.set('manual_emp_code', mcodeEl.value.trim());
+        if (nameEl && nameEl.value.trim()) q.set('emp_name', nameEl.value.trim());
+        if (pfEl && pfEl.value.trim()) q.set('pf_no', pfEl.value.trim());
+        fetch('/payroll/api/fma_employees?' + q.toString(), { credentials: 'same-origin' })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                if (seq !== reqSeq || !d) return;
+                renderFmaGrid(d.rows || []);
+            })
+            .catch(function() {});
+    };
+
+    window.resetFmaForm = function() {
+        if (codeEl) codeEl.value = '';
+        if (mcodeEl) mcodeEl.value = '';
+        if (nameEl) nameEl.value = '';
+        if (pfEl) pfEl.value = '';
+        if (selIdEl) selIdEl.value = '';
+        if (selNameEl) selNameEl.value = '';
+        if (statusEl) statusEl.value = '0';
+        if (searchMsg) searchMsg.textContent = '';
+        if (saveMsg) saveMsg.textContent = '';
+        clearEl(gridWrap);
+        if (countLbl) countLbl.textContent = 'Total Employees Found : 0';
+    };
+
+    window.validateFmaSave = function() {
+        if (saveMsg) saveMsg.textContent = '';
+        if (!selIdEl || !selIdEl.value.trim()) {
+            if (saveMsg) saveMsg.textContent = 'Please click VIEW and select an employee from the list.';
+            return false;
+        }
+        return true;
+    };
+
+    [codeEl, mcodeEl, nameEl, pfEl].forEach(function(inp) {
+        if (!inp) return;
+        inp.addEventListener('keydown', function(ev) {
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                window.loadFmaEmployees();
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

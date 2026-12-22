@@ -91,7 +91,7 @@ def login():
                     session['selected_loc'] = str(assigned[0]['id'])
             
             # Log login
-            AuthModel.log_login(user['pk_userId'], request.remote_addr)
+            session['login_log_id'] = AuthModel.log_login(user['pk_userId'], request.remote_addr)
             
             # Always start at My Modules (Modules Grid)
             session.pop('current_module_id', None) 
@@ -103,6 +103,7 @@ def login():
 
 @auth_bp.route('/logout')
 def logout():
+    AuthModel.log_logout(session.get('login_log_id'), session.get('user_id'))
     session.clear()
     flash('You have been logged out successfully.', 'info')
     return redirect(url_for('auth.login'))

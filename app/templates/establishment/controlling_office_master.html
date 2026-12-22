@@ -7,6 +7,7 @@
         <div class="card-body p-3">
             
             <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="edit_id" value="{{ edit_data.pk_Controllid if edit_data else '' }}">
                 
                 <table width="100%" cellpadding="3" cellspacing="0">
@@ -22,7 +23,7 @@
                             <div class="d-flex">
                                 <input type="hidden" name="officer_id" id="officer_id" value="{{ edit_data.ControllingOfficer_Id if edit_data else '' }}">
                                 <input type="text" id="officer_name" class="textbox" readonly value="{{ edit_data.officer_name if edit_data else '' }}" placeholder="Search Employee...">
-                                <button type="button" class="btn btn-light btn-sm border py-0 px-2" onclick="openEmpSearch('officer_id', 'officer_name')"><i class="bi bi-search" style="font-size: 10px;"></i></button>
+                                <button type="button" class="btn btn-light btn-sm border py-0 px-2" onclick="openEmpSearch('officer_id', 'officer_name')"><i class="fas fa-search" style="font-size: 10px;"></i></button>
                             </div>
                         </td>
                     </tr>
@@ -93,12 +94,12 @@
                             <td class="text-center">{{ o.Alias or '' }}</td>
                             <td class="text-center">
                                 <a href="{{ url_for('establishment.controlling_office_master', edit_id=o.id) }}" class="text-decoration-none">
-                                    <i class="bi bi-pencil-square text-primary fs-6"></i>
+                                    <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" title="Edit" class="crud-icon">
                                 </a>
                             </td>
                             <td class="text-center">
                                 <a href="{{ url_for('establishment.delete_controlling_office', id=o.id) }}" class="text-decoration-none text-danger" onclick="return confirm('Are you sure?')">
-                                    <i class="bi bi-trash fs-6"></i>
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" title="Delete" class="crud-icon">
                                 </a>
                             </td>
                         </tr>

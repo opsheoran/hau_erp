@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">Search Bill(s)</span></div>
+        <form method="GET" id="frmChRpt" action="{{ url_for('payroll.report_challan_master') }}" style="margin-top:6px;">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">From Date</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%">
+                        <input type="text" name="from_date" id="cr_fdt" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off" value="{{ filters.from_date }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="cr_fdt" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">To Date</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="33%">
+                        <input type="text" name="to_date" id="cr_tdt" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" autocomplete="off" value="{{ filters.to_date }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" data-target="cr_tdt" style="vertical-align:middle; cursor:pointer; margin-left:3px;">
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Controlling Office</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="controlling_id" id="cr_ctrl" class="dropdown w-250" required>
+                            <option value="">-- Select Controlling Office --</option>
+                            {% for co in lookups.controlling_offices %}
+                            <option value="{{ co.id }}" {% if filters.controlling_id == co.id %}selected{% endif %}>{{ co.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Bill Department</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="bill_ddo_id" id="cr_bddo" class="dropdown w-250" required>
+                            <option value="">-- Select Bill Department --</option>
+                            {% for d in lookups.ddos_filtered %}
+                            <option value="{{ d.id }}" {% if filters.bill_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" class="dropdown w-200">
+                            <option value="1" {% if filters.report_type == '1' %}selected{% endif %}>Challan</option>
+                            <option value="3" {% if filters.report_type == '3' %}selected{% endif %}>Challan Consolidate</option>
+                            <option value="2" {% if filters.report_type == '2' %}selected{% endif %}>Challan Adjustment</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Fiscal Quarter</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="quarter" class="dropdown w-200" required>
+                            <option value="ALL" {% if filters.quarter == 'ALL' %}selected{% endif %}>-- All Quarters --</option>
+                            <option value="Q1" {% if filters.quarter == 'Q1' %}selected{% endif %}>1st Quarter (Q1)</option>
+                            <option value="Q2" {% if filters.quarter == 'Q2' %}selected{% endif %}>2nd Quarter (Q2)</option>
+                            <option value="Q3" {% if filters.quarter == 'Q3' %}selected{% endif %}>3rd Quarter (Q3)</option>
+                            <option value="Q4" {% if filters.quarter == 'Q4' %}selected{% endif %}>4th Quarter (Q4)</option>
+                        </select><span class="required-star">*</span>
+                    </td>
+                </tr>
+            </table>
+            <div style="margin:10px 0;">
+                <button type="submit" class="button-common">SEARCH</button>
+                <a href="{{ url_for('payroll.report_challan_master') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+                {% if ran and grid_rows %}
+                <button type="button" id="btnCrPdf" class="button-common" style="margin-left:6px;">PREVIEW PDF</button>
+                <button type="button" id="btnCrXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                {% endif %}
+            </div>
+        </form>
+
+        {% if ran %}
+        <div style="margin-top:12px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Challan Master Report — {{ report_type_label }} ({{ grid_rows|length }} Records)</span></div>
+            <div style="max-height:360px; overflow:auto; border:1px solid #9bb6c9;">
+                <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                    <thead>
+                        <tr class="header-style">
+                            {% for c in cols %}<th>{{ c }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for gr in grid_rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            {% for val in gr %}
+                            <td align="{{ 'center' if loop.first else 'left' }}">{{ val }}</td>
+                            {% endfor %}
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="{{ cols|length }}" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if grid_rows and totals_row %}
+                    <tfoot>
+                        <tr style="font-weight:bold; background:#e8eef3;">
+                            {% for tv in totals_row %}<td>{{ tv }}</td>{% endfor %}
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+const CR_API_DDO  = {{ url_for('payroll.api_ddos')|tojson }};
+const CR_BASE_URL = {{ url_for('payroll.report_challan_master')|tojson }};
+function crFill(sel, items, ph) {
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const d = document.createElement('option'); d.value = ''; d.textContent = ph; sel.appendChild(d);
+    (items || []).forEach(it => {
+        const o = document.createElement('option');
+        o.value = String(it.id ?? ''); o.textContent = String(it.name ?? '');
+        sel.appendChild(o);
+    });
+}
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('cr_ctrl').addEventListener('change', async function() {
+        const ddos = await fetch(CR_API_DDO + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        crFill(document.getElementById('cr_bddo'), ddos, '-- Select Bill Department --');
+    });
+    function openExp(kind) {
+        const qs = new URLSearchParams(new FormData(document.getElementById('frmChRpt')));
+        qs.set('export', kind);
+        window.open(CR_BASE_URL + '?' + qs.toString(), '_blank');
+    }
+    const bPdf = document.getElementById('btnCrPdf');
+    const bXls = document.getElementById('btnCrXls');
+    if (bPdf) bPdf.addEventListener('click', () => openExp('pdf'));
+    if (bXls) bXls.addEventListener('click', () => openExp('excel'));
+});
+</script>
+{% endblock %}

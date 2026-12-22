@@ -1,107 +1,165 @@
 {% extends "base.html" %}
-{% from "includes/pager_macro.html" import render_pager %}
 {% block content %}
-{% block extra_head %}
-<style>
-    .tablesubheading { 
-        background-color: #2d5a27 !important; 
-        color: #ffffff !important; 
-        font-weight: bold; 
-        padding: 5px 10px; 
-        font-size: 12px; 
-        border: 1px solid #1e3d1a; 
-        display: block; 
-        width: 100%;
-        box-sizing: border-box;
-    }
-</style>
-{% endblock %}
-<div class="hau-card ajax-card">
-    <div class="tablesubheading">Leave Adjustment Approval</div>
-    <div style="padding: 15px;">
-        <div class="tablesubheading" style="margin-bottom:10px;">Pending Leave Adjustment Requests</div>
-        <table class="table-grid-view">
-            <thead>
-                <tr class="header-style">
-                    <td>S.No.</td><td>Requested By</td><td>Emp Code</td><td>Leave Type</td><td>Request Date</td><td>Days</td><td>From Date</td><td>To Date</td><td>Action</td>
-                </tr>
-            </thead>
-            <tbody>
-                {% for p in pending %}
-                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ p.empname }}</td>
-                    <td align="center">{{ p.empcode }}</td>
-                    <td>{{ p.leavetype }}</td>
-                    <td align="center">{{ p.RequestDate }}</td>
-                    <td align="right">{{ "{:,.2f}".format(p.Days|float) }}</td>
-                    <td align="center">{{ p.FromDate }}</td>
-                    <td align="center">{{ p.ToDate }}</td>
-                    <td align="center">
-                        <a href="?adj_id={{ p.adj_id }}#response_panel">
-                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" title="Take Action">
-                        </a>
-                    </td>
-                </tr>
-                {% else %}
-                <tr><td colspan="9" align="center" style="padding:20px;">No Record Found!</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
 
-        {% if selected_adj %}
-        <div style="margin-top:30px; border:1px solid #2d5a27; padding:15px; background:#f9f9f9;" id="response_panel">
-            <div class="tablesubheading" style="margin-bottom:15px;">Response Detail</div>
-            <div style="margin-bottom:10px; font-weight:bold; color: #2d5a27;">
-                Action for: {{ selected_adj.empname }} ({{ selected_adj.empcode }}) | Leave: {{ selected_adj.leavetype }}
-            </div>
-            <form method="POST">
-                <input type="hidden" name="adj_id" value="{{ selected_adj.adj_id }}">
-                <table class="form-table" width="100%">
-                    <tr>
-                        <td class="vtext" width="150">Comments</td><td class="colon">:</td>
-                        <td>
-                            <textarea name="comments" class="textboxmultiline" style="width:95%; height:50px;" required></textarea>
+<div class="leave-page">
+    <div class="tableheading">Leave Adjustment Approval</div>
+
+    <div class="tablesubheading" style="margin-top:0;">Pending Leave Adjustment Requests</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:48px;">S.No.</th>
+                        <th>Requested By</th>
+                        <th>Leave Type</th>
+                        <th>Requested Date</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Reason for Leave Adjustment</th>
+                        <th style="width:70px;">Response</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in pending %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ p.empname }} ({{ p.empcode }})</td>
+                        <td>{{ p.leavetype }}</td>
+                        <td align="center">{{ p.RequestDate }}</td>
+                        <td align="center">{{ p.FromDate }}</td>
+                        <td align="center">{{ p.ToDate }}</td>
+                        <td align="right">{{ "{:,.2f}".format(p.Days|float) }}</td>
+                        <td>{{ p.AdjRemarks }}</td>
+                        <td align="center">
+                            <a href="{{ url_for('leave.adj_approvals', adj_id=p.adj_id) }}#adj_detail" title="View / Approve">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Respond" class="crud-icon">
+                            </a>
                         </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if selected_adj %}
+    <div id="adj_detail">
+        <div class="tablesubheading">Adjustment Approval Action &mdash; {{ selected_adj.empname }} ({{ selected_adj.empcode }})</div>
+        <div class="hau-card">
+            <form method="POST">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="adj_id" value="{{ selected_adj.adj_id }}">
+                <table class="form-table">
+                    <tr>
+                        <td class="vtext">Leave Type</td>
+                        <td class="colon">:</td>
+                        <td><strong>{{ selected_adj.leavetype }}</strong> ({{ selected_adj.FromDate }} to {{ selected_adj.ToDate }})</td>
+                        <td class="vtext">Requested Adjusted Days</td>
+                        <td class="colon">:</td>
+                        <td><strong>{{ selected_adj.Days }}</strong></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Approver Comments</td>
+                        <td class="colon">:</td>
+                        <td colspan="4"><textarea name="comments" class="textbox" style="width:90%;" rows="2"></textarea></td>
                     </tr>
                     <tr>
                         <td colspan="2"></td>
-                        <td style="padding-top:15px;">
-                            <input type="submit" name="action" value="APPROVE" class="button-common" style="background:#2d5a27; color:white; width:100px; height:26px;">
-                            <input type="submit" name="action" value="REJECT" class="button-common" style="margin-left:10px; width:100px; height:26px;">
-                            <a href="{{ url_for('leave.adj_approvals') }}" class="button-common" style="margin-left:10px; text-decoration:none; display:inline-block; padding:4px 15px; background:#eee; color:#333; border:1px solid #ccc; font-size:11px;">CANCEL</a>
+                        <td colspan="4" style="padding-top:8px;">
+                            <button type="submit" name="action" value="APPROVE" class="button-common button-success">APPROVE</button>
+                            <button type="submit" name="action" value="REJECT" class="button-common button-danger" style="margin-left:8px;">REJECT</button>
+                            <a href="{{ url_for('leave.adj_approvals') }}" class="button-common button-secondary" style="margin-left:8px;">CANCEL</a>
                         </td>
                     </tr>
                 </table>
             </form>
-        </div>
-        {% endif %}
 
-        <div style="margin-top:40px;">
-            <div class="tablesubheading" style="background:#eee; color:#333; margin-bottom:10px;">Approved Leave Adjustment Requests</div>
+            <div class="tablesubheading">Employee Leave Balance Details</div>
+            <div class="grid-scroll">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Leave Type</th><th>Total</th><th>Availed</th><th>Adjusted</th><th>Balance</th></tr></thead>
+                    <tbody>
+                        {% for b in balances %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td><td>{{ b.leavetype }}</td>
+                            <td align="right">{{ "{:,.2f}".format(b.total|float) }}</td>
+                            <td align="right">{{ "{:,.2f}".format(b.availed|float) }}</td>
+                            <td align="right">{{ "{:,.2f}".format(b.adjusted|float) }}</td>
+                            <td align="right"><b>{{ "{:,.2f}".format(b.balance|float) }}</b></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" align="center" style="padding:10px; color:#777;">No balance records.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="tablesubheading">Leave Details</div>
+            <div class="grid-scroll">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th style="width:55px;">S.No.</th><th>Date</th><th>Day</th><th>Leave Type</th><th>Half Day</th></tr></thead>
+                    <tbody>
+                        {% for d in daywise %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ d.leavedate }}</td><td align="center">{{ d.day_name }}</td><td>{{ d.LeaveType }}</td><td align="center">{{ 'Yes' if d.ishalfday else 'No' }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" align="center" style="padding:10px; color:#777;">No day-wise details.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Exact Live 11-Column Approved Leave Adjustment Requests Grid -->
+    <div class="tablesubheading">Approved Leave Adjustment Requests</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
             <table class="table-grid-view">
                 <thead>
                     <tr class="header-style">
-                        <td>S.No.</td><td>Requested By</td><td>Leave Type</td><td>Requested Date</td><td>Days</td><td>Approved Date</td><td>Comments</td>
+                        <th style="width:48px;">S.No.</th>
+                        <th>Requested By</th>
+                        <th>Leave Type</th>
+                        <th>Requested Date</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Approved Date</th>
+                        <th>Comments</th>
+                        <th>Reason for Leave Adjustment</th>
+                        <th>Contact No.</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for h in history %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                        <td align="center">{{ loop.index + (pagination.page - 1) * 10 }}</td>
-                        <td>{{ h.empname }}</td>
+                        <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ h.empname }} ({{ h.empcode }})</td>
                         <td>{{ h.leavetype }}</td>
                         <td align="center">{{ h.adjreqdate_fmt }}</td>
+                        <td align="center">{{ h.from_fmt }}</td>
+                        <td align="center">{{ h.to_fmt }}</td>
                         <td align="right">{{ "{:,.2f}".format(h.totaladjleave|float) }}</td>
-                        <td align="center">{{ h.responsedate_fmt }}</td>
+                        <td align="center">{{ h.responsedate_fmt or '' }}</td>
                         <td>{{ h.remarks or '' }}</td>
+                        <td>{{ h.adjreason or h.remarks or '' }}</td>
+                        <td align="center">{{ h.contactno or '' }}</td>
                     </tr>
+                    {% else %}
+                    <tr><td colspan="11" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
-
-            {{ render_pager(pagination) }}
         </div>
+        {% include "includes/pagination.html" %}
     </div>
 </div>
 {% endblock %}

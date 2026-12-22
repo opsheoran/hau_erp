@@ -11,14 +11,21 @@
     <div class="tablesubheading">Category Master</div>
     <div style="padding: 15px;">
         <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="c_id">
             <table class="form-table" width="100%">
                 <tr>
                     <td class="vtext" width="25%">Category Name</td><td class="colon">:</td>
                     <td>
-                        <input type="text" name="name" id="c_name" class="textbox w-250" required>
+                        <input type="text" name="name" id="c_name" class="textbox w-250" maxlength="49" required>
                         <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext" width="25%">Code</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="code" id="c_code" class="textbox w-150" maxlength="10">
                     </td>
                 </tr>
                 <tr>
@@ -38,6 +45,7 @@
                     <tr class="header-style">
                         <th width="50">S.No.</th>
                         <th>Category Name</th>
+                        <th width="150">Code</th>
                         <th width="60">EDIT</th>
                         <th width="60">DELETE</th>
                     </tr>
@@ -47,11 +55,13 @@
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
                         <td style="font-weight: bold;">{{ c.name }}</td>
+                        <td align="center">{{ c.code or '' }}</td>
                         <td align="center">
-                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editC({{ c|tojson }})'>
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ c|tojson }}' onclick="editC(JSON.parse(this.dataset.item))">
                         </td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this category?')">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ c.id }}">
                                 <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" style="border-width:0px; cursor:pointer;">
@@ -63,17 +73,7 @@
             </table>
 
             {% if pagination.total_pages > 1 %}
-            <div style="margin-top:10px; text-align:center;">
-                {% for p in page_range %}
-                    {% if p == '...' %}
-                        <span style="margin-right:5px;">{{ p }}</span>
-                    {% elif p == pagination.page %}
-                        <span style="font-weight:bold; margin-right:5px; color:red;">{{ p }}</span>
-                    {% else %}
-                        <a href="{{ url_for('academics.category_master', page=p) }}" style="color:#000; margin-right:5px;">{{ p }}</a>
-                    {% endif %}
-                {% endfor %}
-            </div>
+            {% include "includes/pagination.html" %}
             {% endif %}
         </div>
     </div>
@@ -83,6 +83,7 @@
 function editC(c) {
     document.getElementById('c_id').value = c.id;
     document.getElementById('c_name').value = c.name;
+    document.getElementById('c_code').value = c.code || '';
     document.getElementById('btn_save').value = 'UPDATE';
     window.scrollTo(0,0);
 }

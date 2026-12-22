@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+
+{% block breadcrumbs %}
+<span>Transactions</span>&nbsp;&gt;&nbsp;<span>Personal Details</span>&nbsp;&gt;&nbsp;<strong>Check List Details</strong>
+{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <form method="GET" action="{{ url_for('establishment.checklist_details') }}">
+        <table class="form-table" width="100%">
+            <tr>
+                <td colspan="6" class="tableheading"><span class="mainheadingborderbottom">Employee Check List Details</span></td>
+            </tr>
+            <tr><td colspan="6" height="8"></td></tr>
+            <tr>
+                <td class="vtext" style="width:18%; text-align:right;">EmpCode/Name</td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" id="txtChkEmpFilter" class="textbox w-200" placeholder="Filter code or name..." oninput="filterChkEmps(this.value)">
+                </td>
+                <td class="vtext" style="width:18%; text-align:right;">Controlling Office</td>
+                <td class="colon">:</td>
+                <td><input type="text" class="textbox w-250" readonly style="background:#f2f2f2;" value="{{ emp_info.ctrl_name if emp_info and emp_info.ctrl_name else '' }}"></td>
+            </tr>
+            <tr>
+                <td class="vtext" style="text-align:right;">Employee</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="emp_id" id="ddlChkEmp" class="dropdown w-250" required>
+                        <option value="">-- Select Employee --</option>
+                        {% for e in employees %}
+                        <option value="{{ e.id }}" {% if emp_id == e.id %}selected{% endif %}>{{ e.name }}</option>
+                        {% endfor %}
+                    </select> <span class="required">*</span>
+                </td>
+                <td class="vtext" style="text-align:right;">DDO</td>
+                <td class="colon">:</td>
+                <td><input type="text" class="textbox w-250" readonly style="background:#f2f2f2;" value="{{ emp_info.ddo_name if emp_info and emp_info.ddo_name else '' }}"></td>
+            </tr>
+            <tr>
+                <td class="vtext" style="text-align:right;">DOB</td>
+                <td class="colon">:</td>
+                <td><input type="text" class="textbox w-150" readonly style="background:#f2f2f2;" value="{{ emp_info.dob_dmy if emp_info and emp_info.dob_dmy else '' }}"></td>
+                <td class="vtext" style="text-align:right;">Department</td>
+                <td class="colon">:</td>
+                <td><input type="text" class="textbox w-250" readonly style="background:#f2f2f2;" value="{{ emp_info.dept_name if emp_info and emp_info.dept_name else '' }}"></td>
+            </tr>
+            <tr>
+                <td class="vtext" style="text-align:right;">Date of Retirement</td>
+                <td class="colon">:</td>
+                <td><input type="text" class="textbox w-150" readonly style="background:#f2f2f2;" value="{{ emp_info.dor_dmy if emp_info and emp_info.dor_dmy else '' }}"></td>
+                <td class="vtext" style="text-align:right;">Designation</td>
+                <td class="colon">:</td>
+                <td><input type="text" class="textbox w-250" readonly style="background:#f2f2f2;" value="{{ emp_info.designation if emp_info and emp_info.designation else '' }}"></td>
+            </tr>
+            <tr>
+                <td colspan="6" align="center" style="padding:10px 0;">
+                    <button type="submit" class="button-common">VIEW</button>
+                    <a href="{{ url_for('establishment.checklist_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    {% if emp_id %}
+    <form method="POST" action="{{ url_for('establishment.checklist_details') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="fk_empid" value="{{ emp_id }}">
+        <div class="tablesubheading" style="background:#2d5a27; color:#fff;">Verification Checklist Questions</div>
+        <table class="table-grid-view" style="margin-top:6px;">
+            <thead>
+                <tr class="header-style">
+                    <th width="55">S.No.</th>
+                    <th width="42%">Checklist Question</th>
+                    <th width="12%">Yes</th>
+                    <th width="12%">No</th>
+                    <th width="14%">Not Applicable</th>
+                    <th width="15%">Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for q in items %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center">{{ loop.index }}<input type="hidden" name="ques_id[]" value="{{ q.pk_id }}"></td>
+                    <td>{{ q.question }}</td>
+                    <td><input type="text" name="yes_val[]" maxlength="5" class="textbox" style="width:100%;" value="{{ q.Yes if q.Yes is defined else '' }}"></td>
+                    <td><input type="text" name="no_val[]" maxlength="5" class="textbox" style="width:100%;" value="{{ q.No if q.No is defined else '' }}"></td>
+                    <td><input type="text" name="na_val[]" maxlength="100" class="textbox" style="width:100%;" value="{{ q.NotApplicable if q.NotApplicable is defined else '' }}"></td>
+                    <td><input type="text" name="rem_val[]" maxlength="500" class="textbox" style="width:100%;" value="{{ q.Remarks if q.Remarks is defined else '' }}"></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" align="center" style="padding:14px;">No checklist questions configured in Check List Master.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div style="margin:14px 0 20px; text-align:center;">
+            {% if perm.AllowAdd or perm.AllowUpdate %}
+            <button type="submit" name="action" value="SAVE" class="button-common">SAVE</button>
+            {% endif %}
+            <a href="{{ url_for('establishment.checklist_details', emp_id=emp_id) }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+        </div>
+    </form>
+    {% endif %}
+
+    <div class="tablesubheading" style="background:#2d5a27; color:#fff; margin-top:16px;">Saved Employee Checklists ({{ saved_list|length }})</div>
+    <table class="table-grid-view" style="margin-top:6px;">
+        <thead>
+            <tr class="header-style">
+                <th width="60">S.No.</th>
+                <th>Emp Code</th>
+                <th>Employee Name</th>
+                <th>Designation</th>
+                <th>Department</th>
+                <th>Date</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in saved_list %}
+            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                <td align="center">{{ loop.index }}</td>
+                <td align="center"><b>{{ s.empcode or '-' }}</b></td>
+                <td>{{ s.empname or '-' }}</td>
+                <td>{{ s.designation or '-' }}</td>
+                <td>{{ s.department or '-' }}</td>
+                <td align="center">{{ s.ins_date or '-' }}</td>
+                <td align="center"><a href="{{ url_for('establishment.checklist_details', emp_id=s.fk_empid) }}" class="link">Open / Edit</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" align="center" style="padding:14px; color:#777;">No employee checklists saved yet.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+var _chkEmpCache = null;
+function filterChkEmps(q) {
+    var sel = document.getElementById('ddlChkEmp');
+    if (!_chkEmpCache) {
+        _chkEmpCache = Array.from(sel.options).map(function(o) { return {v: o.value, t: o.text, s: o.selected}; });
+    }
+    var term = (q || '').trim().toLowerCase();
+    var cur = sel.value;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    _chkEmpCache.forEach(function(item) {
+        if (!item.v || !term || item.t.toLowerCase().indexOf(term) !== -1 || item.v === cur) {
+            var opt = document.createElement('option');
+            opt.value = item.v; opt.textContent = item.t;
+            if (item.v === cur) opt.selected = true;
+            sel.appendChild(opt);
+        }
+    });
+}
+</script>
+{% endblock %}

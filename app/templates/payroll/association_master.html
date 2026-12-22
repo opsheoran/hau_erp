@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ page_title }}</span>
+    </div>
+
+    <!-- Association Form -->
+    <form method="POST" action="{{ url_for('payroll.association_master') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <table class="form-table" style="width: 100%; margin-top: 15px;">
+            <tr>
+                <td class="vtext" style="width: 20%;">Association Name</td>
+                <td class="colon">:</td>
+                <td style="width: 80%;">
+                    <input type="text" name="name" class="textbox w-400" placeholder="Enter association name" required>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Monthly Fees (Rs.)</td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="number" name="fees" class="textbox w-150" placeholder="0" value="0">
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Remarks</td>
+                <td class="colon">:</td>
+                <td>
+                    <input type="text" name="remarks" class="textbox w-400" placeholder="Optional remarks">
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Used in Pension</td>
+                <td class="colon">:</td>
+                <td>
+                    <label><input type="checkbox" name="pension" value="1"> Yes, applicable in Pension</label>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="3" style="text-align: center; padding-top: 12px;">
+                    <button type="submit" class="button-common">SAVE</button>
+                    <button type="reset" class="button-common button-secondary" style="margin-left: 8px;">RESET</button>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    <!-- Existing Associations -->
+    <div style="margin-top: 25px;">
+        <table class="table-grid-view" style="width: 100%;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width: 40px; text-align: center;">S.No.</th>
+                    <th>Association Name</th>
+                    <th style="text-align: right;">Fees (Rs.)</th>
+                    <th>Remarks</th>
+                    <th style="text-align: center;">Used in Pension</th>
+                    <th style="width: 80px; text-align: center;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in associations %}
+                <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                    <td style="text-align: center;">{{ loop.index }}</td>
+                    <td><strong>{{ a.name }}</strong></td>
+                    <td style="text-align: right;">{{ "{:,.2f}".format(a.Fees or 0) }}</td>
+                    <td>{{ a.Remarks or '-' }}</td>
+                    <td style="text-align: center;">{{ 'YES' if a.Pension else 'NO' }}</td>
+                    <td style="text-align: center;">
+                        <form method="POST" action="{{ url_for('payroll.delete_association', asso_id=a.id) }}" style="display:inline;" onsubmit="return confirm('Delete this association?');">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <button type="submit" class="crud-icon-btn" title="Delete">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

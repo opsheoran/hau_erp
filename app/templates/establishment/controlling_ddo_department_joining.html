@@ -5,74 +5,194 @@
 {% endblock %}
 
 {% block content %}
-<form method="POST">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="target_emp_id" value="{{ employee_info.pk_empid if employee_info else '' }}">
-
+<div class="hau-card">
     {% include 'establishment/_search_modal.html' %}
 
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-        <tbody>
-            <tr>
-                <td colspan="7" class="tableheading">
-                    <span class="mainheadingborderbottom">Controlling DDO Department Joining</span>
-                </td>
-            </tr>
-            <tr><td colspan="7" height="10"></td></tr>
+    <form method="POST">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="target_emp_id" value="{{ employee_info.pk_empid if employee_info else '' }}">
 
-            <tr>
-                <td class="vtext" width="15%">Employee Code</td>
-                <td class="colon">:</td>
-                <td class="required" width="30%">
-                    <input type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
-                    <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
-                        <img src="{{ url_for('static', filename='srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;">
-                    </a>
-                    <span class="required">*</span>
-                </td>
-                <td width="2%"></td>
-                <td class="vtext" width="15%">Employee Name</td>
-                <td class="colon">:</td>
-                <td width="30%">
-                    <input type="text" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly>
-                </td>
-            </tr>
-            <tr>
-                <td class="vtext">Status</td>
-                <td class="colon">:</td>
-                <td>
-                    <select class="dropdown w-200" disabled>
-                        <option>--Select Status--</option>
-                    </select>
-                </td>
-                <td></td>
-                <td class="vtext">Approve Date</td>
-                <td class="colon">:</td>
-                <td class="required">
-                    <input type="date" name="approve_date" class="textbox w-200" required>
-                    <span class="required">*</span>
-                </td>
-            </tr>
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td colspan="7" class="tableheading">
+                        <span class="mainheadingborderbottom">Controlling DDO Department Joining</span>
+                    </td>
+                </tr>
+                <tr><td colspan="7" height="10"></td></tr>
 
-            <tr><td colspan="7" height="15"></td></tr>
-            <tr>
-                <td colspan="2"></td>
-                <td colspan="5">
-                    {% if perm.AllowAdd or perm.AllowUpdate %}
-                    <input type="submit" name="action" value="SUBMIT" class="button-common">
-                    {% endif %}
-                    <input type="submit" name="action" value="RESET" class="button-common" formnovalidate>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</form>
+                <tr>
+                    <td class="vtext" width="16%">Employee Code</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="32%">
+                        <input type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
+                        <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search Employee">
+                        </a>
+                        <span class="required">*</span>
+                    </td>
+                    <td width="2%"></td>
+                    <td class="vtext" width="16%">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td width="32%">
+                        <input type="text" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Order Date</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="order_date" class="textbox w-150" value="{{ latest_auth.order_date_fmt if latest_auth and latest_auth.order_date_fmt else '' }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">Approve / Joining Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="approve_date" id="txtJoinApproveDate" maxlength="10" class="textbox datepicker w-150" required placeholder="DD/MM/YYYY">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtJoinApproveDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
+                        <span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Controlling</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ employee_info.ctrl_name if employee_info else '' }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">New Controlling</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ latest_auth.new_ctrl_name if latest_auth else '' }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ employee_info.ddo_name if employee_info else '' }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">New DDO</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ latest_auth.new_ddo_name if latest_auth else '' }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ employee_info.dept_name if employee_info else '' }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">New Department</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ latest_auth.new_dept_name if latest_auth else '' }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Section</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ employee_info.section_name if employee_info else '' }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">New Section</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ latest_auth.new_section_name if latest_auth else '' }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ employee_info.designation if employee_info else '' }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">New Designation</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ latest_auth.new_desg_name if latest_auth else '' }}" readonly></td>
+                </tr>
+
+                <tr><td colspan="7" height="14"></td></tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="5">
+                        {% if perm.AllowAdd or perm.AllowUpdate %}
+                        <input type="submit" name="action" value="SUBMIT" class="button-common">
+                        {% endif %}
+                        <a href="{{ url_for('establishment.controlling_ddo_department_joining') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+
+    <!-- Live Section 1: List of Employees (Pending Joining) -->
+    <div style="margin-top:20px;">
+        <div class="tablesubheading" style="margin-bottom:8px;">
+            <span class="subheadingborderbottom">List of Employees</span>
+        </div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="6%">S. No.</th>
+                    <th width="12%">Order No</th>
+                    <th width="11%">Order Date</th>
+                    <th width="11%">Relieving Date</th>
+                    <th width="12%">Emp Code</th>
+                    <th>Employee Name</th>
+                    <th width="16%">New Department</th>
+                    <th width="8%">SELECT</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in pending_list %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td>{{ r.OrderNo or '-' }}</td>
+                    <td align="center">{{ r.order_date_fmt or '-' }}</td>
+                    <td align="center">{{ r.relieving_date_fmt or '-' }}</td>
+                    <td align="center">{{ r.EmpCode or '-' }}</td>
+                    <td>{{ r.empname or '-' }}</td>
+                    <td>{{ r.new_dept_name or '-' }}</td>
+                    <td align="center">
+                        <a href="{{ url_for('establishment.controlling_ddo_department_joining', emp_id=r.fk_EmpId) }}" title="Select">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Select">
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" align="center" style="padding:10px;">No pending employees for joining.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Live Section 2: Approved List of Employees (Joined) -->
+    <div style="margin-top:18px;">
+        <div class="tablesubheading" style="margin-bottom:8px;">
+            <span class="subheadingborderbottom">Approved List of Employees</span>
+        </div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="6%">S. No.</th>
+                    <th width="12%">Order No</th>
+                    <th width="12%">Joining Date</th>
+                    <th width="12%">Emp Code</th>
+                    <th>Employee Name</th>
+                    <th width="14%">Status</th>
+                    <th width="18%">New Department</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in approved_list %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td>{{ r.OrderNo or '-' }}</td>
+                    <td align="center">{{ r.approve_date_fmt or '-' }}</td>
+                    <td align="center">{{ r.EmpCode or '-' }}</td>
+                    <td>{{ r.empname or '-' }}</td>
+                    <td align="center">{{ r.Status or '-' }}</td>
+                    <td>{{ r.new_dept_name or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" align="center" style="padding:10px;">No joined employees found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
     function selectItem(id, name) {
-        window.location.href = "{{ url_for('establishment.controlling_ddo_department_joining') }}?emp_id=" + id;
+        window.location.href = "{{ url_for('establishment.controlling_ddo_department_joining') }}?emp_id=" + encodeURIComponent(id);
     }
 </script>
 {% endblock %}

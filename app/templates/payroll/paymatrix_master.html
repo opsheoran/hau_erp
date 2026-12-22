@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - CCS HAU ERP{% endblock %}
+
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">7th Pay Commission Pay Matrix Master</span>
+    </div>
+
+    <table class="table-grid-view" style="width: 100%; margin-top: 15px;">
+        <thead>
+            <tr class="header-style">
+                <th style="width: 40px; text-align: center;">S.No.</th>
+                <th>Matrix Type</th>
+                <th>Grade Name</th>
+                <th style="text-align: center;">Pay Level (HL)</th>
+                <th style="text-align: center;">Pay Index (VL)</th>
+                <th style="text-align: right;">Basic Amount (Rs.)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in matrix %}
+            <tr class="{% if loop.index is even %}item-style-alt{% else %}item-style{% endif %}">
+                <td style="text-align: center;">{{ loop.index }}</td>
+                <td><strong>{{ p.LevelType }}</strong></td>
+                <td>{{ p.GradeName or '-' }}</td>
+                <td style="text-align: center;">{{ p.PayLevel }}</td>
+                <td style="text-align: center;">{{ p.PayIndex }}</td>
+                <td style="text-align: right; font-weight: bold; color: #2d5a27;">{{ "{:,.2f}".format(p.BasicAmount or 0) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

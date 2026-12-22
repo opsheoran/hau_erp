@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ heading }}</span>
+    </div>
+    <div style="padding:15px;">
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="33%">
+                        <select name="college_id" id="resCollege" class="dropdown w-250" onchange="resLoadDegrees()">
+                            <option value="">-- Select College --</option>
+                            {% for c in colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="resSession" class="dropdown w-250" onchange="resLoadConfigs()">
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="resDegree" class="dropdown w-250" onchange="resLoadConfigs()">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="resSemester" class="dropdown w-200">
+                            <option value="">-- Select Class --</option>
+                            {% for sm in semesters %}
+                            <option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for b in branches %}
+                            <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="year_id" class="dropdown w-200">
+                            <option value="">-- Select Year --</option>
+                            {% for y in years %}
+                            <option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Exam Config.</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="config_id" id="resConfig" class="dropdown" style="width:420px;">
+                            <option value="">-- Select Exam Config --</option>
+                            {% for ec in exam_configs %}
+                            <option value="{{ ec.id }}" {% if filters.config_id|string == ec.id|string %}selected{% endif %}>{{ ec.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Selection</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" class="dropdown w-250">
+                            {% for rt in report_types %}
+                            <option value="{{ rt }}" {% if filters.report_type == rt %}selected{% endif %}>{{ rt }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Report Format</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' %}checked{% endif %}> PDF Format</label>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="EXCEL" {% if filters.report_format == 'EXCEL' %}checked{% endif %}> Excel Format</label>
+                        <label><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Date</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="result_date" id="txtResultDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ filters.result_date }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtResultDate'); if(el && el._flatpickr) el._flatpickr.open();">
+                    </td>
+                    <td class="vtext">Serial No. / Enrollment No.</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="serial_no" class="textbox" style="width:95px;" placeholder="Serial No." value="{{ filters.serial_no }}">
+                        <input type="text" name="enrollment_no" class="textbox" style="width:145px; margin-left:5px;" placeholder="Enrollment No." value="{{ filters.enrollment_no }}">
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:12px;">
+                        {% if show_get_btn %}
+                        <button type="submit" name="action" value="GET_STUDENTS" class="button-common">GET STUDENTS</button>
+                        {% endif %}
+                        <button type="submit" name="action" value="VIEW" formtarget="_blank" class="button-common">VIEW</button>
+                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; padding:2px 10px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Students ({{ students|length }})</span></div>
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th>S.No.</th><th>Enrollment No.</th><th>Student Name</th><th>Father's Name</th>
+                        <th>Courses</th><th>Credits</th><th>GPA</th><th>OGPA</th><th>Result Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in students %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ s.enrollmentno }}</td>
+                        <td>{{ s.fullname }}</td>
+                        <td>{{ s.fname or '' }}</td>
+                        <td align="center">{{ s.course_count }}</td>
+                        <td align="center">{{ s.total_crhr }}</td>
+                        <td align="center">{{ '%.3f'|format(s.sgpa or 0) }}</td>
+                        <td align="center">{{ '%.3f'|format(s.ogpa or 0) }}</td>
+                        <td align="center"><b>{{ s.result_status or ('PASS' if s.passed_cnt == s.course_count else 'RE-APPEAR') }}</b></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" align="center" style="padding:10px;">Select filters and click GET STUDENTS or VIEW to generate the report.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script>
+async function resLoadDegrees() {
+    const cid = document.getElementById('resCollege').value;
+    const sel = document.getElementById('resDegree');
+    sel.textContent = '';
+    const d0 = document.createElement('option'); d0.value = ''; d0.textContent = '-- Select Degree --'; sel.appendChild(d0);
+    if (!cid) return;
+    const res = await fetch(`{{ url_for('examination.api_ext_degrees') }}?college_id=${encodeURIComponent(cid)}`);
+    const data = await res.json();
+    data.forEach(x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; sel.appendChild(o); });
+}
+async function resLoadConfigs() {
+    const did = document.getElementById('resDegree').value;
+    const sid = document.getElementById('resSession').value;
+    const sel = document.getElementById('resConfig');
+    sel.textContent = '';
+    const d0 = document.createElement('option'); d0.value = ''; d0.textContent = '-- Select Exam Config --'; sel.appendChild(d0);
+    if (!did || !sid) return;
+    const res = await fetch(`{{ url_for('examination.api_ext_exam_configs') }}?degree_id=${encodeURIComponent(did)}&session_id=${encodeURIComponent(sid)}`);
+    const data = await res.json();
+    data.forEach(x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; sel.appendChild(o); });
+}
+</script>
+{% endblock %}

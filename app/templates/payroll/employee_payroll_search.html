@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        <form method="GET">
+            <input type="hidden" name="fetch" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="15%">Employee Code</td><td class="colon">:</td><td width="18%"><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                    <td class="vtext" width="15%">Employee Name</td><td class="colon">:</td><td width="18%"><input type="text" name="emp_name" value="{{ filters.emp_name }}" class="textbox w-200"></td>
+                    <td class="vtext" width="12%">DDO</td><td class="colon">:</td>
+                    <td width="22%"><select name="ddo_id" class="dropdown w-200"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td><select name="dept_id" class="dropdown w-200"><option value="">-- Select Department --</option>{% for dp in lookups.departments %}<option value="{{ dp.id }}" {{ 'selected' if filters.dept_id==dp.id else '' }}>{{ dp.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td><select name="desig_id" class="dropdown w-200"><option value="">-- Select Designation --</option>{% for ds in lookups.designations %}<option value="{{ ds.id }}" {{ 'selected' if filters.desig_id==ds.id else '' }}>{{ ds.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in lookups.fund_types %}<option value="{{ f.id }}" {{ 'selected' if filters.fund_id==f.id else '' }}>{{ f.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="7" style="padding-top:10px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <a href="{{ request.path }}" class="button-common" style="margin-left:8px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if mode == 'head_assign' %}
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Assign / Update Employee Salary Head</span></div>
+            <form method="POST">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="SAVE_HEAD">
+                <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                    <tr>
+                        <td class="vtext" width="14%">Employee ID</td><td class="colon">:</td><td class="required"><input type="text" name="emp_id" id="assign_emp_id" class="textbox w-150" placeholder="Select below" required> <span class="required-star">*</span></td>
+                        <td class="vtext" width="14%">Salary Head</td><td class="colon">:</td>
+                        <td class="required"><select name="head_id" class="dropdown w-250" required>{% for h in lookups.heads %}<option value="{{ h.id }}">[{{ h.headtype }}] {{ h.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+                        <td class="vtext" width="10%">Amount</td><td class="colon">:</td><td class="required"><input type="number" step="0.01" name="amount" class="textbox w-120" required> <span class="required-star">*</span></td>
+                        <td><input type="submit" value="SAVE" class="button-common"></td>
+                    </tr>
+                </table>
+            </form>
+        </div>
+        {% endif %}
+
+        {% if rows %}
+        <div style="margin-top:20px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Employees ({{ rows|length }})</span></div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th>
+                        <th>DDO</th><th>Basic Pay</th>
+                        {% if mode == 'gpf_opt' %}<th>GPF Optional Share</th>
+                        {% elif mode == 'fma_approval' %}<th>FMA Status</th><th width="10%">ACTION</th>
+                        {% elif mode == 'emp_retired' %}<th>Left Date</th>
+                        {% else %}<th>Bank A/C</th><th width="10%">HEADS</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                {% for r in rows %}
+                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td>
+                    <td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.designation }}</td><td align="left">{{ r.department }}</td>
+                    <td align="left">{{ r.ddo }}</td><td align="right">{{ "%.2f"|format(r.basic or 0) }}</td>
+                    {% if mode == 'gpf_opt' %}
+                    <td>
+                        <form method="POST" style="display:inline-flex; gap:6px; align-items:center;">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="SAVE_GPF_OPT">
+                            <input type="hidden" name="emp_id" value="{{ r.id }}">
+                            <input type="hidden" name="emp_code" value="{{ filters.emp_code }}">
+                            <input type="number" step="1" name="amount" value="{{ r.gpf_opt_amt }}" class="textbox w-100">
+                            <input type="submit" value="SAVE" class="button-common" style="min-height:24px !important; padding:2px 10px !important;">
+                        </form>
+                    </td>
+                    {% elif mode == 'fma_approval' %}
+                    <td>{{ 'Approved' if r.fma_approval else 'Pending' }}</td>
+                    <td>
+                        <form method="POST" style="display:inline;">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="SAVE_FMA">
+                            <input type="hidden" name="emp_id" value="{{ r.id }}">
+                            <input type="hidden" name="approved" value="{{ '0' if r.fma_approval else '1' }}">
+                            <input type="submit" value="{{ 'REVOKE' if r.fma_approval else 'APPROVE' }}" class="button-common" style="min-height:24px !important; padding:2px 10px !important;">
+                        </form>
+                    </td>
+                    {% elif mode == 'emp_retired' %}
+                    <td>{{ r.leftdate or '-' }}</td>
+                    {% else %}
+                    <td>{{ r.bankaccountno }}</td>
+                    <td>
+                        <input type="button" value="HEADS" class="button-common" style="min-height:24px !important; padding:2px 10px !important;" onclick="loadHeads('{{ r.id }}', '{{ r.empname|e }}')">
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <div id="headsPanel" style="display:none; margin-top:15px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom" id="headsTitle">Assigned Salary Heads</span></div>
+                <table class="table-grid-view" width="100%" id="headsTable">
+                    <thead><tr class="header-style"><th>Head</th><th>Type</th><th>Amount</th><th>Effect Date</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+<script>
+function loadHeads(empId, empName) {
+    var inp = document.getElementById('assign_emp_id');
+    if (inp) inp.value = empId;
+    fetch('/payroll/api/employee_heads/' + encodeURIComponent(empId))
+      .then(function(r){ return r.json(); })
+      .then(function(rows){
+          document.getElementById('headsPanel').style.display = 'block';
+          document.getElementById('headsTitle').textContent = 'Assigned Salary Heads - ' + empName + ' (' + empId + ')';
+          var tb = document.querySelector('#headsTable tbody');
+          tb.textContent = '';
+          rows.forEach(function(h, idx){
+              var tr = document.createElement('tr');
+              tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+              [h.description, h.headtype === 'E' ? 'Earning' : 'Deduction', Number(h.amount || 0).toFixed(2), h.effectdate || ''].forEach(function(v, cidx){
+                  var td = document.createElement('td');
+                  td.textContent = v;
+                  if (cidx === 2) td.align = 'right';
+                  tr.appendChild(td);
+              });
+              tb.appendChild(tr);
+          });
+      });
+}
+</script>
+{% endblock %}

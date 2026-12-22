@@ -137,6 +137,7 @@
     </form>
 
     <form method="post" action="{{ url_for('examination.deanpgs_approval_form') }}" id="approvalForm" style="display:none; margin-top:20px;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="APPROVE">
         <input type="hidden" name="college_id" id="hdnCollege">
         <input type="hidden" name="session_id" id="hdnSession">
@@ -219,7 +220,7 @@ function loadCourses(autoLoadStudents = false) {
         return;
     }
 
-    var url = `{{ url_for('examination.get_deanpgs_courses') }}?college_id=${coll}&session_id=${sess}&degree_id=${deg}&class_id=${cls}&exam_type=1&exam_category=${cat}`;
+    var url = `{{ url_for('examination.get_deanpgs_courses') }}?college_id=${encodeURIComponent(coll)}&session_id=${encodeURIComponent(sess)}&degree_id=${encodeURIComponent(deg)}&class_id=${encodeURIComponent(cls)}&exam_type=1&exam_category=${encodeURIComponent(cat)}&is_exact_sem=1`;
     
     fetch(url)
         .then(r => r.json())

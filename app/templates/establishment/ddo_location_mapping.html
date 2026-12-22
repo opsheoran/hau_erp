@@ -6,6 +6,7 @@
         <div class="tablesubheading">DDO & Location Mapping</div>
         <div class="card-body p-3">
             <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="edit_id" value="{{ edit_data.pk_mapid if edit_data else '' }}">
                 
                 <table width="100%" cellpadding="3" cellspacing="0">
@@ -62,12 +63,12 @@
                             <td>{{ m.location }}</td>
                             <td class="text-center">
                                 <a href="{{ url_for('establishment.ddo_location_mapping', edit_id=m.id) }}" class="text-decoration-none">
-                                    <i class="bi bi-pencil-square text-primary fs-6"></i>
+                                    <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" title="Edit" class="crud-icon">
                                 </a>
                             </td>
                             <td class="text-center">
                                 <a href="{{ url_for('establishment.delete_ddo_location_mapping', id=m.id) }}" class="text-decoration-none text-danger" onclick="return confirm('Are you sure?')">
-                                    <i class="bi bi-trash fs-6"></i>
+                                    <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" title="Delete" class="crud-icon">
                                 </a>
                             </td>
                         </tr>

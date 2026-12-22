@@ -208,7 +208,7 @@
                             <td>{{ c.year_to_name }}</td>
                             <td>{% if c.isactive %}YES{% else %}NO{% endif %}</td>
                             <td>
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editConfig({{ c|tojson|safe }})'>
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ c|tojson }}' onclick="editConfig(JSON.parse(this.dataset.item))">
                             </td>
                             <td>
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this configuration?');" style="display:inline;">

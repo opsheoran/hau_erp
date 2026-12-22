@@ -1,0 +1,526 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding:10px;">
+        <form method="POST" id="frmArrearAdj" action="{{ url_for(endpoint) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="selected_arrear_id" id="aa_selected_arrear" value="{{ filters.selected_arrear_id }}">
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="18%">Employee Code</td><td class="colon" width="1%">:</td>
+                    <td width="31%">
+                        <input type="text" name="emp_code" id="aa_emp_code" class="textbox w-200" maxlength="25" value="{{ filters.emp_code }}">
+                        <a href="javascript:void(0);" id="btnAaEmpSearch" title="Search Employee by Code" style="vertical-align:middle; margin-left:4px;">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" alt="Search" style="vertical-align:middle; cursor:pointer; border:0;">
+                        </a>
+                    </td>
+                    <td class="vtext" width="18%">Controlling Office</td><td class="colon" width="1%">:</td>
+                    <td class="required" width="31%">
+                        <select name="controlling_id" id="aa_controlling" class="dropdown w-250" required>
+                            <option value="">--Select Controlling Office--</option>
+                            {% for c in lookups.controlling_offices %}
+                            <option value="{{ c.id }}" {% if filters.controlling_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Employee Name</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="emp_name" id="aa_emp_name" class="textbox w-250" maxlength="255" value="{{ filters.emp_name }}">
+                    </td>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td>
+                        <select name="ddo_id" id="aa_ddo" class="dropdown w-250">
+                            <option value="">--Select DDO--</option>
+                            {% for d in lookups.ddos %}
+                            <option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="fund_id" id="aa_fund" class="dropdown w-250">
+                            <option value="">-- Select Fund Type --</option>
+                            {% for f in lookups.fund_types %}
+                            <option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="dept_id" id="aa_dept" class="dropdown w-250">
+                            <option value="">-- Select Department --</option>
+                            {% for dp in lookups.departments %}
+                            <option value="{{ dp.id }}" {% if filters.dept_id == dp.id %}selected{% endif %}>{{ dp.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Scheme Group</td><td class="colon">:</td>
+                    <td>
+                        <select name="scheme_group_id" id="aa_scheme_group" class="dropdown w-250">
+                            <option value="">--Select Scheme Group--</option>
+                            {% for sg in lookups.scheme_groups %}
+                            <option value="{{ sg.id }}" {% if filters.scheme_group_id|string == sg.id|string %}selected{% endif %}>{{ sg.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td>
+                        <select name="desig_id" id="aa_desig" class="dropdown w-250">
+                            <option value="">-- Select Designation --</option>
+                            {% for ds in lookups.designations %}
+                            <option value="{{ ds.id }}" {% if filters.desig_id == ds.id %}selected{% endif %}>{{ ds.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Scheme Code</td><td class="colon">:</td>
+                    <td>
+                        <select name="scheme_code_id" id="aa_scheme_code" class="dropdown w-250">
+                            <option value="">-- Select Scheme Code --</option>
+                            {% for sc in lookups.scheme_codes %}
+                            <option value="{{ sc.id }}" {% if filters.scheme_code_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Pay Month</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="pay_month" id="aa_pay_month" class="dropdown w-250" required>
+                            <option value="">-- Select Month --</option>
+                            {% for m in lookups.months %}
+                            <option value="{{ m.id }}" {% if filters.pay_month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Arrear Type</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="arrear_type" id="aa_arrear_type" class="dropdown w-250" required>
+                            <option value="D" {% if filters.arrear_type == 'D' %}selected{% endif %}>DA Arrear</option>
+                            <option value="I" {% if filters.arrear_type == 'I' %}selected{% endif %}>Other Arrear</option>
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Pay Year</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="pay_year" id="aa_pay_year" class="dropdown w-250" required>
+                            <option value="">-- Select Year --</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if filters.pay_year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Arrear Reason</td><td class="colon">:</td>
+                    <td class="required">
+                        <select name="arrear_reason" id="aa_arrear_reason" class="dropdown w-250" required>
+                            <option value="">-- Select --</option>
+                            {% for ar in lookups.arrear_reasons %}
+                            <option value="{{ ar.id }}" {% if filters.arrear_reason|string == ar.id|string %}selected{% endif %}>{{ ar.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required-star">*</span>
+                    </td>
+                    <td colspan="3"></td>
+                </tr>
+            </table>
+
+            <div style="margin-top:10px;">
+                <input type="submit" name="action" value="VIEW" class="button-common">
+                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+                <span id="lblAaInlineMsg" style="margin-left:12px; color:#c00000; font-weight:bold;">{{ status_msg }}</span>
+            </div>
+
+            {% if fetched %}
+            <div id="pnlDetails" style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee (Arrear Processed And Not Locked)</span></div>
+                <div style="width:100%; max-height:200px; overflow:auto; border:1px solid #8ea6c1; background:#fff;">
+                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgProcessed">
+                        <thead>
+                            <tr class="header-style">
+                                <th width="5%">S.No.</th>
+                                <th width="12%">Emp Code</th>
+                                <th width="20%">Name</th>
+                                <th width="19%">Department</th>
+                                <th width="16%">Designation</th>
+                                <th width="8%">Fund Type</th>
+                                <th width="6%">Scheme</th>
+                                <th width="8%">Salary Type</th>
+                                <th width="6%">CHANGE</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in employees %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" {% if filters.selected_arrear_id == r.pk_arrearid %}style="background:#fff4d6;"{% endif %}>
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="center">{{ r.empcode }}</td>
+                                <td align="left">{{ r.empname }}</td>
+                                <td align="left">{{ r.dept_name }}</td>
+                                <td align="left">{{ r.desig_name }}</td>
+                                <td align="left">{{ r.fund_type }}</td>
+                                <td align="center">{{ r.scheme_code }}</td>
+                                <td align="left">{{ r.salary_type }}</td>
+                                <td align="center">
+                                    <a href="javascript:void(0);" class="lnk-change-arrear" data-arrear-id="{{ r.pk_arrearid }}" data-emp-label="{{ r.empcode }} - {{ r.empname }}" style="color:#0b5394; font-weight:bold; text-decoration:underline;">CHANGE</a>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="9" align="center" style="padding:10px;">Record Not Found!</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin:4px 0 14px; font-weight:bold; color:#c00000; font-size:12px;" id="lblCount">
+                    Total {{ employees|length }} Employee Found!
+                </div>
+
+                <!-- Select Arrear Month / Year -->
+                <div id="pnlMonthYear" style="margin-top:10px; {% if not month_options %}display:none;{% endif %}">
+                    <div class="tablesubheading"><span class="subheadingborderbottom">Select Arrear Month / Year</span></div>
+                    <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td class="vtext" width="18%">Arrear Month/Year</td><td class="colon" width="1%">:</td>
+                            <td class="required" width="81%">
+                                <select name="selected_detail_id" id="aa_month_year" class="dropdown w-250">
+                                    <option value="">-- Select Arrear Month / Year --</option>
+                                    {% for mo in month_options %}
+                                    <option value="{{ mo.id }}" {% if filters.selected_detail_id == mo.id %}selected{% endif %}>{{ mo.name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="required-star">*</span>
+                                <span id="lblSelectedEmpInfo" style="margin-left:12px; font-weight:bold; color:#1f4e2b;"></span>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Head-wise Earnings & Deductions Panel -->
+            <div id="pnlHead" style="margin-top:16px; {% if not head_ctx %}display:none;{% endif %}">
+                <table width="100%" cellspacing="0" cellpadding="4">
+                    <tr valign="top">
+                        <td width="50%">
+                            <div class="tablesubheading"><span class="subheadingborderbottom">Change Earnings Head</span></div>
+                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgHeadEarnings">
+                                <thead>
+                                    <tr class="header-style">
+                                        <th width="8%">S. No.</th>
+                                        <th width="32%">Description</th>
+                                        <th width="20%">Drawn Amount</th>
+                                        <th width="20%">Due Amount</th>
+                                        <th width="20%">Difference Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbHeadEarnings">
+                                    {% if head_ctx %}
+                                    {% for h in head_ctx.earnings %}
+                                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                        <td align="center">{{ loop.index }}</td>
+                                        <td align="left">{{ h.label }}</td>
+                                        <td align="right"><input type="text" class="textbox aa-num aa-e-drawn" data-hid="{{ h.head_id }}" name="e_drawn_{{ h.head_id }}" value="{{ '%.2f'|format(h.drawn) }}" style="width:78px; text-align:right;" maxlength="10"></td>
+                                        <td align="right"><input type="text" class="textbox aa-num aa-e-due" data-hid="{{ h.head_id }}" name="e_due_{{ h.head_id }}" value="{{ '%.2f'|format(h.due) }}" style="width:78px; text-align:right;" maxlength="10"></td>
+                                        <td align="right"><input type="text" class="textbox aa-num aa-e-diff" data-hid="{{ h.head_id }}" name="e_diff_{{ h.head_id }}" value="{{ '%.2f'|format(h.diff) }}" style="width:78px; text-align:right;" maxlength="10"></td>
+                                    </tr>
+                                    {% endfor %}
+                                    {% endif %}
+                                </tbody>
+                            </table>
+                        </td>
+                        <td width="50%">
+                            <div class="tablesubheading"><span class="subheadingborderbottom">Change Deductions Head</span></div>
+                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgHeadDeductions">
+                                <thead>
+                                    <tr class="header-style">
+                                        <th width="8%">S. No.</th>
+                                        <th width="32%">Description</th>
+                                        <th width="20%">Drawn Amount</th>
+                                        <th width="20%">Due Amount</th>
+                                        <th width="20%">Difference Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbHeadDeductions">
+                                    {% if head_ctx %}
+                                    {% for h in head_ctx.deductions %}
+                                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                                        <td align="center">{{ loop.index }}</td>
+                                        <td align="left">{{ h.label }}</td>
+                                        <td align="right"><input type="text" class="textbox aa-num aa-d-drawn" data-hid="{{ h.head_id }}" data-blk="{{ '1' if h.block_sum else '0' }}" name="d_drawn_{{ h.head_id }}" value="{{ '%.2f'|format(h.drawn) }}" style="width:78px; text-align:right;" maxlength="10"></td>
+                                        <td align="right"><input type="text" class="textbox aa-num aa-d-due" data-hid="{{ h.head_id }}" data-blk="{{ '1' if h.block_sum else '0' }}" name="d_due_{{ h.head_id }}" value="{{ '%.2f'|format(h.due) }}" style="width:78px; text-align:right;" maxlength="10"></td>
+                                        <td align="right"><input type="text" class="textbox aa-num aa-d-diff" data-hid="{{ h.head_id }}" data-blk="{{ '1' if h.block_sum else '0' }}" name="d_diff_{{ h.head_id }}" value="{{ '%.2f'|format(h.diff) }}" style="width:78px; text-align:right;" maxlength="10"></td>
+                                    </tr>
+                                    {% endfor %}
+                                    {% endif %}
+                                </tbody>
+                            </table>
+
+                            <!-- Summary Box -->
+                            <table class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:12px;">
+                                <tr>
+                                    <td class="vtext" width="38%">Total Earnings</td><td class="colon" width="2%">:</td>
+                                    <td width="60%"><input type="text" id="txttotEarnings" class="textbox w-150" readonly style="text-align:right; background:#f3f3f3;" value="{{ '%.2f'|format(head_ctx.total_earnings) if head_ctx else '0.00' }}"></td>
+                                </tr>
+                                <tr>
+                                    <td class="vtext">Total Deductions</td><td class="colon">:</td>
+                                    <td><input type="text" id="txttotDeductions" class="textbox w-150" readonly style="text-align:right; background:#f3f3f3;" value="{{ '%.2f'|format(head_ctx.total_deductions) if head_ctx else '0.00' }}"></td>
+                                </tr>
+                                <tr>
+                                    <td class="vtext">IT</td><td class="colon">:</td>
+                                    <td><input type="text" name="it_amt" id="txtIT" class="textbox w-150" style="text-align:right;" maxlength="10" value="{{ '%.2f'|format(head_ctx.it_amt) if head_ctx else '0.00' }}"></td>
+                                </tr>
+                                <tr>
+                                    <td class="vtext">Net Pay</td><td class="colon">:</td>
+                                    <td><input type="text" id="txtNetPay" class="textbox w-150" readonly style="text-align:right; font-weight:bold; background:#f3f3f3;" value="{{ '%.2f'|format(head_ctx.net_pay) if head_ctx else '0.00' }}"></td>
+                                </tr>
+                            </table>
+
+                            <div style="margin-top:12px;">
+                                <input type="submit" name="action" value="UPDATE" class="button-common">
+                                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+const AA_API_DDOS = {{ url_for('payroll.api_ddos')|tojson }};
+const AA_API_DEPTS = {{ url_for('payroll.api_departments')|tojson }};
+const AA_API_GROUPS = {{ url_for('payroll.api_scheme_groups')|tojson }};
+const AA_API_SCHEMES = {{ url_for('payroll.api_scheme_codes')|tojson }};
+const AA_API_AUTOFILL = {{ url_for('payroll.api_employee_autofill')|tojson }};
+const AA_API_MONTHS = {{ url_for('payroll.api_arrear_adj_months')|tojson }};
+const AA_API_HEADS = {{ url_for('payroll.api_arrear_adj_heads')|tojson }};
+
+function aaSetOptions(sel, items, placeholder, keepVal) {
+    if (!sel) return;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = placeholder;
+    sel.appendChild(ph);
+    (items || []).forEach(function(it) {
+        const opt = document.createElement('option');
+        opt.value = String(it.id);
+        opt.textContent = String(it.name);
+        if (keepVal && String(it.id) === String(keepVal)) opt.selected = true;
+        sel.appendChild(opt);
+    });
+}
+
+function aaParseNum(v) {
+    const n = parseFloat(String(v || '0').replace(/,/g, ''));
+    return isNaN(n) ? 0 : n;
+}
+
+function aaRecalcTotals() {
+    let totE = 0;
+    document.querySelectorAll('.aa-e-diff').forEach(function(inp) { totE += aaParseNum(inp.value); });
+    let totD = 0;
+    document.querySelectorAll('.aa-d-diff').forEach(function(inp) {
+        if (inp.dataset.blk !== '1') totD += aaParseNum(inp.value);
+    });
+    const itEl = document.getElementById('txtIT');
+    const itVal = itEl ? aaParseNum(itEl.value) : 0;
+    const net = totE - totD - itVal;
+    const eEl = document.getElementById('txttotEarnings');
+    const dEl = document.getElementById('txttotDeductions');
+    const nEl = document.getElementById('txtNetPay');
+    if (eEl) eEl.value = totE.toFixed(2);
+    if (dEl) dEl.value = totD.toFixed(2);
+    if (nEl) nEl.value = net.toFixed(2);
+}
+
+function aaBindRowInputs(container) {
+    if (!container) return;
+    container.querySelectorAll('.aa-e-drawn, .aa-e-due').forEach(function(inp) {
+        inp.addEventListener('input', function() {
+            const hid = this.dataset.hid;
+            const dr = container.querySelector('input[name="e_drawn_' + hid + '"]');
+            const du = container.querySelector('input[name="e_due_' + hid + '"]');
+            const df = container.querySelector('input[name="e_diff_' + hid + '"]');
+            if (df) df.value = (aaParseNum(du && du.value) - aaParseNum(dr && dr.value)).toFixed(2);
+            aaRecalcTotals();
+        });
+    });
+    container.querySelectorAll('.aa-d-drawn, .aa-d-due').forEach(function(inp) {
+        inp.addEventListener('input', function() {
+            const hid = this.dataset.hid;
+            const dr = container.querySelector('input[name="d_drawn_' + hid + '"]');
+            const du = container.querySelector('input[name="d_due_' + hid + '"]');
+            const df = container.querySelector('input[name="d_diff_' + hid + '"]');
+            if (df) df.value = (aaParseNum(du && du.value) - aaParseNum(dr && dr.value)).toFixed(2);
+            aaRecalcTotals();
+        });
+    });
+    container.querySelectorAll('.aa-e-diff, .aa-d-diff').forEach(function(inp) {
+        inp.addEventListener('input', aaRecalcTotals);
+    });
+}
+
+function aaBuildHeadRows(tbody, list, prefix) {
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    (list || []).forEach(function(h, idx) {
+        const tr = document.createElement('tr');
+        tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+
+        const tdNo = document.createElement('td');
+        tdNo.align = 'center'; tdNo.textContent = String(idx + 1);
+        tr.appendChild(tdNo);
+
+        const tdLbl = document.createElement('td');
+        tdLbl.align = 'left'; tdLbl.textContent = String(h.label || '');
+        tr.appendChild(tdLbl);
+
+        const fields = [
+            { cls: 'aa-' + prefix + '-drawn', name: prefix + '_drawn_' + h.head_id, val: h.drawn },
+            { cls: 'aa-' + prefix + '-due',   name: prefix + '_due_' + h.head_id,   val: h.due },
+            { cls: 'aa-' + prefix + '-diff',  name: prefix + '_diff_' + h.head_id,  val: h.diff },
+        ];
+        fields.forEach(function(f) {
+            const td = document.createElement('td');
+            td.align = 'right';
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.className = 'textbox aa-num ' + f.cls;
+            inp.name = f.name;
+            inp.dataset.hid = String(h.head_id);
+            if (prefix === 'd') inp.dataset.blk = h.block_sum ? '1' : '0';
+            inp.maxLength = 10;
+            inp.style.width = '78px';
+            inp.style.textAlign = 'right';
+            inp.value = Number(f.val || 0).toFixed(2);
+            td.appendChild(inp);
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+}
+
+async function aaLoadDdos(cid, selDdo) {
+    const ddoSel = document.getElementById('aa_ddo');
+    const deptSel = document.getElementById('aa_dept');
+    if (!cid) { aaSetOptions(ddoSel, [], '--Select DDO--', ''); aaSetOptions(deptSel, [], '-- Select Department --', ''); return; }
+    const items = await fetch(AA_API_DDOS + '?controlling_id=' + encodeURIComponent(cid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+    aaSetOptions(ddoSel, items, '--Select DDO--', selDdo || '');
+    if (!selDdo) aaSetOptions(deptSel, [], '-- Select Department --', '');
+}
+
+async function aaLoadDepts(did, selDept) {
+    const deptSel = document.getElementById('aa_dept');
+    if (!did) { aaSetOptions(deptSel, [], '-- Select Department --', ''); return; }
+    const items = await fetch(AA_API_DEPTS + '?ddo_id=' + encodeURIComponent(did), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+    aaSetOptions(deptSel, items, '-- Select Department --', selDept || '');
+}
+
+async function aaLoadGroups(fid, selGrp) {
+    const grpSel = document.getElementById('aa_scheme_group');
+    const scSel = document.getElementById('aa_scheme_code');
+    if (!fid) { aaSetOptions(grpSel, [], '--Select Scheme Group--', ''); aaSetOptions(scSel, [], '-- Select Scheme Code --', ''); return; }
+    const items = await fetch(AA_API_GROUPS + '?fund_id=' + encodeURIComponent(fid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+    aaSetOptions(grpSel, items, '--Select Scheme Group--', selGrp || '');
+    if (!selGrp) aaSetOptions(scSel, [], '-- Select Scheme Code --', '');
+}
+
+async function aaLoadSchemes(fid, gid, selSc) {
+    const scSel = document.getElementById('aa_scheme_code');
+    if (!fid || !gid) { aaSetOptions(scSel, [], '-- Select Scheme Code --', ''); return; }
+    const items = await fetch(AA_API_SCHEMES + '?fund_id=' + encodeURIComponent(fid) + '&group_id=' + encodeURIComponent(gid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+    aaSetOptions(scSel, items, '-- Select Scheme Code --', selSc || '');
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const ctrlSel = document.getElementById('aa_controlling');
+    const ddoSel = document.getElementById('aa_ddo');
+    const fundSel = document.getElementById('aa_fund');
+    const grpSel = document.getElementById('aa_scheme_group');
+    const mySel = document.getElementById('aa_month_year');
+    const itEl = document.getElementById('txtIT');
+    const pnlHead = document.getElementById('pnlHead');
+
+    if (ctrlSel) ctrlSel.addEventListener('change', function() { aaLoadDdos(this.value, ''); });
+    if (ddoSel) ddoSel.addEventListener('change', function() { aaLoadDepts(this.value, ''); });
+    if (fundSel) fundSel.addEventListener('change', function() { aaLoadGroups(this.value, ''); });
+    if (grpSel) grpSel.addEventListener('change', function() { aaLoadSchemes(fundSel ? fundSel.value : '', this.value, ''); });
+    if (itEl) itEl.addEventListener('input', aaRecalcTotals);
+    aaBindRowInputs(pnlHead);
+
+    document.querySelectorAll('.lnk-change-arrear').forEach(function(a) {
+        a.addEventListener('click', async function() {
+            const aid = this.dataset.arrearId;
+            const empLbl = this.dataset.empLabel || '';
+            document.getElementById('aa_selected_arrear').value = aid;
+            const infoEl = document.getElementById('lblSelectedEmpInfo');
+            if (infoEl) infoEl.textContent = empLbl;
+            if (pnlHead) pnlHead.style.display = 'none';
+            const months = await fetch(AA_API_MONTHS + '?arrear_id=' + encodeURIComponent(aid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+            aaSetOptions(mySel, months, '-- Select Arrear Month / Year --', '');
+            const pnlMY = document.getElementById('pnlMonthYear');
+            if (pnlMY) pnlMY.style.display = '';
+        });
+    });
+
+    if (mySel) {
+        mySel.addEventListener('change', async function() {
+            const did = this.value;
+            const aid = document.getElementById('aa_selected_arrear').value;
+            if (!did || !aid) { if (pnlHead) pnlHead.style.display = 'none'; return; }
+            const resp = await fetch(AA_API_HEADS + '?arrear_id=' + encodeURIComponent(aid) + '&detail_id=' + encodeURIComponent(did), { credentials: 'same-origin' });
+            if (!resp.ok) { if (pnlHead) pnlHead.style.display = 'none'; return; }
+            const data = await resp.json();
+            aaBuildHeadRows(document.getElementById('tbHeadEarnings'), data.earnings, 'e');
+            aaBuildHeadRows(document.getElementById('tbHeadDeductions'), data.deductions, 'd');
+            document.getElementById('txttotEarnings').value = Number(data.total_earnings || 0).toFixed(2);
+            document.getElementById('txttotDeductions').value = Number(data.total_deductions || 0).toFixed(2);
+            document.getElementById('txtIT').value = Number(data.it_amt || 0).toFixed(2);
+            document.getElementById('txtNetPay').value = Number(data.net_pay || 0).toFixed(2);
+            aaBindRowInputs(pnlHead);
+            if (pnlHead) pnlHead.style.display = '';
+        });
+    }
+
+    const searchBtn = document.getElementById('btnAaEmpSearch');
+    if (searchBtn) {
+        searchBtn.addEventListener('click', async function() {
+            const msgEl = document.getElementById('lblAaInlineMsg');
+            const codeVal = (document.getElementById('aa_emp_code').value || '').trim();
+            if (!codeVal) { if (msgEl) msgEl.textContent = 'No Records Found...!!!'; return; }
+            const resp = await fetch(AA_API_AUTOFILL + '?code=' + encodeURIComponent(codeVal), { credentials: 'same-origin' });
+            if (!resp.ok) { if (msgEl) msgEl.textContent = 'No Records Found...!!!'; return; }
+            const data = await resp.json();
+            const emp = data && data.employee;
+            if (!data || !data.found || !emp) { if (msgEl) msgEl.textContent = 'No Records Found...!!!'; return; }
+            if (msgEl) msgEl.textContent = '';
+            document.getElementById('aa_emp_name').value = emp.empname || '';
+            if (emp.fk_controllingid && ctrlSel) {
+                ctrlSel.value = emp.fk_controllingid;
+                await aaLoadDdos(emp.fk_controllingid, emp.fk_ddoid || '');
+            }
+            if (emp.fk_ddoid) await aaLoadDepts(emp.fk_ddoid, emp.fk_deptid || '');
+            if (emp.fk_desgid) document.getElementById('aa_desig').value = emp.fk_desgid;
+            if (emp.fk_fundid && fundSel) {
+                fundSel.value = emp.fk_fundid;
+                await aaLoadGroups(emp.fk_fundid, emp.fk_SubGroupId || '');
+                if (emp.fk_SubGroupId) await aaLoadSchemes(emp.fk_fundid, emp.fk_SubGroupId, emp.fk_anc || '');
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

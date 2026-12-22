@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <form method="POST" action="{{ request.path }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="pk_activityid" value="{{ edit_data.pk_activityid if edit_data else '' }}">
+        <table class="form-table" width="100%">
+            <tr>
+                <td colspan="6" class="tableheading"><span class="mainheadingborderbottom">Activity Master</span></td>
+            </tr>
+            <tr><td colspan="6" height="8"></td></tr>
+            <tr>
+                <td class="vtext" style="width:16%; text-align:right;">Category</td><td class="colon">:</td>
+                <td>
+                    <select name="fk_categoryid" class="dropdown w-200" required>
+                        <option value="">-- Select Category --</option>
+                        {% for c in categories %}
+                        <option value="{{ c.id }}" {% if edit_data and edit_data.fk_categoryid == c.id %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select> <span class="required">*</span>
+                </td>
+                <td class="vtext" style="width:16%; text-align:right;">Activity Type</td><td class="colon">:</td>
+                <td>
+                    <select name="type" class="dropdown w-200" required>
+                        <option value="">-- Select Activity Type --</option>
+                        {% for t in act_types %}
+                        <option value="{{ t.id }}" {% if edit_data and edit_data.type == t.id %}selected{% endif %}>{{ t.name }}</option>
+                        {% endfor %}
+                    </select> <span class="required">*</span>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext" style="text-align:right;">Description</td><td class="colon">:</td>
+                <td>
+                    <input type="text" name="description" class="textbox w-250" maxlength="99" value="{{ edit_data.description if edit_data else '' }}" required>
+                    <span class="required">*</span>
+                </td>
+                <td class="vtext" style="text-align:right;">Display Order</td><td class="colon">:</td>
+                <td>
+                    <input type="text" name="orderby" class="textbox w-100" maxlength="4" value="{{ edit_data.orderby if edit_data else '' }}" required>
+                    <span class="required">*</span>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="6" align="center" style="padding:12px 0;">
+                    {% if perm.AllowAdd or perm.AllowUpdate %}
+                    <button type="submit" name="action" value="SAVE" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
+                    {% endif %}
+                    <a href="{{ request.path }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                </td>
+            </tr>
+        </table>
+    </form>
+
+    <div class="tablesubheading" style="background:#2d5a27; color:#fff;">Activity List</div>
+    <table class="table-grid-view" id="dgDetails">
+        <thead>
+            <tr class="header-style">
+                <th width="65">S. No.</th>
+                <th>Category</th>
+                <th>Type</th>
+                <th>Description</th>
+                <th width="110">Display Order</th>
+                <th width="70">EDIT</th>
+                <th width="80">DELETE</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                <td align="center">{{ loop.index }}</td>
+                <td>{{ r.category_name }}</td>
+                <td>{{ r.type_name }}</td>
+                <td>{{ r.description }}</td>
+                <td align="center">{{ r.orderby }}</td>
+                <td align="center">
+                    <a href="{{ request.path }}?edit_id={{ r.pk_activityid }}">
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" border="0">
+                    </a>
+                </td>
+                <td align="center">
+                    {% if perm.AllowDelete %}
+                    <form method="POST" action="{{ request.path }}" style="display:inline;" onsubmit="return confirm('Delete this SAR activity?');">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="action" value="DELETE">
+                        <input type="hidden" name="delete_id" value="{{ r.pk_activityid }}">
+                        <button type="submit" style="background:none; border:none; cursor:pointer; padding:0;">
+                            <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" border="0">
+                        </button>
+                    </form>
+                    {% else %}-{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" align="center" style="padding:14px; color:#777;">No SAR activities found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,0 +1,488 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+    <div style="padding: 10px;">
+        {% if mode == 'challan_edit' %}
+        <form method="POST" style="margin-bottom:14px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="c_pk" value="">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="15%">Bill ID</td><td class="colon">:</td><td class="required" width="18%"><input type="text" name="bill_id" id="c_bid" class="textbox w-150" required> <span class="required-star">*</span></td>
+                    <td class="vtext" width="14%">Challan No</td><td class="colon">:</td><td class="required" width="18%"><input type="text" name="challan_no" id="c_no" class="textbox w-150" required> <span class="required-star">*</span></td>
+                    <td class="vtext" width="13%">BSR Code</td><td class="colon">:</td><td width="22%"><input type="text" name="bsr_code" id="c_bsr" class="textbox w-150"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Challan Date</td><td class="colon">:</td><td><input type="date" name="challan_dt" id="c_dt" class="textbox w-150"></td>
+                    <td class="vtext">Ack No</td><td class="colon">:</td><td><input type="text" name="ack_no" id="c_ack" class="textbox w-150"></td>
+                    <td class="vtext">Fiscal Quarter</td><td class="colon">:</td><td><select name="fiscal_quarter" id="c_fq" class="dropdown w-150"><option value="1st Quarter">1st Quarter</option><option value="2nd Quarter">2nd Quarter</option><option value="3rd Quarter">3rd Quarter</option><option value="4th Quarter">4th Quarter</option></select></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="7" style="padding-top:10px;">
+                        <input type="submit" id="btnChSave" value="SAVE" class="button-common">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('c_pk').value='';document.getElementById('btnChSave').value='SAVE';">
+                    </td>
+                </tr>
+            </table>
+        </form>
+        {% endif %}
+
+        <form method="GET" style="margin-bottom:14px;">
+            <input type="hidden" name="run" value="1">
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                {% if mode == 'salary_register' %}
+                <tr>
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="report_type" class="dropdown w-250">
+                            {% for rt in ['Monthly Salary Slip', 'Monthly Salary Slip SchemeWise', 'Pay Sheet', 'Pay Sheet Excel', 'Pay Sheet SchemeWise', 'Pay Bill'] %}
+                            <option value="{{ rt }}" {{ 'selected' if filters.report_type==rt else '' }}>{{ rt }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Salary Type / No.</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="salary_type" class="dropdown w-150">
+                            <option value="Regular Salary" {{ 'selected' if filters.salary_type=='Regular Salary' else '' }}>Regular Salary</option>
+                            <option value="Stop Salary" {{ 'selected' if filters.salary_type=='Stop Salary' else '' }}>Stop Salary</option>
+                        </select>
+                        <select name="salary_no" class="dropdown w-75" style="margin-left:4px;">
+                            <option value="">No.</option>{% for n in ['1','2','3','4','5'] %}<option value="{{ n }}" {{ 'selected' if filters.salary_no==n else '' }}>{{ n }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month</td><td class="colon">:</td>
+                    <td><select name="month" class="dropdown w-200"><option value="">-- Latest --</option>{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td><select name="year" class="dropdown w-150"><option value="">-- Latest --</option>{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Controlling Office</td><td class="colon">:</td>
+                    <td><select name="controlling_id" class="dropdown w-250"><option value="">-- Select Controlling Office --</option>{% for co in lookups.controlling_offices %}<option value="{{ co.id }}" {{ 'selected' if filters.controlling_id==co.id else '' }}>{{ co.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Fund Type</td><td class="colon">:</td>
+                    <td><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in lookups.fund_types %}<option value="{{ f.id }}" {{ 'selected' if filters.fund_id==f.id else '' }}>{{ f.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Employee Code/Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode == 'deductions' %}
+                <tr>
+                    <td class="vtext" width="16%">Deduction Type</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="deduction_type" class="dropdown w-200">
+                            <option value="">-- All Deduction Types --</option>
+                            {% for dt in ['LOAN', 'ADVANCE', 'INSURANCE', 'Other Deduction', 'Income Tax', 'GPF', 'CPF', 'NPS'] %}
+                            <option value="{{ dt }}" {{ 'selected' if filters.deduction_type==dt else '' }}>{{ dt }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext" width="16%">Deduction Head</td><td class="colon">:</td>
+                    <td width="34%"><select name="head_id" class="dropdown w-250"><option value="">-- Select Deduction Head --</option>{% for h in lookups.loan_heads %}<option value="{{ h.id }}" {{ 'selected' if filters.head_id|string==h.id|string else '' }}>{{ h.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month / Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="month" class="dropdown w-150"><option value="">-- Latest --</option>{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select>
+                        <select name="year" class="dropdown w-100" style="margin-left:4px;"><option value="">Year</option>{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select>
+                    </td>
+                    <td class="vtext">Class / Bill Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="class_id" class="dropdown w-120"><option value="">All Class</option>{% for c in lookups.classes %}<option value="{{ c.id }}" {{ 'selected' if filters.class_id==c.id else '' }}>{{ c.name }}</option>{% endfor %}</select>
+                        <select name="bill_type" class="dropdown w-150" style="margin-left:4px;"><option value="Regular Bill" {{ 'selected' if filters.bill_type=='Regular Bill' else '' }}>Regular Bill</option><option value="Stop Salary Bill" {{ 'selected' if filters.bill_type=='Stop Salary Bill' else '' }}>Stop Salary Bill</option></select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Employee Code/Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode == 'bank_stmt' %}
+                <tr>
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td width="34%"><select name="report_type" class="dropdown w-200"><option value="Bank Statement">Bank Statement</option></select></td>
+                    <td class="vtext" width="16%">Bill Type</td><td class="colon">:</td>
+                    <td width="34%"><select name="bill_type" class="dropdown w-200"><option value="Regular Bill" {{ 'selected' if filters.bill_type=='Regular Bill' else '' }}>Regular Bill</option><option value="Stop Salary Bill" {{ 'selected' if filters.bill_type=='Stop Salary Bill' else '' }}>Stop Salary Bill</option></select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month / Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="month" class="dropdown w-150"><option value="">-- Latest --</option>{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select>
+                        <select name="year" class="dropdown w-100" style="margin-left:4px;"><option value="">Year</option>{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select>
+                    </td>
+                    <td class="vtext">Bank</td><td class="colon">:</td>
+                    <td><select name="bank_id" class="dropdown w-250"><option value="">-- All Banks (Cash/Cheque) --</option>{% for b in lookups.banks %}<option value="{{ b.id }}" {{ 'selected' if filters.bank_id==b.id else '' }}>{{ b.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Employee Code/Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode == 'month_year_reg' %}
+                <tr>
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="report_type" class="dropdown w-200">
+                            {% for rt in ['Salary Register', 'IT Register', 'Salary Statement'] %}
+                            <option value="{{ rt }}" {{ 'selected' if filters.report_type==rt else '' }}>{{ rt }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">PF Type</td><td class="colon">:</td>
+                    <td width="34%"><select name="pf_type" class="dropdown w-150"><option value="">-- All --</option>{% for p in ['GPF','NPS','CPF'] %}<option value="{{ p }}" {{ 'selected' if filters.pf_type==p else '' }}>{{ p }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Month / Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="from_month" class="dropdown w-120">{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.from_month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select>
+                        <select name="from_year" class="dropdown w-100" style="margin-left:4px;">{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.from_year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select>
+                    </td>
+                    <td class="vtext">To Month / Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="to_month" class="dropdown w-120">{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.to_month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select>
+                        <select name="to_year" class="dropdown w-100" style="margin-left:4px;">{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.to_year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Employee Code/Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode == 'monthly_status' %}
+                <tr>
+                    <td class="vtext" width="16%">Month</td><td class="colon">:</td>
+                    <td width="34%"><select name="month" class="dropdown w-200"><option value="">-- Latest --</option>{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">Year</td><td class="colon">:</td>
+                    <td width="34%"><select name="year" class="dropdown w-150"><option value="">-- Latest --</option>{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select></td>
+                </tr>
+
+                {% elif mode == 'arrear' %}
+                <tr>
+                    <td class="vtext" width="16%">Arrear Type</td><td class="colon">:</td>
+                    <td width="34%"><select name="arrear_type" class="dropdown w-200">{% for a in ['DA Arrear', 'Other Arrear'] %}<option value="{{ a }}" {{ 'selected' if filters.arrear_type==a else '' }}>{{ a }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="report_type" class="dropdown w-250">
+                            {% for rt in ['Due Drawn Report', 'Consolidated Report', 'GPF Deduction', 'CPF Deduction', 'NPS Deduction', 'IT Statement', 'Recovery'] %}
+                            <option value="{{ rt }}" {{ 'selected' if filters.report_type==rt else '' }}>{{ rt }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month / Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="month" class="dropdown w-150"><option value="">-- All --</option>{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select>
+                        <select name="year" class="dropdown w-100" style="margin-left:4px;"><option value="">All</option>{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select>
+                    </td>
+                    <td class="vtext">Employee Code/Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode == 'arrear_bank' %}
+                <tr>
+                    <td class="vtext" width="16%">Arrear Type</td><td class="colon">:</td>
+                    <td width="34%"><select name="arrear_type" class="dropdown w-200">{% for a in ['DA Arrear', 'Other Arrear'] %}<option value="{{ a }}" {{ 'selected' if filters.arrear_type==a else '' }}>{{ a }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td width="34%"><select name="report_type" class="dropdown w-200">{% for rt in ['Bank Statement', 'PF Bank Statement'] %}<option value="{{ rt }}" {{ 'selected' if filters.report_type==rt else '' }}>{{ rt }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month / Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="month" class="dropdown w-150"><option value="">-- All --</option>{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select>
+                        <select name="year" class="dropdown w-100" style="margin-left:4px;"><option value="">All</option>{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select>
+                    </td>
+                    <td class="vtext">Bank</td><td class="colon">:</td>
+                    <td><select name="bank_id" class="dropdown w-250"><option value="">-- Select Bank --</option>{% for b in lookups.banks %}<option value="{{ b.id }}" {{ 'selected' if filters.bank_id==b.id else '' }}>{{ b.name }}</option>{% endfor %}</select></td>
+                </tr>
+
+                {% elif mode == 'yearly_status' %}
+                <tr>
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select name="report_type" class="dropdown w-250">
+                            {% for rt in ['LTC', 'Gratuity', 'Gratuity Arrear', 'Leave Encashment', 'Leave Encashment Arrear', 'Education Allowance', 'Arrear', 'Pay Stopped Salary'] %}
+                            <option value="{{ rt }}" {{ 'selected' if filters.report_type==rt else '' }}>{{ rt }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Employee Code/Name</td><td class="colon">:</td>
+                    <td width="34%"><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode == 'post_details' %}
+                <tr>
+                    <td class="vtext" width="16%">DDO</td><td class="colon">:</td>
+                    <td width="34%"><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">Department</td><td class="colon">:</td>
+                    <td width="34%"><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for dp in lookups.departments %}<option value="{{ dp.id }}" {{ 'selected' if filters.dept_id==dp.id else '' }}>{{ dp.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td><select name="desig_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for ds in lookups.designations %}<option value="{{ ds.id }}" {{ 'selected' if filters.desig_id==ds.id else '' }}>{{ ds.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Employee Type</td><td class="colon">:</td>
+                    <td>
+                        <select name="emp_type" class="dropdown w-200">
+                            <option value="">-- All Employee --</option>
+                            <option value="Teaching" {{ 'selected' if filters.emp_type=='Teaching' else '' }}>Teaching</option>
+                            <option value="Non Teaching" {{ 'selected' if filters.emp_type=='Non Teaching' else '' }}>Non Teaching</option>
+                        </select>
+                    </td>
+                </tr>
+
+                {% elif mode == 'emp_list' %}
+                <tr>
+                    <td class="vtext" width="16%">DDO</td><td class="colon">:</td>
+                    <td width="34%"><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">Department</td><td class="colon">:</td>
+                    <td width="34%"><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for dp in lookups.departments %}<option value="{{ dp.id }}" {{ 'selected' if filters.dept_id==dp.id else '' }}>{{ dp.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Sort By</td><td class="colon">:</td>
+                    <td><select name="sort_by" class="dropdown w-200">{% for s in ['Employee Name', 'Employee Code', 'Location', 'Department', 'Designation', 'Nature Type', 'City'] %}<option value="{{ s }}" {{ 'selected' if filters.sort_by==s else '' }}>{{ s }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Employee Code/Name</td><td class="colon">:</td>
+                    <td><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode == 'retired_report' %}
+                <tr>
+                    <td class="vtext" width="16%">From Date</td><td class="colon">:</td>
+                    <td width="34%"><input type="date" name="from_date" value="{{ filters.from_date }}" class="textbox w-150"></td>
+                    <td class="vtext" width="16%">To Date</td><td class="colon">:</td>
+                    <td width="34%"><input type="date" name="to_date" value="{{ filters.to_date }}" class="textbox w-150"></td>
+                </tr>
+
+                {% elif mode == 'suspended' %}
+                <tr>
+                    <td class="vtext" width="16%">Type</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="report_type" class="dropdown w-200">
+                            <option value="">-- All (Suspended &amp; Stop Salary) --</option>
+                            <option value="Suspended" {{ 'selected' if filters.report_type=='Suspended' else '' }}>Suspended</option>
+                            <option value="Stop Salary" {{ 'selected' if filters.report_type=='Stop Salary' else '' }}>Stop Salary</option>
+                        </select>
+                    </td>
+                    <td class="vtext" width="16%">Employee Code/Name</td><td class="colon">:</td>
+                    <td width="34%"><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode == 'emp_excel' %}
+                <tr>
+                    <td class="vtext" width="16%">DDO</td><td class="colon">:</td>
+                    <td width="34%"><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">Left Status</td><td class="colon">:</td>
+                    <td width="34%"><select name="left_status" class="dropdown w-150"><option value="">-- All --</option><option value="No" {{ 'selected' if filters.left_status=='No' else '' }}>No (Active)</option><option value="Yes" {{ 'selected' if filters.left_status=='Yes' else '' }}>Yes (Left)</option></select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Select Columns</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                            {% for k, lbl in col_defs %}
+                            <label><input type="checkbox" name="cols" value="{{ k }}" {{ 'checked' if k in selected_cols else '' }}> {{ lbl }}</label>
+                            {% endfor %}
+                        </div>
+                    </td>
+                </tr>
+
+                {% elif mode == 'masters_list' %}
+                <tr>
+                    <td class="vtext" width="18%">Report Type</td><td class="colon">:</td>
+                    <td class="required" colspan="4">
+                        <select name="report_type" class="dropdown w-250">
+                            {% for lm in live_masters %}
+                            <option value="{{ lm }}" {{ 'selected' if filters.report_type==lm else '' }}>{{ lm }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+
+                {% elif mode == 'quarter_list' %}
+                <tr>
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="report_type" class="dropdown w-200">
+                            <option value="">-- All Quarters --</option>
+                            <option value="Vacant Quarter List" {{ 'selected' if filters.report_type=='Vacant Quarter List' else '' }}>Vacant Quarter List</option>
+                            <option value="Alloted Quarter List" {{ 'selected' if filters.report_type=='Alloted Quarter List' else '' }}>Alloted Quarter List</option>
+                        </select>
+                    </td>
+                    <td class="vtext" width="16%">Condition</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="condition" class="dropdown w-200">
+                            <option value="">-- Select Condition --</option>
+                            {% for c in ['Good', 'Satisfactory', 'Bad'] %}<option value="{{ c }}" {{ 'selected' if filters.condition==c else '' }}>{{ c }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">City</td><td class="colon">:</td>
+                    <td><select name="city_id" class="dropdown w-200"><option value="">-- Select City --</option>{% for c in lookups.cities %}<option value="{{ c.id }}" {{ 'selected' if filters.city_id==c.id else '' }}>{{ c.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Quarter Category</td><td class="colon">:</td>
+                    <td><select name="qcat_id" class="dropdown w-200"><option value="">-- Select Quarter Category --</option>{% for q in lookups.quarter_cats %}<option value="{{ q.id }}" {{ 'selected' if filters.qcat_id==q.id else '' }}>{{ q.name }}</option>{% endfor %}</select></td>
+                </tr>
+
+                {% elif mode == 'marriage_interest' %}
+                <tr>
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="report_type" class="dropdown w-250">
+                            <option value="Loan Interest Details" {{ 'selected' if filters.report_type=='Loan Interest Details' else '' }}>Loan Interest Details</option>
+                            <option value="Consolidated Loan Interest Transaction Details" {{ 'selected' if filters.report_type=='Consolidated Loan Interest Transaction Details' else '' }}>Consolidated Loan Interest Transaction Details</option>
+                        </select>
+                    </td>
+                    <td class="vtext" width="16%">Employee Code/Name</td><td class="colon">:</td>
+                    <td width="34%"><input type="text" name="emp_code" value="{{ filters.emp_code }}" class="textbox w-200"></td>
+                </tr>
+
+                {% elif mode in ('challan_edit', 'challan_report') %}
+                <tr>
+                    {% if mode == 'challan_report' %}
+                    <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="report_type" class="dropdown w-200">
+                            {% for rt in ['Challan', 'Challan Consolidate', 'Challan Adjustment'] %}<option value="{{ rt }}" {{ 'selected' if filters.report_type==rt else '' }}>{{ rt }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    {% else %}
+                    <td class="vtext" width="16%">Bill ID</td><td class="colon">:</td><td width="34%"><input type="text" name="bill_id" value="{{ filters.bill_id }}" class="textbox w-150"></td>
+                    {% endif %}
+                    <td class="vtext" width="16%">Fiscal Quarter</td><td class="colon">:</td>
+                    <td width="34%"><select name="quarter" class="dropdown w-150"><option value="">-- Select Quarter --</option>{% for q in ['1st Quarter','2nd Quarter','3rd Quarter','4th Quarter'] %}<option value="{{ q }}" {{ 'selected' if filters.quarter==q else '' }}>{{ q }}</option>{% endfor %}</select></td>
+                </tr>
+
+                {% elif mode == 'classwise' %}
+                <tr>
+                    <td class="vtext" width="16%">Class</td><td class="colon">:</td>
+                    <td width="34%"><select name="class_id" class="dropdown w-200"><option value="">-- Select Class --</option>{% for c in lookups.classes %}<option value="{{ c.id }}" {{ 'selected' if filters.class_id==c.id else '' }}>{{ c.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext" width="16%">Controlling Office</td><td class="colon">:</td>
+                    <td width="34%"><select name="controlling_id" class="dropdown w-200"><option value="">-- Select Controlling Office --</option>{% for co in lookups.controlling_offices %}<option value="{{ co.id }}" {{ 'selected' if filters.controlling_id==co.id else '' }}>{{ co.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">DDO</td><td class="colon">:</td>
+                    <td><select name="ddo_id" class="dropdown w-200"><option value="">-- Select DDO --</option>{% for d in lookups.ddos %}<option value="{{ d.id }}" {{ 'selected' if filters.ddo_id==d.id else '' }}>{{ d.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td><select name="dept_id" class="dropdown w-200"><option value="">-- Select Department --</option>{% for dp in lookups.departments %}<option value="{{ dp.id }}" {{ 'selected' if filters.dept_id==dp.id else '' }}>{{ dp.name }}</option>{% endfor %}</select></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Designation</td><td class="colon">:</td>
+                    <td><select name="desig_id" class="dropdown w-200"><option value="">-- Select Designation --</option>{% for ds in lookups.designations %}<option value="{{ ds.id }}" {{ 'selected' if filters.desig_id==ds.id else '' }}>{{ ds.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">From / To Month</td><td class="colon">:</td>
+                    <td>
+                        <select name="from_month" class="dropdown w-120">{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.from_month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select>
+                        to
+                        <select name="to_month" class="dropdown w-120">{% for m in lookups.months %}<option value="{{ m.id }}" {{ 'selected' if filters.to_month|string==m.id|string else '' }}>{{ m.name }}</option>{% endfor %}</select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Year</td><td class="colon">:</td>
+                    <td><select name="from_year" class="dropdown w-150">{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.from_year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select></td>
+                    <td class="vtext">To Year</td><td class="colon">:</td>
+                    <td><select name="to_year" class="dropdown w-150">{% for y in lookups.years %}<option value="{{ y.id }}" {{ 'selected' if filters.to_year|string==y.id|string else '' }}>{{ y.name }}</option>{% endfor %}</select></td>
+                </tr>
+                {% endif %}
+
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        {% if mode == 'post_details' %}
+                        <button type="submit" name="view_mode" value="SCHEME WISE" class="button-common" style="margin-left:6px;">SCHEME WISE</button>
+                        <button type="submit" name="view_mode" value="CONSOLIDATE WISE" class="button-common" style="margin-left:6px;">CONSOLIDATE WISE</button>
+                        {% endif %}
+                        {% if mode != 'challan_edit' %}
+                        <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">VIEW REPORT (PDF)</button>
+                        <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+                        {% endif %}
+                        <a href="{{ request.path }}" class="button-common" style="margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div class="tablesubheading"><span class="subheadingborderbottom">Report Output ({{ rows|length }} records){% if filters.report_type %} — {{ filters.report_type }}{% endif %}</span></div>
+        {% if mode == 'salary_register' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Designation</th><th>Department</th><th>Fund Type</th><th>Basic</th><th>Gross</th><th>Deductions</th><th>Net Pay</th><th width="6%">SLIP</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.designation }}</td><td align="left">{{ r.department }}</td><td>{{ r.fund_type }}</td><td align="right">{{ "%.2f"|format(r.basic or 0) }}</td><td align="right">{{ "%.2f"|format(r.gross or 0) }}</td><td align="right">{{ "%.2f"|format(r.deductions or 0) }}</td><td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td><td><a href="{{ url_for('payroll.salary_slip', sal_id=r.id, export='pdf') }}" target="_blank" title="Crystal PDF Salary Slip"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a></td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'deductions' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Department</th><th>DDO</th><th>Deduction Head</th><th>Amount</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td><td align="left">{{ r.ddo }}</td><td align="left">{{ r.head_name }}</td><td align="right"><b>{{ "%.2f"|format(r.amount or 0) }}</b></td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode in ('bank_stmt', 'arrear_bank') %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="6%">S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Bank Name</th><th>IFSC</th><th>Account No</th><th>Net Amount</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.bankname }}</td><td>{{ r.ifsc_code }}</td><td>{{ r.bankacno }}</td><td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'monthly_status' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="6%">S.No.</th><th>DDO</th><th>Employees</th><th>Gross Total</th><th>Total Deductions</th><th>Net Pay</th><th>Locked</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td align="left"><b>{{ r.ddo }}</b></td><td>{{ r.emp_count }}</td><td align="right">{{ "%.2f"|format(r.gross_total or 0) }}</td><td align="right">{{ "%.2f"|format(r.ded_total or 0) }}</td><td align="right"><b>{{ "%.2f"|format(r.net_total or 0) }}</b></td><td>{{ r.locked_count }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'classwise' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="6%">S.No.</th><th>Class</th><th>Employees</th><th>Salary Rows</th><th>Total Basic</th><th>Total Gross</th><th>Total Ded.</th><th>Total Net</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td align="left"><b>{{ r.class_name }}</b></td><td>{{ r.emp_count }}</td><td>{{ r.salary_rows }}</td><td align="right">{{ "%.2f"|format(r.total_basic or 0) }}</td><td align="right">{{ "%.2f"|format(r.total_gross or 0) }}</td><td align="right">{{ "%.2f"|format(r.total_ded or 0) }}</td><td align="right"><b>{{ "%.2f"|format(r.total_net or 0) }}</b></td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'arrear' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Month/Year</th><th>From</th><th>To</th><th>Gross</th><th>NPS/PF</th><th>IT</th><th>Net Pay</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td>{{ r.fk_monthId }}/{{ r.fk_yearId }}</td><td>{{ r.fromdate }}</td><td>{{ r.todate }}</td><td align="right">{{ "%.2f"|format(r.gross or 0) }}</td><td align="right">{{ "%.2f"|format(r.tot_nps or 0) }}</td><td align="right">{{ "%.2f"|format(r.it_amt or 0) }}</td><td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode in ('emp_list', 'retired_report') %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Designation</th><th>Department</th><th>DDO</th><th>{{ 'Left Date' if mode=='retired_report' else 'Nature' }}</th><th>Basic</th><th>Bank A/C</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.designation }}</td><td align="left">{{ r.department }}</td><td align="left">{{ r.ddo }}</td><td>{{ r.leftdate if mode=='retired_report' else r.nature }}</td><td align="right">{{ "%.2f"|format(r.basic or 0) }}</td><td>{{ r.bankaccountno }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'suspended' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Designation</th><th>Department</th><th>Suspended</th><th>Stop Salary</th><th>Effective Date</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.designation }}</td><td align="left">{{ r.department }}</td><td>{{ 'Yes' if r.suspended else 'No' }}</td><td>{{ 'Yes' if r.stopsalary else 'No' }}</td><td>{{ r.eff_date or '-' }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode in ('masters_list', 'yearly_status', 'post_details', 'month_year_reg', 'emp_excel') %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style">{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for r in (grid_rows if grid_rows is defined else rows) %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">{% for v in r %}<td align="{{ 'center' if loop.first else 'left' }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'quarter_list' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>City</th><th>Category</th><th>Quarter No</th><th>Area</th><th>Condition</th><th>Allotted</th><th>Allottee</th><th>Rent</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td align="left">{{ r.city_name }}</td><td align="left">{{ r.cat_name }}</td><td><b>{{ r.quarterno }}</b></td><td>{{ r.carpetarea }}</td><td>{{ r.cond_label }}</td><td>{{ 'Yes' if r.isallotted else 'No' }}</td><td align="left">{{ (r.allottee_code ~ ' ' ~ r.allottee_name).strip() or '-' }}</td><td align="right">{{ r.rent }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode == 'marriage_interest' %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Emp Code</th><th>Name</th><th>Department</th><th>Fin Year</th><th>Opening Bal</th><th>Closing Bal</th><th>Interest</th></tr></thead>
+            <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td>{{ r.empcode }}</td><td align="left"><b>{{ r.empname }}</b></td><td align="left">{{ r.department }}</td><td>{{ r.fk_finid }}</td><td align="right">{{ r.opningbal }}</td><td align="right">{{ r.closingbal }}</td><td align="right">{{ r.loaninterest }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% elif mode in ('challan_edit', 'challan_report') %}
+        <table class="table-grid-view" width="100%">
+            <thead><tr class="header-style"><th width="5%">S.No.</th><th>Bill ID</th><th>Challan No</th><th>BSR Code</th><th>Challan Date</th><th>Ack No</th><th>Quarter</th>{% if mode=='challan_edit' %}<th width="6%">EDIT</th><th width="6%">DELETE</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for r in rows %}
+            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <td>{{ loop.index }}</td><td>{{ r.Fk_BillId }}</td><td><b>{{ r.ChallanNo }}</b></td><td>{{ r.bsr_code }}</td><td>{{ r.challan_dt }}</td><td>{{ r.ack_no }}</td><td>{{ r.fiscal_quarter }}</td>
+                {% if mode == 'challan_edit' %}
+                <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" onclick="document.getElementById('c_pk').value='{{ r.id }}';document.getElementById('c_bid').value='{{ r.Fk_BillId|e }}';document.getElementById('c_no').value='{{ r.ChallanNo|e }}';document.getElementById('c_bsr').value='{{ r.bsr_code|e }}';document.getElementById('c_dt').value='{{ r.challan_dt or '' }}';document.getElementById('c_ack').value='{{ r.ack_no|e }}';document.getElementById('c_fq').value='{{ r.fiscal_quarter or '1st Quarter' }}';document.getElementById('btnChSave').value='UPDATE';window.scrollTo(0,0);"></td>
+                <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this challan?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -100,8 +100,15 @@
         </table>
     </form>
 
-    <form method="post" action="{{ url_for('examination.coe_marks_approval', **filters) }}" id="approveForm">
+    <form method="post" action="{{ url_for('examination.coe_marks_approval') }}" id="approveForm" onsubmit="syncCoeApproveFilters()">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="APPROVE">
+        <input type="hidden" name="college_id" id="hdnCollege" value="{{ filters.college_id }}">
+        <input type="hidden" name="session_id" id="hdnSession" value="{{ filters.session_id }}">
+        <input type="hidden" name="degree_id" id="hdnDegree" value="{{ filters.degree_id }}">
+        <input type="hidden" name="class_id" id="hdnClass" value="{{ filters.class_id }}">
+        <input type="hidden" name="exam_type" id="hdnExamType" value="{{ filters.exam_type }}">
+        <input type="hidden" name="exam_category" id="hdnExamCategory" value="{{ filters.exam_category }}">
         
         <table class="form-table" width="100%" style="margin-top:20px;">
             <tr>
@@ -162,7 +169,40 @@
 </div>
 
 <script>
+function syncCoeApproveFilters() {
+    document.getElementById('hdnCollege').value = document.getElementById('ddlCollege').value;
+    document.getElementById('hdnSession').value = document.getElementById('ddlSession').value;
+    document.getElementById('hdnDegree').value = document.getElementById('ddlDegree').value;
+    document.getElementById('hdnClass').value = document.getElementById('ddlSemester').value;
+    document.getElementById('hdnExamType').value = document.getElementById('ddlExamType').value;
+    var chk = document.querySelector('input[name="exam_category"]:checked');
+    document.getElementById('hdnExamCategory').value = chk ? chk.value : '1';
+}
+
+function ajaxLoadDegrees(collegeId) {
+    var ddl = document.getElementById('ddlDegree');
+    ddl.textContent = '';
+    var d0 = document.createElement('option');
+    d0.value = '';
+    d0.textContent = '-- Select Degree --';
+    ddl.appendChild(d0);
+    if (!collegeId) return;
+    fetch(`{{ url_for('examination.api_ext_degrees') }}?college_id=${encodeURIComponent(collegeId)}`)
+        .then(r => r.json())
+        .then(rows => {
+            rows.forEach(d => {
+                var o = document.createElement('option');
+                o.value = d.id;
+                o.textContent = d.name;
+                ddl.appendChild(o);
+            });
+        });
+}
+
+function ajaxLoadBranches() {}
+
 function loadCourses() {
+    syncCoeApproveFilters();
     var coll = document.getElementById('ddlCollege').value;
     var sess = document.getElementById('ddlSession').value;
     var deg = document.getElementById('ddlDegree').value;
@@ -175,7 +215,7 @@ function loadCourses() {
         return;
     }
 
-    var url = `{{ url_for('examination.get_coe_approval_courses') }}?college_id=${coll}&session_id=${sess}&degree_id=${deg}&class_id=${cls}&exam_type=${exType}&exam_category=${cat}`;
+    var url = `{{ url_for('examination.get_coe_approval_courses') }}?college_id=${encodeURIComponent(coll)}&session_id=${encodeURIComponent(sess)}&degree_id=${encodeURIComponent(deg)}&class_id=${encodeURIComponent(cls)}&exam_type=${encodeURIComponent(exType)}&exam_category=${encodeURIComponent(cat)}`;
     
     fetch(url)
         .then(r => r.json())
@@ -188,6 +228,16 @@ function loadCourses() {
             renderTable('approvedBody', data.approved, false);
         });
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    var coll = document.getElementById('ddlCollege').value;
+    var sess = document.getElementById('ddlSession').value;
+    var deg = document.getElementById('ddlDegree').value;
+    var cls = document.getElementById('ddlSemester').value;
+    if (coll && sess && deg && cls) {
+        loadCourses();
+    }
+});
 
 function renderTable(tbodyId, data, isPending) {
     var tbody = document.getElementById(tbodyId);
