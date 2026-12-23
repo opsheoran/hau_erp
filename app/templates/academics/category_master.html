@@ -79,13 +79,16 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function editC(c) {
     document.getElementById('c_id').value = c.id;
-    document.getElementById('c_name').value = c.name;
-    document.getElementById('c_code').value = c.code || '';
+    document.getElementById('c_name').value = (c.name || '').trim();
+    document.getElementById('c_code').value = (c.code || '').trim();
     document.getElementById('btn_save').value = 'UPDATE';
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 function resetForm() {
     document.getElementById('c_id').value = '';

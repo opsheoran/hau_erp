@@ -73,7 +73,7 @@
                     <td class="vtext">Number of Batches</td>
                     <td class="colon">:</td>
                     <td colspan="4">
-                        <input type="number" name="count" id="b_count" min="1" max="20" class="textbox w-100" required oninput="renderBatchDetailRows()">
+                        <input type="text" name="count" id="b_count" maxlength="1" class="textbox w-100" required oninput="this.value=this.value.replace(/[^1-9]/g,''); renderBatchDetailRows()">
                         <span class="required">*</span>
                     </td>
                 </tr>
@@ -229,7 +229,7 @@ function renderBatchDetailRows(explicitNames) {
         const tr = tbody.insertRow();
         tr.className = i % 2 === 0 ? 'item-style' : 'item-style-alt';
         const val = names[i] ? (names[i].name_of_batch || names[i]) : ('Batch ' + (i + 1));
-        tr.innerHTML = `<td align="center">${i + 1}</td><td><input type="text" name="batch_name[]" class="textbox w-250" value="${String(val).replace(/"/g, '&quot;')}" required></td>`;
+        tr.innerHTML = `<td align="center">${i + 1}</td><td><input type="text" name="batch_name[]" maxlength="15" class="textbox w-250" value="${String(val).replace(/"/g, '&quot;')}" required></td>`;
     }
     wrap.style.display = 'block';
 }

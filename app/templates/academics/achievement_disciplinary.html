@@ -6,78 +6,216 @@
     </div>
 
     <div style="padding: 15px;">
-        <form method="GET">
-            <table class="form-table">
+        <form method="GET" id="searchAchDisForm" onsubmit="return validateShowForm();">
+            <input type="hidden" name="show" value="1">
+            <table class="form-table" width="100%">
                 <tr>
-                    <td class="vtext" width="20%">Search Student</td>
-                    <td class="colon">:</td>
+                    <td class="vtext" width="16%"></td>
+                    <td class="colon"></td>
                     <td>
-                        <input type="text" name="enrollment_no" class="textbox w-200" maxlength="20" placeholder="Admission/Enrollment No." value="{{ request.args.get('enrollment_no', '') }}" required>
-                        <input type="submit" value="Show" class="button-common" style="margin-left:5px;">
-                        <input type="button" value="Reset" class="button-common" onclick="location.href='{{ url_for('academics.achievement_disciplinary') }}'" style="margin-left:5px;">
+                        <input type="text" name="enrollment_no" id="R_txtenrollmentNo" class="textbox w-200" maxlength="20" value="{{ enrollment_no or '' }}" required>
+                        <label style="margin-left:12px; font-size:11px; cursor:pointer;">
+                            <input type="radio" name="search_by" value="A" {% if search_by == 'A' %}checked{% endif %}> Admission No
+                        </label>
+                        <label style="margin-left:10px; font-size:11px; cursor:pointer;">
+                            <input type="radio" name="search_by" value="R" {% if search_by != 'A' %}checked{% endif %}> Registration No.
+                        </label>
                     </td>
                 </tr>
                 <tr>
-                    <td></td><td></td>
-                    <td style="font-size:11px;">
-                        <label><input type="radio" name="ach_dis" value="A" checked> Achievement</label>
-                        <label style="margin-left:15px;"><input type="radio" name="ach_dis" value="D"> Disciplinary</label>
+                    <td class="vtext"></td>
+                    <td class="colon"></td>
+                    <td style="font-size:11px; padding-top:4px;">
+                        <label style="cursor:pointer;">
+                            <input type="radio" name="ach_dis" id="RBAchivement" value="A" {% if ach_dis == 'A' %}checked{% endif %}> Achivement
+                        </label>
+                        <label style="margin-left:14px; cursor:pointer;">
+                            <input type="radio" name="ach_dis" id="RBDisciplinary" value="D" {% if ach_dis == 'D' %}checked{% endif %}> Disciplinary
+                        </label>
+                        <span class="required" style="margin-left:4px;">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;">
+                        <input type="submit" value="Show" class="button-common" style="width:80px;">
+                        <input type="button" value="Reset" class="button-common" onclick="location.href='{{ url_for('academics.achievement_disciplinary') }}'" style="margin-left:6px; width:80px;">
                     </td>
                 </tr>
             </table>
         </form>
 
-        {% if student %}
-        <div style="margin-top:20px; border:1px solid #ddd; padding:10px; background:#f9f9f9;">
-            <table width="100%">
-                <tr>
-                    <td width="15%" class="vtext">Name</td><td>: {{ student.fullname }}</td>
-                    <td width="15%" class="vtext">Adm No.</td><td>: {{ student.AdmissionNo }}</td>
-                </tr>
-            </table>
+        {% if show and student %}
+        <div style="margin-top:14px; border:1px solid #c9d9ea; padding:8px 12px; background:#f4f8fc; font-size:11px;">
+            <b>Student Name:</b> {{ student.fullname }} &nbsp;|&nbsp;
+            <b>Enrollment No.:</b> {{ student.enrollmentno or '' }} &nbsp;|&nbsp;
+            <b>Admission No.:</b> {{ student.AdmissionNo or '' }}
         </div>
 
-        <div style="margin-top:20px;">
-            <table class="table-grid-view" width="100%" id="achTable">
+        <form method="POST" id="entryForm" style="margin-top:14px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="sid" value="{{ student.pk_sid }}">
+            <input type="hidden" name="enrollment_no" value="{{ enrollment_no }}">
+            <input type="hidden" name="search_by" value="{{ search_by }}">
+            <input type="hidden" name="ach_dis" value="{{ ach_dis }}">
+
+            {% if ach_dis == 'A' %}
+            <table class="table-grid-view" width="100%" id="gvAchievement">
                 <thead>
                     <tr class="header-style">
-                        <th width="5%">S.No.</th>
-                        <th width="20%">Category</th>
-                        <th>Details/Achievement</th>
-                        <th width="15%">Date</th>
-                        <th width="10%">DEL</th>
+                        <th width="6%">S.No.</th>
+                        <th>Activity/Participation</th>
+                        <th width="25%">Activity Type</th>
+                        <th width="22%">Prize Type</th>
                     </tr>
                 </thead>
                 <tbody id="achBody">
                     <tr class="item-style">
-                        <td align="center">1</td>
-                        <td>
-                            <select name="cat[]" class="textbox w-200 w-150">
-                                <option value="Sports">Sports</option>
-                                <option value="Cultural">Cultural</option>
-                                <option value="Academic">Academic</option>
+                        <td align="center" class="sno">1</td>
+                        <td><input type="text" name="activity[]" class="textbox" style="width:95%;"></td>
+                        <td align="center">
+                            <select name="activity_type[]" class="dropdown w-200">
+                                <option value="">---Select Activity Type---</option>
+                                {% for at in activity_types %}<option value="{{ at.id }}">{{ at.name }}</option>{% endfor %}
                             </select>
                         </td>
-                        <td><textarea name="dtl[]" class="textbox" style="width:95%; height:30px;"></textarea></td>
-                        <td align="center" style="white-space:nowrap;">
-                            <input type="text" name="date[]" id="ach_date_1" class="textbox w-120 datepicker" maxlength="10" placeholder="DD/MM/YYYY">
-                            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('ach_date_1').focus();">
+                        <td align="center">
+                            <select name="prize_type[]" class="dropdown w-150">
+                                <option value="">---Select Prize---</option>
+                                {% for p in prizes %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+                            </select>
                         </td>
-                        <td align="center"><img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer"></td>
                     </tr>
                 </tbody>
             </table>
-            <div style="text-align:right; margin-top:5px;">
-                <input type="button" value="ADD MORE" class="button-common" style="width:100px;">
+            <div style="margin-top:12px;">
+                <input type="submit" value="Save" class="button-common" style="width:80px;">
+                <input type="button" value="View" class="button-common" style="width:80px; margin-left:6px;" onclick="toggleExistingView()">
+                <input type="button" value="Reset" class="button-common" style="width:80px; margin-left:6px;" onclick="document.getElementById('entryForm').reset();">
+                <input type="button" value="Add More" class="button-common" style="width:90px; margin-left:6px;" onclick="addAchRow()">
             </div>
-            
-            <div style="text-align:center; margin-top:20px;">
-                <input type="button" value="SAVE RECORD" class="button-common" style="width:150px; background:#3c8dbc; color:white;">
+            {% elif ach_dis == 'D' %}
+            <table class="table-grid-view" width="100%" id="gvDisciplinary">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th>
+                        <th>Complaint detail</th>
+                        <th>Reported by with date</th>
+                        <th width="20%">Level of complaint</th>
+                        <th>Disci. action taken</th>
+                    </tr>
+                </thead>
+                <tbody id="discBody">
+                    <tr class="item-style">
+                        <td align="center" class="sno">1</td>
+                        <td><textarea name="complaint[]" class="textbox" style="width:95%; height:34px;"></textarea></td>
+                        <td><textarea name="reported_by[]" class="textbox" style="width:95%; height:34px;"></textarea></td>
+                        <td align="center">
+                            <select name="complaint_level[]" class="dropdown w-150">
+                                <option value="">---Select Complain Type---</option>
+                                {% for lv in complaint_levels %}<option value="{{ lv.id }}">{{ lv.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td><textarea name="action_taken[]" class="textbox" style="width:95%; height:34px;"></textarea></td>
+                    </tr>
+                </tbody>
+            </table>
+            <div style="margin-top:12px;">
+                <input type="submit" value="Save" class="button-common" style="width:80px;">
+                <input type="button" value="View" class="button-common" style="width:80px; margin-left:6px;" onclick="toggleExistingView()">
+                <input type="button" value="Reset" class="button-common" style="width:80px; margin-left:6px;" onclick="document.getElementById('entryForm').reset();">
+                <input type="button" value="Add More" class="button-common" style="width:90px; margin-left:6px;" onclick="addDiscRow()">
             </div>
+            {% endif %}
+        </form>
+
+        <div id="existingRecordsWrap" style="display:none; margin-top:18px;">
+            <div class="tablesubheading">Existing Records</div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th>
+                        {% if ach_dis == 'A' %}
+                        <th>Activity/Participation</th>
+                        <th>Activity Type</th>
+                        <th>Prize Type</th>
+                        {% else %}
+                        <th>Complaint detail</th>
+                        <th>Reported by with date</th>
+                        <th>Disci. action taken</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in existing_records %}
+                    <tr class="{{ loop.cycle('item-style', 'item-style-alt') }}">
+                        <td align="center">{{ loop.index }}</td>
+                        {% if ach_dis == 'A' %}
+                        <td>{{ r.Activity }}</td>
+                        <td>{{ r.activity_type_name }}</td>
+                        <td align="center">{{ r.prize_name }}</td>
+                        {% else %}
+                        <td>{{ r.ComplaintDetail }}</td>
+                        <td>{{ r.ReportedByAndDate }}</td>
+                        <td>{{ r.DisciplinaryActionTaken }}</td>
+                        {% endif %}
+                    </tr>
+                    {% else %}
+                    <tr class="item-style"><td colspan="4" align="center" style="color:#777; padding:10px;">No records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
-        {% elif request.args.get('enrollment_no') %}
-        <div style="text-align:center; padding:30px; color:red;">Student not found.</div>
+        {% elif show and enrollment_no %}
+        <div style="text-align:center; padding:25px; color:red; font-size:11px;">Student not found.</div>
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function validateShowForm() {
+    const en = (document.getElementById('R_txtenrollmentNo').value || '').trim();
+    if (!en) {
+        alert('Please enter Admission / Registration No.');
+        return false;
+    }
+    const sel = document.querySelector('input[name="ach_dis"]:checked');
+    if (!sel) {
+        alert('Select Achivement or Disciplinary option!');
+        return false;
+    }
+    return true;
+}
+
+function toggleExistingView() {
+    const el = document.getElementById('existingRecordsWrap');
+    if (el) el.style.display = (el.style.display === 'none') ? 'block' : 'none';
+}
+
+function addAchRow() {
+    const tbody = document.getElementById('achBody');
+    if (!tbody || !tbody.rows.length) return;
+    const clone = tbody.rows[0].cloneNode(true);
+    clone.querySelectorAll('input').forEach(i => i.value = '');
+    clone.querySelectorAll('select').forEach(s => s.selectedIndex = 0);
+    clone.className = tbody.rows.length % 2 === 0 ? 'item-style' : 'item-style-alt';
+    const sno = clone.querySelector('.sno');
+    if (sno) sno.textContent = String(tbody.rows.length + 1);
+    tbody.appendChild(clone);
+}
+
+function addDiscRow() {
+    const tbody = document.getElementById('discBody');
+    if (!tbody || !tbody.rows.length) return;
+    const clone = tbody.rows[0].cloneNode(true);
+    clone.querySelectorAll('textarea').forEach(t => t.value = '');
+    clone.querySelectorAll('select').forEach(s => s.selectedIndex = 0);
+    clone.className = tbody.rows.length % 2 === 0 ? 'item-style' : 'item-style-alt';
+    const sno = clone.querySelector('.sno');
+    if (sno) sno.textContent = String(tbody.rows.length + 1);
+    tbody.appendChild(clone);
+}
+</script>
 {% endblock %}

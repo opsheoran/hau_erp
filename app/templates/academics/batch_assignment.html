@@ -67,7 +67,7 @@
                         <td class="colon">:</td>
                         <td>
                             <select id="ddlYear" class="textbox w-200 w-150" disabled>
-                                <option value="1">First</option>
+                                <option value="">--Select Year--</option>
                             </select>
                         </td>
                     </tr>
@@ -86,7 +86,7 @@
                         <td class="colon">:</td>
                         <td class="required">
                             <select name="batch_id" id="ddlBatch" class="textbox w-200 w-200">
-                                <option value="0" {% if not filters.batch_id or filters.batch_id == '0' %}selected{% endif %}>ALL</option>
+                                <option value="0" {% if not filters.batch_id or filters.batch_id == '0' %}selected{% endif %}>-- Select Batch Name --</option>
                                 {% for b in lookups.batches %}
                                 {% if b.name|upper != 'ALL' %}
                                 <option value="{{ b.id }}" {% if filters.batch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
@@ -183,6 +183,9 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function setSingleOpt(sel, val, txt) {
     sel.replaceChildren();

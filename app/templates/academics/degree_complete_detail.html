@@ -117,27 +117,42 @@
         <br><br>
         <div class="tablesubheading" style="margin-top:6px;">List of Student Degree Completed</div>
         <div style="width: 100%; overflow: auto; border:1px solid #D4D4D4; margin-bottom: 20px;">
-            <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" width="100%" id="gvDgcompleted" style="border:1px solid #D4D4D4;border-collapse:collapse;">
+            <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" width="100%" id="gvDgcompletedEdit" style="border:1px solid #D4D4D4;border-collapse:collapse;">
                 <thead>
                     <tr class="header-style">
-                        <th width="5%">S.No.</th>
-                        <th width="20%">Enrollment No.</th>
-                        <th align="left">Student Name</th>
-                        <th width="20%">Specialization</th>
-                        <th width="15%" align="center">Degree Complete Date</th>
+                        <th width="6%">S.No.</th>
+                        <th>College</th>
+                        <th>Degree</th>
+                        <th width="14%">Academic Session</th>
+                        <th width="15%">Degree Complete Date</th>
+                        <th width="6%">EDIT</th>
+                        <th width="6%">DELETE</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for s in completed_students %}
+                    {% for item in completed_batches %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index }}</td>
-                        <td align="center">{{ s.enrollmentno or s.AdmissionNo }}</td>
-                        <td align="left">{{ s.fullname }}</td>
-                        <td align="center">{{ s.Branchname or 'N/A' }}</td>
-                        <td align="center">{{ s.dgcompleteddate.strftime('%d/%m/%Y') if s.dgcompleteddate else 'N/A' }}</td>
+                        <td align="left">{{ item.collegename }}</td>
+                        <td align="left">{{ item.degreename }}</td>
+                        <td align="center">{{ item.sessionname }}</td>
+                        <td align="center">{{ item.comp_date_dmy or '' }}</td>
+                        <td align="center">
+                            <a href="{{ url_for('academics.degree_complete_detail', college_id=item.fk_collegeId, session_id=item.fk_SessionId, degree_id=item.fk_degreeId, semester_id=item.fk_DegreeCycleId or '', completion_date=item.comp_date_dmy or '', view=1) }}" title="Edit">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" border="0" alt="Edit">
+                            </a>
+                        </td>
+                        <td align="center">
+                            <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="action" value="DELETE">
+                                <input type="hidden" name="id" value="{{ item.PK_SDCId }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
+                            </form>
+                        </td>
                     </tr>
                     {% else %}
-                    <tr class="item-style"><td colspan="5" align="center" style="padding:10px; color:#999;">No degree completed students found.</td></tr>
+                    <tr class="item-style"><td colspan="7" align="center" style="padding:10px; color:#999;">No degree completed records found.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -199,6 +214,9 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function setSingleOpt(sel, val, txt) {
     sel.replaceChildren();
@@ -251,15 +269,8 @@ function onDegreeChange(degreeId) {
         .then(data => {
             if (data.minsem !== undefined && data.maxsem !== undefined) {
                 let min_class = 4;
-                let max_class = 8;
-
-                if (data.degreetype === 'Doctorate') {
-                    min_class = 7;
-                    max_class = 12;
-                } else if (data.degreetype === 'Bachelors' || data.isug === 'B') {
-                    min_class = 8;
-                    max_class = 12;
-                }
+                let max_class = parseInt(data.minsem, 10) || parseInt(data.maxsem, 10) || 8;
+                if (max_class < min_class) min_class = 1;
 
                 fetch(`/academics/api/get_semesters_range/${min_class}/${max_class}`)
                     .then(r => r.json())

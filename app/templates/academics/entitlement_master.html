@@ -24,7 +24,7 @@
                 </tr>
                 <tr>
                     <td class="vtext">Order No.</td><td class="colon">:</td>
-                    <td><input type="number" name="order" id="e_order" class="textbox w-150" value="1" min="0" max="999999999" required> <span class="required-star">*</span></td>
+                    <td><input type="text" name="order" id="e_order" class="textbox w-150" maxlength="9" onkeypress="return /[0-9]/.test(event.key)" required> <span class="required-star">*</span></td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
@@ -77,13 +77,16 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function editE(e) {
     document.getElementById('e_id').value = e.pk_entitleid;
-    document.getElementById('e_name').value = e.Entitlement_Name;
-    document.getElementById('e_order').value = e.orderno;
+    document.getElementById('e_name').value = (e.Entitlement_Name || '').trim();
+    document.getElementById('e_order').value = e.orderno !== null && e.orderno !== undefined ? e.orderno : '';
     document.getElementById('btn_save').value = 'UPDATE';
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 function resetForm() {
     document.getElementById('e_id').value = '';

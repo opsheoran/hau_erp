@@ -29,6 +29,14 @@
                         <input type="button" value="View" class="button-common" onclick="viewBackCourses()" style="margin-left:5px;">
                     </td>
                 </tr>
+                <tr id="studentInfoRow" style="display:none;">
+                    <td colspan="6" style="padding: 6px 10px; background: #f4f8fc; border: 1px solid #c9d9ea; font-size: 11px;">
+                        <b>Name:</b> <span id="si_name"></span> &nbsp;|&nbsp;
+                        <b>College:</b> <span id="si_college"></span> &nbsp;|&nbsp;
+                        <b>Degree:</b> <span id="si_degree"></span> &nbsp;|&nbsp;
+                        <b>semester:</b> <span id="si_sem"></span>
+                    </td>
+                </tr>
                 <tr>
                     <td class="vtext">Course Code</td>
                     <td class="colon">:</td>
@@ -117,10 +125,17 @@ function validateStudent() {
             if (data.success) {
                 studentValidated = true;
                 document.getElementById('student_name').innerText = data.name;
+                document.getElementById('si_name').innerText = data.name || '';
+                document.getElementById('si_college').innerText = data.college || '';
+                document.getElementById('si_degree').innerText = data.degree || '';
+                document.getElementById('si_sem').innerText = data.semester || '';
+                document.getElementById('studentInfoRow').style.display = '';
                 setCourseControlsEnabled(true);
+                searchCourses();
             } else {
                 studentValidated = false;
                 document.getElementById('student_name').innerText = '';
+                document.getElementById('studentInfoRow').style.display = 'none';
                 setCourseControlsEnabled(false);
                 alert(data.message || 'Student not found.');
             }

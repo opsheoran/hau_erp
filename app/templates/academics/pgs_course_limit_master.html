@@ -88,7 +88,7 @@
                 <td class="vtext">Capacity</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input name="capacity" type="number" id="txtCapacity" class="textbox w-150" required>
+                    <input name="capacity" type="text" id="txtCapacity" class="textbox w-150" maxlength="10" onkeypress="return /[0-9]/.test(event.key)" required>
                     <span class="required-star">*</span>
                 </td>
                 <td colspan="3"></td>
@@ -146,15 +146,15 @@
                             <td>{{ item.CourseCapacity }}</td>
                             <td>
                                 <a href="javascript:void(0)" onclick="editRecord({{ item.pk_PgsId }})">
-                                    <img src="{{ url_for('static', filename='images/edit.gif') }}" alt="Edit">
+                                    <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
                                 </a>
                             </td>
                             <td>
-                                <form method="POST" onsubmit="return confirm('Are you sure you want to delete this course limit for ALL colleges?');" style="display:inline;">
+                                <form method="POST" onsubmit="return confirm('Are you sure you want to delete this course limit?');" style="display:inline;">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ item.pk_PgsId }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
+                                    <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                                 </form>
                             </td>
                         </tr>
@@ -172,6 +172,9 @@
     </tbody>
 </table>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function resetForm() {
     document.getElementById('pk_id').value = '';

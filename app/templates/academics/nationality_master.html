@@ -67,12 +67,15 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function editN(n) {
     document.getElementById('n_id').value = n.pk_nid;
-    document.getElementById('n_name').value = n.name;
+    document.getElementById('n_name').value = (n.name || '').trim();
     document.getElementById('btn_save').value = 'UPDATE';
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 function resetForm() {
     document.getElementById('n_id').value = '';

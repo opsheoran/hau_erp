@@ -96,10 +96,39 @@
                     <td colspan="4" style="padding-top: 20px;">
                         <input type="submit" id="btnSave" value="SAVE" class="button-common" style="background:#3c8dbc; color:white; padding: 5px 30px;">
                         <input type="button" value="RESET" class="button-common" style="margin-left:10px;" onclick="resetForm()">
+                        <input type="button" id="btnToggleFilter" value="SHOW FILTER" class="button-common" style="margin-left:10px;" onclick="toggleFilterPanel()">
                     </td>
                 </tr>
             </table>
         </form>
+
+        <!-- COLLAPSIBLE FILTER PANEL -->
+        {% set has_filter = filters and (filters.degree_id or filters.package_name) %}
+        <div id="filterPanel" style="display: {{ 'block' if has_filter else 'none' }}; margin-top: 15px; border: 1px solid #d4d4d4; padding: 10px; background: #fafafa;">
+            <form method="GET" id="packageFilterForm">
+                <table class="form-table" width="100%">
+                    <tr>
+                        <td class="vtext" width="15%">Degree</td><td class="colon">:</td>
+                        <td width="34%">
+                            <select name="degree_id" class="textbox w-250">
+                                <option value="">--Select Degree--</option>
+                                {% for d in lookups.degrees %}<option value="{{ d.id }}" {{ 'selected' if filters and filters.degree_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="15%">Package Name</td><td class="colon">:</td>
+                        <td>
+                            <input type="text" name="package_name" value="{{ filters.package_name if filters else '' }}" class="textbox w-250" maxlength="100">
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" align="center" style="padding-top:10px;">
+                            <input type="submit" value="SEARCH" class="button-common">
+                            <a href="{{ url_for('academics.package_master') }}" class="button-common" style="margin-left:10px; text-decoration:none; display:inline-block; line-height:20px;">RESET</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+        </div>
 
         <!-- LIST -->
         <div style="margin-top: 50px; border-top: 2px solid #3c8dbc; padding-top: 25px;">
@@ -156,9 +185,24 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 const allCourses = {{ lookups.courses|tojson }};
 const DELETE_ICON_URL = "{{ url_for('static', filename='images/Delete.gif') }}";
+
+function toggleFilterPanel() {
+    const p = document.getElementById('filterPanel');
+    const b = document.getElementById('btnToggleFilter');
+    if (p.style.display === 'none') {
+        p.style.display = 'block';
+        b.value = 'HIDE FILTER';
+    } else {
+        p.style.display = 'none';
+        b.value = 'SHOW FILTER';
+    }
+}
 
 function clearSelect(sel, placeholderVal, placeholderText) {
     sel.replaceChildren();
@@ -298,6 +342,11 @@ async function editItem(id) {
 }
 
 function getCoursesForPackage() {
+    const pkgName = (document.getElementById('p_name').value || '').trim();
+    if (!pkgName) {
+        alert('PackageName is Required');
+        return;
+    }
     if (document.getElementById('courseBody').rows.length === 0) {
         addCourseRow();
     }
@@ -311,6 +360,11 @@ function resetForm() {
     addCourseRow();
 }
 
-window.onload = () => { if(!document.getElementById('p_id').value) addCourseRow(); };
+document.addEventListener('DOMContentLoaded', () => {
+    if (!document.getElementById('p_id').value) addCourseRow();
+    const p = document.getElementById('filterPanel');
+    const b = document.getElementById('btnToggleFilter');
+    if (p && b && p.style.display !== 'none') b.value = 'HIDE FILTER';
+});
 </script>
 {% endblock %}

@@ -48,7 +48,7 @@ ESTABLISHMENT_MENU_CONFIG = {
             ],
             'Increment/Promotion': [
                 'SAR/ACR Admin Transaction', 'Employee First Appointment Details', 'Emp Increment Payrevision',
-                'Employee Promotion/Financial Up-gradation', 'Employee No-Dues Detail',
+                'Employee Promotion/Financial Up-gradation', 'Service Book Payroll Sync', 'Employee No-Dues Detail',
                 'Appointing Authority', 'Controlling DDO Department Reliving', 'Controlling DDO Department Joining',
                 'Non Teaching Employee Promotion Verification', 'Non Teaching Employee Promotion Approval',
                 'Non Teaching VC Promotion Approval'
@@ -2006,8 +2006,8 @@ def employee_no_dues_details():
         INNER JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid 
         LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid 
         LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid 
-        WHERE O.dateofretirement BETWEEN GETDATE() AND DATEADD(month, 6, GETDATE()) 
-        ORDER BY O.dateofretirement
+        WHERE O.dateofretirement BETWEEN CAST(GETDATE() AS DATE) AND EOMONTH(DATEADD(month, 6, GETDATE()))
+        ORDER BY O.dateofretirement, E.empcode
     """)
 
     lookups = {

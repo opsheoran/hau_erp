@@ -1,0 +1,559 @@
+{% extends "base.html" %}
+{% block breadcrumbs %}
+<span>Transactions</span>&nbsp;&gt;&nbsp;<span>Increment/Promotion</span>&nbsp;&gt;&nbsp;<strong>Service Book Payroll Sync &amp; Paper Verification</strong>
+{% endblock %}
+
+{% block content %}
+{% include 'establishment/_search_modal.html' %}
+
+<div class="hau-card">
+    <form method="GET" action="{{ url_for('establishment.service_book_sync') }}" id="fetchForm">
+        <input type="hidden" name="emp_id" id="hdnEmpId" value="{{ emp_id or '' }}">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td colspan="7" class="tableheading">
+                        <span class="mainheadingborderbottom">Service Book Payroll Sync &amp; Paper Verification</span>
+                    </td>
+                </tr>
+                <tr><td colspan="7" height="10"></td></tr>
+                <tr>
+                    <td class="vtext" width="17%">Employee Code</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="31%">
+                        <input name="emp_code" id="txtEmpCode" type="text" maxlength="25" class="textbox w-150"
+                               value="{{ data.emp.empcode if data and data.emp else (emp_code or '') }}"
+                               placeholder="e.g. HAU00212">
+                        <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')" title="Search Employee">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search">
+                        </a>
+                        <span class="required">*</span>
+                    </td>
+                    <td width="2%"></td>
+                    <td class="vtext" width="18%">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td width="30%">
+                        <input type="text" class="textbox w-250" value="{{ data.emp.empname if data and data.emp else '' }}" readonly>
+                    </td>
+                </tr>
+                {% if data and data.emp %}
+                <tr>
+                    <td class="vtext">DDO / Controlling Office</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ data.emp.ddo_name or '' }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">Department / Designation</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ (data.emp.dept_name or '') ~ ' / ' ~ (data.emp.desg_name or '') }}" readonly></td>
+                </tr>
+                <tr>
+                    <td class="vtext">DOA / DOJ / DOR</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ (data.emp.doa_dmy or '-') ~ '  |  ' ~ (data.emp.doj_dmy or '-') ~ '  |  ' ~ (data.emp.dor_dmy or '-') }}" readonly></td>
+                    <td></td>
+                    <td class="vtext">Current Basic / GPF No.</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="Rs. {{ '{:,.2f}'.format(data.emp.curbasic|default(0)|float) }}  |  {{ data.emp.pftype_desc or 'PF' }}: {{ data.emp.gpfno or '-' }}" readonly></td>
+                </tr>
+                {% endif %}
+                <tr><td colspan="7" height="10"></td></tr>
+                <tr>
+                    <td colspan="7" align="center">
+                        <button type="submit" class="button-common">FETCH FROM PAYROLL</button>
+                        <a href="{{ url_for('establishment.service_book_sync') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">RESET</a>
+                        {% if data and data.emp %}
+                        <a href="{{ url_for('establishment.report_service_book', view_emp_id=data.emp.pk_empid) }}" target="_blank" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">PREVIEW SERVICE BOOK</a>
+                        <a href="{{ url_for('establishment.report_service_book', view_emp_id=data.emp.pk_empid, export='pdf') }}" target="_blank" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">PRINT SERVICE BOOK PDF</a>
+                        {% endif %}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+
+    {% if data and data.emp %}
+    {% set emp = data.emp %}
+    {% set new_inc = data.inc_candidates|selectattr('already_exists', 'equalto', false)|list|length %}
+    {% set new_pro = data.promo_candidates|selectattr('already_exists', 'equalto', false)|list|length %}
+    {% set new_ltc = data.ltc_candidates|selectattr('already_exists', 'equalto', false)|list|length %}
+    {% set new_loan = data.loan_candidates|selectattr('already_exists', 'equalto', false)|list|length %}
+    {% set new_ver = data.ver_candidates|selectattr('already_exists', 'equalto', false)|list|length %}
+
+    <div style="margin:14px 0 10px; padding:10px 12px; background:#f1f6fc; border:1px solid #b8cde3; border-radius:4px; font-size:12px; color:#1b3a5c;">
+        <b>Paper Service Book Verification Guide:</b>
+        Review the rows fetched automatically from Payroll below. You can <b>edit any field</b> (Order No., Effective Date, Pay Scale, Basic Pay, Remarks) directly in the grid, use <b>+ Add Paper Entry</b> to fill historical gaps (e.g., 2008–2017 from the paper service book), and click <b>SYNC ALL SELECTED TO ESTABLISHMENT TABLES</b> once to save everything into the respective Establishment tables.
+        <div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:10px;">
+            <span><b>New from Payroll:</b></span>
+            <span>Increments/PayRev: <b>{{ new_inc }}</b></span>
+            <span>| Promotions/Transfers: <b>{{ new_pro }}</b></span>
+            <span>| LTC Blocks: <b>{{ new_ltc }}</b></span>
+            <span>| Loans/Advances: <b>{{ new_loan }}</b></span>
+            <span>| Service Verif.: <b>{{ new_ver }}</b></span>
+        </div>
+    </div>
+
+    <form method="POST" action="{{ url_for('establishment.service_book_sync', emp_id=emp.pk_empid) }}" id="syncForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="SYNC_ALL">
+        <input type="hidden" name="target_emp_id" value="{{ emp.pk_empid }}">
+
+        <!-- ================================================================ -->
+        <!-- SECTION 1: ANNUAL INCREMENTS & PAY REVISIONS                     -->
+        <!-- ================================================================ -->
+        <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; margin-bottom:6px;">
+            <span>1. Annual Increments &amp; Pay Revisions &rarr; Table: <code>sal_emp_promotion_increment_payrevision_detail</code> (Payroll Found: {{ data.inc_candidates|length }}, Saved: {{ data.existing.increments|length }})</span>
+            <button type="button" class="button-common" style="height:22px; line-height:18px; font-size:11px; padding:0 8px;" onclick="addIncRow()">+ Add Paper Entry</button>
+        </div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="tblIncSync">
+            <thead>
+                <tr class="header-style">
+                    <th width="4%"><input type="checkbox" onclick="toggleGroup('inc_sel', this.checked)" title="Select All"></th>
+                    <th width="9%">Eff. Date</th>
+                    <th width="14%">Order No.</th>
+                    <th width="11%">Event / Status</th>
+                    <th width="13%">Pay Scale</th>
+                    <th width="8%">Old Basic</th>
+                    <th width="8%">New Basic</th>
+                    <th width="12%">Designation</th>
+                    <th width="12%">Remarks</th>
+                    <th width="9%">Sync Status</th>
+                </tr>
+            </thead>
+            <tbody id="incBody">
+                {% for r in data.inc_candidates %}
+                {% set idx = loop.index %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center"><input type="checkbox" name="inc_sel" value="{{ idx }}" {% if not r.already_exists %}checked{% endif %}></td>
+                    <td><input type="text" name="inc_eff_date_{{ idx }}" class="textbox" style="width:94%;" value="{{ r.eff_date }}">
+                        <input type="hidden" name="inc_order_date_{{ idx }}" value="{{ r.order_date }}">
+                        <input type="hidden" name="inc_old_scale_{{ idx }}" value="{{ r.old_scale }}">
+                        <input type="hidden" name="inc_old_gp_{{ idx }}" value="{{ r.old_gp }}">
+                        <input type="hidden" name="inc_new_gp_{{ idx }}" value="{{ r.new_gp }}">
+                        <input type="hidden" name="inc_ddo_{{ idx }}" value="{{ r.ddo }}">
+                        <input type="hidden" name="inc_dept_{{ idx }}" value="{{ r.dept }}"></td>
+                    <td><input type="text" name="inc_order_no_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.order_no }}"></td>
+                    <td>
+                        <select name="inc_status_{{ idx }}" class="dropdown" style="width:98%;">
+                            <option value="I" {% if r.status == 'I' %}selected{% endif %}>Annual Increment (I)</option>
+                            <option value="V" {% if r.status == 'V' %}selected{% endif %}>Pay Revision (V)</option>
+                            <option value="A" {% if r.status == 'A' %}selected{% endif %}>ACP (A)</option>
+                            <option value="D" {% if r.status == 'D' %}selected{% endif %}>PhD Increment (D)</option>
+                            <option value="AI" {% if r.status == 'AI' %}selected{% endif %}>Additional Inc. (AI)</option>
+                            <option value="PP" {% if r.status == 'PP' %}selected{% endif %}>Personal Pay (PP)</option>
+                        </select>
+                    </td>
+                    <td><input type="text" name="inc_new_scale_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.new_scale }}"></td>
+                    <td><input type="text" name="inc_old_basic_{{ idx }}" class="textbox" style="width:92%; text-align:right;" value="{{ r.old_basic }}"></td>
+                    <td><input type="text" name="inc_new_basic_{{ idx }}" class="textbox" style="width:92%; text-align:right;" value="{{ r.new_basic }}"></td>
+                    <td><input type="text" name="inc_desig_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.desig }}"></td>
+                    <td><input type="text" name="inc_remarks_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.remarks }}"></td>
+                    <td align="center">
+                        {% if r.already_exists %}
+                        <span style="color:#15803d; font-weight:bold; font-size:11px;">Already Saved</span>
+                        {% else %}
+                        <span style="color:#0369a1; font-weight:bold; font-size:11px;">New (Payroll)</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="empty-row"><td colspan="10" align="center" style="padding:8px;">No Payroll increment changes detected. Click <b>+ Add Paper Entry</b> to add from paper service book.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div style="font-size:11px; margin:4px 0 12px; color:#475569;">
+            Existing in Establishment (<b>{{ data.existing.increments|length }}</b>):
+            <a href="{{ url_for('establishment.employee_increment_payrevision', emp_id=emp.pk_empid) }}" target="_blank" style="color:#0b5394; font-weight:bold;">Open Full Emp Increment Payrevision Screen &rarr;</a>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- SECTION 2: PROMOTIONS, TRANSFERS & FINANCIAL UP-GRADATIONS       -->
+        <!-- ================================================================ -->
+        <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; margin-bottom:6px;">
+            <span>2. Promotions, Transfers &amp; Up-gradations &rarr; Table: <code>sal_emp_promotion_increment_payrevision_detail</code> (Payroll Found: {{ data.promo_candidates|length }}, Saved: {{ data.existing.promotions|length }})</span>
+            <button type="button" class="button-common" style="height:22px; line-height:18px; font-size:11px; padding:0 8px;" onclick="addPromoRow()">+ Add Paper Promotion / Transfer</button>
+        </div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="tblPromoSync">
+            <thead>
+                <tr class="header-style">
+                    <th width="4%"><input type="checkbox" onclick="toggleGroup('promo_sel', this.checked)" title="Select All"></th>
+                    <th width="9%">Order Date</th>
+                    <th width="14%">Order No.</th>
+                    <th width="11%">Status</th>
+                    <th width="14%">From Dept / Desig</th>
+                    <th width="14%">To Dept / Desig</th>
+                    <th width="8%">Old Basic</th>
+                    <th width="8%">New Basic</th>
+                    <th width="10%">Remarks</th>
+                    <th width="8%">Sync Status</th>
+                </tr>
+            </thead>
+            <tbody id="promoBody">
+                {% for r in data.promo_candidates %}
+                {% set idx = loop.index %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center"><input type="checkbox" name="promo_sel" value="{{ idx }}" {% if not r.already_exists %}checked{% endif %}></td>
+                    <td><input type="text" name="promo_eff_date_{{ idx }}" class="textbox" style="width:94%;" value="{{ r.eff_date }}">
+                        <input type="hidden" name="promo_order_date_{{ idx }}" value="{{ r.order_date }}">
+                        <input type="hidden" name="promo_doj_{{ idx }}" value="{{ r.doj }}">
+                        <input type="hidden" name="promo_old_ddo_{{ idx }}" value="{{ r.old_ddo }}">
+                        <input type="hidden" name="promo_new_ddo_{{ idx }}" value="{{ r.new_ddo }}">
+                        <input type="hidden" name="promo_old_scale_{{ idx }}" value="{{ r.old_scale }}">
+                        <input type="hidden" name="promo_new_scale_{{ idx }}" value="{{ r.new_scale }}"></td>
+                    <td><input type="text" name="promo_order_no_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.order_no }}"></td>
+                    <td>
+                        <select name="promo_status_{{ idx }}" class="dropdown" style="width:98%;">
+                            <option value="P" {% if r.status == 'P' %}selected{% endif %}>Promotion (P)</option>
+                            <option value="T" {% if r.status == 'T' %}selected{% endif %}>Transfer (T)</option>
+                            <option value="H" {% if r.status == 'H' %}selected{% endif %}>Higher Grade (H)</option>
+                            <option value="S2" {% if r.status == 'S2' %}selected{% endif %}>Stage - II (S2)</option>
+                            <option value="S3" {% if r.status == 'S3' %}selected{% endif %}>Stage - III (S3)</option>
+                            <option value="RD" {% if r.status == 'RD' %}selected{% endif %}>Redesignation (RD)</option>
+                            <option value="CC" {% if r.status == 'CC' %}selected{% endif %}>Change Cadre (CC)</option>
+                            <option value="AD" {% if r.status == 'AD' %}selected{% endif %}>Adjusted (AD)</option>
+                        </select>
+                    </td>
+                    <td>
+                        <input type="text" name="promo_old_dept_{{ idx }}" class="textbox" style="width:96%; margin-bottom:2px;" value="{{ r.old_dept }}" placeholder="Old Dept">
+                        <input type="text" name="promo_old_desig_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.old_desig }}" placeholder="Old Desig">
+                    </td>
+                    <td>
+                        <input type="text" name="promo_new_dept_{{ idx }}" class="textbox" style="width:96%; margin-bottom:2px;" value="{{ r.new_dept }}" placeholder="New Dept">
+                        <input type="text" name="promo_new_desig_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.new_desig }}" placeholder="New Desig">
+                    </td>
+                    <td><input type="text" name="promo_old_basic_{{ idx }}" class="textbox" style="width:92%; text-align:right;" value="{{ r.old_basic }}"></td>
+                    <td><input type="text" name="promo_new_basic_{{ idx }}" class="textbox" style="width:92%; text-align:right;" value="{{ r.new_basic }}"></td>
+                    <td><input type="text" name="promo_remarks_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.remarks }}"></td>
+                    <td align="center">
+                        {% if r.already_exists %}
+                        <span style="color:#15803d; font-weight:bold; font-size:11px;">Already Saved</span>
+                        {% else %}
+                        <span style="color:#0369a1; font-weight:bold; font-size:11px;">New (Payroll)</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="empty-row"><td colspan="10" align="center" style="padding:8px;">No Payroll promotion/transfer orders found. Click <b>+ Add Paper Promotion / Transfer</b> to enter from paper service book.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div style="font-size:11px; margin:4px 0 12px; color:#475569;">
+            Existing in Establishment (<b>{{ data.existing.promotions|length }}</b>):
+            <a href="{{ url_for('establishment.employee_promotion_details', emp_id=emp.pk_empid) }}" target="_blank" style="color:#0b5394; font-weight:bold;">Open Full Employee Promotion/Up-gradation Screen &rarr;</a>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- SECTION 3: LTC AVAILED                                           -->
+        <!-- ================================================================ -->
+        <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; margin-bottom:6px;">
+            <span>3. LTC Availed Details &rarr; Table: <code>SAL_LTC_Detail</code> (Payroll Found: {{ data.ltc_candidates|length }}, Saved: {{ data.existing.ltc|length }})</span>
+            <button type="button" class="button-common" style="height:22px; line-height:18px; font-size:11px; padding:0 8px;" onclick="addLtcRow()">+ Add Paper LTC</button>
+        </div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="tblLtcSync">
+            <thead>
+                <tr class="header-style">
+                    <th width="4%"><input type="checkbox" onclick="toggleGroup('ltc_sel', this.checked)" title="Select All"></th>
+                    <th width="14%">Block Year</th>
+                    <th width="12%">Date</th>
+                    <th width="14%">Amount Paid (Rs.)</th>
+                    <th>Remarks (Editable)</th>
+                    <th width="11%">Sync Status</th>
+                </tr>
+            </thead>
+            <tbody id="ltcBody">
+                {% for r in data.ltc_candidates %}
+                {% set idx = loop.index %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center"><input type="checkbox" name="ltc_sel" value="{{ idx }}" {% if not r.already_exists %}checked{% endif %}></td>
+                    <td><input type="text" name="ltc_block_{{ idx }}" class="textbox" style="width:94%;" value="{{ r.block_year }}"></td>
+                    <td><input type="text" name="ltc_date_{{ idx }}" class="textbox" style="width:94%;" value="{{ r.ltc_date }}"></td>
+                    <td><input type="text" name="ltc_amount_{{ idx }}" class="textbox" style="width:94%; text-align:right;" value="{{ r.amount }}" title="Gross: {{ r.gross_amount }}"></td>
+                    <td><input type="text" name="ltc_remarks_{{ idx }}" class="textbox" style="width:98%;" value="{{ r.remarks }}"></td>
+                    <td align="center">
+                        {% if r.already_exists %}
+                        <span style="color:#15803d; font-weight:bold; font-size:11px;">Already Saved</span>
+                        {% else %}
+                        <span style="color:#0369a1; font-weight:bold; font-size:11px;">New (Payroll)</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="empty-row"><td colspan="6" align="center" style="padding:8px;">No Payroll LTC bills found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div style="font-size:11px; margin:4px 0 12px; color:#475569;">
+            Existing in Establishment (<b>{{ data.existing.ltc|length }}</b>):
+            {% for l in data.existing.ltc %}<span style="margin-right:8px;">[{{ l.blockyear }}: Rs. {{ '{:,.2f}'.format(l.totalamount|default(0)|float) }}]</span>{% endfor %}
+            <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp.pk_empid) }}" target="_blank" style="color:#0b5394; font-weight:bold;">Open LTC Detail Screen &rarr;</a>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- SECTION 4: LOANS & ADVANCES                                      -->
+        <!-- ================================================================ -->
+        <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; margin-bottom:6px;">
+            <span>4. Loans &amp; Advances &rarr; Table: <code>SAL_EmployeeLoan_Details</code> (Payroll Found: {{ data.loan_candidates|length }}, Saved: {{ data.existing.loans|length }})</span>
+            <button type="button" class="button-common" style="height:22px; line-height:18px; font-size:11px; padding:0 8px;" onclick="addLoanRow()">+ Add Paper Loan</button>
+        </div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="tblLoanSync">
+            <thead>
+                <tr class="header-style">
+                    <th width="4%"><input type="checkbox" onclick="toggleGroup('loan_sel', this.checked)" title="Select All"></th>
+                    <th width="11%">Date</th>
+                    <th width="12%">Amount (Rs.)</th>
+                    <th width="16%">Loan Type</th>
+                    <th>Purpose / Payroll Reference</th>
+                    <th width="10%">Status</th>
+                    <th width="11%">Sync Status</th>
+                </tr>
+            </thead>
+            <tbody id="loanBody">
+                {% for r in data.loan_candidates %}
+                {% set idx = loop.index %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center"><input type="checkbox" name="loan_sel" value="{{ idx }}" {% if not r.already_exists %}checked{% endif %}></td>
+                    <td><input type="text" name="loan_date_{{ idx }}" class="textbox" style="width:94%;" value="{{ r.loan_date }}"></td>
+                    <td><input type="text" name="loan_amount_{{ idx }}" class="textbox" style="width:94%; text-align:right;" value="{{ r.amount }}"></td>
+                    <td><input type="text" name="loan_type_{{ idx }}" class="textbox" style="width:95%;" value="{{ r.type }}"></td>
+                    <td><input type="text" name="loan_purpose_{{ idx }}" class="textbox" style="width:98%;" value="{{ r.purpose }}"></td>
+                    <td>
+                        <select name="loan_status_{{ idx }}" class="dropdown" style="width:96%;">
+                            <option value="Active" {% if r.status == 'Active' %}selected{% endif %}>Active</option>
+                            <option value="Closed" {% if r.status == 'Closed' %}selected{% endif %}>Closed</option>
+                        </select>
+                    </td>
+                    <td align="center">
+                        {% if r.already_exists %}
+                        <span style="color:#15803d; font-weight:bold; font-size:11px;">Already Saved</span>
+                        {% else %}
+                        <span style="color:#0369a1; font-weight:bold; font-size:11px;">New (Payroll)</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="empty-row"><td colspan="7" align="center" style="padding:8px;">No Payroll loan transactions found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div style="font-size:11px; margin:4px 0 12px; color:#475569;">
+            Existing in Establishment (<b>{{ data.existing.loans|length }}</b>):
+            <a href="{{ url_for('establishment.employee_loan_details', emp_id=emp.pk_empid) }}" target="_blank" style="color:#0b5394; font-weight:bold;">Open Employee Loan Details Screen &rarr;</a>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- SECTION 5: SERVICE VERIFICATION PERIODS                          -->
+        <!-- ================================================================ -->
+        <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; margin-bottom:6px;">
+            <span>5. Service Verification Periods &rarr; Table: <code>SAL_EmployeeServiceVerification_Details</code> (Payroll Span: {{ data.ver_candidates|length }}, Saved: {{ data.existing.verifications|length }})</span>
+            <button type="button" class="button-common" style="height:22px; line-height:18px; font-size:11px; padding:0 8px;" onclick="addVerRow()">+ Add Paper Verification Period</button>
+        </div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="tblVerSync">
+            <thead>
+                <tr class="header-style">
+                    <th width="4%"><input type="checkbox" onclick="toggleGroup('ver_sel', this.checked)" title="Select All"></th>
+                    <th width="10%">From Date</th>
+                    <th width="10%">To Date</th>
+                    <th width="25%">Pay Scale &amp; Office</th>
+                    <th width="13%">Nature</th>
+                    <th width="13%">Allowances</th>
+                    <th width="15%">Remarks</th>
+                    <th width="10%">Sync Status</th>
+                </tr>
+            </thead>
+            <tbody id="verBody">
+                {% for r in data.ver_candidates %}
+                {% set idx = loop.index %}
+                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                    <td align="center"><input type="checkbox" name="ver_sel" value="{{ idx }}" {% if not r.already_exists %}checked{% endif %}></td>
+                    <td><input type="text" name="ver_from_{{ idx }}" class="textbox" style="width:94%;" value="{{ r.from_date }}"></td>
+                    <td><input type="text" name="ver_to_{{ idx }}" class="textbox" style="width:94%;" value="{{ r.to_date }}"></td>
+                    <td><input type="text" name="ver_payscale_{{ idx }}" class="textbox" style="width:97%;" value="{{ r.payscale }}"></td>
+                    <td>
+                        <select name="ver_nature_{{ idx }}" class="dropdown" style="width:98%;">
+                            <option value="">-- Select --</option>
+                            {% for n in data.natures %}
+                            <option value="{{ n.id }}" {% if r.nature_id|string == n.id|string %}selected{% endif %}>{{ n.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td><input type="text" name="ver_allowances_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.allowances }}"></td>
+                    <td><input type="text" name="ver_remarks_{{ idx }}" class="textbox" style="width:96%;" value="{{ r.remarks }}"></td>
+                    <td align="center">
+                        {% if r.already_exists %}
+                        <span style="color:#15803d; font-weight:bold; font-size:11px;">Already Saved</span>
+                        {% else %}
+                        <span style="color:#0369a1; font-weight:bold; font-size:11px;">New (Payroll)</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="empty-row"><td colspan="8" align="center" style="padding:8px;">No Payroll service span detected.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div style="font-size:11px; margin:4px 0 14px; color:#475569;">
+            Existing in Establishment (<b>{{ data.existing.verifications|length }}</b>):
+            <a href="{{ url_for('establishment.employee_service_verification_details', emp_id=emp.pk_empid) }}" target="_blank" style="color:#0b5394; font-weight:bold;">Open Service Verification Screen &rarr;</a>
+        </div>
+
+        <!-- QUICK LINKS FOR OTHER ESSENTIAL PAPER SERVICE BOOK SECTIONS -->
+        <div style="margin:12px 0; padding:8px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:4px; font-size:12px;">
+            <b>Other Essential Paper Service Book Sections (Direct Edit for {{ emp.empcode }}):</b>
+            <div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:8px;">
+                <a href="{{ url_for('establishment.employee_demographic_details', edit_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Demographic Details</a>
+                <a href="{{ url_for('establishment.employee_first_appointment_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">First Appointment</a>
+                <a href="{{ url_for('establishment.employee_family_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Family Details</a>
+                <a href="{{ url_for('establishment.employee_nominee_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Nominee Details</a>
+                <a href="{{ url_for('establishment.employee_qualification_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Qualifications</a>
+                <a href="{{ url_for('establishment.employee_departmental_exam_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Dept. Exams</a>
+                <a href="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Earned Leave Ledger</a>
+                <a href="{{ url_for('establishment.employee_previous_job_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Previous Service</a>
+                <a href="{{ url_for('establishment.employee_training_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Training</a>
+                <a href="{{ url_for('establishment.employee_foreign_visit_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Foreign Visits</a>
+                <a href="{{ url_for('establishment.employee_disciplinary_details', emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="text-decoration:none; font-size:11px; height:22px; line-height:20px; padding:0 8px;">Disciplinary / Reward</a>
+            </div>
+        </div>
+
+        <div style="text-align:center; margin-top:16px; padding-top:10px; border-top:1px solid #cbd5e1;">
+            <button type="submit" class="button-common" style="padding:0 18px; font-weight:bold;"
+                    onclick="return confirm('Save all checked & edited rows into their respective Establishment Service Book tables?');">
+                SYNC ALL SELECTED TO ESTABLISHMENT TABLES
+            </button>
+            <a href="{{ url_for('establishment.report_service_book', view_emp_id=emp.pk_empid) }}" target="_blank" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block; line-height:24px; padding:0 14px;">VERIFY IN DIGITIZED SERVICE BOOK</a>
+        </div>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    var rowSeed = 1000;
+    var empDefaults = {
+        ddo: {{ (data.emp.ddo_name if data and data.emp else '')|tojson }},
+        dept: {{ (data.emp.dept_name if data and data.emp else '')|tojson }},
+        desig: {{ (data.emp.desg_name if data and data.emp else '')|tojson }},
+        scale: {{ (data.emp.grade_details if data and data.emp else '')|tojson }},
+        nature_id: {{ (data.emp.fk_natureid if data and data.emp else '')|tojson }}
+    };
+    var natureOptsHtml = '<option value="">-- Select --</option>' +
+        {% if data and data.natures %}{% for n in data.natures %}'<option value="{{ n.id }}">{{ n.name|e }}</option>' + {% endfor %}{% endif %}'';
+
+    function selectItem(id, name) {
+        window.location.href = "{{ url_for('establishment.service_book_sync') }}?emp_id=" + encodeURIComponent(id);
+    }
+
+    function toggleGroup(name, checked) {
+        document.querySelectorAll('input[name="' + name + '"]').forEach(function(cb) {
+            cb.checked = checked;
+        });
+    }
+
+    function clearEmptyRow(tbodyId) {
+        var tb = document.getElementById(tbodyId);
+        if (!tb) return;
+        var er = tb.querySelector('tr.empty-row');
+        if (er) er.remove();
+    }
+
+    function addIncRow() {
+        clearEmptyRow('incBody');
+        rowSeed++;
+        var idx = 'm' + rowSeed;
+        var tr = document.createElement('tr');
+        tr.className = 'item-style';
+        tr.innerHTML =
+            '<td align="center"><input type="checkbox" name="inc_sel" value="' + idx + '" checked></td>' +
+            '<td><input type="text" name="inc_eff_date_' + idx + '" class="textbox" style="width:94%;" placeholder="DD/MM/YYYY">' +
+            '<input type="hidden" name="inc_ddo_' + idx + '" value="' + empDefaults.ddo + '">' +
+            '<input type="hidden" name="inc_dept_' + idx + '" value="' + empDefaults.dept + '"></td>' +
+            '<td><input type="text" name="inc_order_no_' + idx + '" class="textbox" style="width:96%;" value="Annual Increment"></td>' +
+            '<td><select name="inc_status_' + idx + '" class="dropdown" style="width:98%;">' +
+            '<option value="I" selected>Annual Increment (I)</option><option value="V">Pay Revision (V)</option><option value="A">ACP (A)</option><option value="D">PhD Increment (D)</option><option value="AI">Additional Inc. (AI)</option><option value="PP">Personal Pay (PP)</option></select></td>' +
+            '<td><input type="text" name="inc_new_scale_' + idx + '" class="textbox" style="width:96%;" value="' + empDefaults.scale + '"></td>' +
+            '<td><input type="text" name="inc_old_basic_' + idx + '" class="textbox" style="width:92%; text-align:right;" placeholder="Old"></td>' +
+            '<td><input type="text" name="inc_new_basic_' + idx + '" class="textbox" style="width:92%; text-align:right;" placeholder="New"></td>' +
+            '<td><input type="text" name="inc_desig_' + idx + '" class="textbox" style="width:96%;" value="' + empDefaults.desig + '"></td>' +
+            '<td><input type="text" name="inc_remarks_' + idx + '" class="textbox" style="width:96%;" placeholder="Paper SB Ref"></td>' +
+            '<td align="center"><span style="color:#7c3aed; font-weight:bold; font-size:11px;">Paper Entry</span></td>';
+        document.getElementById('incBody').appendChild(tr);
+    }
+
+    function addPromoRow() {
+        clearEmptyRow('promoBody');
+        rowSeed++;
+        var idx = 'm' + rowSeed;
+        var tr = document.createElement('tr');
+        tr.className = 'item-style';
+        tr.innerHTML =
+            '<td align="center"><input type="checkbox" name="promo_sel" value="' + idx + '" checked></td>' +
+            '<td><input type="text" name="promo_eff_date_' + idx + '" class="textbox" style="width:94%;" placeholder="DD/MM/YYYY">' +
+            '<input type="hidden" name="promo_old_ddo_' + idx + '" value="' + empDefaults.ddo + '">' +
+            '<input type="hidden" name="promo_new_ddo_' + idx + '" value="' + empDefaults.ddo + '">' +
+            '<input type="hidden" name="promo_old_scale_' + idx + '" value="' + empDefaults.scale + '">' +
+            '<input type="hidden" name="promo_new_scale_' + idx + '" value="' + empDefaults.scale + '"></td>' +
+            '<td><input type="text" name="promo_order_no_' + idx + '" class="textbox" style="width:96%;" placeholder="Order No."></td>' +
+            '<td><select name="promo_status_' + idx + '" class="dropdown" style="width:98%;">' +
+            '<option value="P" selected>Promotion (P)</option><option value="T">Transfer (T)</option><option value="H">Higher Grade (H)</option><option value="S2">Stage - II (S2)</option><option value="S3">Stage - III (S3)</option><option value="RD">Redesignation (RD)</option><option value="CC">Change Cadre (CC)</option><option value="AD">Adjusted (AD)</option></select></td>' +
+            '<td><input type="text" name="promo_old_dept_' + idx + '" class="textbox" style="width:96%; margin-bottom:2px;" value="' + empDefaults.dept + '" placeholder="Old Dept">' +
+            '<input type="text" name="promo_old_desig_' + idx + '" class="textbox" style="width:96%;" value="' + empDefaults.desig + '" placeholder="Old Desig"></td>' +
+            '<td><input type="text" name="promo_new_dept_' + idx + '" class="textbox" style="width:96%; margin-bottom:2px;" value="' + empDefaults.dept + '" placeholder="New Dept">' +
+            '<input type="text" name="promo_new_desig_' + idx + '" class="textbox" style="width:96%;" value="' + empDefaults.desig + '" placeholder="New Desig"></td>' +
+            '<td><input type="text" name="promo_old_basic_' + idx + '" class="textbox" style="width:92%; text-align:right;" placeholder="Old"></td>' +
+            '<td><input type="text" name="promo_new_basic_' + idx + '" class="textbox" style="width:92%; text-align:right;" placeholder="New"></td>' +
+            '<td><input type="text" name="promo_remarks_' + idx + '" class="textbox" style="width:96%;" placeholder="Paper SB Ref"></td>' +
+            '<td align="center"><span style="color:#7c3aed; font-weight:bold; font-size:11px;">Paper Entry</span></td>';
+        document.getElementById('promoBody').appendChild(tr);
+    }
+
+    function addLtcRow() {
+        clearEmptyRow('ltcBody');
+        rowSeed++;
+        var idx = 'm' + rowSeed;
+        var tr = document.createElement('tr');
+        tr.className = 'item-style';
+        tr.innerHTML =
+            '<td align="center"><input type="checkbox" name="ltc_sel" value="' + idx + '" checked></td>' +
+            '<td><input type="text" name="ltc_block_' + idx + '" class="textbox" style="width:94%;" placeholder="e.g. 2020-2023"></td>' +
+            '<td><input type="text" name="ltc_date_' + idx + '" class="textbox" style="width:94%;" placeholder="DD/MM/YYYY"></td>' +
+            '<td><input type="text" name="ltc_amount_' + idx + '" class="textbox" style="width:94%; text-align:right;" placeholder="0.00"></td>' +
+            '<td><input type="text" name="ltc_remarks_' + idx + '" class="textbox" style="width:98%;" placeholder="Paper Service Book Reference"></td>' +
+            '<td align="center"><span style="color:#7c3aed; font-weight:bold; font-size:11px;">Paper Entry</span></td>';
+        document.getElementById('ltcBody').appendChild(tr);
+    }
+
+    function addLoanRow() {
+        clearEmptyRow('loanBody');
+        rowSeed++;
+        var idx = 'm' + rowSeed;
+        var tr = document.createElement('tr');
+        tr.className = 'item-style';
+        tr.innerHTML =
+            '<td align="center"><input type="checkbox" name="loan_sel" value="' + idx + '" checked></td>' +
+            '<td><input type="text" name="loan_date_' + idx + '" class="textbox" style="width:94%;" placeholder="DD/MM/YYYY"></td>' +
+            '<td><input type="text" name="loan_amount_' + idx + '" class="textbox" style="width:94%; text-align:right;" placeholder="0"></td>' +
+            '<td><input type="text" name="loan_type_' + idx + '" class="textbox" style="width:95%;" placeholder="e.g. GPF Advance"></td>' +
+            '<td><input type="text" name="loan_purpose_' + idx + '" class="textbox" style="width:98%;" placeholder="Purpose / Order Ref"></td>' +
+            '<td><select name="loan_status_' + idx + '" class="dropdown" style="width:96%;"><option value="Active">Active</option><option value="Closed">Closed</option></select></td>' +
+            '<td align="center"><span style="color:#7c3aed; font-weight:bold; font-size:11px;">Paper Entry</span></td>';
+        document.getElementById('loanBody').appendChild(tr);
+    }
+
+    function addVerRow() {
+        clearEmptyRow('verBody');
+        rowSeed++;
+        var idx = 'm' + rowSeed;
+        var tr = document.createElement('tr');
+        tr.className = 'item-style';
+        tr.innerHTML =
+            '<td align="center"><input type="checkbox" name="ver_sel" value="' + idx + '" checked></td>' +
+            '<td><input type="text" name="ver_from_' + idx + '" class="textbox" style="width:94%;" placeholder="DD/MM/YYYY"></td>' +
+            '<td><input type="text" name="ver_to_' + idx + '" class="textbox" style="width:94%;" placeholder="DD/MM/YYYY"></td>' +
+            '<td><input type="text" name="ver_payscale_' + idx + '" class="textbox" style="width:97%;" value="' + empDefaults.desig + ' | ' + empDefaults.scale + ' | ' + empDefaults.ddo + '"></td>' +
+            '<td><select name="ver_nature_' + idx + '" class="dropdown" style="width:98%;">' + natureOptsHtml + '</select></td>' +
+            '<td><input type="text" name="ver_allowances_' + idx + '" class="textbox" style="width:96%;" value="DA, HRA as per rules"></td>' +
+            '<td><input type="text" name="ver_remarks_' + idx + '" class="textbox" style="width:96%;" placeholder="Verified from Paper SB"></td>' +
+            '<td align="center"><span style="color:#7c3aed; font-weight:bold; font-size:11px;">Paper Entry</span></td>';
+        document.getElementById('verBody').appendChild(tr);
+    }
+</script>
+{% endblock %}

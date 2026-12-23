@@ -65,7 +65,7 @@
                 <td class="colon">:</td>
                 <td>
                     <select name="year_id" id="ddlYear" class="textbox w-250" disabled>
-                        <option value="1">First</option>
+                        <option value="">-- Select Year --</option>
                     </select>
                 </td>
             </tr>
@@ -119,6 +119,9 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 let joditEditor = null;
 
@@ -355,7 +358,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 aView.addEventListener('click', () => window.viewSyllabus(aView));
                 td4.appendChild(aView);
             } else {
-                td4.textContent = '-';
+                td4.textContent = '';
             }
             tr.appendChild(td4);
 

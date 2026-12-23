@@ -26,8 +26,10 @@ def index():
         return redirect(url_for('main.index'))
 
     selected_loc = session.get('selected_loc')
-    if not selected_loc and locations:
-        selected_loc = session.get('default_loc') or locations[0]['id']
+    allowed_loc_ids = {str(l['id']) for l in locations}
+    if (not selected_loc or (allowed_loc_ids and str(selected_loc) not in allowed_loc_ids and not NavModel._is_super_admin(user_id))) and locations:
+        def_loc = str(session.get('default_loc') or '')
+        selected_loc = def_loc if (def_loc and def_loc in allowed_loc_ids) else str(locations[0]['id'])
         session['selected_loc'] = str(selected_loc)
     
     if selected_loc: selected_loc = str(selected_loc)

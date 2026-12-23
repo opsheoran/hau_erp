@@ -47,7 +47,7 @@
                 <td class="vtext">Remarks</td>
                 <td class="colon">:</td>
                 <td>
-                    <textarea name="remarks" id="sess_remarks" class="textbox w-250" style="height: 40px;"></textarea>
+                    <textarea name="remarks" id="sess_remarks" maxlength="249" class="textbox w-250" style="height: 40px;"></textarea>
                 </td>
             </tr>
 
@@ -94,8 +94,8 @@
                         <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="center">
                             <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
                             <td><b>{{ s.sessionname }}</b></td>
-                            <td>{{ s.sessionstart_dt if s.sessionstart_dt else '' }}</td>
-                            <td>{{ s.sessionend_dt if s.sessionend_dt else '' }}</td>
+                            <td>{% if s.sessionstart_dt %}{% if '-' in s.sessionstart_dt|string %}{{ s.sessionstart_dt[8:10] }}/{{ s.sessionstart_dt[5:7] }}/{{ s.sessionstart_dt[0:4] }}{% else %}{{ s.sessionstart_dt }}{% endif %}{% endif %}</td>
+                            <td>{% if s.sessionend_dt %}{% if '-' in s.sessionend_dt|string %}{{ s.sessionend_dt[8:10] }}/{{ s.sessionend_dt[5:7] }}/{{ s.sessionend_dt[0:4] }}{% else %}{{ s.sessionend_dt }}{% endif %}{% endif %}</td>
                             <td>{{ s.sessionorder }}</td>
                             <td>
                                 <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editSess({{ sessions_json[loop.index0]|tojson }})'>

@@ -5245,8 +5245,6 @@ def report_post_details():
         'grade_id', 'fund_id', 'scheme_id', 'emp_type', 'view_mode',
     )}
     filters['emp_type'] = filters['emp_type'] if filters['emp_type'] in ('A', 'U', 'N', 'Teaching', 'Non Teaching') else 'A'
-    if not filters['controlling_id'] and not request.args.get('run') and not request.args.get('export'):
-        filters['controlling_id'] = 'KV-7'
     vm = safe_str(filters['view_mode'], 30).upper() or 'PREVIEW'
     cols, grid_rows, totals_row = HrmsPayrollModel.get_post_details_live(filters, view_mode=vm)
 

@@ -33,8 +33,8 @@
                     </td>
                     <td class="vtext">Activity type</td><td class="colon">:</td>
                     <td>
-                        <select name="type" id="ca_type" class="textbox w-200" required>
-                            <option value="N">---Select Activity Type---</option>
+                        <select name="type" id="ca_type" class="textbox w-200" onchange="filterActivityDropdowns()" required>
+                            <option value="">---Select Activity Type---</option>
                             <option value="I">Indoor</option>
                             <option value="O">Outdoor</option>
                         </select> <span class="required-star">*</span>
@@ -42,7 +42,7 @@
                 </tr>
                 <tr>
                     <td class="vtext">Activity Order</td><td class="colon">:</td>
-                    <td><input type="number" name="order" id="ca_order" class="textbox w-150" value="1" required> <span class="required-star">*</span></td>
+                    <td><input type="text" name="order" id="ca_order" class="textbox w-150" maxlength="3" onkeypress="return /[0-9]/.test(event.key)" required> <span class="required-star">*</span></td>
                     <td class="vtext">Activity Session</td><td class="colon">:</td>
                     <td>
                         <select name="session_id" id="ca_session" class="textbox w-200" required>
@@ -111,7 +111,7 @@
                 </thead>
                 <tbody>
                     {% for item in items %}
-                    <tr class="item-style">
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
                         <td align="center">{{ item.CourseActivity_Code }}</td>
                         <td align="center">{{ item.CourseActivity_Name }}</td>
@@ -141,16 +141,49 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 const lookups = {{ lookups|tojson }};
 const ADD_ICON_URL = "{{ url_for('static', filename='images/Add.jpeg') }}";
 const REM_ICON_URL = "{{ url_for('static', filename='images/Remove.jpeg') }}";
 
+function getFilteredActivities() {
+    const selType = (document.getElementById('ca_type').value || '').trim().toUpperCase();
+    const all = lookups.activities || [];
+    if (!selType) return all;
+    const filtered = all.filter(a => (a.activity_type || '').trim().toUpperCase() === selType);
+    return filtered.length ? filtered : all;
+}
+
+function populateActivitySelect(select, selectedVal) {
+    const curVal = selectedVal !== undefined && selectedVal !== null ? String(selectedVal) : select.value;
+    select.replaceChildren();
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = '-Select Activity-';
+    select.appendChild(defOpt);
+    getFilteredActivities().forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = a.name;
+        if (curVal && String(curVal) === String(a.id)) opt.selected = true;
+        select.appendChild(opt);
+    });
+}
+
+function filterActivityDropdowns() {
+    document.querySelectorAll('#detailBody select[name="act_ids[]"]').forEach(sel => {
+        populateActivitySelect(sel, sel.value);
+    });
+}
+
 function addDetailRow(data = null) {
     const tbody = document.getElementById('detailBody');
     const tr = document.createElement('tr');
-    tr.className = 'item-style';
     const rowIdx = tbody.children.length + 1;
+    tr.className = rowIdx % 2 === 0 ? 'item-style-alt' : 'item-style';
 
     const tdSno = document.createElement('td');
     tdSno.align = 'center';
@@ -164,17 +197,7 @@ function addDetailRow(data = null) {
     select.name = 'act_ids[]';
     select.className = 'textbox w-250';
     select.required = true;
-    const defOpt = document.createElement('option');
-    defOpt.value = '';
-    defOpt.textContent = '-Select Activity-';
-    select.appendChild(defOpt);
-    (lookups.activities || []).forEach(a => {
-        const opt = document.createElement('option');
-        opt.value = a.id;
-        opt.textContent = a.name;
-        if (data && String(data.fk_activityid) === String(a.id)) opt.selected = true;
-        select.appendChild(opt);
-    });
+    populateActivitySelect(select, data ? data.fk_activityid : null);
     const hidName = document.createElement('input');
     hidName.type = 'hidden';
     hidName.name = 'c_names[]';
@@ -184,7 +207,7 @@ function addDetailRow(data = null) {
     hidCode.name = 'c_codes[]';
     hidCode.value = data ? (data.CourseCode || '') : '';
     select.addEventListener('change', function() {
-        const text = this.options[this.selectedIndex].textContent || '';
+        const text = this.options[this.selectedIndex] ? this.options[this.selectedIndex].textContent : '';
         const parts = text.split('||');
         hidName.value = parts[0].trim();
         hidCode.value = (parts[1] ? parts[1].trim() : parts[0].trim()).substring(0, 10);
@@ -258,6 +281,7 @@ function updateSNo() {
     const snos = document.querySelectorAll('#detailBody .sno');
     snos.forEach((td, idx) => {
         td.textContent = String(idx + 1);
+        td.parentElement.className = idx % 2 === 0 ? 'item-style' : 'item-style-alt';
     });
 }
 
@@ -266,13 +290,13 @@ async function editItem(id) {
     const c = await res.json();
 
     document.getElementById('ca_id').value = c.pk_CourseActivityID;
-    document.getElementById('ca_code').value = c.CourseActivity_Code;
-    document.getElementById('ca_name').value = c.CourseActivity_Name;
-    document.getElementById('ca_session').value = c.sessionid;
-    document.getElementById('ca_sem').value = c.semesterid;
-    document.getElementById('ca_order').value = c.CourseActivity_Order;
-    const activityType = c.Activity_type || c.activity_type || c.Activity_Type || c.ACTIVITY_TYPE || 'N';
-    document.getElementById('ca_type').value = activityType.trim().toUpperCase();
+    document.getElementById('ca_code').value = (c.CourseActivity_Code || '').trim();
+    document.getElementById('ca_name').value = (c.CourseActivity_Name || '').trim();
+    document.getElementById('ca_session').value = c.sessionid || '';
+    document.getElementById('ca_sem').value = c.semesterid || '';
+    document.getElementById('ca_order').value = c.CourseActivity_Order !== null && c.CourseActivity_Order !== undefined ? c.CourseActivity_Order : '';
+    const activityType = (c.Activity_type || c.activity_type || '').trim().toUpperCase();
+    document.getElementById('ca_type').value = (activityType === 'I' || activityType === 'O') ? activityType : '';
     document.getElementById('ca_category').value = c.fk_ActivityCategory_ID || '';
 
     const tbody = document.getElementById('detailBody');
@@ -295,6 +319,8 @@ function resetForm() {
     addDetailRow();
 }
 
-window.onload = () => { if(!document.getElementById('ca_id').value) addDetailRow(); };
+document.addEventListener('DOMContentLoaded', () => {
+    if (!document.getElementById('ca_id').value) addDetailRow();
+});
 </script>
 {% endblock %}

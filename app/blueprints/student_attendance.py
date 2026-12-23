@@ -64,6 +64,8 @@ def _has_attendance_access():
         return True
     loc_id = session.get('selected_loc') or ''
     try:
+        if '74' in NavModel.get_assigned_module_ids(uid, loc_id):
+            return True
         rights = NavModel.get_user_page_rights(uid, loc_id)
         for r in rights:
             if str(r.get('fk_moduleId')) == '74' and r.get('AllowView'):
@@ -83,6 +85,7 @@ def ensure_attendance_module():
     if not _has_attendance_access():
         if is_api:
             return jsonify({'error': 'Forbidden: Student Attendance access required'}), 403
+        session.pop('current_module_id', None)
         return redirect(url_for('main.index'))
     session['current_module_id'] = 74
     session['ui_mode'] = 'standard'

@@ -59,17 +59,20 @@
 
     {% if events %}
     <div style="margin-top: 20px;">
+        <div style="color:red; font-size:11px; font-weight:bold; margin-bottom:6px;">
+            ** Fill only One Detail against each Event. Only one Entry will be considered
+        </div>
         <div class="tablesubheading">
             <span class="subheadingborderbottom">List of Events</span>
         </div>
         <form method="POST">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="college_id" value="{{ filters.college_id }}">
             <input type="hidden" name="session_id" value="{{ filters.session_id }}">
             <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
             <input type="hidden" name="year_id" value="{{ filters.year_id }}">
 
-            <table class="table-grid-view">
+            <table class="table-grid-view" width="100%">
                 <thead>
                     <tr class="header-style">
                         <th style="width: 5%;">S.No.</th>
@@ -129,7 +132,7 @@
                             <textarea name="remarks_{{ e.id }}" class="textbox" style="width: 100%; height: 40px;">{{ assign.remarks or '' }}</textarea>
                         </td>
                         <td align="center">
-                            <select name="events_for_{{ e.id }}" class="textbox w-200" style="width: 80px;">
+                            <select name="events_for_{{ e.id }}" class="textbox" style="width: 85px;">
                                 <option value="A" {% if assign.events_for == 'A' %}selected{% endif %}>All</option>
                                 <option value="T" {% if assign.events_for == 'T' %}selected{% endif %}>Teacher</option>
                                 <option value="P" {% if assign.events_for == 'P' %}selected{% endif %}>Student</option>
@@ -142,15 +145,137 @@
             </table>
 
             <div style="margin-top: 15px; text-align: center;">
-                <input type="submit" value="SAVE ASSIGNMENTS" class="button-common">
-                <input type="button" value="RESET" class="button-common" onclick="refreshGrid()">
+                <input type="submit" value="SAVE" class="button-common">
+                <input type="button" value="RESET" class="button-common" style="margin-left:6px;" onclick="location.href='{{ url_for('academics_mgmt.event_assignment') }}'">
             </div>
         </form>
     </div>
     {% endif %}
-</div>
 
+    <!-- Collapsible Show Filter + List Of Degree Wise Academic Calendar -->
+    <div style="margin-top: 22px;">
+        <div class="tablesubheading">
+            <span class="subheadingborderbottom">List Of Degree Wise Academic Calendar</span>
+            <a href="javascript:void(0)" id="btnToggleFilter" onclick="toggleCalFilter()" style="float:right; font-size:11px; color:#1b4f8c; font-weight:bold;">Show Filter</a>
+        </div>
+
+        {% set has_lf = list_filters and (list_filters.f_college_id or list_filters.f_session_id or list_filters.f_degree_id or list_filters.f_year_id) %}
+        <div id="pnlCalFilter" style="display: {{ 'block' if has_lf else 'none' }}; padding:10px; border:1px solid #d4d4d4; background:#fafafa; margin-top:6px;">
+            <form method="GET">
+                <table class="form-table" width="100%">
+                    <tr>
+                        <td class="vtext" width="15%">College</td><td class="colon">:</td>
+                        <td width="34%">
+                            <select name="f_college_id" class="dropdown w-250">
+                                <option value="">--Select College--</option>
+                                {% for c in lookups.colleges %}<option value="{{ c.id }}" {{ 'selected' if list_filters and list_filters.f_college_id|string == c.id|string }}>{{ c.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="15%">Admitted Session</td><td class="colon">:</td>
+                        <td>
+                            <select name="f_session_id" class="dropdown w-200">
+                                <option value="">--Select Session--</option>
+                                {% for s in lookups.sessions %}<option value="{{ s.id }}" {{ 'selected' if list_filters and list_filters.f_session_id|string == s.id|string }}>{{ s.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Degree</td><td class="colon">:</td>
+                        <td>
+                            <select name="f_degree_id" class="dropdown w-250">
+                                <option value="">--Select Degree--</option>
+                                {% for d in lookups.degrees %}<option value="{{ d.id }}" {{ 'selected' if list_filters and list_filters.f_degree_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Year</td><td class="colon">:</td>
+                        <td>
+                            <select name="f_year_id" class="dropdown w-150">
+                                <option value="">--Select Year--</option>
+                                {% for y in lookups.years %}<option value="{{ y.pk_degreeyearid }}" {{ 'selected' if list_filters and list_filters.f_year_id|string == y.pk_degreeyearid|string }}>{{ y.degreeyear_char }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="2"></td>
+                        <td colspan="4" style="padding-top:8px;">
+                            <input type="submit" value="VIEW" class="button-common">
+                            <a href="{{ url_for('academics_mgmt.event_assignment') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block; line-height:20px;">RESET</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+        </div>
+
+        <table class="table-grid-view" width="100%" id="gvDetails" style="margin-top:8px;">
+            <thead>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th>
+                    <th>Degree</th>
+                    <th width="12%">Year</th>
+                    <th width="14%">Academic Session</th>
+                    <th width="6%">Print</th>
+                    <th width="6%">EDIT</th>
+                    <th width="6%">DELETE</th>
+                    <th width="6%">COPY</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in calendar_list %}
+                <tr class="{{ 'item-style' if loop.index is odd else 'item-style-alt' }}">
+                    <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                    <td>{{ row.degreename }}</td>
+                    <td align="center">{{ row.degreeyear_char }}</td>
+                    <td align="center">{{ row.sessionname }}</td>
+                    <td align="center">
+                        <a href="javascript:void(0)" onclick="window.print()" title="Print">
+                            <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print">
+                        </a>
+                    </td>
+                    <td align="center">
+                        <a href="{{ url_for('academics_mgmt.event_assignment', college_id=row.fk_collegeid, session_id=row.fk_sessionid, degree_id=row.fk_degreeid, year_id=row.fk_degreeyearid) }}" title="Edit">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
+                        </a>
+                    </td>
+                    <td align="center">
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this academic calendar?')">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="DELETE">
+                            <input type="hidden" name="id" value="{{ row.pk_dwceid }}">
+                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
+                        </form>
+                    </td>
+                    <td align="center">
+                        <a href="{{ url_for('academics_mgmt.event_assignment', college_id=row.fk_collegeid, session_id=row.fk_sessionid, degree_id=row.fk_degreeid, year_id=row.fk_degreeyearid) }}" title="Copy" style="font-size:10px; color:#1b4f8c;">Copy</a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="8" align="center" style="padding:14px; color:#888;">No calendar assignments found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if pagination and pagination.total_pages > 1 %}
+        <div style="margin-top:8px;">
+            {% include "includes/pagination.html" %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
 <script>
+function toggleCalFilter() {
+    var p = document.getElementById('pnlCalFilter');
+    var b = document.getElementById('btnToggleFilter');
+    if (p.style.display === 'none') {
+        p.style.display = 'block';
+        b.textContent = 'Hide Filter';
+    } else {
+        p.style.display = 'none';
+        b.textContent = 'Show Filter';
+    }
+}
+
 function loadDegrees() {
     var cid = document.getElementById('ddlCollege').value;
     if (!cid) return;
@@ -179,10 +304,11 @@ function refreshGrid() {
         document.getElementById('filterForm').submit();
     }
 }
-</script>
 
-<style>
-    .filter-table td { padding: 5px; }
-    .vtext { font-size: 11px; font-weight: bold; }
-</style>
+document.addEventListener('DOMContentLoaded', function() {
+    var p = document.getElementById('pnlCalFilter');
+    var b = document.getElementById('btnToggleFilter');
+    if (p && b && p.style.display !== 'none') b.textContent = 'Hide Filter';
+});
+</script>
 {% endblock %}

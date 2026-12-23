@@ -31,7 +31,7 @@
                 <td class="vtext" width="20%">Activity Code</td>
                 <td class="colon" width="2%">:</td>
                 <td>
-                    <input type="text" name="code" id="act_code" class="textbox w-150" maxlength="20" required>
+                    <input type="text" name="code" id="act_code" class="textbox w-150" maxlength="50" required>
                     <span class="required-star">*</span>
                 </td>
             </tr>
@@ -39,7 +39,7 @@
                 <td class="vtext" width="20%">Activity Name</td>
                 <td class="colon" width="2%">:</td>
                 <td>
-                    <input type="text" name="name" id="act_name" class="textbox w-250" maxlength="100" required>
+                    <input type="text" name="name" id="act_name" class="textbox w-250" maxlength="50" required>
                     <span class="required-star">*</span>
                 </td>
             </tr>
@@ -100,10 +100,10 @@
                     {% for item in items %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
-                        <td align="center">{{ item.code or '-' }}</td>
-                        <td style="font-weight: bold;">{{ item.name }}</td>
-                        <td align="center">{% if item.activity_type == 'I' %}Indoor{% elif item.activity_type == 'O' %}Outdoor{% else %}{{ item.activity_type or '-' }}{% endif %}</td>
-                        <td>{{ item.Remarks or '-' }}</td>
+                        <td align="center">{{ item.code or '' }}</td>
+                        <td>{{ item.name }}</td>
+                        <td align="center">{% if item.activity_type == 'I' %}Indoor{% elif item.activity_type == 'O' %}Outdoor{% else %}{{ item.activity_type or '' }}{% endif %}</td>
+                        <td>{{ item.Remarks or '' }}</td>
                         <td align="center">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ item|tojson }}' onclick="editC(JSON.parse(this.dataset.item))">
                         </td>
@@ -137,19 +137,22 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function editC(item) {
     document.getElementById('act_id').value = item.id;
-    document.getElementById('act_name').value = item.name;
-    document.getElementById('act_code').value = item.code || '';
-    document.getElementById('act_type').value = (item.activity_type || '').trim();
-    document.getElementById('act_remarks').value = item.Remarks || '';
+    document.getElementById('act_name').value = (item.name || '').trim();
+    document.getElementById('act_code').value = (item.code || '').trim();
+    document.getElementById('act_type').value = (item.activity_type || '').trim().toUpperCase();
+    document.getElementById('act_remarks').value = (item.Remarks || '').trim();
     document.getElementById('btn_save').value = 'UPDATE';
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 function resetForm() {
     document.getElementById('act_id').value = '';
-    document.querySelector('form').reset();
+    document.getElementById('activityForm').reset();
     document.getElementById('btn_save').value = 'SAVE';
 }
 </script>

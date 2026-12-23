@@ -58,7 +58,7 @@
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="branch_id" id="s_branch" class="dropdown w-250" onchange="onFilterChange(false)">
+                        <select name="branch_id" id="s_branch" class="dropdown w-250" onchange="onFilterChange(false)" {% if not lookups.branches %}disabled{% endif %}>
                             <option value="0">--Select Department--</option>
                             {% for b in lookups.branches %}
                             {% set bid = b.id if b.id is defined else b.Pk_BranchId %}
@@ -70,7 +70,7 @@
                     <td class="vtext">Total No. of Seats</td>
                     <td class="colon">:</td>
                     <td>
-                        <input type="number" name="total_seats" id="s_total" class="textbox w-150" value="" min="0" max="9999" required>
+                        <input type="text" name="total_seats" id="s_total" class="textbox w-150" value="" maxlength="3" onkeypress="return /[0-9]/.test(event.key)" required>
                         <span class="required-star">*</span>
                     </td>
                 </tr>
@@ -152,6 +152,9 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 var isEditing = false;
 

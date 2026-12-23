@@ -183,12 +183,70 @@
         <form method="POST">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="sid" value="{{ sid }}">
-            <div style="text-align:center; margin-top:20px;">
-                <input type="submit" name="action" value="APPROVE" class="button-common" style="width:100px;">
-                <input type="submit" name="action" value="REJECT" class="button-common" style="width:100px; margin-left:10px;">
-            </div>
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="15%">Remarks</td>
+                    <td class="colon">:</td>
+                    <td><textarea name="remarks" id="txtremarks" rows="2" class="textbox" style="width:95%; height:40px;"></textarea></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:10px;">
+                        <input type="submit" name="action" value="APPROVE" class="button-common" style="width:100px;">
+                        <input type="submit" name="action" value="REJECT" class="button-common" style="width:120px; margin-left:6px;" onclick="this.value='REJECT'">
+                        <input type="button" value="RESET" class="button-common" style="width:90px; margin-left:6px;" onclick="window.location.href='{{ url_for('academics.dean_pgs_course_plan_approval') }}'">
+                        <input type="button" value="VIEW REPORT" class="button-common" style="width:110px; margin-left:6px;" onclick="window.open('/academics/minor_advisor_report/{{ sid }}', '_blank')">
+                    </td>
+                </tr>
+            </table>
         </form>
         {% endif %}
+
+        <!-- BOTTOM GRID: List of Dean PGS Approval (Course Plan) -->
+        <div style="margin-top: 22px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">List of Dean PGS Approval (Course Plan)</span></div>
+            <table class="table-grid-view" width="100%" id="gvDetails" style="margin-top:8px;">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th>
+                        <th>Student Name</th>
+                        <th>College Name</th>
+                        <th>Degree</th>
+                        <th width="10%">Session</th>
+                        <th width="10%">Approval Status</th>
+                        <th>Remarks</th>
+                        <th width="5%">Print</th>
+                        <th width="5%">EDIT</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in grid_students %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="center">
+                        <td>{{ loop.index + ((pagination.page|default(1) - 1) * pagination.per_page|default(10)) }}</td>
+                        <td align="left"><b>{{ s.fullname }}</b> [{{ s.enrollmentno }}]</td>
+                        <td align="left">{{ s.collegename }}</td>
+                        <td align="left">{{ s.degreename }}</td>
+                        <td>{{ s.sessionname }}</td>
+                        <td>
+                            <span style="font-weight:bold; color:{% if s.approvalstatus == 'A' %}green{% elif s.approvalstatus == 'R' %}red{% else %}orange{% endif %};">
+                                {{ 'Approved' if s.approvalstatus == 'A' else ('Rejected' if s.approvalstatus == 'R' else 'Pending') }}
+                            </span>
+                        </td>
+                        <td align="left">{{ s.responseremarks or '' }}</td>
+                        <td><img src="{{ url_for('static', filename='images/print.gif') }}" style="cursor:pointer" onclick="window.open('/academics/minor_advisor_report/{{ s.pk_sid }}', '_blank');"></td>
+                        <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick="loadStudent('{{ s.pk_sid }}')"></td>
+                    </tr>
+                    {% else %}
+                    <tr class="item-style"><td colspan="9" align="center" style="padding:16px; color:#999;">No records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if pagination and pagination.total_pages > 1 %}
+            <div style="margin-top:10px;">
+                {% include "includes/pagination.html" %}
+            </div>
+            {% endif %}
+        </div>
     </div>
 </div>
 

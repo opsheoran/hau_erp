@@ -260,6 +260,13 @@ def inject_navigation():
                         break
 
     ctx['assigned_modules'] = NavModel.get_user_modules(user_id, selected_loc)
+    loc_row = cached_call(
+        auth_cache,
+        ('loc_name', str(selected_loc)),
+        300.0,
+        lambda: DB.fetch_one("SELECT locname FROM Location_Mst WHERE pk_locid = ?", [str(selected_loc)]),
+    )
+    ctx['current_loc_name'] = (loc_row.get('locname') if loc_row else None) or session.get('campus') or 'COBS&H, Hisar'
 
     # MENU ENGINE
     menu = {}

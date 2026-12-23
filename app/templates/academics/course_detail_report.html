@@ -40,12 +40,13 @@
                         <option value="0">-- Select Degree --</option>
                         {% for d in degrees %}<option value="{{ d.id }}" {{ 'selected' if filters and filters.degree_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
                     </select>
-                    <br>
-                    <select name="dept_id" id="rpt_dept" class="textbox w-250" style="margin-top:5px;">
-                        <option value="0">--Select Department--</option>
-                    </select>
+                    <div id="rpt_dept_wrap" style="display:none; margin-top:5px;">
+                        <select name="dept_id" id="rpt_dept" class="textbox w-250">
+                            <option value="0">--Select Department--</option>
+                        </select>
+                    </div>
                 </td>
-                <td class="vtext">Class/Semester</td>
+                <td class="vtext">Class</td>
                 <td class="colon">:</td>
                 <td align="left">
                     <select name="semester_id" id="rpt_sem" class="textbox w-200" onchange="autoFillYear(this.value)">
@@ -136,6 +137,9 @@
 </div>
 {% endif %}
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function setSingleOption(sel, val, txt) {
     sel.replaceChildren();
@@ -147,21 +151,23 @@ function setSingleOption(sel, val, txt) {
 
 async function loadDepartments(degreeId) {
     const deptSelect = document.getElementById('rpt_dept');
-    setSingleOption(deptSelect, '0', 'Loading...');
-    if (!degreeId || degreeId == '0') {
-        setSingleOption(deptSelect, '0', '--Select Department--');
-        return;
-    }
+    const deptWrap = document.getElementById('rpt_dept_wrap');
+    setSingleOption(deptSelect, '0', '--Select Department--');
+    if (deptWrap) deptWrap.style.display = 'none';
+    if (!degreeId || degreeId == '0') return;
     try {
         const r = await fetch(`/academics/api/degree/${degreeId}/departments`);
         const depts = await r.json();
         setSingleOption(deptSelect, '0', '--Select Department--');
-        depts.forEach(d => {
-            const o = document.createElement('option');
-            o.value = d.id;
-            o.textContent = d.name;
-            deptSelect.appendChild(o);
-        });
+        if (Array.isArray(depts) && depts.length > 0) {
+            depts.forEach(d => {
+                const o = document.createElement('option');
+                o.value = d.id;
+                o.textContent = d.name;
+                deptSelect.appendChild(o);
+            });
+            if (deptWrap) deptWrap.style.display = 'block';
+        }
     } catch(e) {
         setSingleOption(deptSelect, '0', '--Select Department--');
     }

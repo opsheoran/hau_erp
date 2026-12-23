@@ -29,7 +29,7 @@
                 <td class="vtext">Report Order</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="number" name="order" id="p_order" class="textbox w-100" value="1" min="0" max="99999" required>
+                    <input type="text" name="order" id="p_order" class="textbox w-100" maxlength="5" onkeypress="return /[0-9]/.test(event.key)" required>
                     <span class="required">*</span>
                 </td>
             </tr>
@@ -48,7 +48,7 @@
             <tr>
                 <td colspan="2"></td>
                 <td>
-                    <input type="submit" value="SAVE" class="button-common">
+                    <input type="submit" id="btnSave" value="SAVE" class="button-common">
                     <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:10px;">
                 </td>
             </tr>
@@ -95,7 +95,7 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ item.pk_papertitleid }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
+                                    <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                                 </form>
                             </td>
                         </tr>
@@ -110,19 +110,23 @@
         </tr>
     </tbody>
 </table>
+{% endblock %}
 
+{% block extra_js %}
 <script>
 function editP(item) {
     document.getElementById('pk_id').value = item.pk_papertitleid;
-    document.getElementById('p_name').value = item.papertitle.trim();
-    document.getElementById('p_code').value = item.TitleCode.trim();
-    document.getElementById('p_order').value = item.rptorder;
-    window.scrollTo(0,0);
+    document.getElementById('p_name').value = (item.papertitle || '').trim();
+    document.getElementById('p_code').value = (item.TitleCode || '').trim();
+    document.getElementById('p_order').value = item.rptorder !== null && item.rptorder !== undefined ? item.rptorder : '';
+    document.getElementById('btnSave').value = 'UPDATE';
+    window.scrollTo(0, 0);
 }
 
 function resetForm() {
     document.getElementById('pk_id').value = '';
     document.getElementById('paperForm').reset();
+    document.getElementById('btnSave').value = 'SAVE';
 }
 </script>
 {% endblock %}

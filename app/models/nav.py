@@ -391,6 +391,9 @@ class NavModel:
             return rows
 
         # --- User-specific rights (strictly location-scoped for non-global users) ---
+        # NOTE: Do NOT filter W.activestatus = 1 here! In HAU's UM_WebPage_Mst, tabbed leaf pages
+        # (e.g. HOD Approval, Course Offer (By HOD), Student Marks Entry(PG/PHD) By Teacher,
+        # Student Attendance PG, etc.) have activestatus = 0 while their parent container has 1.
         is_global = NavModel._is_global_access_user(user_id)
         assigned_mod_ids = NavModel.get_assigned_module_ids(user_id, loc_id)
         query_user = f"""
@@ -408,11 +411,44 @@ class NavModel:
         INNER JOIN UM_UserModuleDetails UD ON UP.fk_usermoddetailId = UD.pk_usermoddetailId
         INNER JOIN UM_WebPage_Mst W ON UP.fk_webpageId = W.pk_webpageId
         INNER JOIN UM_Module_Mst M ON W.fk_moduleId = M.pk_moduleId
-        WHERE W.activestatus = 1 AND UD.fk_userId = ? {'' if is_global else 'AND UD.fk_locid = ?'}
+        WHERE UD.fk_userId = ? {'' if is_global else 'AND UD.fk_locid = ?'}
         GROUP BY M.modulename, M.pk_moduleId, W.pk_webpageId, W.menucaption, W.parentId
         """
         user_params = [str(user_id)] + ([] if is_global else [loc_id])
         user_rows = DB.fetch_all(query_user, user_params)
+
+        # If a module IS explicitly assigned to this user at loc_id (UM_UserModuleDetails),
+        # but has <= 1 page row attached at loc_id (e.g. HOD has Student Attendance / Exam assigned
+        # at home campus VC-3 with 0/container-only rows while their leaf rights live under VC-49),
+        # inherit the user's own UM_UserPageRights for that same assigned module across their locations.
+        if not is_global and assigned_mod_ids:
+            counts_by_mod = {}
+            for ur in user_rows:
+                if ur.get('AllowView'):
+                    mid_s = str(ur.get('fk_moduleId'))
+                    counts_by_mod[mid_s] = counts_by_mod.get(mid_s, 0) + 1
+            sparse_mods = sorted([m for m in assigned_mod_ids if counts_by_mod.get(m, 0) <= 1])
+            if sparse_mods:
+                ph_m = ",".join(["?"] * len(sparse_mods))
+                fallback_rows = DB.fetch_all(f"""
+                    SELECT
+                        M.modulename,
+                        M.pk_moduleId as fk_moduleId,
+                        W.pk_webpageId,
+                        REPLACE(LTRIM(RTRIM(W.menucaption)), '  ', ' ') as PageName,
+                        W.parentId,
+                        ISNULL(MAX({NavModel._truthy_sql('UP.AllowView')}), 0) as AllowView,
+                        ISNULL(MAX({NavModel._truthy_sql('UP.AllowAdd')}), 0) as AllowAdd,
+                        ISNULL(MAX({NavModel._truthy_sql('UP.AllowUpdate')}), 0) as AllowUpdate,
+                        ISNULL(MAX({NavModel._truthy_sql('UP.AllowDelete')}), 0) as AllowDelete
+                    FROM UM_UserPageRights UP
+                    INNER JOIN UM_UserModuleDetails UD ON UP.fk_usermoddetailId = UD.pk_usermoddetailId
+                    INNER JOIN UM_WebPage_Mst W ON UP.fk_webpageId = W.pk_webpageId
+                    INNER JOIN UM_Module_Mst M ON W.fk_moduleId = M.pk_moduleId
+                    WHERE UD.fk_userId = ? AND W.fk_moduleId IN ({ph_m})
+                    GROUP BY M.modulename, M.pk_moduleId, W.pk_webpageId, W.menucaption, W.parentId
+                """, [str(user_id)] + sparse_mods)
+                user_rows = user_rows + fallback_rows
 
         # --- Role-specific default rights (strictly scoped to user's assigned modules at loc_id) ---
         role_rows = []
@@ -441,7 +477,7 @@ class NavModel:
                 INNER JOIN UM_RoleModule_Details RMD ON RP.fk_rolemodid = RMD.pk_rolemodid
                 INNER JOIN UM_WebPage_Mst W ON RP.fk_webpageId = W.pk_webpageId
                 INNER JOIN UM_Module_Mst M ON W.fk_moduleId = M.pk_moduleId
-                WHERE W.activestatus = 1 AND RMD.fk_roleId IN ({role_placeholders}){mod_filter_sql}
+                WHERE RMD.fk_roleId IN ({role_placeholders}){mod_filter_sql}
                 GROUP BY M.modulename, M.pk_moduleId, W.pk_webpageId, W.menucaption, W.parentId
             """
             role_rows = DB.fetch_all(query_role, role_params)
@@ -518,8 +554,11 @@ class NavModel:
         if user_perm:
             return user_perm
 
-        # 1b) For global-access users, allow per-user rights from any location.
-        if NavModel._is_global_access_user(user_id):
+        # 1b) For global-access users OR when the page's module is assigned to this user at loc_id,
+        # allow per-user rights for that same module from any assigned location.
+        assigned_mod_ids = NavModel.get_assigned_module_ids(user_id, loc_id)
+        page_mod_id = str(page.get('fk_moduleId') or '')
+        if NavModel._is_global_access_user(user_id) or (page_mod_id and page_mod_id in assigned_mod_ids):
             query_any_loc = f"""
                 SELECT TOP 1
                     {NavModel._truthy_sql('UP.AllowView')} as AllowView,
@@ -535,8 +574,6 @@ class NavModel:
                 return any_loc_perm
 
         # 2) Fallback to role-based rights (only if the page's module is assigned to this user at loc_id).
-        assigned_mod_ids = NavModel.get_assigned_module_ids(user_id, loc_id)
-        page_mod_id = str(page.get('fk_moduleId') or '')
         if assigned_mod_ids and page_mod_id and page_mod_id not in assigned_mod_ids:
             return {'AllowView': 0, 'AllowAdd': 0, 'AllowUpdate': 0, 'AllowDelete': 0}
 

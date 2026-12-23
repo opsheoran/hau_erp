@@ -7,18 +7,18 @@
     .required-star { color: red; font-weight: bold; }
 </style>
 
-<div class="hau-card ajax-card" style="max-width: 700px;">
+<div class="hau-card ajax-card">
     <div class="tablesubheading">Certificates Master</div>
     <div style="padding: 15px;">
         <form method="POST">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="cert_id">
-            <table class="form-table">
+            <table class="form-table" width="100%">
                 <tr>
-                    <td class="vtext" width="25%">Certificate Name</td><td class="colon">:</td>
+                    <td class="vtext" width="20%">Certificate Name</td><td class="colon">:</td>
                     <td>
-                        <input type="text" name="name" id="cert_name" class="textbox w-250" required>
+                        <input type="text" name="name" id="cert_name" class="textbox" style="width:400px;" maxlength="250" required>
                         <span class="required-star">*</span>
                     </td>
                 </tr>
@@ -37,13 +37,13 @@
         </form>
 
         <div style="margin-top: 40px;">
-            <div class="tablesubheading" style="background:#eee; color:#333; margin-bottom:10px;">List of Certificates</div>
-            <table class="table-grid-view">
+            <div class="tablesubheading">List of Certificates</div>
+            <table class="table-grid-view" width="100%">
                 <thead>
                     <tr class="header-style">
                         <th width="50">S.No.</th>
                         <th>Certificate Name</th>
-                        <th width="80">Required</th>
+                        <th width="100">Is Required?</th>
                         <th width="60">EDIT</th>
                         <th width="60">DELETE</th>
                     </tr>
@@ -52,10 +52,10 @@
                     {% for item in items %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
-                        <td style="font-weight: bold;">{{ item.name }}</td>
+                        <td>{{ item.name }}{% if item.isrequired %} (R){% endif %}</td>
                         <td align="center">{{ 'Yes' if item.isrequired else 'No' }}</td>
                         <td align="center">
-                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editC({{ item|tojson }})'>
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ item|tojson }}' onclick="editC(JSON.parse(this.dataset.item))">
                         </td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this certificate?')">
@@ -77,13 +77,16 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function editC(c) {
     document.getElementById('cert_id').value = c.id;
-    document.getElementById('cert_name').value = c.name;
-    document.getElementById('cert_req').checked = c.isrequired;
+    document.getElementById('cert_name').value = (c.name || '').trim();
+    document.getElementById('cert_req').checked = !!c.isrequired;
     document.getElementById('btn_save').value = 'UPDATE';
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 }
 function resetForm() {
     document.getElementById('cert_id').value = '';

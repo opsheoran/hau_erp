@@ -880,3 +880,411 @@ class EstablishmentExtModel:
             WHERE {' AND '.join(where)}
             ORDER BY O.dateofjoining ASC, O.dateofbirth ASC, E.empname ASC
         """, params)
+
+
+class ServiceBookSyncModel:
+    """
+    One-click Payroll -> Establishment Service Book Sync & Paper Verification Engine.
+    Fetches Annual Increments, Pay Revisions, Promotions/Transfers, LTC, Loans/Advances,
+    and Payroll-Verified Service Periods for an employee, lets the clerk review/edit
+    every field against the physical Paper Service Book (or add missing paper entries),
+    and saves directly into the authentic Establishment tables with duplicate protection.
+    """
+
+    @staticmethod
+    def _norm_num(v):
+        try:
+            return f"{float(str(v).replace(',', '').strip()):.2f}"
+        except Exception:
+            return str(v or '').strip()
+
+    @staticmethod
+    def fetch_all_for_employee(emp_id):
+        from calendar import monthrange
+        from app.models.hrms import (
+            EmployeeModel, IncrementModel, LTCModel,
+            EmployeeLoanModel, ServiceVerificationModel,
+        )
+        emp = EmployeeModel.get_employee_full_details(emp_id)
+        if not emp:
+            return None
+
+        natures = DB.fetch_all("SELECT pk_natureid as id, nature as name FROM SAL_Nature_Mst ORDER BY nature")
+
+        # Existing Establishment records
+        ex_inc = IncrementModel.get_employee_increments(emp_id, 'I')
+        ex_promo = IncrementModel.get_employee_increments(emp_id, 'P')
+        ex_ltc = LTCModel.get_employee_ltc(emp_id)
+        ex_loans = EmployeeLoanModel.get_employee_loans(emp_id)
+        ex_ver = ServiceVerificationModel.get_employee_service_verifications(emp_id)
+
+        # Duplicate-detection lookup sets
+        ex_inc_dates = {(r.get('dated_fmt') or '').strip() for r in ex_inc}
+        ex_inc_basics = {
+            (ServiceBookSyncModel._norm_num(r.get('earlierbasic')), ServiceBookSyncModel._norm_num(r.get('newbasic')))
+            for r in ex_inc
+        }
+        ex_promo_keys = {
+            ((r.get('dated_fmt') or '').strip(), (r.get('promotioncode') or '').strip().lower())
+            for r in ex_promo
+        }
+        ex_ltc_blocks = {(r.get('blockyear') or '').strip().lower() for r in ex_ltc}
+        ex_loan_keys = {
+            ((r.get('date_fmt') or '').strip(), ServiceBookSyncModel._norm_num(r.get('Amount')))
+            for r in ex_loans
+        }
+        ex_ver_keys = {
+            ((r.get('from_date_fmt') or '').strip(), (r.get('to_date_fmt') or '').strip())
+            for r in ex_ver
+        }
+
+        # ------------------------------------------------------------------
+        # 1. ANNUAL INCREMENTS & PAY REVISIONS FROM SAL_Salary_Master + SAL_Employee_Increment
+        # ------------------------------------------------------------------
+        sm_rows = DB.fetch_all("""
+            SELECT SM.fk_yearId, SM.fk_monthId,
+                   ISNULL(SM.basic, 0) as basic, ISNULL(SM.gradepay, 0) as gradepay,
+                   ISNULL(G.gradedetails, '') as pay_scale,
+                   ISNULL(DS.designation, '') as desig,
+                   ISNULL(DP.description, '') as dept,
+                   ISNULL(DDO.Description, '') as ddo_name
+            FROM SAL_Salary_Master SM
+            LEFT JOIN SAL_Grade_Mst G ON SM.fk_gradeid = G.pk_gradeid
+            LEFT JOIN SAL_Designation_Mst DS ON SM.fk_desgid = DS.pk_desgid
+            LEFT JOIN Department_Mst DP ON SM.fk_deptid = DP.pk_deptid
+            LEFT JOIN DDO_Mst DDO ON SM.fk_ddoid = DDO.pk_ddoid
+            WHERE SM.fk_empid = ?
+            ORDER BY SM.fk_yearId ASC, SM.fk_monthId ASC
+        """, [emp_id])
+
+        emp_inc_tbl = DB.fetch_all("""
+            SELECT CONVERT(varchar, duedate, 103) as due_fmt,
+                   CONVERT(varchar, dated, 103) as order_fmt,
+                   ISNULL(PBasic, 0) as pbasic, ISNULL(NBasic, 0) as nbasic
+            FROM SAL_Employee_Increment
+            WHERE fk_empid = ?
+            ORDER BY duedate ASC
+        """, [emp_id])
+        inc_tbl_map = {
+            (ServiceBookSyncModel._norm_num(r['pbasic']), ServiceBookSyncModel._norm_num(r['nbasic'])): r
+            for r in emp_inc_tbl
+        }
+
+        inc_candidates = []
+        prev_sm = None
+        for r in sm_rows:
+            cur_b = float(r['basic'] or 0)
+            if cur_b <= 0:
+                continue
+            if prev_sm is not None:
+                prev_b = float(prev_sm['basic'] or 0)
+                if cur_b != prev_b and prev_b > 0:
+                    eff_date = f"01/{int(r['fk_monthId']):02d}/{int(r['fk_yearId'])}"
+                    order_date = eff_date
+                    pair_key = (f"{prev_b:.2f}", f"{cur_b:.2f}")
+                    matched_inc = inc_tbl_map.get(pair_key)
+                    if matched_inc:
+                        eff_date = matched_inc.get('due_fmt') or eff_date
+                        order_date = matched_inc.get('order_fmt') or eff_date
+
+                    pct_jump = ((cur_b - prev_b) / prev_b) * 100.0
+                    if pct_jump >= 25.0:
+                        st_code = 'V'
+                        order_no = 'Pay Revision (7th CPC / Payroll)'
+                    else:
+                        st_code = 'I'
+                        order_no = 'Annual Increment'
+
+                    exists = (eff_date in ex_inc_dates) or (pair_key in ex_inc_basics)
+                    inc_candidates.append({
+                        'eff_date': eff_date,
+                        'order_date': order_date,
+                        'order_no': order_no,
+                        'status': st_code,
+                        'old_scale': prev_sm['pay_scale'] or r['pay_scale'],
+                        'new_scale': r['pay_scale'] or prev_sm['pay_scale'],
+                        'old_basic': f"{prev_b:.0f}",
+                        'new_basic': f"{cur_b:.0f}",
+                        'old_gp': f"{float(prev_sm['gradepay'] or 0):.0f}",
+                        'new_gp': f"{float(r['gradepay'] or 0):.0f}",
+                        'ddo': r['ddo_name'] or emp.get('ddo_name') or '',
+                        'dept': r['dept'] or emp.get('dept_name') or '',
+                        'desig': r['desig'] or emp.get('designation') or '',
+                        'remarks': f"Fetched from Payroll ({int(r['fk_monthId']):02d}/{int(r['fk_yearId'])})",
+                        'already_exists': exists,
+                    })
+            prev_sm = r
+
+        # ------------------------------------------------------------------
+        # 2. PROMOTIONS / TRANSFERS FROM SAL_EmpPromotion_Details
+        # ------------------------------------------------------------------
+        pr_rows = DB.fetch_all("""
+            SELECT P.pk_pid, P.promotioncode,
+                   CONVERT(varchar, P.dated, 103) as dated_fmt,
+                   CONVERT(varchar, ISNULL(P.dateofjoining, P.dated), 103) as doj_fmt,
+                   LTRIM(RTRIM(ISNULL(P.ptstatus, 'P'))) as ptstatus,
+                   ISNULL(P.title, '') as title,
+                   ISNULL(D1.Description, '') as old_ddo, ISNULL(D2.Description, '') as new_ddo,
+                   ISNULL(DP1.description, '') as old_dept, ISNULL(DP2.description, '') as new_dept,
+                   ISNULL(DS1.designation, '') as old_desig, ISNULL(DS2.designation, '') as new_desig,
+                   ISNULL(G1.gradedetails, '') as old_scale, ISNULL(G2.gradedetails, '') as new_scale,
+                   ISNULL(P.earlierbasic, 0) as old_basic, ISNULL(P.newbasic, 0) as new_basic,
+                   ISNULL(P.remarks, '') as remarks
+            FROM SAL_EmpPromotion_Details P
+            LEFT JOIN DDO_Mst D1 ON P.fk_ddoid = D1.pk_ddoid
+            LEFT JOIN DDO_Mst D2 ON P.fk_newddoid = D2.pk_ddoid
+            LEFT JOIN Department_Mst DP1 ON P.fk_deptid = DP1.pk_deptid
+            LEFT JOIN Department_Mst DP2 ON P.fk_newdeptid = DP2.pk_deptid
+            LEFT JOIN SAL_Designation_Mst DS1 ON P.fk_desgid = DS1.pk_desgid
+            LEFT JOIN SAL_Designation_Mst DS2 ON P.fk_newdesgid = DS2.pk_desgid
+            LEFT JOIN SAL_Grade_Mst G1 ON P.fk_gradeid = G1.pk_gradeid
+            LEFT JOIN SAL_Grade_Mst G2 ON P.fk_newgradeid = G2.pk_gradeid
+            WHERE P.fk_empid = ?
+            ORDER BY P.dated ASC
+        """, [emp_id])
+
+        promo_candidates = []
+        valid_promo_st = {'P', 'H', 'T', 'S2', 'S3', 'RD', 'CC', 'AD'}
+        for r in pr_rows:
+            st = (r['ptstatus'] or '').strip().upper()
+            if st not in valid_promo_st:
+                # Skip routine 'I' increment rows already covered in Section 1
+                continue
+            dt = (r['dated_fmt'] or '').strip()
+            ord_no = (r['promotioncode'] or '').strip()
+            exists = (dt, ord_no.lower()) in ex_promo_keys
+            promo_candidates.append({
+                'eff_date': dt,
+                'order_date': dt,
+                'doj': r['doj_fmt'] or dt,
+                'order_no': ord_no,
+                'status': st,
+                'old_ddo': r['old_ddo'] or emp.get('ddo_name') or '',
+                'new_ddo': r['new_ddo'] or emp.get('ddo_name') or '',
+                'old_dept': r['old_dept'] or emp.get('dept_name') or '',
+                'new_dept': r['new_dept'] or emp.get('dept_name') or '',
+                'old_desig': r['old_desig'] or emp.get('designation') or '',
+                'new_desig': r['new_desig'] or emp.get('designation') or '',
+                'old_scale': r['old_scale'],
+                'new_scale': r['new_scale'] or r['old_scale'],
+                'old_basic': f"{float(r['old_basic'] or 0):.0f}",
+                'new_basic': f"{float(r['new_basic'] or 0):.0f}",
+                'remarks': r['remarks'] or f"Fetched from Payroll ({r['title'] or st})",
+                'already_exists': exists,
+            })
+
+        # ------------------------------------------------------------------
+        # 3. LTC AVAILED FROM SAL_LTCApply_Trn + SAL_LTCBlock_Mst
+        # ------------------------------------------------------------------
+        ltc_rows = DB.fetch_all("""
+            SELECT L.Pk_LTCid,
+                   CONVERT(varchar, L.dated, 103) as ltc_date,
+                   ISNULL(CAST(B.FromYear AS varchar) + '-' + CAST(B.ToYear AS varchar), CAST(L.fk_yearid AS varchar)) as block_year,
+                   ISNULL(L.Basic, 0) as basic_amt, ISNULL(L.DA, 0) as da_amt,
+                   ISNULL(L.IT, 0) as it_amt, ISNULL(L.Total, 0) as net_amt,
+                   ISNULL(L.fk_billid, '') as bill_id
+            FROM SAL_LTCApply_Trn L
+            LEFT JOIN SAL_LTCBlock_Mst B ON L.fk_blockid = B.Pk_blockid
+            WHERE L.fk_empid = ?
+            ORDER BY L.dated ASC
+        """, [emp_id])
+
+        ltc_candidates = []
+        for r in ltc_rows:
+            blk = (r['block_year'] or '').strip()
+            exists = blk.lower() in ex_ltc_blocks
+            gross = float(r['basic_amt'] or 0) + float(r['da_amt'] or 0)
+            net = float(r['net_amt'] or 0) or gross
+            ltc_candidates.append({
+                'block_year': blk,
+                'ltc_date': r['ltc_date'] or '',
+                'amount': f"{net:.2f}",
+                'gross_amount': f"{gross:.2f}",
+                'remarks': f"Payroll Bill {r['bill_id']} | Basic {float(r['basic_amt'] or 0):.0f} + DA {float(r['da_amt'] or 0):.0f} - IT {float(r['it_amt'] or 0):.0f}",
+                'already_exists': exists,
+            })
+
+        # ------------------------------------------------------------------
+        # 4. LOANS & ADVANCES FROM SAL_LoanTransaction_Mst + SAL_LoanTransaction_Details
+        # ------------------------------------------------------------------
+        loan_rows = DB.fetch_all("""
+            SELECT M.pk_lid,
+                   CONVERT(varchar, M.ldated, 103) as loan_date,
+                   ISNULL(H.description, 'Loan / Advance') as head_name,
+                   ISNULL(D.lamount, 0) as lamount,
+                   ISNULL(D.balAmount, 0) as bal_amt,
+                   ISNULL(D.noOfInstalments, 0) as inst_cnt,
+                   ISNULL(D.InstalmentAmount, 0) as inst_amt
+            FROM SAL_LoanTransaction_Mst M
+            INNER JOIN SAL_LoanTransaction_Details D ON D.fk_lid = M.pk_lid
+            LEFT JOIN SAL_Head_Mst H ON M.fk_headid = H.pk_headid
+            WHERE M.fk_empid = ?
+            ORDER BY M.ldated ASC
+        """, [emp_id])
+
+        loan_candidates = []
+        for r in loan_rows:
+            dt = (r['loan_date'] or '').strip()
+            amt = float(r['lamount'] or 0)
+            exists = (dt, f"{amt:.2f}") in ex_loan_keys
+            st_lbl = 'Closed' if float(r['bal_amt'] or 0) <= 0 else 'Active'
+            loan_candidates.append({
+                'loan_date': dt,
+                'amount': f"{amt:.0f}",
+                'purpose': f"{r['head_name']} (Payroll Ref: {r['pk_lid']}, {int(r['inst_cnt'] or 0)} inst. @ {float(r['inst_amt'] or 0):.0f})",
+                'type': r['head_name'],
+                'status': st_lbl,
+                'already_exists': exists,
+            })
+
+        # ------------------------------------------------------------------
+        # 5. SERVICE VERIFICATION SPAN FROM SAL_Salary_Master
+        # ------------------------------------------------------------------
+        ver_candidates = []
+        if sm_rows:
+            first_r, last_r = sm_rows[0], sm_rows[-1]
+            fy, fm = int(first_r['fk_yearId']), int(first_r['fk_monthId'])
+            ly, lm = int(last_r['fk_yearId']), int(last_r['fk_monthId'])
+            last_day = monthrange(ly, lm)[1]
+            from_d = f"01/{fm:02d}/{fy}"
+            to_d = f"{last_day:02d}/{lm:02d}/{ly}"
+            exists = (from_d, to_d) in ex_ver_keys
+            ver_candidates.append({
+                'from_date': from_d,
+                'to_date': to_d,
+                'payscale': f"{last_r['desig'] or emp.get('designation') or ''} | {last_r['pay_scale'] or emp.get('grade_details') or ''} | {last_r['ddo_name'] or emp.get('ddo_name') or ''}",
+                'nature_id': emp.get('fk_natureid') or '',
+                'allowances': 'DA, HRA, FMA as per university rules',
+                'remarks': f"Verified from Payroll ({len(sm_rows)} monthly salary bills: {fm:02d}/{fy} to {lm:02d}/{ly})",
+                'already_exists': exists,
+            })
+
+        return {
+            'emp': emp,
+            'natures': natures,
+            'inc_candidates': inc_candidates,
+            'promo_candidates': promo_candidates,
+            'ltc_candidates': ltc_candidates,
+            'loan_candidates': loan_candidates,
+            'ver_candidates': ver_candidates,
+            'existing': {
+                'increments': ex_inc,
+                'promotions': ex_promo,
+                'ltc': ex_ltc,
+                'loans': ex_loans,
+                'verifications': ex_ver,
+            },
+        }
+
+    @staticmethod
+    def sync_selected(emp_id, form, user_id):
+        from app.models.hrms import (
+            IncrementModel, LTCModel, EmployeeLoanModel, ServiceVerificationModel,
+        )
+        counts = {'increments': 0, 'promotions': 0, 'ltc': 0, 'loans': 0, 'verifications': 0}
+
+        # 1. Increments / Pay Revisions (checked rows)
+        for idx in form.getlist('inc_sel'):
+            eff = (form.get(f'inc_eff_date_{idx}') or '').strip()
+            ord_no = (form.get(f'inc_order_no_{idx}') or '').strip()
+            new_b = (form.get(f'inc_new_basic_{idx}') or '').strip()
+            if not eff and not new_b:
+                continue
+            IncrementModel.save({
+                'emp_id': emp_id,
+                'dated': eff,
+                'order_date': (form.get(f'inc_order_date_{idx}') or eff).strip(),
+                'order_no': ord_no or 'Annual Increment',
+                'promo_type': (form.get(f'inc_status_{idx}') or 'I').strip(),
+                'old_scale': (form.get(f'inc_old_scale_{idx}') or '').strip(),
+                'new_scale': (form.get(f'inc_new_scale_{idx}') or '').strip(),
+                'old_basic': (form.get(f'inc_old_basic_{idx}') or '').strip(),
+                'new_basic': new_b,
+                'old_gp': (form.get(f'inc_old_gp_{idx}') or '0').strip(),
+                'new_gp': (form.get(f'inc_new_gp_{idx}') or '0').strip(),
+                'old_ddo': (form.get(f'inc_ddo_{idx}') or '').strip(),
+                'new_ddo': (form.get(f'inc_ddo_{idx}') or '').strip(),
+                'old_dept': (form.get(f'inc_dept_{idx}') or '').strip(),
+                'new_dept': (form.get(f'inc_dept_{idx}') or '').strip(),
+                'old_desg': (form.get(f'inc_desig_{idx}') or '').strip(),
+                'new_desg': (form.get(f'inc_desig_{idx}') or '').strip(),
+                'remarks': (form.get(f'inc_remarks_{idx}') or '').strip(),
+            }, user_id)
+            counts['increments'] += 1
+
+        # 2. Promotions / Transfers (checked rows)
+        for idx in form.getlist('promo_sel'):
+            eff = (form.get(f'promo_eff_date_{idx}') or '').strip()
+            ord_no = (form.get(f'promo_order_no_{idx}') or '').strip()
+            if not eff and not ord_no:
+                continue
+            IncrementModel.save({
+                'emp_id': emp_id,
+                'dated': eff,
+                'order_date': (form.get(f'promo_order_date_{idx}') or eff).strip(),
+                'doj': (form.get(f'promo_doj_{idx}') or eff).strip(),
+                'order_no': ord_no or 'Promotion/Transfer',
+                'promo_type': (form.get(f'promo_status_{idx}') or 'P').strip(),
+                'old_ddo': (form.get(f'promo_old_ddo_{idx}') or '').strip(),
+                'new_ddo': (form.get(f'promo_new_ddo_{idx}') or '').strip(),
+                'old_dept': (form.get(f'promo_old_dept_{idx}') or '').strip(),
+                'new_dept': (form.get(f'promo_new_dept_{idx}') or '').strip(),
+                'old_desg': (form.get(f'promo_old_desig_{idx}') or '').strip(),
+                'new_desg': (form.get(f'promo_new_desig_{idx}') or '').strip(),
+                'old_scale': (form.get(f'promo_old_scale_{idx}') or '').strip(),
+                'new_scale': (form.get(f'promo_new_scale_{idx}') or '').strip(),
+                'old_basic': (form.get(f'promo_old_basic_{idx}') or '').strip(),
+                'new_basic': (form.get(f'promo_new_basic_{idx}') or '').strip(),
+                'remarks': (form.get(f'promo_remarks_{idx}') or '').strip(),
+            }, user_id)
+            counts['promotions'] += 1
+
+        # 3. LTC Availed (checked rows)
+        for idx in form.getlist('ltc_sel'):
+            blk = (form.get(f'ltc_block_{idx}') or '').strip()
+            if not blk:
+                continue
+            LTCModel.save({
+                'emp_id': emp_id,
+                'block_year': blk,
+                'ltc_date': (form.get(f'ltc_date_{idx}') or '').strip(),
+                'amount': (form.get(f'ltc_amount_{idx}') or '0').strip(),
+                'remarks': (form.get(f'ltc_remarks_{idx}') or '').strip(),
+            }, user_id)
+            counts['ltc'] += 1
+
+        # 4. Loans & Advances (checked rows)
+        for idx in form.getlist('loan_sel'):
+            ldt = (form.get(f'loan_date_{idx}') or '').strip()
+            lamt = (form.get(f'loan_amount_{idx}') or '').strip()
+            if not ldt and not lamt:
+                continue
+            EmployeeLoanModel.save({
+                'emp_id': emp_id,
+                'loan_date': ldt,
+                'amount': lamt,
+                'purpose': (form.get(f'loan_purpose_{idx}') or '').strip(),
+                'type': (form.get(f'loan_type_{idx}') or '').strip(),
+                'status': (form.get(f'loan_status_{idx}') or 'Active').strip(),
+            }, user_id)
+            counts['loans'] += 1
+
+        # 5. Service Verification Periods (checked rows)
+        for idx in form.getlist('ver_sel'):
+            fdt = (form.get(f'ver_from_{idx}') or '').strip()
+            tdt = (form.get(f'ver_to_{idx}') or '').strip()
+            if not fdt or not tdt:
+                continue
+            ServiceVerificationModel.save({
+                'emp_id': emp_id,
+                'from_date': fdt,
+                'to_date': tdt,
+                'payscale': (form.get(f'ver_payscale_{idx}') or '').strip(),
+                'nature_id': (form.get(f'ver_nature_{idx}') or '').strip(),
+                'allowances': (form.get(f'ver_allowances_{idx}') or '').strip(),
+                'remarks': (form.get(f'ver_remarks_{idx}') or '').strip(),
+            }, user_id)
+            counts['verifications'] += 1
+
+        return counts
+

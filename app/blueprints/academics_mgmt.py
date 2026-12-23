@@ -90,6 +90,14 @@ def event_master():
 def event_assignment():
     user_id = session.get('user_id')
     if request.method == 'POST':
+        if request.form.get('action') == 'DELETE':
+            dwce_id = request.form.get('id')
+            if dwce_id and EventAssignmentModel.delete_assignment(dwce_id):
+                flash('Academic calendar assignment deleted successfully!', 'success')
+            else:
+                flash('Error deleting academic calendar assignment.', 'danger')
+            return redirect(url_for('academics_mgmt.event_assignment'))
+
         filters = {
             'college_id': request.form.get('college_id', type=int),
             'session_id': request.form.get('session_id', type=int),
@@ -120,11 +128,42 @@ def event_assignment():
         'degree_id': request.args.get('degree_id', type=int),
         'year_id': request.args.get('year_id', type=int)
     }
+    list_filters = {
+        'f_college_id': request.args.get('f_college_id', ''),
+        'f_session_id': request.args.get('f_session_id', ''),
+        'f_degree_id': request.args.get('f_degree_id', ''),
+        'f_year_id': request.args.get('f_year_id', '')
+    }
+
+    loc_id = session.get('selected_loc')
+    colleges = []
+    if loc_id:
+        colleges = DB.fetch_all("""
+            SELECT pk_collegeid as id,
+                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                        ELSE LTRIM(RTRIM(collegename)) END as name
+            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
+        """, [loc_id])
+    if not colleges:
+        colleges = AcademicsModel.get_colleges_simple()
+
+    page = request.args.get('page', 1, type=int)
+    per_page = 10
+    calendar_list, total_cal = EventAssignmentModel.get_assignments_paginated(
+        page=page, per_page=per_page, loc_id=loc_id, filters=list_filters
+    )
+    pagination = {
+        'page': page, 'per_page': per_page, 'total': total_cal,
+        'total_pages': math.ceil(total_cal / per_page) if total_cal else 1,
+        'has_prev': page > 1,
+        'has_next': page < (math.ceil(total_cal / per_page) if total_cal else 1)
+    }
+    page_range = get_pagination_range(page, pagination['total_pages'])
 
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': colleges,
         'sessions': InfrastructureModel.get_sessions(),
-        'degrees': AcademicsModel.get_college_degrees(filters['college_id']) if filters['college_id'] else [],
+        'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else (AcademicsModel.get_college_all_degrees(colleges[0]['id']) if len(colleges) == 1 else AcademicsModel.get_all_degrees()),
         'years': AcademicsModel.get_degree_years()
     }
 
@@ -137,7 +176,9 @@ def event_assignment():
             assignments = EventAssignmentModel.get_assignment_details(master['pk_dwceid'])
 
     return render_template('academics/event_assignment.html', 
-                           lookups=lookups, filters=filters, events=events, assignments=assignments)
+                           lookups=lookups, filters=filters, list_filters=list_filters,
+                           events=events, assignments=assignments,
+                           calendar_list=calendar_list, pagination=pagination, page_range=page_range)
 
 @academics_mgmt_bp.route('/semester_registration', methods=['GET', 'POST'])
 @permission_required('Semester Registration')
@@ -527,8 +568,15 @@ def student_transfer_details():
     }
     page_range = get_pagination_range(page, pagination['total_pages'])
 
+    loc_id = session.get('selected_loc')
+    colleges_sc = DB.fetch_all("""
+        SELECT pk_collegeid as id,
+               CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                    ELSE LTRIM(RTRIM(collegename)) END as name
+        FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
+    """, [loc_id]) if loc_id else AcademicsModel.get_colleges_simple()
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': colleges_sc,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
         'semesters': InfrastructureModel.get_all_semesters(),
@@ -592,7 +640,7 @@ def registration_cancel():
     }
 
     page = request.args.get('page', 1, type=int)
-    per_page = 20
+    per_page = 500
     required_ok = all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']])
 
     items, total = ([], 0)
@@ -609,8 +657,16 @@ def registration_cancel():
     }
     page_range = get_pagination_range(page, pagination['total_pages'])
 
+    loc_id = session.get('selected_loc')
+    colleges = DB.fetch_all("""
+        SELECT pk_collegeid as id,
+               CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                    ELSE LTRIM(RTRIM(collegename)) END as name
+        FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
+    """, [loc_id]) if loc_id else AcademicsModel.get_colleges_simple()
+
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': colleges,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
         'semesters': InfrastructureModel.get_all_semesters(),
@@ -693,8 +749,15 @@ def student_semester_change():
         'has_next': page < (math.ceil(total / per_page) if total else 1)
     }
     page_range = get_pagination_range(page, pagination['total_pages'])
+    loc_id = session.get('selected_loc')
+    colleges_sc = DB.fetch_all("""
+        SELECT pk_collegeid as id,
+               CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                    ELSE LTRIM(RTRIM(collegename)) END as name
+        FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
+    """, [loc_id]) if loc_id else AcademicsModel.get_colleges_simple()
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': colleges_sc,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
         'semesters': InfrastructureModel.get_all_semesters(),
@@ -746,12 +809,16 @@ def extension_management():
 @academics_mgmt_bp.route('/course_approval_status', methods=['GET'])
 @permission_required('Course Approval Status')
 def course_approval_status():
+    loc_id = session.get('selected_loc')
+    default_cid = None
+    if loc_id:
+        default_cid = DB.fetch_scalar("SELECT TOP 1 pk_collegeid FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY pk_collegeid", [loc_id])
     filters = {
-        'college_id': request.args.get('college_id', type=int),
+        'college_id': request.args.get('college_id', type=int) or default_cid,
         'session_id': request.args.get('session_id', type=int),
         'degree_id': request.args.get('degree_id', type=int),
         'sem_type': request.args.get('sem_type', type=int),  # 1 odd, 2 even
-        'exconfig_id': request.args.get('exconfig_id', type=int),
+        'exconfig_id': (request.args.get('exconfig_id') or '').strip(),  # 'R' Regular, 'B' Back
         'detail_semester_id': request.args.get('detail_semester_id', type=int),
         'detail_student_id': request.args.get('detail_student_id', type=int),
         'view': request.args.get('view')
@@ -770,12 +837,10 @@ def course_approval_status():
         if filters.get('detail_student_id'):
             student_courses = MiscAcademicsModel.get_course_approval_student_courses(filters, filters['detail_semester_id'], filters['detail_student_id'])
 
-    from app.models import CourseAllocationModel
+    degrees = AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else AcademicsModel.get_all_degrees()
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
         'sessions': InfrastructureModel.get_sessions(),
-        'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
-        'exam_configs': CourseAllocationModel.get_exam_configs(filters['degree_id'], filters['session_id']) if filters['degree_id'] else []
+        'degrees': degrees,
     }
 
     return render_template('academics/course_approval_status.html',
@@ -788,43 +853,21 @@ def course_approval_status():
 @academics_mgmt_bp.route('/rechecking_approval_hod_pg', methods=['GET', 'POST'])
 @permission_required('rechecking Approval By Hod(PG)')
 def rechecking_approval_hod_pg():
-    if request.method == 'POST':
-        action = (request.form.get('action') or '').upper()
-        if action == 'DECIDE':
-            pk_id = request.form.get('pk_id', type=int)
-            decision = request.form.get('decision') or 'A'
-            remarks = request.form.get('remarks') or ''
-            ok, cat, msg = RecheckingModel.update_hod_decision(pk_id, decision, remarks, user_id=session.get('user_id'))
-            flash(msg, cat)
-        else:
-            flash('No valid action submitted.', 'warning')
-
-        redirect_filters = {
-            'college_id': request.form.get('college_id', type=int),
-            'session_id': request.form.get('session_id', type=int),
-            'degree_id': request.form.get('degree_id', type=int),
-            'view': request.form.get('view') or '1'
-        }
-        return redirect(url_for('academics_mgmt.rechecking_approval_hod_pg', **{k: v for k, v in redirect_filters.items() if v}))
-
     filters = {
-        'college_id': request.args.get('college_id', type=int),
         'session_id': request.args.get('session_id', type=int),
-        'degree_id': request.args.get('degree_id', type=int),
         'role': 'HOD',
-        'programme': 'PG'
+        'programme': 'PG',
+        'loc_id': session.get('selected_loc')
     }
     view = request.args.get('view')
     pending = []
     processed = []
-    if view == '1' and all([filters['college_id'], filters['session_id'], filters['degree_id']]):
+    if view == '1' and filters['session_id']:
         pending = RecheckingModel.get_rechecking_requests(filters, processed=False)
         processed = RecheckingModel.get_rechecking_requests(filters, processed=True)
-    
+
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
         'sessions': InfrastructureModel.get_sessions(),
-        'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else []
     }
     return render_template('academics/rechecking_approval_hod_pg.html',
                            title='Rechecking Course Approval By HOD',
@@ -841,7 +884,8 @@ def rechecking_approval_advisor_ug():
         'session_id': request.args.get('session_id', type=int),
         'view': request.args.get('view', ''),
         'role': 'Advisor',
-        'programme': 'UG'
+        'programme': 'UG',
+        'loc_id': session.get('selected_loc')
     }
     pending, processed = [], []
     if filters['view'] == '1' and filters['session_id']:
@@ -860,12 +904,23 @@ def rechecking_approval_dean_ug():
         'session_id': request.args.get('session_id', type=int),
         'view': request.args.get('view', ''),
         'role': 'Dean',
-        'programme': 'UG'
+        'programme': 'UG',
+        'loc_id': session.get('selected_loc')
     }
     pending, processed = [], []
-    if filters['view'] == '1' and filters['session_id']:
+    if (filters['view'] == '1' or request.args.get('status_mode')) and filters['session_id']:
         pending = RecheckingModel.get_rechecking_requests(filters, processed=False)
         processed = RecheckingModel.get_rechecking_requests(filters, processed=True)
+        if request.args.get('status_mode'):
+            import csv, io
+            from flask import Response
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(['S.No.', 'Student Name', 'Admission No.', 'Degree', 'Specialization', 'Semester', 'Course Name', 'Status', 'Remarks'])
+            for idx, r in enumerate(processed, 1):
+                w.writerow([idx, r['studentname'], r['AdmissionNo'], r['degreename'], r['specialization'], r['semester_roman'], r['course_display'], r['status_label'], r['display_remarks']])
+            return Response(buf.getvalue(), mimetype='text/csv',
+                            headers={'Content-Disposition': 'attachment; filename=Approval_Status_Check.csv'})
     lookups = {'sessions': InfrastructureModel.get_sessions()}
     return render_template('academics/rechecking_approval.html',
                            title='Rechecking Course By DEAN', is_dean=True,
@@ -932,9 +987,38 @@ def advisor_allocation_ug():
                            filters=filters, 
                            students=clean_json_data(students))
 
-@academics_mgmt_bp.route('/revised_result', methods=['GET'])
+@academics_mgmt_bp.route('/revised_result', methods=['GET', 'POST'])
 @permission_required('Revised Result')
 def revised_result():
+    if request.method == 'POST':
+        sid = request.form.get('sid', type=int)
+        session_id = request.form.get('session_id', type=int)
+        enrollment_no = (request.form.get('enrollment_no') or '').strip()
+        selected_allocs = request.form.getlist('alloc_ids')
+        user_id = session.get('user_id', 'Admin')
+        saved = 0
+        if sid and selected_allocs:
+            for alloc_id in selected_allocs:
+                alloc = DB.fetch_one("""
+                    SELECT A.Pk_stucourseallocid, A.fk_courseid, A.fk_dgacasessionid, DC.fk_semesterid
+                    FROM SMS_StuCourseAllocation A
+                    LEFT JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
+                    WHERE A.Pk_stucourseallocid = ? AND A.fk_sturegid = ?
+                """, [alloc_id, sid])
+                if not alloc:
+                    continue
+                rem = (request.form.get(f'remarks_{alloc_id}') or '').strip()[:50]
+                exists = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_StuRevisedcourseallocation WHERE fk_stucourseallocid = ?", [alloc_id])
+                if not exists:
+                    DB.execute("""
+                        INSERT INTO SMS_StuRevisedcourseallocation
+                        (fk_sturegid, fk_courseid, fk_sessionid, fk_semesterid, remarks, IsRevised, Insert_date, fk_stucourseallocid, updated_by)
+                        VALUES (?, ?, ?, ?, ?, 1, GETDATE(), ?, ?)
+                    """, [sid, alloc['fk_courseid'], alloc['fk_dgacasessionid'], alloc['fk_semesterid'], rem, alloc_id, str(user_id)])
+                    saved += 1
+        flash(f'Saved {saved} revised result application(s).' if saved else 'Please select at least one course.', 'success' if saved else 'warning')
+        return redirect(url_for('academics_mgmt.revised_result', session_id=session_id, enrollment_no=enrollment_no, show=1))
+
     filters = {
         'session_id': request.args.get('session_id', type=int),
         'enrollment_no': (request.args.get('enrollment_no') or '').strip(),
@@ -945,27 +1029,37 @@ def revised_result():
     if filters['show'] == '1' and filters['session_id'] and filters['enrollment_no']:
         en = filters['enrollment_no']
         student = DB.fetch_one("""
-            SELECT TOP 1 S.pk_sid, S.fullname, S.enrollmentno, S.AdmissionNo, D.degreename
+            SELECT TOP 1 S.pk_sid, S.fullname, S.enrollmentno, S.AdmissionNo, S.fk_curr_session,
+                   D.degreename, ISNULL(LTRIM(RTRIM(SEM.semester_roman)), '') AS current_sem
             FROM SMS_Student_Mst S
             LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
+            LEFT JOIN SMS_DegreeCycle_Mst DC ON S.fk_degreecycleidcurrent = DC.pk_degreecycleid
+            LEFT JOIN SMS_Semester_Mst SEM ON DC.fk_semesterid = SEM.pk_semesterid
             WHERE UPPER(LTRIM(RTRIM(ISNULL(S.enrollmentno, '')))) = UPPER(?)
                OR UPPER(LTRIM(RTRIM(ISNULL(S.AdmissionNo, '')))) = UPPER(?)
         """, [en, en])
         if student:
-            items = DB.fetch_all("""
-                SELECT DISTINCT C.coursecode, C.coursename, ISNULL(SEM.semester_roman, '') AS semester_roman,
-                       R.marks_obt,
-                       CASE WHEN ISNULL(R.IsApprovedByCOE, 0) = 1 THEN 'Approved'
-                            WHEN ISNULL(R.islocked, 0) = 1 THEN 'Locked'
-                            ELSE 'Pending' END AS status
-                FROM SMS_StuCourseAllocation A
-                INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
-                LEFT JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
-                LEFT JOIN SMS_Semester_Mst SEM ON DC.fk_semesterid = SEM.pk_semesterid
-                LEFT JOIN sms_stuexammarks_dtl_revised R ON R.fk_stucourseallocid = A.Pk_stucourseallocid
-                WHERE A.fk_sturegid = ? AND A.fk_dgacasessionid = ?
-                ORDER BY C.coursecode
-            """, [student['pk_sid'], filters['session_id']])
+            if student.get('fk_curr_session') and int(student['fk_curr_session']) != int(filters['session_id']):
+                flash('Please Enter Current Session Of Student!!', 'warning')
+                student = None
+            else:
+                items = DB.fetch_all("""
+                    SELECT A.Pk_stucourseallocid AS alloc_id,
+                           LTRIM(RTRIM(ISNULL(SES.sessionname, ''))) AS sessionname,
+                           LTRIM(RTRIM(ISNULL(SEM.semester_char, ISNULL(SEM.semester_roman, '')))) AS semester_name,
+                           LTRIM(RTRIM(C.coursecode)) AS coursecode,
+                           LTRIM(RTRIM(C.coursename)) AS coursename,
+                           ISNULL(REV.remarks, '') AS remarks,
+                           CASE WHEN REV.Pk_sturevised IS NOT NULL THEN 1 ELSE 0 END AS is_revised
+                    FROM SMS_StuCourseAllocation A
+                    INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
+                    LEFT JOIN SMS_AcademicSession_Mst SES ON A.fk_dgacasessionid = SES.pk_sessionid
+                    LEFT JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
+                    LEFT JOIN SMS_Semester_Mst SEM ON DC.fk_semesterid = SEM.pk_semesterid
+                    LEFT JOIN SMS_StuRevisedcourseallocation REV ON REV.fk_stucourseallocid = A.Pk_stucourseallocid
+                    WHERE A.fk_sturegid = ?
+                    ORDER BY ISNULL(SES.sessionorder, 9999) ASC, ISNULL(SEM.semesterorder, 99) ASC, C.coursecode ASC
+                """, [student['pk_sid']])
     lookups = {'sessions': InfrastructureModel.get_sessions()}
     return render_template('academics/revised_result.html',
                            student=clean_json_data(student), items=clean_json_data(items),

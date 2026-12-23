@@ -2,9 +2,9 @@
 {% block content %}
 <div class="hau-card ajax-card">
     <form method="POST" id="limitForm">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="action" value="SAVE">
-        <input type="hidden" name="id" id="limit_id">
+        <input type="hidden" name="pk_id" id="limit_id">
         
         <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
             <tbody>
@@ -18,19 +18,19 @@
                 <tr>
                     <td class="vtext" width="15%">College</td>
                     <td class="colon">:</td>
-                    <td width="30%">
-                        <select name="college_id" id="fk_collegeid" class="textbox w-200 w-250" required>
+                    <td width="32%">
+                        <select name="college_id" id="fk_collegeid" class="dropdown w-250" onchange="loadLimitDegrees(this.value, 'fk_degreeid')" required>
                             <option value="">--Select College--</option>
                             {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
                         </select>
                         <span class="required">*</span>
                     </td>
-                    <td width="5%"></td>
+                    <td width="3%"></td>
                     <td class="vtext" width="15%">Admitted Session</td>
                     <td class="colon">:</td>
-                    <td width="35%">
-                        <select name="session_id" id="fk_sessionid" class="textbox w-200 w-200" required>
-                            <option value="">--Select Session--</option>
+                    <td width="33%">
+                        <select name="session_id" id="fk_sessionid" class="dropdown w-200" required>
+                            <option value="">--Select Academic Session--</option>
                             {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
                         </select>
                         <span class="required">*</span>
@@ -41,54 +41,122 @@
                     <td class="vtext">Degree</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="degree_id" id="fk_degreeid" class="textbox w-200 w-250" required>
+                        <select name="degree_id" id="fk_degreeid" class="dropdown w-250" onchange="loadLimitBranches(document.getElementById('fk_collegeid').value, this.value, 'fk_branchid')" required>
                             <option value="">--Select Degree--</option>
                             {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
                         </select>
                         <span class="required">*</span>
                     </td>
                     <td></td>
+                    <td class="vtext">Specialization</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="fk_branchid" class="dropdown w-250">
+                            <option value="0">--Select Specialization--</option>
+                            {% for b in lookups.branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+
+                <tr>
                     <td class="vtext">Student Limit</td>
                     <td class="colon">:</td>
                     <td>
-                        <input type="number" name="student_limit" id="StudentLimit" class="textbox w-100" required>
+                        <input type="text" name="student_limit" id="StudentLimit" class="textbox w-100" maxlength="2" onkeypress="return /[0-9]/.test(event.key)" required>
                         <span class="required">*</span>
                     </td>
+                    <td colspan="4"></td>
                 </tr>
                 
-                <tr><td colspan="7" height="15"></td></tr>
+                <tr><td colspan="7" height="12"></td></tr>
                 
                 <tr>
                     <td colspan="2"></td>
                     <td colspan="5">
-                        <input type="submit" value="SAVE" class="button-common">
-                        <input type="button" value="RESET" class="button-common" onclick="resetLimitForm()" style="margin-left: 10px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" onclick="resetLimitForm()" style="margin-left: 8px;">
+                        <input type="button" id="btnToggleFilter" value="Show Filter" class="button-common" onclick="toggleFilterPanel()" style="margin-left: 8px;">
                     </td>
                 </tr>
             </tbody>
         </table>
     </form>
 
+    <!-- Collapsible Show Filter Panel -->
+    {% set has_filter = filters and (filters.college_id or filters.session_id or filters.degree_id or filters.branch_id or filters.student_limit) %}
+    <div id="filterPanel" style="display: {{ 'block' if has_filter else 'none' }}; margin: 12px; border: 1px solid #d4d4d4; padding: 10px; background: #fafafa;">
+        <form method="GET" id="limitFilterForm">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="15%">College</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="college_id" id="f_college" class="dropdown w-250" onchange="loadLimitDegrees(this.value, 'f_degree')">
+                            <option value="">--Select College--</option>
+                            {% for c in lookups.colleges %}<option value="{{ c.id }}" {{ 'selected' if filters.college_id|string == c.id|string }}>{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext" width="15%">Admitted Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" class="dropdown w-200">
+                            <option value="">--Select Academic Session--</option>
+                            {% for s in lookups.sessions %}<option value="{{ s.id }}" {{ 'selected' if filters.session_id|string == s.id|string }}>{{ s.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="f_degree" class="dropdown w-250">
+                            <option value="">--Select Degree--</option>
+                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {{ 'selected' if filters.degree_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Student Limit</td><td class="colon">:</td>
+                    <td>
+                        <input type="text" name="student_limit" value="{{ filters.student_limit or '' }}" class="textbox w-100" maxlength="2" onkeypress="return /[0-9]/.test(event.key)">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Specialization</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="branch_id" class="dropdown w-250">
+                            <option value="">--Select Specialization--</option>
+                            {% for b in lookups.branches %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id|string == b.id|string }}>{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:8px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <a href="{{ url_for('academics.limit_assignment') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block; line-height:20px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+
     <br>
 
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
-                <td class="tablesubheading" colspan="7">
-                    <span class="subheadingborderbottom">List of Limit Assignments</span>
+                <td class="tablesubheading" colspan="8">
+                    <span class="subheadingborderbottom">Details</span>
                 </td>
             </tr>
-            <tr><td colspan="7" height="10"></td></tr>
+            <tr><td colspan="8" height="10"></td></tr>
             <tr>
-                <td colspan="7">
+                <td colspan="8">
                     <table class="table-grid-view" width="100%">
                         <thead>
                             <tr class="header-style">
                                 <th width="5%">S.No.</th>
                                 <th>College Name</th>
-                                <th>Session</th>
-                                <th>Degree</th>
-                                <th width="15%">Student Limit</th>
+                                <th>Degree Name</th>
+                                <th width="12%">Session Name</th>
+                                <th>Branch</th>
+                                <th width="10%">Student Limit</th>
                                 <th width="5%">EDIT</th>
                                 <th width="5%">DELETE</th>
                             </tr>
@@ -98,23 +166,24 @@
                             <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="center">
                                 <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
                                 <td align="left">{{ item.collegename }}</td>
-                                <td>{{ item.sessionname }}</td>
                                 <td align="left">{{ item.degreename }}</td>
+                                <td>{{ item.sessionname }}</td>
+                                <td align="left">{{ item.Branchname or '' }}</td>
                                 <td><b>{{ item.StudentLimit }}</b></td>
                                 <td>
-                                    <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editLimit({{ item|tojson }})'>
+                                    <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ item|tojson }}' onclick="editLimit(JSON.parse(this.dataset.item))">
                                 </td>
                                 <td>
                                     <form method="POST" onsubmit="return confirm('Are you sure?');" style="display:inline;">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                         <input type="hidden" name="action" value="DELETE">
                                         <input type="hidden" name="id" value="{{ item.pk_limitid }}">
-                                        <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}">
+                                        <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                                     </form>
                                 </td>
                             </tr>
                             {% else %}
-                            <tr class="item-style"><td colspan="7" align="center" style="padding:20px; color:#999;">No assignments found.</td></tr>
+                            <tr class="item-style"><td colspan="8" align="center" style="padding:20px; color:#999;">No assignments found.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
@@ -127,20 +196,72 @@
         </tbody>
     </table>
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
+function toggleFilterPanel() {
+    const p = document.getElementById('filterPanel');
+    const b = document.getElementById('btnToggleFilter');
+    if (p.style.display === 'none') {
+        p.style.display = 'block';
+        b.value = 'Hide Filter';
+    } else {
+        p.style.display = 'none';
+        b.value = 'Show Filter';
+    }
+}
+
+function loadLimitDegrees(collegeId, targetId) {
+    const ddl = document.getElementById(targetId);
+    if (!ddl) return;
+    ddl.replaceChildren();
+    ddl.appendChild(new Option('--Select Degree--', ''));
+    if (!collegeId) return;
+    fetch('/academics/api/college/' + encodeURIComponent(collegeId) + '/degrees?is_pg_phd=1')
+        .then(r => r.json())
+        .then(rows => {
+            (rows || []).forEach(d => ddl.appendChild(new Option(d.name, d.id)));
+        }).catch(() => {});
+}
+
+function loadLimitBranches(collegeId, degreeId, targetId) {
+    const ddl = document.getElementById(targetId);
+    if (!ddl) return;
+    ddl.replaceChildren();
+    ddl.appendChild(new Option('--Select Specialization--', '0'));
+    if (!degreeId) return;
+    const url = collegeId
+        ? ('/academics/api/college/' + encodeURIComponent(collegeId) + '/degree/' + encodeURIComponent(degreeId) + '/specializations')
+        : ('/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches');
+    fetch(url)
+        .then(r => r.json())
+        .then(rows => {
+            (rows || []).forEach(b => ddl.appendChild(new Option(b.name, b.id)));
+        }).catch(() => {});
+}
+
 function editLimit(item) {
     document.getElementById('limit_id').value = item.pk_limitid;
-    document.getElementById('fk_collegeid').value = item.Fk_collegeid;
-    document.getElementById('fk_sessionid').value = item.Fk_Sessionid;
-    document.getElementById('fk_degreeid').value = item.FK_Degreeid;
-    document.getElementById('StudentLimit').value = item.StudentLimit;
-    window.scrollTo(0,0);
+    document.getElementById('fk_collegeid').value = item.Fk_collegeid || '';
+    document.getElementById('fk_sessionid').value = item.Fk_Sessionid || '';
+    document.getElementById('fk_degreeid').value = item.FK_Degreeid || '';
+    document.getElementById('fk_branchid').value = item.FK_branchid || '0';
+    document.getElementById('StudentLimit').value = item.StudentLimit !== null && item.StudentLimit !== undefined ? item.StudentLimit : '';
+    document.getElementById('btnSave').value = 'UPDATE';
+    window.scrollTo(0, 0);
 }
 
 function resetLimitForm() {
     document.getElementById('limit_id').value = '';
     document.getElementById('limitForm').reset();
+    document.getElementById('btnSave').value = 'SAVE';
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    const p = document.getElementById('filterPanel');
+    const b = document.getElementById('btnToggleFilter');
+    if (p && b && p.style.display !== 'none') b.value = 'Hide Filter';
+});
 </script>
 {% endblock %}

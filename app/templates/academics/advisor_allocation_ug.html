@@ -18,10 +18,26 @@
                     </td>
                 </tr>
                 <tr id="trSearch" style="display:none;">
-                    <td class="vtext" style="width:150px;">Search Teacher</td>
-                    <td class="colon">:</td>
-                    <td colspan="4">
-                        <input type="text" id="txtSearchTeacher" class="textbox" style="width:400px;" onkeyup="filterTeachers(this.value)" placeholder="Type name or code to filter teachers below...">
+                    <td colspan="6" style="padding:6px 0;">
+                        <table width="100%" class="form-table" style="background:#fafafa; border:1px solid #e0e0e0;">
+                            <tr>
+                                <td class="vtext" width="16%">Employee Code</td>
+                                <td class="colon">:</td>
+                                <td width="34%"><input type="text" id="txtEmpId" class="textbox w-200" maxlength="15"></td>
+                                <td class="vtext" width="14%">Employee Name</td>
+                                <td class="colon">:</td>
+                                <td><input type="text" id="txtEmpName" class="textbox w-200" maxlength="100"></td>
+                            </tr>
+                            <tr>
+                                <td class="vtext">Designation</td>
+                                <td class="colon">:</td>
+                                <td><input type="text" id="txtDesignation" class="textbox w-200" maxlength="100"></td>
+                                <td colspan="3">
+                                    <input type="button" value="VIEW" class="button-common" onclick="filterTeachersMulti()">
+                                    <input type="button" value="RESET" class="button-common" style="margin-left:5px;" onclick="resetTeacherFilter()">
+                                </td>
+                            </tr>
+                        </table>
                     </td>
                 </tr>
                 <tr>
@@ -67,18 +83,18 @@
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Discipline</td>
+                    <td class="vtext">Department</td>
                     <td class="colon">:</td>
                     <td>
                         <select name="branch_id" id="ddlBranches" class="textbox w-250">
-                            <option value="0">--Select Discipline--</option>
+                            <option value="0">-- Select Department --</option>
                             {% for b in lookups.branches %}
                             <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
                     <td colspan="3" align="center">
-                        <input type="submit" value="GET STUDENTS" class="button-common">
+                        <input type="submit" value="GET STUDENT" class="button-common">
                         <input type="button" value="RESET" class="button-common" onclick="resetForm()">
                     </td>
                 </tr>
@@ -142,7 +158,7 @@
             </div>
 
             <div style="margin-top:20px; text-align:center;">
-                <input type="submit" value="SAVE ALLOCATION" class="button-common" onclick="return validateSave()">
+                <input type="submit" value="SAVE" class="button-common" onclick="return validateSave()">
             </div>
         </form>
         {% endif %}
@@ -197,6 +213,32 @@
             filterTeachers(''); 
             document.getElementById('txtSearchTeacher').value = '';
         }
+    }
+
+    function filterTeachersMulti() {
+        var code = (document.getElementById('txtEmpId') ? document.getElementById('txtEmpId').value : '').trim().toLowerCase();
+        var name = (document.getElementById('txtEmpName') ? document.getElementById('txtEmpName').value : '').trim().toLowerCase();
+        var desig = (document.getElementById('txtDesignation') ? document.getElementById('txtDesignation').value : '').trim().toLowerCase();
+        var select = document.getElementById('ddlEmployees');
+        if (!select) return;
+        if (!originalTeachers.length) captureTeachers(select);
+        resetSelectOptions(select, '', '-- Select Employees--');
+        originalTeachers.forEach(function(item) {
+            var t = item.text.toLowerCase();
+            if ((!code || t.indexOf(code) > -1) && (!name || t.indexOf(name) > -1) && (!desig || t.indexOf(desig) > -1)) {
+                var opt = document.createElement('option');
+                opt.value = item.value;
+                opt.textContent = item.text;
+                select.appendChild(opt);
+            }
+        });
+    }
+
+    function resetTeacherFilter() {
+        ['txtEmpId', 'txtEmpName', 'txtDesignation'].forEach(function(id) {
+            var el = document.getElementById(id); if (el) el.value = '';
+        });
+        filterTeachers('');
     }
 
     function filterTeachers(val) {

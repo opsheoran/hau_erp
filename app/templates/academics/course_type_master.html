@@ -33,7 +33,7 @@
                 <td class="vtext">Course Type Order</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <input type="number" name="order" id="t_order" class="textbox w-150" value="1" min="0" max="99" required>
+                    <input type="text" name="order" id="t_order" class="textbox w-150" maxlength="2" onkeypress="return /[0-9]/.test(event.key)" required>
                     *
                 </td>
             </tr>
@@ -43,7 +43,7 @@
             <tr>
                 <td colspan="2"></td>
                 <td>
-                    <input type="submit" value="SAVE" class="button-common">
+                    <input type="submit" id="btnSave" value="SAVE" class="button-common">
                     <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:10px;">
                 </td>
             </tr>
@@ -88,7 +88,7 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ t.pk_coursetypeid }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
+                                    <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                                 </form>
                             </td>
                         </tr>
@@ -103,18 +103,22 @@
         </tr>
     </tbody>
 </table>
+{% endblock %}
 
+{% block extra_js %}
 <script>
 function editT(t) {
     document.getElementById('pk_id').value = t.pk_coursetypeid;
-    document.getElementById('t_name').value = t.coursetype.trim();
-    document.getElementById('t_order').value = t.coursetypeorderid;
-    window.scrollTo(0,0);
+    document.getElementById('t_name').value = (t.coursetype || '').trim();
+    document.getElementById('t_order').value = t.coursetypeorderid !== null && t.coursetypeorderid !== undefined ? t.coursetypeorderid : '';
+    document.getElementById('btnSave').value = 'UPDATE';
+    window.scrollTo(0, 0);
 }
 
 function resetForm() {
     document.getElementById('pk_id').value = '';
     document.getElementById('typeForm').reset();
+    document.getElementById('btnSave').value = 'SAVE';
 }
 </script>
 {% endblock %}

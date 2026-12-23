@@ -38,15 +38,17 @@
             <div class="tablesubheading">
                 <span class="subheadingborderbottom">Pending Rechecking Course Request</span>
             </div>
-            <table class="table-grid-view" width="100%">
+            <table class="table-grid-view" width="100%" id="gvDetails">
                 <thead>
                     <tr class="header-style">
                         <th width="45">S.No.</th>
                         <th>Student Name</th>
-                        <th>Admission / Enrollment No.</th>
-                        <th>Course</th>
-                        <th>Marks</th>
-                        <th>Status</th>
+                        <th>Admission No.</th>
+                        <th>Degree</th>
+                        <th>Specialization</th>
+                        <th width="70">Semester</th>
+                        <th>Course Name</th>
+                        <th width="80">Status</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,13 +57,15 @@
                         <td align="center">{{ loop.index }}</td>
                         <td>{{ item.studentname }}</td>
                         <td align="center">{{ item.AdmissionNo or item.enrollmentno }}</td>
-                        <td>{{ item.coursename }} [{{ item.coursecode }}]</td>
-                        <td align="center">{{ item.marks_obt }}</td>
-                        <td align="center">Pending</td>
+                        <td>{{ item.degreename }}</td>
+                        <td>{{ item.specialization }}</td>
+                        <td align="center">{{ item.semester_roman }}</td>
+                        <td>{{ item.course_display }}</td>
+                        <td align="center">{{ item.status_label or 'Pending' }}</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="6" align="center" style="color:#888; padding:12px;">No pending rechecking course requests found.</td>
+                        <td colspan="8" align="center" style="color:#888; padding:12px;">No pending rechecking course requests found.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -72,15 +76,18 @@
             <div class="tablesubheading">
                 <span class="subheadingborderbottom">Processed Rechecking Course Request</span>
             </div>
-            <table class="table-grid-view" width="100%">
+            <table class="table-grid-view" width="100%" id="Gridunprocess">
                 <thead>
                     <tr class="header-style">
                         <th width="45">S.No.</th>
                         <th>Student Name</th>
-                        <th>Admission / Enrollment No.</th>
-                        <th>Course</th>
-                        <th>Marks</th>
-                        <th>Status</th>
+                        <th>Admission No.</th>
+                        <th>Degree</th>
+                        <th>Specialization</th>
+                        <th width="70">Semester</th>
+                        <th>Course Name</th>
+                        <th width="80">Status</th>
+                        <th>Remarks</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -89,13 +96,16 @@
                         <td align="center">{{ loop.index }}</td>
                         <td>{{ item.studentname }}</td>
                         <td align="center">{{ item.AdmissionNo or item.enrollmentno }}</td>
-                        <td>{{ item.coursename }} [{{ item.coursecode }}]</td>
-                        <td align="center">{{ item.marks_obt }}</td>
-                        <td align="center">Processed</td>
+                        <td>{{ item.degreename }}</td>
+                        <td>{{ item.specialization }}</td>
+                        <td align="center">{{ item.semester_roman }}</td>
+                        <td>{{ item.course_display }}</td>
+                        <td align="center">{{ item.status_label or 'Approved' }}</td>
+                        <td>{{ item.display_remarks }}</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="6" align="center" style="color:#888; padding:12px;">No processed rechecking course requests found.</td>
+                        <td colspan="9" align="center" style="color:#888; padding:12px;">No processed rechecking course requests found.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

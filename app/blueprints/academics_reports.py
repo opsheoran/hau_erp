@@ -618,7 +618,11 @@ def report_registration_cancel():
             landscape_mode=True,
             col_width_ratios=[0.06, 0.13, 0.19, 0.16, 0.14, 0.14, 0.18],
         )
-    return render_template('academics/report_registration_cancel.html', lookups=_base_lookups(filters), filters=filters)
+    lk = _base_lookups(filters)
+    lk['colleges'] = DB.fetch_all(
+        "SELECT pk_collegeid as id, collegename + ' (' + ISNULL(collegecode, '') + ')' as name FROM SMS_College_Mst ORDER BY collegename"
+    )
+    return render_template('academics/report_registration_cancel.html', lookups=lk, filters=filters)
 
 
 # Tab 6: Student Registration [Report]
@@ -1199,7 +1203,9 @@ def report_student_count():
             right_align_cols={4, 5},
             col_width_ratios=[0.07, 0.34, 0.27, 0.10, 0.11, 0.11],
         )
-    return render_template('academics/report_student_count.html', lookups=_base_lookups(filters), filters=filters)
+    lk = _base_lookups(filters)
+    lk['colleges'] = DB.fetch_all("SELECT pk_collegeid as id, collegename + ' (' + ISNULL(collegecode, '') + ')' as name FROM SMS_College_Mst ORDER BY collegename")
+    return render_template('academics/report_student_count.html', lookups=lk, filters=filters)
 
 
 # Tab 3: Game Wise Student List(Regular/Back)
@@ -1403,6 +1409,7 @@ def report_student_count_coursecode():
             col_width_ratios=[0.08, 0.18, 0.48, 0.13, 0.13],
         )
     lookups = _base_lookups(filters)
+    lookups['colleges'] = DB.fetch_all("SELECT pk_collegeid as id, collegename + ' (' + ISNULL(collegecode, '') + ')' as name FROM SMS_College_Mst ORDER BY collegename")
     lookups['courses'] = DB.fetch_all("SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
     return render_template('academics/report_student_count_coursecode.html', lookups=lookups, filters=filters)
 
@@ -1573,6 +1580,7 @@ def report_back_course_wise():
             col_width_ratios=[0.05, 0.13, 0.20, 0.16, 0.06, 0.12, 0.28],
         )
     lookups = _base_lookups(filters)
+    lookups['colleges'] = DB.fetch_all("SELECT pk_collegeid as id, collegename + ' (' + ISNULL(collegecode, '') + ')' as name FROM SMS_College_Mst ORDER BY collegename")
     lookups['courses'] = DB.fetch_all("SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
     return render_template('academics/report_back_course_wise.html', lookups=lookups, filters=filters)
 

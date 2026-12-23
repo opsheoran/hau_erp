@@ -93,9 +93,10 @@ class PortalExtModel:
     def get_service_book_data(emp_id):
         from app.models.hrms import EmployeePortalModel
         profile = EmployeePortalModel.get_full_profile(emp_id)
+
         first_appt = DB.fetch_all("""
             SELECT
-                title, OrderNo, Designation, Department, DDO, BasicPay, PayScale,
+                title, OrderNo, Designation, Department, DDO, BasicPay, PayScale, JoiningTime,
                 CONVERT(varchar, AppointmentDate, 103) as appt_date,
                 CONVERT(varchar, JoiningDate, 103) as join_date,
                 CONVERT(varchar, ProbationDate, 103) as prob_date,
@@ -104,52 +105,184 @@ class PortalExtModel:
             WHERE fk_empid = ?
             ORDER BY JoiningDate ASC
         """, [emp_id])
+        if not first_appt:
+            first_appt = DB.fetch_all("""
+                SELECT
+                    ISNULL(PromotionTittle, 'First Appointment') as title,
+                    OrdeNo as OrderNo, NewDesignation as Designation,
+                    NewDepartment as Department, NewDDO as DDO,
+                    NewBasic as BasicPay, NewPayScale as PayScale, JoiningTime,
+                    CONVERT(varchar, DateofAppointment, 103) as appt_date,
+                    CONVERT(varchar, DateofJoinning, 103) as join_date,
+                    CONVERT(varchar, ProbationCompleted, 103) as prob_date,
+                    Remarks as remarks
+                FROM sal_emp_promotion_increment_payrevision_detail
+                WHERE fk_empid = ? AND LTRIM(RTRIM(Status)) = 'F'
+                ORDER BY pk_proincid ASC
+            """, [emp_id])
+
+        status_labels = {
+            'I': 'Annual Increment', 'A': 'ACP', 'V': 'Pay Revision', 'P': 'Promotion',
+            'H': 'Higher Grade', 'T': 'Transfer', 'D': 'PhD Increment', 'N': 'New CAS',
+            'O': 'Old CAS', 'R': 'Termination', 'S': 'Suspended', 'U': 'Deputation',
+            'PP': 'Personal Pay', 'AI': 'Additional Increment', 'RC': 'Re-cast',
+            'RV': 'Reversion', 'S2': 'Stage - II', 'S3': 'Stage - III',
+            'RD': 'Redesignation', 'CC': 'Change Cadre', 'AD': 'Adjusted',
+        }
+        inc_rows = DB.fetch_all("""
+            SELECT pk_proincid,
+                   DateofPromotion as eff_date,
+                   DateofPromotionOther as order_date,
+                   OrdeNo as order_no,
+                   LTRIM(RTRIM(Status)) as status_code,
+                   ISNULL(OldDDO, '') as old_ddo, ISNULL(NewDDO, '') as new_ddo,
+                   ISNULL(OldDepartment, '') as old_dept, ISNULL(NewDepartment, '') as new_dept,
+                   ISNULL(OldDesignation, '') as old_desig, ISNULL(NewDesignation, '') as new_desig,
+                   ISNULL(PreviousPayScale, '') as old_scale, ISNULL(NewPayScale, '') as new_scale,
+                   ISNULL(OldBasic, '') as old_basic, ISNULL(NewBasic, '') as new_basic,
+                   ISNULL(GradePay_GP, '') as old_gp, ISNULL(NewGradePay_GP, '') as new_gp,
+                   ISNULL(Remarks, '') as remarks
+            FROM sal_emp_promotion_increment_payrevision_detail
+            WHERE fk_empid = ? AND LTRIM(RTRIM(ISNULL(Status, ''))) <> 'F'
+            ORDER BY pk_proincid ASC
+        """, [emp_id])
+        for r in inc_rows:
+            r['status_label'] = status_labels.get((r.get('status_code') or '').upper(), r.get('status_code') or '-')
+
         promotions = DB.fetch_all("""
-            SELECT TOP 50
+            SELECT TOP 100
                 P.promotioncode,
                 CONVERT(varchar, P.dated, 103) as order_date,
                 CONVERT(varchar, P.dateofjoining, 103) as join_date,
                 D1.designation as old_desig, D2.designation as new_desig,
                 DP1.description as old_dept, DP2.description as new_dept,
-                P.earlierbasic, P.newbasic, P.levelname, P.cellnumber,
-                P.ptstatus, P.remarks
+                P.earlierbasic, P.newbasic, P.earliergradepay, P.newgradepay,
+                P.levelname, P.cellnumber,
+                LTRIM(RTRIM(P.ptstatus)) as ptstatus, P.title, P.remarks
             FROM SAL_EmpPromotion_Details P
             LEFT JOIN SAL_Designation_Mst D1 ON P.fk_desgid = D1.pk_desgid
             LEFT JOIN SAL_Designation_Mst D2 ON P.fk_newdesgid = D2.pk_desgid
             LEFT JOIN Department_Mst DP1 ON P.fk_deptid = DP1.pk_deptid
             LEFT JOIN Department_Mst DP2 ON P.fk_newdeptid = DP2.pk_deptid
             WHERE P.fk_empid = ?
-            ORDER BY P.dated DESC
+            ORDER BY P.dated ASC, P.pk_pid ASC
         """, [emp_id])
+        for r in promotions:
+            r['status_label'] = status_labels.get((r.get('ptstatus') or '').upper(), r.get('title') or r.get('ptstatus') or '-')
+
         verifications = DB.fetch_all("""
-            SELECT TOP 50
+            SELECT TOP 100
                 CONVERT(varchar, datefrom, 103) as from_date,
                 CONVERT(varchar, dateto, 103) as to_date,
                 payscalewithoffice, allowances, remarks
             FROM SAL_EmployeeServiceVerification_Details
             WHERE fk_empid = ?
-            ORDER BY datefrom DESC
+            ORDER BY datefrom ASC
         """, [emp_id])
+
         family = DB.fetch_all("""
-            SELECT membername, relation,
-                   CONVERT(varchar, dob, 103) as dob_fmt,
-                   FMstatus, Remarks
-            FROM SAL_EmployeeFamily_Details
-            WHERE fk_empid = ?
-            ORDER BY pk_familyid
+            SELECT F.membername,
+                   COALESCE(NULLIF(LTRIM(RTRIM(R.Relation_name)), ''), F.relation, '') as relation,
+                   CONVERT(varchar, F.dob, 103) as dob_fmt,
+                   F.FMstatus, F.Remarks
+            FROM SAL_EmployeeFamily_Details F
+            LEFT JOIN Relation_MST R ON F.fk_relid = R.Pk_Relid
+            WHERE F.fk_empid = ?
+            ORDER BY F.pk_familyid
         """, [emp_id])
+
         qualifications = PortalExtModel.get_qualifications(emp_id)
+        dept_exams = DB.fetch_all("""
+            SELECT E.examname, E.rollno, E.subject, E.passingyear, E.OrderNo, E.Status, E.remarks,
+                   ISNULL(ET.ExamType, '') as exam_type
+            FROM SAL_EmployeeDepartmentalExam_Details E
+            LEFT JOIN SAL_ExamType_Mst ET ON E.FK_EType_Id = ET.PK_EType_Id
+            WHERE E.fk_empid = ?
+            ORDER BY E.passingyear ASC
+        """, [emp_id])
+
+        earned_leave = DB.fetch_all("""
+            SELECT sno_for_emp,
+                   CONVERT(varchar, dutyfrom_date, 103) as duty_from,
+                   CONVERT(varchar, dytyto_date, 103) as duty_to,
+                   COALESCE(dutydays, totaldays, 0) as duty_days,
+                   ISNULL(el_earned, 0) as el_earned,
+                   ISNULL(el_total, 0) as el_total,
+                   CONVERT(varchar, leavefrom_date, 103) as leave_from,
+                   CONVERT(varchar, leaveto_date, 103) as leave_to,
+                   ISNULL(leave_days, 0) as leave_days,
+                   ISNULL(el_balance, 0) as el_balance
+            FROM SAL_EarnedLeave_Details
+            WHERE fk_empid = ?
+            ORDER BY ISNULL(sno_for_emp, pk_elid) ASC
+        """, [emp_id])
+
+        ltc_hist = DB.fetch_all("""
+            SELECT pk_ltcid, fromdate, todate, ISNULL(PaidAmount, 0) as paid_amount, remarks
+            FROM SAL_LTC_Detail
+            WHERE fk_empid = ?
+            ORDER BY pk_ltcid ASC
+        """, [emp_id])
+
+        previous_jobs = DB.fetch_all("""
+            SELECT location, desg, grade, pdepartment,
+                   CONVERT(varchar, fromdate, 103) as from_date,
+                   CONVERT(varchar, todate, 103) as to_date,
+                   ISNULL(basicpay, 0) as basicpay, reasonsforLeavingJob
+            FROM SAL_EmployeePreviousJob_Details
+            WHERE fk_empid = ?
+            ORDER BY fromdate ASC
+        """, [emp_id])
+
+        trainings = DB.fetch_all("""
+            SELECT T.description, T.venue, T.TrainingType, T.torganizationdtl, T.remarks,
+                   CONVERT(varchar, T.fromdate, 103) as from_date,
+                   CONVERT(varchar, T.todate, 103) as to_date,
+                   ISNULL(FS.FName, '') as sponsor
+            FROM SAL_EmployeeTraining_Details T
+            LEFT JOIN SAL_FundSponsor_Mst FS ON T.FK_FSponsor_Id = FS.PK_FSponsor_Id
+            WHERE T.fk_empid = ?
+            ORDER BY T.fromdate ASC
+        """, [emp_id])
+
+        foreign_visits = DB.fetch_all("""
+            SELECT V.description, V.location, V.fvisitremarks as remarks,
+                   CONVERT(varchar, V.fromdate, 103) as from_date,
+                   CONVERT(varchar, V.todate, 103) as to_date,
+                   ISNULL(FS.FName, '') as sponsor
+            FROM SAL_EmployeeForeignVisit_Details V
+            LEFT JOIN SAL_FundSponsor_Mst FS ON V.FK_FSponsor_Id = FS.PK_FSponsor_Id
+            WHERE V.fk_empid = ?
+            ORDER BY V.fromdate ASC
+        """, [emp_id])
+
         awards = PortalExtModel.get_employee_awards(emp_id)
-        ltc_hist = PortalExtModel.get_ltc_history(emp_id)
+
+        disciplinary = DB.fetch_all("""
+            SELECT CONVERT(varchar, dated, 103) as dated_fmt,
+                   discaction, OrderNo, ActionTypes, remarks
+            FROM EST_Disciplinary_Action_Details
+            WHERE fk_empid = ? AND ISNULL(IsDeleted, 0) = 0
+            ORDER BY dated ASC
+        """, [emp_id])
+
         return {
             'profile': profile,
             'first_appt': first_appt,
+            'increments_history': inc_rows,
             'promotions': promotions,
             'verifications': verifications,
             'family': family,
+            'nominees': (profile or {}).get('nominees') or [],
             'qualifications': qualifications,
-            'awards': awards,
+            'dept_exams': dept_exams,
+            'earned_leave': earned_leave,
             'ltc': ltc_hist,
+            'previous_jobs': previous_jobs,
+            'trainings': trainings,
+            'foreign_visits': foreign_visits,
+            'awards': awards,
+            'disciplinary': disciplinary,
         }
 
     @staticmethod

@@ -23,7 +23,7 @@
                     <td class="vtext" width="16%">Enrollment No.</td>
                     <td class="colon">:</td>
                     <td>
-                        <input type="text" name="enrollment_no" id="R_txtLogin" class="textbox w-200" maxlength="25" required value="{{ filters.enrollment_no or '' }}">
+                        <input type="text" name="enrollment_no" id="R_txtLogin" class="textbox w-200" maxlength="20" required value="{{ filters.enrollment_no or '' }}" {% if student %}readonly style="background:#f3f3f3;"{% endif %}>
                         <span class="required">*</span>
                     </td>
                 </tr>
@@ -37,42 +37,62 @@
             </table>
         </form>
 
-        {% if filters.show %}
-        <div style="margin-top: 18px;">
-            {% if student %}
-            <div style="padding:6px 10px; background:#f3f8f3; border:1px solid #c9d8c9; margin-bottom:10px; font-size:11px;">
-                <b>Student:</b> {{ student.fullname }} &nbsp;|&nbsp; <b>Enrollment No.:</b> {{ student.enrollmentno or student.AdmissionNo }} &nbsp;|&nbsp; <b>Degree:</b> {{ student.degreename or '' }}
-            </div>
-            {% endif %}
-            <table class="table-grid-view" width="100%">
+        {% if filters.show and student %}
+        <div style="margin-top: 14px; padding:8px 12px; background:#f4f8fc; border:1px solid #c9d9ea; font-size:11px;">
+            <b>Current Semester Of Student :</b> <span id="Lblsem">{{ student.current_sem or '' }}</span>
+            &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
+            <b>Name Of Student :</b> <span id="lblname">{{ student.fullname }}</span>
+        </div>
+
+        <form method="POST" style="margin-top: 14px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="sid" value="{{ student.pk_sid }}">
+            <input type="hidden" name="session_id" value="{{ filters.session_id }}">
+            <input type="hidden" name="enrollment_no" value="{{ filters.enrollment_no }}">
+
+            <table class="table-grid-view" width="100%" id="gvStudentDtl">
                 <thead>
                     <tr class="header-style">
-                        <th width="45">S.No.</th>
-                        <th>Course Code</th>
-                        <th>Course Name</th>
-                        <th>Semester</th>
-                        <th>Revised Marks</th>
-                        <th>Status</th>
+                        <th width="45">S No.</th>
+                        <th width="95">Session</th>
+                        <th width="85">Semester</th>
+                        <th width="130">CourseCode</th>
+                        <th>CourseName</th>
+                        <th width="180">Remarks</th>
+                        <th width="110">Student Course Select</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for item in items %}
                     <tr class="{{ 'item-style' if loop.index is odd else 'item-style-alt' }}">
                         <td align="center">{{ loop.index }}</td>
+                        <td align="center">{{ item.sessionname }}</td>
+                        <td align="center">{{ item.semester_name }}</td>
                         <td>{{ item.coursecode }}</td>
                         <td>{{ item.coursename }}</td>
-                        <td align="center">{{ item.semester_roman or '' }}</td>
-                        <td align="center">{{ item.marks_obt if item.marks_obt is not none else '-' }}</td>
-                        <td align="center">{{ item.status or 'Pending' }}</td>
+                        <td align="center">
+                            <input type="text" name="remarks_{{ item.alloc_id }}" class="textbox" style="width:94%;" maxlength="50" value="{{ item.remarks or '' }}">
+                        </td>
+                        <td align="center">
+                            <input type="checkbox" name="alloc_ids" value="{{ item.alloc_id }}" {% if item.is_revised %}checked{% endif %}>
+                        </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="6" align="center" style="color: red; padding: 14px;">No Record Found!</td>
+                        <td colspan="7" align="center" style="color: red; padding: 14px;">No Record Found!</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
-        </div>
+
+            {% if items %}
+            <div style="margin-top: 12px; text-align: center;">
+                <input type="submit" value="Save" class="button-common" style="width:90px;">
+            </div>
+            {% endif %}
+        </form>
+        {% elif filters.show and not student %}
+        <div style="margin-top: 14px; text-align:center; color:red; font-size:11px;">No matching student found for the selected current session.</div>
         {% endif %}
     </div>
 </div>

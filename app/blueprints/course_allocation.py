@@ -354,9 +354,36 @@ def course_allocation_hod_request():
             filters['year'] = str(yr['fk_degreeyearid'])
 
     students, courses = [], []
-    if filters.get('fetch') == '1' and all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']]):
-        students = CourseAllocationModel.get_students_for_allocation(filters)
-        courses = CourseAllocationModel.get_courses_for_allocation(filters)
+    if filters.get('fetch') == '1' and all([filters['college_id'], filters['session_id'], filters['degree_id']]):
+        if filters.get('semester_id'):
+            students = CourseAllocationModel.get_students_for_allocation(filters)
+            courses = CourseAllocationModel.get_courses_for_allocation(filters)
+        else:
+            st_sql = """
+                SELECT S.pk_sid, S.fullname,
+                       COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), '')) AS enrollmentno,
+                       S.AdmissionNo
+                FROM SMS_Student_Mst S
+                WHERE S.fk_collegeid = ? AND S.fk_adm_session = ? AND S.fk_degreeid = ?
+                  AND ISNULL(S.IsRegCancel, 0) = 0 AND ISNULL(S.isdgcompleted, 0) = 0
+            """
+            st_p = [filters['college_id'], filters['session_id'], filters['degree_id']]
+            if filters.get('branch_id') and str(filters['branch_id']) != '0':
+                st_sql += " AND S.fk_branchid = ?"
+                st_p.append(filters['branch_id'])
+            st_sql += " ORDER BY S.enrollmentno ASC, S.fullname ASC"
+            students = DB.fetch_all(st_sql, st_p)
+            courses = DB.fetch_all("""
+                SELECT DISTINCT C.pk_courseid, LTRIM(RTRIM(C.coursecode)) AS coursecode,
+                       LTRIM(RTRIM(C.coursename)) AS coursename,
+                       ISNULL(C.crhr_theory, 0) AS crhr_theory,
+                       ISNULL(C.crhr_practical, 0) AS crhr_practical
+                FROM SMS_Course_Mst C
+                INNER JOIN SMS_Course_Mst_Dtl D ON C.pk_courseid = D.fk_courseid
+                WHERE D.fk_degreeid = ? AND ISNULL(C.isobsolete, 0) = 0
+                  AND C.coursecode NOT LIKE '%deleted%'
+                ORDER BY coursecode ASC
+            """, [filters['degree_id']])
 
     lookups = _common_lookups(filters)
     return render_template(
@@ -633,27 +660,36 @@ def activity_allocation():
     students = []
     if (filters['view'] == '1' or filters['print'] == '1') and all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']]):
         sql = """
-            SELECT DISTINCT TOP 300
+            SELECT DISTINCT TOP 500
                 S.pk_sid,
                 COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), '')) AS AdmissionNo,
-                S.fullname,
+                LTRIM(RTRIM(ISNULL(S.fullname, ''))) AS fullname,
                 ISNULL(B.Branchname, '-') AS Branchname,
-                CASE WHEN ACT.fk_sid IS NOT NULL THEN 1 ELSE 0 END AS is_allocated
+                CASE WHEN ACT_SEL.fk_sid IS NOT NULL THEN 1 ELSE 0 END AS is_allocated,
+                ISNULL(CUR_ACT.act_label, '') AS current_activity
             FROM SMS_Student_Mst S
             INNER JOIN SMS_StuCourseAllocation SCA ON S.pk_sid = SCA.fk_sturegid
             LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
             LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
-            LEFT JOIN SMS_StuCourseAcitivity_Alloc ACT
-              ON ACT.fk_sid = S.pk_sid
-             AND ACT.fk_sessionid = ?
-             AND ACT.fk_Semid = ?
-             AND (? IS NULL OR ACT.fk_CourseActivity_Dtl_ID = ?)
+            LEFT JOIN SMS_StuCourseAcitivity_Alloc ACT_SEL
+              ON ACT_SEL.fk_sid = S.pk_sid
+             AND ACT_SEL.fk_sessionid = ?
+             AND ACT_SEL.fk_Semid = ?
+             AND (? IS NULL OR ACT_SEL.fk_CourseActivity_Dtl_ID = ?)
+            OUTER APPLY (
+                SELECT TOP 1 LTRIM(RTRIM(ISNULL(D.CourseCode, ''))) + ' || ' + LTRIM(RTRIM(ISNULL(D.CourseName, ''))) AS act_label
+                FROM SMS_StuCourseAcitivity_Alloc A2
+                INNER JOIN SMS_CourseActivity_Dtl D ON A2.fk_CourseActivity_Dtl_ID = D.pk_CourseActivity_Dtl_ID
+                WHERE A2.fk_sid = S.pk_sid AND A2.fk_sessionid = ? AND A2.fk_Semid = ?
+                ORDER BY A2.Inserted_Date DESC
+            ) CUR_ACT
             WHERE S.fk_collegeid = ? AND SCA.fk_dgacasessionid = ? AND S.fk_degreeid = ?
               AND DC.fk_semesterid = ?
         """
         params = [
             filters['session_id'], filters['semester_id'],
             filters['course_act_id'], filters['course_act_id'],
+            filters['session_id'], filters['semester_id'],
             filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id'],
         ]
         if filters.get('branch_id'):
@@ -662,7 +698,7 @@ def activity_allocation():
         if filters.get('exconfig_id'):
             sql += " AND SCA.fk_exconfigid = ?"
             params.append(filters['exconfig_id'])
-        sql += " ORDER BY S.fullname"
+        sql += " ORDER BY AdmissionNo ASC, fullname ASC"
         students = DB.fetch_all(sql, params)
 
     if filters['print'] == '1':
@@ -876,14 +912,15 @@ def course_allocation_reappear():
 
     records = []
     if filters['view'] == '1' and all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']]):
-        sql = """
+        exam_cond = " AND SCA.ispassed = 0" if (filters.get('exam_type') or '').lower() != 'improvement' else " AND SCA.ispassed = 1"
+        sql = f"""
             SELECT TOP 250
                 S.pk_sid,
                 COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), '')) AS AdmissionNo,
-                S.fullname,
+                LTRIM(RTRIM(ISNULL(S.fullname, ''))) AS fullname,
                 C.pk_courseid,
-                C.coursecode,
-                C.coursename,
+                LTRIM(RTRIM(C.coursecode)) AS coursecode,
+                LTRIM(RTRIM(C.coursename)) AS coursename,
                 ISNULL(SCA.isbacklog, 0) AS isbacklog,
                 ISNULL(SCA.IsReExamination, 0) AS isreexam,
                 ISNULL(SCA.IsImprovement, 0) AS isimprove
@@ -893,15 +930,16 @@ def course_allocation_reappear():
             LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
             WHERE S.fk_collegeid = ? AND SCA.fk_dgacasessionid = ? AND S.fk_degreeid = ?
               AND DC.fk_semesterid = ?
+              {exam_cond}
         """
         params = [filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']]
         if filters.get('branch_id'):
             sql += " AND S.fk_branchid = ?"
             params.append(filters['branch_id'])
-        sql += " ORDER BY S.fullname, C.coursecode"
+        sql += " ORDER BY AdmissionNo ASC, C.coursecode ASC"
         records = DB.fetch_all(sql, params)
 
-    lookups = _common_lookups(filters)
+    lookups = _common_lookups(filters, pg_only=True)
     return render_template(
         'academics/course_allocation_reappear.html',
         lookups=lookups,

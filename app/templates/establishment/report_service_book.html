@@ -139,6 +139,7 @@
                         <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px; background:#2d5a27; border-color:#1e4219;">EXPORT EXCEL</button>
                         {% endif %}
                         <a href="{{ url_for('establishment.report_service_book') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">RESET</a>
+                        <a href="{{ url_for('establishment.service_book_sync', emp_code=filters.emp_code) if filters.emp_code else url_for('establishment.service_book_sync') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">SYNC FROM PAYROLL</a>
                     </td>
                 </tr>
             </tbody>
@@ -179,7 +180,8 @@
                     <td align="center">{{ r.doj_fmt or '-' }}</td>
                     <td align="center">{{ r.dor_fmt or '-' }}</td>
                     <td align="center">
-                        <a href="{{ url_for('establishment.report_service_book', view_emp_id=r.pk_empid) }}" target="_blank" class="button-common" style="padding:2px 8px; font-size:10px; text-decoration:none;">View Book</a>
+                        <a href="{{ url_for('establishment.report_service_book', view_emp_id=r.pk_empid) }}" target="_blank" class="button-common" style="padding:2px 6px; font-size:10px; text-decoration:none;">View Book</a>
+                        <a href="{{ url_for('establishment.service_book_sync', emp_id=r.pk_empid) }}" target="_blank" class="button-common" style="padding:2px 6px; font-size:10px; text-decoration:none; margin-left:3px;">Sync</a>
                     </td>
                     <td align="center">
                         <a href="{{ url_for('establishment.report_service_book', view_emp_id=r.pk_empid, export='pdf') }}" target="_blank" title="Download Crystal PDF">

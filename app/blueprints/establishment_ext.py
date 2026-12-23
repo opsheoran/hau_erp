@@ -750,3 +750,60 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
             rows=rows,
             perm=perm,
         )
+
+    # ==========================================================================
+    # 13. SERVICE BOOK PAYROLL SYNC & PAPER VERIFICATION CONSOLE
+    # ==========================================================================
+    @establishment_bp.route('/service_book_sync', methods=['GET', 'POST'])
+    def service_book_sync():
+        from app.models.establishment_ext import ServiceBookSyncModel
+        from app.blueprints.establishment import _has_establishment_access
+        if not session.get('user_id') or not _has_establishment_access():
+            flash('You do not have permission to access Service Book Payroll Sync.', 'danger')
+            return redirect(url_for('main.index'))
+
+        user_id = session.get('user_id')
+        emp_id = safe_str(request.args.get('emp_id'), 20)
+        emp_code = safe_str(request.args.get('emp_code'), 30)
+
+        if not emp_id and emp_code:
+            row = DB.fetch_one(
+                "SELECT TOP 1 pk_empid FROM SAL_Employee_Mst WHERE empcode = ? OR manualempcode = ?",
+                [emp_code, emp_code],
+            )
+            if row:
+                emp_id = row['pk_empid']
+            else:
+                flash(f"No employee found matching code '{emp_code}'.", 'warning')
+
+        if request.method == 'POST':
+            target_emp_id = safe_str(request.form.get('target_emp_id') or emp_id, 20)
+            action = (request.form.get('action') or '').strip().upper()
+            if not target_emp_id:
+                flash('Please select an employee first.', 'warning')
+                return redirect(url_for('establishment.service_book_sync'))
+            if action == 'SYNC_ALL':
+                try:
+                    counts = ServiceBookSyncModel.sync_selected(target_emp_id, request.form, user_id)
+                    total = sum(counts.values())
+                    if total == 0:
+                        flash('No rows were selected to sync. Check at least one row or add a paper entry first.', 'warning')
+                    else:
+                        parts = []
+                        if counts['increments']: parts.append(f"{counts['increments']} Increment/PayRev")
+                        if counts['promotions']: parts.append(f"{counts['promotions']} Promotion/Transfer")
+                        if counts['ltc']: parts.append(f"{counts['ltc']} LTC")
+                        if counts['loans']: parts.append(f"{counts['loans']} Loan")
+                        if counts['verifications']: parts.append(f"{counts['verifications']} Service Verification")
+                        flash(f"Successfully synced {total} record(s) into Establishment Service Book tables: {', '.join(parts)}.", 'success')
+                except Exception as e:
+                    flash(f'Error syncing Service Book records: {str(e)}', 'danger')
+                return redirect(url_for('establishment.service_book_sync', emp_id=target_emp_id))
+
+        data = ServiceBookSyncModel.fetch_all_for_employee(emp_id) if emp_id else None
+        return render_template(
+            'establishment/service_book_sync.html',
+            emp_id=emp_id,
+            emp_code=emp_code,
+            data=data,
+        )

@@ -13260,13 +13260,12 @@ class HrmsPayrollModel:
 
         # Default live grid / PREVIEW: 11 exact live columns
         rows = DB.fetch_all(f"""
-            SELECT TOP 600
-                   ISNULL(DDO.Description, '') AS ddo,
+            SELECT ISNULL(DDO.Description, '') AS ddo,
                    ISNULL(DP.description, '') AS department,
                    ISNULL(SEC.description, '') AS section,
                    ISNULL(DS.designation, '') AS designation,
                    ISNULL(F.fundtype, '') AS fund_type,
-                   ISNULL(AH.Headcode, '') AS scheme,
+                   ISNULL(AH.Headcode, '') + CASE WHEN ISNULL(AH.HeadDescription, '') <> '' THEN '/' + AH.HeadDescription ELSE '' END AS scheme,
                    ISNULL(DIS.discipline, '') AS discipline,
                    SUM(ISNULL(M.posts, 0)) AS total_post,
                    ISNULL((SELECT COUNT(*) FROM SAL_Employee_Mst E
@@ -13288,7 +13287,7 @@ class HrmsPayrollModel:
             LEFT JOIN Acct_HeadCode AH ON M.fk_anc = AH.pk_anc
             LEFT JOIN SAL_Discipline_Mst DIS ON M.fk_disid = DIS.pk_disid
             WHERE {w_sql}
-            GROUP BY DDO.Description, DP.description, SEC.description, DS.designation, F.fundtype, AH.Headcode, DIS.discipline, M.fk_desigid, M.fk_ddoid, M.fk_deptid
+            GROUP BY DDO.Description, DP.description, SEC.description, DS.designation, F.fundtype, AH.Headcode, AH.HeadDescription, DIS.discipline, M.fk_desigid, M.fk_ddoid, M.fk_deptid
             ORDER BY DDO.Description, DP.description, DS.designation
         """, params)
         cols = ['S. No.', 'DDO', 'Department', 'Section', 'Designation', 'Fund Type', 'Scheme', 'Discipline', 'Total Post', 'Vacant', 'Temp Emp']

@@ -94,7 +94,7 @@
                             <th>Admission / Enrollment No.</th>
                             <th>Student Name</th>
                             <th>Current Semester</th>
-                            <th width="70">Select <input type="checkbox" onclick="document.querySelectorAll('.sc-chk').forEach(c=>c.checked=this.checked)"></th>
+                            <th width="70">Select <input type="checkbox" onclick="toggleAllSc(this.checked)"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -182,6 +182,9 @@
     </div>
 </div>
 <script>
+function toggleAllSc(checked) {
+    document.querySelectorAll('.sc-chk').forEach(function(c) { c.checked = !!checked; });
+}
 function loadDegrees() {
     var cid = document.getElementById('ddlCollege').value;
     var ddl = document.getElementById('ddlDegree');

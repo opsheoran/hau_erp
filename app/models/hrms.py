@@ -472,20 +472,34 @@ class EmployeePortalModel:
     
     @staticmethod
     def get_full_profile(empid):
+        import base64
         basic = DB.fetch_one("""
-        SELECT E.*, O.*, DS.designation, DP.description as department, N.nature as nature_type,
+        SELECT E.*, O.*,
+        SALU.Salutation_Name as salutation,
+        DS.designation, PDS.designation as posted_designation,
+        DP.description as department, N.nature as nature_type,
         B.bankname as bank, CITY.cityname as posting_city,
         LOC.locname as actual_location_name, PLOC.locname as posting_location_name,
         DDO.Description as actual_ddo_name, PDDO.Description as posting_ddo_name,
+        REL.religiontype as religion_name, CAT.category as category_name,
+        MAR.Marital_Status as marital_status_name,
+        GRD.gradedetails as grade_details,
+        QTR.quarterno as quarter_no,
+        GPF.gpfno,
+        CASE WHEN GPF.PFType = 'G' THEN 'GPF' WHEN GPF.PFType = 'C' THEN 'CPF' WHEN GPF.PFType = 'P' THEN 'NPS' ELSE ISNULL(GPF.PFType, '') END as pftype_desc,
         CONVERT(varchar, O.dateofbirth, 103) as dob_fmt,
+        CONVERT(varchar, COALESCE(O.dateofappointment, (SELECT TOP 1 FA.AppointmentDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 103) as doa_fmt,
         CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.JoiningDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 103) as doj_fmt,
-        CONVERT(varchar, O.dateofretirement, 103) as dor_fmt,
-        (SELECT TOP 1 filename FROM SAL_EmployeeDocument_Details WHERE fk_empid = E.pk_empid AND fk_doccatid = 1) as photo,
+        CONVERT(varchar, O.dateOfConfirmation, 103) as doc_fmt,
+        CONVERT(varchar, COALESCE(O.dateofretirement, (SELECT TOP 1 BM.Retirement FROM BMS_BM10_Details BM WHERE BM.fk_empid = E.pk_empid ORDER BY BM.pk_GADetail DESC), EOMONTH(DATEADD(year, 60, O.dateofbirth))), 103) as dor_fmt,
+        (SELECT TOP 1 filename FROM SAL_EmployeeDocument_Details WHERE fk_empid = E.pk_empid AND fk_doccatid = 1 AND ISNULL(isactive, 1) = 1) as photo,
         CTRL.description as ctrl_name, PCTRL.description as posted_ctrl_name,
         P_DEPT.description as posted_dept_name
         FROM SAL_Employee_Mst E
         LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+        LEFT JOIN SAL_Salutation_Mst SALU ON E.fK_Salutation_ID = SALU.PK_Salutation_ID
         LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+        LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
         LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
         LEFT JOIN SAL_Nature_Mst N ON E.fk_natureid = N.pk_natureid
         LEFT JOIN SAL_Bank_Mst B ON E.fk_bankid = B.pk_bankid
@@ -494,11 +508,31 @@ class EmployeePortalModel:
         LEFT JOIN Location_Mst PLOC ON E.postinglocation = PLOC.pk_locid
         LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
         LEFT JOIN DDO_Mst PDDO ON E.postingddo = PDDO.pk_ddoid
+        LEFT JOIN Religion_Mst REL ON O.fk_religionid = REL.pk_religionid
+        LEFT JOIN SAL_Category_Mst CAT ON O.fk_catid = CAT.pk_catid
+        LEFT JOIN GIS_Marital_Status_Mst MAR ON TRY_CONVERT(int, E.martialstatus) = MAR.PK_MS_ID
+        LEFT JOIN SAL_Grade_Mst GRD ON E.fk_gradeid = GRD.pk_gradeid
+        LEFT JOIN SAL_Quarter_Mst QTR ON O.fk_quarterid = QTR.pk_quarterid
+        LEFT JOIN gpf_employee_details GPF ON E.pk_empid = GPF.fk_empid
         LEFT JOIN Sal_ControllingOffice_Mst CTRL ON E.fk_controllingid = CTRL.pk_Controllid
         LEFT JOIN Sal_ControllingOffice_Mst PCTRL ON E.fk_postedcontrollingid = PCTRL.pk_Controllid
         LEFT JOIN Department_Mst P_DEPT ON E.fk_Pdeptid = P_DEPT.pk_deptid
         WHERE E.pk_empid = ?
         """, [empid])
+        if basic:
+            for k, v in list(basic.items()):
+                if isinstance(v, str) and v.strip().lower() in ('none', 'null', '_'):
+                    basic[k] = ''
+            photo_row = DB.fetch_one(
+                "SELECT TOP 1 attachment, filename FROM SAL_EmployeeDocument_Details WHERE fk_empid = ? AND fk_doccatid = 1 AND ISNULL(isactive, 1) = 1 AND attachment IS NOT NULL",
+                [empid],
+            )
+            if photo_row and photo_row.get('attachment'):
+                raw = bytes(photo_row['attachment'])
+                fn = (photo_row.get('filename') or '').lower()
+                mime = 'image/png' if fn.endswith('.png') else 'image/jpeg'
+                basic['photo_bytes'] = raw
+                basic['photo_data_uri'] = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
         family = DB.fetch_all("""
         SELECT F.*, R.Relation_name, CONVERT(varchar, F.dob, 103) as dob_fmt
         FROM SAL_EmployeeFamily_Details F
@@ -564,8 +598,8 @@ class EmployeeModel:
                CONVERT(varchar, O.dateofjoining, 103) as doj_dmy,
                CONVERT(varchar, O.dateOfConfirmation, 23) as doc_fmt,
                CONVERT(varchar, O.dateOfConfirmation, 103) as doc_dmy,
-               COALESCE(CONVERT(varchar, O.dateofretirement, 23), CONVERT(varchar, BM.Retirement, 23)) as dor_fmt,
-               COALESCE(CONVERT(varchar, O.dateofretirement, 103), CONVERT(varchar, BM.Retirement, 103)) as dor_dmy,
+               COALESCE(CONVERT(varchar, O.dateofretirement, 23), CONVERT(varchar, BM.Retirement, 23), CONVERT(varchar, EOMONTH(DATEADD(year, 60, O.dateofbirth)), 23)) as dor_fmt,
+               COALESCE(CONVERT(varchar, O.dateofretirement, 103), CONVERT(varchar, BM.Retirement, 103), CONVERT(varchar, EOMONTH(DATEADD(year, 60, O.dateofbirth)), 103)) as dor_dmy,
                CONVERT(varchar, O.dateoflastappointment, 23) as last_doa_fmt,
                CONVERT(varchar, O.dateoflastappointment, 23) as dola_fmt,
                CONVERT(varchar, O.dateoflastappointment, 103) as dola_dmy,
@@ -662,10 +696,30 @@ class EmployeeModel:
             if fa:
                 if order_no_col and fa.get(order_no_col) not in (None, ''):
                     record['first_order_no'] = fa.get(order_no_col)
-                if appointment_date_col and fa.get(appointment_date_col) not in (None, ''):
-                    record['doa_fmt'] = fmt_iso(fa.get(appointment_date_col))
-                if joining_date_col and fa.get(joining_date_col) not in (None, ''):
-                    record['doj_fmt'] = fmt_iso(fa.get(joining_date_col))
+                if appointment_date_col and fa.get(appointment_date_col) not in (None, '') and not record.get('doa_fmt'):
+                    iso_v = fmt_iso(fa.get(appointment_date_col))
+                    record['doa_fmt'] = iso_v
+                    if iso_v and len(iso_v) == 10:
+                        record['doa_dmy'] = f"{iso_v[8:10]}/{iso_v[5:7]}/{iso_v[0:4]}"
+                if joining_date_col and fa.get(joining_date_col) not in (None, '') and not record.get('doj_fmt'):
+                    iso_v = fmt_iso(fa.get(joining_date_col))
+                    record['doj_fmt'] = iso_v
+                    if iso_v and len(iso_v) == 10:
+                        record['doj_dmy'] = f"{iso_v[8:10]}/{iso_v[5:7]}/{iso_v[0:4]}"
+
+        # Ensure _dmy date strings are always synced whenever _fmt exists
+        for prefix in ('dob', 'doa', 'doj', 'doc', 'dor', 'dola', 'dolj'):
+            fmt_v = record.get(f'{prefix}_fmt')
+            if fmt_v and not record.get(f'{prefix}_dmy') and len(str(fmt_v)) >= 10:
+                s = str(fmt_v)[:10]
+                if s[4] == '-' and s[7] == '-':
+                    record[f'{prefix}_dmy'] = f"{s[8:10]}/{s[5:7]}/{s[0:4]}"
+
+        # Clean literal 'None' strings from legacy saves
+        for k in ('voteridnumber', 'uidnumber', 'technicalQualifications', 'scholarships',
+                  'reference', 'remarks', 'econtactnum', 'PersonalEmail', 'txtHusbWifeName', 'height'):
+            if isinstance(record.get(k), str) and record[k].strip().lower() in ('none', 'null'):
+                record[k] = ''
 
         # Fallback for order number if we couldn't find it in SAL_FirstAppointment_Details.
         if record.get('first_order_no') in (None, ''):
@@ -854,7 +908,10 @@ class EmployeeModel:
 
         def nval(k):
             v = data.get(k)
-            return v.strip() if isinstance(v, str) and v.strip() else (v if v not in (None, '') else None)
+            if isinstance(v, str):
+                s = v.strip()
+                return None if (not s or s.lower() in ('none', 'null')) else s
+            return v if v not in (None, '') else None
 
         vals = [
             nval('quarter_id'), nval('joining_location'), nval('joining_desg_id'),
@@ -874,8 +931,11 @@ class EmployeeModel:
             update_sql = """
                 UPDATE SAL_EmployeeOther_Details SET
                 fk_quarterid = ?, joininglocation = ?, fk_desgid_j = ?, fk_religionid = ?,
-                gender = ?, fk_catid = ?, mothername = ?, dateofappointment = ?,
-                dateofjoining = ?, dateOfConfirmation = ?, dateofretirement = ?,
+                gender = ?, fk_catid = ?, mothername = ?,
+                dateofappointment = COALESCE(?, dateofappointment),
+                dateofjoining = COALESCE(?, dateofjoining),
+                dateOfConfirmation = COALESCE(?, dateOfConfirmation),
+                dateofretirement = COALESCE(?, dateofretirement),
                 dateoflastappointment = ?, dateoflastjoining = ?,
                 corresAddress = ?, permanentAddress = ?, FatherAddress = ?,
                 corresContactNo = ?, permanentContactNo = ?, econtactnum = ?,
@@ -2470,166 +2530,193 @@ class FirstAppointmentModel:
         return DB.execute("DELETE FROM SAL_FirstAppointment_Details WHERE pk_appointmentid = ?", [app_id])
 
 class IncrementModel:
+    """Mapped to live HAU Establishment table `sal_emp_promotion_increment_payrevision_detail`."""
+
+    INC_STATUSES = ('I', 'A', 'D', 'N', 'O', 'R', 'S', 'U', 'V', 'SR', 'SA', 'SB', 'PP', 'AI', 'RC', 'RV')
+    PROMO_STATUSES = ('P', 'H', 'T', 'S2', 'S3', 'RD', 'CC', 'AD')
+
     @staticmethod
     def get_employee_increments(emp_id, promo_type='I'):
-        inc_codes = "('I','A','D','N','O','R','S','U','V','SR','SA','SB','PP','AI','RC','RV')"
         if promo_type == 'I':
-            where = f"P.fk_empid = ? AND P.ptstatus IN {inc_codes}"
+            codes = ",".join(f"'{c}'" for c in IncrementModel.INC_STATUSES)
+            where = f"P.fk_empid = ? AND LTRIM(RTRIM(P.Status)) IN ({codes})"
             params = [emp_id]
         elif promo_type == 'P':
-            where = "P.fk_empid = ? AND P.ptstatus IN ('P','H','T','S2','S3','RD','CC','AD')"
+            codes = ",".join(f"'{c}'" for c in IncrementModel.PROMO_STATUSES)
+            where = f"P.fk_empid = ? AND LTRIM(RTRIM(P.Status)) IN ({codes})"
             params = [emp_id]
         else:
-            where = "P.fk_empid = ? AND P.ptstatus = ?"
+            where = "P.fk_empid = ? AND LTRIM(RTRIM(P.Status)) = ?"
             params = [emp_id, promo_type]
         return DB.fetch_all(f"""
-            SELECT P.pk_pid as id, P.*, E.empcode, E.empname,
-                   CONVERT(varchar, P.dated, 103) as dated_fmt
-            FROM SAL_EmpPromotion_Details P
+            SELECT P.pk_proincid as id,
+                   P.pk_proincid,
+                   P.fk_empid,
+                   P.OrdeNo as promotioncode,
+                   LTRIM(RTRIM(P.Status)) as ptstatus,
+                   P.DateofPromotion as dated_fmt,
+                   P.DateofPromotionOther as order_date_fmt,
+                   ISNULL(P.OldBasic, '') as earlierbasic,
+                   ISNULL(P.NewBasic, '') as newbasic,
+                   ISNULL(P.PreviousPayScale, '') as leveltype,
+                   ISNULL(P.NewPayScale, '') as levelname,
+                   ISNULL(P.OldDDO, '') as ddo_name,
+                   ISNULL(P.NewDDO, '') as Newpostingddo,
+                   ISNULL(P.OldDepartment, '') as OldDepartment,
+                   ISNULL(P.NewDepartment, '') as NewDepartment,
+                   ISNULL(P.OldDesignation, '') as OldDesignation,
+                   ISNULL(P.NewDesignation, '') as NewDesignation,
+                   ISNULL(P.Remarks, '') as remarks,
+                   E.empcode, E.empname
+            FROM sal_emp_promotion_increment_payrevision_detail P
             LEFT JOIN SAL_Employee_Mst E ON P.fk_empid = E.pk_empid
             WHERE {where}
-            ORDER BY P.dated DESC
+            ORDER BY LTRIM(RTRIM(P.Status)) ASC, P.pk_proincid ASC
         """, params)
 
     @staticmethod
     def get_by_id(pid):
+        from app.security import safe_int
+        pk = safe_int(pid, 0)
+        if not pk:
+            return None
         return DB.fetch_one("""
-            SELECT pk_pid as id, *,
-                   CONVERT(varchar, dated, 103) as dated_fmt,
-                   CONVERT(varchar, dated, 23) as dated_iso,
-                   CONVERT(varchar, dateofreporting, 103) as order_date_fmt,
-                   CONVERT(varchar, dateofreporting, 23) as order_date_iso,
-                   CONVERT(varchar, Prob_CompDate, 103) as prob_date_fmt,
-                   CONVERT(varchar, DueDatePP, 103) as due_date_pp_fmt,
-                   CONVERT(varchar, dateofjoining, 103) as doj_fmt
-            FROM SAL_EmpPromotion_Details WHERE pk_pid = ?
-        """, [pid])
+            SELECT P.pk_proincid as id,
+                   P.pk_proincid,
+                   P.fk_empid,
+                   P.OrdeNo as promotioncode,
+                   LTRIM(RTRIM(P.Status)) as ptstatus,
+                   P.DateofPromotion as dated_fmt,
+                   P.DateofPromotionOther as order_date_fmt,
+                   ISNULL(P.OldBasic, '') as earlierbasic,
+                   ISNULL(P.NewBasic, '') as newbasic,
+                   ISNULL(P.PreviousPayScale, '') as leveltype,
+                   ISNULL(P.NewPayScale, '') as levelname,
+                   ISNULL(P.GradePay_GP, '0') as earliergradepay,
+                   ISNULL(P.NewGradePay_GP, '0') as newgradepay,
+                   ISNULL(P.AnnualIncrement, '') as annual_inc,
+                   ISNULL(P.PayBand, '') as earlierincamt,
+                   ISNULL(P.NewPayBand, '') as newincamt,
+                   ISNULL(P.SpecialPay, '0') as earlierspecialpay,
+                   ISNULL(P.NewSpecialPay, '0') as newspecialpay,
+                   ISNULL(P.NPA, '0') as description1,
+                   ISNULL(P.NewNPA, '0') as description2,
+                   ISNULL(P.CA, '0') as description3,
+                   ISNULL(P.NewCA, '0') as description4,
+                   ISNULL(P.PP, '0') as earlierpersonalpay,
+                   ISNULL(P.NewPP, '0') as newpersonalpay,
+                   ISNULL(P.Others, '0') as description5,
+                   ISNULL(P.New_others, '0') as newworkdetails,
+                   ISNULL(P.OldDDO, '') as ddo_name,
+                   ISNULL(P.NewDDO, '') as Newpostingddo,
+                   ISNULL(P.OldDepartment, '') as OldDepartment,
+                   ISNULL(P.NewDepartment, '') as NewDepartment,
+                   ISNULL(P.OldDesignation, '') as OldDesignation,
+                   ISNULL(P.NewDesignation, '') as NewDesignation,
+                   ISNULL(P.PromotionType, '') as promo_type_sel,
+                   ISNULL(P.ModeOfAppointment, '') as title,
+                   ISNULL(P.SrNo, '') as SrNo,
+                   ISNULL(P.Remarks, '') as remarks,
+                   CONVERT(varchar, P.ProbationCompleted, 103) as prob_date_fmt,
+                   CONVERT(varchar, P.DueDatePP, 103) as due_date_pp_fmt,
+                   CONVERT(varchar, P.DateofJoinning, 103) as doj_fmt
+            FROM sal_emp_promotion_increment_payrevision_detail P
+            WHERE P.pk_proincid = ?
+        """, [pk])
 
     @staticmethod
     def save(data, user_id):
-        from app.security import date_id_15, next_prefixed_id, safe_date_iso, safe_float, safe_str
+        from app.security import safe_date_iso, safe_int, safe_str
         from datetime import datetime
-        pid = (data.get('pid') or '').strip()
-        dt_id = date_id_15()
-        dated_iso = safe_date_iso(data.get('dated')) or safe_date_iso(data.get('order_date')) or datetime.now().strftime('%Y-%m-%d')
-        dt_obj = datetime.strptime(dated_iso, '%Y-%m-%d')
-        pt_status = safe_str(data.get('promo_type') or data.get('status') or 'I', 2)
+        pid = safe_int(data.get('pid'), 0)
+        emp_id = safe_str(data.get('emp_id'), 20)
+        pt_status = safe_str(data.get('promo_type') or data.get('status') or 'I', 4)
 
-        vals = {
-            'fk_empid': data['emp_id'],
-            'dated': dated_iso,
-            'ptstatus': pt_status,
-            'promotioncode': safe_str(data.get('order_no'), 250) or 'ORD',
-            'dateofreporting': safe_date_iso(data.get('order_date')),
-            'earlierbasic': safe_float(data.get('old_basic'), 0.0),
-            'newbasic': safe_float(data.get('new_basic'), 0.0),
-            'earliergradepay': safe_float(data.get('old_gp'), 0.0),
-            'newgradepay': safe_float(data.get('new_gp'), 0.0),
-            'earlierincamt': safe_float(data.get('old_pb'), 0.0),
-            'newincamt': safe_float(data.get('new_pb'), 0.0),
-            'earlierspecialpay': safe_float(data.get('old_sp'), 0.0),
-            'newspecialpay': safe_float(data.get('new_sp'), 0.0),
-            'description1': safe_str(data.get('old_npa'), 250),
-            'description2': safe_str(data.get('new_npa'), 250),
-            'description3': safe_str(data.get('old_ca'), 250),
-            'description4': safe_str(data.get('new_ca'), 250),
-            'earlierpersonalpay': safe_float(data.get('old_pp'), 0.0),
-            'newpersonalpay': safe_float(data.get('new_pp'), 0.0),
-            'description5': safe_str(data.get('old_others'), 250),
-            'newworkdetails': safe_str(data.get('new_others'), 255),
-            'remarks': safe_str(data.get('remarks'), 255),
-            'Prob_CompDate': safe_date_iso(data.get('prob_date')),
-            'DueDatePP': safe_date_iso(data.get('due_date_pp')),
-            'SrNo': safe_str(data.get('sr_no'), 50),
-            'dateofjoining': safe_date_iso(data.get('doj')),
-            'title': safe_str(data.get('app_mode'), 300),
-            'leveltype': safe_str(data.get('old_scale'), 50),
-            'levelname': safe_str(data.get('new_scale'), 50),
-        }
+        def to_dmy(raw):
+            iso = safe_date_iso(raw)
+            if iso and len(iso) == 10:
+                return f"{iso[8:10]}/{iso[5:7]}/{iso[0:4]}"
+            return safe_str(raw, 20)
+
+        dated_dmy = to_dmy(data.get('dated')) or to_dmy(data.get('order_date')) or datetime.now().strftime('%d/%m/%Y')
+        order_date_dmy = to_dmy(data.get('order_date')) or dated_dmy
+        emp_info = EmployeeModel.get_employee_full_details(emp_id) or {}
+
+        old_ddo = safe_str(data.get('old_ddo'), 100) or safe_str(emp_info.get('ddo_name'), 100)
+        new_ddo = safe_str(data.get('new_ddo'), 100) or old_ddo
+        old_dept = safe_str(data.get('old_dept'), 100) or safe_str(emp_info.get('dept_name'), 100)
+        new_dept = safe_str(data.get('new_dept'), 100) or old_dept
+        old_desg = safe_str(data.get('old_desg'), 100) or safe_str(emp_info.get('designation'), 100)
+        new_desg = safe_str(data.get('new_desg'), 100) or old_desg
+
+        params = [
+            emp_id,
+            safe_date_iso(data.get('doj')),
+            dated_dmy,
+            order_date_dmy,
+            safe_str(data.get('order_no'), 150) or 'Annual Increment',
+            old_ddo, new_ddo, old_dept, new_dept, old_desg, new_desg,
+            safe_str(data.get('old_basic'), 50), safe_str(data.get('new_basic'), 50),
+            safe_str(data.get('old_scale'), 100), safe_str(data.get('new_scale'), 100),
+            pt_status,
+            safe_str(data.get('remarks'), 255),
+            safe_str(data.get('promo_type_sel'), 50),
+            safe_str(data.get('old_pb'), 50), safe_str(data.get('new_pb'), 50),
+            safe_str(data.get('old_gp'), 50), safe_str(data.get('new_gp'), 50),
+            safe_str(data.get('annual_inc'), 50),
+            safe_date_iso(data.get('prob_date')),
+            safe_str(data.get('old_sp'), 50), safe_str(data.get('new_sp'), 50),
+            safe_str(data.get('old_npa'), 50), safe_str(data.get('new_npa'), 50),
+            safe_str(data.get('old_ca'), 50), safe_str(data.get('new_ca'), 50),
+            safe_str(data.get('old_pp'), 50), safe_str(data.get('new_pp'), 50),
+            safe_str(data.get('old_others'), 50), safe_str(data.get('new_others'), 50),
+            safe_date_iso(data.get('due_date_pp')),
+            safe_str(data.get('sr_no'), 50),
+            safe_str(data.get('app_mode'), 50),
+            safe_str(emp_info.get('fk_locid') or 'VC-3', 15),
+            safe_str(user_id, 20),
+        ]
 
         if pid:
-            param_list = [
-                vals['fk_empid'], vals['dated'], vals['ptstatus'], vals['promotioncode'],
-                vals['dateofreporting'], vals['earlierbasic'], vals['newbasic'],
-                vals['earliergradepay'], vals['newgradepay'], vals['earlierincamt'], vals['newincamt'],
-                vals['earlierspecialpay'], vals['newspecialpay'], vals['description1'], vals['description2'],
-                vals['description3'], vals['description4'], vals['earlierpersonalpay'], vals['newpersonalpay'],
-                vals['description5'], vals['newworkdetails'], vals['remarks'], vals['Prob_CompDate'],
-                vals['DueDatePP'], vals['SrNo'], vals['dateofjoining'], vals['title'],
-                vals['leveltype'], vals['levelname'], user_id, dt_id, pid
-            ]
             return DB.execute("""
-                UPDATE SAL_EmpPromotion_Details SET
-                fk_empid = ?, dated = ?, ptstatus = ?, promotioncode = ?, dateofreporting = ?,
-                earlierbasic = ?, newbasic = ?, earliergradepay = ?, newgradepay = ?,
-                earlierincamt = ?, newincamt = ?, earlierspecialpay = ?, newspecialpay = ?,
-                description1 = ?, description2 = ?, description3 = ?, description4 = ?,
-                earlierpersonalpay = ?, newpersonalpay = ?, description5 = ?, newworkdetails = ?,
-                remarks = ?, Prob_CompDate = ?, DueDatePP = ?, SrNo = ?, dateofjoining = ?,
-                title = ?, leveltype = ?, levelname = ?, fk_updUserID = ?, fk_updDateID = ?
-                WHERE pk_pid = ?
-            """, param_list)
+                UPDATE sal_emp_promotion_increment_payrevision_detail SET
+                    fk_empid = ?, DateofJoinning = ?, DateofPromotion = ?, DateofPromotionOther = ?,
+                    OrdeNo = ?, OldDDO = ?, NewDDO = ?, OldDepartment = ?, NewDepartment = ?,
+                    OldDesignation = ?, NewDesignation = ?, OldBasic = ?, NewBasic = ?,
+                    PreviousPayScale = ?, NewPayScale = ?, Status = ?, Remarks = ?, PromotionType = ?,
+                    PayBand = ?, NewPayBand = ?, GradePay_GP = ?, NewGradePay_GP = ?, AnnualIncrement = ?,
+                    ProbationCompleted = ?, SpecialPay = ?, NewSpecialPay = ?, NPA = ?, NewNPA = ?,
+                    CA = ?, NewCA = ?, PP = ?, NewPP = ?, Others = ?, New_others = ?,
+                    DueDatePP = ?, SrNo = ?, ModeOfAppointment = ?, fk_insLocrID = ?, fk_insUserID = ?
+                WHERE pk_proincid = ?
+            """, params + [pid])
         else:
-            emp_row = DB.fetch_one("""
-                SELECT fk_ddoid, fk_locid, fk_cityid, fk_deptid, fk_desgid, fk_natureid, fk_gradeid
-                FROM SAL_Employee_Mst WHERE pk_empid = ?
-            """, [data['emp_id']]) or {}
-            fk_ddo = emp_row.get('fk_ddoid') or 'DD-1'
-            fk_loc = emp_row.get('fk_locid') or 'VC-3'
-            fk_city = emp_row.get('fk_cityid') or 'CT-1'
-            fk_dept = emp_row.get('fk_deptid') or 'DP-1'
-            fk_desg = emp_row.get('fk_desgid') or 'DS-1'
-            fk_nat = emp_row.get('fk_natureid') or 'NT-1'
-            fk_grd = emp_row.get('fk_gradeid') or 'GR-1'
-            new_dept = safe_str(data.get('new_dept_id'), 15) or fk_dept
-            new_desg = safe_str(data.get('new_desg_id'), 15) or fk_desg
-            new_ddo = safe_str(data.get('new_ddo_id'), 15) or fk_ddo
-            new_id = next_prefixed_id('SAL_EmpPromotion_Details', 'pk_pid', 'PR-')
-            param_list = [
-                new_id, vals['fk_empid'], vals['dated'], vals['ptstatus'], vals['promotioncode'],
-                vals['dateofreporting'],
-                fk_ddo, fk_loc, fk_city, fk_dept, fk_desg, fk_nat, fk_grd,
-                new_ddo, fk_loc, fk_city, new_dept, new_desg, fk_nat, fk_grd,
-                vals['earlierbasic'], vals['newbasic'], vals['earliergradepay'], vals['newgradepay'],
-                vals['earlierincamt'], vals['newincamt'], vals['earlierspecialpay'], vals['newspecialpay'],
-                vals['description1'], vals['description2'], vals['description3'], vals['description4'],
-                vals['earlierpersonalpay'], vals['newpersonalpay'], vals['description5'], vals['newworkdetails'],
-                vals['remarks'], vals['Prob_CompDate'], vals['DueDatePP'], vals['SrNo'],
-                vals['dateofjoining'], vals['title'], vals['leveltype'], vals['levelname'],
-                dt_obj.month, dt_obj.year, 0,
-                user_id, dt_id, user_id, dt_id
-            ]
             return DB.execute("""
-                INSERT INTO SAL_EmpPromotion_Details (
-                    pk_pid, fk_empid, dated, ptstatus, promotioncode, dateofreporting,
-                    fk_ddoid, fk_locid, fk_cityid, fk_deptid, fk_desgid, fk_natureid, fk_gradeid,
-                    fk_newddoid, fk_newlocid, fk_newcityid, fk_newdeptid, fk_newdesgid, fk_newnatureid, fk_newgradeid,
-                    earlierbasic, newbasic, earliergradepay, newgradepay,
-                    earlierincamt, newincamt, earlierspecialpay, newspecialpay,
-                    description1, description2, description3, description4,
-                    earlierpersonalpay, newpersonalpay, description5, newworkdetails,
-                    remarks, Prob_CompDate, DueDatePP, SrNo,
-                    dateofjoining, title, leveltype, levelname,
-                    fk_monthId, fk_yearId, applyonsalary,
-                    fk_insUserID, fk_insDateID, fk_updUserID, fk_updDateID
+                INSERT INTO sal_emp_promotion_increment_payrevision_detail (
+                    fk_empid, DateofJoinning, DateofPromotion, DateofPromotionOther,
+                    OrdeNo, OldDDO, NewDDO, OldDepartment, NewDepartment,
+                    OldDesignation, NewDesignation, OldBasic, NewBasic,
+                    PreviousPayScale, NewPayScale, Status, Remarks, PromotionType,
+                    PayBand, NewPayBand, GradePay_GP, NewGradePay_GP, AnnualIncrement,
+                    ProbationCompleted, SpecialPay, NewSpecialPay, NPA, NewNPA,
+                    CA, NewCA, PP, NewPP, Others, New_others,
+                    DueDatePP, SrNo, ModeOfAppointment, fk_insLocrID, fk_insUserID
                 ) VALUES (
+                    ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?,
-                    ?, ?, ?, ?
+                    ?, ?, ?, ?, ?
                 )
-            """, param_list)
+            """, params)
 
     @staticmethod
     def delete(pid):
-        return DB.execute("DELETE FROM SAL_EmpPromotion_Details WHERE pk_pid = ?", [pid])
+        from app.security import safe_int
+        return DB.execute("DELETE FROM sal_emp_promotion_increment_payrevision_detail WHERE pk_proincid = ?", [safe_int(pid, 0)])
 
 class NoDuesModel:
     @staticmethod

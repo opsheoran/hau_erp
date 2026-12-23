@@ -7,6 +7,37 @@
             <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
                 <tbody>
                     <tr>
+                        <td class="tablesubheading" colspan="6">
+                            <span class="subheadingborderbottom">Teacher Course Assignment</span>
+                            <span style="float:right;">
+                                <a href="javascript:void(0)" onclick="toggleTeacherSearchPanel()" class="link">Show / Hide</a>
+                            </span>
+                        </td>
+                    </tr>
+                    <tr id="trTeacherSearchPanel" style="display:none;">
+                        <td colspan="6" style="padding:6px 0;">
+                            <table width="100%" class="form-table" style="background:#fafafa; border:1px solid #e0e0e0;">
+                                <tr>
+                                    <td class="vtext" width="15%">Employee Code</td>
+                                    <td class="colon">:</td>
+                                    <td width="35%"><input type="text" id="txtSearchEmpCode" class="textbox w-200" maxlength="15"></td>
+                                    <td class="vtext" width="15%">Employee Name</td>
+                                    <td class="colon">:</td>
+                                    <td><input type="text" id="teacherSearch" class="textbox w-200" maxlength="100"></td>
+                                </tr>
+                                <tr>
+                                    <td class="vtext">Designation</td>
+                                    <td class="colon">:</td>
+                                    <td><input type="text" id="txtSearchDesig" class="textbox w-200" maxlength="100"></td>
+                                    <td colspan="3">
+                                        <input type="button" value="VIEW" class="button-common" onclick="searchTeachers()">
+                                        <input type="button" value="RESET" class="button-common" style="margin-left:5px;" onclick="resetTeacherSearch()">
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    <tr>
                         <td class="vtext" width="15%">College</td>
                         <td class="colon">:</td>
                         <td class="required" colspan="4">
@@ -81,15 +112,6 @@
                         </td>
                     </tr>
                     <tr>
-                        <td class="vtext">Teacher Search</td>
-                        <td class="colon">:</td>
-                        <td colspan="4">
-                            <input type="text" id="teacherSearch" class="textbox w-250" placeholder="Name / Code">
-                            <input type="button" value="SEARCH" class="button-common" onclick="searchTeachers()">
-                            <input type="button" value="RESET" class="button-common" onclick="resetTeacherSearch()" title="Restore departmental list">
-                        </td>
-                    </tr>
-                    <tr>
                         <td class="vtext">Exam Config.</td>
                         <td class="colon">:</td>
                         <td class="required">
@@ -129,7 +151,8 @@
                     <tr>
                         <td colspan="2"></td>
                         <td colspan="4">
-                            <input type="button" value="GET COURSES" class="button-common" style="width:120px;" onclick="validateAndSubmit()">
+                            <input type="button" value="GET COURSE" class="button-common" style="width:120px;" onclick="validateAndSubmit()">
+                            <input type="button" value="RESET" class="button-common" style="margin-left:6px;" onclick="window.location.href='{{ url_for('academics.teacher_course_assignment') }}'">
                         </td>
                     </tr>
                 </tbody>
@@ -395,9 +418,15 @@ function loadBatches() {
         });
 }
 
+function toggleTeacherSearchPanel() {
+    var tr = document.getElementById('trTeacherSearchPanel');
+    if (tr) tr.style.display = (tr.style.display === 'none') ? '' : 'none';
+}
+
 function resetTeacherSearch() {
-    var teacherSearch = document.getElementById('teacherSearch');
-    if (teacherSearch) teacherSearch.value = '';
+    ['teacherSearch', 'txtSearchEmpCode', 'txtSearchDesig'].forEach(function(id) {
+        var el = document.getElementById(id); if (el) el.value = '';
+    });
     if (originalTeachers.length) {
         setOptions(document.getElementById('ddlEmployee'), originalTeachers, '--Select Employee --');
         if (initialEmployeeId) {
@@ -409,8 +438,10 @@ function resetTeacherSearch() {
 }
 
 function searchTeachers() {
-    var term = (document.getElementById('teacherSearch').value || '').trim();
-    if (!term) { alert('Please enter teacher name or code to search'); return; }
+    var code = (document.getElementById('txtSearchEmpCode') ? document.getElementById('txtSearchEmpCode').value : '').trim();
+    var name = (document.getElementById('teacherSearch') ? document.getElementById('teacherSearch').value : '').trim();
+    var term = code || name;
+    if (!term) { alert('Please enter Employee Code or Employee Name to search'); return; }
 
     // Global search to support selecting teachers outside the current college/location
     var url = '/academics/api/search_teachers?q=' + encodeURIComponent(term) + '&all=1';

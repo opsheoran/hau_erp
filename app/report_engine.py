@@ -707,65 +707,83 @@ def generate_salary_slips_batch_pdf(slips, title='MONTHLY SALARY SLIP'):
 
 def generate_service_book_pdf(sb):
     """
-    Generate an exact CCS HAU Crystal Reports Digitized Employee Service Book PDF
-    (Windows TrueType Verdana/Arial, official logo.png, US Legal Portrait).
+    Generate a complete, authentic CCS HAU Digitized Employee Service Book PDF
+    (Windows TrueType Verdana/Arial, official logo.png, embedded employee photo, US Legal Portrait).
     """
     _ensure_fonts()
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
         buf,
         pagesize=LEGAL,
-        leftMargin=24,
-        rightMargin=24,
-        topMargin=22,
-        bottomMargin=32,
+        leftMargin=22,
+        rightMargin=22,
+        topMargin=20,
+        bottomMargin=30,
     )
     usable_w = LEGAL[0] - doc.leftMargin - doc.rightMargin
     styles = getSampleStyleSheet()
 
-    st_univ = ParagraphStyle('SBUniv', parent=styles['Normal'], fontName=FONT_ARIAL_B, fontSize=11.0, leading=13.5, alignment=TA_CENTER, textColor=colors.black)
-    st_title = ParagraphStyle('SBTitle', parent=styles['Normal'], fontName=FONT_VERDANA_B, fontSize=9.6, leading=12.0, alignment=TA_CENTER, textColor=colors.black)
-    st_sec = ParagraphStyle('SBSec', parent=styles['Normal'], fontName=FONT_VERDANA_B, fontSize=8.6, leading=11.0, textColor=colors.white)
+    st_univ = ParagraphStyle('SBUniv', parent=styles['Normal'], fontName=FONT_ARIAL_B, fontSize=10.8, leading=13.0, alignment=TA_CENTER, textColor=colors.HexColor('#1b3a5c'))
+    st_title = ParagraphStyle('SBTitle', parent=styles['Normal'], fontName=FONT_VERDANA_B, fontSize=9.2, leading=11.5, alignment=TA_CENTER, textColor=colors.black)
+    st_sub = ParagraphStyle('SBSub', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=7.8, leading=10.0, alignment=TA_CENTER, textColor=colors.HexColor('#334155'))
+    st_sec = ParagraphStyle('SBSec', parent=styles['Normal'], fontName=FONT_VERDANA_B, fontSize=8.4, leading=10.8, textColor=colors.HexColor('#1b3a5c'))
     st_dt = ParagraphStyle('SBDt', parent=styles['Normal'], fontName=FONT_VERDANA_I, fontSize=6.8, leading=8.5, alignment=TA_RIGHT, textColor=colors.black)
-    st_lbl = ParagraphStyle('SBLbl', parent=styles['Normal'], fontName=FONT_ARIAL_B, fontSize=8.0, leading=10.0, textColor=colors.black)
-    st_val = ParagraphStyle('SBVal', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=8.0, leading=10.0, textColor=colors.black)
-    st_th = ParagraphStyle('SBTh', parent=styles['Normal'], fontName=FONT_ARIAL_B, fontSize=7.8, leading=9.6, alignment=TA_CENTER, textColor=colors.black)
-    st_td = ParagraphStyle('SBTd', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=7.8, leading=9.6, textColor=colors.black)
-    st_tdc = ParagraphStyle('SBTdc', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=7.8, leading=9.6, alignment=TA_CENTER, textColor=colors.black)
-    st_tdr = ParagraphStyle('SBTdr', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=7.8, leading=9.6, alignment=TA_RIGHT, textColor=colors.black)
+    st_lbl = ParagraphStyle('SBLbl', parent=styles['Normal'], fontName=FONT_ARIAL_B, fontSize=7.6, leading=9.4, textColor=colors.HexColor('#1e293b'))
+    st_val = ParagraphStyle('SBVal', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=7.6, leading=9.4, textColor=colors.black)
+    st_th = ParagraphStyle('SBTh', parent=styles['Normal'], fontName=FONT_ARIAL_B, fontSize=7.4, leading=9.0, alignment=TA_CENTER, textColor=colors.HexColor('#1b3a5c'))
+    st_td = ParagraphStyle('SBTd', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=7.4, leading=9.0, textColor=colors.black)
+    st_tdc = ParagraphStyle('SBTdc', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=7.4, leading=9.0, alignment=TA_CENTER, textColor=colors.black)
+    st_tdr = ParagraphStyle('SBTdr', parent=styles['Normal'], fontName=FONT_ARIAL, fontSize=7.4, leading=9.0, alignment=TA_RIGHT, textColor=colors.black)
 
     b = (sb or {}).get('profile', {}).get('basic') or {}
     now = datetime.now()
-    dt_str = f"Date: {now.strftime('%d/%m/%Y %I:%M %p')}"
+    dt_str = f"Printed: {now.strftime('%d/%m/%Y %I:%M %p')}"
+
+    def _safe(v, default='-'):
+        s = str(v).strip() if v is not None else ''
+        return xml_escape(s if s else default)
 
     elements = []
     lp = _logo_path()
-    logo_cell = Image(lp, width=42, height=42) if os.path.isfile(lp) else ''
+    logo_cell = Image(lp, width=44, height=44) if os.path.isfile(lp) else ''
+
+    photo_cell = Paragraph(xml_escape(dt_str), st_dt)
+    photo_bytes = b.get('photo_bytes')
+    if photo_bytes:
+        try:
+            photo_cell = Image(io.BytesIO(photo_bytes), width=46, height=56)
+        except Exception:
+            pass
+
+    full_name = f"{(b.get('salutation') or '').strip()} {(b.get('empname') or '').strip()}".strip() or '-'
     hdr_tbl = Table(
         [[
             logo_cell,
             [
                 Paragraph('CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR', st_univ),
-                Paragraph('EMPLOYEE DIGITIZED SERVICE BOOK', st_title),
+                Paragraph('DIGITIZED EMPLOYEE SERVICE BOOK (ESTABLISHMENT RECORD)', st_title),
+                Paragraph(xml_escape(f"Employee: {full_name}  |  Code: {b.get('empcode') or '-'}  |  DDO: {b.get('actual_ddo_name') or '-'}  |  {dt_str}"), st_sub),
             ],
-            Paragraph(xml_escape(dt_str), st_dt),
+            photo_cell,
         ]],
-        colWidths=[50, usable_w - 140, 90],
+        colWidths=[52, usable_w - 112, 60],
     )
     hdr_tbl.setStyle(TableStyle([
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('ALIGN', (2, 0), (2, 0), 'RIGHT'),
         ('LEFTPADDING', (0, 0), (-1, -1), 2),
         ('RIGHTPADDING', (0, 0), (-1, -1), 2),
     ]))
     elements.append(hdr_tbl)
     elements.append(Spacer(1, 4))
     elements.append(_DottedRule(usable_w, double=True))
-    elements.append(Spacer(1, 8))
+    elements.append(Spacer(1, 7))
 
     def _sec_bar(title_txt):
         t = Table([[Paragraph(xml_escape(title_txt), st_sec)]], colWidths=[usable_w])
         t.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#2d5a27')),
+            ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#dce8f5')),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#b8cde3')),
             ('LEFTPADDING', (0, 0), (-1, -1), 6),
             ('TOPPADDING', (0, 0), (-1, -1), 3),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
@@ -773,37 +791,44 @@ def generate_service_book_pdf(sb):
         elements.append(t)
         elements.append(Spacer(1, 3))
 
-    def _safe(v, default='-'):
-        s = str(v).strip() if v is not None else ''
-        return xml_escape(s if s else default)
-
-    # 1. Bio-Data
-    _sec_bar('1. Bio-Data & Current Service Particulars')
+    # Part I. Bio-Data
+    _sec_bar('Part I — Employee Bio-Data & Service Particulars')
     try:
         basic_str = f"Rs. {float(b.get('curbasic') or 0):,.2f}"
     except Exception:
         basic_str = 'Rs. 0.00'
+    if b.get('level_name'):
+        basic_str += f" (Level {b.get('level_name')}, Cell {b.get('cell_number') or '-'})"
+    gender_lbl = 'Male' if b.get('gender') == 'M' else ('Female' if b.get('gender') == 'F' else (b.get('gender') or '-'))
     bio_rows = [
-        [Paragraph('Employee Name', st_lbl), Paragraph(_safe(b.get('empname')), st_val), Paragraph('Employee Code', st_lbl), Paragraph(_safe(b.get('empcode')), st_val)],
-        [Paragraph("Father's Name", st_lbl), Paragraph(_safe(b.get('fathername')), st_val), Paragraph('Date of Birth', st_lbl), Paragraph(_safe(b.get('dob_fmt')), st_val)],
-        [Paragraph('Designation', st_lbl), Paragraph(_safe(b.get('designation')), st_val), Paragraph('Department', st_lbl), Paragraph(_safe(b.get('department')), st_val)],
-        [Paragraph('Actual DDO', st_lbl), Paragraph(_safe(b.get('actual_ddo_name')), st_val), Paragraph('Location', st_lbl), Paragraph(_safe(b.get('actual_location_name')), st_val)],
-        [Paragraph('Date of Joining', st_lbl), Paragraph(_safe(b.get('doj_fmt')), st_val), Paragraph('Date of Retirement', st_lbl), Paragraph(_safe(b.get('dor_fmt')), st_val)],
-        [Paragraph('PAN No.', st_lbl), Paragraph(_safe(b.get('panno')), st_val), Paragraph('Current Basic Pay', st_lbl), Paragraph(xml_escape(basic_str), st_val)],
+        [Paragraph('Full Name', st_lbl), Paragraph(_safe(full_name), st_val), Paragraph('Employee Code', st_lbl), Paragraph(_safe(b.get('empcode')), st_val)],
+        [Paragraph("Father's Name", st_lbl), Paragraph(_safe(b.get('fathername')), st_val), Paragraph("Mother's Name", st_lbl), Paragraph(_safe(b.get('mothername')), st_val)],
+        [Paragraph('Date of Birth', st_lbl), Paragraph(_safe(b.get('dob_fmt')), st_val), Paragraph('Gender / Marital Status', st_lbl), Paragraph(_safe(f"{gender_lbl} / {b.get('marital_status_name') or '-'}"), st_val)],
+        [Paragraph('Category / Religion', st_lbl), Paragraph(_safe(f"{b.get('category_name') or '-'} / {b.get('religion_name') or '-'}"), st_val), Paragraph('Height (cms)', st_lbl), Paragraph(_safe(b.get('height')), st_val)],
+        [Paragraph('Identification Marks', st_lbl), Paragraph(_safe(b.get('IdentificationMarks')), st_val), Paragraph('PAN / Aadhaar', st_lbl), Paragraph(_safe(f"{b.get('panno') or '-'} / {b.get('AadhaarNo') or '-'}"), st_val)],
+        [Paragraph('Date of Appointment', st_lbl), Paragraph(_safe(b.get('doa_fmt')), st_val), Paragraph('Date of Joining', st_lbl), Paragraph(_safe(b.get('doj_fmt')), st_val)],
+        [Paragraph('Confirmation Date', st_lbl), Paragraph(_safe(b.get('doc_fmt')), st_val), Paragraph('Date of Superannuation', st_lbl), Paragraph(_safe(b.get('dor_fmt')), st_val)],
+        [Paragraph('Controlling Office', st_lbl), Paragraph(_safe(b.get('ctrl_name')), st_val), Paragraph('Actual DDO', st_lbl), Paragraph(_safe(b.get('actual_ddo_name')), st_val)],
+        [Paragraph('Department', st_lbl), Paragraph(_safe(b.get('department')), st_val), Paragraph('Location / City', st_lbl), Paragraph(_safe(f"{b.get('actual_location_name') or '-'} / {b.get('posting_city') or '-'}"), st_val)],
+        [Paragraph('Actual Designation', st_lbl), Paragraph(_safe(b.get('designation')), st_val), Paragraph('Posting Designation', st_lbl), Paragraph(_safe(b.get('posted_designation') or b.get('designation')), st_val)],
+        [Paragraph('Nature / Pay Scale', st_lbl), Paragraph(_safe(f"{b.get('nature_type') or '-'} | {b.get('grade_details') or '-'}"), st_val), Paragraph('Current Basic Pay', st_lbl), Paragraph(xml_escape(basic_str), st_val)],
+        [Paragraph('PF Type & No.', st_lbl), Paragraph(_safe(f"{b.get('pftype_desc') or '-'} — {b.get('gpfno') or '-'}"), st_val), Paragraph('Bank & A/C No.', st_lbl), Paragraph(_safe(f"{b.get('bank') or '-'} — {b.get('bankaccountno') or '-'}"), st_val)],
+        [Paragraph('Contact / Email', st_lbl), Paragraph(_safe(f"{b.get('corresContactNo') or b.get('permanentContactNo') or '-'} / {b.get('email') or '-'}"), st_val), Paragraph('Quarter No.', st_lbl), Paragraph(_safe(b.get('quarter_no')), st_val)],
+        [Paragraph('Present Address', st_lbl), Paragraph(_safe(b.get('corresAddress')), st_val), Paragraph('Permanent Address', st_lbl), Paragraph(_safe(b.get('permanentAddress')), st_val)],
     ]
-    bio_tbl = Table(bio_rows, colWidths=[usable_w * 0.19, usable_w * 0.31, usable_w * 0.19, usable_w * 0.31])
+    bio_tbl = Table(bio_rows, colWidths=[usable_w * 0.18, usable_w * 0.32, usable_w * 0.18, usable_w * 0.32])
     bio_tbl.setStyle(TableStyle([
-        ('GRID', (0, 0), (-1, -1), 0.4, colors.grey),
-        ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f4f6f4')),
-        ('BACKGROUND', (2, 0), (2, -1), colors.HexColor('#f4f6f4')),
+        ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#94a3b8')),
+        ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f1f5f9')),
+        ('BACKGROUND', (2, 0), (2, -1), colors.HexColor('#f1f5f9')),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ('LEFTPADDING', (0, 0), (-1, -1), 4),
         ('RIGHTPADDING', (0, 0), (-1, -1), 4),
-        ('TOPPADDING', (0, 0), (-1, -1), 3),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ('TOPPADDING', (0, 0), (-1, -1), 2.5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 2.5),
     ]))
     elements.append(bio_tbl)
-    elements.append(Spacer(1, 8))
+    elements.append(Spacer(1, 7))
 
     def _add_grid(sec_title, col_headers, col_ratios, data_rows, empty_msg):
         _sec_bar(sec_title)
@@ -814,26 +839,27 @@ def generate_service_book_pdf(sb):
             tbl_data.append([Paragraph(xml_escape(empty_msg), st_tdc)] + [''] * (len(col_headers) - 1))
         t = Table(tbl_data, colWidths=[usable_w * r for r in col_ratios], repeatRows=1)
         st = [
-            ('GRID', (0, 0), (-1, -1), 0.4, colors.grey),
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e8efe8')),
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#94a3b8')),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#eef4fa')),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('LEFTPADDING', (0, 0), (-1, -1), 3),
             ('RIGHTPADDING', (0, 0), (-1, -1), 3),
-            ('TOPPADDING', (0, 0), (-1, -1), 2.5),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 2.5),
+            ('TOPPADDING', (0, 0), (-1, -1), 2.2),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 2.2),
         ]
         if not data_rows:
             st.append(('SPAN', (0, 1), (-1, 1)))
         t.setStyle(TableStyle(st))
         elements.append(t)
-        elements.append(Spacer(1, 8))
+        elements.append(Spacer(1, 7))
 
-    # 2. First Appointment
+    # Part II. First Appointment
     fa_rows = [
         [
             Paragraph(_safe(r.get('OrderNo')), st_td),
             Paragraph(_safe(r.get('appt_date')), st_tdc),
             Paragraph(_safe(r.get('join_date')), st_tdc),
+            Paragraph(_safe(r.get('DDO')), st_td),
             Paragraph(_safe(r.get('Designation')), st_td),
             Paragraph(_safe(r.get('Department')), st_td),
             Paragraph(_safe(f"{r.get('PayScale') or '-'} ({r.get('BasicPay') or 0})"), st_td),
@@ -841,35 +867,120 @@ def generate_service_book_pdf(sb):
         for r in ((sb or {}).get('first_appt') or [])
     ]
     _add_grid(
-        '2. First Appointment Details',
-        ['Order No.', 'Appt Date', 'Joining Date', 'Designation', 'Department', 'Pay Scale / Basic'],
-        [0.16, 0.12, 0.12, 0.20, 0.20, 0.20],
+        'Part II — First Appointment Details',
+        ['Order No.', 'Appt Date', 'Joining Date', 'DDO', 'Designation', 'Department', 'Pay Scale / Basic'],
+        [0.16, 0.10, 0.10, 0.14, 0.16, 0.18, 0.16],
         fa_rows,
         'No first appointment records found.',
     )
 
-    # 3. Promotions & Pay Revisions
+    # Part III. History of Increments & Pay Revisions
+    inc_rows = [
+        [
+            Paragraph(str(i + 1), st_tdc),
+            Paragraph(_safe(r.get('eff_date') or r.get('order_date')), st_tdc),
+            Paragraph(_safe(r.get('order_no')), st_td),
+            Paragraph(_safe(r.get('status_label')), st_td),
+            Paragraph(_safe(f"{r.get('new_desig') or '-'}{' — ' + r.get('new_dept') if r.get('new_dept') else ''}"), st_td),
+            Paragraph(_safe(r.get('new_scale') or r.get('old_scale')), st_tdc),
+            Paragraph(_safe(r.get('old_basic')), st_tdr),
+            Paragraph(_safe(r.get('new_basic')), st_tdr),
+        ]
+        for i, r in enumerate((sb or {}).get('increments_history') or [])
+    ]
+    _add_grid(
+        f"Part III — History of Increments, ACP & Pay Revisions ({len(inc_rows)} Records)",
+        ['S.No.', 'Eff. Date', 'Order No.', 'Event', 'Designation & Dept', 'Pay Scale', 'Old Basic', 'New Basic'],
+        [0.05, 0.10, 0.16, 0.13, 0.24, 0.12, 0.10, 0.10],
+        inc_rows,
+        'No increment / pay revision history found.',
+    )
+
+    # Part IV. Promotions & Transfers
     pr_rows = [
         [
             Paragraph(str(i + 1), st_tdc),
             Paragraph(_safe(r.get('order_date')), st_tdc),
-            Paragraph(_safe(r.get('old_desig')), st_td),
-            Paragraph(_safe(r.get('new_desig')), st_td),
+            Paragraph(_safe(r.get('promotioncode')), st_td),
+            Paragraph(_safe(r.get('status_label')), st_td),
+            Paragraph(_safe(f"{r.get('old_desig') or '-'}{' (' + r.get('old_dept') + ')' if r.get('old_dept') else ''}"), st_td),
+            Paragraph(_safe(f"{r.get('new_desig') or '-'}{' (' + r.get('new_dept') + ')' if r.get('new_dept') else ''}"), st_td),
             Paragraph(f"{float(r.get('earlierbasic') or 0):,.2f}", st_tdr),
             Paragraph(f"{float(r.get('newbasic') or 0):,.2f}", st_tdr),
-            Paragraph(_safe(r.get('remarks')), st_td),
         ]
         for i, r in enumerate((sb or {}).get('promotions') or [])
     ]
     _add_grid(
-        '3. Promotions & Pay Revisions',
-        ['S.No.', 'Date', 'From Designation', 'To Designation', 'Old Basic', 'New Basic', 'Remarks'],
-        [0.06, 0.11, 0.19, 0.19, 0.12, 0.12, 0.21],
+        'Part IV — Promotions, Transfers & Payroll Fixations',
+        ['S.No.', 'Date', 'Order No.', 'Event', 'From Desig / Dept', 'To Desig / Dept', 'Old Basic', 'New Basic'],
+        [0.05, 0.10, 0.15, 0.11, 0.19, 0.20, 0.10, 0.10],
         pr_rows,
-        'No promotion / pay revision records found.',
+        'No promotion / transfer records found.',
     )
 
-    # 4. Service Verification
+    # Part V. Family Particulars
+    fam_rows = [
+        [
+            Paragraph(str(i + 1), st_tdc),
+            Paragraph(_safe(f.get('membername')), st_td),
+            Paragraph(_safe(f.get('relation')), st_tdc),
+            Paragraph(_safe(f.get('dob_fmt')), st_tdc),
+            Paragraph(_safe(f.get('Remarks')), st_td),
+        ]
+        for i, f in enumerate((sb or {}).get('family') or [])
+    ]
+    _add_grid(
+        'Part V — Family Particulars',
+        ['S.No.', 'Family Member Name', 'Relationship', 'Date of Birth', 'Remarks'],
+        [0.06, 0.30, 0.18, 0.14, 0.32],
+        fam_rows,
+        'No family records found.',
+    )
+
+    # Part VI. Earned Leave Account Ledger
+    el_rows = [
+        [
+            Paragraph(str(i + 1), st_tdc),
+            Paragraph(_safe(e.get('duty_from')), st_tdc),
+            Paragraph(_safe(e.get('duty_to')), st_tdc),
+            Paragraph(f"{float(e.get('duty_days') or 0):.0f}", st_tdr),
+            Paragraph(f"{float(e.get('el_earned') or 0):.3f}", st_tdr),
+            Paragraph(f"{float(e.get('el_total') or 0):.3f}", st_tdr),
+            Paragraph(_safe(e.get('leave_from')), st_tdc),
+            Paragraph(_safe(e.get('leave_to')), st_tdc),
+            Paragraph(f"{float(e.get('leave_days') or 0):.0f}", st_tdr),
+            Paragraph(f"{float(e.get('el_balance') or 0):.3f}", st_tdr),
+        ]
+        for i, e in enumerate((sb or {}).get('earned_leave') or [])
+    ]
+    _add_grid(
+        'Part VI — Earned Leave Account Ledger',
+        ['S.No.', 'Duty From', 'Duty To', 'Days', 'Earned', 'At Credit', 'Leave From', 'Leave To', 'Availed', 'Balance'],
+        [0.05, 0.11, 0.11, 0.08, 0.10, 0.11, 0.11, 0.11, 0.09, 0.13],
+        el_rows,
+        'No earned leave ledger entries found.',
+    )
+
+    # Part VII. LTC Availed
+    ltc_rows = [
+        [
+            Paragraph(str(i + 1), st_tdc),
+            Paragraph(_safe(l.get('fromdate')), st_tdc),
+            Paragraph(_safe(l.get('todate')), st_tdc),
+            Paragraph(f"{float(l.get('paid_amount') or 0):,.2f}", st_tdr),
+            Paragraph(_safe(l.get('remarks')), st_td),
+        ]
+        for i, l in enumerate((sb or {}).get('ltc') or [])
+    ]
+    _add_grid(
+        'Part VII — Leave Travel Concession (LTC) Availed',
+        ['S.No.', 'Block Year', 'Date', 'Amount Paid (Rs.)', 'Remarks'],
+        [0.06, 0.18, 0.16, 0.18, 0.42],
+        ltc_rows,
+        'No LTC records found.',
+    )
+
+    # Part VIII. Service Verification
     sv_rows = [
         [
             Paragraph(str(i + 1), st_tdc),
@@ -881,14 +992,14 @@ def generate_service_book_pdf(sb):
         for i, r in enumerate((sb or {}).get('verifications') or [])
     ]
     _add_grid(
-        '4. Service Verification',
+        'Part VIII — Service Verification',
         ['S.No.', 'From Date', 'To Date', 'Pay Scale / Office', 'Remarks'],
-        [0.07, 0.13, 0.13, 0.37, 0.30],
+        [0.06, 0.13, 0.13, 0.38, 0.30],
         sv_rows,
         'No service verification records found.',
     )
 
-    # 5. Educational Qualifications
+    # Part IX. Educational Qualifications
     q_rows = [
         [
             Paragraph(_safe(q.get('exampassed')), st_td),
@@ -900,16 +1011,36 @@ def generate_service_book_pdf(sb):
         for q in ((sb or {}).get('qualifications') or [])
     ]
     _add_grid(
-        '5. Educational Qualifications',
+        'Part IX — Educational Qualifications',
         ['Exam Passed', 'University / Board', 'Subject', 'Division', '%'],
         [0.24, 0.30, 0.24, 0.12, 0.10],
         q_rows,
         'No qualification details found.',
     )
 
-    elements.append(Spacer(1, 20))
+    # Part X. Misc Service History (Previous Service, Training, Foreign Visits, Awards, Disciplinary)
+    misc_rows = []
+    for p in ((sb or {}).get('previous_jobs') or []):
+        misc_rows.append([Paragraph('Previous Service', st_td), Paragraph(_safe(f"{p.get('from_date') or '-'} to {p.get('to_date') or '-'}"), st_tdc), Paragraph(_safe(f"{p.get('desg') or '-'} ({p.get('location') or '-'})"), st_td), Paragraph(_safe(p.get('reasonsforLeavingJob')), st_td)])
+    for t in ((sb or {}).get('trainings') or []):
+        misc_rows.append([Paragraph('Training', st_td), Paragraph(_safe(f"{t.get('from_date') or '-'} to {t.get('to_date') or '-'}"), st_tdc), Paragraph(_safe(f"{t.get('description') or '-'} at {t.get('venue') or '-'}"), st_td), Paragraph(_safe(t.get('sponsor') or t.get('remarks')), st_td)])
+    for v in ((sb or {}).get('foreign_visits') or []):
+        misc_rows.append([Paragraph('Foreign Visit', st_td), Paragraph(_safe(f"{v.get('from_date') or '-'} to {v.get('to_date') or '-'}"), st_tdc), Paragraph(_safe(f"{v.get('description') or '-'} — {v.get('location') or '-'}"), st_td), Paragraph(_safe(v.get('sponsor') or v.get('remarks')), st_td)])
+    for a in ((sb or {}).get('awards') or []):
+        misc_rows.append([Paragraph('Award', st_td), Paragraph(_safe(a.get('award_date')), st_tdc), Paragraph(_safe(f"{a.get('description') or '-'} ({a.get('awardfrom') or '-'})"), st_td), Paragraph(_safe(a.get('awardremarks')), st_td)])
+    for d in ((sb or {}).get('disciplinary') or []):
+        misc_rows.append([Paragraph('Disciplinary/Reward', st_td), Paragraph(_safe(d.get('dated_fmt')), st_tdc), Paragraph(_safe(f"{d.get('discaction') or '-'} (Order: {d.get('OrderNo') or '-'})"), st_td), Paragraph(_safe(d.get('remarks')), st_td)])
+    _add_grid(
+        'Part X — Previous Service, Training, Foreign Visits, Awards & Disciplinary Record',
+        ['Category', 'Period / Date', 'Particulars', 'Remarks / Authority'],
+        [0.16, 0.20, 0.38, 0.26],
+        misc_rows,
+        'No previous service, training, foreign visit, award, or disciplinary records found.',
+    )
+
+    elements.append(Spacer(1, 22))
     sig_tbl = Table(
-        [[Paragraph('Prepared By', st_tdc), Paragraph('Verified By', st_tdc), Paragraph('Registrar / Controlling Officer', st_tdc)]],
+        [[Paragraph('Signature of Employee', st_tdc), Paragraph('Head of Office / DDO', st_tdc), Paragraph('Registrar / Comptroller, CCS HAU', st_tdc)]],
         colWidths=[usable_w / 3.0] * 3,
     )
     elements.append(sig_tbl)

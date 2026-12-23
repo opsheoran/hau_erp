@@ -3,82 +3,181 @@
 <div class="portal-page">
     <div class="portal-card">
         <div class="tableheading d-flex justify-content-between align-items-center">
-            <span>Employee Service Book</span>
-            <a href="{{ url_for('hrms.service_book_pdf') }}" target="_blank" class="button-common portal-btn-green no-print" style="text-decoration:none;">DOWNLOAD SERVICE BOOK PDF</a>
+            <span>Digitized Employee Service Book</span>
+            <a href="{{ url_for('hrms.service_book_pdf') }}" target="_blank" class="button-common no-print" style="text-decoration:none; line-height:24px; padding:0 12px;">DOWNLOAD SERVICE BOOK PDF</a>
         </div>
         <div class="portal-body">
             {% set b = sb.profile.basic if sb and sb.profile and sb.profile.basic else {} %}
-            <div class="text-center mb-3">
-                <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" style="height:54px; margin-bottom:6px;">
-                <h5 style="margin:0; font-weight:bold; color:#2d5a27;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</h5>
-                <div style="font-size:12px; font-weight:bold; color:#333;">DIGITAL SERVICE BOOK RECORD</div>
+            <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:2px double #1b3a5c; padding:10px 8px; margin-bottom:14px;">
+                <div style="width:70px; text-align:left;">
+                    <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" style="height:60px;">
+                </div>
+                <div style="flex:1; text-align:center;">
+                    <h5 style="margin:0; font-weight:bold; color:#1b3a5c;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</h5>
+                    <div style="font-size:12px; font-weight:bold; color:#334155; margin-top:3px;">DIGITIZED EMPLOYEE SERVICE BOOK RECORD</div>
+                    <div style="font-size:11px; color:#475569; margin-top:2px;">
+                        Employee: <b>{{ (b.salutation ~ ' ' if b.salutation else '') }}{{ b.empname or '-' }}</b> &nbsp;|&nbsp;
+                        Code: <b>{{ b.empcode or '-' }}</b> &nbsp;|&nbsp;
+                        DDO: <b>{{ b.actual_ddo_name or '-' }}</b>
+                    </div>
+                </div>
+                <div style="width:82px; text-align:right;">
+                    {% if b.photo_data_uri %}
+                    <img src="{{ b.photo_data_uri }}" alt="Employee Photo" style="width:72px; height:88px; object-fit:cover; border:1px solid #94a3b8; border-radius:3px; padding:2px; background:#fff;">
+                    {% else %}
+                    <div style="width:72px; height:88px; border:1px dashed #94a3b8; display:inline-flex; align-items:center; justify-content:center; font-size:10px; color:#64748b; background:#f8fafc;">Photo</div>
+                    {% endif %}
+                </div>
             </div>
 
-            <div class="tablesubheading">1. Personal &amp; Service Particulars</div>
-            <table class="table-grid-view">
+            <div class="tablesubheading">Part I — Employee Bio-Data &amp; Service Particulars</div>
+            <table class="table-grid-view" width="100%">
                 <tr class="item-style">
-                    <td width="18%" class="vtext">Employee Name</td><td width="32%"><b>{{ b.empname or '-' }}</b></td>
+                    <td width="18%" class="vtext">Full Name</td><td width="32%"><b>{{ (b.salutation ~ ' ' if b.salutation else '') }}{{ b.empname or '-' }}</b></td>
                     <td width="18%" class="vtext">Employee Code</td><td width="32%"><b>{{ b.empcode or '-' }}</b></td>
                 </tr>
                 <tr class="item-style-alt">
                     <td class="vtext">Father's Name</td><td>{{ b.fathername or '-' }}</td>
-                    <td class="vtext">Date of Birth</td><td>{{ b.dob_fmt or '-' }}</td>
+                    <td class="vtext">Mother's Name</td><td>{{ b.mothername or '-' }}</td>
                 </tr>
                 <tr class="item-style">
-                    <td class="vtext">Designation</td><td>{{ b.designation or '-' }}</td>
-                    <td class="vtext">Department</td><td>{{ b.department or '-' }}</td>
+                    <td class="vtext">Date of Birth</td><td><b>{{ b.dob_fmt or '-' }}</b></td>
+                    <td class="vtext">Gender / Marital Status</td><td>{{ 'Male' if b.gender == 'M' else ('Female' if b.gender == 'F' else (b.gender or '-')) }} / {{ b.marital_status_name or '-' }}</td>
                 </tr>
                 <tr class="item-style-alt">
-                    <td class="vtext">Date of Joining</td><td>{{ b.doj_fmt or '-' }}</td>
-                    <td class="vtext">Date of Retirement</td><td>{{ b.dor_fmt or '-' }}</td>
+                    <td class="vtext">Category / Religion</td><td>{{ b.category_name or '-' }} / {{ b.religion_name or '-' }}</td>
+                    <td class="vtext">Height (cms)</td><td>{{ b.height or '-' }}</td>
                 </tr>
                 <tr class="item-style">
+                    <td class="vtext">Date of Appointment</td><td><b>{{ b.doa_fmt or '-' }}</b></td>
+                    <td class="vtext">Date of Joining</td><td><b>{{ b.doj_fmt or '-' }}</b></td>
+                </tr>
+                <tr class="item-style-alt">
+                    <td class="vtext">Confirmation Date</td><td>{{ b.doc_fmt or '-' }}</td>
+                    <td class="vtext">Date of Superannuation</td><td><b>{{ b.dor_fmt or '-' }}</b></td>
+                </tr>
+                <tr class="item-style">
+                    <td class="vtext">Controlling Office</td><td>{{ b.ctrl_name or '-' }}</td>
                     <td class="vtext">Actual DDO</td><td>{{ b.actual_ddo_name or '-' }}</td>
-                    <td class="vtext">Campus / Location</td><td>{{ b.actual_location_name or '-' }}</td>
                 </tr>
                 <tr class="item-style-alt">
-                    <td class="vtext">PAN No.</td><td>{{ b.panno or '-' }}</td>
-                    <td class="vtext">Current Basic Pay</td><td>Rs. {{ "{:,.2f}".format(b.curbasic|default(0)|float) }}</td>
+                    <td class="vtext">Department</td><td>{{ b.department or '-' }}</td>
+                    <td class="vtext">Designation</td><td>{{ b.designation or '-' }}</td>
+                </tr>
+                <tr class="item-style">
+                    <td class="vtext">PF Type &amp; No.</td><td>{{ b.pftype_desc or '-' }} — <b>{{ b.gpfno or '-' }}</b></td>
+                    <td class="vtext">Current Basic Pay</td><td><b>Rs. {{ "{:,.2f}".format(b.curbasic|default(0)|float) }}</b> {% if b.level_name %}(Level {{ b.level_name }}, Cell {{ b.cell_number or '-' }}){% endif %}</td>
+                </tr>
+                <tr class="item-style-alt">
+                    <td class="vtext">PAN / Aadhaar</td><td>{{ b.panno or '-' }} / {{ b.AadhaarNo or '-' }}</td>
+                    <td class="vtext">Bank &amp; A/C No.</td><td>{{ b.bank or '-' }} — {{ b.bankaccountno or '-' }}</td>
                 </tr>
             </table>
 
-            <div class="tablesubheading">2. First Appointment Details</div>
+            <div class="tablesubheading">Part II — First Appointment Details</div>
             <div class="portal-table-wrap">
-                <table class="table-grid-view">
-                    <thead><tr class="header-style"><th>Order No.</th><th>Appointment Date</th><th>Joining Date</th><th>Designation</th><th>Department</th><th>Pay Scale / Basic</th></tr></thead>
+                <table class="table-grid-view" width="100%">
+                    <thead><tr class="header-style"><th>Order No.</th><th>Appt Date</th><th>Joining Date</th><th>DDO</th><th>Designation</th><th>Department</th><th>Pay Scale / Basic</th></tr></thead>
                     <tbody>
                         {% for r in sb.first_appt %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
                             <td>{{ r.OrderNo or '-' }}</td><td align="center">{{ r.appt_date or '-' }}</td>
-                            <td align="center">{{ r.join_date or '-' }}</td><td>{{ r.Designation or '-' }}</td>
-                            <td>{{ r.Department or '-' }}</td><td>{{ r.PayScale or '-' }} ({{ r.BasicPay or 0 }})</td>
+                            <td align="center">{{ r.join_date or '-' }}</td><td>{{ r.DDO or '-' }}</td>
+                            <td>{{ r.Designation or '-' }}</td><td>{{ r.Department or '-' }}</td>
+                            <td>{{ r.PayScale or '-' }} ({{ r.BasicPay or 0 }})</td>
                         </tr>
-                        {% else %}<tr><td colspan="6" class="portal-empty">No first appointment record available.</td></tr>{% endfor %}
+                        {% else %}<tr><td colspan="7" class="portal-empty">No first appointment record available.</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>
 
-            <div class="tablesubheading">3. Promotion &amp; Pay Revision History</div>
+            <div class="tablesubheading">Part III — History of Increments, ACP &amp; Pay Revisions ({{ sb.increments_history|length }} Records)</div>
             <div class="portal-table-wrap">
-                <table class="table-grid-view">
-                    <thead><tr class="header-style"><th>S.No.</th><th>Order Date</th><th>From Designation</th><th>To Designation</th><th>Old Basic</th><th>New Basic</th><th>Remarks</th></tr></thead>
+                <table class="table-grid-view" width="100%">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Eff. Date</th><th>Order No.</th><th>Event</th><th>Designation &amp; Dept</th><th>Pay Scale</th><th>Old Basic</th><th>New Basic</th></tr></thead>
+                    <tbody>
+                        {% for r in sb.increments_history %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ r.eff_date or r.order_date or '-' }}</td>
+                            <td>{{ r.order_no or '-' }}</td><td>{{ r.status_label }}</td>
+                            <td>{{ r.new_desig or '-' }}{% if r.new_dept %} — {{ r.new_dept }}{% endif %}</td>
+                            <td align="center">{{ r.new_scale or r.old_scale or '-' }}</td>
+                            <td align="right">{{ r.old_basic or '-' }}</td><td align="right"><b>{{ r.new_basic or '-' }}</b></td>
+                        </tr>
+                        {% else %}<tr><td colspan="8" class="portal-empty">No increment / pay revision history found.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="tablesubheading">Part IV — Promotions, Transfers &amp; Payroll Fixations ({{ sb.promotions|length }} Records)</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view" width="100%">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Date</th><th>Order No.</th><th>Event</th><th>From Designation</th><th>To Designation</th><th>Old Basic</th><th>New Basic</th></tr></thead>
                     <tbody>
                         {% for r in sb.promotions %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
                             <td align="center">{{ loop.index }}</td><td align="center">{{ r.order_date or '-' }}</td>
+                            <td>{{ r.promotioncode or '-' }}</td><td>{{ r.status_label }}</td>
                             <td>{{ r.old_desig or '-' }}</td><td>{{ r.new_desig or '-' }}</td>
                             <td align="right">{{ "{:,.2f}".format(r.earlierbasic|default(0)|float) }}</td>
                             <td align="right"><b>{{ "{:,.2f}".format(r.newbasic|default(0)|float) }}</b></td>
-                            <td>{{ r.remarks or '-' }}</td>
                         </tr>
-                        {% else %}<tr><td colspan="7" class="portal-empty">No promotion records found.</td></tr>{% endfor %}
+                        {% else %}<tr><td colspan="8" class="portal-empty">No promotion / transfer records found.</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>
 
-            <div class="tablesubheading">4. Service Verification Record</div>
+            <div class="tablesubheading">Part V — Family Particulars</div>
             <div class="portal-table-wrap">
-                <table class="table-grid-view">
+                <table class="table-grid-view" width="100%">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Member Name</th><th>Relation</th><th>Date of Birth</th><th>Remarks</th></tr></thead>
+                    <tbody>
+                        {% for f in sb.family %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td><b>{{ f.membername }}</b></td>
+                            <td align="center">{{ f.relation or '-' }}</td><td align="center">{{ f.dob_fmt or '-' }}</td><td>{{ f.Remarks or '-' }}</td>
+                        </tr>
+                        {% else %}<tr><td colspan="5" class="portal-empty">No family details recorded.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="tablesubheading">Part VI — Earned Leave Account Ledger ({{ sb.earned_leave|length }} Entries)</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view" width="100%">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Duty From</th><th>Duty To</th><th>Days</th><th>Earned</th><th>At Credit</th><th>Leave From</th><th>Leave To</th><th>Availed</th><th>Balance</th></tr></thead>
+                    <tbody>
+                        {% for el in sb.earned_leave %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ el.duty_from or '-' }}</td><td align="center">{{ el.duty_to or '-' }}</td>
+                            <td align="right">{{ "{:.0f}".format(el.duty_days|default(0)|float) }}</td><td align="right">{{ "{:.3f}".format(el.el_earned|default(0)|float) }}</td>
+                            <td align="right">{{ "{:.3f}".format(el.el_total|default(0)|float) }}</td><td align="center">{{ el.leave_from or '-' }}</td>
+                            <td align="center">{{ el.leave_to or '-' }}</td><td align="right">{{ "{:.0f}".format(el.leave_days|default(0)|float) }}</td>
+                            <td align="right"><b>{{ "{:.3f}".format(el.el_balance|default(0)|float) }}</b></td>
+                        </tr>
+                        {% else %}<tr><td colspan="10" class="portal-empty">No earned leave ledger entries found.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="tablesubheading">Part VII — Leave Travel Concession (LTC) Availed ({{ sb.ltc|length }} Records)</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view" width="100%">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Block Year</th><th>Date</th><th>Amount Paid (Rs.)</th><th>Remarks</th></tr></thead>
+                    <tbody>
+                        {% for l in sb.ltc %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td align="center">{{ l.fromdate or '-' }}</td><td align="center">{{ l.todate or '-' }}</td>
+                            <td align="right"><b>{{ "{:,.2f}".format(l.paid_amount|default(0)|float) }}</b></td><td>{{ l.remarks or '-' }}</td>
+                        </tr>
+                        {% else %}<tr><td colspan="5" class="portal-empty">No LTC records found.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="tablesubheading">Part VIII — Service Verification &amp; Educational Qualifications</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view" width="100%">
                     <thead><tr class="header-style"><th>S.No.</th><th>From Date</th><th>To Date</th><th>Pay Scale / Office</th><th>Remarks</th></tr></thead>
                     <tbody>
                         {% for r in sb.verifications %}
@@ -87,21 +186,6 @@
                             <td align="center">{{ r.to_date or '-' }}</td><td>{{ r.payscalewithoffice or '-' }}</td><td>{{ r.remarks or '-' }}</td>
                         </tr>
                         {% else %}<tr><td colspan="5" class="portal-empty">No service verification entries found.</td></tr>{% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="tablesubheading">5. Qualifications &amp; Family Particulars</div>
-            <div class="portal-table-wrap">
-                <table class="table-grid-view">
-                    <thead><tr class="header-style"><th>Member Name</th><th>Relation</th><th>Date of Birth</th><th>Status</th><th>Remarks</th></tr></thead>
-                    <tbody>
-                        {% for f in sb.family %}
-                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
-                            <td><b>{{ f.membername }}</b></td><td>{{ f.relation or '-' }}</td>
-                            <td align="center">{{ f.dob_fmt or '-' }}</td><td align="center">{{ f.FMstatus or '-' }}</td><td>{{ f.Remarks or '-' }}</td>
-                        </tr>
-                        {% else %}<tr><td colspan="5" class="portal-empty">No family details recorded.</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>

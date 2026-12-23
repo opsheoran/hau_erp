@@ -78,7 +78,7 @@
                     <tr>
                         <td></td>
                         <td colspan="5">
-                            <input type="submit" value="SAVE" class="button-common" style="width:100px;">
+                            <input type="submit" id="btnSave" value="SAVE" class="button-common" style="width:100px;">
                             <input type="button" value="RESET" class="button-common" style="width:100px; margin-left:10px;" onclick="resetForm()">
                         </td>
                     </tr>
@@ -131,6 +131,9 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.getElementById('ddlDegree');
@@ -162,12 +165,14 @@ function editConfig(item) {
     document.getElementById('txt_Separator').value = item.Separator || '';
     document.getElementById('R_txtsuffix').value = item.suffix || '';
     document.getElementById('R_txtpostfix').value = item.Prefix || '';
-    window.scrollTo(0,0);
+    document.getElementById('btnSave').value = 'UPDATE';
+    window.scrollTo(0, 0);
 }
 
 function resetForm() {
     document.getElementById('pk_AdmConid').value = '';
     document.getElementById('configForm').reset();
+    document.getElementById('btnSave').value = 'SAVE';
 }
 </script>
 {% endblock %}

@@ -125,7 +125,7 @@
                     {% for r in items %}
                     <tr class="{{ 'item-style' if loop.index is odd else 'item-style-alt' }}">
                         <td align="center">
-                            <span class="chkbox"><input type="checkbox" name="student_ids" value="{{ r.pk_sid }}" class="row-chk" onclick="unCheckHeader()"></span>
+                            <span class="chkbox"><input type="checkbox" name="student_ids" value="{{ r.pk_sid }}" class="row-chk" onclick="unCheckHeader()" {% if r.IsRegCancel %}checked{% endif %}></span>
                         </td>
                         <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
                         <td align="left">{{ r.Name }}</td>
@@ -133,7 +133,7 @@
                         <td align="left">{{ r.returnAmount }}</td>
                         <td align="center">
                             <input type="hidden" name="amount_{{ r.pk_sid }}" value="{{ r.returnAmount }}">
-                            <input type="text" name="remarks_{{ r.pk_sid }}" value="0" class="textbox w-250" style="width: 95%;">
+                            <input type="text" name="remarks_{{ r.pk_sid }}" value="{{ r.Remarks or '' }}" class="textbox w-250" style="width: 95%;">
                         </td>
                     </tr>
                     {% else %}
@@ -289,15 +289,9 @@ function validateUpdate() {
     setDisabled(document.getElementById('ddlSemester'), !hasDegree);
 
     const branchesCount = document.getElementById('ddlBranch').options.length;
-    // Default: disabled until we determine UG/PG from degree details.
     setDisabled(document.getElementById('ddlBranch'), branchesCount <= 1);
 
     loadYear();
-
-    // If page loaded with a selected degree, apply UG/PG rules + reload dept list.
-    if (hasDegree) {
-        onDegreeChange();
-    }
 })();
 </script>
 {% endblock %}

@@ -44,54 +44,56 @@
                 <tr>
                     <td colspan="2"></td>
                     <td colspan="4" style="padding-top:10px;">
-                        <input type="submit" value="SEARCH" class="button-common" style="width:120px;">
-                        <input type="button" value="RESET" class="button-common" onclick="location.href='{{ url_for('academics.student_biodata_updation') }}'" style="margin-left:10px; width:120px;">
+                        <input type="submit" value="Search" class="button-common" style="width:100px;">
+                        <input type="button" value="Reset" class="button-common" onclick="location.href='{{ url_for('academics.student_biodata_updation') }}'" style="margin-left:10px; width:100px;">
                     </td>
                 </tr>
             </table>
         </form>
 
         {% if students %}
-        <div style="margin-top: 25px;">
-            <table class="table-grid-view" width="100%">
+        <div style="margin-top: 20px;">
+            <table class="table-grid-view" width="100%" id="GVStudentList">
                 <thead>
                     <tr class="header-style">
-                        <th width="5%">S.No.</th>
-                        <th width="15%">Admission No.</th>
-                        <th width="15%">Enrollment No.</th>
-                        <th>Student Name</th>
-                        <th width="10%">Status</th>
-                        <th width="10%">Action</th>
+                        <th width="8%">S.No.</th>
+                        <th align="left">Student Name</th>
+                        <th width="10%">Edit</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for s in students %}
                     <tr class="{{ loop.cycle('item-style', 'item-style-alt') }}">
                         <td align="center">{{ loop.index }}</td>
-                        <td align="center">{{ s.AdmissionNo or '-' }}</td>
-                        <td align="center">{{ s.enrollmentno or '-' }}</td>
-                        <td>{{ s.fullname }}</td>
-                        <td align="center"><span style="color:orange; font-weight:bold;">Pending</span></td>
+                        <td align="left">
+                            {% if s.pk_sid %}
+                            <a href="{{ url_for('academics.student_biodata', sid=s.pk_sid) }}" style="color:#1b4f8c; text-decoration:underline;">{{ s.fullname }} [{{ s.enrollmentno }}]</a>
+                            {% else %}
+                            {{ s.fullname }} [{{ s.enrollmentno }}]
+                            {% endif %}
+                        </td>
                         <td align="center">
-                            <a href="{{ url_for('academics.student_biodata', sid=s.pk_sid) }}" title="Update/Approve">
-                                <img src="{{ url_for('static', filename='images/edit.gif') }}">
+                            {% if s.pk_sid %}
+                            <a href="{{ url_for('academics.student_biodata', sid=s.pk_sid) }}" title="Edit Biodata">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
                             </a>
+                            {% else %}
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="opacity:0.5;">
+                            {% endif %}
                         </td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
-            
-            <div style="text-align:center; margin-top:20px;">
-                <input type="button" value="APPROVE SELECTED" class="button-common" style="width:150px; background:#3c8dbc; color:white;">
-                <input type="button" value="MIGRATE DATA" class="button-common" style="margin-left:10px; width:150px;">
-            </div>
         </div>
-        {% elif filters.college_id %}
-        <div style="text-align:center; padding:30px; color:#999;">No student records found for selected filters.</div>
+        {% elif filters.college_id or filters.admission_no %}
+        <div style="text-align:center; padding:25px; color:#999;">No student records found for selected filters.</div>
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function ajaxLoadDegrees(collegeId) {
     const degSelect = document.querySelector('select[name="degree_id"]');

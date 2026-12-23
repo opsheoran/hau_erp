@@ -40,7 +40,7 @@
             <tr>
                 <td></td>
                 <td colspan="5" style="padding-top: 10px;">
-                    <input type="submit" value="SAVE" class="button-common">
+                    <input type="submit" id="btnSave" value="SAVE" class="button-common">
                     <input type="button" value="RESET" class="button-common" onclick="resetForm()">
                 </td>
             </tr>
@@ -92,6 +92,9 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function isNumberKey(evt) {
     var charCode = (evt.which) ? evt.which : event.keyCode;
@@ -101,10 +104,11 @@ function isNumberKey(evt) {
 
 function editEvent(item) {
     document.getElementById('edit_id').value = item.pk_eventid;
-    document.getElementById('txtEventName').value = item.Event_name;
-    document.getElementById('txtCodeAlias').value = item.Code_alias;
-    document.getElementById('txtEventOrder').value = item.Event_order;
+    document.getElementById('txtEventName').value = (item.Event_name || '').trim();
+    document.getElementById('txtCodeAlias').value = item.Code_alias !== null && item.Code_alias !== undefined ? item.Code_alias : '';
+    document.getElementById('txtEventOrder').value = item.Event_order !== null && item.Event_order !== undefined ? item.Event_order : '';
     document.getElementById('txtRemarks').value = item.Remarks || '';
+    document.getElementById('btnSave').value = 'UPDATE';
     window.scrollTo(0, 0);
 }
 
@@ -114,11 +118,7 @@ function resetForm() {
     document.getElementById('txtCodeAlias').value = '';
     document.getElementById('txtEventOrder').value = '';
     document.getElementById('txtRemarks').value = '';
+    document.getElementById('btnSave').value = 'SAVE';
 }
 </script>
-
-<style>
-    .filter-table td { padding: 8px 5px; }
-    .vtext { font-size: 11px; font-weight: bold; }
-</style>
 {% endblock %}

@@ -9,43 +9,6 @@
     .grid-select { font-size: 10px; height: 22px; padding: 1px; }
 </style>
 
-<!-- SEARCH FILTERS -->
-<form method="GET">
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom: 20px;">
-        <tbody>
-            <tr>
-                <td class="tableheading" colspan="7">
-                    <span class="mainheadingborderbottom">Search Course</span>
-                </td>
-            </tr>
-            <tr><td colspan="7" height="10"></td></tr>
-            <tr>
-                <td class="vtext" width="15%">Department</td>
-                <td class="colon">:</td>
-                <td width="30%">
-                    <select name="dept_id" class="textbox w-250">
-                        <option value="">-- All Departments --</option>
-                        {% for d in lookups.depts %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
-                    </select>
-                </td>
-                <td width="5%"></td>
-                <td class="vtext" width="10%">Search</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="text" name="term" value="{{ filters.term or '' }}" class="textbox w-250" placeholder="Code / Name...">
-                </td>
-            </tr>
-            <tr><td colspan="7" height="10"></td></tr>
-            <tr>
-                <td colspan="2"></td>
-                <td colspan="5">
-                    <input type="submit" value="SEARCH" class="button-common">
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</form>
-
 <!-- SAVE FORM -->
 <form method="POST" id="courseForm">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
@@ -99,32 +62,13 @@
                 <td>
                     <select name="course_type_id" id="c_type" class="textbox w-250" required>
                         <option value="">--Select Course Type--</option>
-                        {% for t in lookups.types %}<option value="{{ t.pk_coursetypeid }}">{{ t.coursetype }}</option>{% endfor %}
+                        {% for t in lookups.types %}<option value="{{ t.pk_coursetypeid }}" {% if t.coursetype and t.coursetype.strip().upper() == 'MAJOR' %}selected{% endif %}>{{ t.coursetype }}</option>{% endfor %}
                     </select> <span class="required-star">*</span>
                 </td>
                 <td class="vtext">Report Order</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="number" name="report_order" id="c_order" class="textbox w-150" value="1"> <span class="required-star">*</span>
-                </td>
-            </tr>
-            
-            <tr>
-                <td class="vtext">Session From</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="session_from" id="c_sess_from" class="textbox w-250">
-                        <option value="0">--Select Session--</option>
-                        {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                    </select>
-                </td>
-                <td class="vtext">Session To</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="session_upto" id="c_sess_to" class="textbox w-250">
-                        <option value="0">--Select Session--</option>
-                        {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                    </select>
+                    <input type="text" name="report_order" id="c_order" class="textbox w-150" maxlength="5" onkeypress="return /[0-9]/.test(event.key)" required> <span class="required-star">*</span>
                 </td>
             </tr>
 
@@ -132,36 +76,59 @@
                 <td class="vtext">Cr Hr Theory</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="number" step="1" min="0" max="99" name="crhr_theory" id="c_theory" class="textbox w-150" value="0" required> <span class="required-star">*</span>
+                    <input type="text" name="crhr_theory" id="c_theory" class="textbox w-150" maxlength="2" onkeypress="return /[0-9]/.test(event.key)" required> <span class="required-star">*</span>
                 </td>
                 <td class="vtext">Cr Hr Practical</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="number" step="1" min="0" max="99" name="crhr_practical" id="c_practical" class="textbox w-150" value="0" required> <span class="required-star">*</span>
+                    <input type="text" name="crhr_practical" id="c_practical" class="textbox w-150" maxlength="2" onkeypress="return /[0-9]/.test(event.key)" required> <span class="required-star">*</span>
                 </td>
             </tr>
-            
+
+            <input type="hidden" name="session_from" id="c_sess_from" value="0">
+            <input type="hidden" name="session_upto" id="c_sess_to" value="0">
+
             <tr>
-                <td class="vtext">Attributes</td>
-                <td class="colon">:</td>
-                <td colspan="4">
-                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; font-size: 11px;">
-                        <label><input type="checkbox" name="is_nc" id="c_nc"> Is NC(Non Credit)?</label>
-                        <label><input type="checkbox" name="is_compulsory" id="c_compulsory"> Is Compulsory?</label>
-                        <label><input type="checkbox" name="is_internship" id="c_intern"> Is Internship?</label>
-                        <label><input type="checkbox" name="is_deficiency" id="c_deficiency"> Is Deficiency?</label>
-                        <label><input type="checkbox" name="is_grade" id="c_grade"> Is Grade?</label>
-                        <label><input type="checkbox" name="is_crhr_based" id="c_crhr_based"> Is Cr Hr Based?</label>
-                        <label><input type="checkbox" name="is_thesis" id="c_thesis"> Is Thesis?</label>
-                        <label><input type="checkbox" name="is_research" id="c_res"> Is Research?</label>
-                        <label><input type="checkbox" name="is_elective" id="c_elective"> Is Elective?</label>
-                        <label><input type="checkbox" name="is_nc_compulsory" id="c_nc_compulsory"> Is NC Compulsory?</label>
-                        <label><input type="checkbox" name="is_special" id="c_special"> Is Special?</label>
-                        <label><input type="checkbox" name="is_grace" id="c_grace"> Is Grace?</label>
-                        <label><input type="checkbox" name="is_seminar" id="c_seminar"> Is Seminar?</label>
-                        <label><input type="checkbox" name="is_obsolete" id="c_obsolete"> Is Obsolete?</label>
-                    </div>
-                </td>
+                <td class="vtext">Is NC(Non Credit)?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_nc" id="c_nc"> YES</label></td>
+                <td class="vtext">Is Compulsory?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_compulsory" id="c_compulsory"> YES</label></td>
+            </tr>
+            <tr>
+                <td class="vtext">Is Internship?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_internship" id="c_intern"> YES</label></td>
+                <td class="vtext">Is Deficiency?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_deficiency" id="c_deficiency"> YES</label></td>
+            </tr>
+            <tr>
+                <td class="vtext">Is Grade?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_grade" id="c_grade"> YES</label></td>
+                <td class="vtext">Is Cr Hr Based?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_crhr_based" id="c_crhr_based"> YES</label></td>
+            </tr>
+            <tr>
+                <td class="vtext">Is Thesis?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_thesis" id="c_thesis"> YES</label></td>
+                <td class="vtext">Is Research?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_research" id="c_res"> YES</label></td>
+            </tr>
+            <tr>
+                <td class="vtext">Is Elective?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_elective" id="c_elective"> YES</label></td>
+                <td class="vtext">Is NC Compulsory?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_nc_compulsory" id="c_nc_compulsory"> YES</label></td>
+            </tr>
+            <tr>
+                <td class="vtext">Is Special?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_special" id="c_special"> YES</label></td>
+                <td class="vtext">Is Grace?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_grace" id="c_grace"> YES</label></td>
+            </tr>
+            <tr>
+                <td class="vtext">Is Seminar?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_seminar" id="c_seminar"> YES</label></td>
+                <td class="vtext">Is Obsolete?</td><td class="colon">:</td>
+                <td><label><input type="checkbox" name="is_obsolete" id="c_obsolete"> YES</label></td>
             </tr>
             
             <tr><td colspan="6" height="20"></td></tr>
@@ -206,11 +173,84 @@
                 <td colspan="6" style="text-align: center;">
                     <input type="submit" value="SAVE" id="btnSave" class="button-common" style="background:#3c8dbc; color:white; padding: 5px 30px;">
                     <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:10px;">
+                    <input type="button" value="SHOW FILTER" id="btnToggleFilter" class="button-common" onclick="toggleFilterPanel()" style="margin-left:10px;">
                 </td>
             </tr>
         </tbody>
     </table>
 </form>
+
+<!-- COLLAPSIBLE LIVE FILTER PANEL -->
+{% set has_filter = filters.dept_id or filters.degree_id or filters.semester_id or filters.branch_id or filters.course_name or filters.course_code or filters.term %}
+<div id="filterPanel" style="display: {{ 'block' if has_filter else 'none' }}; margin-top: 15px;">
+    <form method="GET" id="courseFilterForm">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tablesubheading" colspan="6">
+                        <span class="subheadingborderbottom">Search / Filter Course</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="8"></td></tr>
+                <tr>
+                    <td class="vtext" width="15%">Degree</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <select name="degree_id" class="textbox w-250">
+                            <option value="">--Select Degree--</option>
+                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {{ 'selected' if filters.degree_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext" width="15%">Semester</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" class="textbox w-200">
+                            <option value="">--Select Semester--</option>
+                            {% for s in lookups.semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id|string == s.id|string }}>{{ s.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Specialization</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" class="textbox w-250">
+                            <option value="">--Select Specialization--</option>
+                            {% for b in lookups.branches %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id|string == b.id|string }}>{{ b.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Course Name</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" name="course_name" value="{{ filters.course_name or '' }}" class="textbox w-250">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Course Code</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" name="course_code" value="{{ filters.course_code or '' }}" class="textbox w-250">
+                    </td>
+                    <td class="vtext">Course Department</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="dept_id" class="textbox w-250">
+                            <option value="">--Select Course Department--</option>
+                            {% for d in lookups.depts %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="8"></td></tr>
+                <tr>
+                    <td colspan="6" style="text-align:center;">
+                        <input type="submit" value="SEARCH" class="button-common">
+                        <a href="{{ url_for('academics.course_master') }}" class="button-common" style="margin-left:10px; text-decoration:none; display:inline-block; line-height:20px;">RESET</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+</div>
 
 <br>
 
@@ -248,7 +288,7 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                     <input type="hidden" name="action" value="DELETE">
                     <input type="hidden" name="id" value="{{ item.pk_courseid }}">
-                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
+                    <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                 </form>
             </td>
         </tr>
@@ -259,13 +299,30 @@
 {% if pagination.total_pages > 1 %}
 {% include "includes/pagination.html" %}
 {% endif %}
+{% endblock %}
 
+{% block extra_js %}
 <script>
 const lookups = {{ lookups|tojson }};
-const DELETE_ICON_URL = "{{ url_for('static', filename='images/delete.gif') }}";
+const DELETE_ICON_URL = "{{ url_for('static', filename='images/Delete.gif') }}";
+
+function toggleFilterPanel() {
+    const p = document.getElementById('filterPanel');
+    const b = document.getElementById('btnToggleFilter');
+    if (p.style.display === 'none') {
+        p.style.display = 'block';
+        b.value = 'HIDE FILTER';
+    } else {
+        p.style.display = 'none';
+        b.value = 'SHOW FILTER';
+    }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     if (!document.getElementById('pk_id').value) addMapRow();
+    const p = document.getElementById('filterPanel');
+    const b = document.getElementById('btnToggleFilter');
+    if (p && b && p.style.display !== 'none') b.value = 'HIDE FILTER';
 });
 
 function buildSelect(name, width, placeholderVal, placeholderText, items, selectedVal, required) {
