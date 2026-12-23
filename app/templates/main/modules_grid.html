@@ -10,31 +10,34 @@
     @media (max-width: 768px) { .module-item { width: 50%; } }
 
     .module-box { 
-        background: #fff; border: 1px solid #eee; padding: 25px 20px; transition: all 0.4s ease; cursor: pointer;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        text-decoration: none !important; border-radius: 8px; height: 100%;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        background: transparent; border: none; padding: 14px 10px; cursor: pointer;
+        display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+        text-decoration: none !important; border-radius: 0;
+        box-shadow: none;
     }
     .module-box:hover, .module-box:focus { 
-        border-color: #3c8dbc; 
-        box-shadow: 0 8px 25px rgba(60, 141, 188, 0.15); 
-        transform: translateY(-8px); 
+        background: transparent;
+        border: none;
+        box-shadow: none; 
         outline: none;
     }
     
     .module-icon-img { 
-        width: 72px; height: 72px; margin-bottom: 15px; 
-        transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        width: 108px; height: 108px; margin-bottom: 12px; 
+        border-radius: 50%;
+        filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.12));
+        transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), filter 0.3s ease;
     }
-    .module-box:hover .module-icon-img, .module-box:focus .module-icon-img { 
+    .module-icon-img:hover { 
         transform: rotate(360deg); 
+        filter: drop-shadow(0 8px 18px rgba(30, 64, 175, 0.28));
     }
 
     .module-name { 
-        color: #444; font-weight: bold; font-size: 11px; 
+        color: #333; font-weight: bold; font-size: 11.5px; 
         text-transform: uppercase; display: block; 
         transition: color 0.3s;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.4px;
     }
     .module-box:hover .module-name { color: #3c8dbc; }
     
@@ -59,47 +62,56 @@
     </div>
 
     <div class="module-row">
-        {# Define the exact 21 modules and their corresponding local modern icons #}
+        {# Unified module-behavior-matched SVG icon suite #}
         {% set module_map = {
-            'Admission & Academics': url_for('static', filename='images/Admission_Academics.png'),
-            'Employee Portal': url_for('static', filename='images/Employee_Portal.png'),
-            'Financial Accounts': url_for('static', filename='images/Financial_Accounts.png'),
-            'PF': url_for('static', filename='images/PF.png'),
-            'Research': url_for('static', filename='images/Research.png'),
-            'Student Attendance': url_for('static', filename='images/Student_Attendance.png'),
-            'Agriculture Farm Management': url_for('static', filename='images/Agriculture_Farm_Management.png'),
-            'Establishment': url_for('static', filename='images/Establishment.png'),
-            'HRMS': url_for('static', filename='images/HRMS.png'),
-            'PreAdmission': url_for('static', filename='images/PreAdmission.png'),
-            'RTI': url_for('static', filename='images/RTI.png'),
-            'Tax Management': url_for('static', filename='images/Tax_Management.png'),
-            'Bill Tracking': url_for('static', filename='images/Bill_Tracking.png'),
-            'Examination & Results': url_for('static', filename='images/Examination_Results.png'),
-            'Leave Management': url_for('static', filename='images/Leave_Management.png'),
-            'Pre-Examination': url_for('static', filename='images/Pre_Examination.png'),
-            'SAR Module': url_for('static', filename='images/SAR_Module.png'),
-            'User Management': url_for('static', filename='images/User_Management.png'),
-            'Budget Management': url_for('static', filename='images/Budget_Management.png'),
-            'Fee Management': url_for('static', filename='images/Fee_Management.png'),
-            'Pension Management': url_for('static', filename='images/Pension_Management.png')
+            'Admission & Academics': url_for('static', filename='images/modules/admission_academics.svg'),
+            'Agriculture Farm Management': url_for('static', filename='images/modules/agriculture_farm_management.svg'),
+            'Bill Tracking': url_for('static', filename='images/modules/bill_tracking.svg'),
+            'Budget Management': url_for('static', filename='images/modules/budget_management.svg'),
+            'Employee Portal': url_for('static', filename='images/modules/employee_portal.svg'),
+            'Establishment': url_for('static', filename='images/modules/establishment.svg'),
+            'Examination & Results': url_for('static', filename='images/modules/examination_results.svg'),
+            'Fee Management': url_for('static', filename='images/modules/fee_management.svg'),
+            'Financial Accounts': url_for('static', filename='images/modules/financial_accounts.svg'),
+            'Fodder Research Management': url_for('static', filename='images/modules/fodder_research_management.svg'),
+            'GPF': url_for('static', filename='images/modules/gpf.svg'),
+            'HRMS': url_for('static', filename='images/modules/hrms.svg'),
+            'Leave Management': url_for('static', filename='images/modules/leave_management.svg'),
+            'Pension Management': url_for('static', filename='images/modules/pension_management.svg'),
+            'PF': url_for('static', filename='images/modules/pf.svg'),
+            'Pre-Examination': url_for('static', filename='images/modules/pre_examination.svg'),
+            'PreAdmission': url_for('static', filename='images/modules/preadmission.svg'),
+            'Research': url_for('static', filename='images/modules/research.svg'),
+            'RTI': url_for('static', filename='images/modules/rti.svg'),
+            'SAR Module': url_for('static', filename='images/modules/sar_module.svg'),
+            'Student Attendance': url_for('static', filename='images/modules/student_attendance.svg'),
+            'Tax Management': url_for('static', filename='images/modules/tax_management.svg'),
+            'User Management': url_for('static', filename='images/modules/user_management.svg')
         } %}
 
         {% for mod in modules %}
             {% set mod_name = mod.modulename.strip() %}
             {% set ns = namespace(icon='') %}
             
-            {# Perform robust name matching #}
+            {# Exact case-insensitive match first so PF/GPF and Research/Fodder Research never collide #}
             {% for key, icon in module_map.items() %}
-                {% if key|lower in mod_name|lower or mod_name|lower in key|lower %}
+                {% if mod_name|lower == key|lower %}
                     {% set ns.icon = icon %}
                 {% endif %}
             {% endfor %}
+            {% if not ns.icon %}
+                {% for key, icon in module_map.items() %}
+                    {% if key|lower in mod_name|lower or mod_name|lower in key|lower %}
+                        {% set ns.icon = icon %}
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
 
-            {# Only display if it's one of the 21 requested modules #}
+            {# Display matched modules #}
             {% if ns.icon %}
             <div class="module-item">
                 <a href="{{ url_for('main.index', module_id=mod.pk_moduleId) }}" class="module-box" tabindex="0">
-                    <img src="{{ ns.icon }}" class="module-icon-img">
+                    <img src="{{ ns.icon }}" alt="{{ mod_name }}" class="module-icon-img">
                     <span class="module-name">{{ mod_name }}</span>
                 </a>
             </div>

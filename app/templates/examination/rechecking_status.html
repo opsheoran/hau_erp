@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Rechecking Status - Examination - CCS HAU ERP{% endblock %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Rechecking Status</span>
+    </div>
+    <div style="padding:12px 15px;">
+        <form method="POST" id="recheckForm" action="{{ url_for('examination.rechecking_status') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="session_id" id="ddlSession" class="dropdown w-250" required>
+                            <option value="">--Select Academic Session--</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="dropdown w-250">
+                            <option value="">--Select Degree--</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Semester</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="sem_type" id="ddlSemester" class="dropdown w-200" required>
+                            <option value="">--Select Semester--</option>
+                            <option value="1" {% if filters.sem_type == '1' %}selected{% endif %}>Odd Semester</option>
+                            <option value="2" {% if filters.sem_type == '2' %}selected{% endif %}>Even Semester</option>
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="submit" name="action" value="GET_STATUS" class="button-common">GET STATUS</button>
+                        <button type="submit" name="action" value="VIEW_REPORT" formtarget="_blank" class="button-common" style="margin-left:6px;">VIEW REPORT</button>
+                        <a href="{{ url_for('examination.rechecking_status') }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:6px;">RESET</a>
+                        <button type="submit" name="action" value="APPROVAL_STATUS" class="button-common" style="margin-left:6px;">GET Approval Status</button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:16px;">
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">Rechecking Status Details{% if rows %} ({{ rows|length }}){% endif %}</span>
+            </div>
+            <div style="max-height:460px; overflow-y:auto; border:1px solid #d4d4d4;">
+                <table class="table-grid-view" style="margin-top:0;">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px; text-align:center;">S.No</th>
+                            <th style="width:125px;">Admission No</th>
+                            <th style="width:150px;">Name</th>
+                            <th style="width:65px; text-align:center;">Semester</th>
+                            <th>CourseName</th>
+                            <th style="width:70px; text-align:center;">Fee Paid</th>
+                            <th style="width:210px;">Fee Receipt No.</th>
+                            <th style="width:185px;">Approved By Dean</th>
+                            <th style="width:80px; text-align:center;">Remarks</th>
+                            <th style="width:120px;">Submitted Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ r.enrollmentno }}</td>
+                            <td>{{ r.fullname }}</td>
+                            <td align="center">{{ r.semester_roman }}</td>
+                            <td>{{ r.course_disp }}</td>
+                            <td align="center">{{ r.fee_paid }}</td>
+                            <td style="font-size:11px;">{{ r.receipt_disp }}</td>
+                            <td style="font-size:11px;">{{ r.dean_disp }}</td>
+                            <td align="center">
+                                <a href="javascript:void(0);" onclick="openRemarkModal('{{ r.pk_ig }}', '{{ r.enrollmentno|e }}', '{{ r.submitted_remarks|e }}')" style="color:#1b3a5c; text-decoration:underline;">Remarks</a>
+                            </td>
+                            <td><strong>{{ r.submitted_remarks }}</strong></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="10" align="center" style="padding:10px; color:#666;">Select Academic Session, Degree, and Semester and click GET STATUS.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Lightweight Remarks Entry Modal -->
+<div id="remarkModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.45); z-index:9999;">
+    <div style="background:#fff; width:420px; margin:12% auto; border:1px solid #b8cde3; border-radius:4px; overflow:hidden; box-shadow:0 4px 16px rgba(0,0,0,0.2);">
+        <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px;">
+            <span id="remModalTitle">Rechecking Remarks</span>
+            <a href="javascript:void(0);" onclick="closeRemarkModal()" style="color:#1b3a5c; font-weight:bold; text-decoration:none;">&#10005;</a>
+        </div>
+        <form method="POST" action="{{ url_for('examination.rechecking_status') }}" style="padding:14px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE_REMARK">
+            <input type="hidden" name="session_id" value="{{ filters.session_id }}">
+            <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
+            <input type="hidden" name="sem_type" value="{{ filters.sem_type }}">
+            <input type="hidden" name="pk_ig" id="mdlPkIg" value="">
+            <div style="margin-bottom:10px;">
+                <label style="font-size:12px; font-weight:bold;">Remarks:</label><br>
+                <input type="text" name="remark_text" id="mdlRemarkText" class="textbox" style="width:100%; margin-top:4px;" maxlength="200" placeholder="e.g. NO CHANGE" required>
+            </div>
+            <div style="text-align:right;">
+                <button type="submit" class="button-common">Submit</button>
+                <button type="button" class="button-common" onclick="closeRemarkModal()" style="margin-left:6px;">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openRemarkModal(pkIg, admnNo, existing) {
+    document.getElementById('mdlPkIg').value = pkIg;
+    document.getElementById('remModalTitle').textContent = 'Rechecking Remarks - ' + admnNo;
+    document.getElementById('mdlRemarkText').value = existing || '';
+    document.getElementById('remarkModal').style.display = 'block';
+}
+function closeRemarkModal() {
+    document.getElementById('remarkModal').style.display = 'none';
+}
+</script>
+{% endblock %}

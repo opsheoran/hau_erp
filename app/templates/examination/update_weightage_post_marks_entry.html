@@ -1,16 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 
-<style>
-.hidden { display: none; }
-</style>
-
-<!-- SAVE FORM -->
-<form method="POST" id="updateWeightForm">
+<!-- UPDATE WEIGHTAGE POST MARKS ENTRY (Exact Live UpdateWeightagePostMarksEntry.aspx Layout) -->
+<form method="POST" id="updateWeightForm" onsubmit="return validateUpdate()">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
-    <input type="hidden" name="dgexammapid" id="dgexammapid">
-    
+
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
@@ -19,25 +14,26 @@
                 </td>
             </tr>
             <tr><td colspan="7" height="10"></td></tr>
-            
+
+            <!-- Row 1: Degree * | Academic Session * -->
             <tr>
-                <td class="vtext" width="15%">Degree</td>
+                <td class="vtext" width="16%">Degree</td>
                 <td class="colon">:</td>
-                <td width="30%">
-                    <select name="degree_id" id="degree_id" class="textbox w-200" required onchange="loadLookups()">
-                        <option value="">[Select]</option>
+                <td width="34%">
+                    <select name="degree_id" id="degree_id" class="dropdown w-250" required onchange="loadLookups()">
+                        <option value="">-- Select Degree --</option>
                         {% for d in lookups.degrees %}
                         <option value="{{ d.id }}">{{ d.name }}</option>
                         {% endfor %}
                     </select>
                     <span class="required">*</span>
                 </td>
-                <td width="5%"></td>
-                <td class="vtext" width="15%">Academic Session</td>
+                <td width="4%"></td>
+                <td class="vtext" width="16%">Academic Session</td>
                 <td class="colon">:</td>
-                <td width="35%">
-                    <select name="session_id" id="session_id" class="textbox w-200" required onchange="loadLookups()">
-                        <option value="">[Select]</option>
+                <td width="30%">
+                    <select name="session_id" id="session_id" class="dropdown w-200" required onchange="loadLookups()">
+                        <option value="">-- Select Academic Session --</option>
                         {% for s in lookups.sessions %}
                         <option value="{{ s.id }}">{{ s.name }}</option>
                         {% endfor %}
@@ -45,190 +41,208 @@
                     <span class="required">*</span>
                 </td>
             </tr>
-            
+
+            <!-- Row 2: Course * | Exam Config * -->
             <tr>
                 <td class="vtext">Course</td>
                 <td class="colon">:</td>
-                <td colspan="5">
-                    <select name="course_id" id="course_id" class="textbox" style="width: 350px;" required onchange="resetGrid()">
-                        <option value="">--Select Course--</option>
+                <td>
+                    <select name="course_id" id="course_id" class="dropdown w-250" required onchange="onCourseSelected()">
+                        <option value="">-- Select Course --</option>
                     </select>
                     <span class="required">*</span>
                 </td>
-            </tr>
-
-            <tr>
+                <td></td>
                 <td class="vtext">Exam Config</td>
                 <td class="colon">:</td>
-                <td colspan="5">
-                    <select name="exam_config_id" id="exam_config_id" class="textbox" style="width: 500px;" required onchange="resetGrid()">
-                        <option value="">--Select Exam Config--</option>
+                <td>
+                    <select name="exam_config_id" id="exam_config_id" class="dropdown" style="width:320px;" required onchange="onConfigSelected()">
+                        <option value="">-- Select Exam Config --</option>
                     </select>
                     <span class="required">*</span>
                 </td>
             </tr>
 
+            <!-- Row 3: Degree Exam * -->
             <tr>
                 <td class="vtext">Degree Exam</td>
                 <td class="colon">:</td>
-                <td>
-                    <select name="exam_id" id="exam_id" class="textbox w-200" required onchange="resetGrid()">
-                        <option value="">--Select Degree Exam--</option>
+                <td colspan="5">
+                    <select name="dgexammapid" id="dgexammapid" class="dropdown w-200" required onchange="resetGrid()">
+                        <option value="">-- Select Degree Exam --</option>
                     </select>
                     <span class="required">*</span>
                 </td>
-                <td colspan="4"></td>
             </tr>
-            
-            <tr><td colspan="7" height="15"></td></tr>
-            
+
+            <tr><td colspan="7" height="10"></td></tr>
+
+            <!-- Row 4: Get Students Marks | Reset -->
             <tr>
                 <td colspan="2"></td>
                 <td colspan="5">
-                    <input type="button" value="GET STUDENTS" class="button-common" onclick="fetchStudents()">
-                    <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left: 10px;">
+                    <input type="button" id="btnGetStudent" value="Get Students Marks" class="button-common" onclick="fetchStudents()">
+                    <input type="button" id="btnResetField" value="Reset" class="button-common" onclick="resetForm()" style="margin-left: 8px;">
                 </td>
             </tr>
         </tbody>
     </table>
 
-    <div id="data_container" class="hidden" style="margin-top:20px; border-top:1px solid #ccc; padding-top:15px;">
-        <table border="0" class="form-table" width="100%" style="margin-bottom: 10px;">
+    <!-- Row 5: Students Available (400px scrollable box, always present like live #Div2) -->
+    <div style="margin-top: 14px;">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
             <tr>
                 <td class="tablesubheading">
                     <span class="subheadingborderbottom">Students Available</span>
+                    <span id="stuCountLbl" style="margin-left:10px; font-weight:normal; font-size:10.5px;"></span>
                 </td>
             </tr>
         </table>
-
-        <table class="table-grid-view" width="80%" style="margin: 0 auto;">
-            <thead>
-                <tr class="header-style">
-                    <th width="5%">S.No.</th>
-                    <th>Student Name</th>
-                    <th>Marks Obtained</th>
-                    <th>Max. Marks</th>
-                </tr>
-            </thead>
-            <tbody id="studentGridBody">
-            </tbody>
-        </table>
-
-        <br>
-        <table border="0" class="form-table" width="100%">
-            <tr>
-                <td class="vtext" width="15%" style="color:red; font-weight:bold;">Maximum Marks</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="number" step="0.01" name="txtMaxMarks" id="txtMaxMarks" class="textbox w-100" required>
-                </td>
-            </tr>
-            <tr>
-                <td colspan="3" style="padding-top:10px;">
-                    <input type="submit" value="UPDATE MARKS & WEIGHTAGE" class="button-common" onclick="return confirm('Are you sure you want to update the maximum marks? This modifies existing students records.');">
-                </td>
-            </tr>
-        </table>
+        <div style="max-height: 400px; overflow-y: auto; border: 1px solid #d0d0d0; background: #fff;">
+            <table class="table-grid-view" width="100%" style="margin:0;">
+                <thead>
+                    <tr class="header-style">
+                        <th width="8%">S.No.</th>
+                        <th style="text-align:left;">Student Name</th>
+                        <th width="18%">Marks Obtained</th>
+                        <th width="18%">Max. Marks</th>
+                    </tr>
+                </thead>
+                <tbody id="studentGridBody">
+                    <tr><td colspan="4" align="center" style="padding:12px; color:#666;">Select filters and click <b>Get Students Marks</b>.</td></tr>
+                </tbody>
+            </table>
+        </div>
     </div>
-</form>
 
+    <!-- Row 6: Maximum Marks (maxlength=3) + Update button -->
+    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top: 12px;">
+        <tr>
+            <td class="vtext" width="16%">Maximum Marks</td>
+            <td class="colon">:</td>
+            <td>
+                <input type="text" name="txtMaxMarks" id="txtMaxMarks" class="textbox w-100" maxlength="3" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+                <input type="submit" id="btnSave" value="Update" class="button-common" style="margin-left: 10px;">
+            </td>
+        </tr>
+    </table>
+</form>
+{% endblock %}
+
+{% block extra_js %}
 <script>
+let CACHED_CONFIGS = [];
+let CACHED_EXAMS = [];
+
 function loadLookups() {
-    const degree_id = document.getElementById('degree_id').value;
-    const session_id = document.getElementById('session_id').value;
+    const deg = document.getElementById('degree_id').value;
+    const sess = document.getElementById('session_id').value;
+    const cSel = document.getElementById('course_id');
+    const cfgSel = document.getElementById('exam_config_id');
+    const exSel = document.getElementById('dgexammapid');
+    cSel.innerHTML = '<option value="">-- Select Course --</option>';
+    cfgSel.innerHTML = '<option value="">-- Select Exam Config --</option>';
+    exSel.innerHTML = '<option value="">-- Select Degree Exam --</option>';
+    CACHED_CONFIGS = [];
+    CACHED_EXAMS = [];
     resetGrid();
 
-    if(!degree_id || !session_id) return;
+    if (!deg || !sess) return;
 
-    fetch(`{{ url_for('examination.get_post_marks_lookups') }}?degree_id=${degree_id}&session_id=${session_id}`)
-        .then(res => res.json())
-        .then(data => {
-            // Courses
-            const courseSel = document.getElementById('course_id');
-            courseSel.innerHTML = '<option value="">--Select Course--</option>';
-            data.courses.forEach(c => {
-                courseSel.innerHTML += `<option value="${c.id}">${c.name}</option>`;
-            });
-
-            // Configs
-            const configSel = document.getElementById('exam_config_id');
-            configSel.innerHTML = '<option value="">--Select Exam Config--</option>';
-            data.configs.forEach(c => {
-                configSel.innerHTML += `<option value="${c.id}">${c.name}</option>`;
-            });
-
-            // Exams
-            const examSel = document.getElementById('exam_id');
-            examSel.innerHTML = '<option value="">--Select Degree Exam--</option>';
-            data.exams.forEach(e => {
-                examSel.innerHTML += `<option value="${e.id}">${e.name}</option>`;
-            });
+    fetch(`/examination/api/get_post_marks_lookups?degree_id=${encodeURIComponent(deg)}&session_id=${encodeURIComponent(sess)}`)
+        .then(r => r.json())
+        .then(d => {
+            CACHED_CONFIGS = d.configs || [];
+            CACHED_EXAMS = d.exams || [];
+            cSel.innerHTML = '<option value="">-- Select Course --</option>' +
+                (d.courses || []).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
         });
 }
 
+function onCourseSelected() {
+    const cid = document.getElementById('course_id').value;
+    const cfgSel = document.getElementById('exam_config_id');
+    const exSel = document.getElementById('dgexammapid');
+    exSel.innerHTML = '<option value="">-- Select Degree Exam --</option>';
+    resetGrid();
+    if (!cid) {
+        cfgSel.innerHTML = '<option value="">-- Select Exam Config --</option>';
+        return;
+    }
+    cfgSel.innerHTML = '<option value="">-- Select Exam Config --</option>' +
+        CACHED_CONFIGS.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+}
+
+function onConfigSelected() {
+    const cfgId = document.getElementById('exam_config_id').value;
+    const exSel = document.getElementById('dgexammapid');
+    resetGrid();
+    if (!cfgId) {
+        exSel.innerHTML = '<option value="">-- Select Degree Exam --</option>';
+        return;
+    }
+    exSel.innerHTML = '<option value="">-- Select Degree Exam --</option>' +
+        CACHED_EXAMS.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+}
+
 function resetGrid() {
-    document.getElementById('data_container').classList.add('hidden');
-    document.getElementById('studentGridBody').innerHTML = '';
+    document.getElementById('studentGridBody').innerHTML =
+        '<tr><td colspan="4" align="center" style="padding:12px; color:#666;">Select filters and click <b>Get Students Marks</b>.</td></tr>';
+    document.getElementById('stuCountLbl').textContent = '';
+    document.getElementById('txtMaxMarks').value = '';
 }
 
 function resetForm() {
     document.getElementById('updateWeightForm').reset();
+    document.getElementById('course_id').innerHTML = '<option value="">-- Select Course --</option>';
+    document.getElementById('exam_config_id').innerHTML = '<option value="">-- Select Exam Config --</option>';
+    document.getElementById('dgexammapid').innerHTML = '<option value="">-- Select Degree Exam --</option>';
+    CACHED_CONFIGS = [];
+    CACHED_EXAMS = [];
     resetGrid();
-    document.getElementById('course_id').innerHTML = '<option value="">--Select Course--</option>';
-    document.getElementById('exam_config_id').innerHTML = '<option value="">--Select Exam Config--</option>';
-    document.getElementById('exam_id').innerHTML = '<option value="">--Select Degree Exam--</option>';
 }
 
 function fetchStudents() {
-    const degree_id = document.getElementById('degree_id').value;
-    const session_id = document.getElementById('session_id').value;
-    const exam_id = document.getElementById('exam_id').value;
-    const course_id = document.getElementById('course_id').value;
-    const config_id = document.getElementById('exam_config_id').value;
-    
-    if(!degree_id || !session_id || !exam_id || !course_id) {
-        alert("Please fill Degree, Session, Exam, and Course.");
+    const deg = document.getElementById('degree_id').value;
+    const sess = document.getElementById('session_id').value;
+    const cid = document.getElementById('course_id').value;
+    const cfg = document.getElementById('exam_config_id').value;
+    const dgmap = document.getElementById('dgexammapid').value;
+    if (!deg || !sess || !cid || !cfg || !dgmap) {
+        alert('Please select Degree, Academic Session, Course, Exam Config, and Degree Exam.');
         return;
     }
-    
-    fetch(`{{ url_for('examination.get_students_for_weightage_update') }}?degree_id=${degree_id}&exam_id=${exam_id}&session_id=${session_id}&course_id=${course_id}&config_id=${config_id}`)
-        .then(res => res.json())
-        .then(data => {
-            if(data.error) {
-                alert(data.error);
+    const qs = new URLSearchParams({ dgexammapid: dgmap, course_id: cid, config_id: cfg });
+    fetch('/examination/api/get_students_for_weightage_update?' + qs.toString())
+        .then(r => r.json())
+        .then(d => {
+            if (d.error) { alert(d.error); return; }
+            const rows = d.students || [];
+            if (!rows.length) {
+                resetGrid();
+                alert('No Record Found!');
                 return;
             }
-            if(data.students.length === 0) {
-                alert("No students have marks entered for this combination yet.");
-                return;
-            }
-            
-            document.getElementById('dgexammapid').value = data.dgexammapid;
-            document.getElementById('txtMaxMarks').value = data.current_max;
-            
-            const tbody = document.getElementById('studentGridBody');
-            tbody.innerHTML = '';
-            data.students.forEach((s, idx) => {
-                // Formatting: NAME || ENROLLMENT
-                const student_display = `${s.fullname} || ${s.enrollmentno}`;
-                
-                // Format Marks to 2 decimals safely
-                const marksObt = (s.marks_obt && !isNaN(s.marks_obt)) ? parseFloat(s.marks_obt).toFixed(2) : (s.marks_obt || '');
-                const marksMax = (s.maxmarks && !isNaN(s.maxmarks)) ? parseFloat(s.maxmarks).toFixed(2) : (s.maxmarks || '');
-                
-                const tr = document.createElement('tr');
-                tr.className = (idx % 2 === 0) ? 'item-style-alt' : 'item-style';
-                tr.align = 'center';
-                tr.innerHTML = `
+            document.getElementById('txtMaxMarks').value = d.current_max !== undefined ? d.current_max : '';
+            document.getElementById('stuCountLbl').textContent = `(${rows.length} Students)`;
+            document.getElementById('studentGridBody').innerHTML = rows.map((s, idx) => `
+                <tr class="${idx % 2 === 1 ? 'item-style-alt' : 'item-style'}" align="center">
                     <td>${idx + 1}</td>
-                    <td align="left">${student_display}</td>
-                    <td><b>${marksObt}</b></td>
-                    <td>${marksMax}</td>
-                `;
-                tbody.appendChild(tr);
-            });
-            document.getElementById('data_container').classList.remove('hidden');
+                    <td align="left">${s.student_display}</td>
+                    <td>${s.marks_obt}</td>
+                    <td>${s.maxmarks}</td>
+                </tr>
+            `).join('');
         });
+}
+
+function validateUpdate() {
+    const v = document.getElementById('txtMaxMarks').value.trim();
+    if (!v || isNaN(Number(v)) || Number(v) <= 0) {
+        alert('Please enter valid Maximum Marks.');
+        return false;
+    }
+    return confirm('Are you sure you want to update the maximum marks? This modifies existing student records.');
 }
 </script>
 {% endblock %}

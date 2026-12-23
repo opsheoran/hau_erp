@@ -1,0 +1,462 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .est-dash-wrap {
+    padding: 4px 2px 18px 2px;
+    font-family: Verdana, Arial, Helvetica, sans-serif;
+  }
+  .est-filter-card {
+    background: #ffffff;
+    border: 1px solid #d5dde5;
+    border-radius: 5px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  }
+  .est-filter-body {
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .est-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .est-field label {
+    font-weight: bold;
+    color: #333;
+    white-space: nowrap;
+  }
+  .est-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 1150px) { .est-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .est-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .est-kpi-card {
+    background: #ffffff;
+    border: 1px solid #d5dde5;
+    border-left: 4px solid #3c8dbc;
+    border-radius: 4px;
+    padding: 10px 12px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  }
+  .est-kpi-card.indigo { border-left-color: #4f46e5; }
+  .est-kpi-card.teal   { border-left-color: #0d9488; }
+  .est-kpi-card.amber  { border-left-color: #d97706; }
+  .est-kpi-card.rose   { border-left-color: #e11d48; }
+  .est-kpi-card.slate  { border-left-color: #475569; }
+  .est-kpi-lbl {
+    font-size: 10px;
+    color: #5a6570;
+    font-weight: bold;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .est-kpi-val {
+    font-size: 18px;
+    font-weight: bold;
+    color: #1b3a5c;
+    line-height: 1.2;
+  }
+  .est-kpi-sub {
+    font-size: 10px;
+    color: #555;
+    margin-top: 3px;
+  }
+  .est-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 980px) { .est-charts-grid { grid-template-columns: 1fr; } }
+  .est-chart-card {
+    border: 1px solid #cfd8df;
+    border-radius: 5px;
+    background: #ffffff;
+    overflow: hidden;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  }
+  .est-chart-head {
+    background: #dce8f5;
+    color: #1b3a5c;
+    border-bottom: 1px solid #b8cde3;
+    font-weight: bold;
+    font-size: 11px;
+    padding: 7px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .est-chart-body {
+    padding: 8px 10px;
+    min-height: 310px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="est-dash-wrap">
+  <div class="est-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>Establishment Dashboard — Workforce Analytics &amp; Statistics</span>
+      <span id="estDashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+    </div>
+    <div class="est-filter-body">
+      <div class="est-field">
+        <label for="fCtrl">Controlling Office :</label>
+        <select id="fCtrl" class="dropdown w-220">
+          <option value="">-- All Controlling Offices --</option>
+          {% for co in controlling_offices %}
+          <option value="{{ co.id }}">{{ co.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="est-field">
+        <label for="fDept">Department :</label>
+        <select id="fDept" class="dropdown w-200">
+          <option value="">-- All Departments --</option>
+          {% for d in departments %}
+          <option value="{{ d.id }}">{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="est-field">
+        <label for="fNature">Nature :</label>
+        <select id="fNature" class="dropdown w-150">
+          <option value="">-- All Natures --</option>
+          {% for n in natures %}
+          <option value="{{ n.id }}">{{ n.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="est-field">
+        <label for="fStatus">Status :</label>
+        <select id="fStatus" class="dropdown w-120">
+          <option value="active" selected>Active</option>
+          <option value="left">Retired / Left</option>
+          <option value="all">All Records</option>
+        </select>
+      </div>
+      <div class="est-field">
+        <button type="button" class="button-common" onclick="loadEstDashboard()">VIEW</button>
+        <button type="button" class="button-common button-secondary" onclick="resetEstDashboard()">RESET</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6 KPI Summary Cards -->
+  <div class="est-kpi-row">
+    <div class="est-kpi-card">
+      <div class="est-kpi-lbl">Filtered Employees</div>
+      <div class="est-kpi-val" id="kpiTotal">-</div>
+      <div class="est-kpi-sub" id="kpiTotalSub">Active / Total</div>
+    </div>
+    <div class="est-kpi-card indigo">
+      <div class="est-kpi-lbl">Teaching Staff</div>
+      <div class="est-kpi-val" id="kpiTeaching">-</div>
+      <div class="est-kpi-sub" id="kpiTeachingSub">Faculty Strength</div>
+    </div>
+    <div class="est-kpi-card teal">
+      <div class="est-kpi-lbl">Non-Teaching Staff</div>
+      <div class="est-kpi-val" id="kpiNonTeaching">-</div>
+      <div class="est-kpi-sub" id="kpiNonTeachingSub">Admin &amp; Support</div>
+    </div>
+    <div class="est-kpi-card amber">
+      <div class="est-kpi-lbl">Gender Ratio (M / F)</div>
+      <div class="est-kpi-val" id="kpiGender">-</div>
+      <div class="est-kpi-sub" id="kpiGenderSub">Male vs Female</div>
+    </div>
+    <div class="est-kpi-card slate">
+      <div class="est-kpi-lbl">Permanent Staff</div>
+      <div class="est-kpi-val" id="kpiPermanent">-</div>
+      <div class="est-kpi-sub" id="kpiPermanentSub">vs Contractual / Other</div>
+    </div>
+    <div class="est-kpi-card rose">
+      <div class="est-kpi-lbl">Retiring (2 Yrs)</div>
+      <div class="est-kpi-val" id="kpiRetiring">-</div>
+      <div class="est-kpi-sub" id="kpiRetiringSub">Upcoming Superannuation</div>
+    </div>
+  </div>
+
+  <!-- 6 Interactive Highcharts Visualizations -->
+  <div class="est-charts-grid">
+    <div class="est-chart-card">
+      <div class="est-chart-head">
+        <span>Controlling Office-wise Staff Strength (Teaching vs Non-Teaching)</span>
+      </div>
+      <div class="est-chart-body" id="chartOfficeWise"></div>
+    </div>
+
+    <div class="est-chart-card">
+      <div class="est-chart-head">
+        <span>Cadre / Class-wise Employee Distribution</span>
+      </div>
+      <div class="est-chart-body" id="chartClassWise"></div>
+    </div>
+
+    <div class="est-chart-card">
+      <div class="est-chart-head">
+        <span>Nature of Employment Breakdown</span>
+      </div>
+      <div class="est-chart-body" id="chartNatureWise"></div>
+    </div>
+
+    <div class="est-chart-card">
+      <div class="est-chart-head">
+        <span>Category-wise Employee Distribution</span>
+      </div>
+      <div class="est-chart-body" id="chartCategoryWise"></div>
+    </div>
+
+    <div class="est-chart-card">
+      <div class="est-chart-head">
+        <span>Top 10 Departments by Strength (Male vs Female)</span>
+      </div>
+      <div class="est-chart-body" id="chartDeptWise"></div>
+    </div>
+
+    <div class="est-chart-card">
+      <div class="est-chart-head">
+        <span>Year-wise Superannuation / Retirement Forecast (2025–2032)</span>
+      </div>
+      <div class="est-chart-body" id="chartRetirements"></div>
+    </div>
+  </div>
+
+  <!-- Controlling Office-wise Tabular Breakdown (Live Grid Style) -->
+  <div class="hau-card" style="padding:10px 12px;">
+    <div class="tablesubheading">Controlling Office-wise Workforce Summary (Top 12)</div>
+    <table class="table-grid-view" id="tblOfficeSummary">
+      <thead>
+        <tr class="header-style">
+          <th width="6%">S.No.</th>
+          <th>Controlling Office</th>
+          <th width="11%">Teaching</th>
+          <th width="13%">Non-Teaching</th>
+          <th width="10%">Male</th>
+          <th width="10%">Female</th>
+          <th width="12%">Permanent</th>
+          <th width="11%">Total</th>
+        </tr>
+      </thead>
+      <tbody id="officeSummaryBody">
+        <tr><td colspan="8" align="center" style="padding:12px; color:#666;">Loading establishment statistics...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function _fmt(n) {
+  return Number(n || 0).toLocaleString('en-IN');
+}
+
+function _pct(part, total) {
+  if (!total) return '0.0%';
+  return ((part * 100) / total).toFixed(1) + '%';
+}
+
+function renderOfficeSummaryTable(rows) {
+  const tbody = document.getElementById('officeSummaryBody');
+  tbody.replaceChildren();
+  if (!rows || !rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 8;
+    td.align = 'center';
+    td.style.padding = '12px';
+    td.textContent = 'No employee records found for the selected filter.';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  rows.forEach(function(r, idx) {
+    const tr = document.createElement('tr');
+    tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+    const cells = [
+      { v: String(idx + 1), a: 'center' },
+      { v: r.office, a: 'left', bold: true },
+      { v: _fmt(r.teaching), a: 'right' },
+      { v: _fmt(r.non_teaching), a: 'right' },
+      { v: _fmt(r.male), a: 'right' },
+      { v: _fmt(r.female), a: 'right' },
+      { v: _fmt(r.permanent), a: 'right' },
+      { v: _fmt(r.total), a: 'right', bold: true }
+    ];
+    cells.forEach(function(c) {
+      const td = document.createElement('td');
+      td.align = c.a;
+      if (c.bold) td.style.fontWeight = 'bold';
+      td.textContent = c.v;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+function renderEstCharts(data) {
+  const k = data.kpi || {};
+  const tot = k.filtered_total || 0;
+
+  document.getElementById('kpiTotal').textContent = _fmt(tot);
+  document.getElementById('kpiTotalSub').textContent = 'University Active: ' + _fmt(k.active_total) + ' | Retired: ' + _fmt(k.left_total);
+  document.getElementById('kpiTeaching').textContent = _fmt(k.teaching);
+  document.getElementById('kpiTeachingSub').textContent = _pct(k.teaching, tot) + ' of selected staff';
+  document.getElementById('kpiNonTeaching').textContent = _fmt(k.non_teaching);
+  document.getElementById('kpiNonTeachingSub').textContent = _pct(k.non_teaching, tot) + ' of selected staff';
+  document.getElementById('kpiGender').textContent = _fmt(k.male) + ' / ' + _fmt(k.female);
+  document.getElementById('kpiGenderSub').textContent = 'M: ' + _pct(k.male, tot) + ' | F: ' + _pct(k.female, tot);
+  document.getElementById('kpiPermanent').textContent = _fmt(k.permanent);
+  document.getElementById('kpiPermanentSub').textContent = 'Other / Contractual: ' + _fmt(k.other_nature);
+  document.getElementById('kpiRetiring').textContent = _fmt(k.retiring_2yr);
+  document.getElementById('kpiRetiringSub').textContent = k.ctrl_count + ' Offices | ' + k.dept_count + ' Depts';
+
+  renderOfficeSummaryTable(data.office_wise || []);
+
+  if (typeof Highcharts === 'undefined') return;
+  const commonCredits = { enabled: false };
+
+  // 1. Controlling Office-wise Stacked Column (Teaching vs Non-Teaching)
+  const off = (data.office_wise || []).slice(0, 10);
+  Highcharts.chart('chartOfficeWise', {
+    chart: { type: 'bar', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    xAxis: { categories: off.map(x => x.office), labels: { style: { fontSize: '10px' } } },
+    yAxis: { min: 0, title: { text: 'Employees' } },
+    legend: { reversed: true },
+    plotOptions: { series: { stacking: 'normal', dataLabels: { enabled: false } } },
+    tooltip: { shared: true },
+    series: [
+      { name: 'Teaching', data: off.map(x => x.teaching), color: '#2563eb' },
+      { name: 'Non-Teaching', data: off.map(x => x.non_teaching), color: '#0d9488' }
+    ]
+  });
+
+  // 2. Class / Cadre-wise Donut Chart
+  const clsColors = ['#2563eb', '#0d9488', '#d97706', '#7c3aed', '#e11d48', '#64748b'];
+  const cls = (data.class_wise || []).map((c, i) => ({
+    name: c.name, y: c.count, color: clsColors[i % clsColors.length]
+  }));
+  Highcharts.chart('chartClassWise', {
+    chart: { type: 'pie', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    tooltip: { pointFormat: '<b>{point.y}</b> employees ({point.percentage:.1f}%)' },
+    plotOptions: {
+      pie: {
+        innerSize: '45%',
+        allowPointSelect: true,
+        cursor: 'pointer',
+        dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.y} ({point.percentage:.1f}%)', style: { fontSize: '10px' } }
+      }
+    },
+    series: [{ name: 'Employees', data: cls }]
+  });
+
+  // 3. Nature of Employment Bar Chart
+  const nat = data.nature_wise || [];
+  Highcharts.chart('chartNatureWise', {
+    chart: { type: 'bar', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    legend: { enabled: false },
+    xAxis: { categories: nat.map(x => x.name), labels: { style: { fontSize: '10px' } } },
+    yAxis: { min: 0, title: { text: 'Employees' } },
+    plotOptions: { bar: { dataLabels: { enabled: true, style: { fontSize: '10px' } } } },
+    series: [{ name: 'Employees', data: nat.map(x => x.count), color: '#3c8dbc' }]
+  });
+
+  // 4. Category-wise Column Chart
+  const catColors = ['#3c8dbc', '#0d9488', '#d97706', '#4f46e5', '#e11d48', '#0284c7', '#7c3aed', '#64748b'];
+  const cats = data.category_wise || [];
+  Highcharts.chart('chartCategoryWise', {
+    chart: { type: 'column', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    legend: { enabled: false },
+    xAxis: { categories: cats.map(x => x.name), labels: { style: { fontSize: '10px' } } },
+    yAxis: { min: 0, title: { text: 'Employees' } },
+    plotOptions: { column: { colorByPoint: true, colors: catColors, dataLabels: { enabled: true, style: { fontSize: '10px' } } } },
+    series: [{ name: 'Employees', data: cats.map(x => x.count) }]
+  });
+
+  // 5. Top 10 Departments (Male vs Female)
+  const depts = data.dept_wise || [];
+  Highcharts.chart('chartDeptWise', {
+    chart: { type: 'bar', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    xAxis: { categories: depts.map(x => x.dept), labels: { style: { fontSize: '10px' } } },
+    yAxis: { min: 0, title: { text: 'Employees' } },
+    plotOptions: { series: { stacking: 'normal' } },
+    tooltip: { shared: true },
+    series: [
+      { name: 'Male', data: depts.map(x => x.male), color: '#1d4ed8' },
+      { name: 'Female', data: depts.map(x => x.female), color: '#db2777' }
+    ]
+  });
+
+  // 6. Year-wise Retirement Forecast (2025-2032)
+  const ret = data.retirement_trend || [];
+  Highcharts.chart('chartRetirements', {
+    chart: { type: 'areaspline', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    legend: { enabled: false },
+    xAxis: { categories: ret.map(x => x.year) },
+    yAxis: { min: 0, title: { text: 'Retiring Employees' } },
+    plotOptions: {
+      areaspline: {
+        fillOpacity: 0.22,
+        dataLabels: { enabled: true, style: { fontSize: '10px' } }
+      }
+    },
+    series: [{ name: 'Retirements', data: ret.map(x => x.count), color: '#e11d48' }]
+  });
+}
+
+async function loadEstDashboard() {
+  const statusEl = document.getElementById('estDashStatus');
+  statusEl.textContent = 'Loading...';
+  const params = new URLSearchParams({
+    ctrl_id: document.getElementById('fCtrl').value || '',
+    dept_id: document.getElementById('fDept').value || '',
+    nature_id: document.getElementById('fNature').value || '',
+    status: document.getElementById('fStatus').value || 'active'
+  });
+  try {
+    const res = await fetch('/establishment/api/dashboard_stats?' + params.toString());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    renderEstCharts(data);
+    statusEl.textContent = 'Updated (' + _fmt(data.kpi.filtered_total) + ' employees)';
+  } catch (e) {
+    statusEl.textContent = 'Failed to load statistics';
+  }
+}
+
+function resetEstDashboard() {
+  document.getElementById('fCtrl').value = '';
+  document.getElementById('fDept').value = '';
+  document.getElementById('fNature').value = '';
+  document.getElementById('fStatus').value = 'active';
+  loadEstDashboard();
+}
+
+document.addEventListener('DOMContentLoaded', loadEstDashboard);
+</script>
+{% endblock %}

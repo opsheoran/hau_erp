@@ -33,12 +33,12 @@ def change_password():
             flash('Current password is incorrect.', 'danger')
             return redirect(url_for('student_portal.change_password'))
 
-        # Update password (plain text — same as how the system stores it)
-        DB.execute(
-            "UPDATE SMS_Student_Mst SET Password = ? WHERE pk_sid = ?",
-            [new_pass, student_id]
-        )
-        flash('Password changed successfully!', 'success')
-        return redirect(url_for('student_portal.dashboard'))
+        # Encrypt password with exact live DES-CBC algorithm and update SMS_Student_Mst + SMS_PwdUpdDtl_Mst
+        ok, msg = StudentModel.update_student_password(enrollment, new_pass, updated_by=enrollment or str(student_id))
+        if ok:
+            flash('Password changed successfully!', 'success')
+            return redirect(url_for('student_portal.dashboard'))
+        flash(msg or 'Error changing password.', 'danger')
+        return redirect(url_for('student_portal.change_password'))
 
     return render_template('student_portal/change_password.html')

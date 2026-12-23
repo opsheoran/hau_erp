@@ -83,7 +83,7 @@
                             <td align="center">
                                 {% if r.AnnexureRptFileName %}
                                 <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='annexure') }}" target="_blank" class="sar-print-link" title="{{ r.AnnexureRptFileName.split('/')[0] }}">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">Print
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
                                 </a>
                                 {% else %}
                                 <span style="color:#999;">-</span>
@@ -92,16 +92,16 @@
                             <td align="center">
                                 {% if r.PerformRptFileName %}
                                 <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='performance') }}" target="_blank" class="sar-print-link" title="{{ r.PerformRptFileName.split('/')[0] }}">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">Print
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
                                 </a>
                                 {% else %}
                                 <span style="color:#999;">-</span>
                                 {% endif %}
                             </td>
                             <td align="center" style="white-space:nowrap;">
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;">View</a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a>
                                 |
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail', download='1') }}" style="text-decoration:underline;" title="Download Official SAR PDF">Download</a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail', download='1') }}" style="text-decoration:underline;" title="Download Official SAR PDF"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF" title="Download / View PDF"></a>
                             </td>
                             <td align="center">
                                 {% if r.is_submit != 'Y' and not r.final_approval %}
@@ -175,28 +175,28 @@
                                 {% endif %}
                             </td>
                             <td align="center" style="white-space:nowrap;">
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;">View</a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a>
                                 |
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail', download='1') }}" style="text-decoration:underline;" title="Download Official SAR PDF">Download</a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail', download='1') }}" style="text-decoration:underline;" title="Download Official SAR PDF"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF" title="Download / View PDF"></a>
                             </td>
                             <td align="center">
                                 <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='annexure') }}" target="_blank" class="sar-print-link">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">Print
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
                                 </a>
                             </td>
                             <td align="center">
                                 <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='performance') }}" target="_blank" class="sar-print-link">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">Print
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
                                 </a>
                             </td>
                             <td align="center">
                                 <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='report') }}" target="_blank" class="sar-print-link">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">Print
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
                                 </a>
                             </td>
                             <td align="center">
                                 <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='committee') }}" target="_blank" class="sar-print-link">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">Print
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
                                 </a>
                             </td>
                         </tr>
@@ -287,9 +287,9 @@
                             <td align="center">{{ r.fin_year or r.fk_finid }}</td>
                             <td align="right">{{ "{:.2f}".format((r.basicpay or 0)|float) }}</td>
                             <td align="center" style="white-space:nowrap;">
-                                <a href="{{ url_for('hrms.sar_confidential_item_pdf', sar_id=r.pk_sarid) }}" target="_blank" style="color:#2b6f9b; font-weight:bold; text-decoration:underline;">Print</a>
+                                <a href="{{ url_for('hrms.sar_confidential_item_pdf', sar_id=r.pk_sarid) }}" target="_blank" title="Print"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a>
                                 |
-                                <a href="{{ url_for('hrms.sar_confidential_item_pdf', sar_id=r.pk_sarid, download='1') }}" style="color:#2b6f9b; text-decoration:underline;" title="Download Confidential Certificate PDF">Download</a>
+                                <a href="{{ url_for('hrms.sar_confidential_item_pdf', sar_id=r.pk_sarid, download='1') }}" style="color:#2b6f9b; text-decoration:underline;" title="Download Confidential Certificate PDF"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF" title="Download / View PDF"></a>
                             </td>
                         </tr>
                         {% else %}
@@ -379,7 +379,7 @@
                                 </a>
                             </td>
                             <td align="center">
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='acr') }}" target="_blank" style="color:#2b6f9b; font-weight:bold; text-decoration:underline;">Print</a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='acr') }}" target="_blank" title="Print ACR"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a>
                             </td>
                             <td align="center">
                                 {% if not r.final_approval %}

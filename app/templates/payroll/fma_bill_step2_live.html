@@ -123,10 +123,10 @@
                             <button type="submit" name="action" value="UNDO_SUBMIT" class="button-common" data-bid="{{ b.id }}" onclick="document.getElementById('fma2_target_bill_id').value=this.dataset.bid; return confirm('Undo Submit for this bill?');">Undo Submit</button>
                             {% else %}-{% endif %}
                         </td>
-                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bill_print') }}" target="_blank">Bill Print</a></td>
-                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bank_sheet') }}" target="_blank">Bank Sheet</a></td>
-                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bank_sheet_excel') }}">Excel</a></td>
-                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='print_bill') }}" target="_blank">Print Bill</a></td>
+                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bill_print') }}" target="_blank" title="Bill Print"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Bill Print"></a></td>
+                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bank_sheet') }}" target="_blank" title="Bank Sheet"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Bank Sheet"></a></td>
+                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='bank_sheet_excel') }}" title="Excel">Excel</a></td>
+                        <td align="center"><a href="{{ url_for('payroll.fma_bill_print', bill_id=b.id, kind='print_bill') }}" target="_blank" title="Print Bill"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print Bill"></a></td>
                     </tr>
                     {% else %}
                     <tr><td colspan="12" align="center" style="padding:8px;">No FMA bills found.</td></tr>
@@ -160,7 +160,7 @@
                             <td align="center">{{ loop.index }}</td>
                             <td align="left">{{ f.emp_name or '-' }}</td>
                             <td align="left">{{ f.file_name }}</td>
-                            <td align="center"><a href="{{ url_for('payroll.special_bill_file', file_id=f.id) }}">Download</a></td>
+                            <td align="center"><a href="{{ url_for('payroll.special_bill_file', file_id=f.id) }}"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF" title="Download / View PDF"></a></td>
                             <td align="center">
                                 <form method="POST" action="{{ url_for('payroll.fma_bill_step2') }}" style="display:inline;" onsubmit="return confirm('Delete this uploaded document?');">
                                     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">

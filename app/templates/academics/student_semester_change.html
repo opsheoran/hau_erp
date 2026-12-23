@@ -1,43 +1,209 @@
 {% extends "base.html" %}
-
 {% block content %}
 <div class="hau-card ajax-card">
     <div class="tableheading">
-        <span class="mainheadingborderbottom">Student Semester Change Details</span>
+        <span class="mainheadingborderbottom">Student Semester Change</span>
     </div>
 
-    <div style="margin-top: 25px;">
-        <div class="tablesubheading">
-            <span class="subheadingborderbottom">List of Semester Changes</span>
-        </div>
-        <table class="table-grid-view">
-            <thead>
-                <tr class="header-style">
-                    <th style="width: 5%;">S.No.</th>
-                    <th style="width: 30%;">Student Name</th>
-                    <th style="width: 20%;">Admission No.</th>
-                    <th style="width: 20%;">New Semester</th>
-                    <th style="width: 25%;">Allocation Date</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for item in items %}
-                <tr class="{{ 'item-style' if loop.index is odd else 'item-style-alt' }}">
-                    <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
-                    <td>{{ item.studentname }}</td>
-                    <td align="center">{{ item.AdmissionNo }}</td>
-                    <td align="center">{{ item.semester_roman }}</td>
-                    <td align="center">{{ item.Datecurrent or '' }}</td>
-                </tr>
-                {% else %}
+    <div style="padding: 12px 16px;">
+        <form id="filterForm" method="GET">
+            <input type="hidden" name="view" value="1">
+            <table width="100%" class="form-table">
                 <tr>
-                    <td colspan="5" align="center" style="color: red; padding: 20px;">No records found.</td>
+                    <td class="vtext" width="16%">College</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="college_id" id="ddlCollege" class="dropdown w-300" required onchange="loadDegrees()">
+                            <option value="">--Select College--</option>
+                            {% for c in lookups.colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
                 </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                <tr>
+                    <td class="vtext">Academic Session</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <select name="session_id" id="ddlSession" class="dropdown w-200" required>
+                            <option value="">--Select Academic Session--</option>
+                            {% for s in lookups.sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="14%">Degree</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="dropdown w-250" required onchange="loadBranches()">
+                            <option value="">--Select Degree--</option>
+                            {% for d in lookups.degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Semester</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="ddlSemester" class="dropdown w-150" required>
+                            <option value="">--Select Semester--</option>
+                            {% for sem in lookups.semesters %}
+                            <option value="{{ sem.pk_semesterid }}" {% if filters.semester_id|string == sem.pk_semesterid|string %}selected{% endif %}>{{ sem.semester_roman }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="ddlBranch" class="dropdown w-250">
+                            <option value="">--Select Department--</option>
+                            {% for b in lookups.branches %}
+                            <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:8px;">
+                        <input type="submit" value="GET STUDENT" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:5px;" onclick="window.location.href='{{ url_for('academics_mgmt.student_semester_change') }}'">
+                    </td>
+                </tr>
+            </table>
+        </form>
 
-        {% include "includes/pagination.html" %}
+        <form method="POST" id="semChangeForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="college_id" value="{{ filters.college_id or '' }}">
+            <input type="hidden" name="session_id" value="{{ filters.session_id or '' }}">
+            <input type="hidden" name="degree_id" value="{{ filters.degree_id or '' }}">
+            <input type="hidden" name="semester_id" value="{{ filters.semester_id or '' }}">
+            <input type="hidden" name="branch_id" value="{{ filters.branch_id or '' }}">
+
+            <div style="margin-top: 16px;">
+                <div class="tablesubheading">
+                    <span class="subheadingborderbottom">List of Students</span>
+                </div>
+                <table class="table-grid-view" width="100%">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="45">S.No.</th>
+                            <th>Admission / Enrollment No.</th>
+                            <th>Student Name</th>
+                            <th>Current Semester</th>
+                            <th width="70">Select <input type="checkbox" onclick="document.querySelectorAll('.sc-chk').forEach(c=>c.checked=this.checked)"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for st in students %}
+                        <tr class="{{ 'item-style' if loop.index is odd else 'item-style-alt' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ st.enrollmentno or st.AdmissionNo or '' }}</td>
+                            <td>{{ st.fullname }}</td>
+                            <td align="center">{{ st.semester_roman or '' }}</td>
+                            <td align="center"><input type="checkbox" class="sc-chk" name="student_ids" value="{{ st.pk_sid }}"></td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" align="center" style="color:#888; padding:12px;">{% if filters.view %}No students found for selected criteria.{% else %}Select College, Academic Session, Degree, Semester and click GET STUDENT.{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <table width="100%" class="form-table" style="margin-top:14px;">
+                <tr>
+                    <td class="vtext" width="16%">To Semester</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <select name="to_semester_id" id="D_ddlSemesterTo" class="dropdown w-150" {% if not students %}disabled{% endif %}>
+                            <option value="">--Select TO Semester--</option>
+                            {% for sem in lookups.semesters %}
+                            <option value="{{ sem.pk_semesterid }}">{{ sem.semester_roman }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="14%">To Session</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="to_session_id" id="D_ddlSessionTo" class="dropdown w-200" {% if not students %}disabled{% endif %}>
+                            <option value="">--Select TO Session--</option>
+                            {% for s in lookups.sessions %}
+                            <option value="{{ s.id }}">{{ s.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:8px;">
+                        <input type="submit" name="action" value="SAVE" class="button-common" {% if not students %}disabled{% endif %}>
+                        <input type="button" value="RESET" class="button-common" style="margin-left:5px;" onclick="window.location.href='{{ url_for('academics_mgmt.student_semester_change') }}'">
+                        <input type="submit" name="action" value="UNPROCESS" class="button-common" style="margin-left:5px;" {% if not students %}disabled{% endif %}>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        {% if items %}
+        <div style="margin-top: 20px;">
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">List of Semester Changes</span>
+            </div>
+            <table class="table-grid-view" width="100%">
+                <thead>
+                    <tr class="header-style">
+                        <th width="45">S.No.</th>
+                        <th>Student Name</th>
+                        <th>Admission No.</th>
+                        <th>New Semester</th>
+                        <th>Allocation Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr class="{{ 'item-style' if loop.index is odd else 'item-style-alt' }}">
+                        <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
+                        <td>{{ item.studentname }}</td>
+                        <td align="center">{{ item.AdmissionNo }}</td>
+                        <td align="center">{{ item.semester_roman }}</td>
+                        <td align="center">{{ item.Datecurrent or '' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% include "includes/pagination.html" %}
+        </div>
+        {% endif %}
     </div>
 </div>
+<script>
+function loadDegrees() {
+    var cid = document.getElementById('ddlCollege').value;
+    var ddl = document.getElementById('ddlDegree');
+    ddl.innerHTML = '<option value="">--Select Degree--</option>';
+    if (!cid) return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
+        .then(r => r.json())
+        .then(data => (data || []).forEach(d => {
+            var o = document.createElement('option'); o.value = d.id; o.textContent = d.name; ddl.appendChild(o);
+        }));
+}
+function loadBranches() {
+    var cid = document.getElementById('ddlCollege').value;
+    var did = document.getElementById('ddlDegree').value;
+    var ddl = document.getElementById('ddlBranch');
+    ddl.innerHTML = '<option value="">--Select Department--</option>';
+    if (!cid || !did) return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degree/' + encodeURIComponent(did) + '/branches')
+        .then(r => r.json())
+        .then(data => (data || []).forEach(b => {
+            var o = document.createElement('option'); o.value = b.id; o.textContent = b.name; ddl.appendChild(o);
+        }));
+}
+</script>
 {% endblock %}

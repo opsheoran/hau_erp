@@ -322,3 +322,165 @@ def sar_details(sar_id):
         resp.headers['Content-Disposition'] = f'inline; filename="SAR_Employee_Detail_{sar_id}.pdf"'
         return resp
     return render_template('establishment/sar_details_popup.html', dossier=dossier, main=mst)
+
+
+# ==============================================================================
+# SAR MODULE ANALYTICS DASHBOARD (Module 81)
+# ==============================================================================
+
+@sar_admin_bp.route('/')
+@sar_admin_bp.route('/dashboard')
+def dashboard():
+    fin_years = DB.fetch_all("""
+        SELECT DISTINCT e.fk_finid AS id,
+               ISNULL(CAST(f.Lyear - 1 AS varchar) + '-' + CAST(f.Lyear AS varchar), e.fk_finid) AS name,
+               ISNULL(f.Lyear, 0) AS yr
+        FROM SAR_Employee_Mst e
+        LEFT JOIN SAL_Financial_Year f ON e.fk_finid = f.pk_finid
+        WHERE e.fk_finid IS NOT NULL
+        ORDER BY yr DESC
+    """)
+    categories = DB.fetch_all("SELECT pk_categoryid AS id, LTRIM(RTRIM(description)) AS name FROM SAR_Category_Mst ORDER BY description")
+    default_fin = fin_years[0]['id'] if fin_years else ''
+    return render_template('sar_admin/dashboard.html', fin_years=fin_years, categories=categories, default_fin=default_fin)
+
+
+@sar_admin_bp.route('/api/dashboard_stats')
+def api_sar_dashboard_stats():
+    from flask import jsonify
+    from app.cache import data_cache
+    fin_id = safe_str(request.args.get('fin_id'), 20)
+    cat_id = safe_int(request.args.get('cat_id'), 0)
+
+    cache_key = ('sar_dash_v1', fin_id, cat_id)
+    cached, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached)
+
+    where = ["1=1"]
+    params = []
+    if fin_id:
+        where.append("e.fk_finid = ?")
+        params.append(fin_id)
+    if cat_id:
+        where.append("e.fk_categoryid = ?")
+        params.append(cat_id)
+    w_sql = " AND ".join(where)
+
+    total_sar = DB.fetch_scalar(f"SELECT COUNT(*) FROM SAR_Employee_Mst e WHERE {w_sql}", params) or 0
+    unique_emp = DB.fetch_scalar(f"SELECT COUNT(DISTINCT e.fk_empid) FROM SAR_Employee_Mst e WHERE {w_sql}", params) or 0
+    nt_cnt = DB.fetch_scalar(f"""
+        SELECT COUNT(*) FROM SAR_NonTeaching_Employee nt
+        INNER JOIN SAR_Employee_Mst e ON nt.fk_sarid = e.pk_sarid
+        WHERE {w_sql}
+    """, params) or 0
+
+    txn_rows = DB.fetch_all(f"""
+        SELECT ISNULL(t.Status, 'Pending') AS st, COUNT(*) AS cnt
+        FROM SAR_Emp_Transaction_Details t
+        INNER JOIN SAR_Employee_Mst e ON t.fk_sarid = e.pk_sarid
+        WHERE {w_sql}
+        GROUP BY t.Status
+    """, params)
+    st_map = {str(r['st']).strip().lower(): int(r['cnt'] or 0) for r in txn_rows}
+    ok_txn = st_map.get('success', 0)
+    pend_txn = st_map.get('pending', 0)
+
+    # Academic activity volumes (overall across SAR tables)
+    c_courses = DB.fetch_scalar("SELECT COUNT(*) FROM SAR_Employee_Courses") or 0
+    c_research = DB.fetch_scalar("SELECT COUNT(*) FROM SAR_Employee_Research") or 0
+    c_ext = DB.fetch_scalar("SELECT COUNT(*) FROM SAR_Employee_Extension") or 0
+    c_pub = DB.fetch_scalar("SELECT COUNT(*) FROM SAR_Employee_PublicationNASS") or 0
+    c_cmerib = DB.fetch_scalar("SELECT COUNT(*) FROM SAR_Employee_CMERIB") or 0
+    c_nissw = DB.fetch_scalar("SELECT COUNT(*) FROM SAR_Employee_NISSW") or 0
+
+    # FY trend
+    fy_rows = DB.fetch_all("""
+        SELECT TOP 8
+            ISNULL(CAST(f.Lyear - 1 AS varchar) + '-' + RIGHT(CAST(f.Lyear AS varchar), 2), e.fk_finid) AS fy_lbl,
+            ISNULL(f.Lyear, 0) AS yr,
+            COUNT(*) AS cnt
+        FROM SAR_Employee_Mst e
+        LEFT JOIN SAL_Financial_Year f ON e.fk_finid = f.pk_finid
+        WHERE e.fk_finid IS NOT NULL
+        GROUP BY e.fk_finid, f.Lyear
+        ORDER BY yr DESC
+    """)
+    fy_rows = list(reversed(fy_rows))
+
+    # Category split
+    cat_rows = DB.fetch_all(f"""
+        SELECT LTRIM(RTRIM(ISNULL(c.description, 'Other'))) AS name, COUNT(*) AS cnt
+        FROM SAR_Employee_Mst e
+        LEFT JOIN SAR_Category_Mst c ON e.fk_categoryid = c.pk_categoryid
+        WHERE {w_sql}
+        GROUP BY c.description ORDER BY cnt DESC
+    """, params)
+
+    # Grade distribution
+    grade_rows = DB.fetch_all(f"""
+        SELECT LTRIM(RTRIM(ISNULL(g.description, 'Ungraded'))) AS name, COUNT(*) AS cnt
+        FROM SAR_Employee_Mst e
+        LEFT JOIN SAR_Grade_Mst g ON e.fk_sgradeid1 = g.pk_sgradeid
+        WHERE {w_sql}
+        GROUP BY g.description ORDER BY cnt DESC
+    """, params)
+
+    # Top DDOs
+    ddo_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            LTRIM(RTRIM(ISNULL(d.Description, ISNULL(e.fk_ddoid, 'Unassigned')))) AS ddo_name,
+            COUNT(*) AS cnt,
+            COUNT(DISTINCT e.fk_empid) AS emps
+        FROM SAR_Employee_Mst e
+        LEFT JOIN DDO_Mst d ON e.fk_ddoid = d.pk_ddoid
+        WHERE {w_sql}
+        GROUP BY d.Description, e.fk_ddoid
+        ORDER BY cnt DESC
+    """, params)
+
+    payload = {
+        'kpi': {
+            'total_sar': int(total_sar),
+            'unique_emp': int(unique_emp),
+            'nt_cnt': int(nt_cnt),
+            'ok_txn': ok_txn,
+            'pend_txn': pend_txn,
+            'total_activities': int(c_courses + c_research + c_ext + c_pub + c_cmerib + c_nissw),
+            'pub_cnt': int(c_pub),
+        },
+        'fy_trend': {
+            'categories': [r['fy_lbl'] for r in fy_rows],
+            'counts': [int(r['cnt'] or 0) for r in fy_rows],
+        },
+        'status_pie': [
+            {'name': 'Approved / Success', 'y': ok_txn, 'color': '#16a34a'},
+            {'name': 'Pending Review', 'y': pend_txn, 'color': '#d97706'},
+        ],
+        'activities': [
+            {'name': 'CMERIB', 'y': int(c_cmerib), 'color': '#2563eb'},
+            {'name': 'Extension', 'y': int(c_ext), 'color': '#0d9488'},
+            {'name': 'NAAS Publications', 'y': int(c_pub), 'color': '#4f46e5'},
+            {'name': 'Courses Taught', 'y': int(c_courses), 'color': '#16a34a'},
+            {'name': 'Research', 'y': int(c_research), 'color': '#d97706'},
+            {'name': 'NISSW', 'y': int(c_nissw), 'color': '#e11d48'},
+        ],
+        'categories': {
+            'categories': [r['name'] for r in cat_rows],
+            'counts': [int(r['cnt'] or 0) for r in cat_rows],
+        },
+        'grades': {
+            'categories': [r['name'] for r in grade_rows],
+            'counts': [int(r['cnt'] or 0) for r in grade_rows],
+        },
+        'ddos': {
+            'categories': [r['ddo_name'] for r in ddo_rows],
+            'counts': [int(r['cnt'] or 0) for r in ddo_rows],
+        },
+        'ddo_table': [
+            {'ddo_name': r['ddo_name'], 'sar_cnt': int(r['cnt'] or 0), 'emp_cnt': int(r['emps'] or 0)}
+            for r in ddo_rows
+        ],
+    }
+    data_cache.set(cache_key, payload, ttl=120)
+    return jsonify(payload)

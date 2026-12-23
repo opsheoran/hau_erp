@@ -1,15 +1,57 @@
 from flask import render_template, request, redirect, url_for, flash, session, jsonify
 from app.blueprints.examination import examination_bp, permission_required
 from app.models.examination import ExaminationModel
-from app.models import AcademicsModel, InfrastructureModel
-from app.utils import get_pagination
+from app.utils import get_pagination, get_pagination_range
+from app.db import DB
+
+
+def _get_lookups():
+    sessions = DB.fetch_all("""
+        SELECT pk_sessionid AS id, LTRIM(RTRIM(sessionname)) AS name
+        FROM SMS_AcademicSession_Mst
+        ORDER BY sessionorder DESC, pk_sessionid DESC
+    """)
+    degrees = DB.fetch_all("""
+        SELECT DISTINCT D.pk_degreeid AS id, LTRIM(RTRIM(D.degreename)) AS name
+        FROM SMS_CollegeDegreeBranchMap_Mst M
+        INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
+        WHERE D.degreename NOT LIKE '%---%'
+        ORDER BY D.pk_degreeid ASC
+    """)
+    months = DB.fetch_all("""
+        SELECT pk_MonthId AS id, UPPER(LTRIM(RTRIM(descriptiion))) AS name
+        FROM Month_Mst
+        ORDER BY pk_MonthId ASC
+    """)
+    years = DB.fetch_all("""
+        SELECT pk_yearID AS id,
+               COALESCE(NULLIF(LTRIM(RTRIM(description)), ''), CAST(pk_yearID AS varchar)) AS name
+        FROM Year_Mst
+        ORDER BY pk_yearID ASC
+    """)
+    semesters = DB.fetch_all("""
+        SELECT pk_semesterid AS id, LTRIM(RTRIM(semester_roman)) AS name, semesterorder
+        FROM SMS_Semester_Mst
+        ORDER BY semesterorder ASC
+    """)
+    return {
+        'sessions': sessions,
+        'degrees': degrees,
+        'months': months,
+        'years': years,
+        'semesters': semesters,
+    }
+
 
 @examination_bp.route('/exam_config_master', methods=['GET', 'POST'])
 @permission_required('Exam Config Master')
 def exam_config_master():
     if request.method == 'POST':
-        action = request.form.get('action', '').strip().upper()
-        
+        action = (request.form.get('action') or '').strip().upper()
+        redir_args = {
+            'filter_session': request.form.get('filter_session') or '',
+            'filter_degree': request.form.get('filter_degree') or '',
+        }
         if action == 'DELETE':
             pk_id = request.form.get('id')
             try:
@@ -18,36 +60,32 @@ def exam_config_master():
                 else:
                     flash('Error deleting config.', 'danger')
             except Exception as e:
-                flash(f"Constraint error. Cannot delete: {str(e)}", "danger")
+                flash(str(e), 'danger')
         else:
+            is_update = bool((request.form.get('pk_id') or '').strip())
             try:
                 user_id = session.get('user_id')
                 if ExaminationModel.save_exam_config(request.form, user_id):
-                    flash('Exam config saved successfully!', 'success')
+                    flash('Exam config updated successfully!' if is_update else 'Exam config saved successfully!', 'success')
                 else:
                     flash('Error saving config.', 'danger')
             except Exception as e:
-                flash(f"{str(e)}", 'danger')
-                
-        return redirect(url_for('examination.exam_config_master', 
-                                filter_degree=request.form.get('filter_degree'),
-                                filter_session=request.form.get('filter_session')))
-    
-    # Grid Filter
-    filters = {
-        'degree_id': request.args.get('filter_degree'),
-        'session_id': request.args.get('filter_session')
-    }
-    
-    # Construct paginated query
-    where_clause = ""
+                flash(str(e), 'danger')
+        return redirect(url_for('examination.exam_config_master', **{k: v for k, v in redir_args.items() if v}))
+
+    filter_session = (request.args.get('filter_session') or '').strip()
+    filter_degree = (request.args.get('filter_degree') or '').strip()
+
+    # Exact live behavior: List of Exam Configuration displays active configs (isactive = 1)
+    where_parts = ["ISNULL(C.isactive, 0) = 1"]
     params = []
-    if filters['degree_id'] and filters['degree_id'] != '0':
-        where_clause += " AND C.fk_degreeid = ?"
-        params.append(filters['degree_id'])
-    if filters['session_id'] and filters['session_id'] != '0':
-        where_clause += " AND C.fk_sessionid = ?"
-        params.append(filters['session_id'])
+    if filter_session and filter_session != '0':
+        where_parts.append("C.fk_sessionid = ?")
+        params.append(int(filter_session))
+    if filter_degree and filter_degree != '0':
+        where_parts.append("C.fk_degreeid = ?")
+        params.append(int(filter_degree))
+    where_clause = "WHERE " + " AND ".join(where_parts)
 
     base_query = """
         SMS_ExamConfig_Mst C
@@ -57,61 +95,58 @@ def exam_config_master():
         LEFT JOIN Month_Mst M2 ON C.fk_monthid_to = M2.pk_MonthId
         LEFT JOIN Year_Mst Y1 ON C.fk_yearid_From = Y1.pk_yearID
         LEFT JOIN Year_Mst Y2 ON C.fk_yearid_To = Y2.pk_yearID
-        WHERE 1=1
-    """ + where_clause
-    
-    page = int(request.args.get('page', 1))
-    pagination, sql_limit = get_pagination(base_query, page, per_page=20, params=params, order_by="ORDER BY S.sessionstart_dt DESC, D.degreename")
-    
-    from app.db import DB
-    query = f"""
-        SELECT C.*, S.sessionname, D.degreename, 
-               M1.descriptiion as month_from_name, M2.descriptiion as month_to_name,
-               Y1.description as year_from_name, Y2.description as year_to_name
-        FROM {base_query.replace('WHERE 1=1 AND', 'WHERE')}
-        {sql_limit}
     """
-    if 'WHERE 1=1' in query and not where_clause:
-        pass # keeping 1=1
-    elif 'WHERE 1=1 AND' in query:
-        query = query.replace('WHERE 1=1 AND', 'WHERE')
 
-    configs = DB.fetch_all(query, params)
-    
-    # Attach details
+    page = max(1, int(request.args.get('page', 1) or 1))
+    pagination, sql_limit = get_pagination(
+        base_query,
+        page,
+        per_page=10,
+        where=where_clause,
+        params=params,
+        order_by="ORDER BY LTRIM(RTRIM(D.degreename)) ASC, C.pk_exconfigid ASC",
+    )
+
+    configs = DB.fetch_all(f"""
+        SELECT C.*,
+               LTRIM(RTRIM(S.sessionname)) AS sessionname,
+               LTRIM(RTRIM(D.degreename)) AS degreename,
+               UPPER(LTRIM(RTRIM(ISNULL(M1.descriptiion, '')))) AS month_from_name,
+               UPPER(LTRIM(RTRIM(ISNULL(M2.descriptiion, '')))) AS month_to_name,
+               COALESCE(NULLIF(LTRIM(RTRIM(Y1.description)), ''), CAST(C.fk_yearid_From AS varchar)) AS year_from_name,
+               COALESCE(NULLIF(LTRIM(RTRIM(Y2.description)), ''), CAST(C.fk_yearid_To AS varchar)) AS year_to_name
+        FROM {base_query}
+        {where_clause}
+        {sql_limit}
+    """, params)
+
     for c in configs:
         c['details'] = ExaminationModel.get_exam_config_dtl(c['pk_exconfigid'])
 
-    page_range = []
-    if pagination['total_pages'] > 1:
-        for p in range(1, pagination['total_pages'] + 1):
-            if p == 1 or p == pagination['total_pages'] or (pagination['page'] - 2 <= p <= pagination['page'] + 2):
-                if page_range and page_range[-1] != p - 1 and page_range[-1] != '...':
-                    page_range.append('...')
-                page_range.append(p)
+    page_range = get_pagination_range(pagination['page'], pagination['total_pages'])
+    lookups = _get_lookups()
 
-    lookups = {
-        'degrees': AcademicsModel.get_all_degrees(),
-        'sessions': InfrastructureModel.get_sessions(),
-        'months': InfrastructureModel.get_months(),
-        'years': InfrastructureModel.get_years()
-    }
+    return render_template(
+        'examination/exam_config_master.html',
+        configs=configs,
+        lookups=lookups,
+        filter_session=filter_session,
+        filter_degree=filter_degree,
+        search_open=bool(filter_session or filter_degree),
+        pagination=pagination,
+        page_range=page_range,
+    )
 
-    return render_template('examination/exam_config_master.html', 
-                           configs=configs, 
-                           lookups=lookups,
-                           filters=filters,
-                           pagination=pagination, 
-                           page_range=page_range)
 
 @examination_bp.route('/api/get_semesters_for_degree/<int:degree_id>')
 def get_semesters_for_degree(degree_id):
-    from app.db import DB
-    # Fetch number of semesters from degree duration
     deg = DB.fetch_one("SELECT maxsem FROM SMS_Degree_Mst WHERE pk_degreeid = ?", [degree_id])
     if not deg or not deg['maxsem']:
-        return jsonify([])
-    
+        sems = DB.fetch_all("SELECT pk_semesterid AS id, LTRIM(RTRIM(semester_roman)) AS name, semesterorder FROM SMS_Semester_Mst ORDER BY semesterorder")
+        return jsonify(sems)
     sem_count = int(deg['maxsem'])
-    sems = DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, semesterorder FROM SMS_Semester_Mst WHERE semesterorder <= ? ORDER BY semesterorder", [sem_count])
+    sems = DB.fetch_all(
+        "SELECT pk_semesterid AS id, LTRIM(RTRIM(semester_roman)) AS name, semesterorder FROM SMS_Semester_Mst WHERE semesterorder <= ? ORDER BY semesterorder",
+        [sem_count],
+    )
     return jsonify(sems)

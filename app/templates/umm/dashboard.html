@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+  .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .mod-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
+  .mod-field label { font-weight: bold; color: #333; white-space: nowrap; }
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1150px) { .mod-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .mod-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 10px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+  .mod-kpi-val { font-size: 17px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .mod-chart-body { padding: 8px 10px; min-height: 300px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mod-dash-wrap">
+  <div class="mod-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>User Management Dashboard — Accounts, Roles, Modules &amp; Access Analytics</span>
+      <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+    </div>
+    <div class="mod-filter-body">
+      <div class="mod-field">
+        <label for="fRole">Role :</label>
+        <select id="fRole" class="dropdown w-200">
+          <option value="0">-- All Roles --</option>
+          {% for r in roles %}
+          <option value="{{ r.id }}">{{ r.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fActive">Account Status :</label>
+        <select id="fActive" class="dropdown w-150">
+          <option value="">-- All --</option>
+          <option value="1">Active Only</option>
+          <option value="0">Inactive Only</option>
+        </select>
+      </div>
+      <button type="button" class="button-common" onclick="loadUmmDash()">VIEW</button>
+      <button type="button" class="button-common" onclick="resetUmmDash()">RESET</button>
+    </div>
+  </div>
+
+  <div class="mod-kpi-row">
+    <div class="mod-kpi-card">
+      <div class="mod-kpi-lbl">Total Users</div>
+      <div class="mod-kpi-val" id="kUsers">-</div>
+      <div class="mod-kpi-sub" id="kRolesSub">Configured roles</div>
+    </div>
+    <div class="mod-kpi-card green">
+      <div class="mod-kpi-lbl">Active Accounts</div>
+      <div class="mod-kpi-val" id="kActive">-</div>
+      <div class="mod-kpi-sub" id="kInactSub">Inactive accounts</div>
+    </div>
+    <div class="mod-kpi-card teal">
+      <div class="mod-kpi-lbl">ERP Modules</div>
+      <div class="mod-kpi-val" id="kMods">-</div>
+      <div class="mod-kpi-sub">Registered modules</div>
+    </div>
+    <div class="mod-kpi-card indigo">
+      <div class="mod-kpi-lbl">Active Web Pages</div>
+      <div class="mod-kpi-val" id="kPages">-</div>
+      <div class="mod-kpi-sub">Across all modules</div>
+    </div>
+    <div class="mod-kpi-card amber">
+      <div class="mod-kpi-lbl">Page Rights Mapped</div>
+      <div class="mod-kpi-val" id="kRights">-</div>
+      <div class="mod-kpi-sub">Granular permissions</div>
+    </div>
+    <div class="mod-kpi-card rose">
+      <div class="mod-kpi-lbl">Total Login Logs</div>
+      <div class="mod-kpi-val" id="kLogins">-</div>
+      <div class="mod-kpi-sub">Historical audit trail</div>
+    </div>
+  </div>
+
+  <div class="mod-charts-grid">
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Users Assigned per ERP Module (Top 12)</span></div>
+      <div class="mod-chart-body"><div id="chModUsers" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>User Distribution by Role</span></div>
+      <div class="mod-chart-body"><div id="chRoles" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Recent Daily Login Activity</span></div>
+      <div class="mod-chart-body"><div id="chLogins" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Active vs Inactive Accounts</span></div>
+      <div class="mod-chart-body"><div id="chStatus" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Configured Web Pages per Module (Top 10)</span></div>
+      <div class="mod-chart-body"><div id="chModPages" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Top Locations by Registered Users</span></div>
+      <div class="mod-chart-body"><div id="chLocs" style="height:295px;"></div></div>
+    </div>
+  </div>
+
+  <div class="mod-chart-card">
+    <div class="mod-chart-head"><span>Module-wise User Access &amp; Page Inventory</span></div>
+    <div style="padding:10px; overflow-x:auto;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:6%;">S.No.</th>
+            <th style="width:10%; text-align:center;">Module ID</th>
+            <th style="text-align:left;">Module Name</th>
+            <th style="text-align:right;">Assigned Users</th>
+            <th style="text-align:right;">Active Pages</th>
+          </tr>
+        </thead>
+        <tbody id="ummTableBody">
+          <tr><td colspan="5" style="text-align:center;">Loading user management summary...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
+
+function loadUmmDash() {
+  const st = document.getElementById('dashStatus');
+  st.textContent = 'Loading...';
+  const qs = new URLSearchParams({
+    role_id: document.getElementById('fRole').value,
+    active: document.getElementById('fActive').value
+  });
+  fetch('/umm/api/dashboard_stats?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      st.textContent = 'Updated';
+      const k = d.kpi || {};
+      document.getElementById('kUsers').textContent = fmtNum(k.total_users);
+      document.getElementById('kRolesSub').textContent = fmtNum(k.roles_cnt) + ' roles defined';
+      document.getElementById('kActive').textContent = fmtNum(k.active_users);
+      document.getElementById('kInactSub').textContent = fmtNum(k.inactive_users) + ' inactive';
+      document.getElementById('kMods').textContent = fmtNum(k.mods_cnt);
+      document.getElementById('kPages').textContent = fmtNum(k.pages_cnt);
+      document.getElementById('kRights').textContent = fmtNum(k.rights_cnt);
+      document.getElementById('kLogins').textContent = (k.login_total >= 1000000)
+        ? (k.login_total / 1000000).toFixed(2) + ' M' : fmtNum(k.login_total);
+
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+
+      Highcharts.chart('chModUsers', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.mod_users || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Assigned Users' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Users', data: (d.mod_users || {}).users || [], color: '#2563eb' }]
+      });
+
+      Highcharts.chart('chRoles', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { categories: (d.roles || {}).categories || [], labels: { rotation: -20, style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Users' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Users', data: (d.roles || {}).counts || [], color: '#0d9488' }]
+      });
+
+      Highcharts.chart('chLogins', {
+        chart: { type: 'areaspline' },
+        title: { text: '' },
+        xAxis: { categories: (d.login_trend || {}).categories || [], labels: { rotation: -30, style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Logins' }, min: 0 },
+        legend: { enabled: false },
+        series: [{ name: 'Logins', data: (d.login_trend || {}).counts || [], color: '#4f46e5', fillOpacity: 0.18 }]
+      });
+
+      Highcharts.chart('chStatus', {
+        chart: { type: 'pie' },
+        title: { text: '' },
+        plotOptions: { pie: { innerSize: '55%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } },
+        series: [{ name: 'Users', data: d.status_pie || [] }]
+      });
+
+      Highcharts.chart('chModPages', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.mod_pages || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Web Pages' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Pages', data: (d.mod_pages || {}).pages || [], color: '#d97706' }]
+      });
+
+      Highcharts.chart('chLocs', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.locations || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Users' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Users', data: (d.locations || {}).counts || [], color: '#0284c7' }]
+      });
+
+      const tb = document.getElementById('ummTableBody');
+      const rows = d.mod_table || [];
+      tb.innerHTML = rows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="text-align:center;">${r.id}</td>
+          <td>${r.name}</td>
+          <td style="text-align:right; font-weight:bold;">${fmtNum(r.users)}</td>
+          <td style="text-align:right;">${fmtNum(r.pages)}</td>
+        </tr>
+      `).join('');
+    })
+    .catch(() => { st.textContent = 'Error loading data'; });
+}
+
+function resetUmmDash() {
+  document.getElementById('fRole').value = '0';
+  document.getElementById('fActive').value = '';
+  loadUmmDash();
+}
+
+document.addEventListener('DOMContentLoaded', loadUmmDash);
+</script>
+{% endblock %}

@@ -15,24 +15,23 @@
             <tr>
                 <td class="tdgap" colspan="6"></td>
             </tr>
-            
-            <!-- FORM FIELDS -->
+
             <tr>
-                <td class="vtext" id="lblAcdSession" width="15%">Academic Session</td>      
+                <td class="vtext" id="lblAcdSession" width="15%">Academic Session</td>
                 <td class="colon" width="2%">:</td>
-                <td class="required" width="30%">
-                    <select name="session_id" id="session_id" class="dropdownlong" required>
+                <td class="required" width="33%">
+                    <select name="session_id" id="session_id" class="textbox w-250" required>
                         <option value="">--Select Academic Session--</option>
                         {% for s in lookups.sessions %}
                         <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
-                
+
                 <td id="lblsemester" class="vtext" width="15%">Semester</td>
                 <td class="colon" width="2%">:</td>
-                <td valign="top" class="required">
-                    <select name="semester_id" id="semester_id" tabindex="3" class="dropdown" required>
+                <td class="required" width="33%">
+                    <select name="semester_id" id="semester_id" tabindex="3" class="textbox w-200" required>
                         <option value="0">--Select Semester--</option>
                         <option value="1" {% if filters.semester_id == '1' %}selected{% endif %}>Odd Semester</option>
                         <option value="2" {% if filters.semester_id == '2' %}selected{% endif %}>Even Semester</option>
@@ -41,110 +40,118 @@
             </tr>
 
             <tr>
-                <td></td>
-                <td class="required" colspan="3">
-                    <input type="button" value="VIEW" class="button-common" onclick="fetchAssignedCourses()">
-                    <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('examination.teacher_assigned_courses_pgphd') }}'">
+                <td colspan="2"></td>
+                <td colspan="4" style="padding: 6px 0;">
+                    <input type="button" id="btnView" value="VIEW" tabindex="10" class="button-common" onclick="fetchAssignedCourses()">
+                    <input type="button" id="btnReset" value="RESET" tabindex="10" class="button-common" onclick="resetForm()">
+                    <span id="lblMsg" class="lblmessage" style="margin-left: 8px;"></span>
                 </td>
             </tr>
 
-            <!-- RESULTS GRID -->
-            <tr id="gridRow" style="display:none;">
+            <!-- RESULTS GRID (Always visible on initial load, matching live) -->
+            <tr>
+                <td colspan="6" class="tablesubheading">List of Assigned Courses</td>
+            </tr>
+            <tr>
                 <td colspan="6">
-                    <div class="tablesubheading">List of Assigned Courses</div>
-                    <div class="DivStyleWithScroll" style="width: 100%; height:550px">
-                        <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" style="width:100%;border:1px solid #D4D4D4;border-collapse:collapse;" id="coursesGrid">
-                            <thead>
+                    <div class="DivStyleWithScroll" style="width: 100%; height: 550px; overflow: auto;">
+                        <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" style="width: 100%; border-collapse: collapse;" id="coursesGrid">
+                            <thead id="coursesGridHead" style="display: none;">
                                 <tr class="header-style">
-                                    <th scope="col" style="width:4%;">S.No.</th>
-                                    <th scope="col">Course</th>
-                                    <th scope="col">College</th>
-                                    <th scope="col">Degree</th>
-                                    <th scope="col">Semester</th>
-                                    <th scope="col">Year</th>
-                                    <th scope="col">Regular/Back</th>
-                                    <th scope="col">View/Edit</th>
+                                    <th scope="col" style="width: 4%;">S.No.</th>
+                                    <th scope="col" style="width: 34%;">Course</th>
+                                    <th scope="col" style="width: 18%;">College</th>
+                                    <th scope="col" style="width: 16%;">Degree</th>
+                                    <th scope="col" style="width: 7%;">Semester</th>
+                                    <th scope="col" style="width: 7%;">Year</th>
+                                    <th scope="col" style="width: 7%;">Regular/Back</th>
+                                    <th scope="col" style="width: 7%;">View/Edit</th>
                                 </tr>
                             </thead>
-                            <tbody id="coursesGridBody">
-                                <!-- Populated dynamically -->
-                            </tbody>
+                            <tbody id="coursesGridBody"></tbody>
                         </table>
                     </div>
                 </td>
             </tr>
-
         </tbody>
     </table>
 </form>
 
+{% endblock %}
+
+{% block extra_js %}
 <script>
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function resetForm() {
+    window.location.href = "{{ url_for('examination.teacher_assigned_courses_pgphd') }}";
+}
+
 function fetchAssignedCourses() {
     const session_id = document.getElementById('session_id').value;
     const semester_id = document.getElementById('semester_id').value;
-    
-    if(!session_id || semester_id === "0") {
+
+    if (!session_id || semester_id === "0") {
         alert("Please select Academic Session and Semester.");
         return;
     }
-    
-    fetch(`{{ url_for('examination.get_assigned_courses_pgphd') }}?session_id=${session_id}&semester_id=${semester_id}`)
+
+    fetch(`{{ url_for('examination.get_assigned_courses_pgphd') }}?session_id=${encodeURIComponent(session_id)}&semester_id=${encodeURIComponent(semester_id)}`)
         .then(res => res.json())
         .then(data => {
-            if(data.error) {
+            if (data.error) {
                 alert(data.error);
                 return;
             }
-            
+
+            const thead = document.getElementById('coursesGridHead');
             const tbody = document.getElementById('coursesGridBody');
-            let html = '';
-            
-            if(!data.courses || data.courses.length === 0) {
-                html = `<tr><td colspan="8" align="center" style="color:red; font-weight:bold;">No Data Found</td></tr>`;
-            } else {
-                data.courses.forEach((c, idx) => {
-                    const bgColor = (idx % 2 === 0) ? 'White' : '#FAFAFA';
-                    
-                    const redirectUrl = `{{ url_for('examination.student_marks_entry_pg_phd') }}?college_id=${c.college_id}&session_id=${c.session_id}&degree_id=${c.degree_id}&class_id=${c.class_id}&year_id=${c.year_id}&exam_config_id=${c.exam_config_id}&course_id=${c.course_id}`;
-                    
-                    html += `
-                    <tr class="item-style" style="background-color:${bgColor};">
-                        <td align="center" style="width:4%;">${idx + 1}</td>
-                        <td align="left" style="width:4%;">
-                            <span>${c.coursecode || ''}</span>
-                            <input type="hidden" value="${c.course_id}">
-                        </td>
-                        <td align="left" style="width:4%;">
-                            <span>${c.collegename || ''}</span>
-                            <input type="hidden" value="${c.college_id}">
-                        </td>
-                        <td align="left" style="width:4%;">
-                            <span>${c.degreename || ''}</span>
-                            <input type="hidden" value="${c.degree_id}">
-                        </td>
-                        <td align="left" style="width:4%;">
-                            <span>${c.semester_name || ''}</span>
-                            <input type="hidden" value="${c.class_id}">
-                        </td>
-                        <td align="left" style="width:4%;">
-                            <span>${c.year_char || ''}</span>
-                            <input type="hidden" value="${c.year_id}">
-                        </td>
-                        <td align="left" style="width:4%;">
-                            <span>${c.regular_back || 'R'}</span>
-                            <input type="hidden" value="${c.exam_config_id}">
-                        </td>
-                        <td align="center" style="width:4%;">
-                            <a href="${redirectUrl}">View</a>
-                        </td>
-                    </tr>`;
-                });
+
+            if (!data.courses || data.courses.length === 0) {
+                thead.style.display = 'none';
+                tbody.innerHTML = '';
+                alert("No Course Found!.");
+                return;
             }
-            
+
+            let html = '';
+            data.courses.forEach((c, idx) => {
+                const bgColor = (idx % 2 === 0) ? 'White' : '#FAFAFA';
+                const qs = new URLSearchParams({
+                    college_id: c.college_id || '',
+                    session_id: c.session_id || '',
+                    degree_id: c.degree_id || '',
+                    class_id: c.class_id || '',
+                    year_id: c.year_id || '',
+                    exam_config_id: c.exam_config_id || '',
+                    course_id: c.course_id || ''
+                });
+                const redirectUrl = `{{ url_for('examination.student_marks_entry_pg_phd') }}?${qs.toString()}`;
+
+                html += `
+                <tr class="item-style" style="background-color: ${bgColor};">
+                    <td align="center">${idx + 1}</td>
+                    <td align="left">${escapeHtml(c.coursecode)}</td>
+                    <td align="left">${escapeHtml(c.collegename)}</td>
+                    <td align="left">${escapeHtml(c.degreename)}</td>
+                    <td align="center">${escapeHtml(c.semester_name)}</td>
+                    <td align="center">${escapeHtml(c.year_char)}</td>
+                    <td align="center">${escapeHtml(c.regular_back || 'R')}</td>
+                    <td align="center">
+                        <a href="${redirectUrl}"><img src="/static/images/view.gif" class="crud-icon" alt="View" title="View / Enter Marks"></a>
+                    </td>
+                </tr>`;
+            });
+
+            thead.style.display = 'table-header-group';
             tbody.innerHTML = html;
-            document.getElementById('gridRow').style.display = 'table-row';
-            
-            // Update URL to preserve state
+
             const newUrl = new URL(window.location.href);
             newUrl.searchParams.set('session_id', session_id);
             newUrl.searchParams.set('semester_id', semester_id);
@@ -156,14 +163,12 @@ function fetchAssignedCourses() {
         });
 }
 
-// Auto-fetch if filters exist
 document.addEventListener('DOMContentLoaded', () => {
     const session_id = document.getElementById('session_id').value;
     const semester_id = document.getElementById('semester_id').value;
-    if(session_id && semester_id !== "0") {
+    if (session_id && semester_id !== "0") {
         fetchAssignedCourses();
     }
 });
 </script>
-
 {% endblock %}

@@ -50,7 +50,7 @@
                     {% for item in items %}
                     <tr class="{{ loop.cycle('item-style', 'item-style-alt') }}">
                         <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index if pagination else loop.index }}</td>
-                        <td>{{ item.certificatename }}</td>
+                        <td>{{ item.certificatename }}{% if item.isrequired %} (R){% endif %}</td>
                         <td align="center">{% if item.isrequired %}Yes{% else %}No{% endif %}</td>
                         <td align="center">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editCert({{ item|tojson }})'>

@@ -233,11 +233,12 @@
 
         {% if student is defined and student %}
         <div style="margin:14px 0; padding:10px 14px; background:#f4f9f4; border:1px solid #c8e0c8; font-size:12px;">
-            <b>Enrollment:</b> {{ student.enrollmentno }} &nbsp;|&nbsp;
-            <b>Name:</b> {{ student.fullname }} &nbsp;|&nbsp;
-            <b>Father:</b> {{ student.fname or '' }} &nbsp;|&nbsp;
-            <b>Degree:</b> {{ student.degreename or '' }} &nbsp;|&nbsp;
-            <b>College:</b> {{ student.collegename or '' }}
+            <b>Student Name:</b> {{ student.fullname }}
+            {% if student.curr_semester is defined and student.curr_semester %} &nbsp;|&nbsp; <b>Semester:</b> {{ student.curr_semester }}{% endif %}
+            &nbsp;|&nbsp; <b>Enrollment:</b> {{ student.enrollmentno }}
+            &nbsp;|&nbsp; <b>Father:</b> {{ student.fname or '' }}
+            &nbsp;|&nbsp; <b>Degree:</b> {{ student.degreename or '' }}
+            &nbsp;|&nbsp; <b>College:</b> {{ student.collegename or '' }}
         </div>
         {% endif %}
 

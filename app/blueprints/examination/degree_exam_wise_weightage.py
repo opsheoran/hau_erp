@@ -1,16 +1,32 @@
 from flask import render_template, request, redirect, url_for, flash, jsonify
 from app.blueprints.examination import examination_bp, permission_required
 from app.models.examination import ExaminationModel
-from app.models import AcademicsModel, InfrastructureModel
-from app.utils import get_pagination
+from app.utils import get_pagination, get_pagination_range
 from app.db import DB
+
+
+def _get_sessions():
+    return DB.fetch_all("""
+        SELECT pk_sessionid AS id, LTRIM(RTRIM(sessionname)) AS name
+        FROM SMS_AcademicSession_Mst
+        ORDER BY sessionorder DESC, pk_sessionid DESC
+    """)
+
+
+def _get_degrees():
+    return DB.fetch_all("""
+        SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
+        FROM SMS_Degree_Mst
+        WHERE degreename NOT LIKE '%---%'
+        ORDER BY LTRIM(RTRIM(degreename)) ASC
+    """)
+
 
 @examination_bp.route('/degree_exam_wise_weightage', methods=['GET', 'POST'])
 @permission_required('Degree Exam Wise Weightage')
 def degree_exam_wise_weightage():
     if request.method == 'POST':
-        action = request.form.get('action', '').strip().upper()
-        
+        action = (request.form.get('action') or '').strip().upper()
         if action == 'DELETE':
             pk_id = request.form.get('id')
             try:
@@ -19,35 +35,17 @@ def degree_exam_wise_weightage():
                 else:
                     flash('Error deleting weightage.', 'danger')
             except Exception as e:
-                flash(f"Constraint error. Cannot delete: {str(e)}", "danger")
+                flash(f"Constraint error. Cannot delete: {str(e)}", 'danger')
         else:
+            is_update = bool((request.form.get('pk_id') or '').strip())
             try:
                 if ExaminationModel.save_weightage(request.form):
-                    flash('Weightage saved successfully!', 'success')
+                    flash('Weightage updated successfully!' if is_update else 'Weightage saved successfully!', 'success')
                 else:
                     flash('Error saving weightage.', 'danger')
             except Exception as e:
-                flash(f"{str(e)}", 'danger')
-                
-        return redirect(url_for('examination.degree_exam_wise_weightage', 
-                                filter_degree=request.form.get('filter_degree'),
-                                filter_session=request.form.get('filter_session')))
-    
-    # Grid Filter
-    filters = {
-        'degree_id': request.args.get('filter_degree'),
-        'session_id': request.args.get('filter_session')
-    }
-    
-    # Construct paginated query
-    where_clause = ""
-    params = []
-    if filters['degree_id'] and filters['degree_id'] != '0':
-        where_clause += " AND M.fk_degreeid = ?"
-        params.append(filters['degree_id'])
-    if filters['session_id'] and filters['session_id'] != '0':
-        where_clause += " AND (W.fk_sessionid_from = ? OR W.fk_sessionid_upto = ?)"
-        params.extend([filters['session_id'], filters['session_id']])
+                flash(str(e), 'danger')
+        return redirect(url_for('examination.degree_exam_wise_weightage'))
 
     base_query = """
         SMS_DgExamWeightage W
@@ -55,76 +53,153 @@ def degree_exam_wise_weightage():
         INNER JOIN SMS_Degree_Mst D ON M.fk_degreeid = D.pk_degreeid
         INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
         INNER JOIN SMS_AcademicSession_Mst S1 ON W.fk_sessionid_from = S1.pk_sessionid
-        LEFT JOIN SMS_AcademicSession_Mst S2 ON W.fk_sessionid_upto = S2.pk_sessionid
-        WHERE 1=1
-    """ + where_clause
-    
-    page = int(request.args.get('page', 1))
-    pagination, sql_limit = get_pagination(base_query, page, per_page=20, params=params, order_by="ORDER BY D.degreename, S1.sessionstart_dt DESC")
-    
-    query = f"""
-        SELECT W.*, M.fk_degreeid, M.fk_examid, D.degreename, E.exam, E.istheory, E.ispractical,
-               S1.sessionname as session_from_name, S2.sessionname as session_to_name
-        FROM {base_query.replace('WHERE 1=1 AND', 'WHERE')}
-        {sql_limit}
     """
-    if 'WHERE 1=1' in query and not where_clause:
-        pass
-    elif 'WHERE 1=1 AND' in query:
-        query = query.replace('WHERE 1=1 AND', 'WHERE')
+    page = max(1, int(request.args.get('page', 1) or 1))
+    pagination, sql_limit = get_pagination(
+        base_query,
+        page,
+        per_page=15,
+        order_by="ORDER BY S1.sessionorder DESC, W.pk_dgexamweid DESC",
+    )
 
-    weightages = DB.fetch_all(query, params)
-    
-    # Attach details
-    for w in weightages:
-        w['details'] = ExaminationModel.get_weightage_detail(w['pk_dgexamweid'])
+    weightages = DB.fetch_all(f"""
+        SELECT W.pk_dgexamweid, W.fk_dgexammapid, W.fk_sessionid_from, W.iscoursebasedwei,
+               W.cwp, W.cwop, W.cop,
+               M.fk_degreeid, M.fk_examid,
+               LTRIM(RTRIM(D.degreename)) AS degreename,
+               LTRIM(RTRIM(E.exam)) AS exam,
+               E.istheory, E.ispractical,
+               LTRIM(RTRIM(S1.sessionname)) AS session_from_name
+        FROM {base_query}
+        {sql_limit}
+    """)
 
-    page_range = []
-    if pagination['total_pages'] > 1:
-        for p in range(1, pagination['total_pages'] + 1):
-            if p == 1 or p == pagination['total_pages'] or (pagination['page'] - 2 <= p <= pagination['page'] + 2):
-                if page_range and page_range[-1] != p - 1 and page_range[-1] != '...':
-                    page_range.append('...')
-                page_range.append(p)
-
+    page_range = get_pagination_range(pagination['page'], pagination['total_pages'])
     lookups = {
-        'degrees': AcademicsModel.get_all_degrees(),
-        'sessions': InfrastructureModel.get_sessions(),
-        'exams': ExaminationModel.get_exams()
+        'degrees': _get_degrees(),
+        'sessions': _get_sessions(),
     }
+    return render_template(
+        'examination/degree_exam_wise_weightage.html',
+        weightages=weightages,
+        lookups=lookups,
+        pagination=pagination,
+        page_range=page_range,
+    )
 
-    return render_template('examination/degree_exam_wise_weightage.html', 
-                           weightages=weightages, 
-                           lookups=lookups,
-                           filters=filters,
-                           pagination=pagination, 
-                           page_range=page_range)
+
+@examination_bp.route('/api/get_degree_exams_for_weightage')
+def get_degree_exams_for_weightage():
+    """Exact live D_ddlExam cascade: returns Degree Exams mapped in SMS_DgExam_Mst for Degree + Session."""
+    degree_id = (request.args.get('degree_id') or '').strip()
+    session_id = (request.args.get('session_id') or '').strip()
+    if not degree_id or not session_id:
+        return jsonify({'exams': []})
+    rows = DB.fetch_all("""
+        SELECT M.pk_dgexammapid AS id,
+               M.fk_examid AS exam_id,
+               LTRIM(RTRIM(E.exam)) AS name,
+               ISNULL(E.istheory, 0) AS istheory,
+               ISNULL(E.ispractical, 0) AS ispractical
+        FROM SMS_DgExam_Mst M
+        INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
+        WHERE M.fk_degreeid = ? AND M.fk_acasessionid_from = ?
+        ORDER BY E.examorder, M.pk_dgexammapid
+    """, [int(degree_id), int(session_id)])
+    return jsonify({'exams': rows})
+
 
 @examination_bp.route('/api/get_courses_for_exam_weightage')
 def get_courses_for_exam_weightage():
-    degree_id = request.args.get('degree_id')
-    exam_id = request.args.get('exam_id')
-    session_id = request.args.get('session_id')
-    
-    # Find mapping
+    """Exact live Get Course / Copy Previous Course / Edit loader."""
+    degree_id = (request.args.get('degree_id') or '').strip()
+    dgmap_id = (request.args.get('dgexammapid') or '').strip()
+    session_id = (request.args.get('session_id') or '').strip()
+    edit_id = (request.args.get('edit_id') or '').strip()
+    copy_prev = (request.args.get('copy_prev') or '').strip() == '1'
+
+    if not degree_id or not session_id or not dgmap_id:
+        return jsonify({'error': 'Please select Degree, Academic Session, and Degree Exam.', 'courses': []})
+
     dgmap = DB.fetch_one("""
-        SELECT pk_dgexammapid FROM SMS_DgExam_Mst 
-        WHERE fk_degreeid=? AND fk_examid=? AND fk_acasessionid_from=?
-    """, [degree_id, exam_id, session_id])
-    
+        SELECT M.pk_dgexammapid, M.fk_examid, LTRIM(RTRIM(E.exam)) AS exam_name,
+               ISNULL(E.istheory, 0) AS istheory, ISNULL(E.ispractical, 0) AS ispractical
+        FROM SMS_DgExam_Mst M
+        INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
+        WHERE M.pk_dgexammapid = ?
+    """, [int(dgmap_id)])
     if not dgmap:
-        return jsonify({'error': 'No Degree-Exam mapping found for this combination.', 'courses': []})
-        
-    # Get all courses for this degree via SMS_Course_Mst_Dtl
-    query = """
-        SELECT M.fk_courseid, C.coursename, C.coursecode, M.fk_semesterid, S.semester_roman,
-               Y.degreeyear_char as year_name, C.crhr_theory, C.crhr_practical
+        return jsonify({'error': 'Selected Degree Exam mapping not found.', 'courses': []})
+
+    # Live duplicate check when not editing an existing weightage
+    if not edit_id:
+        existing = DB.fetch_one("""
+            SELECT pk_dgexamweid FROM SMS_DgExamWeightage
+            WHERE fk_dgexammapid = ? AND fk_sessionid_from = ?
+        """, [int(dgmap_id), int(session_id)])
+        if existing:
+            return jsonify({
+                'already_defined': True,
+                'existing_id': existing['pk_dgexamweid'],
+                'error': f"Weightage Is Already Defined For {dgmap['exam_name']} Of This Session..Please Edit From Below",
+                'courses': [],
+            })
+
+    # Exact live session-filtered active courses from SMS_Course_Mst_Dtl
+    courses = DB.fetch_all("""
+        SELECT DISTINCT
+               C.pk_courseid AS fk_courseid,
+               LTRIM(RTRIM(C.coursecode)) AS coursecode,
+               LTRIM(RTRIM(C.coursename)) AS coursename,
+               M.fk_semesterid,
+               S.semester_roman,
+               S.semesterorder,
+               Y.degreeyear_char AS year_name,
+               ISNULL(C.crhr_theory, 0) AS crhr_theory,
+               ISNULL(C.crhr_practical, 0) AS crhr_practical
         FROM SMS_Course_Mst_Dtl M
         INNER JOIN SMS_Course_Mst C ON M.fk_courseid = C.pk_courseid
         INNER JOIN SMS_Semester_Mst S ON M.fk_semesterid = S.pk_semesterid
         LEFT JOIN SMS_DegreeYear_Mst Y ON S.fk_degreeyearid = Y.pk_degreeyearid
-        WHERE M.fk_degreeid = ?
-        ORDER BY S.semesterorder, C.coursecode
-    """
-    courses = DB.fetch_all(query, [degree_id])
-    return jsonify({'dgmapid': dgmap['pk_dgexammapid'], 'courses': courses})
+        INNER JOIN SMS_AcademicSession_Mst SF ON M.fk_sessionid_from = SF.pk_sessionid
+        LEFT JOIN SMS_AcademicSession_Mst ST ON M.fk_sessionid_upto = ST.pk_sessionid
+        INNER JOIN SMS_AcademicSession_Mst CUR ON CUR.pk_sessionid = ?
+        WHERE M.fk_degreeid = ? AND ISNULL(M.isactive, 1) = 1
+          AND SF.sessionorder <= CUR.sessionorder
+          AND (ST.pk_sessionid IS NULL OR ST.sessionorder >= CUR.sessionorder)
+        ORDER BY S.semesterorder, C.pk_courseid
+    """, [int(session_id), int(degree_id)])
+
+    # Pre-fill marks either from current edit_id or from most recent previous session (copy_prev=1)
+    prefill_map = {}
+    if edit_id:
+        for r in DB.fetch_all("SELECT fk_courseid, maxmarks_th, maxmarks_pr, minmarks_th, minmarks_pr FROM SMS_DgExamWei_WithCourse WHERE fk_dgexamweid = ?", [int(edit_id)]):
+            prefill_map[int(r['fk_courseid'])] = r
+    elif copy_prev:
+        prev_w = DB.fetch_one("""
+            SELECT TOP 1 W.pk_dgexamweid
+            FROM SMS_DgExamWeightage W
+            INNER JOIN SMS_DgExam_Mst M ON W.fk_dgexammapid = M.pk_dgexammapid
+            INNER JOIN SMS_AcademicSession_Mst S ON W.fk_sessionid_from = S.pk_sessionid
+            INNER JOIN SMS_AcademicSession_Mst CUR ON CUR.pk_sessionid = ?
+            WHERE M.fk_degreeid = ? AND M.fk_examid = ? AND S.sessionorder < CUR.sessionorder
+            ORDER BY S.sessionorder DESC, W.pk_dgexamweid DESC
+        """, [int(session_id), int(degree_id), int(dgmap['fk_examid'])])
+        if prev_w:
+            for r in DB.fetch_all("SELECT fk_courseid, maxmarks_th, maxmarks_pr, minmarks_th, minmarks_pr FROM SMS_DgExamWei_WithCourse WHERE fk_dgexamweid = ?", [int(prev_w['pk_dgexamweid'])]):
+                prefill_map[int(r['fk_courseid'])] = r
+
+    for c in courses:
+        pf = prefill_map.get(int(c['fk_courseid']))
+        c['maxmarks_th'] = int(pf['maxmarks_th'] or 0) if pf else 0
+        c['maxmarks_pr'] = int(pf['maxmarks_pr'] or 0) if pf else 0
+        c['minmarks_th'] = int(pf['minmarks_th'] or 0) if pf else 0
+        c['minmarks_pr'] = int(pf['minmarks_pr'] or 0) if pf else 0
+
+    return jsonify({
+        'dgmapid': dgmap['pk_dgexammapid'],
+        'istheory': bool(dgmap['istheory']),
+        'ispractical': bool(dgmap['ispractical']),
+        'copied_count': len(prefill_map) if copy_prev else 0,
+        'courses': courses,
+    })

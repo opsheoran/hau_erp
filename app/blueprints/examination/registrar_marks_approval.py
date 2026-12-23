@@ -1,111 +1,126 @@
 from flask import render_template, request, redirect, url_for, flash, session, jsonify
 from app.blueprints.examination import examination_bp, permission_required
 from app.models.examination import ExaminationModel
-from app.models import AcademicsModel, InfrastructureModel
+from app.models import InfrastructureModel
 from app.db import DB
 import json
+from .student_marks_entry_coe import _get_coe_colleges, _get_coe_branches
+from .student_marks_entry_supplementary import _get_ug_only_degrees
+
+
+def _build_reg_category_sql(exam_category):
+    cat = str(exam_category or '1')
+    if cat == '2':
+        return " AND (ISNULL(A.IsSupplementary, 0) = 1 OR ISNULL(A.IsSummer, 0) = 1)"
+    if cat == '3':
+        return " AND ISNULL(A.IsRevised, 0) = 1"
+    return " AND ISNULL(A.IsSummer, 0) = 0 AND ISNULL(A.IsSupplementary, 0) = 0"
+
 
 @examination_bp.route('/registrar_approval', methods=['GET', 'POST'])
 @permission_required('Registrar Approval')
 def registrar_approval():
-    loc_id = session.get('selected_loc', '')
-    default_college = DB.fetch_one("SELECT pk_collegeid FROM SMS_College_Mst WHERE fk_locid = ?", [loc_id])
-    default_college_id = str(default_college['pk_collegeid']) if default_college else ''
-    default_session_id = str(InfrastructureModel.get_current_session_id() or '')
-
     if request.method == 'POST':
-        action = request.form.get('btnAction', '').strip().upper()
+        action = (request.form.get('btnAction') or request.form.get('action') or '').strip().upper()
         if action == 'APPROVE & SUBMIT':
             try:
                 user_id = session.get('user_id')
-                alloc_ids_str = request.form.get('alloc_ids')
-                if not alloc_ids_str:
+                alloc_ids = json.loads(request.form.get('alloc_ids') or '[]')
+                exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
+                is_grade_only = request.form.get('is_grade_only') == '1'
+
+                if not alloc_ids or not exam_map_ids:
                     flash('No student marks records found to approve.', 'warning')
                 else:
-                    alloc_ids = json.loads(alloc_ids_str)
-                    exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
-                    if not alloc_ids:
-                        flash('No student marks records found to approve.', 'warning')
-                    else:
-                        ph_a = ','.join(['?'] * len(alloc_ids))
-                        chk = DB.fetch_one(f"""
-                            SELECT COUNT(*) AS tot, SUM(CASE WHEN ISNULL(IsApprovedByRegistrar, 0) = 1 THEN 1 ELSE 0 END) AS app
-                            FROM SMS_StuExamMarks_Dtl WHERE fk_stucourseallocid IN ({ph_a})
-                        """, alloc_ids) or {}
-                        if (chk.get('tot') or 0) == 0:
-                            flash('No marks records found for the selected sheet.', 'warning')
-                        elif chk.get('tot') == chk.get('app'):
-                            flash('Marks for this course are already approved by Registrar.', 'warning')
-                        else:
-                            for alloc_id in alloc_ids:
-                                for emap_id in exam_map_ids:
-                                    mark_key = f"marks_{alloc_id}_{emap_id}"
-                                    absent_key = f"absent_{alloc_id}_{emap_id}"
-                                    max_key = f"max_{alloc_id}_{emap_id}"
-                                    mark_val = request.form.get(mark_key)
-                                    is_absent = request.form.get(absent_key) == '1'
-                                    max_val = request.form.get(max_key)
-                                    if is_absent:
-                                        mark_val = '0'
-                                    if mark_val is not None and mark_val != '':
-                                        try:
-                                            if float(mark_val) > float(max_val):
-                                                flash(f"Marks cannot exceed {max_val} for allocation {alloc_id}.", "danger")
-                                                continue
-                                        except ValueError:
-                                            flash(f"Invalid marks format for allocation {alloc_id}.", "danger")
+                    updated_cnt = 0
+                    for alloc_id in alloc_ids:
+                        for emap_id in exam_map_ids:
+                            status_val = request.form.get(f"status_{alloc_id}_{emap_id}", '0').strip().upper()
+                            is_absent = status_val in ('A', 'N')
+                            absent_str = status_val if is_absent else None
+
+                            if is_grade_only:
+                                grade_val = request.form.get(f"grade_{alloc_id}_{emap_id}", '').strip()
+                                gid = int(grade_val) if (grade_val.isdigit() and not is_absent) else None
+                                DB.execute("""
+                                    UPDATE SMS_StuExamMarks_Dtl
+                                    SET marks_obt = 0, maxmarks = 0, fk_gradeid = ?,
+                                        isabsentt = ?, absentt = ?,
+                                        IsApprovedByRegistrar = 1, islockedbyRegistrar = 1,
+                                        fk_userid = ?, feeddate = GETDATE()
+                                    WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
+                                """, [gid, 1 if is_absent else 0, absent_str, user_id, alloc_id, emap_id])
+                                updated_cnt += 1
+                            else:
+                                mark_val = request.form.get(f"marks_{alloc_id}_{emap_id}", '').strip()
+                                max_val = request.form.get(f"max_{alloc_id}_{emap_id}", '0').strip()
+                                if is_absent:
+                                    mark_val = '0'
+                                if mark_val != '':
+                                    try:
+                                        f_mark = float(mark_val)
+                                        f_max = float(max_val or 0)
+                                        if f_max > 0 and (f_mark < 0 or f_mark > f_max):
+                                            flash(f"Marks ({mark_val}) cannot exceed {max_val} for allocation {alloc_id}.", "danger")
                                             continue
-                                        DB.execute("""
-                                            UPDATE SMS_StuExamMarks_Dtl 
-                                            SET marks_obt = ?, maxmarks = ?, isabsentt = ?, 
-                                                IsApprovedByRegistrar = 1, islockedbyRegistrar = 1, fk_userid = ?, feeddate = GETDATE()
-                                            WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
-                                        """, [mark_val, max_val, 1 if is_absent else 0, user_id, alloc_id, emap_id])
-                            flash('Marks approved successfully by Registrar.', 'success')
+                                    except ValueError:
+                                        flash(f"Invalid marks format for allocation {alloc_id}.", "danger")
+                                        continue
+                                    DB.execute("""
+                                        UPDATE SMS_StuExamMarks_Dtl
+                                        SET marks_obt = ?, isabsentt = ?, absentt = ?,
+                                            IsApprovedByRegistrar = 1, islockedbyRegistrar = 1,
+                                            fk_userid = ?, feeddate = GETDATE()
+                                        WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
+                                    """, [f_mark, 1 if is_absent else 0, absent_str, user_id, alloc_id, emap_id])
+                                    updated_cnt += 1
+
+                    if updated_cnt > 0:
+                        flash(f'Marks approved successfully by Registrar ({updated_cnt} entries).', 'success')
+                    else:
+                        flash('No marks entries were updated.', 'info')
             except Exception as e:
                 flash(f"Error approving marks: {str(e)}", 'danger')
 
         elif action == 'UNLOCK':
             try:
-                alloc_ids_str = request.form.get('alloc_ids')
-                if not alloc_ids_str:
+                alloc_ids = json.loads(request.form.get('alloc_ids') or '[]')
+                exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
+                if not alloc_ids or not exam_map_ids:
                     flash('No marks records found to unlock.', 'warning')
                 else:
-                    alloc_ids = json.loads(alloc_ids_str)
-                    exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
-                    if not alloc_ids:
-                        flash('No marks records found to unlock.', 'warning')
-                    else:
-                        for alloc_id in alloc_ids:
-                            for emap_id in exam_map_ids:
-                                DB.execute("""
-                                    UPDATE SMS_StuExamMarks_Dtl 
-                                    SET IsApprovedByRegistrar = NULL, islockedbyRegistrar = NULL,
-                                        IsApprovedByCOE = NULL, islockedbyCOE = NULL,
-                                        IsApprovedByHOD = NULL, islockedbyHOD = NULL,
-                                        islocked = NULL
-                                    WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
-                                """, [alloc_id, emap_id])
-                        flash('Marks unlocked successfully. Please submit the marks again at Teacher, HOD, COE, and Registrar level.', 'success')
+                    for alloc_id in alloc_ids:
+                        for emap_id in exam_map_ids:
+                            DB.execute("""
+                                UPDATE SMS_StuExamMarks_Dtl
+                                SET IsApprovedByRegistrar = NULL, islockedbyRegistrar = NULL,
+                                    IsApprovedByCOE = NULL, islockedbyCOE = NULL,
+                                    IsApprovedByHOD = NULL, islockedbyHOD = NULL,
+                                    islocked = NULL, isStudentMarksLocked = NULL
+                                WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
+                            """, [alloc_id, emap_id])
+                    flash('Marks unlocked successfully. Please submit the marks again at Teacher, HOD, COE and Registrar level.', 'success')
             except Exception as e:
                 flash(f"Error unlocking marks: {str(e)}", 'danger')
         else:
             flash('No valid approval action submitted.', 'warning')
 
-        return redirect(url_for('examination.registrar_approval',
-                                college_id=request.form.get('college_id'),
-                                session_id=request.form.get('session_id'),
-                                degree_id=request.form.get('degree_id'),
-                                class_id=request.form.get('class_id'),
-                                department_id=request.form.get('department_id'),
-                                year_id=request.form.get('year_id'),
-                                exam_config_id=request.form.get('exam_config_id'),
-                                exam_category=request.form.get('exam_category', '1'),
-                                course_id=request.form.get('course_id')))
+        return redirect(url_for(
+            'examination.registrar_approval',
+            college_id=request.form.get('college_id', ''),
+            session_id=request.form.get('session_id', ''),
+            degree_id=request.form.get('degree_id', ''),
+            class_id=request.form.get('class_id', ''),
+            department_id=request.form.get('department_id', ''),
+            year_id=request.form.get('year_id', ''),
+            exam_config_id=request.form.get('exam_config_id', ''),
+            exam_category=request.form.get('exam_category', '1'),
+            course_id=request.form.get('course_id', '')
+        ))
 
     filters = {
-        'college_id': request.args.get('college_id', default_college_id),
-        'session_id': request.args.get('session_id', default_session_id),
+        'college_id': request.args.get('college_id', ''),
+        'session_id': request.args.get('session_id', ''),
         'degree_id': request.args.get('degree_id', ''),
         'class_id': request.args.get('class_id', ''),
         'department_id': request.args.get('department_id', ''),
@@ -115,201 +130,225 @@ def registrar_approval():
         'course_id': request.args.get('course_id', '')
     }
 
-    course_name = ''
-    if filters['course_id']:
-        c_row = DB.fetch_one("SELECT coursecode + ' || ' + coursename as name FROM SMS_Course_Mst WHERE pk_courseid = ?", [filters['course_id']])
-        if c_row:
-            course_name = c_row['name']
-
-    filters['course_name'] = course_name
-
-    exam_configs = []
-    if filters['degree_id'] and filters['session_id']:
-        exam_configs = ExaminationModel.get_formatted_exam_configs(filters['degree_id'], filters['session_id'])
-        if not filters['exam_config_id'] and exam_configs:
-            filters['exam_config_id'] = str(exam_configs[0]['id'])
-
-    degrees = []
-    if filters['college_id']:
-        degrees = DB.fetch_all("""
-            SELECT DISTINCT D.pk_degreeid as id, D.degreename as name
-            FROM SMS_CollegeDegreeBranchMap_Mst M
-            INNER JOIN SMS_Degree_Mst D ON M.fk_degreeid = D.pk_degreeid
-            WHERE M.fk_collegeid = ? AND D.degreename NOT LIKE '%---%' AND (D.fk_degreetypeid = 3 OR D.degreename LIKE '%MBA%')
-            ORDER BY D.degreename
-        """, [filters['college_id']])
-
-    from app.security import is_portal_admin
-    if is_portal_admin() or not loc_id:
-        colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename")
-    else:
-        colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename", [loc_id])
-        if not colleges:
-            colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename")
+    degrees = _get_ug_only_degrees(filters['college_id']) if (filters['college_id'] and filters['session_id']) else []
+    classes = []
+    if filters['degree_id']:
+        classes = DB.fetch_all("""
+            SELECT DISTINCT S.pk_semesterid as id, LTRIM(RTRIM(S.semester_roman)) as name,
+                   S.semesterorder, DC.fk_degreeyearid as year_id
+            FROM SMS_DegreeCycle_Mst DC
+            INNER JOIN SMS_Semester_Mst S ON DC.fk_semesterid = S.pk_semesterid
+            WHERE DC.fk_degreeid = ?
+            ORDER BY S.semesterorder
+        """, [filters['degree_id']])
+    branches = _get_coe_branches(filters['college_id'], filters['degree_id']) if (filters['college_id'] and filters['degree_id']) else []
+    exam_configs = ExaminationModel.get_formatted_exam_configs(filters['degree_id'], filters['session_id']) if (filters['degree_id'] and filters['session_id']) else []
 
     lookups = {
-        'colleges': colleges,
+        'colleges': _get_coe_colleges(session.get('selected_loc')),
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': degrees,
-        'classes': DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, semesterorder as [order] FROM SMS_Semester_Mst ORDER BY semesterorder"),
-        'departments': DB.fetch_all("SELECT pk_deptid as id, description as name FROM Department_Mst ORDER BY description"),
+        'classes': classes,
+        'branches': branches,
         'years': DB.fetch_all("SELECT pk_degreeyearid as id, degreeyear_char as name FROM SMS_DegreeYear_Mst ORDER BY dgyearorder"),
         'exam_configs': exam_configs
     }
 
     return render_template('examination/registrar_approval_form.html', lookups=lookups, filters=filters)
 
+
 @examination_bp.route('/api/get_registrar_courses')
 def get_registrar_courses():
-    college_id = request.args.get('college_id')
-    session_id = request.args.get('session_id')
-    degree_id = request.args.get('degree_id')
-    class_id = request.args.get('class_id')
-    department_id = request.args.get('department_id')
-    year_id = request.args.get('year_id')
-    exam_category = request.args.get('exam_category', '1')
+    college_id = request.args.get('college_id', '').strip()
+    session_id = request.args.get('session_id', '').strip()
+    degree_id = request.args.get('degree_id', '').strip()
+    class_id = request.args.get('class_id', '').strip()
+    department_id = request.args.get('department_id', '').strip()
+    year_id = request.args.get('year_id', '').strip()
+    exam_config_id = request.args.get('exam_config_id', '').strip()
+    exam_category = request.args.get('exam_category', '1').strip()
 
-    if not all([college_id, session_id, degree_id, class_id]):
-        return jsonify([])
+    if not all([college_id, session_id, degree_id, class_id, year_id, exam_config_id]):
+        return jsonify({'error': 'Please select all required fields.'})
 
-    alloc_filter = "A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?"
-    params = [session_id, degree_id, college_id]
-
-    if class_id == '1': # Odd
-        alloc_filter += " AND DC.fk_semesterid IN (SELECT pk_semesterid FROM SMS_Semester_Mst WHERE semesterorder % 2 = 1)"
-    elif class_id == '2': # Even
-        alloc_filter += " AND DC.fk_semesterid IN (SELECT pk_semesterid FROM SMS_Semester_Mst WHERE semesterorder % 2 = 0)"
-    else:
-        alloc_filter += " AND DC.fk_semesterid = ?"
-        params.append(class_id)
-
+    cat_sql = _build_reg_category_sql(exam_category)
+    branch_sql = " AND S.fk_branchid = ?" if department_id else ""
+    params = [session_id, degree_id, college_id, class_id, year_id, exam_config_id]
     if department_id:
-        alloc_filter += " AND C.fk_Deptid = ?"
         params.append(department_id)
+    params.extend([session_id, degree_id])
 
-    if year_id:
-        alloc_filter += " AND DC.fk_degreeyearid = ?"
-        params.append(year_id)
-
-    if exam_category == '1': # Regular/Back
-        alloc_filter += " AND ISNULL(A.IsSummer, 0) = 0 AND ISNULL(A.IsSupplementary, 0) = 0 AND ISNULL(A.Is_Igrade, 0) = 0"
-    elif exam_category == '2': # Supple/Summer
-        alloc_filter += " AND (A.IsSupplementary = 1 OR A.IsSummer = 1)"
-    elif exam_category == '3': # Revised
-        alloc_filter += " AND A.IsRevised = 1" 
-
-    # Only show courses where COE has approved at least some marks, or specifically Registrar courses
-    # We will fetch courses that have `islockedbyCOE = 1`.
-    # And specifically handle the logic for "NCC/NSS/Other college" if that's a hard requirement, 
-    # but based on DB analysis, Registrar can approve any course that COE approved. The filtering by department is what restricts it.
-    
-    query = f'''
-        SELECT DISTINCT C.pk_courseid as id, C.coursecode + ' || ' + C.coursename as name
+    # Live SMS_Registrar_ApprovalForm.aspx lists UG Internal-only / Non-External / NC / Activity courses
+    # (e.g., NCC, CCA, NSS, TUT 101 in Class I) that have teacher-locked & HOD-locked internal marks.
+    courses = DB.fetch_all(f"""
+        SELECT DISTINCT C.pk_courseid as id,
+               LTRIM(RTRIM(C.coursecode)) + ' || ' + LTRIM(RTRIM(C.coursename)) as name,
+               ISNULL(C.crhr_theory, 0) as crhr_theory,
+               ISNULL(C.crhr_practical, 0) as crhr_practical,
+               ISNULL(C.isNC, 0) as is_nc
         FROM SMS_StuCourseAllocation A
         INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
-        INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid      
+        INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
         INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
-        INNER JOIN SMS_StuExamMarks_Dtl D ON A.Pk_stucourseallocid = D.fk_stucourseallocid 
-        WHERE {alloc_filter}
-        AND ISNULL(D.islockedbyCOE, 0) = 1
-        ORDER BY name
-    '''
-    
-    courses = DB.fetch_all(query, params)
-    return jsonify(courses)
+        INNER JOIN SMS_StuExamMarks_Dtl D ON A.Pk_stucourseallocid = D.fk_stucourseallocid
+        INNER JOIN SMS_DgExam_Mst M ON D.fk_dgexammapid = M.pk_dgexammapid
+        INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
+        WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
+          AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ? AND A.fk_exconfigid = ?
+          AND ISNULL(D.islocked, 0) = 1
+          AND (ISNULL(D.islockedbyHOD, 0) = 1 OR ISNULL(D.IsApprovedByHOD, 0) = 1)
+          AND ISNULL(E.isinternal, 0) = 1
+          {cat_sql} {branch_sql}
+          AND (
+              ISNULL(C.isNC, 0) = 1
+              OR NOT EXISTS (
+                  SELECT 1 FROM SMS_DgExamWei_WithCourse W2
+                  INNER JOIN SMS_DgExam_Mst M2 ON W2.fk_dgexammapid = M2.pk_dgexammapid
+                  INNER JOIN SMS_Exam_Mst E2 ON M2.fk_examid = E2.pk_examid
+                  WHERE W2.fk_courseid = C.pk_courseid AND M2.fk_acasessionid_from = ? AND M2.fk_degreeid = ?
+                    AND ISNULL(E2.isinternal, 0) = 0
+                    AND (ISNULL(W2.maxmarks_th, 0) > 0 OR ISNULL(W2.maxmarks_pr, 0) > 0)
+              )
+          )
+        ORDER BY C.pk_courseid
+    """, params)
+
+    return jsonify({'courses': courses})
+
 
 @examination_bp.route('/api/get_students_for_registrar_approval')
 def get_students_for_registrar_approval():
-    college_id = request.args.get('college_id')
-    session_id = request.args.get('session_id')
-    degree_id = request.args.get('degree_id')
-    class_id = request.args.get('class_id')
-    course_id = request.args.get('course_id')
-    year_id = request.args.get('year_id')
-    department_id = request.args.get('department_id')
+    college_id = request.args.get('college_id', '').strip()
+    session_id = request.args.get('session_id', '').strip()
+    degree_id = request.args.get('degree_id', '').strip()
+    class_id = request.args.get('class_id', '').strip()
+    course_id = request.args.get('course_id', '').strip()
+    year_id = request.args.get('year_id', '').strip()
+    exam_config_id = request.args.get('exam_config_id', '').strip()
+    department_id = request.args.get('department_id', '').strip()
+    exam_category = request.args.get('exam_category', '1').strip()
 
     if not all([college_id, session_id, degree_id, class_id, course_id, year_id]):
         return jsonify({'error': 'Missing parameters'})
 
-    exams_query = """
-        SELECT DISTINCT M.pk_dgexammapid, E.exam, W.maxmarks_th, W.maxmarks_pr, E.istheory, E.ispractical, E.examorder
-        FROM SMS_DgExamWei_WithCourse W
-        INNER JOIN SMS_DgExam_Mst M ON W.fk_dgexammapid = M.pk_dgexammapid
-        INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
-        WHERE W.fk_courseid = ? AND M.fk_acasessionid_from = ? AND M.fk_degreeid = ? AND E.isinternal = 1
-        ORDER BY E.examorder
-    """
-    exams = DB.fetch_all(exams_query, [course_id, session_id, degree_id])
-    
-    students_query = """
-        SELECT A.Pk_stucourseallocid, S.enrollmentno, S.AdmissionNo, S.fullname, RND.originalRollNo, RND.encryptuniv
-        FROM SMS_StuCourseAllocation A
-        INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
-        INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
-        OUTER APPLY (SELECT TOP 1 originalRollNo, encryptuniv FROM SMS_RollNumber_Dtl WHERE fk_sturegid = S.pk_sid ORDER BY pk_rollnodtlid DESC) RND
-        WHERE A.fk_courseid = ? AND A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND ISNULL(S.isdgcompleted, 0) = 0 AND A.fk_packageId = 0 
-        AND S.fk_collegeid = ? AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
-        ORDER BY RND.encryptuniv, S.enrollmentno
-    """
+    course_row = DB.fetch_one("""
+        SELECT pk_courseid, ISNULL(isNC, 0) as is_nc, ISNULL(crhr_theory, 0) as crhr_theory,
+               ISNULL(crhr_practical, 0) as crhr_practical
+        FROM SMS_Course_Mst WHERE pk_courseid = ?
+    """, [course_id])
+
+    cat_sql = _build_reg_category_sql(exam_category)
+    cfg_sql = " AND A.fk_exconfigid = ?" if exam_config_id else ""
+    branch_sql = " AND S.fk_branchid = ?" if department_id else ""
     params = [course_id, session_id, degree_id, college_id, class_id, year_id]
-    students = DB.fetch_all(students_query, params)
+    if exam_config_id:
+        params.append(exam_config_id)
+    if department_id:
+        params.append(department_id)
+
+    students = DB.fetch_all(f"""
+        WITH StuList AS (
+            SELECT DISTINCT A.Pk_stucourseallocid, S.pk_sid,
+                   LTRIM(RTRIM(ISNULL(S.enrollmentno, ''))) as enrollmentno,
+                   LTRIM(RTRIM(ISNULL(S.AdmissionNo, ''))) as AdmissionNo,
+                   UPPER(LTRIM(RTRIM(ISNULL(S.fullname, '')))) as fullname,
+                   RND.RollNumber
+            FROM SMS_StuCourseAllocation A
+            INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
+            INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
+            INNER JOIN SMS_StuExamMarks_Dtl D ON A.Pk_stucourseallocid = D.fk_stucourseallocid
+            INNER JOIN SMS_DgExam_Mst M ON D.fk_dgexammapid = M.pk_dgexammapid
+            INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
+            OUTER APPLY (
+                SELECT TOP 1 RD.RollNumber
+                FROM SMS_RollNumber_Dtl RD
+                INNER JOIN SMS_RollNumber_Mst RM ON RD.fk_RollNoid = RM.Pk_rollnoid
+                WHERE RD.fk_sturegid = S.pk_sid AND RM.fk_collegeid = S.fk_collegeid
+                ORDER BY CASE WHEN RM.fk_exconfigid = A.fk_exconfigid AND RM.pk_semesterid = DC.fk_semesterid THEN 0
+                              WHEN RM.fk_exconfigid = A.fk_exconfigid THEN 1
+                              WHEN RM.fk_sessionid = A.fk_dgacasessionid THEN 2 ELSE 3 END,
+                         RD.pk_rollnodtlid DESC
+            ) RND
+            WHERE A.fk_courseid = ? AND A.fk_dgacasessionid = ? AND DC.fk_degreeid = ?
+              AND S.fk_collegeid = ? AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
+              AND ISNULL(D.islocked, 0) = 1
+              AND (ISNULL(D.islockedbyHOD, 0) = 1 OR ISNULL(D.IsApprovedByHOD, 0) = 1)
+              AND ISNULL(E.isinternal, 0) = 1
+              {cat_sql} {cfg_sql} {branch_sql}
+        )
+        SELECT * FROM StuList
+        ORDER BY ISNULL(RollNumber, 999999), enrollmentno
+    """, params)
 
     alloc_ids = [s['Pk_stucourseallocid'] for s in students]
-    marks = []
+    columns = []
+    exam_map_ids = []
+    marks_by_alloc = {}
+
     if alloc_ids:
-        placeholders = ','.join(['?'] * len(alloc_ids))
-        marks = DB.fetch_all(f"""
-            SELECT fk_stucourseallocid, fk_dgexammapid, marks_obt, isabsentt, IsApprovedByRegistrar, islockedbyRegistrar
-            FROM SMS_StuExamMarks_Dtl
-            WHERE fk_stucourseallocid IN ({placeholders}) AND ISNULL(islockedbyCOE, 0) = 1
+        ph = ','.join(['?'] * len(alloc_ids))
+        raw_marks = DB.fetch_all(f"""
+            SELECT D.fk_stucourseallocid, D.fk_dgexammapid,
+                   LTRIM(RTRIM(E.exam)) as exam_name, E.examorder,
+                   D.marks_obt, D.maxmarks, D.fk_gradeid,
+                   D.isabsentt, LTRIM(RTRIM(ISNULL(D.absentt, ''))) as absentt,
+                   ISNULL(D.IsApprovedByRegistrar, 0) as IsApprovedByRegistrar
+            FROM SMS_StuExamMarks_Dtl D
+            INNER JOIN SMS_DgExam_Mst M ON D.fk_dgexammapid = M.pk_dgexammapid
+            INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
+            WHERE D.fk_stucourseallocid IN ({ph}) AND ISNULL(E.isinternal, 0) = 1
+            ORDER BY E.examorder, D.fk_dgexammapid
         """, alloc_ids)
 
-    formatted_students = []
-    exam_columns = []
-    exam_map_ids = []
-    for ex in exams:
-        max_val = ex['maxmarks_th'] if ex['istheory'] else ex['maxmarks_pr']
-        if float(max_val or 0) > 0:
-            exam_columns.append({
-                'id': ex['pk_dgexammapid'],
-                'name': ex['exam'],
-                'max_val': max_val
-            })
-            exam_map_ids.append(ex['pk_dgexammapid'])
-
-    for s in students:
-        roll_no = s.get('originalRollNo', '')
-        if not roll_no:
-            roll_no = s.get('AdmissionNo', '')
-        if not roll_no:
-            roll_no = ''
-            
-        s_data = {
-            'alloc_id': s['Pk_stucourseallocid'],
-            'enrollmentno': s['enrollmentno'] if s['enrollmentno'] else '',
-            'fullname': s['fullname'] if s['fullname'] else '',
-            'roll_no': roll_no,
-            'encryptuniv': s.get('encryptuniv', ''),
-            'marks': {},
-            'is_approved_by_registrar': False
-        }
-        has_locked_marks = False
-        for m in marks:
-            if m['fk_stucourseallocid'] == s['Pk_stucourseallocid']:
-                has_locked_marks = True
-                s_data['marks'][str(m['fk_dgexammapid'])] = {
-                    'val': m['marks_obt'],
-                    'absent': m['isabsentt'] == 1
+        col_seen = {}
+        for m in raw_marks:
+            cid_key = m['fk_dgexammapid']
+            if cid_key not in col_seen:
+                col_seen[cid_key] = {
+                    'id': cid_key,
+                    'name': m['exam_name'],
+                    'max_val': int(m['maxmarks']) if m['maxmarks'] is not None else 0
                 }
-                if m['IsApprovedByRegistrar'] == 1 or m.get('islockedbyRegistrar') == 1:
-                    s_data['is_approved_by_registrar'] = True
-        if has_locked_marks:
-            formatted_students.append(s_data)
+                columns.append(col_seen[cid_key])
+                exam_map_ids.append(cid_key)
+            elif (m['maxmarks'] or 0) > (col_seen[cid_key]['max_val'] or 0):
+                col_seen[cid_key]['max_val'] = int(m['maxmarks'])
+
+            is_abs = bool(m['isabsentt'])
+            ab_str = (m['absentt'] or '').upper()
+            status = ab_str if (is_abs and ab_str in ('A', 'N')) else ('A' if is_abs else '0')
+
+            val_str = ''
+            if m['marks_obt'] is not None:
+                f = float(m['marks_obt'])
+                val_str = str(int(f)) if f.is_integer() else f"{f:g}"
+
+            marks_by_alloc.setdefault(m['fk_stucourseallocid'], {})[str(cid_key)] = {
+                'val': val_str,
+                'max_val': int(m['maxmarks']) if m['maxmarks'] is not None else 0,
+                'grade_id': str(m['fk_gradeid']) if m['fk_gradeid'] else '1',
+                'status': status,
+                'approved': bool(m['IsApprovedByRegistrar'])
+            }
+
+    is_grade_only = bool(course_row and course_row.get('is_nc')) or (bool(columns) and all((c['max_val'] or 0) == 0 for c in columns))
+    grades = DB.fetch_all("SELECT pk_marksgradeid as id, LTRIM(RTRIM(marksgrade)) as name FROM SMS_MarksGrade_Mst ORDER BY gradeorder")
+
+    formatted_students = []
+    for s in students:
+        formatted_students.append({
+            'alloc_id': s['Pk_stucourseallocid'],
+            'fullname': s['fullname'],
+            'enrollmentno': s['enrollmentno'] or s['AdmissionNo'] or '',
+            'marks': marks_by_alloc.get(s['Pk_stucourseallocid'], {})
+        })
 
     return jsonify({
-        'columns': exam_columns,
-        'students': formatted_students,
-        'alloc_ids': alloc_ids,
+        'columns': columns,
         'exam_map_ids': exam_map_ids,
-        'student_count': len(formatted_students)
+        'alloc_ids': alloc_ids,
+        'students': formatted_students,
+        'student_count': len(formatted_students),
+        'is_grade_only': is_grade_only,
+        'grades': grades
     })

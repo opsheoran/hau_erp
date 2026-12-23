@@ -334,7 +334,7 @@
                                 <td align="center">{{ loop.index }}</td>
                                 <td>{{ f.emp_name or '-' }}</td>
                                 <td>{{ f.file_name }}</td>
-                                <td align="center"><a href="{{ url_for('payroll.special_bill_file', file_id=f.id) }}">Download</a></td>
+                                <td align="center"><a href="{{ url_for('payroll.special_bill_file', file_id=f.id) }}"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF" title="Download / View PDF"></a></td>
                             </tr>
                             {% else %}
                             <tr><td colspan="4" align="center" style="padding:6px;">No uploaded files.</td></tr>
@@ -493,7 +493,7 @@
                                     <button type="submit" name="action" value="UNDO_SUBMIT" class="button-common" data-bid="{{ b.id }}" onclick="document.getElementById('lsb_target_bill_id').value=this.dataset.bid; return confirm('Undo Submit for this bill?');">Undo Submit</button>
                                     {% else %}-{% endif %}
                                 </td>
-                                <td align="center"><a href="{{ url_for('payroll.loan_bill_print', bill_id=b.id, kind='print') }}" target="_blank">Print</a></td>
+                                <td align="center"><a href="{{ url_for('payroll.loan_bill_print', bill_id=b.id, kind='print') }}" target="_blank" title="Print"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a></td>
                                 {% if not is_marriage %}
                                 <td align="center"><a href="{{ url_for('payroll.loan_bill_print', bill_id=b.id, kind='scroll') }}" target="_blank">Print Scroll</a></td>
                                 {% endif %}

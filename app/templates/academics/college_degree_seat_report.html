@@ -5,92 +5,139 @@
         <span class="mainheadingborderbottom">College Degree Seat Report</span>
     </div>
 
-    <div style="padding: 15px;">
-        <form method="GET">
+    <div style="padding: 15px 18px;">
+        <form method="GET" id="seatReportForm" target="_blank" onsubmit="return onViewSeatReport();">
+            <input type="hidden" name="view" value="1">
             <table class="form-table" width="100%">
                 <tr>
-                    <td class="vtext" width="12%">College</td><td class="colon">:</td>
+                    <td class="vtext" width="15%">College</td>
+                    <td class="colon">:</td>
                     <td width="35%">
-                        <select name="college_id" class="textbox w-200 w-250" required>
+                        <select name="college_id" id="sr_college" class="dropdown w-250" required onchange="loadSeatDegrees()">
                             <option value="">--Select College--</option>
-                            {% for c in lookups.colleges %}<option value="{{ c.id }}" {% if filters.college_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-                        </select>
+                            {% for c in lookups.colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
                     </td>
-                    <td class="vtext" width="12%">Session</td><td class="colon">:</td>
+                    <td class="vtext" width="15%">Session</td>
+                    <td class="colon">:</td>
                     <td>
-                        <select name="session_id" class="textbox w-200 w-150" required>
-                            <option value="">--Select Session--</option>
-                            {% for s in lookups.sessions %}<option value="{{ s.id }}" {% if filters.session_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                        <select name="session_id" id="sr_session" class="dropdown w-200" required onchange="loadSeatDegrees()">
+                            <option value="">-- Select Session --</option>
+                            {% for s in lookups.sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="sr_degree" class="dropdown w-250" required onchange="loadSeatBranches()">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in lookups.degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext">Report Format</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <label style="font-weight:normal; margin-right:10px; cursor:pointer;">
+                            <input type="radio" name="fmt" value="word" {% if filters.fmt == 'word' %}checked{% endif %}> Word Format
+                        </label>
+                        <label style="font-weight:normal; margin-right:10px; cursor:pointer;">
+                            <input type="radio" name="fmt" value="excel" {% if filters.fmt == 'excel' %}checked{% endif %}> Excel Format
+                        </label>
+                        <label style="font-weight:normal; cursor:pointer;">
+                            <input type="radio" name="fmt" value="pdf" {% if not filters.fmt or filters.fmt == 'pdf' %}checked{% endif %}> PDF Format
+                        </label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="branch_id" id="sr_branch" class="dropdown w-250" {% if not lookups.branches %}disabled{% endif %}>
+                            <option value="">-- Select Department--</option>
+                            {% for b in lookups.branches %}
+                            <option value="{{ b.id }}" {% if filters.branch_id == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
                         </select>
                     </td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4">
-                        <input type="submit" value="VIEW REPORT" class="button-common" style="width:120px;">
-                        {% if data %}
-                        <a href="{{ url_for('academics.college_degree_seat_report', fmt='word', **filters) }}"
-                           class="button-common" style="background:#3c8dbc; color:white; padding:5px 15px; text-decoration:none; margin-left:10px;">
-                           EXPORT WORD
-                        </a>
-                        <a href="{{ url_for('academics.college_degree_seat_report', fmt='excel', **filters) }}"
-                           class="button-common" style="background:#00a65a; color:white; padding:5px 15px; text-decoration:none; margin-left:5px;">
-                           EXPORT EXCEL
-                        </a>
-                        <a href="{{ url_for('academics.college_degree_seat_report', fmt='pdf', **filters) }}"
-                           target="_blank" class="button-common"
-                           style="background:#d9534f; color:white; padding:5px 15px; text-decoration:none; margin-left:5px;">
-                           PRINT PDF
-                        </a>
-                        {% endif %}
+                    <td colspan="4" style="padding-top: 10px;">
+                        <input type="submit" value="VIEW" class="button-common">
+                        <input type="button" value="RESET" class="button-common" onclick="window.location.href='{{ url_for('academics.college_degree_seat_report') }}'" style="margin-left:6px;">
                     </td>
                 </tr>
             </table>
         </form>
-
-        {% if data %}
-        <div style="margin-top: 25px; overflow-x: auto;">
-            <table class="table-grid-view" width="100%">
-                <thead>
-                    <tr class="header-style">
-                        <th width="40">S.No.</th>
-                        <th>Degree</th>
-                        <th>Specialization</th>
-                        <th width="80">Total Seats</th>
-                        {% for st in seat_types %}
-                        <th width="80">{{ st }}</th>
-                        {% endfor %}
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in data %}
-                    <tr class="{{ loop.cycle('item-style', 'item-style-alt') }}">
-                        <td align="center">{{ loop.index }}</td>
-                        <td>{{ item.degreename }}</td>
-                        <td>{{ item.Branchname or 'All' }}</td>
-                        <td align="center"><b>{{ item.totseat }}</b></td>
-                        {% for st in seat_types %}
-                        <td align="center">{{ item.seat_types.get(st, '-') }}</td>
-                        {% endfor %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                <tfoot>
-                    <tr style="background:#e8f4fc; font-weight:bold;">
-                        <td colspan="3" align="right" style="padding-right:8px;">Total</td>
-                        <td align="center">{{ data | sum(attribute='totseat') }}</td>
-                        {% for st in seat_types %}
-                        {% set ns = namespace(tot=0) %}
-                        {% for item in data %}{% set ns.tot = ns.tot + item.seat_types.get(st, 0) %}{% endfor %}
-                        <td align="center">{{ ns.tot if ns.tot > 0 else '-' }}</td>
-                        {% endfor %}
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-        {% elif filters.college_id %}
-        <div style="text-align:center; padding:30px; color:#999;">No seat details found for selected filters.</div>
-        {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function loadSeatDegrees() {
+    const cid = document.getElementById('sr_college').value;
+    const sid = document.getElementById('sr_session').value;
+    const degDdl = document.getElementById('sr_degree');
+    const brDdl = document.getElementById('sr_branch');
+    degDdl.innerHTML = '<option value="">-- Select Degree --</option>';
+    brDdl.innerHTML = '<option value="">-- Select Department--</option>';
+    brDdl.disabled = true;
+    if (!cid || !sid) return;
+    fetch(`/academics/api/seat_report/degrees?college_id=${encodeURIComponent(cid)}&session_id=${encodeURIComponent(sid)}`)
+        .then(r => r.json())
+        .then(rows => {
+            (rows || []).forEach(d => {
+                const o = document.createElement('option');
+                o.value = d.id;
+                o.textContent = d.name;
+                degDdl.appendChild(o);
+            });
+        });
+}
+
+function loadSeatBranches() {
+    const cid = document.getElementById('sr_college').value;
+    const did = document.getElementById('sr_degree').value;
+    const brDdl = document.getElementById('sr_branch');
+    brDdl.innerHTML = '<option value="">-- Select Department--</option>';
+    brDdl.disabled = true;
+    if (!cid || !did) return;
+    fetch(`/academics/api/college/${encodeURIComponent(cid)}/degree/${encodeURIComponent(did)}/branches`)
+        .then(r => r.json())
+        .then(rows => {
+            if (rows && rows.length > 0) {
+                rows.forEach(b => {
+                    const o = document.createElement('option');
+                    o.value = b.id;
+                    o.textContent = b.name;
+                    brDdl.appendChild(o);
+                });
+                brDdl.disabled = false;
+            }
+        });
+}
+
+function onViewSeatReport() {
+    const cid = document.getElementById('sr_college').value;
+    const sid = document.getElementById('sr_session').value;
+    const did = document.getElementById('sr_degree').value;
+    if (!cid || !sid || !did) {
+        alert('Please select College, Session and Degree.');
+        return false;
+    }
+    const fmt = document.querySelector('input[name="fmt"]:checked')?.value || 'pdf';
+    const form = document.getElementById('seatReportForm');
+    form.target = (fmt === 'pdf') ? '_blank' : '_self';
+    return true;
+}
+</script>
 {% endblock %}

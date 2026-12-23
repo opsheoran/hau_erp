@@ -100,7 +100,7 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ f.pk_facultyid }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
+                                    <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                                 </form>
                             </td>
                         </tr>
@@ -118,7 +118,7 @@ function editF(f) {
     document.getElementById('f_name').value = f.faculty.trim();
     document.getElementById('f_short').value = f.facultyshort.trim();
     document.getElementById('f_order').value = f.rpt_order;
-    document.getElementById('f_remarks').value = (f.Remarks || '').trim();
+    document.getElementById('f_remarks').value = (f.Remarks || f.remarks || '').trim();
     window.scrollTo(0,0);
 }
 

@@ -1,160 +1,197 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="hau-card ajax-card">
+    <form method="POST" id="crhrForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="SAVE">
+        <input type="hidden" name="pk_id" id="pk_id">
+        <input type="hidden" name="degree_id" id="hid_degree_id" disabled>
+        <input type="hidden" name="sem_id" id="hid_sem_id" disabled>
 
-<!-- SAVE FORM -->
-<form method="POST" id="crhrForm">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="action" value="SAVE">
-    <input type="hidden" name="pk_id" id="pk_id">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tableheading" colspan="6">
+                        <span class="mainheadingborderbottom">Degree Wise Credit Hours</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="8"></td></tr>
 
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-        <tbody>
-            <tr>
-                <td class="tableheading" colspan="6">
-                    <span class="mainheadingborderbottom">Degree Wise Credit Hours</span>
-                </td>
-            </tr>
-            <tr><td colspan="6" height="10"></td></tr>
+                <tr>
+                    <td class="vtext" width="14%">Degree</td>
+                    <td class="colon">:</td>
+                    <td width="36%">
+                        <select name="degree_id" id="c_degree" class="dropdown w-250" required onchange="onDegreeChange()">
+                            <option value="">Select Degree</option>
+                            {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="14%">Semester</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="sem_id" id="c_sem" class="dropdown w-150" required onchange="onSemChange()">
+                            <option value="">--Select Semester--</option>
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
 
-            <tr>
-                <td class="vtext" width="15%">Degree</td>
-                <td class="colon">:</td>
-                <td width="30%">
-                    <select name="degree_id" id="c_degree" class="textbox w-250" required>
-                        <option value="">Select Degree</option>
-                        {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
-                    </select> <span class="required">*</span>
-                </td>
-                <td class="vtext" width="15%">Semester</td>
-                <td class="colon">:</td>
-                <td width="35%">
-                    <select name="sem_id" id="c_sem" class="textbox w-150" required>
-                        <option value="">--Select Semester--</option>
-                        {% for s in lookups.semesters %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                    </select> <span class="required">*</span>
-                </td>
-            </tr>
+                <tr id="crhrDetailRow" style="display:none;">
+                    <td colspan="6" style="padding: 10px 6px;">
+                        <table class="table-grid-view" width="100%">
+                            <thead>
+                                <tr class="header-style">
+                                    <th width="8%">S.No.</th>
+                                    <th width="40%">Minimum Credit Hours</th>
+                                    <th width="40%">Maximum Credit Hours</th>
+                                    <th width="12%">DELETE</th>
+                                </tr>
+                            </thead>
+                            <tbody id="crhrDetailBody"></tbody>
+                        </table>
+                        <div style="margin-top: 10px;">
+                            <input type="submit" value="SAVE" id="btnSave" class="button-common">
+                            <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:6px;">
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
 
-            <tr>
-                <td class="vtext">Minimum Credit Hours</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="number" step="1" min="0" name="total_crhr" id="c_crhr" class="textbox w-100" required>
-                    <span class="required">*</span>
-                </td>
-                <td colspan="3"></td>
-            </tr>
+    <div style="margin-top: 16px;">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tablesubheading" colspan="6">
+                        <span class="subheadingborderbottom">List of Degree Wise Credit Hours</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="6"></td></tr>
+                <tr>
+                    <td colspan="6">
+                        <table class="table-grid-view" width="100%">
+                            <thead>
+                                <tr class="header-style">
+                                    <th width="6%">S.No.</th>
+                                    <th width="56%">Degree</th>
+                                    <th width="22%">Semester</th>
+                                    <th width="8%">EDIT</th>
+                                    <th width="8%">DELETE</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in items %}
+                                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="left">
+                                    <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                                    <td>{{ item.degreename }}</td>
+                                    <td align="center">{{ item.semester_roman }}</td>
+                                    <td align="center">
+                                        <a href="javascript:void(0)" onclick="editCR({{ item.id }})" title="Edit">
+                                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:0;">
+                                        </a>
+                                    </td>
+                                    <td align="center">
+                                        <form method="POST" onsubmit="return confirm('Delete this record?');" style="display:inline;">
+                                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="action" value="DELETE">
+                                            <input type="hidden" name="id" value="{{ item.id }}">
+                                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
 
-            <tr><td colspan="6" height="15"></td></tr>
+                        {% if pagination.total_pages > 1 %}
+                        {% include "includes/pagination.html" %}
+                        {% endif %}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
 
-            <tr>
-                <td colspan="2"></td>
-                <td colspan="4">
-                    <input type="submit" value="SAVE" id="btnSave" class="button-common">
-                    <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:10px;">
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</form>
-
-<br>
-
-<!-- LIST VIEW -->
-<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-    <tbody>
-        <tr>
-            <td class="tablesubheading" colspan="6">
-                <span class="subheadingborderbottom">List of Degree Wise Credit Hours</span>
-            </td>
-        </tr>
-        <tr><td colspan="6" height="10"></td></tr>
-        <tr>
-            <td colspan="6">
-                <table class="table-grid-view" width="100%">
-                    <thead>
-                        <tr class="header-style">
-                            <th width="5%">S.No.</th>
-                            <th width="45%">Degree</th>
-                            <th width="15%">Semester</th>
-                            <th width="20%">Min. Credit Hours</th>
-                            <th width="7.5%">EDIT</th>
-                            <th width="7.5%">DELETE</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in items %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="left">
-                            <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
-                            <td>{{ item.degreename }}</td>
-                            <td align="center">{{ item.semester_roman }}</td>
-                            <td align="center">{{ item.total_crhr }}</td>
-                            <td align="center">
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editCR({{ item|tojson }})'>
-                            </td>
-                            <td align="center">
-                                <form method="POST" onsubmit="return confirm('Delete this record?');" style="display:inline;">
-                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="action" value="DELETE">
-                                    <input type="hidden" name="id" value="{{ item.id }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
-                                </form>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-
-                {% if pagination.total_pages > 1 %}
-                {% include "includes/pagination.html" %}
-                {% endif %}
-            </td>
-        </tr>
-    </tbody>
-</table>
-
+{% block extra_js %}
 <script>
+const CRHR_DEL_ICON = "{{ url_for('static', filename='images/Delete.gif') }}";
+
 function setSemesterOptions(semesters) {
     const sem = document.getElementById('c_sem');
     sem.length = 0;
     sem.appendChild(new Option('--Select Semester--', ''));
-    semesters.forEach(function(s) {
-        sem.appendChild(new Option(s.name || s.semester_roman || '', s.id || s.pk_semesterid));
-    });
+    (semesters || []).forEach(s => sem.appendChild(new Option(s.name || s.semester_roman || '', s.id || s.pk_semesterid)));
 }
 
-async function loadSemesters() {
+async function onDegreeChange() {
     const degreeId = document.getElementById('c_degree').value;
-    if (!degreeId) {
-        setSemesterOptions([]);
-        return;
-    }
-    try {
-        const res = await fetch(`/academics/api/get_degree_semesters/${encodeURIComponent(degreeId)}`);
-        const data = await res.json();
-        setSemesterOptions(Array.isArray(data) ? data : []);
-    } catch (e) {
-        setSemesterOptions([]);
-    }
+    document.getElementById('crhrDetailRow').style.display = 'none';
+    if (!degreeId) { setSemesterOptions([]); return; }
+    const res = await fetch('/academics/api/get_degree_semesters/' + encodeURIComponent(degreeId));
+    const data = await res.json();
+    setSemesterOptions(Array.isArray(data) ? data : []);
 }
 
-function editCR(item) {
-    document.getElementById('pk_id').value = item.id;
-    document.getElementById('c_degree').value = item.fk_degreeid;
-    loadSemesters().then(() => {
-        document.getElementById('c_sem').value = item.fk_semesterid;
-    });
-    document.getElementById('c_crhr').value = item.total_crhr;
-    document.getElementById('btnSave').value = 'UPDATE';
-    window.scrollTo(0, 0);
+function addCrHrRow(minVal, maxVal) {
+    const tbody = document.getElementById('crhrDetailBody');
+    const idx = tbody.rows.length;
+    const tr = tbody.insertRow();
+    tr.className = idx % 2 === 0 ? 'item-style' : 'item-style-alt';
+    tr.innerHTML = `
+        <td align="center">${idx + 1}</td>
+        <td align="center"><input type="number" min="0" name="crhr_min[]" class="textbox w-100" value="${minVal != null ? minVal : 0}" required></td>
+        <td align="center"><input type="number" min="0" name="crhr_max[]" class="textbox w-100" value="${maxVal != null ? maxVal : 0}" required></td>
+        <td align="center"><a href="javascript:void(0)" onclick="this.closest('tr').remove()"><img src="${CRHR_DEL_ICON}" alt="Delete" style="border:0;"></a></td>
+    `;
 }
 
-function resetForm() {
-    document.getElementById('pk_id').value = '';
-    document.getElementById('crhrForm').reset();
+function onSemChange() {
+    const did = document.getElementById('c_degree').value;
+    const sid = document.getElementById('c_sem').value;
+    if (!did || !sid) { document.getElementById('crhrDetailRow').style.display = 'none'; return; }
+    const tbody = document.getElementById('crhrDetailBody');
+    tbody.replaceChildren();
+    addCrHrRow(0, 0);
+    document.getElementById('crhrDetailRow').style.display = '';
     document.getElementById('btnSave').value = 'SAVE';
 }
 
-document.getElementById('c_degree').addEventListener('change', loadSemesters);
+function editCR(id) {
+    fetch('/academics/api/degree_crhr/' + encodeURIComponent(id))
+        .then(r => r.json())
+        .then(async data => {
+            const m = data.master || {};
+            const dtls = data.details || [];
+            document.getElementById('pk_id').value = m.id || id;
+            const dSel = document.getElementById('c_degree');
+            const sSel = document.getElementById('c_sem');
+            dSel.disabled = false; sSel.disabled = false;
+            dSel.value = m.fk_degreeid || '';
+            await onDegreeChange();
+            sSel.value = m.fk_semesterid || '';
+            dSel.disabled = true; sSel.disabled = true;
+            const hd = document.getElementById('hid_degree_id');
+            const hs = document.getElementById('hid_sem_id');
+            hd.disabled = false; hd.value = m.fk_degreeid || '';
+            hs.disabled = false; hs.value = m.fk_semesterid || '';
+
+            const tbody = document.getElementById('crhrDetailBody');
+            tbody.replaceChildren();
+            if (dtls.length > 0) {
+                dtls.forEach(d => addCrHrRow(d.crhrmin, d.crhrmax));
+            } else {
+                addCrHrRow(m.totalmincrhr || 0, 0);
+            }
+            document.getElementById('crhrDetailRow').style.display = '';
+            document.getElementById('btnSave').value = 'UPDATE';
+            window.scrollTo(0, 0);
+        });
+}
+
+function resetForm() {
+    window.location.href = "{{ url_for('academics.degree_crhr') }}";
+}
 </script>
 {% endblock %}

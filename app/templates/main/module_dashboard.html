@@ -1,106 +1,103 @@
 {% extends "base.html" %}
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .fb-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .fb-kpi { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 10px 12px; }
+  .fb-kpi.teal { border-left-color: #0d9488; }
+  .fb-kpi.amber { border-left-color: #d97706; }
+  .fb-kpi-lbl { font-size: 10px; color: #5a6570; font-weight: bold; text-transform: uppercase; }
+  .fb-kpi-val { font-size: 18px; font-weight: bold; color: #1b3a5c; margin-top: 3px; }
+  .fb-charts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 900px) { .fb-charts { grid-template-columns: 1fr; } }
+  .fb-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; }
+  .fb-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; }
+  .dashboard-group { background: #fff; border: 1px solid #cfd8df; border-radius: 4px; overflow: hidden; }
+  .group-header { background: #dce8f5; padding: 8px 12px; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-size: 11.5px; text-transform: uppercase; font-weight: bold; }
+  .group-content { padding: 12px; }
+  .sub-group { margin-bottom: 14px; }
+  .sub-header { color: #1b3a5c; font-weight: bold; font-size: 11px; border-bottom: 1px solid #c5d6e8; padding: 3px 6px; margin-bottom: 6px; background: #f4f8fc; }
+  .link-list { list-style: none; padding: 0; margin: 0 0 0 6px; }
+  .link-list li { margin-bottom: 4px; }
+  .dashboard-link { color: #333; text-decoration: none; font-size: 11px; display: block; padding: 3px 6px; border-radius: 2px; }
+  .dashboard-link:hover { background: #eef5fc; color: #1b3a5c; text-decoration: underline; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="hau-card ajax-card">
-    <div class="tableheading" style="font-size: 15px; display: flex; align-items: center;">
-        {% if current_mod_icon %}
-        <div class="module-icon-circle" style="width: 20px; height: 20px; margin-right: 8px;">
-            <img src="{{ url_for('static', filename='images/' + current_mod_icon) }}" alt="Icon">
-        </div>
-        {% endif %}
-        {{ current_mod.modulename }} DASHBOARD
+  <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+    <span>{{ current_mod.modulename if current_mod else 'Module' }} Dashboard — Overview &amp; Statistics</span>
+    <span style="font-size:10.5px; font-weight:normal;">Location: <b>{{ session.selected_loc_name or session.selected_loc or 'HO' }}</b></span>
+  </div>
+  <div style="padding:14px; background:#f8fafc;">
+    <div class="fb-kpi-row">
+      <div class="fb-kpi"><div class="fb-kpi-lbl">Menu Sections</div><div class="fb-kpi-val" id="fbSections">{{ menu|length }}</div></div>
+      <div class="fb-kpi teal"><div class="fb-kpi-lbl">Accessible Pages</div><div class="fb-kpi-val" id="fbPages">0</div></div>
+      <div class="fb-kpi amber"><div class="fb-kpi-lbl">Sub-Modules</div><div class="fb-kpi-val" id="fbSubs">0</div></div>
     </div>
-    <div style="padding: 20px; background: #fff;">
-        <div style="color: #666; font-size: 11px; margin-bottom: 25px; border-bottom: 1px solid #eee; padding-bottom: 10px;">
-            LOCATION: <span style="font-weight: bold; color: #333;">{{ session.selected_loc_name or 'VC-52' }}</span>
-        </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 25px; align-items: start;">
-            {% for top_name, top_data in menu.items() %}
-            <div class="dashboard-group">
-                <div class="group-header">
-                    {% if top_name|lower == 'master' %}
-                        <i class="fas fa-database me-2"></i>
-                    {% elif top_name|lower == 'transaction' %}
-                        <i class="fas fa-sync-alt me-2"></i>
-                    {% elif top_name|lower == 'reports' %}
-                        <i class="fas fa-file-invoice me-2"></i>
-                    {% else %}
-                        <i class="fas fa-folder me-2"></i>
-                    {% endif %}
-                    <strong>{{ top_name }}</strong>
-                </div>
-                
-                <div class="group-content">
-                    {% for sub_folder in top_data.subs %}
-                    <div class="sub-group">
-                        <div class="sub-header">{{ sub_folder.name }}</div>
-                        <ul class="link-list">
-                            {% for p in sub_folder.pages %}
-                            <li><a href="{{ p.url }}" class="dashboard-link">{{ p.name }}</a></li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+    <div class="fb-charts">
+      <div class="fb-chart-card">
+        <div class="fb-chart-head">Pages by Functional Section</div>
+        <div style="padding:8px;"><div id="fbSecChart" style="height:240px;"></div></div>
+      </div>
+      <div class="fb-chart-card">
+        <div class="fb-chart-head">Module Feature Distribution</div>
+        <div style="padding:8px;"><div id="fbPieChart" style="height:240px;"></div></div>
+      </div>
     </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:16px; align-items:start;">
+      {% for top_name, top_data in menu.items() %}
+      <div class="dashboard-group">
+        <div class="group-header">{{ top_name }}</div>
+        <div class="group-content">
+          {% for sub_folder in top_data.subs %}
+          <div class="sub-group">
+            <div class="sub-header">{{ sub_folder.name }}</div>
+            <ul class="link-list">
+              {% for p in sub_folder.pages %}
+              <li><a href="{{ p.url }}" class="dashboard-link">{{ p.name }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
 </div>
+{% endblock %}
 
-<style>
-    .dashboard-group {
-        background: #fff;
-        border: 1px solid #d4d4d4;
-        border-radius: 3px;
-        overflow: hidden;
-    }
-    .group-header {
-        background: #3c8dbc;
-        padding: 10px 15px;
-        color: #fff;
-        font-size: 12px;
-        text-transform: uppercase;
-        font-weight: bold;
-    }
-    .group-content {
-        padding: 15px;
-    }
-    .sub-group {
-        margin-bottom: 20px;
-    }
-    .sub-header {
-        color: #333;
-        font-weight: bold;
-        font-size: 11px;
-        border-bottom: 1px solid #3c8dbc;
-        padding-bottom: 3px;
-        margin-bottom: 8px;
-        background: #f9f9f9;
-        padding-left: 5px;
-    }
-    .link-list {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-        margin-left: 10px;
-    }
-    .link-list li {
-        margin-bottom: 5px;
-    }
-    .dashboard-link {
-        color: #444;
-        text-decoration: none;
-        font-size: 11px;
-        display: block;
-        padding: 3px 8px;
-        border-radius: 2px;
-        transition: 0.2s;
-    }
-    .dashboard-link:hover {
-        background: #eef7ff;
-        color: #3c8dbc;
-        text-decoration: underline;
-    }
-</style>
+{% block extra_js %}
+<script>
+const FB_MENU_DATA = [
+  {% for top_name, top_data in menu.items() %}
+  { name: {{ top_name | tojson }}, subs: {{ top_data.subs | length }}, pages: {% set ns = namespace(c=0) %}{% for sf in top_data.subs %}{% set ns.c = ns.c + (sf.pages | length) %}{% endfor %}{{ ns.c }} }{% if not loop.last %},{% endif %}
+  {% endfor %}
+];
+document.addEventListener('DOMContentLoaded', function() {
+  const totPages = FB_MENU_DATA.reduce((a, x) => a + x.pages, 0);
+  const totSubs = FB_MENU_DATA.reduce((a, x) => a + x.subs, 0);
+  document.getElementById('fbPages').textContent = totPages;
+  document.getElementById('fbSubs').textContent = totSubs;
+  if (typeof Highcharts === 'undefined' || !FB_MENU_DATA.length) return;
+  Highcharts.setOptions({ credits: { enabled: false } });
+  Highcharts.chart('fbSecChart', {
+    chart: { type: 'column' }, title: { text: '' },
+    xAxis: { categories: FB_MENU_DATA.map(x => x.name) },
+    yAxis: { title: { text: 'Pages' }, min: 0 }, legend: { enabled: false },
+    plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+    series: [{ name: 'Pages', data: FB_MENU_DATA.map(x => x.pages), color: '#2563eb' }]
+  });
+  Highcharts.chart('fbPieChart', {
+    chart: { type: 'pie' }, title: { text: '' },
+    plotOptions: { pie: { innerSize: '52%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.y}' } } },
+    series: [{ name: 'Pages', data: FB_MENU_DATA.map(x => ({ name: x.name, y: x.pages })) }]
+  });
+});
+</script>
 {% endblock %}

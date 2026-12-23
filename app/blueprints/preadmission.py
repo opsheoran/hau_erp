@@ -207,3 +207,96 @@ def dashboard():
         temp_rows=temp_rows, qual_rows=qual_rows,
         pagination=pagination, page_range=get_pagination_range(page, total_pages),
     )
+
+
+@preadmission_bp.route('/api/dashboard_stats')
+def api_preadm_dashboard_stats():
+    from flask import jsonify
+    from app.cache import data_cache
+    session_id = safe_int(request.args.get('session_id'), 0)
+    college_id = safe_int(request.args.get('college_id'), 0)
+    degree_id = safe_int(request.args.get('degree_id'), 0)
+
+    cache_key = ('preadm_dash_v1', session_id, college_id, degree_id)
+    cached, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached)
+
+    # 1. Online payment trend by year
+    pay_rows = DB.fetch_all("""
+        SELECT TOP 8 YEAR(InitiateTime) AS yr,
+               COUNT(*) AS total_txns,
+               SUM(CASE WHEN ResponseCode = '0' OR LOWER(ISNULL(ResponseMessage,'')) LIKE '%succ%' THEN 1 ELSE 0 END) AS ok_txns,
+               ISNULL(SUM(CASE WHEN ResponseCode = '0' OR LOWER(ISNULL(ResponseMessage,'')) LIKE '%succ%' THEN ISNULL(Amount,0) ELSE 0 END), 0) AS ok_amt
+        FROM PA_OnlinePayment_Detail
+        WHERE InitiateTime IS NOT NULL
+        GROUP BY YEAR(InitiateTime)
+        ORDER BY yr DESC
+    """)
+    pay_rows = list(reversed(pay_rows))
+
+    # 2. Payment status split
+    pay_tot = DB.fetch_one("""
+        SELECT
+            SUM(CASE WHEN ResponseCode = '0' OR LOWER(ISNULL(ResponseMessage,'')) LIKE '%succ%' THEN 1 ELSE 0 END) AS ok_cnt,
+            SUM(CASE WHEN NOT (ResponseCode = '0' OR LOWER(ISNULL(ResponseMessage,'')) LIKE '%succ%') THEN 1 ELSE 0 END) AS fail_cnt
+        FROM PA_OnlinePayment_Detail
+    """) or {}
+
+    # 3. College-wise Admissions for selected session
+    where = ["ISNULL(s.IsRegCancel, 0) = 0"]
+    params = []
+    if session_id:
+        where.append("s.fk_adm_session = ?")
+        params.append(session_id)
+    if college_id:
+        where.append("s.fk_collegeid = ?")
+        params.append(college_id)
+    if degree_id:
+        where.append("s.fk_degreeid = ?")
+        params.append(degree_id)
+    w_sql = " AND ".join(where)
+
+    col_rows = DB.fetch_all(f"""
+        SELECT TOP 10 LTRIM(RTRIM(c.collegename)) AS name,
+               SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(s.gender,'')))) IN ('M','MALE') THEN 1 ELSE 0 END) AS male_cnt,
+               SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(s.gender,'')))) IN ('F','FEMALE') THEN 1 ELSE 0 END) AS female_cnt,
+               COUNT(*) AS total_cnt
+        FROM SMS_Student_Mst s
+        INNER JOIN SMS_College_Mst c ON s.fk_collegeid = c.pk_collegeid
+        WHERE {w_sql}
+        GROUP BY c.pk_collegeid, c.collegename
+        ORDER BY total_cnt DESC
+    """, params)
+
+    deg_rows = DB.fetch_all(f"""
+        SELECT TOP 10 LTRIM(RTRIM(d.degreename)) AS name, COUNT(*) AS cnt
+        FROM SMS_Student_Mst s
+        INNER JOIN SMS_Degree_Mst d ON s.fk_degreeid = d.pk_degreeid
+        WHERE {w_sql}
+        GROUP BY d.pk_degreeid, d.degreename
+        ORDER BY cnt DESC
+    """, params)
+
+    payload = {
+        'pay_trend': {
+            'categories': [str(r['yr']) for r in pay_rows],
+            'txns': [int(r['ok_txns'] or 0) for r in pay_rows],
+            'amt_lac': [round(float(r['ok_amt'] or 0) / 100000.0, 2) for r in pay_rows],
+        },
+        'pay_pie': [
+            {'name': 'Successful Payments', 'y': int(pay_tot.get('ok_cnt') or 0), 'color': '#16a34a'},
+            {'name': 'Pending / Failed', 'y': int(pay_tot.get('fail_cnt') or 0), 'color': '#dc2626'},
+        ],
+        'colleges': {
+            'categories': [r['name'] for r in col_rows],
+            'male': [int(r['male_cnt'] or 0) for r in col_rows],
+            'female': [int(r['female_cnt'] or 0) for r in col_rows],
+        },
+        'degrees': {
+            'categories': [r['name'] for r in deg_rows],
+            'counts': [int(r['cnt'] or 0) for r in deg_rows],
+        },
+    }
+    data_cache.set(cache_key, payload, ttl=120)
+    return jsonify(payload)

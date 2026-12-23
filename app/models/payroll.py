@@ -140,7 +140,7 @@ class PayrollModel:
                    CAST(ISNULL(L.balAmount, 0) AS FLOAT) AS BalAmt
             FROM SAL_SalaryLoan_Details L
             LEFT JOIN SAL_Head_Mst H ON H.pk_headid = L.fk_headid
-            WHERE L.fk_salid = ? AND ISNULL(L.amount, 0) > 0
+            WHERE L.fk_salid = ? AND (ISNULL(L.InstalmentAmount, 0) > 0 OR ISNULL(L.amount, 0) > 0)
             ORDER BY H.displayorder, L.fk_headid
         """, [sal_id])
         mst['loans'] = loans

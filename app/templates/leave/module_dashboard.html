@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+  .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .mod-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
+  .mod-field label { font-weight: bold; color: #333; white-space: nowrap; }
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1150px) { .mod-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .mod-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 10px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+  .mod-kpi-val { font-size: 17px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .mod-chart-body { padding: 8px 10px; min-height: 310px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mod-dash-wrap">
+  <div class="mod-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>Leave Management Dashboard — Requests, Approvals &amp; Utilization Analytics</span>
+      <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+    </div>
+    <div class="mod-filter-body">
+      <div class="mod-field">
+        <label for="fYear">Calendar Year :</label>
+        <select id="fYear" class="dropdown w-150">
+          <option value="0">-- All Years --</option>
+          {% for y in years %}
+          <option value="{{ y }}" {% if y == default_year %}selected{% endif %}>{{ y }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fLeaveType">Leave Type :</label>
+        <select id="fLeaveType" class="dropdown w-200">
+          <option value="0">-- All Leave Types --</option>
+          {% for lt in leave_types %}
+          <option value="{{ lt.id }}">{{ lt.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fStatus">Status :</label>
+        <select id="fStatus" class="dropdown w-150">
+          <option value="">-- All Status --</option>
+          <option value="A">Approved</option>
+          <option value="S">Pending</option>
+          <option value="R">Rejected</option>
+        </select>
+      </div>
+      <button type="button" class="button-common" onclick="loadLeaveDash()">VIEW</button>
+      <button type="button" class="button-common" onclick="resetLeaveDash()">RESET</button>
+    </div>
+  </div>
+
+  <div class="mod-kpi-row">
+    <div class="mod-kpi-card">
+      <div class="mod-kpi-lbl">Total Requests</div>
+      <div class="mod-kpi-val" id="kReq">-</div>
+      <div class="mod-kpi-sub" id="kEmpSub">Unique employees</div>
+    </div>
+    <div class="mod-kpi-card green">
+      <div class="mod-kpi-lbl">Approved</div>
+      <div class="mod-kpi-val" id="kApp">-</div>
+      <div class="mod-kpi-sub" id="kAppRate">Approval rate</div>
+    </div>
+    <div class="mod-kpi-card amber">
+      <div class="mod-kpi-lbl">Pending Approval</div>
+      <div class="mod-kpi-val" id="kPend">-</div>
+      <div class="mod-kpi-sub">Awaiting officer action</div>
+    </div>
+    <div class="mod-kpi-card teal">
+      <div class="mod-kpi-lbl">Total Leave Days</div>
+      <div class="mod-kpi-val" id="kDays">-</div>
+      <div class="mod-kpi-sub">Aggregate duration</div>
+    </div>
+    <div class="mod-kpi-card indigo">
+      <div class="mod-kpi-lbl">Adjustments</div>
+      <div class="mod-kpi-val" id="kAdj">-</div>
+      <div class="mod-kpi-sub">Adjustment requests</div>
+    </div>
+    <div class="mod-kpi-card rose">
+      <div class="mod-kpi-lbl">Leave Encashments</div>
+      <div class="mod-kpi-val" id="kEnc">-</div>
+      <div class="mod-kpi-sub" id="kEncDays">Encashed days</div>
+    </div>
+  </div>
+
+  <div class="mod-charts-grid">
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Monthly Leave Requests &amp; Days Trend</span></div>
+      <div class="mod-chart-body"><div id="chMonthly" style="height:300px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Leave Request Approval Status Breakdown</span></div>
+      <div class="mod-chart-body"><div id="chStatus" style="height:300px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Leave Type Distribution (Top 10 by Requests)</span></div>
+      <div class="mod-chart-body"><div id="chLeaveTypes" style="height:300px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Top Departments by Leave Requests</span></div>
+      <div class="mod-chart-body"><div id="chDepts" style="height:300px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Year-over-Year Leave Request Volume</span></div>
+      <div class="mod-chart-body"><div id="chYearly" style="height:300px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Leave Days Consumed by Leave Type (Top 10)</span></div>
+      <div class="mod-chart-body"><div id="chTypeDays" style="height:300px;"></div></div>
+    </div>
+  </div>
+
+  <div class="mod-chart-card">
+    <div class="mod-chart-head"><span>Department-wise Leave Summary</span></div>
+    <div style="padding:10px; overflow-x:auto;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:5%;">S.No.</th>
+            <th style="text-align:left;">Department</th>
+            <th style="text-align:right;">Employees</th>
+            <th style="text-align:right;">Total Requests</th>
+            <th style="text-align:right;">Approved</th>
+            <th style="text-align:right;">Pending</th>
+            <th style="text-align:right;">Total Days</th>
+          </tr>
+        </thead>
+        <tbody id="leaveTableBody">
+          <tr><td colspan="7" style="text-align:center;">Loading leave statistics...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const DEFAULT_LEAVE_YEAR = "{{ default_year }}";
+function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
+
+function loadLeaveDash() {
+  const st = document.getElementById('dashStatus');
+  st.textContent = 'Loading...';
+  const qs = new URLSearchParams({
+    year: document.getElementById('fYear').value,
+    leave_type_id: document.getElementById('fLeaveType').value,
+    status: document.getElementById('fStatus').value
+  });
+  fetch('/leave/api/dashboard_stats?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      st.textContent = 'Updated';
+      const k = d.kpi || {};
+      document.getElementById('kReq').textContent = fmtNum(k.total_req);
+      document.getElementById('kEmpSub').textContent = fmtNum(k.unique_emp) + ' employees applied';
+      document.getElementById('kApp').textContent = fmtNum(k.approved_cnt);
+      document.getElementById('kAppRate').textContent = (k.approval_rate || 0) + '% approval rate';
+      document.getElementById('kPend').textContent = fmtNum(k.pending_cnt);
+      document.getElementById('kDays').textContent = fmtNum(k.total_days);
+      document.getElementById('kAdj').textContent = fmtNum(k.adj_cnt);
+      document.getElementById('kEnc').textContent = fmtNum(k.enc_cnt);
+      document.getElementById('kEncDays').textContent = fmtNum(k.enc_days) + ' days encashed';
+
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+
+      Highcharts.chart('chMonthly', {
+        chart: { type: 'areaspline' },
+        title: { text: '' },
+        xAxis: { categories: (d.monthly || {}).categories || [] },
+        yAxis: { title: { text: 'Count / Days' }, min: 0 },
+        series: [
+          { name: 'Requests', data: (d.monthly || {}).requests || [], color: '#2563eb', fillOpacity: 0.15 },
+          { name: 'Leave Days', data: (d.monthly || {}).days || [], color: '#0d9488', fillOpacity: 0.12 }
+        ]
+      });
+
+      Highcharts.chart('chStatus', {
+        chart: { type: 'pie' },
+        title: { text: '' },
+        plotOptions: { pie: { innerSize: '55%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } },
+        series: [{ name: 'Requests', data: d.status_pie || [] }]
+      });
+
+      Highcharts.chart('chLeaveTypes', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.leave_types || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Requests' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Requests', data: (d.leave_types || {}).requests || [], color: '#4f46e5' }]
+      });
+
+      Highcharts.chart('chDepts', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.dept_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Requests' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Requests', data: (d.dept_chart || {}).requests || [], color: '#0d9488' }]
+      });
+
+      Highcharts.chart('chYearly', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { categories: (d.yearly || {}).categories || [] },
+        yAxis: { title: { text: 'Leave Requests' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Requests', data: (d.yearly || {}).requests || [], color: '#2563eb' }]
+      });
+
+      Highcharts.chart('chTypeDays', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { categories: (d.leave_types || {}).categories || [], labels: { rotation: -25, style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Total Days' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Days', data: (d.leave_types || {}).days || [], color: '#d97706' }]
+      });
+
+      const tb = document.getElementById('leaveTableBody');
+      const rows = d.dept_table || [];
+      if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="7" style="text-align:center;">No leave records found for selected filters.</td></tr>';
+      } else {
+        tb.innerHTML = rows.map((r, i) => `
+          <tr>
+            <td style="text-align:center;">${i + 1}</td>
+            <td>${r.dept_name}</td>
+            <td style="text-align:right;">${fmtNum(r.employees)}</td>
+            <td style="text-align:right; font-weight:bold;">${fmtNum(r.requests)}</td>
+            <td style="text-align:right; color:#166534;">${fmtNum(r.approved)}</td>
+            <td style="text-align:right; color:#b45309;">${fmtNum(r.pending)}</td>
+            <td style="text-align:right;">${fmtNum(r.days)}</td>
+          </tr>
+        `).join('');
+      }
+    })
+    .catch(() => { st.textContent = 'Error loading data'; });
+}
+
+function resetLeaveDash() {
+  document.getElementById('fYear').value = DEFAULT_LEAVE_YEAR;
+  document.getElementById('fLeaveType').value = '0';
+  document.getElementById('fStatus').value = '';
+  loadLeaveDash();
+}
+
+document.addEventListener('DOMContentLoaded', loadLeaveDash);
+</script>
+{% endblock %}

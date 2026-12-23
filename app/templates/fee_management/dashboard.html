@@ -1,0 +1,463 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .fee-dash-wrap {
+    padding: 4px 2px 18px 2px;
+    font-family: Verdana, Arial, Helvetica, sans-serif;
+  }
+  .fee-filter-card {
+    background: #ffffff;
+    border: 1px solid #d5dde5;
+    border-radius: 5px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  }
+  .fee-filter-body {
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .fee-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .fee-field label {
+    font-weight: bold;
+    color: #333;
+    white-space: nowrap;
+  }
+  .fee-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 1150px) { .fee-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .fee-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .fee-kpi-card {
+    background: #ffffff;
+    border: 1px solid #d5dde5;
+    border-left: 4px solid #0d9488;
+    border-radius: 4px;
+    padding: 10px 12px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  }
+  .fee-kpi-card.blue   { border-left-color: #2563eb; }
+  .fee-kpi-card.indigo { border-left-color: #4f46e5; }
+  .fee-kpi-card.amber  { border-left-color: #d97706; }
+  .fee-kpi-card.rose   { border-left-color: #e11d48; }
+  .fee-kpi-card.slate  { border-left-color: #475569; }
+  .fee-kpi-lbl {
+    font-size: 10px;
+    color: #5a6570;
+    font-weight: bold;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .fee-kpi-val {
+    font-size: 17px;
+    font-weight: bold;
+    color: #1b3a5c;
+    line-height: 1.2;
+  }
+  .fee-kpi-sub {
+    font-size: 10px;
+    color: #555;
+    margin-top: 3px;
+  }
+  .fee-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 980px) { .fee-charts-grid { grid-template-columns: 1fr; } }
+  .fee-chart-card {
+    border: 1px solid #cfd8df;
+    border-radius: 5px;
+    background: #ffffff;
+    overflow: hidden;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  }
+  .fee-chart-head {
+    background: #dce8f5;
+    color: #1b3a5c;
+    border-bottom: 1px solid #b8cde3;
+    font-weight: bold;
+    font-size: 11px;
+    padding: 7px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .fee-chart-body {
+    padding: 8px 10px;
+    min-height: 310px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fee-dash-wrap">
+  <div class="fee-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>Fee Management Dashboard — Collection Analytics &amp; Statistics</span>
+      <span id="feeDashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+    </div>
+    <div class="fee-filter-body">
+      <div class="fee-field">
+        <label for="fSession">Academic Session :</label>
+        <select id="fSession" class="dropdown w-150">
+          {% for s in sessions %}
+          <option value="{{ s.id }}" {% if s.id == default_session %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fee-field">
+        <label for="fCollege">College :</label>
+        <select id="fCollege" class="dropdown w-220">
+          <option value="">-- All Colleges --</option>
+          {% for c in colleges %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fee-field">
+        <label for="fDegree">Degree :</label>
+        <select id="fDegree" class="dropdown w-200">
+          <option value="">-- All Degrees --</option>
+          {% for d in degrees %}
+          <option value="{{ d.id }}">{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fee-field">
+        <label for="fMode">Payment Mode :</label>
+        <select id="fMode" class="dropdown w-120">
+          <option value="">All Modes</option>
+          <option value="O">Online Only</option>
+          <option value="OTHER">Cash / DD / Bank</option>
+        </select>
+      </div>
+      <div class="fee-field">
+        <button type="button" class="button-common" onclick="loadFeeDashboard()">VIEW</button>
+        <button type="button" class="button-common button-secondary" onclick="resetFeeDashboard()">RESET</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6 Live Fee KPI Cards -->
+  <div class="fee-kpi-row">
+    <div class="fee-kpi-card">
+      <div class="fee-kpi-lbl">Total Fee Collected</div>
+      <div class="fee-kpi-val" id="kpiCollected">-</div>
+      <div class="fee-kpi-sub" id="kpiCollectedSub">Session Total</div>
+    </div>
+    <div class="fee-kpi-card blue">
+      <div class="fee-kpi-lbl">Fee Receipts</div>
+      <div class="fee-kpi-val" id="kpiReceipts">-</div>
+      <div class="fee-kpi-sub" id="kpiReceiptsSub">Avg / Receipt</div>
+    </div>
+    <div class="fee-kpi-card indigo">
+      <div class="fee-kpi-lbl">Students Paid</div>
+      <div class="fee-kpi-val" id="kpiStudents">-</div>
+      <div class="fee-kpi-sub" id="kpiStudentsSub">Unique Students</div>
+    </div>
+    <div class="fee-kpi-card amber">
+      <div class="fee-kpi-lbl">Online Share</div>
+      <div class="fee-kpi-val" id="kpiOnline">-</div>
+      <div class="fee-kpi-sub" id="kpiOnlineSub">Digital Transactions</div>
+    </div>
+    <div class="fee-kpi-card slate">
+      <div class="fee-kpi-lbl">Collection Rate</div>
+      <div class="fee-kpi-val" id="kpiRate">-</div>
+      <div class="fee-kpi-sub" id="kpiRateSub">Collected vs Due</div>
+    </div>
+    <div class="fee-kpi-card rose">
+      <div class="fee-kpi-lbl">Exemptions / Fine</div>
+      <div class="fee-kpi-val" id="kpiExemp">-</div>
+      <div class="fee-kpi-sub" id="kpiExempSub">Late Fine Collected</div>
+    </div>
+  </div>
+
+  <!-- 6 Interactive Highcharts Graphs -->
+  <div class="fee-charts-grid">
+    <div class="fee-chart-card">
+      <div class="fee-chart-head">
+        <span>Session-wise Fee Collection Growth (₹ in Lakhs)</span>
+      </div>
+      <div class="fee-chart-body" id="chartSessionTrend"></div>
+    </div>
+
+    <div class="fee-chart-card">
+      <div class="fee-chart-head">
+        <span>College-wise Fee Collection (Top 10, ₹ in Lakhs)</span>
+      </div>
+      <div class="fee-chart-body" id="chartCollegeFee"></div>
+    </div>
+
+    <div class="fee-chart-card">
+      <div class="fee-chart-head">
+        <span>Top Fee Heads Revenue Share (₹ in Lakhs)</span>
+      </div>
+      <div class="fee-chart-body" id="chartHeadWise"></div>
+    </div>
+
+    <div class="fee-chart-card">
+      <div class="fee-chart-head">
+        <span>Degree-wise Fee Collection (Top 10, ₹ in Lakhs)</span>
+      </div>
+      <div class="fee-chart-body" id="chartDegreeFee"></div>
+    </div>
+
+    <div class="fee-chart-card">
+      <div class="fee-chart-head">
+        <span>Month-wise Collection Flow in Session (₹ in Lakhs)</span>
+      </div>
+      <div class="fee-chart-body" id="chartMonthlyFlow"></div>
+    </div>
+
+    <div class="fee-chart-card">
+      <div class="fee-chart-head">
+        <span>Payment Mode Breakdown</span>
+      </div>
+      <div class="fee-chart-body" id="chartPayModes"></div>
+    </div>
+  </div>
+
+  <!-- College-wise Fee Collection Summary Table -->
+  <div class="hau-card" style="padding:10px 12px;">
+    <div class="tablesubheading">College-wise Fee Collection Summary (Top 12)</div>
+    <table class="table-grid-view" id="tblFeeCollegeSummary">
+      <thead>
+        <tr class="header-style">
+          <th width="6%">S.No.</th>
+          <th>College</th>
+          <th width="11%">Students Paid</th>
+          <th width="10%">Receipts</th>
+          <th width="16%">Due Amount (₹)</th>
+          <th width="16%">Collected (₹)</th>
+          <th width="13%">Exemption (₹)</th>
+        </tr>
+      </thead>
+      <tbody id="feeCollegeBody">
+        <tr><td colspan="7" align="center" style="padding:12px; color:#666;">Loading fee analytics...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const DEFAULT_SESS = "{{ default_session }}";
+
+function _fmtInt(n) {
+  return Math.round(Number(n || 0)).toLocaleString('en-IN');
+}
+function _fmtRs(n) {
+  return Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function _fmtShortRs(n) {
+  const v = Number(n || 0);
+  if (v >= 10000000) return '₹' + (v / 10000000).toFixed(2) + ' Cr';
+  if (v >= 100000) return '₹' + (v / 100000).toFixed(2) + ' L';
+  return '₹' + _fmtInt(v);
+}
+
+function renderCollegeTable(rows) {
+  const tbody = document.getElementById('feeCollegeBody');
+  tbody.replaceChildren();
+  if (!rows || !rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 7;
+    td.align = 'center';
+    td.style.padding = '12px';
+    td.textContent = 'No fee collections found for the selected criteria.';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  rows.forEach(function(r, idx) {
+    const tr = document.createElement('tr');
+    tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+    const cells = [
+      { v: String(idx + 1), a: 'center' },
+      { v: r.college, a: 'left', bold: true },
+      { v: _fmtInt(r.students), a: 'right' },
+      { v: _fmtInt(r.receipts), a: 'right' },
+      { v: _fmtRs(r.due_amt), a: 'right' },
+      { v: _fmtRs(r.pay_amt), a: 'right', bold: true },
+      { v: _fmtRs(r.exemp_amt), a: 'right' }
+    ];
+    cells.forEach(function(c) {
+      const td = document.createElement('td');
+      td.align = c.a;
+      if (c.bold) td.style.fontWeight = 'bold';
+      td.textContent = c.v;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+function renderFeeCharts(data) {
+  const k = data.kpi || {};
+  document.getElementById('kpiCollected').textContent = _fmtShortRs(k.pay_amt);
+  document.getElementById('kpiCollectedSub').textContent = '₹' + _fmtInt(k.pay_amt);
+  document.getElementById('kpiReceipts').textContent = _fmtInt(k.receipts);
+  document.getElementById('kpiReceiptsSub').textContent = 'Avg: ₹' + _fmtInt(k.avg_receipt) + ' / receipt';
+  document.getElementById('kpiStudents').textContent = _fmtInt(k.students);
+  document.getElementById('kpiStudentsSub').textContent = 'Unique Fee Payers';
+  const onlinePct = k.receipts ? ((k.online_cnt * 100) / k.receipts).toFixed(1) + '%' : '0.0%';
+  document.getElementById('kpiOnline').textContent = onlinePct;
+  document.getElementById('kpiOnlineSub').textContent = _fmtInt(k.online_cnt) + ' online (' + _fmtShortRs(k.online_amt) + ')';
+  document.getElementById('kpiRate').textContent = Number(k.collection_pct || 0).toFixed(1) + '%';
+  document.getElementById('kpiRateSub').textContent = 'Due: ' + _fmtShortRs(k.due_amt);
+  document.getElementById('kpiExemp').textContent = _fmtShortRs(k.exemp_amt);
+  document.getElementById('kpiExempSub').textContent = 'Late Fine: ' + _fmtShortRs(k.fine_amt);
+
+  renderCollegeTable(data.college_wise || []);
+  if (typeof Highcharts === 'undefined') return;
+  const commonCredits = { enabled: false };
+
+  // 1. Multi-year Session-wise Trend
+  const st = data.session_trend || [];
+  Highcharts.chart('chartSessionTrend', {
+    chart: { type: 'areaspline', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    legend: { enabled: false },
+    xAxis: { categories: st.map(x => x.sess), labels: { style: { fontSize: '9.5px' } } },
+    yAxis: { min: 0, title: { text: '₹ in Lakhs' } },
+    tooltip: { pointFormat: 'Collected: <b>₹{point.y:.2f} L</b>' },
+    plotOptions: {
+      areaspline: {
+        fillOpacity: 0.2,
+        dataLabels: { enabled: true, format: '₹{y:.0f}L', style: { fontSize: '9.5px' } }
+      }
+    },
+    series: [{ name: 'Fee Collected', data: st.map(x => x.pay_lakh), color: '#0d9488' }]
+  });
+
+  // 2. College-wise Bar Chart
+  const cols = (data.college_wise || []).slice(0, 10);
+  Highcharts.chart('chartCollegeFee', {
+    chart: { type: 'bar', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    legend: { enabled: false },
+    xAxis: { categories: cols.map(x => x.college), labels: { style: { fontSize: '9.5px' } } },
+    yAxis: { min: 0, title: { text: '₹ in Lakhs' } },
+    tooltip: { valuePrefix: '₹', valueSuffix: ' L' },
+    plotOptions: { bar: { dataLabels: { enabled: true, format: '₹{y:.1f}L', style: { fontSize: '9.5px' } } } },
+    series: [{ name: 'Collected', data: cols.map(x => x.pay_lakh), color: '#2563eb' }]
+  });
+
+  // 3. Top Fee Heads Donut
+  const hColors = ['#2563eb', '#0d9488', '#d97706', '#7c3aed', '#e11d48', '#0284c7', '#16a34a', '#64748b'];
+  const heads = (data.head_wise || []).map((h, i) => ({
+    name: h.head, y: h.pay_lakh, color: hColors[i % hColors.length]
+  }));
+  Highcharts.chart('chartHeadWise', {
+    chart: { type: 'pie', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    tooltip: { pointFormat: '<b>₹{point.y:.2f} L</b> ({point.percentage:.1f}%)' },
+    plotOptions: {
+      pie: {
+        innerSize: '46%',
+        dataLabels: { enabled: true, format: '<b>{point.name}</b>: ₹{point.y:.1f}L', style: { fontSize: '9.5px' } }
+      }
+    },
+    series: [{ name: 'Fee Head', data: heads }]
+  });
+
+  // 4. Degree-wise Column Chart
+  const degs = data.degree_wise || [];
+  const dColors = ['#3c8dbc', '#0d9488', '#4f46e5', '#d97706', '#e11d48', '#0284c7', '#7c3aed', '#16a34a', '#f59e0b', '#64748b'];
+  Highcharts.chart('chartDegreeFee', {
+    chart: { type: 'column', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    legend: { enabled: false },
+    xAxis: { categories: degs.map(x => x.degree), labels: { rotation: -22, style: { fontSize: '9px' } } },
+    yAxis: { min: 0, title: { text: '₹ in Lakhs' } },
+    tooltip: { valuePrefix: '₹', valueSuffix: ' L' },
+    plotOptions: { column: { colorByPoint: true, colors: dColors, dataLabels: { enabled: true, format: '₹{y:.0f}L', style: { fontSize: '9px' } } } },
+    series: [{ name: 'Collected', data: degs.map(x => x.pay_lakh) }]
+  });
+
+  // 5. Monthly Collection Flow
+  const mf = data.monthly_flow || [];
+  Highcharts.chart('chartMonthlyFlow', {
+    chart: { type: 'column', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    legend: { enabled: false },
+    xAxis: { categories: mf.map(x => x.label), labels: { style: { fontSize: '9.5px' } } },
+    yAxis: { min: 0, title: { text: '₹ in Lakhs' } },
+    tooltip: { valuePrefix: '₹', valueSuffix: ' L' },
+    plotOptions: { column: { dataLabels: { enabled: true, format: '₹{y:.1f}L', style: { fontSize: '9px' } } } },
+    series: [{ name: 'Monthly Collection', data: mf.map(x => x.pay_lakh), color: '#4f46e5' }]
+  });
+
+  // 6. Payment Mode Split
+  const pmColors = ['#0d9488', '#f59e0b', '#2563eb', '#e11d48', '#64748b'];
+  const pms = (data.pay_modes || []).map((p, i) => ({
+    name: p.mode + ' (' + _fmtInt(p.cnt) + ')', y: p.pay_lakh, color: pmColors[i % pmColors.length]
+  }));
+  Highcharts.chart('chartPayModes', {
+    chart: { type: 'pie', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    tooltip: { pointFormat: '<b>₹{point.y:.2f} L</b> ({point.percentage:.1f}%)' },
+    plotOptions: {
+      pie: {
+        dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%', style: { fontSize: '10px' } }
+      }
+    },
+    series: [{ name: 'Mode', data: pms }]
+  });
+}
+
+async function loadFeeDashboard() {
+  const st = document.getElementById('feeDashStatus');
+  st.textContent = 'Loading...';
+  const params = new URLSearchParams({
+    session_id: document.getElementById('fSession').value || '',
+    college_id: document.getElementById('fCollege').value || '',
+    degree_id: document.getElementById('fDegree').value || '',
+    pay_mode: document.getElementById('fMode').value || ''
+  });
+  try {
+    const res = await fetch('/fee/api/dashboard_stats?' + params.toString());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    renderFeeCharts(data);
+    st.textContent = 'Loaded (' + _fmtInt(data.kpi.receipts) + ' receipts)';
+  } catch (e) {
+    st.textContent = 'Failed to load fee statistics';
+  }
+}
+
+function resetFeeDashboard() {
+  document.getElementById('fSession').value = DEFAULT_SESS;
+  document.getElementById('fCollege').value = '';
+  document.getElementById('fDegree').value = '';
+  document.getElementById('fMode').value = '';
+  loadFeeDashboard();
+}
+
+document.addEventListener('DOMContentLoaded', loadFeeDashboard);
+</script>
+{% endblock %}

@@ -384,7 +384,7 @@
               <td>{{ r.manual_vno or '' }}</td><td>{{ r.voucher_date or '-' }}</td><td>{{ r.fund_type }}</td>
               <td align="left">{{ r.scheme_name }}</td><td align="right"><b>{{ '%.2f'|format(r.amount or 0) }}</b></td>
               <td>{{ r.voucher_type }}</td><td align="left">{{ (r.narration or '')[:80] }}</td>
-              <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" style="color:#1b5e20;">View Details</a></td>
+              <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" style="color:#1b5e20;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a></td>
               <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"> Print</a></td>
             </tr>
             {% else %}<tr><td colspan="12" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}

@@ -1,186 +1,288 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="hau-card ajax-card">
+    <form method="POST" id="degreeForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="SAVE">
+        <input type="hidden" name="pk_id" id="pk_id">
 
-<!-- SAVE FORM -->
-<form method="POST" id="degreeForm">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="action" value="SAVE">
-    <input type="hidden" name="pk_id" id="pk_id">
-    
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-        <tbody>
-            <tr>
-                <td class="tableheading" colspan="6">
-                    <span class="mainheadingborderbottom">Degree Master</span>
-                </td>
-            </tr>
-            <tr><td colspan="6" height="10"></td></tr>
-            
-            <tr>
-                <td class="vtext" width="15%">Degree Name</td>
-                <td class="colon">:</td>
-                <td width="30%">
-                    <input type="text" name="name" id="d_name" class="textbox w-250" maxlength="99" required>
-                    <span class="required">*</span>
-                </td>
-                <td class="vtext" width="15%">Degree Description</td>
-                <td class="colon">:</td>
-                <td width="35%">
-                    <input type="text" name="desc" id="d_desc" class="textbox w-250" maxlength="199" required>
-                    <span class="required">*</span>
-                </td>
-            </tr>
-            
-            <tr>
-                <td class="vtext">Degree Name (Hindi)</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="text" name="hindi_name" id="d_hindi" class="textbox w-250" required>
-                    <span class="required">*</span>
-                </td>
-                <td colspan="3"></td>
-            </tr>
-            
-            <tr>
-                <td class="vtext">Degree Type</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="type_id" id="d_type" class="textbox w-200 w-200" required>
-                        <option value="">-- Select Degree Type --</option>
-                        {% for t in lookups.types %}<option value="{{ t.pk_degreetypeid }}">{{ t.degreetype }}</option>{% endfor %}
-                    </select> <span class="required">*</span>
-                </td>
-                <td class="vtext">Degree Code</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="text" name="code" id="d_code" class="textbox w-150" maxlength="20" required>
-                    <span class="required">*</span>
-                </td>
-            </tr>
-            
-            <tr>
-                <td class="vtext">Min. Class</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="number" name="min_sem" id="d_min" class="textbox w-100" value="1" required>
-                    <span class="required">*</span>
-                </td>
-                <td class="vtext">Max. Class</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="number" name="max_sem" id="d_max" class="textbox w-100" value="8" required>
-                    <span class="required">*</span>
-                </td>
-            </tr>
-            
-            <tr>
-                <td class="vtext">Is Department Required?</td>
-                <td class="colon">:</td>
-                <td>
-                    <label style="font-weight:normal; font-size:11px;"><input type="checkbox" name="deptreq" id="d_deptreq"> YES</label>
-                </td>
-                <td class="vtext">Is PhD?</td>
-                <td class="colon">:</td>
-                <td>
-                    <label style="font-weight:normal; font-size:11px;"><input type="checkbox" name="isphd" id="d_isphd"> YES</label>
-                </td>
-            </tr>
-            
-            <tr><td colspan="6" height="15"></td></tr>
-            
-            <tr>
-                <td colspan="2"></td>
-                <td colspan="4">
-                    <input type="submit" value="SAVE" id="btnSave" class="button-common">
-                    <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:10px;">
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</form>
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tableheading" colspan="6">
+                        <span class="mainheadingborderbottom">Degree Master</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="8"></td></tr>
 
-<br>
+                <tr>
+                    <td class="vtext" width="16%">Degree Name</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <input type="text" name="name" id="d_name" class="textbox w-250" maxlength="99" required>
+                        <span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Degree Description</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" name="desc" id="d_desc" class="textbox w-250" maxlength="199" required>
+                        <span class="required">*</span>
+                    </td>
+                </tr>
 
-<!-- LIST VIEW -->
-<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-    <tbody>
-        <tr>
-            <td class="tablesubheading" colspan="5">
-                <span class="subheadingborderbottom">List of Degrees</span>
-            </td>
-        </tr>
-        <tr><td colspan="5" height="10"></td></tr>
-        <tr>
-            <td colspan="5">
-                <table class="table-grid-view" width="100%">
-                    <thead>
-                        <tr class="header-style">
-                            <th width="5%">S.No.</th>
-                            <th width="18%">Degree Name</th>
-                            <th width="18%">Degree Name (Hindi)</th>
-                            <th width="20%">Degree Description</th>
-                            <th width="12%">Degree Code</th>
-                            <th width="10%">Degree Type</th>
-                            <th width="7%">Is Dept Req?</th>
-                            <th width="5%">EDIT</th>
-                            <th width="5%">DELETE</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in items %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="left">
-                            <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
-                            <td>{{ item.degreename }}</td>
-                            <td style="font-family:'Mangal','Arial Unicode MS',sans-serif;">{{ item.degreename_hindi or '' }}</td>
-                            <td>{{ item.degree_desc }}</td>
-                            <td>{{ item.DegreeCode }}</td>
-                            <td>{{ item.degreetype }}</td>
-                            <td align="center">{{ 'YES' if item.isdepartmentreq else 'NO' }}</td>
-                            <td align="center">
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editD({{ item|tojson }})'>
-                            </td>
-                            <td align="center">
-                                <form method="POST" onsubmit="return confirm('Are you sure you want to delete this degree?');" style="display:inline;">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="action" value="DELETE">
-                                    <input type="hidden" name="id" value="{{ item.pk_degreeid }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
-                                </form>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-                
-                {% if pagination.total_pages > 1 %}
-                {% include "includes/pagination.html" %}
-                {% endif %}
-            </td>
-        </tr>
-    </tbody>
-</table>
+                <tr>
+                    <td class="vtext">Degree Name (Hindi)</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <input type="text" name="hindi_name" id="d_hindi" class="textbox w-250" required>
+                        <span class="required">*</span>
+                    </td>
+                </tr>
 
+                <tr>
+                    <td class="vtext">Degree Type</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="type_id" id="d_type" class="dropdown w-200" required>
+                            <option value="">-- Select Degree Type --</option>
+                            {% for t in lookups.types %}<option value="{{ t.pk_degreetypeid }}">{{ t.degreetype }}</option>{% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext">Degree Code</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="text" name="code" id="d_code" class="textbox w-150" maxlength="20" required>
+                        <span class="required">*</span>
+                    </td>
+                </tr>
+
+                <tr>
+                    <td class="vtext">Min. Class</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="number" name="min_sem" id="d_min" class="textbox w-100" required>
+                        <span class="required">*</span>
+                    </td>
+                    <td class="vtext">Max. Class</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="number" name="max_sem" id="d_max" class="textbox w-100" required>
+                        <span class="required">*</span>
+                    </td>
+                </tr>
+
+                <tr>
+                    <td class="vtext">Is Department Required?</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <label style="font-weight:normal; font-size:11px;"><input type="checkbox" name="deptreq" id="d_deptreq"> YES</label>
+                    </td>
+                    <td class="vtext">Is PhD?</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <label style="font-weight:normal; font-size:11px;"><input type="checkbox" name="isphd" id="d_isphd"> YES</label>
+                    </td>
+                </tr>
+
+                <tr><td colspan="6" height="8"></td></tr>
+
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4">
+                        <input type="submit" value="SAVE" id="btnSave" class="button-common">
+                        <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:6px;">
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="6" style="padding: 6px 12px; color:#b94a48; font-size:11px; font-weight:bold;">
+                        * * After saving the degree for the first time, please edit and save the degree details to define the degree rules
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+
+    <!-- DEGREE CONFIGURATION DETAILS (SESSION WISE) — Revealed on Edit matching live -->
+    <div id="degConfigSection" style="display:none; margin-top:12px; padding: 0 6px;">
+        <form method="POST" id="degConfigForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE_CONFIG">
+            <input type="hidden" name="cfg_degree_id" id="cfg_degree_id">
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">Degree Configuration Details(Session Wise)</span>
+            </div>
+            <table class="table-grid-view" width="100%" style="margin-top:6px;">
+                <thead>
+                    <tr class="header-style">
+                        <th width="5%">S.No.</th>
+                        <th width="18%">Session From</th>
+                        <th width="18%">Session To</th>
+                        <th width="12%">Max Fail Subjects</th>
+                        <th width="10%">Grading</th>
+                        <th width="10%">Attempts</th>
+                        <th width="11%">OGPA/CGPA</th>
+                        <th width="10%">Report Order</th>
+                        <th width="6%">DELETE</th>
+                    </tr>
+                </thead>
+                <tbody id="degConfigBody"></tbody>
+            </table>
+            <div style="margin-top:8px;">
+                <input type="button" value="ADD NEW DETAIL" class="button-common" onclick="addConfigRow(null)">
+                <input type="submit" value="SAVE CONFIG DETAIL" class="button-common" style="margin-left:5px;">
+                <input type="button" value="RESET DETAIL" class="button-common" style="margin-left:5px;" onclick="reloadConfigRows()">
+            </div>
+        </form>
+    </div>
+
+    <div style="margin-top: 16px;">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tablesubheading" colspan="6">
+                        <span class="subheadingborderbottom">List of Degrees</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="6"></td></tr>
+                <tr>
+                    <td colspan="6">
+                        <table class="table-grid-view" width="100%">
+                            <thead>
+                                <tr class="header-style">
+                                    <th width="5%">S.No.</th>
+                                    <th width="22%">Degree Name</th>
+                                    <th width="27%">Degree Description</th>
+                                    <th width="12%">Degree Code</th>
+                                    <th width="12%">Degree Type</th>
+                                    <th width="12%">Is Department Required?</th>
+                                    <th width="5%">EDIT</th>
+                                    <th width="5%">DELETE</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in items %}
+                                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="left">
+                                    <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                                    <td>{{ item.degreename }}</td>
+                                    <td>{{ item.degree_desc or '' }}</td>
+                                    <td>{{ item.DegreeCode or '' }}</td>
+                                    <td>{{ item.degreetype or '' }}</td>
+                                    <td align="center">{{ 'YES' if item.isdepartmentreq else 'NO' }}</td>
+                                    <td align="center">
+                                        <a href="javascript:void(0)" onclick='editD({{ item|tojson }})' title="Edit">
+                                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:0;">
+                                        </a>
+                                    </td>
+                                    <td align="center">
+                                        <form method="POST" onsubmit="return confirm('Are you sure you want to delete this degree?');" style="display:inline;">
+                                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="action" value="DELETE">
+                                            <input type="hidden" name="id" value="{{ item.pk_degreeid }}">
+                                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+
+                        {% if pagination.total_pages > 1 %}
+                        {% include "includes/pagination.html" %}
+                        {% endif %}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
 <script>
+const DEG_SESSIONS = {{ lookups.sessions|tojson }};
+const DEG_DEL_ICON = "{{ url_for('static', filename='images/Delete.gif') }}";
+let currentEditDegId = null;
+
+function _buildSessionSelect(name, placeholder, selectedId) {
+    const sel = document.createElement('select');
+    sel.name = name;
+    sel.className = 'dropdown';
+    sel.style.width = '100%';
+    sel.appendChild(new Option(placeholder, ''));
+    DEG_SESSIONS.forEach(s => {
+        const o = new Option(s.name || '', s.id);
+        if (selectedId && String(selectedId) === String(s.id)) o.selected = true;
+        sel.appendChild(o);
+    });
+    return sel;
+}
+
+function addConfigRow(row) {
+    const tbody = document.getElementById('degConfigBody');
+    const idx = tbody.rows.length;
+    const tr = tbody.insertRow();
+    tr.className = idx % 2 === 0 ? 'item-style' : 'item-style-alt';
+
+    const tdSno = tr.insertCell(); tdSno.align = 'center'; tdSno.textContent = String(idx + 1);
+    const tdSf = tr.insertCell(); tdSf.appendChild(_buildSessionSelect('cfg_session_from[]', '--Select Session From--', row ? row.Session_From : ''));
+    const tdSt = tr.insertCell(); tdSt.appendChild(_buildSessionSelect('cfg_session_to[]', '--Select Session To--', row ? row.Session_Upto : ''));
+
+    const mkNum = (name, val, step) => {
+        const td = tr.insertCell(); td.align = 'center';
+        const inp = document.createElement('input');
+        inp.type = 'text'; inp.name = name; inp.className = 'textbox'; inp.style.width = '60px';
+        inp.value = (val !== null && val !== undefined) ? String(val) : '0';
+        td.appendChild(inp);
+    };
+    mkNum('cfg_max_fail[]', row ? row.maxfailsubjectper : 0);
+    mkNum('cfg_grading[]', row ? row.grading : 10);
+    mkNum('cfg_attempts[]', row ? row.attempts : 1);
+    mkNum('cfg_cgpa[]', row ? Number(row.CGPA || 10).toFixed(2) : '10.00');
+    mkNum('cfg_rpt_order[]', row ? row.rptorder : 0);
+
+    const tdDel = tr.insertCell(); tdDel.align = 'center';
+    const img = document.createElement('img');
+    img.src = DEG_DEL_ICON; img.alt = 'Delete'; img.style.cursor = 'pointer';
+    img.onclick = function() {
+        tr.remove();
+        Array.from(tbody.rows).forEach((r, i) => { r.cells[0].textContent = String(i + 1); });
+    };
+    tdDel.appendChild(img);
+}
+
+function reloadConfigRows() {
+    if (!currentEditDegId) return;
+    fetch('/academics/api/degree_config_details/' + encodeURIComponent(currentEditDegId))
+        .then(r => r.json())
+        .then(rows => {
+            const tbody = document.getElementById('degConfigBody');
+            tbody.replaceChildren();
+            if (rows && rows.length > 0) rows.forEach(addConfigRow);
+            else addConfigRow(null);
+            document.getElementById('degConfigSection').style.display = 'block';
+        });
+}
+
 function editD(d) {
+    currentEditDegId = d.pk_degreeid;
     document.getElementById('pk_id').value = d.pk_degreeid;
-    document.getElementById('d_name').value = d.degreename.trim();
+    document.getElementById('cfg_degree_id').value = d.pk_degreeid;
+    document.getElementById('d_name').value = (d.degreename || '').trim();
     document.getElementById('d_desc').value = (d.degree_desc || '').trim();
     document.getElementById('d_hindi').value = (d.degreename_hindi || '').trim();
-    document.getElementById('d_type').value = d.fk_degreetypeid;
-    document.getElementById('d_code').value = d.DegreeCode.trim();
-    document.getElementById('d_min').value = d.minsem;
-    document.getElementById('d_max').value = d.maxsem;
+    document.getElementById('d_type').value = d.fk_degreetypeid || '';
+    document.getElementById('d_code').value = (d.DegreeCode || '').trim();
+    document.getElementById('d_min').value = d.minsem != null ? d.minsem : '';
+    document.getElementById('d_max').value = d.maxsem != null ? d.maxsem : '';
     document.getElementById('d_deptreq').checked = !!d.isdepartmentreq;
     document.getElementById('d_isphd').checked = !!d.isphd;
-    
     document.getElementById('btnSave').value = 'UPDATE';
-    window.scrollTo(0,0);
+    reloadConfigRows();
+    window.scrollTo(0, 0);
 }
 
 function resetForm() {
-    document.getElementById('pk_id').value = '';
-    document.getElementById('degreeForm').reset();
-    document.getElementById('btnSave').value = 'SAVE';
+    window.location.href = "{{ url_for('academics.degree_master') }}";
 }
 </script>
 {% endblock %}

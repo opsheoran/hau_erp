@@ -1,168 +1,150 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="hau-card ajax-card">
+    <form method="POST" id="modForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="SAVE">
+        <input type="hidden" name="pk_id" id="pk_id">
 
-<!-- SAVE FORM -->
-<form method="POST" id="modForm">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="action" value="SAVE">
-    <input type="hidden" name="pk_id" id="pk_id">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tableheading" colspan="6">
+                        <span class="mainheadingborderbottom">Moderation Marks Detail</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="8"></td></tr>
 
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-        <tbody>
-            <tr>
-                <td class="tableheading" colspan="6">
-                    <span class="mainheadingborderbottom">Moderation Marks Detail</span>
-                </td>
-            </tr>
-            <tr><td colspan="6" height="10"></td></tr>
+                <tr>
+                    <td class="vtext" width="16%">College</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <select name="college_id" id="m_college" class="dropdown w-250" required onchange="loadModDegrees()">
+                            <option value="">-- Select College --</option>
+                            {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Academic Session</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="m_session" class="dropdown w-200" required onchange="loadModDegrees()">
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
 
-            <tr>
-                <td class="vtext" width="15%">Degree</td>
-                <td class="colon">:</td>
-                <td width="30%">
-                    <select name="degree_id" id="m_degree" class="textbox w-250" required>
-                        <option value="">-- Select Degree --</option>
-                        {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
-                    </select> <span class="required">*</span>
-                </td>
-                <td class="vtext" width="15%">Semester / Year</td>
-                <td class="colon">:</td>
-                <td width="35%">
-                    <select name="sem_id" id="m_sem" class="textbox w-150" required>
-                        <option value="">-- Select Semester --</option>
-                        {% for s in lookups.semesters %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                    </select> <span class="required">*</span>
-                </td>
-            </tr>
+                <tr>
+                    <td class="vtext">Degree</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="m_degree" class="dropdown w-250" required onchange="onModDegreeChange()">
+                            <option value="">-- Select Degree --</option>
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext">Year</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="year_id" id="m_year" class="dropdown w-150" required>
+                            <option value="">-- Select Year --</option>
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
 
-            <tr>
-                <td class="vtext">Paper Title</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="paper_title_id" id="m_title" class="textbox w-250">
-                        <option value="">-- Select Paper Title --</option>
-                        {% for t in lookups.titles %}<option value="{{ t.pk_papertitleid }}">{{ t.papertitle }}</option>{% endfor %}
-                    </select>
-                </td>
-                <td class="vtext">Moderation Marks</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="number" step="0.01" name="marks" id="m_marks" class="textbox w-100" required>
-                    <span class="required">*</span>
-                </td>
-            </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="SAVE" id="btnSave" class="button-common">
+                        <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:6px;">
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
 
-            <tr><td colspan="6" height="15"></td></tr>
-
-            <tr>
-                <td colspan="2"></td>
-                <td colspan="4">
-                    <input type="submit" value="SAVE" id="btnSave" class="button-common">
-                    <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:10px;">
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</form>
-
-<br>
-
-<!-- LIST VIEW -->
-<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-    <tbody>
-        <tr>
-            <td class="tablesubheading" colspan="6">
-                <span class="subheadingborderbottom">College DegreeWise Moderation Marks</span>
-            </td>
-        </tr>
-        <tr><td colspan="6" height="10"></td></tr>
-        <tr>
-            <td colspan="6">
-                <table class="table-grid-view" width="100%">
-                    <thead>
-                        <tr class="header-style">
-                            <th width="5%">S.No.</th>
-                            <th width="25%">Degree</th>
-                            <th width="15%">Semester</th>
-                            <th width="30%">Paper Title</th>
-                            <th width="10%">Moderation Marks</th>
-                            <th width="7.5%">EDIT</th>
-                            <th width="7.5%">DELETE</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in items %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="left">
-                            <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
-                            <td>{{ item.degreename }}</td>
-                            <td align="center">{{ item.semester_roman }}</td>
-                            <td>{{ item.papertitle or '-' }}</td>
-                            <td align="center">{{ item.marks }}</td>
-                            <td align="center">
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editM({{ item|tojson }})'>
-                            </td>
-                            <td align="center">
-                                <form method="POST" onsubmit="return confirm('Delete this record?');" style="display:inline;">
-                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="action" value="DELETE">
-                                    <input type="hidden" name="id" value="{{ item.id }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
-                                </form>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-
-                {% if pagination.total_pages > 1 %}
-                {% include "includes/pagination.html" %}
+    <div style="margin-top: 16px;">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tablesubheading" colspan="6">
+                        <span class="subheadingborderbottom">College DegreeWise Moderation Marks</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="6"></td></tr>
+                {% if items %}
+                <tr>
+                    <td colspan="6">
+                        <table class="table-grid-view" width="100%">
+                            <thead>
+                                <tr class="header-style">
+                                    <th width="6%">S.No.</th>
+                                    <th>College</th>
+                                    <th>Academic Session</th>
+                                    <th>Degree</th>
+                                    <th>Year</th>
+                                    <th width="10%">DELETE</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in items %}
+                                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                    <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                                    <td>{{ item.collegename or '' }}</td>
+                                    <td align="center">{{ item.sessionname or '' }}</td>
+                                    <td>{{ item.degreename or '' }}</td>
+                                    <td align="center">{{ item.degreeyear_char or '' }}</td>
+                                    <td align="center">
+                                        <form method="POST" onsubmit="return confirm('Delete this record?');" style="display:inline;">
+                                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="action" value="DELETE">
+                                            <input type="hidden" name="id" value="{{ item.id }}">
+                                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </td>
+                </tr>
                 {% endif %}
-            </td>
-        </tr>
-    </tbody>
-</table>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
-function setSemesterOptions(semesters) {
-    const sem = document.getElementById('m_sem');
-    sem.length = 0;
-    sem.appendChild(new Option('-- Select Semester --', ''));
-    semesters.forEach(s => sem.appendChild(new Option(s.name || s.semester_roman || '', s.id || s.pk_semesterid)));
+const MOD_YEARS = {{ lookups.years|tojson }};
+
+async function loadModDegrees() {
+    const cid = document.getElementById('m_college').value;
+    const sid = document.getElementById('m_session').value;
+    const dSel = document.getElementById('m_degree');
+    const ySel = document.getElementById('m_year');
+    dSel.innerHTML = '<option value="">-- Select Degree --</option>';
+    ySel.innerHTML = '<option value="">-- Select Year --</option>';
+    if (!cid || !sid) return;
+    const rows = await (await fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')).json();
+    (rows || []).forEach(d => dSel.appendChild(new Option(d.name || d.degreename || '', d.id || d.pk_degreeid)));
 }
 
-async function loadSemesters() {
-    const degreeId = document.getElementById('m_degree').value;
-    if (!degreeId) {
-        setSemesterOptions([]);
+function onModDegreeChange() {
+    const dSel = document.getElementById('m_degree');
+    const ySel = document.getElementById('m_year');
+    ySel.innerHTML = '<option value="">-- Select Year --</option>';
+    if (!dSel.value) return;
+    const txt = (dSel.options[dSel.selectedIndex].textContent || '').toUpperCase();
+    if (!txt.includes('BVSC') && !txt.includes('B.V.SC')) {
+        alert('This Form only Works for BVSC & AH Degree');
         return;
     }
-    try {
-        const res = await fetch(`/academics/api/get_degree_semesters/${encodeURIComponent(degreeId)}`);
-        const data = await res.json();
-        setSemesterOptions(Array.isArray(data) ? data : []);
-    } catch (e) {
-        setSemesterOptions([]);
-    }
-}
-
-function editM(item) {
-    document.getElementById('pk_id').value = item.id;
-    document.getElementById('m_degree').value = item.pk_degreeid;
-    loadSemesters().then(() => {
-        document.getElementById('m_sem').value = item.pk_semesterid;
-    });
-    document.getElementById('m_title').value = item.pk_papertitleid || '';
-    document.getElementById('m_marks').value = item.marks;
-    document.getElementById('btnSave').value = 'UPDATE';
-    window.scrollTo(0, 0);
+    MOD_YEARS.forEach(y => ySel.appendChild(new Option(y.degreeyear_char || '', y.pk_degreeyearid)));
 }
 
 function resetForm() {
-    document.getElementById('pk_id').value = '';
-    document.getElementById('modForm').reset();
-    document.getElementById('btnSave').value = 'SAVE';
+    window.location.href = "{{ url_for('academics.moderation_marks') }}";
 }
-
-document.getElementById('m_degree').addEventListener('change', loadSemesters);
 </script>
 {% endblock %}

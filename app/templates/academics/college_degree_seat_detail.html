@@ -1,85 +1,116 @@
 {% extends "base.html" %}
 {% block content %}
 <style>
-    .w-150 { width: 150px !important; }
-    .w-250 { width: 250px !important; }
-    .w-350 { width: 363px !important; height: 60px !important; }
     .required-star { color: red; font-weight: bold; }
 </style>
 
 <div class="hau-card ajax-card">
-    <div class="tablesubheading">College Degree Wise Seat Detail</div>
-    <div style="padding: 15px;">
-        <!-- Add/Edit Form -->
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">College Degree Wise Seat Detail</span>
+    </div>
+    <div style="padding: 12px;">
+        <!-- Add/Edit & Live Auto-Filter Form (Exact Live SMS_Clg_DegreeSeat_dtl.aspx Layout) -->
         <form method="POST" id="seatForm">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="action" value="SAVE">
             <input type="hidden" name="pk_id" id="s_id">
-            
-            <table class="form-table">
-                <tr>
-                    <td class="vtext" width="15%">College</td><td class="colon">:</td>
-                    <td width="34%">
-                        <select name="college_id" id="s_college" class="textbox w-200 w-250" required>
-                            <option value="">--Select College--</option>
-                            {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-                        </select> <span class="required-star">*</span>
-                    </td>
-                    <td class="vtext" width="15%">Degree</td><td class="colon">:</td>
-                    <td>
-                        <select name="degree_id" id="s_degree" class="textbox w-200 w-250" required>
-                            <option value="">--Select Degree--</option>
-                            {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
-                        </select> <span class="required-star">*</span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="vtext">Department</td><td class="colon">:</td>
-                    <td>
-                        <select name="branch_id" id="s_branch" class="textbox w-200 w-250">
-                            <option value="0">-- Select Department--</option>
-                            {% for b in lookups.branches %}<option value="{{ b.Pk_BranchId }}">{{ b.Branchname }}</option>{% endfor %}
-                        </select>
-                    </td>
-                    <td class="vtext">Admitted Session</td><td class="colon">:</td>
-                    <td>
-                        <select name="session_id" id="s_session" class="textbox w-200 w-150" required>
-                            <option value="">-- Select Session --</option>
-                            {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                        </select> <span class="required-star">*</span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="vtext">Total No. of Seats</td><td class="colon">:</td>
-                    <td><input type="number" name="total_seats" id="s_total" class="textbox w-150" value="0" min="0" max="999" required> <span class="required-star">*</span></td>
-                    <td colspan="3"></td>
-                </tr>
+            <input type="hidden" name="filter_college_id" value="{{ filters.college_id if filters else '' }}">
+            <input type="hidden" name="filter_session_id" value="{{ filters.session_id if filters else '' }}">
+            <input type="hidden" name="filter_degree_id" value="{{ filters.degree_id if filters else '' }}">
+            <input type="hidden" name="filter_branch_id" value="{{ filters.branch_id if filters else '' }}">
 
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">College</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="college_id" id="s_college" class="dropdown w-250" required onchange="onFilterChange(true)">
+                            <option value="">--Select College--</option>
+                            {% for c in lookups.colleges %}
+                            <option value="{{ c.id }}" {% if filters and filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext" width="16%">Admitted Session</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <select name="session_id" id="s_session" class="dropdown w-200" required onchange="onFilterChange(false)">
+                            <option value="">-- Select Session --</option>
+                            {% for s in lookups.sessions %}
+                            <option value="{{ s.id }}" {% if filters and filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Degree</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="s_degree" class="dropdown w-250" required onchange="onFilterChange(false)">
+                            <option value="">-- Select Degree --</option>
+                            {% for d in lookups.degrees %}
+                            <option value="{{ d.id }}" {% if filters and filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="s_branch" class="dropdown w-250" onchange="onFilterChange(false)">
+                            <option value="0">--Select Department--</option>
+                            {% for b in lookups.branches %}
+                            {% set bid = b.id if b.id is defined else b.Pk_BranchId %}
+                            {% set bname = b.name if b.name is defined else b.Branchname %}
+                            <option value="{{ bid }}" {% if filters and filters.branch_id|string == bid|string %}selected{% endif %}>{{ bname }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext">Total No. of Seats</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="number" name="total_seats" id="s_total" class="textbox w-150" value="" min="0" max="9999" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Format</td>
+                    <td class="colon">:</td>
+                    <td colspan="4" style="font-size:11px;">
+                        <label style="margin-right:10px; cursor:pointer;"><input type="radio" name="rpt_format" value="word"> Word Format</label>
+                        <label style="margin-right:10px; cursor:pointer;"><input type="radio" name="rpt_format" value="excel"> Excel Format</label>
+                        <label style="cursor:pointer;"><input type="radio" name="rpt_format" value="pdf" checked> PDF Format</label>
+                    </td>
+                </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4" style="padding-top: 20px;">
-                        <input type="submit" id="btnSave" value="SAVE" class="button-common" style="background:#3c8dbc; color:white; padding: 5px 30px;">
-                        <input type="button" value="RESET" class="button-common" style="margin-left:10px;" onclick="resetForm()">
+                    <td colspan="4" style="padding-top: 12px; padding-bottom: 8px;">
+                        <input type="submit" id="btnSave" value="SAVE" class="button-common">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetForm()">
+                        <input type="button" value="VIEW REPORT" class="button-common" style="margin-left:8px;" onclick="viewSeatReport()">
                     </td>
                 </tr>
             </table>
         </form>
 
         <!-- LIST -->
-        <div style="margin-top: 50px; border-top: 2px solid #3c8dbc; padding-top: 25px;">
-            <div class="tablesubheading">List of College Degree Wise Seat Detail</div>
-            <table class="table-grid-view">
+        <div style="margin-top: 22px;">
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">List of College Degree Wise Seat Detail</span>
+            </div>
+            <table class="table-grid-view" width="100%">
                 <thead>
                     <tr class="header-style">
-                        <th width="50">S.No.</th>
+                        <th width="45">S.No.</th>
                         <th>College</th>
                         <th>Degree</th>
                         <th>Department</th>
-                        <th>Session</th>
-                        <th width="90">Total No. of Seats</th>
-                        <th width="80">Seat Left</th>
-                        <th width="60">EDIT</th>
-                        <th width="60">DELETE</th>
+                        <th width="90">Session</th>
+                        <th width="100">Total No. of Seats</th>
+                        <th width="75">Seat Left</th>
+                        <th width="50">EDIT</th>
+                        <th width="55">DELETE</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -88,7 +119,7 @@
                         <td align="center">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
                         <td>{{ item.collegename }}</td>
                         <td>{{ item.degreename }}</td>
-                        <td>{{ item.Branchname or '-' }}</td>
+                        <td>{{ item.Branchname or '' }}</td>
                         <td align="center">{{ item.sessionname }}</td>
                         <td align="center"><b>{{ item.totseat }}</b></td>
                         <td align="center">{{ item.seat_left if item.seat_left is defined else item.totseat }}</td>
@@ -97,13 +128,19 @@
                         </td>
                         <td align="center">
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this record?')">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="action" value="DELETE">
                                 <input type="hidden" name="id" value="{{ item.pk_clg_degree_seat_dtl }}">
-                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}">
+                                <input type="hidden" name="filter_college_id" value="{{ filters.college_id if filters else '' }}">
+                                <input type="hidden" name="filter_session_id" value="{{ filters.session_id if filters else '' }}">
+                                <input type="hidden" name="filter_degree_id" value="{{ filters.degree_id if filters else '' }}">
+                                <input type="hidden" name="filter_branch_id" value="{{ filters.branch_id if filters else '' }}">
+                                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="" title="Delete">
                             </form>
                         </td>
                     </tr>
+                    {% else %}
+                    <tr class="item-style"><td colspan="9" align="center" style="padding:14px; color:#777;">No records found.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -116,22 +153,54 @@
 </div>
 
 <script>
+var isEditing = false;
+
+function buildFilterUrl(resetDegree) {
+    var col = document.getElementById('s_college').value || '';
+    var ses = document.getElementById('s_session').value || '';
+    var deg = resetDegree ? '' : (document.getElementById('s_degree').value || '');
+    var br = resetDegree ? '' : (document.getElementById('s_branch').value || '');
+    var params = new URLSearchParams();
+    if (col) params.set('college_id', col);
+    if (ses) params.set('session_id', ses);
+    if (deg) params.set('degree_id', deg);
+    if (br && br !== '0') params.set('branch_id', br);
+    var qs = params.toString();
+    return "{{ url_for('academics.college_degree_seat_detail') }}" + (qs ? ('?' + qs) : '');
+}
+
+function onFilterChange(resetDegree) {
+    if (isEditing) return;
+    window.location.href = buildFilterUrl(resetDegree);
+}
+
+function viewSeatReport() {
+    var fmtEl = document.querySelector('input[name="rpt_format"]:checked');
+    var fmt = fmtEl ? fmtEl.value : 'pdf';
+    var url = buildFilterUrl(false);
+    url += (url.indexOf('?') === -1 ? '?' : '&') + 'fmt=' + encodeURIComponent(fmt);
+    if (fmt === 'pdf') {
+        window.open(url, '_blank');
+    } else {
+        window.location.href = url;
+    }
+}
+
 function editItem(item) {
+    isEditing = true;
     document.getElementById('s_id').value = item.pk_clg_degree_seat_dtl;
     document.getElementById('s_college').value = item.fk_collegeid;
+    document.getElementById('s_session').value = item.fk_sessionid;
     document.getElementById('s_degree').value = item.fk_degreeid;
     document.getElementById('s_branch').value = item.fk_branchid || '0';
-    document.getElementById('s_session').value = item.fk_sessionid;
     document.getElementById('s_total').value = item.totseat;
-    
     document.getElementById('btnSave').value = 'UPDATE';
     window.scrollTo(0, 0);
 }
 
 function resetForm() {
-    document.getElementById('s_id').value = '';
-    document.getElementById('seatForm').reset();
-    document.getElementById('btnSave').value = 'SAVE';
+    isEditing = false;
+    window.location.href = "{{ url_for('academics.college_degree_seat_detail') }}";
 }
 </script>
 {% endblock %}

@@ -1,24 +1,53 @@
 {% extends "base.html" %}
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .pa-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 14px 0 16px 0; }
+  @media (max-width: 960px) { .pa-charts-grid { grid-template-columns: 1fr; } }
+  .pa-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 1px 5px rgba(0,0,0,.05); }
+  .pa-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 6px 10px; }
+</style>
+{% endblock %}
 {% block content %}
 <div class="hau-card">
-    <div class="tableheading"><span class="mainheadingborderbottom">PreAdmission — Dash Board</span></div>
+    <div class="tableheading"><span class="mainheadingborderbottom">PreAdmission — Dash Board &amp; Admission Analytics</span></div>
     <div style="padding:10px;">
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-            <div style="flex:1; min-width:150px; background:#f2f7f2; border:1px solid #2d5a27; border-radius:4px; padding:10px; text-align:center;">
-                <div style="font-size:11px; color:#444; font-weight:bold;">Admitted (Selected Session)</div>
-                <div style="font-size:22px; font-weight:bold; color:#2d5a27;">{{ kpis.admitted_session }}</div>
+            <div style="flex:1; min-width:150px; background:#fff; border:1px solid #d5dde5; border-left:4px solid #2563eb; border-radius:4px; padding:10px; text-align:center;">
+                <div style="font-size:10.5px; color:#5a6570; font-weight:bold; text-transform:uppercase;">Admitted (Selected Session)</div>
+                <div style="font-size:20px; font-weight:bold; color:#1b3a5c;">{{ kpis.admitted_session }}</div>
             </div>
-            <div style="flex:1; min-width:150px; background:#fff6f6; border:1px solid #c0392b; border-radius:4px; padding:10px; text-align:center;">
-                <div style="font-size:11px; color:#444; font-weight:bold;">Cancelled Admissions</div>
-                <div style="font-size:22px; font-weight:bold; color:#c0392b;">{{ kpis.cancelled_session }}</div>
+            <div style="flex:1; min-width:150px; background:#fff; border:1px solid #d5dde5; border-left:4px solid #dc2626; border-radius:4px; padding:10px; text-align:center;">
+                <div style="font-size:10.5px; color:#5a6570; font-weight:bold; text-transform:uppercase;">Cancelled Admissions</div>
+                <div style="font-size:20px; font-weight:bold; color:#b91c1c;">{{ kpis.cancelled_session }}</div>
             </div>
-            <div style="flex:1; min-width:150px; background:#f4f8fc; border:1px solid #2c6ea4; border-radius:4px; padding:10px; text-align:center;">
-                <div style="font-size:11px; color:#444; font-weight:bold;">PreAdmission Applicants</div>
-                <div style="font-size:22px; font-weight:bold; color:#2c6ea4;">{{ kpis.temp_applicants }}</div>
+            <div style="flex:1; min-width:150px; background:#fff; border:1px solid #d5dde5; border-left:4px solid #0d9488; border-radius:4px; padding:10px; text-align:center;">
+                <div style="font-size:10.5px; color:#5a6570; font-weight:bold; text-transform:uppercase;">PreAdmission Applicants</div>
+                <div style="font-size:20px; font-weight:bold; color:#1b3a5c;">{{ kpis.temp_applicants }}</div>
             </div>
-            <div style="flex:1; min-width:150px; background:#fdf8ee; border:1px solid #b57c16; border-radius:4px; padding:10px; text-align:center;">
-                <div style="font-size:11px; color:#444; font-weight:bold;">PreAdmission Qualifications</div>
-                <div style="font-size:22px; font-weight:bold; color:#b57c16;">{{ kpis.qual_records }}</div>
+            <div style="flex:1; min-width:150px; background:#fff; border:1px solid #d5dde5; border-left:4px solid #d97706; border-radius:4px; padding:10px; text-align:center;">
+                <div style="font-size:10.5px; color:#5a6570; font-weight:bold; text-transform:uppercase;">PreAdmission Qualifications</div>
+                <div style="font-size:20px; font-weight:bold; color:#1b3a5c;">{{ kpis.qual_records }}</div>
+            </div>
+        </div>
+
+        <div class="pa-charts-grid">
+            <div class="pa-chart-card">
+                <div class="pa-chart-head">Year-wise Online PreAdmission Fee Collection (&#8377; Lakhs) &amp; Payments</div>
+                <div style="padding:8px;"><div id="paPayTrend" style="height:260px;"></div></div>
+            </div>
+            <div class="pa-chart-card">
+                <div class="pa-chart-head">Online Payment Gateway Outcome (Success vs Failed)</div>
+                <div style="padding:8px;"><div id="paPayPie" style="height:260px;"></div></div>
+            </div>
+            <div class="pa-chart-card">
+                <div class="pa-chart-head">College-wise Admissions by Gender (Selected Session)</div>
+                <div style="padding:8px;"><div id="paColChart" style="height:260px;"></div></div>
+            </div>
+            <div class="pa-chart-card">
+                <div class="pa-chart-head">Top Degrees by Admitted Students (Selected Session)</div>
+                <div style="padding:8px;"><div id="paDegChart" style="height:260px;"></div></div>
             </div>
         </div>
 
@@ -144,4 +173,53 @@
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  if (typeof Highcharts === 'undefined') return;
+  const qs = new URLSearchParams({
+    session_id: "{{ filters.session_id }}",
+    college_id: "{{ filters.college_id }}",
+    degree_id: "{{ filters.degree_id }}"
+  });
+  fetch('/preadmission/api/dashboard_stats?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+      Highcharts.chart('paPayTrend', {
+        chart: { type: 'column' }, title: { text: '' },
+        xAxis: { categories: (d.pay_trend || {}).categories || [] },
+        yAxis: [{ title: { text: 'Amount (\u20B9 Lakhs)' }, min: 0 }, { title: { text: 'Successful Txns' }, opposite: true, min: 0 }],
+        series: [
+          { name: 'Collected (\u20B9 L)', data: (d.pay_trend || {}).amt_lac || [], color: '#2563eb' },
+          { name: 'Payments', type: 'spline', yAxis: 1, data: (d.pay_trend || {}).txns || [], color: '#16a34a' }
+        ]
+      });
+      Highcharts.chart('paPayPie', {
+        chart: { type: 'pie' }, title: { text: '' },
+        plotOptions: { pie: { innerSize: '55%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } },
+        series: [{ name: 'Transactions', data: d.pay_pie || [] }]
+      });
+      Highcharts.chart('paColChart', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.colleges || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Students' }, min: 0 },
+        plotOptions: { series: { stacking: 'normal' } },
+        series: [
+          { name: 'Male', data: (d.colleges || {}).male || [], color: '#2563eb' },
+          { name: 'Female', data: (d.colleges || {}).female || [], color: '#ec4899' }
+        ]
+      });
+      Highcharts.chart('paDegChart', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.degrees || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Students' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Admitted', data: (d.degrees || {}).counts || [], color: '#0d9488' }]
+      });
+    });
+});
+</script>
 {% endblock %}

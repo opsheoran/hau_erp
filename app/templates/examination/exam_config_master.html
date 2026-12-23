@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
 
-<!-- SAVE FORM -->
+<!-- SAVE / UPDATE FORM (Exact Live SMS_ExamConfig_MstDtl.aspx Layout) -->
 <form method="POST" id="configForm">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
-    
+    <input type="hidden" name="filter_session" value="{{ filter_session or '' }}">
+    <input type="hidden" name="filter_degree" value="{{ filter_degree or '' }}">
+
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
             <tr>
@@ -15,39 +17,38 @@
                 </td>
             </tr>
             <tr><td colspan="7" height="10"></td></tr>
-            
+
+            <!-- Row 1: Academic Session * | Degree * -->
             <tr>
-                <td class="vtext" width="15%">Academic Session</td>
+                <td class="vtext" width="16%">Academic Session</td>
                 <td class="colon">:</td>
-                <td width="30%">
-                    <select name="session_id" id="session_id" class="textbox w-150" required>
-                        <option value="">[Select]</option>
+                <td width="34%">
+                    <select name="session_id" id="session_id" class="dropdown w-200" required onchange="loadCfgDegrees(this.value, 'degree_id', '--Select Degree--')">
+                        <option value="">--Select Academic Session --</option>
                         {% for s in lookups.sessions %}
                         <option value="{{ s.id }}">{{ s.name }}</option>
                         {% endfor %}
                     </select>
                     <span class="required">*</span>
                 </td>
-                <td width="5%"></td>
-                <td class="vtext" width="15%">Degree</td>
+                <td width="4%"></td>
+                <td class="vtext" width="14%">Degree</td>
                 <td class="colon">:</td>
-                <td width="35%">
-                    <select name="degree_id" id="degree_id" class="textbox w-150" required onchange="loadSemesters(this.value)">
-                        <option value="">[Select]</option>
-                        {% for d in lookups.degrees %}
-                        <option value="{{ d.id }}">{{ d.name }}</option>
-                        {% endfor %}
+                <td width="32%">
+                    <select name="degree_id" id="degree_id" class="dropdown w-250" required>
+                        <option value="">--Select Degree--</option>
                     </select>
                     <span class="required">*</span>
                 </td>
             </tr>
-            
+
+            <!-- Row 2: From Month * | To Month * -->
             <tr>
-                <td class="vtext">Month (From)</td>
+                <td class="vtext">From Month</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="month_from" id="month_from" class="textbox w-150" required>
-                        <option value="">[Select]</option>
+                    <select name="month_from" id="month_from" class="dropdown w-200" required>
+                        <option value="">-- Select Month--</option>
                         {% for m in lookups.months %}
                         <option value="{{ m.id }}">{{ m.name }}</option>
                         {% endfor %}
@@ -55,11 +56,11 @@
                     <span class="required">*</span>
                 </td>
                 <td></td>
-                <td class="vtext">Month (To)</td>
+                <td class="vtext">To Month</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="month_to" id="month_to" class="textbox w-150" required>
-                        <option value="">[Select]</option>
+                    <select name="month_to" id="month_to" class="dropdown w-200" required>
+                        <option value="">-- Select Month--</option>
                         {% for m in lookups.months %}
                         <option value="{{ m.id }}">{{ m.name }}</option>
                         {% endfor %}
@@ -67,13 +68,14 @@
                     <span class="required">*</span>
                 </td>
             </tr>
-            
+
+            <!-- Row 3: From Year * | To Year * -->
             <tr>
-                <td class="vtext">Year (From)</td>
+                <td class="vtext">From Year</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="year_from" id="year_from" class="textbox w-150" required>
-                        <option value="">[Select]</option>
+                    <select name="year_from" id="year_from" class="dropdown w-200" required>
+                        <option value="">-- Select Year--</option>
                         {% for y in lookups.years %}
                         <option value="{{ y.id }}">{{ y.name }}</option>
                         {% endfor %}
@@ -81,11 +83,11 @@
                     <span class="required">*</span>
                 </td>
                 <td></td>
-                <td class="vtext">Year (To)</td>
+                <td class="vtext">To Year</td>
                 <td class="colon">:</td>
                 <td>
-                    <select name="year_to" id="year_to" class="textbox w-150" required>
-                        <option value="">[Select]</option>
+                    <select name="year_to" id="year_to" class="dropdown w-200" required>
+                        <option value="">-- Select Year--</option>
                         {% for y in lookups.years %}
                         <option value="{{ y.id }}">{{ y.name }}</option>
                         {% endfor %}
@@ -94,37 +96,37 @@
                 </td>
             </tr>
 
+            <!-- Row 4: Is Active? (unchecked by default, label YES) -->
             <tr>
-                <td class="vtext">Is Active</td>
+                <td class="vtext">Is Active?</td>
                 <td class="colon">:</td>
                 <td colspan="5">
-                    <input type="checkbox" name="is_active" id="is_active" checked>
+                    <label style="font-weight:normal; font-size:11px;">
+                        <input type="checkbox" name="is_active" id="is_active"> YES
+                    </label>
                 </td>
             </tr>
-            
-            <tr><td colspan="7" height="15"></td></tr>
 
-            <!-- DYNAMIC SEMESTER GRID -->
+            <tr><td colspan="7" height="12"></td></tr>
+
+            <!-- Row 5: Detail Sub-Grid (gvConfig — starts with 1 row + ADD button always visible) -->
             <tr>
                 <td colspan="7">
-                    <table class="table-grid-view" width="60%" style="margin:0 auto;" id="semGridTable">
+                    <table class="table-grid-view" width="65%" style="margin:0 auto;" id="semGridTable">
                         <thead>
                             <tr class="header-style">
                                 <th width="10%">S.No.</th>
-                                <th>Semester</th>
+                                <th>Semester <span class="required">*</span></th>
                                 <th>Exam Type</th>
                                 <th width="10%">DELETE</th>
                             </tr>
                         </thead>
                         <tbody id="semGridBody">
-                            <tr>
-                                <td colspan="4" align="center" style="padding:10px; color:#666;">Please select a Degree to map semesters.</td>
-                            </tr>
                         </tbody>
                         <tfoot>
                             <tr>
-                                <td colspan="4" align="right" style="padding: 10px;">
-                                    <input type="button" id="btnAddSem" value="ADD" class="button-common" onclick="addSemRow()" style="display:none;">
+                                <td colspan="4" align="right" style="padding: 8px;">
+                                    <input type="button" id="btnAddSem" value="ADD" class="button-common" onclick="addSemRow('', 'R')">
                                 </td>
                             </tr>
                         </tfoot>
@@ -132,13 +134,13 @@
                 </td>
             </tr>
 
-            <tr><td colspan="7" height="15"></td></tr>
-            
+            <tr><td colspan="7" height="12"></td></tr>
+
             <tr>
                 <td colspan="2"></td>
                 <td colspan="5">
-                    <input type="submit" value="SAVE" class="button-common">
-                    <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left: 10px;">
+                    <input type="submit" id="btnSaveCfg" value="SAVE" class="button-common">
+                    <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left: 8px;">
                 </td>
             </tr>
         </tbody>
@@ -147,7 +149,7 @@
 
 <br>
 
-<!-- FILTER & LIST VIEW -->
+<!-- LIST OF EXAM CONFIGURATION (Exact Live 10-Column Grid, 10 Rows/Page) -->
 <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
     <tbody>
         <tr>
@@ -155,42 +157,19 @@
                 <span class="subheadingborderbottom">List of Exam Configuration</span>
             </td>
         </tr>
-        <tr>
-            <td colspan="7" style="padding: 10px 0;">
-                <form method="GET" style="display:inline-flex; align-items:center;">
-                    <strong class="vtext">Degree:</strong>&nbsp;
-                    <select name="filter_degree" class="textbox w-150" style="margin: 0 10px;">
-                        <option value="0">-- All --</option>
-                        {% for d in lookups.degrees %}
-                        <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
-                        {% endfor %}
-                    </select>
-                    
-                    <strong class="vtext">Session:</strong>&nbsp;
-                    <select name="filter_session" class="textbox w-150" style="margin: 0 10px;">
-                        <option value="0">-- All --</option>
-                        {% for s in lookups.sessions %}
-                        <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
-                        {% endfor %}
-                    </select>
-
-                    <input type="submit" value="SEARCH" class="button-common">
-                </form>
-            </td>
-        </tr>
-        <tr><td colspan="7" height="10"></td></tr>
+        <tr><td colspan="7" height="8"></td></tr>
         <tr>
             <td colspan="7">
                 <table class="table-grid-view" width="100%">
                     <thead>
                         <tr class="header-style">
                             <th width="5%">S.No.</th>
-                            <th>Degree</th>
-                            <th>Academic Session</th>
-                            <th>From Month</th>
-                            <th>From Year</th>
-                            <th>To Month</th>
-                            <th>To Year</th>
+                            <th style="text-align:left;">Degree</th>
+                            <th width="11%">Academic Session</th>
+                            <th width="10%">From Month</th>
+                            <th width="8%">From Year</th>
+                            <th width="10%">To Month</th>
+                            <th width="8%">To Year</th>
                             <th width="8%">Is Active?</th>
                             <th width="5%">EDIT</th>
                             <th width="5%">DELETE</th>
@@ -202,182 +181,213 @@
                             <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
                             <td align="left">{{ c.degreename }}</td>
                             <td>{{ c.sessionname }}</td>
-                            <td>{{ c.month_from_name|title }}</td>
+                            <td>{{ c.month_from_name }}</td>
                             <td>{{ c.year_from_name }}</td>
-                            <td>{{ c.month_to_name|title }}</td>
+                            <td>{{ c.month_to_name }}</td>
                             <td>{{ c.year_to_name }}</td>
                             <td>{% if c.isactive %}YES{% else %}NO{% endif %}</td>
                             <td>
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" data-item='{{ c|tojson }}' onclick="editConfig(JSON.parse(this.dataset.item))">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" title="Edit" data-item='{{ c|tojson }}' onclick="editConfig(JSON.parse(this.dataset.item))">
                             </td>
                             <td>
                                 <form method="POST" onsubmit="return confirm('Are you sure you want to delete this configuration?');" style="display:inline;">
                                     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ c.pk_exconfigid }}">
-                                    <input type="hidden" name="filter_degree" value="{{ filters.degree_id or '' }}">
-                                    <input type="hidden" name="filter_session" value="{{ filters.session_id or '' }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
+                                    <input type="hidden" name="filter_session" value="{{ filter_session or '' }}">
+                                    <input type="hidden" name="filter_degree" value="{{ filter_degree or '' }}">
+                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete" title="Delete">
                                 </form>
                             </td>
                         </tr>
+                        {% else %}
+                        <tr><td colspan="10" align="center" style="padding:12px;">No exam configuration records found.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
-                
+
                 {% if pagination.total_pages > 1 %}
-                <div class="pager-style">
-                    {% if pagination.has_prev %}
-                        <a href="{{ url_for('examination.exam_config_master', page=pagination.page-1, filter_degree=filters.degree_id, filter_session=filters.session_id) }}">&lt;</a>
-                    {% else %}
-                        <span class="disabled">&lt;</span>
-                    {% endif %}
-
-                    {% for p in page_range %}
-                        {% if p == '...' %}
-                            <span>{{ p }}</span>
-                        {% elif p == pagination.page %}
-                            <span class="active">{{ p }}</span>
-                        {% else %}
-                            <a href="{{ url_for('examination.exam_config_master', page=p, filter_degree=filters.degree_id, filter_session=filters.session_id) }}">{{ p }}</a>
-                        {% endif %}
-                    {% endfor %}
-
-                    {% if pagination.has_next %}
-                        <a href="{{ url_for('examination.exam_config_master', page=pagination.page+1, filter_degree=filters.degree_id, filter_session=filters.session_id) }}">&gt;</a>
-                    {% else %}
-                        <span class="disabled">&gt;</span>
-                    {% endif %}
-                </div>
+                {% include "includes/pagination.html" %}
                 {% endif %}
             </td>
         </tr>
     </tbody>
 </table>
 
-<script>
-let existingDetails = [];
-window.allSemesters = [];
-let rowCount = 0;
+<br>
 
-function loadSemesters(degreeId, callback) {
-    const tbody = document.getElementById('semGridBody');
-    if (!degreeId) {
-        tbody.innerHTML = '<tr><td colspan="4" align="center" style="padding:10px; color:#666;">Please select a Degree to map semesters.</td></tr>';
-        document.getElementById('btnAddSem').style.display = 'none';
-        return;
+<!-- EXAM CONFIGURATION SEARCH (Exact Live Collapsible Search Panel Below List) -->
+<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+    <tbody>
+        <tr>
+            <td class="tablesubheading" colspan="7">
+                <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                    <span class="subheadingborderbottom">Exam Configuration Search</span>
+                    <a href="javascript:void(0);" onclick="var el=document.getElementById('cfgSearchPanel'); el.style.display=(el.style.display==='none'?'':'none');" style="color:#1b3a5c; text-decoration:underline; font-weight:bold; font-size:11px;">Show / Hide</a>
+                </div>
+            </td>
+        </tr>
+        <tr id="cfgSearchPanel" style="display: {% if search_open %}{% else %}none{% endif %};">
+            <td colspan="7" style="padding: 10px 6px;">
+                <form method="GET" action="{{ url_for('examination.exam_config_master') }}" id="cfgSearchForm" onsubmit="return validateCfgSearch()">
+                    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td class="vtext" width="16%">Academic Session</td>
+                            <td class="colon">:</td>
+                            <td width="34%">
+                                <select name="filter_session" id="filter_session" class="dropdown w-200" onchange="loadCfgDegrees(this.value, 'filter_degree', '--Select Degree--')">
+                                    <option value="">--Select Academic Session --</option>
+                                    {% for s in lookups.sessions %}
+                                    <option value="{{ s.id }}" {% if filter_session|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="required">*</span>
+                            </td>
+                            <td width="4%"></td>
+                            <td class="vtext" width="14%">Degree</td>
+                            <td class="colon">:</td>
+                            <td width="32%">
+                                <select name="filter_degree" id="filter_degree" class="dropdown w-250">
+                                    <option value="">--Select Degree--</option>
+                                    {% if filter_session %}
+                                    {% for d in lookups.degrees %}
+                                    <option value="{{ d.id }}" {% if filter_degree|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                                    {% endfor %}
+                                    {% endif %}
+                                </select>
+                                <span class="required">*</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="2"></td>
+                            <td colspan="5" style="padding-top:8px;">
+                                <input type="submit" value="VIEW" class="button-common">
+                                <a href="{{ url_for('examination.exam_config_master') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                            </td>
+                        </tr>
+                    </table>
+                </form>
+            </td>
+        </tr>
+    </tbody>
+</table>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const ALL_SEMESTERS = {{ lookups.semesters | tojson }};
+const ALL_CFG_DEGREES = {{ lookups.degrees | tojson }};
+
+function loadCfgDegrees(sessionId, targetId, placeholder, preselectVal) {
+    const sel = document.getElementById(targetId);
+    if (!sessionId || sessionId === '0') {
+        sel.innerHTML = `<option value="">${placeholder}</option>`;
+        return Promise.resolve();
     }
-    
-    fetch(`{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}`.replace('0', degreeId))
-        .then(response => response.json())
-        .then(data => {
-            window.allSemesters = data;
-            if (data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" align="center" style="padding:10px; color:red;">No semesters found for this degree duration.</td></tr>';
-                document.getElementById('btnAddSem').style.display = 'none';
-                return;
-            }
-            
-            tbody.innerHTML = '';
-            rowCount = 0;
-            document.getElementById('btnAddSem').style.display = 'inline-block';
-            
-            if (existingDetails && existingDetails.length > 0) {
-                existingDetails.forEach(d => {
-                    addSemRow(d.fk_semesterid, d.ExamType);
-                });
-            } else {
-                // Default: Add one row for each available semester
-                data.forEach(sem => {
-                    addSemRow(sem.id, '');
-                });
-            }
-            
-            if(callback) callback();
+    return fetch('/examination/api/dgexam_degrees?session_id=' + encodeURIComponent(sessionId))
+        .then(r => r.json())
+        .then(d => {
+            const list = d.degrees || ALL_CFG_DEGREES || [];
+            sel.innerHTML = `<option value="">${placeholder}</option>` +
+                list.map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+            if (preselectVal) sel.value = String(preselectVal);
         });
 }
 
-function addSemRow(selectedSemId = '', selectedExamType = '') {
+function addSemRow(selectedSemId, selectedExamType) {
     const tbody = document.getElementById('semGridBody');
-    rowCount++;
-    
-    let semOptions = '<option value="">[Select]</option>';
-    window.allSemesters.forEach(sem => {
-        const sel = (String(sem.id) === String(selectedSemId)) ? 'selected' : '';
-        semOptions += `<option value="${sem.id}" ${sel}>${sem.name}</option>`;
-    });
+    const examType = selectedExamType || 'R';
+    const semOpts = '<option value="">--Select Semester--</option>' +
+        ALL_SEMESTERS.map(sem => {
+            const sel = (String(sem.id) === String(selectedSemId || '')) ? 'selected' : '';
+            return `<option value="${sem.id}" ${sel}>${sem.name}</option>`;
+        }).join('');
 
     const tr = document.createElement('tr');
-    tr.className = (rowCount % 2 === 0) ? 'item-style-alt' : 'item-style';
     tr.align = 'center';
-    
     tr.innerHTML = `
-        <td>${rowCount}</td>
+        <td></td>
+        <td><select name="semester_id[]" class="dropdown w-150" required>${semOpts}</select></td>
         <td>
-            <select name="semester_id[]" class="textbox" required>
-                ${semOptions}
+            <select name="exam_type[]" class="dropdown w-150" required>
+                <option value="R" ${examType === 'R' ? 'selected' : ''}>Regular - R</option>
+                <option value="C" ${examType === 'C' ? 'selected' : ''}>Compartment - C</option>
             </select>
         </td>
         <td>
-            <select name="exam_type[]" class="textbox" required>
-                <option value="">[Select]</option>
-                <option value="R" ${selectedExamType === 'R' ? 'selected' : ''}>Regular - R</option>
-                <option value="C" ${selectedExamType === 'C' ? 'selected' : ''}>Compartment - C</option>
-            </select>
-        </td>
-        <td>
-            <img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer" onclick="deleteRow(this)" alt="Delete">
+            <img src="{{ url_for('static', filename='images/delete.gif') }}" style="cursor:pointer" onclick="deleteRow(this)" alt="Delete" title="Delete">
         </td>
     `;
-    
     tbody.appendChild(tr);
     updateRowNumbers();
 }
 
 function deleteRow(btn) {
-    const row = btn.parentNode.parentNode;
-    row.parentNode.removeChild(row);
+    const tbody = document.getElementById('semGridBody');
+    if (tbody.rows.length <= 1) {
+        alert('At least one semester row is required.');
+        return;
+    }
+    btn.closest('tr').remove();
     updateRowNumbers();
 }
 
 function updateRowNumbers() {
-    const tbody = document.getElementById('semGridBody');
-    const rows = tbody.getElementsByTagName('tr');
-    rowCount = 0;
-    for(let i=0; i<rows.length; i++) {
-        // Skip placeholder rows
-        if(rows[i].cells.length > 1) {
-            rowCount++;
-            rows[i].cells[0].innerText = rowCount;
-            rows[i].className = (rowCount % 2 === 0) ? 'item-style-alt' : 'item-style';
-        }
+    const rows = document.getElementById('semGridBody').rows;
+    for (let i = 0; i < rows.length; i++) {
+        rows[i].cells[0].textContent = i + 1;
+        rows[i].className = (i % 2 === 1) ? 'item-style-alt' : 'item-style';
     }
 }
 
 function editConfig(c) {
     document.getElementById('pk_id').value = c.pk_exconfigid;
     document.getElementById('session_id').value = c.fk_sessionid || '';
-    document.getElementById('degree_id').value = c.fk_degreeid || '';
     document.getElementById('month_from').value = c.fk_monthid_from || '';
     document.getElementById('month_to').value = c.fk_monthid_to || '';
     document.getElementById('year_from').value = c.fk_yearid_From || '';
     document.getElementById('year_to').value = c.fk_yearid_To || '';
     document.getElementById('is_active').checked = !!c.isactive;
-    
-    existingDetails = c.details || [];
-    
-    if(c.fk_degreeid) {
-        loadSemesters(c.fk_degreeid);
+    document.getElementById('btnSaveCfg').value = 'UPDATE';
+    loadCfgDegrees(c.fk_sessionid, 'degree_id', '--Select Degree--', c.fk_degreeid);
+
+    const tbody = document.getElementById('semGridBody');
+    tbody.innerHTML = '';
+    const details = c.details || [];
+    if (details.length > 0) {
+        details.forEach(d => addSemRow(d.fk_semesterid, d.ExamType || 'R'));
+    } else {
+        addSemRow('', 'R');
     }
-    window.scrollTo(0,0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function resetForm() {
     document.getElementById('pk_id').value = '';
-    existingDetails = [];
     document.getElementById('configForm').reset();
-    document.getElementById('semGridBody').innerHTML = '<tr><td colspan="4" align="center" style="padding:10px; color:#666;">Please select a Degree to map semesters.</td></tr>';
-    document.getElementById('btnAddSem').style.display = 'none';
+    document.getElementById('degree_id').innerHTML = '<option value="">--Select Degree--</option>';
+    document.getElementById('is_active').checked = false;
+    document.getElementById('btnSaveCfg').value = 'SAVE';
+    document.getElementById('semGridBody').innerHTML = '';
+    addSemRow('', 'R');
 }
+
+function validateCfgSearch() {
+    const s = document.getElementById('filter_session').value;
+    const d = document.getElementById('filter_degree').value;
+    if (!s) {
+        alert('Academic Session is required!');
+        return false;
+    }
+    if (!d) {
+        alert('Degree is required!');
+        return false;
+    }
+    return true;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    addSemRow('', 'R');
+});
 </script>
 {% endblock %}

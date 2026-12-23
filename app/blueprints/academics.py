@@ -1,6 +1,6 @@
 import os
 from werkzeug.utils import secure_filename
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response, send_file, current_app
+from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response, send_file, current_app, abort
 import math
 import io
 from datetime import datetime
@@ -54,8 +54,8 @@ def ensure_module():
 
 # --- THE DEFINITIVE HIERARCHY AS PER USER INSTRUCTION ---
 ACADEMIC_MENU_CONFIG = {
-    'Master and Config': {
-        'Common Master': {
+    'Masters and Config.': {
+        'Common Masters': {
             'Common Masters preparation': [
                 'Academic Session Master', 'Faculty Master', 'Degree Year Master', 
                 'Semester Master [Add Semester]', 'Specialization Master [PG/PHD]', 
@@ -63,7 +63,7 @@ ACADEMIC_MENU_CONFIG = {
                 'Employee- Degree Map'
             ]
         },
-        'Administrative Configuration': {
+        'Administrative Configurations': {
             'Academic Configurations Management': [
                 'College Master [Create College]', 'Degree Master [Create Degree]', 
                 'Degree Cycle Master', 'Col-Deg-Specialization Master', 'Degree wise Credit Hours', 'Class - Batch Master', 
@@ -81,12 +81,8 @@ ACADEMIC_MENU_CONFIG = {
         }
     },
     'Admission': {
-        'Admission Master': {
-            'Admission Master Management': [
-                'Academic Session Master [A]', 'Faculty Master [A]', 'Degree Year Master [A]', 
-                'Semester Master [Add Semester] [A]', 'Specialization Master [PG/PHD] [A]', 
-                'College Type Master [A]', 'Degree Type Master [A]', 'Qualifying/Institution Quota [A]', 
-                'Employee- Degree Map [A]',
+        'Admission Masters': {
+            'Admission Masters Management': [
                 'Nationality Master', 'Entitlement Master', 'Category Master', 'Board Master', 
                 'Certificates Master', 'College Degree Wise Seat Detail', 'Student Registration', 
                 'Student Password', 'View Student Password', 'Back Course Entry', 'College Degree Seat Report'
@@ -136,7 +132,7 @@ ACADEMIC_MENU_CONFIG = {
             ]
         }
     },
-    'Report': {
+    'Reports': {
         'Admission Reports': {
             'Admission miscellaneous Reports': [
                 'Registration Number Generation',
@@ -634,13 +630,48 @@ def college_master():
 @academics_bp.route('/api/get_college_details/<int:college_id>')
 def get_college_details_data_api(college_id):
     data = AcademicsModel.get_college_full_details(college_id)
-    return jsonify(data)
+    return jsonify(clean_json_data(data))
+
+@academics_bp.route('/api/get_last_college_entry')
+def get_last_college_entry_api():
+    row = DB.fetch_one("SELECT TOP 1 pk_collegeid FROM SMS_College_Mst ORDER BY pk_collegeid DESC")
+    if not row:
+        return jsonify({})
+    data = AcademicsModel.get_college_full_details(row['pk_collegeid'])
+    return jsonify(clean_json_data(data or {}))
+
+@academics_bp.route('/api/search_deans')
+def search_deans_api():
+    q = (request.args.get('q') or '').strip()
+    if not q:
+        sql = """
+            SELECT pk_empid AS id,
+                   LTRIM(RTRIM(empname)) + CASE WHEN ISNULL(LTRIM(RTRIM(empcode)), '') <> '' THEN ' || ' + LTRIM(RTRIM(empcode)) ELSE '' END AS name
+            FROM SAL_Employee_Mst
+            WHERE employeeleftstatus = 'N' AND stopsalary = 0
+            ORDER BY empname
+        """
+        return jsonify(clean_json_data(DB.fetch_all(sql)))
+    like = f"%{q}%"
+    sql = """
+        SELECT pk_empid AS id,
+               LTRIM(RTRIM(empname)) + CASE WHEN ISNULL(LTRIM(RTRIM(empcode)), '') <> '' THEN ' || ' + LTRIM(RTRIM(empcode)) ELSE '' END AS name
+        FROM SAL_Employee_Mst
+        WHERE employeeleftstatus = 'N'
+          AND (empname LIKE ? OR empcode LIKE ?)
+        ORDER BY empname
+    """
+    return jsonify(clean_json_data(DB.fetch_all(sql, [like, like])))
 
 @academics_bp.route('/api/get_all_employees')
 def get_all_employees_api():
     sql = "SELECT pk_empid as id, empname + ' || ' + ISNULL(empcode, '') as name FROM SAL_Employee_Mst WHERE employeeleftstatus='N' AND stopsalary=0 ORDER BY empname"
     emps = DB.fetch_all(sql)
-    return jsonify(emps)
+    return jsonify(clean_json_data(emps))
+
+@academics_bp.route('/api/degree_config_details/<int:degree_id>')
+def api_degree_config_details(degree_id):
+    return jsonify(clean_json_data(AcademicsModel.get_degree_config_details(degree_id)))
 
 @academics_bp.route('/degree_master', methods=['GET', 'POST'])
 @permission_required('Degree Master [Create Degree]')
@@ -652,6 +683,12 @@ def degree_master():
                 flash('Degree deleted successfully!', 'success')
             else:
                 flash('Error deleting degree.', 'danger')
+        elif action == 'SAVE_CONFIG':
+            deg_id = request.form.get('cfg_degree_id')
+            if AcademicsModel.save_degree_config_details(deg_id, request.form):
+                flash('Degree configuration details saved successfully!', 'success')
+            else:
+                flash('Error saving degree configuration details.', 'danger')
         else:
             if AcademicsModel.save_degree(request.form):
                 flash('Degree saved successfully!', 'success')
@@ -675,10 +712,11 @@ def degree_master():
     page_range = get_pagination_range(page, pagination['total_pages'])
 
     lookups = {
-        'types': ClassificationModel.get_degree_types()
+        'types': ClassificationModel.get_degree_types(),
+        'sessions': InfrastructureModel.get_sessions(),
     }
     
-    return render_template('academics/degree_master.html', items=items, lookups=lookups, pagination=pagination, page_range=page_range)
+    return render_template('academics/degree_master.html', items=clean_json_data(items), lookups=lookups, pagination=pagination, page_range=page_range)
 
 @academics_bp.route('/degree_cycle_master', methods=['GET', 'POST'])
 @permission_required('Degree Cycle Master')
@@ -856,10 +894,17 @@ def entitlement_master():
             else:
                 flash('Error deleting entitlement.', 'danger')
         else:
-            if StudentConfigModel.save_entitlement(request.form):
-                flash('Entitlement saved successfully!', 'success')
-            else:
-                flash('Error saving entitlement.', 'danger')
+            try:
+                if StudentConfigModel.save_entitlement(request.form):
+                    flash('Entitlement saved successfully!', 'success')
+                else:
+                    flash('Error saving entitlement.', 'danger')
+            except Exception as e:
+                err_s = str(e).lower()
+                if '2627' in err_s or '2601' in err_s or 'unique' in err_s or 'duplicate' in err_s:
+                    flash('Duplicate record cannot be saved!', 'danger')
+                else:
+                    flash(f'Error saving entitlement: {e}', 'danger')
         return redirect(url_for('academics.entitlement_master'))
 
     page = request.args.get('page', 1, type=int)
@@ -890,10 +935,8 @@ def category_master():
             else:
                 flash('Error deleting category.', 'danger')
         else:
-            if ClassificationModel.save_category(request.form):
-                flash('Category saved successfully!', 'success')
-            else:
-                flash('Error saving category.', 'danger')
+            ok, msg = ClassificationModel.save_category(request.form)
+            flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('academics.category_master'))
 
     page = request.args.get('page', 1, type=int)
@@ -924,10 +967,15 @@ def nationality_master():
             else:
                 flash('Error deleting nationality.', 'danger')
         else:
-            if ClassificationModel.save_nationality(request.form):
-                flash('Nationality saved successfully!', 'success')
-            else:
-                flash('Error saving nationality.', 'danger')
+            try:
+                ok, msg = ClassificationModel.save_nationality(request.form)
+                flash(msg, 'success' if ok else 'danger')
+            except Exception as e:
+                err_s = str(e).lower()
+                if '2627' in err_s or '2601' in err_s or 'unique' in err_s or 'duplicate' in err_s:
+                    flash('Duplicate record cannot be saved!', 'danger')
+                else:
+                    flash(f'Error saving nationality: {e}', 'danger')
         return redirect(url_for('academics.nationality_master'))
     nationalities = ClassificationModel.get_nationalities()
     return render_template('academics/nationality_master.html', nationalities=nationalities)
@@ -1088,45 +1136,91 @@ def student_registration():
         pk_sid = form_data.get('pk_sid', '').strip()
         action = form_data.get('action', 'SAVE_BASIC').upper()
 
+        if action == 'DELETE_STUDENT':
+            del_sid = (form_data.get('del_sid') or '').strip()
+            if del_sid:
+                ok, msg = StudentModel.delete_student(del_sid)
+                flash(msg, 'success' if ok else 'danger')
+            return redirect(url_for('academics.student_registration'))
+
         if action == 'SAVE_QUALIFICATION':
             if not pk_sid:
                 flash('Please save basic details first before saving qualifications.', 'warning')
             else:
-                # Build list of qualification rows from form arrays
                 exam_ids   = request.form.getlist('exam_id[]')
+                exam_names = request.form.getlist('exam_name[]')
                 boards     = request.form.getlist('board[]')
                 years      = request.form.getlist('year[]')
                 roll_nos   = request.form.getlist('roll_no[]')
-                max_marks  = request.form.getlist('max_marks[]')
-                marks_obt  = request.form.getlist('marks_obt[]')
+                add_insts  = request.form.getlist('addofinst[]')
+                cgpas      = request.form.getlist('cgpa[]')
                 pers       = request.form.getlist('per[]')
                 subjects   = request.form.getlist('subjects[]')
                 qual_rows = []
-                for i in range(len(exam_ids)):
+                for i in range(max(len(exam_ids), len(boards), len(years))):
                     qual_rows.append({
                         'exam_id':   exam_ids[i] if i < len(exam_ids) else '',
-                        'board':     boards[i]   if i < len(boards)   else '',
-                        'year':      years[i]    if i < len(years)    else '',
+                        'exam_name': exam_names[i] if i < len(exam_names) else '',
+                        'board':     boards[i] if i < len(boards) else '',
+                        'year':      years[i] if i < len(years) else '',
                         'roll_no':   roll_nos[i] if i < len(roll_nos) else '',
-                        'max_marks': max_marks[i]if i < len(max_marks)else '',
-                        'per':       pers[i]     if i < len(pers)     else '',
+                        'addofinst': add_insts[i] if i < len(add_insts) else '',
+                        'cgpa':      cgpas[i] if i < len(cgpas) else '',
+                        'per':       pers[i] if i < len(pers) else '',
                         'subjects':  subjects[i] if i < len(subjects) else '',
                     })
                 if StudentModel.save_student_qualifications(pk_sid, qual_rows):
                     flash('Qualifications saved successfully!', 'success')
                 else:
                     flash('Error saving qualifications.', 'danger')
-            return redirect(url_for('academics.student_registration') + f'?sid={pk_sid}&tab=qualification')
+            return redirect(url_for('academics.student_registration') + (f'?sid={pk_sid}&tab=qualification' if pk_sid else '?tab=qualification'))
+
+        if action == 'SAVE_MEDIA':
+            if not pk_sid:
+                flash('Please save basic details first before uploading photo/signature.', 'warning')
+                return redirect(url_for('academics.student_registration', tab='certificate'))
+            photo_f = request.files.get('student_photo')
+            sign_f = request.files.get('student_signature')
+            p_bytes = p_ct = p_fn = s_bytes = s_ct = s_fn = None
+            if photo_f and photo_f.filename:
+                p_bytes = photo_f.read()
+                if len(p_bytes) > 51200:
+                    flash('Student photo size must not exceed 50 KB.', 'danger')
+                    return redirect(url_for('academics.student_registration', sid=pk_sid, tab='certificate'))
+                p_ct = photo_f.mimetype or 'image/jpeg'
+                p_fn = secure_filename(photo_f.filename)
+            if sign_f and sign_f.filename:
+                s_bytes = sign_f.read()
+                if len(s_bytes) > 1048576:
+                    flash('Signature size must not exceed 1 MB.', 'danger')
+                    return redirect(url_for('academics.student_registration', sid=pk_sid, tab='certificate'))
+                s_ct = sign_f.mimetype or 'image/jpeg'
+                s_fn = secure_filename(sign_f.filename)
+            StudentModel.save_student_photo_signature(pk_sid, p_bytes, p_ct, p_fn, s_bytes, s_ct, s_fn)
+            flash('Student photo/signature saved successfully!', 'success')
+            return redirect(url_for('academics.student_registration', sid=pk_sid, tab='certificate'))
+
+        if action == 'SAVE_CANCEL':
+            if not pk_sid:
+                flash('Please select a student first before saving registration cancellation.', 'warning')
+                return redirect(url_for('academics.student_registration', tab='cancel'))
+            StudentModel.save_registration_cancel(pk_sid, form_data, session.get('user_id'))
+            flash('Registration cancellation details updated successfully!', 'success')
+            return redirect(url_for('academics.student_registration', sid=pk_sid, tab='cancel'))
 
         # Default: save basic details
         if pk_sid:
             form_data['pk_sid'] = pk_sid
         result = StudentModel.save_student(form_data)
-        if result is True or result == 1:
+        if isinstance(result, int) and not isinstance(result, bool) and result > 0:
             flash('Student saved successfully!', 'success')
+            sid = pk_sid or str(result)
+        elif result is True:
+            flash('Student saved successfully!', 'success')
+            sid = pk_sid or ''
         else:
             flash(f'Error saving student: {result}', 'danger')
-        sid = pk_sid or ''
+            sid = pk_sid or ''
         return redirect(url_for('academics.student_registration') + (f'?sid={sid}' if sid else ''))
 
     sd = None
@@ -1134,6 +1228,7 @@ def student_registration():
     certificates = []
     sid = request.args.get('sid', '').strip()
     active_tab = request.args.get('tab', 'basic')
+    copy_last = request.args.get('copy_last') == '1'
     if not sid:
         enroll = request.args.get('enroll', '').strip()
         if enroll:
@@ -1144,6 +1239,8 @@ def student_registration():
         details = StudentModel.get_student_all_details(sid)
         if details and details.get('basic'):
             sd = dict(details['basic'])
+            sd['has_photo'] = bool(sd.get('photobind'))
+            sd['has_sign'] = bool(sd.get('imgattach_s'))
             for k, v in list(sd.items()):
                 if hasattr(v, 'strftime'):
                     sd[k] = v.strftime('%d/%m/%Y')
@@ -1153,6 +1250,14 @@ def student_registration():
                     sd[k] = None
         qualifications = StudentModel.get_student_qualifications(sid)
         certificates   = StudentModel.get_student_certificates(sid)
+    elif copy_last:
+        last_row = StudentModel.get_last_student_entry()
+        if last_row:
+            sd = dict(last_row)
+            for k, v in list(sd.items()):
+                if hasattr(v, 'strftime'):
+                    sd[k] = v.strftime('%d/%m/%Y')
+            sd['is_copy_template'] = True
 
     lookups = StudentModel.get_student_lookups()
     return render_template('academics/student_registration.html',
@@ -1161,6 +1266,34 @@ def student_registration():
                            certificates=certificates,
                            active_tab=active_tab)
 
+
+@academics_bp.route('/api/state/<int:state_id>/districts')
+def api_state_districts(state_id):
+    rows = DB.fetch_all("""
+        SELECT D.pk_districid AS id, D.Description AS name
+        FROM SMS_StateDistrict_Map M
+        INNER JOIN distric_mst D ON M.fk_districtid = D.pk_districid
+        WHERE M.fk_stateid = ?
+        ORDER BY D.Description
+    """, [state_id])
+    if not rows:
+        rows = DB.fetch_all("SELECT pk_districid AS id, Description AS name FROM distric_mst ORDER BY Description")
+    return jsonify(clean_json_data(rows))
+
+
+@academics_bp.route('/student_media/<int:sid>/<kind>')
+@permission_required('Student Registration')
+def student_media(sid, kind):
+    if kind == 'photo':
+        row = DB.fetch_one("SELECT photobind AS blob, contenttype_p AS ct FROM SMS_Student_Mst WHERE pk_sid = ?", [sid])
+    else:
+        row = DB.fetch_one("SELECT imgattach_s AS blob, contenttype_s AS ct FROM SMS_Student_Mst WHERE pk_sid = ?", [sid])
+    if not row or not row.get('blob'):
+        abort(404)
+    resp = make_response(bytes(row['blob']))
+    resp.headers['Content-Type'] = (row.get('ct') or 'image/jpeg').strip()
+    return resp
+
 @academics_bp.route('/student_password', methods=['GET', 'POST'])
 @permission_required('Student Password')
 def student_password():
@@ -1168,47 +1301,52 @@ def student_password():
         en = (request.form.get('enrollment_no') or '').strip()
         new_pwd = (request.form.get('new_password') or '').strip()
         conf_pwd = (request.form.get('confirm_password') or '').strip()
-        if not en or not new_pwd:
-            flash('Enrollment No. and New Password are required.', 'warning')
+        if not en or not new_pwd or not conf_pwd:
+            flash('Enrollment No., New Password and Confirm New Password are required.', 'warning')
+        elif len(new_pwd) > 10:
+            flash('New Password cannot exceed 10 characters.', 'warning')
         elif new_pwd != conf_pwd:
             flash('New Password and Confirm New Password do not match.', 'danger')
         else:
-            ok, msg = StudentModel.update_student_password(en, new_pwd, session.get('username') or session.get('user_id') or 'Admin')
+            ok, msg = StudentModel.update_student_password(en, new_pwd, session.get('user_id') or session.get('username') or 'Admin')
             flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('academics.student_password'))
 
-    colleges = AcademicsModel.get_colleges_simple()
-    degrees = AcademicsModel.get_all_degrees()
-    sessions = InfrastructureModel.get_sessions()
-    return render_template('academics/student_password.html', colleges=colleges, degrees=degrees, sessions=sessions)
+    return render_template('academics/student_password.html')
 
 @academics_bp.route('/view_student_password', methods=['GET', 'POST'])
 @permission_required('View Student Password')
 def view_student_password():
     student_password = None
     enrollment_no = None
-    
     action = None
     if request.method == 'POST':
         enrollment_no = (request.form.get('enrollment_no') or '').strip()
-        action = request.form.get('action')
-        
+        action = (request.form.get('action') or '').strip()
+
         if not enrollment_no:
             flash('Please enter Enrollment No.', 'warning')
         elif action == 'Get Password':
             student_password = StudentModel.get_student_password(enrollment_no)
             if not student_password:
                 flash('Student not found or password not available.', 'warning')
+        elif action == 'Unprocess':
+            if StudentModel.unprocess_student(enrollment_no):
+                flash('Student unprocessed successfully for ' + enrollment_no, 'success')
+            else:
+                flash('Student not found for Enrollment No.: ' + enrollment_no, 'danger')
         elif action == 'Unlock Biodata':
             if StudentModel.unlock_student_biodata(enrollment_no):
                 flash('Biodata unlocked successfully for ' + enrollment_no, 'success')
             else:
                 flash('Student not found or could not unlock biodata.', 'danger')
         elif action == 'Card Entry Submit':
-            StudentModel.update_card_entry_status(enrollment_no)
-            flash('Card entry status updated for ' + enrollment_no, 'success')
-            
-    return render_template('academics/view_student_password.html', 
+            if StudentModel.update_card_entry_status(enrollment_no):
+                flash('Card entry status updated for ' + enrollment_no, 'success')
+            else:
+                flash('Student not found for Enrollment No.: ' + enrollment_no, 'danger')
+
+    return render_template('academics/view_student_password.html',
                            student_password=student_password,
                            enrollment_no=enrollment_no,
                            action=action)
@@ -1229,10 +1367,25 @@ def search_courses():
     courses = DB.fetch_all(query, [f'%{code}%'])
     return jsonify(courses)
 
+@academics_bp.route('/api/back_courses/<enrollment_no>')
+@permission_required('Back Course Entry')
+def api_back_courses(enrollment_no):
+    rows = StudentModel.get_back_courses(enrollment_no)
+    return jsonify(clean_json_data(rows))
+
+
 @academics_bp.route('/back_course_entry', methods=['GET', 'POST'])
 @permission_required('Back Course Entry')
 def back_course_entry():
     if request.method == 'POST':
+        action = (request.form.get('action') or 'SAVE').upper()
+        if action == 'DELETE':
+            b_id = request.form.get('b_id')
+            if b_id and StudentModel.delete_back_course(b_id):
+                flash('Back course entry deleted successfully!', 'success')
+            else:
+                flash('Could not delete back course entry.', 'warning')
+            return redirect(url_for('academics.back_course_entry'))
         en = (request.form.get('enrollment_no') or '').strip()
         course_id = request.form.get('course_id')
         semester_id = request.form.get('semester_id')
@@ -1241,136 +1394,96 @@ def back_course_entry():
         return redirect(url_for('academics.back_course_entry'))
 
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
-        'degrees': AcademicsModel.get_all_degrees(),
-        'sessions': InfrastructureModel.get_sessions(),
         'semesters': InfrastructureModel.get_all_semesters(),
     }
     return render_template('academics/back_course_entry.html', lookups=lookups)
+
+
+@academics_bp.route('/api/seat_report/degrees')
+def api_seat_report_degrees():
+    college_id = request.args.get('college_id', '').strip()
+    if not college_id:
+        return jsonify([])
+    rows = AcademicsModel.get_college_all_degrees(college_id)
+    return jsonify(clean_json_data(rows))
+
 
 @academics_bp.route('/college_degree_seat_report', methods=['GET', 'POST'])
 @permission_required('College Degree Seat Report')
 def college_degree_seat_report():
     filters = {
-        'session_id': request.args.get('session_id'),
-        'college_id': request.args.get('college_id'),
-        'degree_id': request.args.get('degree_id', ''),
-        'branch_id': request.args.get('branch_id', ''),
+        'session_id': (request.args.get('session_id') or '').strip(),
+        'college_id': (request.args.get('college_id') or '').strip(),
+        'degree_id': (request.args.get('degree_id') or '').strip(),
+        'branch_id': (request.args.get('branch_id') or '').strip(),
+        'fmt': (request.args.get('fmt') or 'pdf').strip().lower(),
     }
+    is_view = (request.args.get('view') == '1') or bool(request.args.get('fmt'))
 
     data, seat_types = [], []
-    if filters['session_id'] and filters['college_id']:
+    if is_view and filters['session_id'] and filters['college_id']:
         data, seat_types = SeatDetailModel.get_seat_report(filters)
+        if not data:
+            flash('No Record Found!', 'warning')
 
-    fmt = request.args.get('fmt')
+    fmt = filters['fmt'] if is_view else ''
     if fmt and data:
+        col_nm = (data[0].get('collegename') or '').strip()
+        deg_nm = (data[0].get('degreename') or '').strip()
+        sess_nm = (data[0].get('sessionname') or '').strip()
+        today_str = datetime.now().strftime('%m/%d/%Y')
+
         if fmt == 'excel':
             import xlsxwriter
             output = io.BytesIO()
             wb = xlsxwriter.Workbook(output, {'in_memory': True})
-            ws = wb.add_worksheet('Seat Report')
+            ws = wb.add_worksheet('College Degree Seat Report')
 
-            # ── Formats ──────────────────────────────────────────────────
-            border = {'border': 1, 'border_color': '#AAAAAA'}
+            border = {'border': 1, 'border_color': '#000000'}
+            fmt_univ = wb.add_format({'bold': True, 'font_size': 12, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Arial'})
+            fmt_rpt = wb.add_format({'bold': True, 'font_size': 10, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Arial'})
+            fmt_meta_l = wb.add_format({'bold': True, 'font_size': 9.5, 'align': 'left', 'valign': 'vcenter', 'font_name': 'Arial'})
+            fmt_meta_r = wb.add_format({'bold': True, 'font_size': 9.5, 'align': 'right', 'valign': 'vcenter', 'font_name': 'Arial'})
+            fmt_sec = wb.add_format({'bold': True, 'underline': 1, 'font_size': 9.5, 'align': 'left', 'valign': 'vcenter', 'font_name': 'Arial'})
+            fmt_hdr = wb.add_format({'bold': True, 'font_size': 9.5, 'align': 'center', 'valign': 'vcenter', 'text_wrap': True, 'font_name': 'Arial', **border})
+            fmt_cell_l = wb.add_format({'font_size': 9.5, 'align': 'left', 'valign': 'vcenter', 'font_name': 'Arial', **border})
+            fmt_cell_c = wb.add_format({'font_size': 9.5, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Arial', **border})
+            fmt_sign = wb.add_format({'bold': True, 'font_size': 9.5, 'align': 'center', 'valign': 'vcenter', 'text_wrap': True, 'font_name': 'Arial'})
 
-            fmt_title = wb.add_format({
-                'bold': True, 'font_size': 14, 'align': 'center', 'valign': 'vcenter',
-                'font_color': '#1F3864', 'font_name': 'Calibri'
-            })
-            fmt_sub = wb.add_format({
-                'font_size': 10, 'align': 'center', 'valign': 'vcenter',
-                'font_color': '#444444', 'font_name': 'Calibri'
-            })
-            fmt_hdr = wb.add_format({
-                'bold': True, 'font_size': 10, 'align': 'center', 'valign': 'vcenter',
-                'bg_color': '#2E75B6', 'font_color': '#FFFFFF',
-                'font_name': 'Calibri', 'text_wrap': True, **border
-            })
-            fmt_cell = wb.add_format({
-                'font_size': 9, 'align': 'left', 'valign': 'vcenter',
-                'font_name': 'Calibri', 'text_wrap': True, **border
-            })
-            fmt_cell_c = wb.add_format({
-                'font_size': 9, 'align': 'center', 'valign': 'vcenter',
-                'font_name': 'Calibri', **border
-            })
-            fmt_cell_alt = wb.add_format({
-                'font_size': 9, 'align': 'left', 'valign': 'vcenter',
-                'bg_color': '#DEEAF1', 'font_name': 'Calibri', 'text_wrap': True, **border
-            })
-            fmt_cell_alt_c = wb.add_format({
-                'font_size': 9, 'align': 'center', 'valign': 'vcenter',
-                'bg_color': '#DEEAF1', 'font_name': 'Calibri', **border
-            })
-            fmt_total_lbl = wb.add_format({
-                'bold': True, 'font_size': 10, 'align': 'right', 'valign': 'vcenter',
-                'bg_color': '#1F3864', 'font_color': '#FFFFFF',
-                'font_name': 'Calibri', **border
-            })
-            fmt_total_val = wb.add_format({
-                'bold': True, 'font_size': 10, 'align': 'center', 'valign': 'vcenter',
-                'bg_color': '#1F3864', 'font_color': '#FFFFFF',
-                'font_name': 'Calibri', **border
-            })
+            ws.merge_range(0, 0, 0, 4, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR', fmt_univ)
+            ws.merge_range(1, 0, 1, 4, 'College Degree Seat Report', fmt_rpt)
+            ws.merge_range(3, 0, 3, 4, f'College Name : {col_nm}', fmt_meta_l)
+            ws.merge_range(4, 0, 4, 2, f'Degree Name : {deg_nm}', fmt_meta_l)
+            ws.merge_range(4, 3, 4, 4, f'Academic Session : {sess_nm}', fmt_meta_r)
+            ws.merge_range(5, 0, 5, 4, 'Seat Detail', fmt_sec)
 
-            session_name = data[0]['sessionname'] if data else ''
-            college_name = data[0]['collegename'] if data else ''
-            total_cols = 4 + len(seat_types)  # S.No, Degree, Specialization, Total, *seat_types
-
-            # ── Title rows ───────────────────────────────────────────────
-            ws.merge_range(0, 0, 0, total_cols - 1,
-                           'HAU — College Degree Seat Report', fmt_title)
-            ws.merge_range(1, 0, 1, total_cols - 1,
-                           f'Session: {session_name}     College: {college_name}', fmt_sub)
-            ws.merge_range(2, 0, 2, total_cols - 1,
-                           f'Generated: {datetime.now().strftime("%d/%m/%Y %I:%M %p")}', fmt_sub)
-            ws.set_row(0, 22)
-            ws.set_row(1, 16)
-            ws.set_row(2, 14)
-
-            # ── Header row ───────────────────────────────────────────────
-            HDR_ROW = 4
-            headers = ['S.No.', 'Degree', 'Specialization', 'Total Seats'] + seat_types
-            for col, h in enumerate(headers):
-                ws.write(HDR_ROW, col, h, fmt_hdr)
+            HDR_ROW = 7
+            headers = ['S. No.', 'Department', 'Total Number\nof Seats', 'Filled', 'Vacant']
+            for ci, h in enumerate(headers):
+                ws.write(HDR_ROW, ci, h, fmt_hdr)
             ws.set_row(HDR_ROW, 28)
 
-            # ── Column widths ────────────────────────────────────────────
-            ws.set_column(0, 0, 6)    # S.No.
-            ws.set_column(1, 1, 30)   # Degree
-            ws.set_column(2, 2, 28)   # Specialization
-            ws.set_column(3, 3, 12)   # Total Seats
-            for c in range(4, 4 + len(seat_types)):
-                ws.set_column(c, c, 12)
+            ws.set_column(0, 0, 8)
+            ws.set_column(1, 1, 44)
+            ws.set_column(2, 2, 16)
+            ws.set_column(3, 3, 12)
+            ws.set_column(4, 4, 12)
 
-            # ── Data rows ────────────────────────────────────────────────
-            totals = {st: 0 for st in seat_types}
-            grand_total = 0
-            for i, row in enumerate(data):
-                r = HDR_ROW + 1 + i
-                alt = (i % 2 == 1)
-                fl, fc = (fmt_cell_alt, fmt_cell_alt_c) if alt else (fmt_cell, fmt_cell_c)
-                ws.write(r, 0, i + 1,                        fc)
-                ws.write(r, 1, row['degreename'] or '',       fl)
-                ws.write(r, 2, row['Branchname'] or 'All',    fl)
-                ws.write(r, 3, row['totseat'] or 0,           fc)
-                grand_total += (row['totseat'] or 0)
-                for ci, st in enumerate(seat_types):
-                    val = row['seat_types'].get(st, 0)
-                    ws.write(r, 4 + ci, val if val else '-',  fc)
-                    totals[st] += val if val else 0
-                ws.set_row(r, 18)
+            for i, row in enumerate(data, 1):
+                r = HDR_ROW + i
+                ws.write(r, 0, i, fmt_cell_c)
+                ws.write(r, 1, row.get('Branchname') or '', fmt_cell_l)
+                ws.write(r, 2, int(row.get('totseat') or 0), fmt_cell_c)
+                ws.write(r, 3, int(row.get('filled') or 0), fmt_cell_c)
+                ws.write(r, 4, int(row.get('vacant') or 0), fmt_cell_c)
+                ws.set_row(r, 20)
 
-            # ── Totals row ───────────────────────────────────────────────
-            total_row = HDR_ROW + 1 + len(data)
-            ws.merge_range(total_row, 0, total_row, 2, 'TOTAL', fmt_total_lbl)
-            ws.write(total_row, 3, grand_total, fmt_total_val)
-            for ci, st in enumerate(seat_types):
-                ws.write(total_row, 4 + ci, totals[st] or '-', fmt_total_val)
-            ws.set_row(total_row, 20)
-
-            # ── Freeze panes below header ─────────────────────────────────
-            ws.freeze_panes(HDR_ROW + 1, 0)
+            fr = HDR_ROW + len(data) + 2
+            ws.merge_range(fr, 0, fr, 1, f'Date : {today_str}', fmt_meta_l)
+            ws.write(fr + 1, 0, 'Place :', fmt_meta_l)
+            ws.write(fr + 1, 2, 'REGISTRAR', fmt_sign)
+            ws.merge_range(fr + 1, 3, fr + 1, 4, 'DIRECTOR OF ACADEMICS AND\nRESEARCH', fmt_sign)
+            ws.set_row(fr + 1, 26)
 
             wb.close()
             output.seek(0)
@@ -1380,24 +1493,45 @@ def college_degree_seat_report():
 
         elif fmt == 'word':
             from html import escape as html_esc
-            sess_nm = data[0]['sessionname'] if data else ''
-            col_nm = data[0]['collegename'] if data else ''
-            hdrs = ['S.No.', 'Degree', 'Specialization', 'Total Seats'] + seat_types
-            th_html = ''.join(f"<th>{html_esc(str(h))}</th>" for h in hdrs)
             rows_html = []
             for i, row in enumerate(data, 1):
-                cells = [str(i), str(row.get('degreename') or ''), str(row.get('Branchname') or 'All'), str(row.get('totseat') or 0)]
-                cells += [str(row['seat_types'].get(st, '-')) for st in seat_types]
-                rows_html.append('<tr>' + ''.join(f"<td>{html_esc(c)}</td>" for c in cells) + '</tr>')
+                rows_html.append(
+                    f"<tr>"
+                    f"<td align='center'>{i}</td>"
+                    f"<td>{html_esc(str(row.get('Branchname') or ''))}</td>"
+                    f"<td align='center'>{int(row.get('totseat') or 0)}</td>"
+                    f"<td align='center'>{int(row.get('filled') or 0)}</td>"
+                    f"<td align='center'>{int(row.get('vacant') or 0)}</td>"
+                    f"</tr>"
+                )
             doc_html = (
                 "<html><head><meta charset='utf-8'><style>"
-                "body{font-family:Verdana,Arial,sans-serif;font-size:10pt;}h2,h4{text-align:center;margin:4px 0;}"
-                "table{width:100%;border-collapse:collapse;margin-top:10px;}th,td{border:1px solid #000;padding:4px 6px;font-size:9pt;}"
-                "th{background:#f0f0f0;}</style></head><body>"
-                "<h2>CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</h2>"
-                "<h4>COLLEGE DEGREE SEAT REPORT</h4>"
-                f"<p style='text-align:center;'>College: {html_esc(str(col_nm))} | Session: {html_esc(str(sess_nm))}</p>"
-                f"<table><thead><tr>{th_html}</tr></thead><tbody>{''.join(rows_html)}</tbody></table></body></html>"
+                "body{font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000;}"
+                "table.grid{width:100%;border-collapse:collapse;margin-top:8px;}"
+                "table.grid th,table.grid td{border:1px solid #000;padding:5px 8px;font-size:9.5pt;}"
+                "table.grid th{font-weight:bold;text-align:center;background:#fff;}"
+                "</style></head><body>"
+                "<h3 style='text-align:center;margin:2px 0;'>CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL<br/>UNIVERSITY, HISAR</h3>"
+                "<h4 style='text-align:center;margin:6px 0 14px 0;'>College Degree Seat Report</h4>"
+                f"<p style='margin:4px 0;'><b>College Name : {html_esc(col_nm)}</b></p>"
+                f"<table width='100%' style='border:0;margin:4px 0;'><tr>"
+                f"<td><b>Degree Name : {html_esc(deg_nm)}</b></td>"
+                f"<td align='right'><b>Academic Session : {html_esc(sess_nm)}</b></td>"
+                f"</tr></table>"
+                "<p style='margin:8px 0 4px 0;'><b><u>Seat Detail</u></b></p>"
+                "<table class='grid'><thead><tr>"
+                "<th width='8%'>S. No.</th>"
+                "<th width='52%'>Department</th>"
+                "<th width='16%'>Total Number<br/>of Seats</th>"
+                "<th width='12%'>Filled</th>"
+                "<th width='12%'>Vacant</th>"
+                f"</tr></thead><tbody>{''.join(rows_html)}</tbody></table>"
+                f"<p style='margin-top:18px;'><b>Date :</b> &nbsp; {today_str}</p>"
+                "<table width='100%' style='border:0;margin-top:6px;'><tr>"
+                "<td width='30%'><b>Place :</b></td>"
+                "<td width='35%' align='center'><b>REGISTRAR</b></td>"
+                "<td width='35%' align='center'><b>DIRECTOR OF ACADEMICS AND<br/>RESEARCH</b></td>"
+                "</tr></table></body></html>"
             )
             response = make_response(doc_html.encode('utf-8'))
             response.headers['Content-Type'] = 'application/msword; charset=utf-8'
@@ -1405,44 +1539,152 @@ def college_degree_seat_report():
             return response
 
         elif fmt == 'pdf':
-            from app.report_engine import generate_crystal_pdf
-            sess_nm = data[0]['sessionname'] if data else ''
-            col_nm = data[0]['collegename'] if data else ''
-            headers = ['S.No.', 'Degree', 'Specialization', 'Total Seats'] + list(seat_types)
-            pdf_rows = []
-            totals = {st: 0 for st in seat_types}
-            grand_total = 0
-            for i, row in enumerate(data, 1):
-                tot = int(row.get('totseat') or 0)
-                grand_total += tot
-                r_vals = [str(i), str(row.get('degreename') or ''), str(row.get('Branchname') or 'All'), str(tot)]
-                for st in seat_types:
-                    v = row['seat_types'].get(st, 0)
-                    totals[st] += int(v or 0)
-                    r_vals.append(str(v) if v else '-')
-                pdf_rows.append(r_vals)
-            totals_row = ['', 'TOTAL', '', str(grand_total)] + [str(totals[st]) if totals[st] else '-' for st in seat_types]
-            right_cols = set(range(3, len(headers)))
-            pdf_buf = generate_crystal_pdf(
-                title='COLLEGE DEGREE SEAT REPORT',
-                subtitle=f'{col_nm} — Session {sess_nm}',
-                filters_meta={'College': col_nm, 'Session': sess_nm},
-                headers=headers,
-                rows=pdf_rows,
-                totals_row=totals_row,
-                landscape_mode=True,
-                right_align_cols=right_cols,
-                page_size='A4',
-                show_logo=True,
+            from reportlab.lib.pagesizes import A4
+            from reportlab.lib import colors
+            from reportlab.lib.styles import ParagraphStyle
+            from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+            from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image as RLImage
+
+            pdf_buf = io.BytesIO()
+            doc = SimpleDocTemplate(
+                pdf_buf,
+                pagesize=A4,
+                leftMargin=26,
+                rightMargin=26,
+                topMargin=20,
+                bottomMargin=26,
+                title='College Degree Seat Report',
             )
+            usable_w = A4[0] - 52  # ~543pt
+
+            st_univ = ParagraphStyle('univ', fontName='Helvetica-Bold', fontSize=12.5, leading=16, alignment=TA_CENTER, textColor=colors.black)
+            st_rpt = ParagraphStyle('rpt', fontName='Helvetica-Bold', fontSize=10.5, leading=14, alignment=TA_CENTER, textColor=colors.black)
+            st_meta_l = ParagraphStyle('ml', fontName='Helvetica-Bold', fontSize=9.5, leading=13, alignment=TA_LEFT, textColor=colors.black)
+            st_meta_r = ParagraphStyle('mr', fontName='Helvetica-Bold', fontSize=9.5, leading=13, alignment=TA_RIGHT, textColor=colors.black)
+            st_th = ParagraphStyle('th', fontName='Helvetica-Bold', fontSize=9.5, leading=12, alignment=TA_CENTER, textColor=colors.black)
+            st_td_l = ParagraphStyle('tdl', fontName='Helvetica', fontSize=9.5, leading=12, alignment=TA_LEFT, textColor=colors.black)
+            st_td_c = ParagraphStyle('tdc', fontName='Helvetica', fontSize=9.5, leading=12, alignment=TA_CENTER, textColor=colors.black)
+            st_dt = ParagraphStyle('dt', fontName='Helvetica', fontSize=9.5, leading=13, alignment=TA_LEFT, textColor=colors.black)
+            st_sign_c = ParagraphStyle('sc', fontName='Helvetica-Bold', fontSize=9.5, leading=13, alignment=TA_CENTER, textColor=colors.black)
+
+            from xml.sax.saxutils import escape as xml_esc
+            story = []
+
+            # Logo + University Header (exact live layout)
+            logo_path = os.path.join(current_app.root_path, 'static', 'images', 'logo.png')
+            logo_flow = RLImage(logo_path, width=72, height=72) if os.path.exists(logo_path) else Paragraph('', st_univ)
+            title_block = [
+                Paragraph('CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL<br/>UNIVERSITY, HISAR', st_univ),
+                Spacer(1, 10),
+                Paragraph('College Degree Seat Report', st_rpt),
+            ]
+            hdr_tbl = Table([[logo_flow, title_block]], colWidths=[80, usable_w - 80])
+            hdr_tbl.setStyle(TableStyle([
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 0),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+                ('TOPPADDING', (0, 0), (-1, -1), 0),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+            ]))
+            story.append(hdr_tbl)
+            story.append(Spacer(1, 14))
+
+            # Metadata block
+            story.append(Paragraph(f'College Name : {xml_esc(col_nm)}', st_meta_l))
+            story.append(Spacer(1, 8))
+
+            meta2 = Table(
+                [[Paragraph(f'Degree Name : {xml_esc(deg_nm)}', st_meta_l),
+                  Paragraph(f'Academic Session : {xml_esc(sess_nm)}', st_meta_r)]],
+                colWidths=[usable_w * 0.62, usable_w * 0.38],
+            )
+            meta2.setStyle(TableStyle([
+                ('LEFTPADDING', (0, 0), (-1, -1), 0),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+                ('TOPPADDING', (0, 0), (-1, -1), 0),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+            ]))
+            story.append(meta2)
+            story.append(Spacer(1, 10))
+            story.append(Paragraph('<u>Seat Detail</u>', st_meta_l))
+            story.append(Spacer(1, 10))
+
+            # 5-column Seat Detail table
+            tbl_data = [[
+                Paragraph('S. No.', st_th),
+                Paragraph('Department', st_th),
+                Paragraph('Total Number<br/>of Seats', st_th),
+                Paragraph('Filled', st_th),
+                Paragraph('Vacant', st_th),
+            ]]
+            for i, row in enumerate(data, 1):
+                tbl_data.append([
+                    Paragraph(str(i), st_td_c),
+                    Paragraph(xml_esc(str(row.get('Branchname') or '')), st_td_l),
+                    Paragraph(str(int(row.get('totseat') or 0)), st_td_c),
+                    Paragraph(str(int(row.get('filled') or 0)), st_td_c),
+                    Paragraph(str(int(row.get('vacant') or 0)), st_td_c),
+                ])
+
+            seat_tbl = Table(tbl_data, colWidths=[44, usable_w - 246, 78, 62, 62], repeatRows=1)
+            seat_tbl.setStyle(TableStyle([
+                ('GRID', (0, 0), (-1, -1), 0.7, colors.black),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('TOPPADDING', (0, 0), (-1, 0), 6),
+                ('BOTTOMPADDING', (0, 0), (-1, 0), 6),
+                ('TOPPADDING', (0, 1), (-1, -1), 5),
+                ('BOTTOMPADDING', (0, 1), (-1, -1), 5),
+                ('LEFTPADDING', (0, 0), (-1, -1), 6),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+            ]))
+            story.append(seat_tbl)
+            story.append(Spacer(1, 18))
+
+            # Footer: Date, Place, REGISTRAR, DIRECTOR OF ACADEMICS AND RESEARCH
+            story.append(Paragraph(f'<b>Date :</b> &nbsp;&nbsp;{today_str}', st_dt))
+            story.append(Spacer(1, 6))
+            sign_tbl = Table(
+                [[
+                    Paragraph('<b>Place :</b>', st_meta_l),
+                    Paragraph('REGISTRAR', st_sign_c),
+                    Paragraph('DIRECTOR OF ACADEMICS AND<br/>RESEARCH', st_sign_c),
+                ]],
+                colWidths=[usable_w * 0.30, usable_w * 0.35, usable_w * 0.35],
+            )
+            sign_tbl.setStyle(TableStyle([
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 0),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+                ('TOPPADDING', (0, 0), (-1, -1), 0),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+            ]))
+            story.append(sign_tbl)
+
+            doc.build(story)
+            pdf_buf.seek(0)
             response = make_response(pdf_buf.getvalue())
             response.headers['Content-Type'] = 'application/pdf'
             response.headers['Content-Disposition'] = 'inline; filename=College_Degree_Seat_Report.pdf'
             return response
 
+    colleges_coded = DB.fetch_all("""
+        SELECT pk_collegeid AS id,
+               LTRIM(RTRIM(collegename)) + CASE WHEN ISNULL(LTRIM(RTRIM(collegecode)), '') <> ''
+                    THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END AS name
+        FROM SMS_College_Mst ORDER BY collegename ASC
+    """)
+    degrees_list = []
+    branches_list = []
+    if filters['college_id'] and filters['session_id']:
+        degrees_list = AcademicsModel.get_college_all_degrees(filters['college_id'])
+        if filters['degree_id']:
+            branches_list = AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id'])
+
     lookups = {
         'sessions': InfrastructureModel.get_sessions(),
-        'colleges': AcademicsModel.get_colleges_simple()
+        'colleges': colleges_coded,
+        'degrees': degrees_list,
+        'branches': branches_list,
     }
     return render_template('academics/college_degree_seat_report.html',
                            lookups=lookups, filters=filters,
@@ -1895,13 +2137,20 @@ def moderation_marks():
     
     page_range = get_pagination_range(page, pagination['total_pages'])
 
+    colleges_coded = DB.fetch_all("""
+        SELECT pk_collegeid AS id,
+               LTRIM(RTRIM(collegename)) + CASE WHEN ISNULL(LTRIM(RTRIM(collegecode)), '') <> ''
+                    THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END AS name
+        FROM SMS_College_Mst ORDER BY pk_collegeid ASC
+    """)
     lookups = {
-        'degrees': AcademicsModel.get_all_degrees(),
-        'semesters': InfrastructureModel.get_all_semesters(),
-        'titles': CourseModel.get_all_paper_titles()
+        'colleges': colleges_coded,
+        'sessions': InfrastructureModel.get_sessions(),
+        'degrees': [],
+        'years': AcademicsModel.get_degree_years(),
     }
     
-    return render_template('academics/moderation_marks.html', items=items, lookups=lookups, pagination=pagination, page_range=page_range)
+    return render_template('academics/moderation_marks.html', items=clean_json_data(items), lookups=lookups, pagination=pagination, page_range=page_range)
 
 @academics_bp.route('/limit_assignment', methods=['GET', 'POST'])
 @permission_required('Limit Assignment')
@@ -2308,11 +2557,8 @@ def inject_academic_menu():
         return ' '.join(str(s or '').strip().lower().split())
 
     academic_tabs = []
-    academics_breadcrumb = []
+    academic_breadcrumb = []
 
-    # Scan ALL groups; last matching group with visible tabs wins.
-    # This ensures the "Admission" group (which comes after "Master and Config"
-    # in the config) takes priority when both share the same page URLs.
     for main_cat, subs in ACADEMIC_MENU_CONFIG.items():
         for sub_cat, sub_subs in subs.items():
             for folder_name, pages in sub_subs.items():
@@ -2330,13 +2576,22 @@ def inject_academic_menu():
 
                     if is_current:
                         is_active_group = True
-                        academics_breadcrumb = [main_cat, folder_name, p_name]
+                        academic_breadcrumb = [main_cat, sub_cat, folder_name, p_name]
 
-                # Only override when the new group has at least one visible tab
                 if is_active_group and tab_list:
                     academic_tabs = tab_list
+                    break
+            if academic_tabs:
+                break
+        if academic_tabs:
+            break
 
-    return dict(ACADEMIC_MENU_CONFIG=ACADEMIC_MENU_CONFIG, academic_tabs=academic_tabs, academics_breadcrumb=academics_breadcrumb)
+    return dict(
+        ACADEMIC_MENU_CONFIG=ACADEMIC_MENU_CONFIG,
+        academic_tabs=academic_tabs,
+        academic_breadcrumb=academic_breadcrumb,
+        academics_breadcrumb=academic_breadcrumb,
+    )
 
 @academics_bp.route('/api/courses')
 def get_all_courses_api():
@@ -3771,6 +4026,15 @@ def batch_master():
     
     return render_template('academics/batch_master.html', items=items, lookups=lookups, pagination=pagination, page_range=page_range)
 
+@academics_bp.route('/api/batch_details/<int:batch_id>')
+def api_batch_details(batch_id):
+    return jsonify(clean_json_data(AcademicsModel.get_batch_details(batch_id)))
+
+@academics_bp.route('/api/degree_crhr/<int:crhr_id>')
+def api_degree_crhr_details(crhr_id):
+    master, details = AcademicsModel.get_degree_crhr_details(crhr_id)
+    return jsonify(clean_json_data({'master': master, 'details': details}))
+
 @academics_bp.route('/degree_crhr', methods=['GET', 'POST'])
 @permission_required('Degree wise Credit Hours')
 def degree_crhr():
@@ -3789,7 +4053,7 @@ def degree_crhr():
         return redirect(url_for('academics.degree_crhr'))
     
     page = request.args.get('page', 1, type=int)
-    per_page = 10
+    per_page = 20
     items, total = AcademicsModel.get_degree_crhr(page=page, per_page=per_page)
     
     pagination = {
@@ -3808,7 +4072,7 @@ def degree_crhr():
         'semesters': InfrastructureModel.get_all_semesters()
     }
 
-    return render_template('academics/degree_crhr.html', items=items, lookups=lookups, pagination=pagination, page_range=page_range)
+    return render_template('academics/degree_crhr.html', items=clean_json_data(items), lookups=lookups, pagination=pagination, page_range=page_range)
 
 @academics_bp.route('/degree_crhr_courseplan', methods=['GET', 'POST'])
 @permission_required('Degree Wise Credit Hours(Course Plan)')
@@ -3828,7 +4092,7 @@ def degree_crhr_courseplan():
         return redirect(url_for('academics.degree_crhr_courseplan'))
 
     page = request.args.get('page', 1, type=int)
-    per_page = 10
+    per_page = 5
     items, total = AcademicsModel.get_degree_crhr_courseplan_paginated(page=page, per_page=per_page)
 
     pagination = {
@@ -3847,7 +4111,7 @@ def degree_crhr_courseplan():
         'course_types': ClassificationModel.get_course_types()
     }
 
-    return render_template('academics/degree_crhr_courseplan.html', items=items, lookups=lookups, pagination=pagination, page_range=page_range)
+    return render_template('academics/degree_crhr_courseplan.html', items=clean_json_data(items), lookups=lookups, pagination=pagination, page_range=page_range)
 
 @academics_bp.route('/api/degree_crhr_courseplan/<int:plan_id>')
 def get_degree_crhr_courseplan_details_api(plan_id):
@@ -3858,7 +4122,7 @@ def get_degree_crhr_courseplan_details_api(plan_id):
 def get_mapping_details_api(map_id):
     master = DB.fetch_one("SELECT * FROM SMS_CollegeDegreeBranchMap_Mst WHERE PK_Coldgbrid = ?", [map_id])
     details = AcademicsModel.get_mapping_details(map_id)
-    return jsonify({'master': master, 'details': details})
+    return jsonify(clean_json_data({'master': master, 'details': details}))
 
 @academics_bp.route('/col_deg_spec_master', methods=['GET', 'POST'])
 @permission_required('Col-Deg-Specialization Master')
@@ -3892,11 +4156,17 @@ def col_deg_spec_master():
     
     page_range = get_pagination_range(page, pagination['total_pages'])
 
+    colleges_coded = DB.fetch_all("""
+        SELECT pk_collegeid AS id,
+               LTRIM(RTRIM(collegename)) + CASE WHEN ISNULL(LTRIM(RTRIM(collegecode)), '') <> ''
+                    THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END AS name
+        FROM SMS_College_Mst ORDER BY pk_collegeid ASC
+    """)
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': colleges_coded,
         'degrees': AcademicsModel.get_all_degrees(),
         'branches': AcademicsModel.get_branches(),
-        'spec_types': [{'id': 'Major', 'name': 'Major'}, {'id': 'Minor', 'name': 'Minor'}, {'id': 'Supporting', 'name': 'Supporting'}, {'id': 'Optional', 'name': 'Optional'}]
+        'spec_types': [{'id': 'Major', 'name': 'Major'}, {'id': 'Minor', 'name': 'Minor'}, {'id': 'Supporting', 'name': 'Supporting'}]
     }
     
     return render_template('academics/col_deg_spec_master.html', items=items, lookups=lookups, pagination=pagination, page_range=page_range)
@@ -4040,10 +4310,24 @@ def package_master():
 
 @academics_bp.route('/api/get_degree_semesters/<int:degree_id>')
 def get_degree_semesters_api(degree_id):
-    # Restrict to I to VIII as per live system standards
     from app.models.academics import InfrastructureModel
-    semesters = InfrastructureModel.get_all_semesters()
     from app.utils import clean_json_data
+    semesters = DB.fetch_all("""
+        SELECT DISTINCT
+            S.pk_semesterid AS id,
+            LTRIM(RTRIM(S.semester_roman)) AS name,
+            S.pk_semesterid,
+            LTRIM(RTRIM(S.semester_roman)) AS semester_roman,
+            LTRIM(RTRIM(S.semester_char)) AS semester_char,
+            S.semesterorder,
+            S.fk_degreeyearid
+        FROM SMS_DegreeCycle_Mst C
+        INNER JOIN SMS_Semester_Mst S ON C.fk_semesterid = S.pk_semesterid
+        WHERE C.fk_degreeid = ?
+        ORDER BY S.semesterorder
+    """, [degree_id])
+    if not semesters:
+        semesters = InfrastructureModel.get_all_semesters()
     return jsonify(clean_json_data(semesters))
 @academics_bp.route('/api/get_package_details/<int:pid>')
 def get_package_details_api(pid):
@@ -4311,6 +4595,89 @@ def get_college_degree_specializations_api(college_id, degree_id):
         
     from app.utils import clean_json_data
     return jsonify(clean_json_data(branches))
+
+@academics_bp.route('/api/college/<int:college_id>/degree/<int:degree_id>/branches')
+def get_college_degree_branches_api(college_id, degree_id):
+    branches = AcademicsModel.get_college_degree_specializations(college_id, degree_id)
+    if not branches:
+        branches = AcademicsModel.get_degree_branches(degree_id)
+    from app.utils import clean_json_data
+    return jsonify(clean_json_data(branches or []))
+
+@academics_bp.route('/api/student_courses/<int:sid>')
+def get_student_courses_api(sid):
+    session_id = request.args.get('session_id', type=int)
+    params = [sid]
+    sess_sql = ""
+    if session_id:
+        sess_sql = " AND A.fk_dgacasessionid = ?"
+        params.append(session_id)
+    rows = DB.fetch_all(f"""
+        SELECT A.Pk_stucourseallocid,
+               C.coursecode AS CourseCode,
+               C.coursename AS CourseName,
+               ISNULL(C.crhr_theory, 0) AS crhrth,
+               ISNULL(C.crhr_practical, 0) AS crhrpr,
+               ISNULL(CT.coursetype, '') AS coursetype,
+               CASE WHEN ISNULL(SW.Teacher_AprrovalStatus, 0) = 1 THEN 'A' ELSE 'P' END AS Teacher_AprrovalStatus
+        FROM SMS_StuCourseAllocation A
+        INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
+        LEFT JOIN SMS_CourseType_Mst CT ON C.fk_coursetypeid = CT.pk_coursetypeid
+        LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise SW ON SW.fk_stucourseallocid = A.Pk_stucourseallocid
+        WHERE A.fk_sturegid = ? {sess_sql}
+        ORDER BY C.coursecode
+    """, params)
+    from app.utils import clean_json_data
+    return jsonify(clean_json_data(rows or []))
+
+@academics_bp.route('/api/approve_courses', methods=['POST'])
+def approve_student_courses_api():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Unauthorized'}), 401
+    sid = request.form.get('student_id', type=int)
+    session_id = request.form.get('session_id', type=int)
+    if not sid:
+        return jsonify({'success': False, 'error': 'Missing student_id'}), 400
+    emp_id = session.get('emp_id')
+    params = [emp_id, sid]
+    sess_sql = ""
+    if session_id:
+        sess_sql = " AND fk_dgacasessionid = ?"
+        params.append(session_id)
+    DB.execute(f"""
+        UPDATE SMS_StuCourseAllocation_Approval_staffwise
+        SET Teacher_AprrovalStatus = 1, fk_Teaid = ?, lastupdated_teacher = GETDATE()
+        WHERE fk_sturegid = ? {sess_sql}
+    """, params)
+    return jsonify({'success': True})
+
+@academics_bp.route('/api/student/<int:sid>/courses')
+def get_student_courses_by_category_api(sid):
+    cat_id = request.args.get('category', type=int)
+    stu = DB.fetch_one("SELECT fk_degreeid, fk_branchid FROM SMS_Student_Mst WHERE pk_sid = ?", [sid])
+    params = []
+    where = ["ISNULL(C.isobsolete, 0) = 0"]
+    if cat_id:
+        where.append("C.fk_coursetypeid = ?")
+        params.append(cat_id)
+    if stu and stu.get('fk_degreeid'):
+        where.append("""(
+            C.fk_degreecycleid IN (SELECT pk_degreecycleid FROM SMS_DegreeCycle_Mst WHERE fk_degreeid = ?)
+            OR C.fk_degreecycleid IS NULL
+        )""")
+        params.append(stu['fk_degreeid'])
+    rows = DB.fetch_all(f"""
+        SELECT DISTINCT TOP 500
+               C.pk_courseid AS id,
+               LTRIM(RTRIM(ISNULL(C.coursecode, ''))) AS code,
+               LTRIM(RTRIM(ISNULL(C.coursename, ''))) AS name,
+               CAST(ISNULL(C.crhr_theory, 0) + ISNULL(C.crhr_practical, 0) AS VARCHAR(20)) AS credits
+        FROM SMS_Course_Mst C
+        WHERE {' AND '.join(where)}
+        ORDER BY LTRIM(RTRIM(ISNULL(C.coursecode, '')))
+    """, params)
+    from app.utils import clean_json_data
+    return jsonify(clean_json_data(rows or []))
 
 @academics_bp.route('/api/degree/<int:degree_id>/departments')
 def get_degree_departments_api(degree_id):
@@ -4757,107 +5124,311 @@ def api_get_admission_config():
     session_id = request.args.get('session_id')
     if not all([college_id, degree_id, session_id]):
         return jsonify({'error': 'Missing parameters'}), 400
-    
-    config = AdmissionModel.get_admission_config(college_id, degree_id, session_id)
-    if config:
-        # HAU ERP reversed logic: suffix col is Prefix, Prefix col is Suffix
+
+    configs = AdmissionModel.get_admission_configs_for_degree(college_id, degree_id, session_id)
+    if configs:
+        first = configs[0]
+        seps = []
+        seen = set()
+        for c in configs:
+            s = c.get('separator') or ''
+            if s not in seen:
+                seen.add(s)
+                seps.append(s)
         return jsonify({
-            'prefix': config['suffix'] or '',
-            'suffix': config['Prefix'] or '',
-            'separator': config['Separator'] or ''
+            'found': True,
+            'prefix': first.get('prefix') or '',
+            'suffix': first.get('suffix') or '',
+            'separator': first.get('separator') or '',
+            'separators': seps,
+            'configs': configs,
         })
-    return jsonify({'error': 'No config found'}), 404
+    return jsonify({'found': False, 'prefix': '', 'suffix': '', 'separator': '', 'separators': [], 'configs': []})
 
 @academics_bp.route('/admission_no_generation', methods=['GET', 'POST'])
 @permission_required('Admission No Generation')
 def admission_no_generation():
+    def _build_notification_export(students_list, rpt_format):
+        from html import escape as html_esc
+        from xml.sax.saxutils import escape as xml_esc
+        ordered = sorted(
+            students_list,
+            key=lambda r: (
+                len((r.get('enrollmentno') or r.get('AdmissionNo') or '').strip()),
+                (r.get('enrollmentno') or r.get('AdmissionNo') or '').strip(),
+                (r.get('fullname') or '').strip(),
+            )
+        )
+        rows_out = [
+            {
+                'fullname': (r.get('fullname') or '').strip(),
+                'reg_no': (r.get('manualRegno') or r.get('enrollmentno') or '').strip(),
+                'adm_no': (r.get('enrollmentno') or r.get('AdmissionNo') or '').strip(),
+            }
+            for r in ordered
+        ]
+        if rpt_format == 'excel':
+            import xlsxwriter
+            out = io.BytesIO()
+            wb = xlsxwriter.Workbook(out, {'in_memory': True})
+            ws = wb.add_worksheet('Admission No Notification')
+            bdr = {'border': 1, 'border_color': '#000000'}
+            f_u = wb.add_format({'bold': True, 'font_size': 13, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Verdana'})
+            f_t = wb.add_format({'bold': True, 'font_size': 10.5, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Verdana'})
+            f_h = wb.add_format({'bold': True, 'font_size': 9.5, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Verdana', **bdr})
+            f_c = wb.add_format({'font_size': 9.5, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Verdana', **bdr})
+            f_l = wb.add_format({'font_size': 9.5, 'align': 'left', 'valign': 'vcenter', 'font_name': 'Verdana', **bdr})
+            ws.merge_range(0, 0, 0, 3, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURE UNIVERSITY', f_u)
+            ws.merge_range(1, 0, 1, 3, 'ADMISSION NO. NOTIFICATION', f_t)
+            for ci, h in enumerate(['S.No.', 'Student Name', 'Reg. No.', 'Admission No.']):
+                ws.write(3, ci, h, f_h)
+            ws.set_row(3, 24)
+            for ci, w in enumerate([8, 34, 20, 24]):
+                ws.set_column(ci, ci, w)
+            for idx, r in enumerate(rows_out, 1):
+                rr = 3 + idx
+                ws.write(rr, 0, idx, f_c)
+                ws.write(rr, 1, r['fullname'], f_l)
+                ws.write(rr, 2, r['reg_no'], f_c)
+                ws.write(rr, 3, r['adm_no'], f_c)
+                ws.set_row(rr, 22)
+            wb.close()
+            out.seek(0)
+            return send_file(out, as_attachment=True, download_name='Admission_No_Notification.xlsx',
+                             mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+        if rpt_format == 'word':
+            trs = ''.join(
+                f"<tr><td align='center'>{idx}</td><td>{html_esc(r['fullname'])}</td>"
+                f"<td align='center'>{html_esc(r['reg_no'])}</td><td align='center'>{html_esc(r['adm_no'])}</td></tr>"
+                for idx, r in enumerate(rows_out, 1)
+            )
+            doc_html = (
+                "<html><head><meta charset='utf-8'><style>"
+                "body{font-family:Verdana,Arial,sans-serif;font-size:10pt;color:#000;}"
+                "table{width:100%;border-collapse:collapse;margin-top:12px;}"
+                "th,td{border:1px solid #000;padding:8px 6px;font-size:9.5pt;}"
+                "th{font-weight:bold;text-align:center;background:#fff;}"
+                "</style></head><body>"
+                "<h3 style='text-align:center;margin:2px 0;'>CHAUDHARY CHARAN SINGH HARYANA<br/>AGRICULTURE UNIVERSITY</h3>"
+                "<h4 style='text-align:center;margin:10px 0;'>ADMISSION NO. NOTIFICATION</h4>"
+                "<table><thead><tr>"
+                "<th width='9%'>S.No.</th><th width='37%'>Student Name</th>"
+                "<th width='20%'>Reg. No.</th><th width='34%'>Admission No.</th>"
+                f"</tr></thead><tbody>{trs}</tbody></table></body></html>"
+            )
+            resp = make_response(doc_html.encode('utf-8'))
+            resp.headers['Content-Type'] = 'application/msword; charset=utf-8'
+            resp.headers['Content-Disposition'] = 'attachment; filename="Admission_No_Notification.doc"'
+            return resp
+
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib import colors
+        from reportlab.lib.styles import ParagraphStyle
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT
+        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image as RLImage
+
+        pdf_buf = io.BytesIO()
+        doc = SimpleDocTemplate(pdf_buf, pagesize=A4, leftMargin=18, rightMargin=18, topMargin=18, bottomMargin=18, title='ADMISSION NO. NOTIFICATION')
+        usable_w = A4[0] - 36
+        st_univ = ParagraphStyle('univ', fontName='Helvetica-Bold', fontSize=14, leading=19, alignment=TA_LEFT, textColor=colors.black)
+        st_sub = ParagraphStyle('sub', fontName='Helvetica-Bold', fontSize=11, leading=15, alignment=TA_CENTER, textColor=colors.black)
+        st_th = ParagraphStyle('th', fontName='Helvetica-Bold', fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.black)
+        st_td_l = ParagraphStyle('tdl', fontName='Helvetica', fontSize=10, leading=13, alignment=TA_LEFT, textColor=colors.black)
+        st_td_c = ParagraphStyle('tdc', fontName='Helvetica', fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.black)
+        story = []
+        logo_path = os.path.join(current_app.root_path, 'static', 'images', 'logo.png')
+        logo_flow = RLImage(logo_path, width=102, height=102) if os.path.exists(logo_path) else Paragraph('', st_univ)
+        hdr_tbl = Table([[logo_flow, [
+            Spacer(1, 10),
+            Paragraph('CHAUDHARY CHARAN SINGH HARYANA<br/>AGRICULTURE UNIVERSITY', st_univ),
+            Spacer(1, 22),
+            Paragraph('ADMISSION NO. NOTIFICATION', st_sub),
+        ]]], colWidths=[116, usable_w - 116])
+        hdr_tbl.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+        ]))
+        story.append(hdr_tbl)
+        story.append(Spacer(1, 14))
+        tbl_data = [[Paragraph('S.No.', st_th), Paragraph('Student Name', st_th), Paragraph('Reg. No.', st_th), Paragraph('Admission No.', st_th)]]
+        for idx, r in enumerate(rows_out, 1):
+            tbl_data.append([
+                Paragraph(str(idx), st_td_c),
+                Paragraph(xml_esc(r['fullname']), st_td_l),
+                Paragraph(xml_esc(r['reg_no']), st_td_c),
+                Paragraph(xml_esc(r['adm_no']), st_td_c),
+            ])
+        grid_tbl = Table(tbl_data, colWidths=[52, 205, 112, usable_w - 369], repeatRows=1)
+        grid_tbl.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.7, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, 0), 7), ('BOTTOMPADDING', (0, 0), (-1, 0), 7),
+            ('TOPPADDING', (0, 1), (-1, -1), 11), ('BOTTOMPADDING', (0, 1), (-1, -1), 11),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6), ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        story.append(grid_tbl)
+        doc.build(story)
+        pdf_buf.seek(0)
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="Admission_No_Notification.pdf"'
+        return resp
+
     if request.method == 'POST':
-        action = request.form.get('action')
-        student_ids = request.form.getlist('student_ids')
-        admission_nos = request.form.getlist('new_nos[]')
-        
-        if action == 'SAVE':
+        action = (request.form.get('action') or '').strip().upper()
+        f_col = (request.form.get('college_id') or request.args.get('college_id') or '').strip()
+        f_ses = (request.form.get('session_id') or request.args.get('session_id') or '').strip()
+        f_deg = (request.form.get('degree_id') or request.args.get('degree_id') or '').strip()
+        f_br = (request.form.get('branch_id') or request.args.get('branch_id') or '').strip()
+        f_sep = request.form.get('separator') if 'separator' in request.form else (request.args.get('separator') or '')
+
+        if action == 'VIEW':
+            if f_col and f_ses and f_deg:
+                stu_list = AdmissionModel.get_students_for_generation({
+                    'college_id': f_col, 'session_id': f_ses, 'degree_id': f_deg, 'branch_id': f_br
+                })
+                if stu_list:
+                    rpt_fmt = (request.form.get('rpt_format') or 'pdf').strip().lower()
+                    return _build_notification_export(stu_list, rpt_fmt)
+            flash('No student records found to view.', 'warning')
+
+        elif action in ('SAVE', 'SAVE_LOCK'):
+            selected_ids = set(request.form.getlist('selected_ids'))
+            lock_flag = (action == 'SAVE_LOCK')
             success_count = 0
-            for i in range(len(student_ids)):
-                if admission_nos[i]:
-                    if AdmissionModel.save_admission_no(student_ids[i], admission_nos[i]):
-                        success_count += 1
-            flash(f'Successfully updated {success_count} admission numbers.', 'success')
-        
-        return redirect(url_for('academics.admission_no_generation', **request.args))
+            for sid in selected_ids:
+                adm_no = (request.form.get(f'adm_no_{sid}') or '').strip()
+                if adm_no and AdmissionModel.save_admission_no(sid, adm_no, lock=lock_flag):
+                    success_count += 1
+            if success_count > 0:
+                verb = 'saved and locked' if lock_flag else 'saved'
+                flash(f'Successfully {verb} {success_count} admission number(s)!', 'success')
+            else:
+                flash('Please select at least one unlocked student to save.', 'warning')
+
+        elif action == 'UNPROCESS':
+            if f_col and f_ses and f_deg:
+                AdmissionModel.unprocess_admission_nos(f_col, f_ses, f_deg, f_br)
+                flash('Admission numbers unprocessed successfully!', 'success')
+            else:
+                flash('Please select College, Session and Degree to unprocess.', 'warning')
+
+        return redirect(url_for(
+            'academics.admission_no_generation',
+            college_id=f_col, session_id=f_ses, degree_id=f_deg,
+            branch_id=f_br, separator=f_sep, generate='1' if (f_col and f_ses and f_deg) else ''
+        ))
 
     filters = {
-        'college_id': request.args.get('college_id'),
-        'session_id': request.args.get('session_id'),
-        'degree_id': request.args.get('degree_id'),
-        'branch_id': request.args.get('branch_id')
+        'college_id': (request.args.get('college_id') or '').strip(),
+        'session_id': (request.args.get('session_id') or '').strip(),
+        'degree_id': (request.args.get('degree_id') or '').strip(),
+        'branch_id': (request.args.get('branch_id') or '').strip(),
+        'separator': request.args.get('separator', None),
+        'generate': (request.args.get('generate') or '').strip(),
     }
-    
+
     students = []
     config = None
+    separators = []
     next_serial = 1
-    
-    if all([filters['college_id'], filters['session_id'], filters['degree_id']]):
-        students = AdmissionModel.get_students_for_generation(filters)
-        config_raw = AdmissionModel.get_admission_config(filters['college_id'], filters['degree_id'], filters['session_id'])
-        if config_raw:
+
+    if filters['college_id'] and filters['session_id'] and filters['degree_id']:
+        configs = AdmissionModel.get_admission_configs_for_degree(
+            filters['college_id'], filters['degree_id'], filters['session_id']
+        )
+        if configs:
+            seen_s = set()
+            for c in configs:
+                sv = c.get('separator') or ''
+                if sv not in seen_s:
+                    seen_s.add(sv)
+                    separators.append(sv)
+            chosen_sep = filters['separator'] if filters['separator'] is not None else configs[0].get('separator', '')
+            matched = next((c for c in configs if (c.get('separator') or '') == (chosen_sep or '')), configs[0])
             config = {
-                'prefix': config_raw['suffix'] or '',
-                'suffix': config_raw['Prefix'] or '',
-                'separator': config_raw['Separator'] or ''
+                'prefix': matched.get('prefix') or '',
+                'suffix': matched.get('suffix') or '',
+                'separator': matched.get('separator') or '',
             }
             next_serial = AdmissionModel.get_next_serial(
                 filters['college_id'], filters['degree_id'], filters['session_id'],
                 config['prefix'], config['suffix'], config['separator']
             )
-        else:
+        elif filters['generate'] == '1':
             flash('No admission number configuration found for this selection.', 'warning')
 
-    # Lookups
+        if filters['generate'] == '1':
+            raw_students = AdmissionModel.get_students_for_generation(filters)
+            pref = config['prefix'] if config else ''
+            suf = config['suffix'] if config else ''
+            sep = config['separator'] if config else ''
+            serial = next_serial
+            for s in raw_students:
+                d = dict(s)
+                is_locked = bool(d.get('isEnrollmentLocked'))
+                is_saved = bool(d.get('isSubmit')) or is_locked
+                d['is_locked'] = is_locked
+                d['is_saved'] = is_saved
+                if is_saved:
+                    d['display_no'] = (d.get('enrollmentno') or d.get('AdmissionNo') or '').strip()
+                else:
+                    if pref or suf:
+                        d['display_no'] = f"{pref}{sep}{serial:02d}{sep}{suf}"
+                        serial += 1
+                    else:
+                        d['display_no'] = (d.get('enrollmentno') or '').strip()
+                students.append(d)
+
+    # Colleges formatted as "College Name ( 02 )" matching live; fallback to all colleges for University Admin
     loc_id = session.get('selected_loc')
+    colleges = []
     if loc_id:
-        colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename", [loc_id])
-    else:
-        colleges = AcademicsModel.get_colleges_simple()
+        colleges = DB.fetch_all("""
+            SELECT pk_collegeid AS id,
+                   LTRIM(RTRIM(collegename)) + CASE WHEN ISNULL(LTRIM(RTRIM(collegecode)), '') <> ''
+                        THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END AS name
+            FROM SMS_College_Mst
+            WHERE fk_locid = ?
+            ORDER BY collegename ASC
+        """, [loc_id])
+    if not colleges:
+        colleges = DB.fetch_all("""
+            SELECT pk_collegeid AS id,
+                   LTRIM(RTRIM(collegename)) + CASE WHEN ISNULL(LTRIM(RTRIM(collegecode)), '') <> ''
+                        THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END AS name
+            FROM SMS_College_Mst
+            ORDER BY collegename ASC
+        """)
+
+    degrees_list = []
+    branches_list = []
+    if filters['college_id'] and filters['session_id']:
+        degrees_list = AcademicsModel.get_college_all_degrees(filters['college_id'])
+        if filters['degree_id']:
+            branches_list = AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id']) or []
 
     lookups = {
         'colleges': colleges,
         'sessions': InfrastructureModel.get_sessions(),
-        'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
-        'branches': AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id']) if (filters['college_id'] and filters['degree_id']) else []
+        'degrees': degrees_list,
+        'branches': branches_list,
+        'separators': separators,
     }
-    
-    return render_template('academics/admission_no_generation.html', 
-                           lookups=lookups, filters=filters, students=students, 
-                           config=config, next_serial=next_serial)
 
-    pagination = {
-        'page': page,
-        'per_page': per_page,
-        'total': total,
-        'total_pages': math.ceil(total / per_page) if total else 1,
-        'has_prev': page > 1,
-        'has_next': page < (math.ceil(total / per_page) if total else 1)
-    }
-    
-    page_range = get_pagination_range(page, pagination['total_pages'])
-
-    colleges = AcademicsModel.get_colleges_simple()
-    sessions = InfrastructureModel.get_sessions()
-    degrees = AcademicsModel.get_all_degrees()
-    
-    # Create a copy of filters and remove 'page' if it exists
-    page_filters = dict(request.args)
-    if 'page' in page_filters:
-        del page_filters['page']
-    
-    return render_template('academics/admission_no_generation.html', 
-                           colleges=colleges, sessions=sessions, degrees=degrees,
-                           students=students, config=config, filters=page_filters,
-                           pagination=pagination, page_range=page_range)
+    return render_template(
+        'academics/admission_no_generation.html',
+        lookups=lookups,
+        filters=filters,
+        students=students,
+        config=config,
+        next_serial=next_serial,
+    )
 
 @academics_bp.route('/college_degree_seat_detail', methods=['GET', 'POST'])
-@permission_required(' College Degree Wise Seat Detail')
+@permission_required('College Degree Wise Seat Detail')
 def college_degree_seat_detail():
     if request.method == 'POST':
         action = request.form.get('action')
@@ -4871,12 +5442,197 @@ def college_degree_seat_detail():
                 flash('Seat detail saved successfully!', 'success')
             else:
                 flash('Error saving seat detail.', 'danger')
-        return redirect(url_for('academics.college_degree_seat_detail'))
+        return redirect(url_for(
+            'academics.college_degree_seat_detail',
+            college_id=request.form.get('filter_college_id', ''),
+            session_id=request.form.get('filter_session_id', ''),
+            degree_id=request.form.get('filter_degree_id', ''),
+            branch_id=request.form.get('filter_branch_id', ''),
+        ))
+
+    filters = {
+        'college_id': request.args.get('college_id', ''),
+        'session_id': request.args.get('session_id', ''),
+        'degree_id': request.args.get('degree_id', ''),
+        'branch_id': request.args.get('branch_id', ''),
+    }
+
+    fmt = (request.args.get('fmt') or '').strip().lower()
+    if fmt in ('pdf', 'excel', 'word'):
+        all_rows = SeatDetailModel.get_seat_details_all(filters)
+        col_title = ''
+        if filters.get('college_id') and str(filters['college_id']).isdigit() and int(filters['college_id']) > 0:
+            col_title = (all_rows[0].get('collegename') or '').strip() if all_rows else (
+                DB.fetch_scalar("SELECT LTRIM(RTRIM(collegename)) FROM SMS_College_Mst WHERE pk_collegeid = ?", [int(filters['college_id'])]) or ''
+            )
+        headers = ['SNo.', 'College', 'Degree', 'Department', 'Session', 'Total Seat', 'Seat Left']
+        table_data = [
+            [
+                i,
+                (r.get('collegename') or '').strip(),
+                (r.get('degreename') or '').strip(),
+                (r.get('Branchname') or '').strip(),
+                (r.get('sessionname') or '').strip(),
+                str(r.get('totseat') if r.get('totseat') is not None else 0),
+                str(r.get('seat_left') if r.get('seat_left') is not None else 0),
+            ]
+            for i, r in enumerate(all_rows, 1)
+        ]
+        if fmt == 'pdf':
+            from xml.sax.saxutils import escape as xml_esc
+            from reportlab.lib.pagesizes import A4
+            from reportlab.lib import colors
+            from reportlab.lib.styles import ParagraphStyle
+            from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+            from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
+
+            buf = io.BytesIO()
+            page_w, page_h = A4
+            logo_path = os.path.join(current_app.root_path, 'static', 'images', 'logo.png')
+            has_logo = os.path.exists(logo_path)
+
+            def _draw_seat_dtl_chrome(canvas, doc_obj):
+                canvas.saveState()
+                if has_logo:
+                    canvas.drawImage(logo_path, 26, page_h - 86, width=66, height=66, preserveAspectRatio=True, mask='auto')
+                canvas.setFillColor(colors.black)
+                canvas.setFont('Helvetica-Bold', 10.5)
+                canvas.drawString(98, page_h - 42, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR')
+                canvas.setFont('Helvetica-Bold', 9.5)
+                canvas.drawCentredString(page_w * 0.46, page_h - 66, 'College Degree Wise Seat Detail')
+                if col_title:
+                    canvas.setFont('Helvetica-Bold', 9.5)
+                    canvas.drawCentredString(page_w * 0.50, page_h - 90, col_title)
+                # Bottom centered page number
+                canvas.setFont('Helvetica', 9)
+                canvas.drawCentredString(page_w / 2.0, 26, str(doc_obj.page))
+                canvas.restoreState()
+
+            top_m = 108 if col_title else 86
+            doc = SimpleDocTemplate(
+                buf,
+                pagesize=A4,
+                leftMargin=24,
+                rightMargin=24,
+                topMargin=top_m,
+                bottomMargin=44,
+                title='College Degree Wise Seat Detail',
+            )
+            usable_w = page_w - 48  # ~547pt
+
+            st_th = ParagraphStyle('th', fontName='Helvetica-Bold', fontSize=9.5, leading=12, alignment=TA_CENTER, textColor=colors.black)
+            st_th_l = ParagraphStyle('thl', fontName='Helvetica-Bold', fontSize=9.5, leading=12, alignment=TA_LEFT, textColor=colors.black)
+            st_td_l = ParagraphStyle('tdl', fontName='Helvetica', fontSize=9.5, leading=12.5, alignment=TA_LEFT, textColor=colors.black)
+            st_td_r = ParagraphStyle('tdr', fontName='Helvetica', fontSize=9.5, leading=12.5, alignment=TA_RIGHT, textColor=colors.black)
+
+            tbl_rows = [[
+                Paragraph('SNo.', st_th_l),
+                Paragraph('College', st_th),
+                Paragraph('Degree', st_th),
+                Paragraph('Department', st_th),
+                Paragraph('Session', st_th),
+                Paragraph('Total Seat', st_th),
+                Paragraph('Seat Left', st_th),
+            ]]
+            for row_vals in table_data:
+                tbl_rows.append([
+                    Paragraph(str(row_vals[0]), st_td_r),
+                    Paragraph(xml_esc(str(row_vals[1])), st_td_l),
+                    Paragraph(xml_esc(str(row_vals[2])), st_td_l),
+                    Paragraph(xml_esc(str(row_vals[3])), st_td_l),
+                    Paragraph(xml_esc(str(row_vals[4])), st_td_l),
+                    Paragraph(xml_esc(str(row_vals[5])), st_td_r),
+                    Paragraph(xml_esc(str(row_vals[6])), st_td_r),
+                ])
+            if len(tbl_rows) == 1:
+                tbl_rows.append([Paragraph('No records found.', st_td_l)] + [Paragraph('', st_td_l)] * 6)
+
+            col_widths = [36, 112, 108, 108, 65, 60, usable_w - 489]
+            grid_tbl = Table(tbl_rows, colWidths=col_widths, repeatRows=1)
+            grid_tbl.setStyle(TableStyle([
+                ('GRID', (0, 0), (-1, -1), 0.7, colors.black),
+                ('VALIGN', (0, 0), (-1, 0), 'MIDDLE'),
+                ('VALIGN', (0, 1), (-1, -1), 'MIDDLE'),
+                ('TOPPADDING', (0, 0), (-1, 0), 7),
+                ('BOTTOMPADDING', (0, 0), (-1, 0), 7),
+                ('TOPPADDING', (0, 1), (-1, -1), 8),
+                ('BOTTOMPADDING', (0, 1), (-1, -1), 8),
+                ('LEFTPADDING', (0, 0), (-1, -1), 5),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+            ]))
+            doc.build([grid_tbl], onFirstPage=_draw_seat_dtl_chrome, onLaterPages=_draw_seat_dtl_chrome)
+            buf.seek(0)
+            return send_file(buf, mimetype='application/pdf', as_attachment=False, download_name='College_Degree_Wise_Seat_Detail.pdf')
+
+        elif fmt == 'excel':
+            import xlsxwriter
+            out = io.BytesIO()
+            wb = xlsxwriter.Workbook(out, {'in_memory': True})
+            ws = wb.add_worksheet('Seat Detail')
+            bdr = {'border': 1, 'border_color': '#000000'}
+            f_u = wb.add_format({'bold': True, 'font_size': 11, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Arial'})
+            f_s = wb.add_format({'bold': True, 'font_size': 10, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Arial'})
+            hdr_f = wb.add_format({'bold': True, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Arial', 'font_size': 9.5, **bdr})
+            cell_l = wb.add_format({'align': 'left', 'valign': 'vcenter', 'text_wrap': True, 'font_name': 'Arial', 'font_size': 9.5, **bdr})
+            cell_r = wb.add_format({'align': 'right', 'valign': 'vcenter', 'font_name': 'Arial', 'font_size': 9.5, **bdr})
+            ws.merge_range(0, 0, 0, 6, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR', f_u)
+            ws.merge_range(1, 0, 1, 6, 'College Degree Wise Seat Detail', f_s)
+            if col_title:
+                ws.merge_range(2, 0, 2, 6, col_title, f_s)
+            hdr_r = 4 if col_title else 3
+            for ci, h in enumerate(headers):
+                ws.write(hdr_r, ci, h, hdr_f)
+            ws.set_row(hdr_r, 22)
+            for ci, w in enumerate([8, 30, 26, 24, 14, 12, 12]):
+                ws.set_column(ci, ci, w)
+            for ri, row_vals in enumerate(table_data, hdr_r + 1):
+                for ci, val in enumerate(row_vals):
+                    ws.write(ri, ci, int(val) if ci in (0, 5, 6) and str(val).lstrip('-').isdigit() else val, cell_r if ci in (0, 5, 6) else cell_l)
+            wb.close()
+            out.seek(0)
+            return send_file(out, as_attachment=True, download_name='College_Degree_Wise_Seat_Detail.xlsx',
+                             mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        else:
+            from html import escape as html_esc
+            th_html = ''.join(f'<th>{html_esc(h)}</th>' for h in headers)
+            tr_html = ''.join(
+                '<tr>' + ''.join(
+                    f'<td align="{"right" if ci in (0, 5, 6) else "left"}">{html_esc(str(v))}</td>'
+                    for ci, v in enumerate(row_vals)
+                ) + '</tr>'
+                for row_vals in table_data
+            )
+            sub_col = f'<h4 style="text-align:center;margin:4px 0;">{html_esc(col_title)}</h4>' if col_title else ''
+            doc_html = (
+                '<html><head><meta charset="utf-8"><style>'
+                'body{font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000;}'
+                'table{border-collapse:collapse;width:100%;margin-top:8px;}th,td{border:1px solid #000;padding:6px 6px;font-size:9.5pt;}'
+                'th{background:#fff;font-weight:bold;text-align:center;}'
+                '</style></head><body>'
+                '<h3 style="text-align:center;margin:2px 0;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</h3>'
+                '<h4 style="text-align:center;margin:4px 0;">College Degree Wise Seat Detail</h4>'
+                f'{sub_col}'
+                f'<table><thead><tr>{th_html}</tr></thead><tbody>{tr_html}</tbody></table></body></html>'
+            )
+            resp = make_response(doc_html.encode('utf-8'))
+            resp.headers['Content-Type'] = 'application/msword; charset=utf-8'
+            resp.headers['Content-Disposition'] = 'attachment; filename="College_Degree_Wise_Seat_Detail.doc"'
+            return resp
 
     page = request.args.get('page', 1, type=int)
-    per_page = 10
-    items, total = SeatDetailModel.get_seat_details(page=page, per_page=per_page)
-    
+    has_filter = any(
+        filters.get(k) and str(filters.get(k)).isdigit() and int(filters.get(k)) > 0
+        for k in ('college_id', 'session_id', 'degree_id', 'branch_id')
+    )
+    if has_filter:
+        items = SeatDetailModel.get_seat_details_all(filters)
+        total = len(items)
+        per_page = max(total, 1)
+        page = 1
+    else:
+        per_page = 10
+        items, total = SeatDetailModel.get_seat_details(page=page, per_page=per_page, filters=filters)
+
     pagination = {
         'page': page,
         'per_page': per_page,
@@ -4885,17 +5641,40 @@ def college_degree_seat_detail():
         'has_prev': page > 1,
         'has_next': page < (math.ceil(total / per_page) if total else 1)
     }
-    
+
     page_range = get_pagination_range(page, pagination['total_pages'])
 
+    colleges = DB.fetch_all("""
+        SELECT pk_collegeid AS id,
+               LTRIM(RTRIM(collegename)) + CASE WHEN ISNULL(LTRIM(RTRIM(collegecode)), '') <> ''
+                    THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END AS name
+        FROM SMS_College_Mst
+        ORDER BY collegename ASC
+    """)
+    if filters['college_id'] and str(filters['college_id']).isdigit() and int(filters['college_id']) > 0:
+        degrees = AcademicsModel.get_college_degrees(int(filters['college_id'])) or AcademicsModel.get_all_degrees()
+    else:
+        degrees = AcademicsModel.get_all_degrees()
+    if filters['college_id'] and filters['degree_id'] and str(filters['college_id']).isdigit() and str(filters['degree_id']).isdigit():
+        branches = AcademicsModel.get_college_degree_specializations(int(filters['college_id']), int(filters['degree_id'])) or AcademicsModel.get_degree_branches(int(filters['degree_id'])) or []
+    else:
+        branches = AcademicsModel.get_branches()
+
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
-        'degrees': AcademicsModel.get_all_degrees(),
-        'branches': AcademicsModel.get_branches(),
+        'colleges': colleges,
+        'degrees': degrees,
+        'branches': branches,
         'sessions': InfrastructureModel.get_sessions()
     }
-    
-    return render_template('academics/college_degree_seat_detail.html', items=items, lookups=lookups, pagination=pagination, page_range=page_range)
+
+    return render_template(
+        'academics/college_degree_seat_detail.html',
+        items=items,
+        lookups=lookups,
+        filters=filters,
+        pagination=pagination,
+        page_range=page_range,
+    )
 
 @academics_bp.route('/api/get_pgs_limit/<int:limit_id>')
 def get_pgs_limit_api(limit_id):

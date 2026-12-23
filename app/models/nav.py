@@ -1,4 +1,5 @@
 from app.db import DB
+from app.cache import auth_cache, data_cache, cached_call
 from datetime import datetime
 
 class NavModel:
@@ -109,16 +110,19 @@ class NavModel:
 
     @staticmethod
     def _get_user_login_role(user_id):
-        try:
-            row = DB.fetch_one("""
-                SELECT U.loginname, R.rolename
-                FROM UM_Users_Mst U
-                LEFT JOIN UM_Role_Mst R ON U.fk_roleId = R.pk_roleId
-                WHERE U.pk_userId = ?
-            """, [str(user_id)])
-            return row or {}
-        except Exception:
-            return {}
+        uid = str(user_id)
+        def _load():
+            try:
+                row = DB.fetch_one("""
+                    SELECT U.loginname, R.rolename
+                    FROM UM_Users_Mst U
+                    LEFT JOIN UM_Role_Mst R ON U.fk_roleId = R.pk_roleId
+                    WHERE U.pk_userId = ?
+                """, [uid])
+                return row or {}
+            except Exception:
+                return {}
+        return cached_call(auth_cache, ('user_login_role', uid), 120.0, _load)
 
     @staticmethod
     def _is_super_admin(user_id):
@@ -246,19 +250,20 @@ class NavModel:
 
     @staticmethod
     def get_assigned_locations(user_id):
-        query = """
-        SELECT DISTINCT L.pk_locid as id, L.locname as name
-        FROM UM_UserModuleDetails UD
-        INNER JOIN Location_Mst L ON UD.fk_locid = L.pk_locid
-        WHERE UD.fk_userId = ?
-        ORDER BY L.locname
-        """
-        rows = DB.fetch_all(query, [str(user_id)])
-        if rows and not NavModel._is_global_access_user(user_id):
-            return rows
-
-        # For global-access users (or users without module details), allow switching across all locations.
-        return DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname")
+        uid = str(user_id)
+        def _load():
+            query = """
+            SELECT DISTINCT L.pk_locid as id, L.locname as name
+            FROM UM_UserModuleDetails UD
+            INNER JOIN Location_Mst L ON UD.fk_locid = L.pk_locid
+            WHERE UD.fk_userId = ?
+            ORDER BY L.locname
+            """
+            rows = DB.fetch_all(query, [uid])
+            if rows and not NavModel._is_global_access_user(uid):
+                return rows
+            return DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname")
+        return cached_call(auth_cache, ('assigned_locs', uid), 120.0, _load)
 
     @staticmethod
     def get_assigned_module_ids(user_id, loc_id):
@@ -284,39 +289,38 @@ class NavModel:
 
     @staticmethod
     def get_user_modules(user_id, loc_id):
-        # Super admins see every module that has active web pages.
-        if NavModel._is_super_admin(user_id):
-            return DB.fetch_all("""
-                SELECT DISTINCT M.pk_moduleId, M.modulename, M.remarks as moduledescription
-                FROM UM_Module_Mst M
-                INNER JOIN UM_WebPage_Mst W ON W.fk_moduleId = M.pk_moduleId
-                WHERE W.activestatus = 1
-                ORDER BY M.modulename
-            """)
+        uid, lid = str(user_id), str(loc_id)
+        def _load():
+            if NavModel._is_super_admin(uid):
+                return DB.fetch_all("""
+                    SELECT DISTINCT M.pk_moduleId, M.modulename, M.remarks as moduledescription
+                    FROM UM_Module_Mst M
+                    INNER JOIN UM_WebPage_Mst W ON W.fk_moduleId = M.pk_moduleId
+                    WHERE W.activestatus = 1
+                    ORDER BY M.modulename
+                """)
 
-        # Live IUMS behavior: modules shown on Modules.aspx come strictly from
-        # UM_UserModuleDetails for (fk_userId, fk_locid), NOT from unrelated role-level modules.
-        module_ids = sorted(NavModel.get_assigned_module_ids(user_id, loc_id))
-        if not module_ids:
-            # Fallback only when a user has zero UM_UserModuleDetails rows at all.
-            rights = NavModel.get_user_page_rights(user_id, loc_id)
-            module_ids = sorted({str(r.get('fk_moduleId')) for r in rights if r.get('AllowView') and r.get('fk_moduleId') is not None})
-        if not module_ids:
-            return []
+            module_ids = sorted(NavModel.get_assigned_module_ids(uid, lid))
+            if not module_ids:
+                rights = NavModel.get_user_page_rights(uid, lid)
+                module_ids = sorted({str(r.get('fk_moduleId')) for r in rights if r.get('AllowView') and r.get('fk_moduleId') is not None})
+            if not module_ids:
+                return []
 
-        placeholders = ",".join(["?"] * len(module_ids))
-        q = f"""
-            SELECT pk_moduleId, modulename, remarks as moduledescription
-            FROM UM_Module_Mst
-            WHERE pk_moduleId IN ({placeholders})
-            ORDER BY modulename
-        """
-        return DB.fetch_all(q, module_ids)
+            placeholders = ",".join(["?"] * len(module_ids))
+            q = f"""
+                SELECT pk_moduleId, modulename, remarks as moduledescription
+                FROM UM_Module_Mst
+                WHERE pk_moduleId IN ({placeholders})
+                ORDER BY modulename
+            """
+            return DB.fetch_all(q, module_ids)
+        return cached_call(auth_cache, ('user_modules', uid, lid), 120.0, _load)
 
     @staticmethod
     def get_all_fin_years():
         """Fetches all financial years formatted as '2025-2026' derived cleanly from date1/date2."""
-        return DB.fetch_all("""
+        return cached_call(data_cache, ('all_fin_years',), 300.0, lambda: DB.fetch_all("""
             SELECT pk_finid as id,
                    CASE WHEN date1 IS NOT NULL AND date2 IS NOT NULL
                         THEN CAST(YEAR(date1) AS varchar) + '-' + CAST(YEAR(date2) AS varchar)
@@ -325,34 +329,41 @@ class NavModel:
             FROM SAL_Financial_Year
             WHERE date1 IS NOT NULL OR Lyear IS NOT NULL
             ORDER BY ISNULL(date1, CAST(CAST(Lyear AS varchar) + '-04-01' AS date)) DESC, orderno DESC
-        """)
+        """))
 
     @staticmethod
     def get_years():
         """Returns distinct calendar year values for selection."""
-        return DB.fetch_all("""
+        return cached_call(data_cache, ('sal_years',), 300.0, lambda: DB.fetch_all("""
             SELECT DISTINCT
                    CASE WHEN date2 IS NOT NULL THEN YEAR(date2) ELSE Lyear END as id,
                    CAST(CASE WHEN date2 IS NOT NULL THEN YEAR(date2) ELSE Lyear END AS varchar) as name
             FROM SAL_Financial_Year
             WHERE date2 IS NOT NULL OR (Lyear IS NOT NULL AND Lyear >= 1990)
             ORDER BY id DESC
-        """)
+        """))
 
     @staticmethod
     def get_current_fin_year():
         """Fetches the active financial year details with normalized Lyear from date2."""
-        query = "SELECT TOP 1 pk_finid, Lyear, date1, date2 FROM SAL_Financial_Year WHERE active = 'Y' ORDER BY date1 DESC, orderno DESC"
-        res = DB.fetch_one(query)
-        if not res:
-            curr_yr = datetime.now().year
-            return {'pk_finid': None, 'Lyear': curr_yr, 'date1': datetime(curr_yr, 4, 1), 'date2': datetime(curr_yr+1, 3, 31)}
-        if res.get('date2') is not None and hasattr(res['date2'], 'year'):
-            res['Lyear'] = int(res['date2'].year)
-        return res
+        def _load():
+            query = "SELECT TOP 1 pk_finid, Lyear, date1, date2 FROM SAL_Financial_Year WHERE active = 'Y' ORDER BY date1 DESC, orderno DESC"
+            res = DB.fetch_one(query)
+            if not res:
+                curr_yr = datetime.now().year
+                return {'pk_finid': None, 'Lyear': curr_yr, 'date1': datetime(curr_yr, 4, 1), 'date2': datetime(curr_yr+1, 3, 31)}
+            if res.get('date2') is not None and hasattr(res['date2'], 'year'):
+                res['Lyear'] = int(res['date2'].year)
+            return res
+        return cached_call(data_cache, ('curr_fin_year',), 300.0, _load)
 
     @staticmethod
     def get_user_page_rights(user_id, loc_id):
+        uid, lid = str(user_id), str(loc_id)
+        return cached_call(auth_cache, ('user_page_rights', uid, lid), 120.0, lambda: NavModel._load_user_page_rights(uid, lid))
+
+    @staticmethod
+    def _load_user_page_rights(user_id, loc_id):
         loc_id = str(loc_id)
         is_super = NavModel._is_super_admin(user_id)
 

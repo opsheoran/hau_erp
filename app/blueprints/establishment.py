@@ -220,6 +220,58 @@ def api_employee_search():
     """
     return jsonify(DB.fetch_all(query, [f'%{term}%', f'%{term}%']))
 
+@establishment_bp.route('/api/location/ddos')
+def api_location_ddos():
+    loc_id = (request.args.get('loc') or request.args.get('loc_id') or '').strip()
+    if not loc_id:
+        return jsonify([])
+    rows = DB.fetch_all("""
+        SELECT DISTINCT D.pk_ddoid AS id, LTRIM(RTRIM(D.Description)) AS name, LTRIM(RTRIM(ISNULL(D.Code, ''))) AS code
+        FROM DDO_Mst D
+        INNER JOIN DDO_Loc_Mapping M ON D.pk_ddoid = M.fk_ddoid
+        WHERE M.fk_locid = ?
+        ORDER BY LTRIM(RTRIM(D.Description))
+    """, [loc_id])
+    return jsonify(rows or [])
+
+@establishment_bp.route('/api/employee/details/<emp_id>')
+def api_employee_details(emp_id):
+    row = DB.fetch_one("""
+        SELECT TOP 1 pk_empid, empcode, empname, fk_deptid, fk_desgid, fk_locid, fk_ddoid
+        FROM SAL_Employee_Mst
+        WHERE pk_empid = ?
+    """, [emp_id])
+    return jsonify(row or {})
+
+@establishment_bp.route('/api/student/search')
+def api_student_search():
+    term = (request.args.get('term') or '').strip()
+    if len(term) < 2:
+        return jsonify([])
+    rows = DB.fetch_all("""
+        SELECT TOP 100
+            S.pk_sid AS id,
+            LTRIM(RTRIM(ISNULL(S.fullname, ''))) AS name,
+            LTRIM(RTRIM(ISNULL(S.enrollmentno, ISNULL(S.AdmissionNo, '')))) AS code,
+            ISNULL(D.degreename, '') AS designation,
+            ISNULL(C.collegename, '') AS department
+        FROM SMS_Student_Mst S
+        LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
+        LEFT JOIN SMS_College_Mst C ON S.fk_collegeid = C.pk_collegeid
+        WHERE S.fullname LIKE ? OR S.enrollmentno LIKE ? OR S.AdmissionNo LIKE ?
+        ORDER BY S.fullname
+    """, [f'%{term}%', f'%{term}%', f'%{term}%'])
+    return jsonify(rows or [])
+
+@establishment_bp.route('/api/student/details/<sid>')
+def api_student_details(sid):
+    row = DB.fetch_one("""
+        SELECT TOP 1 pk_sid, fullname, enrollmentno, AdmissionNo, fk_collegeid, fk_degreeid, fk_branchid
+        FROM SMS_Student_Mst
+        WHERE pk_sid = ?
+    """, [sid])
+    return jsonify(row or {})
+
 @establishment_bp.route('/employee_demographic_details', methods=['GET', 'POST'])
 @permission_required('Employee Demographic Details')
 def employee_demographic_details():
@@ -4853,3 +4905,219 @@ def non_teaching_vc_promotion_approval():
 # Register all 12 extended Establishment live-parity routes (Masters, Transactions, Reports)
 from app.blueprints.establishment_ext import register_establishment_ext_routes
 register_establishment_ext_routes(establishment_bp, permission_required)
+
+
+@establishment_bp.route('/dashboard')
+def dashboard():
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
+    session['current_module_id'] = '72'
+    session['ui_mode'] = 'standard'
+    controlling_offices = DB.fetch_all("""
+        SELECT pk_Controllid AS id, LTRIM(RTRIM(description)) AS name
+        FROM SAL_ControllingOffice_Mst
+        ORDER BY LTRIM(RTRIM(description))
+    """) or []
+    departments = DB.fetch_all("""
+        SELECT pk_deptid AS id, LTRIM(RTRIM(description)) AS name
+        FROM Department_Mst
+        ORDER BY LTRIM(RTRIM(description))
+    """) or []
+    natures = DB.fetch_all("""
+        SELECT pk_natureid AS id, LTRIM(RTRIM(nature)) AS name
+        FROM SAL_Nature_Mst
+        ORDER BY LTRIM(RTRIM(nature))
+    """) or []
+    return render_template(
+        'establishment/dashboard.html',
+        controlling_offices=controlling_offices,
+        departments=departments,
+        natures=natures,
+    )
+
+
+@establishment_bp.route('/api/dashboard_stats')
+def dashboard_stats_api():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    ctrl_id = (request.args.get('ctrl_id') or '').strip()
+    dept_id = (request.args.get('dept_id') or '').strip()
+    nature_id = (request.args.get('nature_id') or '').strip()
+    status = (request.args.get('status') or 'active').strip().lower()
+
+    from app.cache import data_cache
+    cache_key = ('est_dash_stats', ctrl_id, dept_id, nature_id, status)
+    cached_payload, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached_payload)
+
+    where = ["1=1"]
+    params = []
+    if status == 'active':
+        where.append("ISNULL(E.employeeleftstatus, 'N') = 'N'")
+    elif status == 'left':
+        where.append("E.employeeleftstatus = 'Y'")
+
+    if ctrl_id:
+        where.append("DDO.fk_Controllid = ?")
+        params.append(ctrl_id)
+    if dept_id:
+        where.append("E.fk_deptid = ?")
+        params.append(dept_id)
+    if nature_id:
+        where.append("E.fk_natureid = ?")
+        params.append(nature_id)
+
+    w_sql = " AND ".join(where)
+    base_from = """
+        FROM SAL_Employee_Mst E
+        LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+        LEFT JOIN SAL_Designation_Mst DG ON E.fk_desgid = DG.pk_desgid
+        LEFT JOIN SAL_Class_Mst CL ON DG.fk_classId = CL.pk_classid
+        LEFT JOIN SAL_Nature_Mst N ON E.fk_natureid = N.pk_natureid
+        LEFT JOIN SAL_Category_Mst CAT ON O.fk_catid = CAT.pk_catid
+        LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
+        LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
+        LEFT JOIN SAL_ControllingOffice_Mst CO ON DDO.fk_Controllid = CO.pk_Controllid
+    """
+
+    kpi_row = DB.fetch_one(f"""
+        SELECT
+            COUNT(*) AS filtered_total,
+            SUM(CASE WHEN ISNULL(DG.isteaching, 0) = 1 THEN 1 ELSE 0 END) AS teaching,
+            SUM(CASE WHEN ISNULL(DG.isteaching, 0) = 0 THEN 1 ELSE 0 END) AS non_teaching,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(O.gender, '')))) = 'M' THEN 1 ELSE 0 END) AS male,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(O.gender, '')))) = 'F' THEN 1 ELSE 0 END) AS female,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(N.nature, '')))) = 'PERMANENT' THEN 1 ELSE 0 END) AS permanent,
+            SUM(CASE WHEN O.dateofretirement IS NOT NULL AND YEAR(O.dateofretirement) IN (YEAR(GETDATE()), YEAR(GETDATE()) + 1) THEN 1 ELSE 0 END) AS retiring_2yr,
+            COUNT(DISTINCT D.pk_deptid) AS dept_count,
+            COUNT(DISTINCT CO.pk_Controllid) AS ctrl_count
+        {base_from}
+        WHERE {w_sql}
+    """, params) or {}
+
+    overall = DB.fetch_one("""
+        SELECT
+            COUNT(*) AS all_total,
+            SUM(CASE WHEN ISNULL(employeeleftstatus, 'N') = 'N' THEN 1 ELSE 0 END) AS active_total,
+            SUM(CASE WHEN employeeleftstatus = 'Y' THEN 1 ELSE 0 END) AS left_total
+        FROM SAL_Employee_Mst
+    """) or {}
+
+    filtered_total = int(kpi_row.get('filtered_total') or 0)
+    permanent = int(kpi_row.get('permanent') or 0)
+    kpi = {
+        'filtered_total': filtered_total,
+        'all_total': int(overall.get('all_total') or 0),
+        'active_total': int(overall.get('active_total') or 0),
+        'left_total': int(overall.get('left_total') or 0),
+        'teaching': int(kpi_row.get('teaching') or 0),
+        'non_teaching': int(kpi_row.get('non_teaching') or 0),
+        'male': int(kpi_row.get('male') or 0),
+        'female': int(kpi_row.get('female') or 0),
+        'permanent': permanent,
+        'other_nature': max(0, filtered_total - permanent),
+        'retiring_2yr': int(kpi_row.get('retiring_2yr') or 0),
+        'dept_count': int(kpi_row.get('dept_count') or 0),
+        'ctrl_count': int(kpi_row.get('ctrl_count') or 0),
+    }
+
+    office_rows = DB.fetch_all(f"""
+        SELECT TOP 12
+            ISNULL(NULLIF(LTRIM(RTRIM(CO.description)), ''), 'Unspecified') AS office,
+            SUM(CASE WHEN ISNULL(DG.isteaching, 0) = 1 THEN 1 ELSE 0 END) AS teaching,
+            SUM(CASE WHEN ISNULL(DG.isteaching, 0) = 0 THEN 1 ELSE 0 END) AS non_teaching,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(O.gender, '')))) = 'M' THEN 1 ELSE 0 END) AS male,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(O.gender, '')))) = 'F' THEN 1 ELSE 0 END) AS female,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(N.nature, '')))) = 'PERMANENT' THEN 1 ELSE 0 END) AS permanent,
+            COUNT(*) AS total
+        {base_from}
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(CO.description)), ''), 'Unspecified')
+        ORDER BY total DESC
+    """, params) or []
+
+    class_rows = DB.fetch_all(f"""
+        SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(CL.classname)), ''), 'Unspecified') AS name,
+            COUNT(*) AS cnt
+        {base_from}
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(CL.classname)), ''), 'Unspecified')
+        ORDER BY cnt DESC
+    """, params) or []
+
+    cat_rows = DB.fetch_all(f"""
+        SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(CAT.category)), ''), 'Unspecified') AS name,
+            COUNT(*) AS cnt
+        {base_from}
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(CAT.category)), ''), 'Unspecified')
+        ORDER BY cnt DESC
+    """, params) or []
+
+    nature_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            ISNULL(NULLIF(LTRIM(RTRIM(N.nature)), ''), 'Unspecified') AS name,
+            COUNT(*) AS cnt
+        {base_from}
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(N.nature)), ''), 'Unspecified')
+        ORDER BY cnt DESC
+    """, params) or []
+
+    dept_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            ISNULL(NULLIF(LTRIM(RTRIM(D.description)), ''), 'Unspecified') AS dept,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(O.gender, '')))) = 'M' THEN 1 ELSE 0 END) AS male,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(O.gender, '')))) = 'F' THEN 1 ELSE 0 END) AS female,
+            COUNT(*) AS total
+        {base_from}
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(D.description)), ''), 'Unspecified')
+        ORDER BY total DESC
+    """, params) or []
+
+    # Retirement forecast across 2025-2032 for active filtered scope
+    ret_where = [w for w in where if "employeeleftstatus" not in w]
+    ret_where.append("ISNULL(E.employeeleftstatus, 'N') = 'N'")
+    ret_where.append("O.dateofretirement IS NOT NULL")
+    ret_where.append("YEAR(O.dateofretirement) BETWEEN 2025 AND 2032")
+    ret_rows = DB.fetch_all(f"""
+        SELECT YEAR(O.dateofretirement) AS yr, COUNT(*) AS cnt
+        {base_from}
+        WHERE {' AND '.join(ret_where)}
+        GROUP BY YEAR(O.dateofretirement)
+        ORDER BY yr
+    """, params) or []
+
+    payload = {
+        'kpi': kpi,
+        'office_wise': [
+            {
+                'office': r['office'],
+                'teaching': int(r['teaching'] or 0),
+                'non_teaching': int(r['non_teaching'] or 0),
+                'male': int(r['male'] or 0),
+                'female': int(r['female'] or 0),
+                'permanent': int(r['permanent'] or 0),
+                'total': int(r['total'] or 0),
+            } for r in office_rows
+        ],
+        'class_wise': [{'name': r['name'], 'count': int(r['cnt'] or 0)} for r in class_rows],
+        'category_wise': [{'name': r['name'], 'count': int(r['cnt'] or 0)} for r in cat_rows],
+        'nature_wise': [{'name': r['name'], 'count': int(r['cnt'] or 0)} for r in nature_rows],
+        'dept_wise': [
+            {
+                'dept': r['dept'],
+                'male': int(r['male'] or 0),
+                'female': int(r['female'] or 0),
+                'total': int(r['total'] or 0),
+            } for r in dept_rows
+        ],
+        'retirement_trend': [{'year': str(r['yr']), 'count': int(r['cnt'] or 0)} for r in ret_rows],
+    }
+    data_cache.set(cache_key, payload, ttl=60.0)
+    return jsonify(payload)

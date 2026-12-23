@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}Encrypted Roll Number Report - Examination - CCS HAU ERP{% endblock %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Encrypted Roll Number Report</span>
+    </div>
+    <div style="padding:12px 15px;">
+        <form method="POST" id="encRollRptForm" action="{{ url_for('examination.encrypted_rollno_report') }}" target="_blank">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="college_id" id="ddlCollege" class="dropdown w-250" required onchange="onEncCollegeChange()">
+                            <option value="">-- Select College--</option>
+                            {% for c in colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="ddlSession" class="dropdown w-250" required>
+                            <option value="">--Select Academic Session--</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="dropdown w-250" required onchange="onEncDegreeChange()">
+                            <option value="">--Select Degree--</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="ddlSemester" class="dropdown w-200" required onchange="onEncSemesterChange()">
+                            <option value="">-- Select Class--</option>
+                            {% for sm in semesters %}
+                            <option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Specialization</td><td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="ddlBranch" class="dropdown w-250" {% if not branches %}disabled{% endif %}>
+                            <option value="">--Select Specialization--</option>
+                            {% for b in branches %}
+                            <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td>
+                        <input type="hidden" name="year_id" id="hdnYearId" value="{{ filters.year_id }}">
+                        <select id="ddlYear" class="dropdown w-200" disabled>
+                            <option value="">--Select Year--</option>
+                            {% for y in years %}
+                            <option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Format</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <label style="margin-right:12px;"><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
+                        <label style="margin-right:12px;"><input type="radio" name="report_format" value="EXCEL" {% if filters.report_format == 'EXCEL' %}checked{% endif %}> Excel Format</label>
+                        <label><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' or not filters.report_format %}checked{% endif %}> PDF Format</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="submit" name="action" value="VIEW" class="button-common">VIEW</button>
+                        <a href="{{ url_for('examination.encrypted_rollno_report') }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const URL_ALL_DEGREES = "{{ url_for('examination.get_all_degrees_for_college') }}";
+const URL_SEM_BASE = "{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}";
+const URL_BRANCHES = "{{ url_for('examination.get_branches_for_coe') }}";
+const URL_YEAR_FOR_SEM = "{{ url_for('examination.get_year_for_semester') }}";
+
+async function onEncCollegeChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const degSel = document.getElementById('ddlDegree');
+    const semSel = document.getElementById('ddlSemester');
+    const brSel = document.getElementById('ddlBranch');
+    degSel.innerHTML = '<option value="">--Select Degree--</option>';
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    brSel.innerHTML = '<option value="">--Select Specialization--</option>';
+    brSel.disabled = true;
+    document.getElementById('ddlYear').value = '';
+    document.getElementById('hdnYearId').value = '';
+    if (!cid) return;
+    const res = await fetch(`${URL_ALL_DEGREES}?college_id=${encodeURIComponent(cid)}`);
+    const data = await res.json();
+    data.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id; opt.textContent = d.name;
+        degSel.appendChild(opt);
+    });
+}
+
+async function onEncDegreeChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const did = document.getElementById('ddlDegree').value;
+    const semSel = document.getElementById('ddlSemester');
+    const brSel = document.getElementById('ddlBranch');
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    brSel.innerHTML = '<option value="">--Select Specialization--</option>';
+    brSel.disabled = true;
+    document.getElementById('ddlYear').value = '';
+    document.getElementById('hdnYearId').value = '';
+    if (!did) return;
+    const semUrl = URL_SEM_BASE.replace(/\/0$/, '/' + encodeURIComponent(did));
+    const [semRes, brRes] = await Promise.all([
+        fetch(semUrl),
+        cid ? fetch(`${URL_BRANCHES}?college_id=${encodeURIComponent(cid)}&degree_id=${encodeURIComponent(did)}`) : Promise.resolve(null)
+    ]);
+    const sems = await semRes.json();
+    sems.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id; opt.textContent = s.name;
+        semSel.appendChild(opt);
+    });
+    if (brRes) {
+        const branches = await brRes.json();
+        if (branches && branches.length > 0) {
+            brSel.disabled = false;
+            branches.forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = b.id; opt.textContent = b.name;
+                brSel.appendChild(opt);
+            });
+        }
+    }
+}
+
+async function onEncSemesterChange() {
+    const semId = document.getElementById('ddlSemester').value;
+    const yrSel = document.getElementById('ddlYear');
+    const hdnYr = document.getElementById('hdnYearId');
+    yrSel.value = ''; hdnYr.value = '';
+    if (!semId) return;
+    const res = await fetch(`${URL_YEAR_FOR_SEM}?semester_id=${encodeURIComponent(semId)}`);
+    const data = await res.json();
+    if (data && data.id) {
+        yrSel.value = String(data.id);
+        hdnYr.value = String(data.id);
+    }
+}
+</script>
+{% endblock %}

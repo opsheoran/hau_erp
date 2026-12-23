@@ -6,6 +6,8 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
+    <input type="hidden" name="roman" id="y_roman" value="">
+    <input type="hidden" name="order" id="y_order" value="">
     
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
@@ -20,7 +22,7 @@
                 <td class="vtext" width="15%">Degree Year (Char)</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="text" name="char" id="y_char" class="textbox w-200" maxlength="10" required>
+                    <input type="text" name="char" id="y_char" class="textbox w-200" maxlength="10" placeholder="eg:-'ABC'" required>
                     <span class="required">*</span>
                 </td>
             </tr>
@@ -29,24 +31,8 @@
                 <td class="vtext">Degree Year (Int)</td>
                 <td class="colon">:</td>
                 <td>
-                    <input type="number" name="int_val" id="y_int" class="textbox w-100" maxlength="2" required>
+                    <input type="number" name="int_val" id="y_int" class="textbox w-200" maxlength="2" placeholder="eg:-'123'" required>
                     <span class="required">*</span>
-                </td>
-            </tr>
-            
-            <tr>
-                <td class="vtext">Roman Numeral</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="text" name="roman" id="y_roman" class="textbox w-100" maxlength="10">
-                </td>
-            </tr>
-
-            <tr>
-                <td class="vtext">Display Order</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="number" name="order" id="y_order" class="textbox w-100" maxlength="2" value="1">
                 </td>
             </tr>
             
@@ -100,7 +86,7 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ y.pk_degreeyearid }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
+                                    <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                                 </form>
                             </td>
                         </tr>
@@ -119,16 +105,22 @@
 <script>
 function editY(y) {
     document.getElementById('pk_id').value = y.pk_degreeyearid;
-    document.getElementById('y_char').value = y.degreeyear_char.trim();
+    document.getElementById('y_char').value = (y.degreeyear_char || '').trim();
     document.getElementById('y_int').value = y.degreeyear_int;
     document.getElementById('y_roman').value = (y.degreeyear_roman || '').trim();
-    document.getElementById('y_order').value = y.dgyearorder;
+    document.getElementById('y_order').value = (y.dgyearorder !== undefined && y.dgyearorder !== null) ? y.dgyearorder : '';
+    var btn = document.querySelector('#yearForm input[type="submit"]');
+    if (btn) btn.value = 'UPDATE';
     window.scrollTo(0,0);
 }
 
 function resetForm() {
     document.getElementById('pk_id').value = '';
+    document.getElementById('y_roman').value = '';
+    document.getElementById('y_order').value = '';
     document.getElementById('yearForm').reset();
+    var btn = document.querySelector('#yearForm input[type="submit"]');
+    if (btn) btn.value = 'SAVE';
 }
 </script>
 {% endblock %}

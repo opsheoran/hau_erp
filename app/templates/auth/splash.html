@@ -4,126 +4,306 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Welcome to CCS HAU IUMS</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        body, html {
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
             height: 100%;
-            margin: 0;
-            font-family: 'Verdana', sans-serif;
+            width: 100%;
             overflow: hidden;
+            font-family: 'Segoe UI', Verdana, Arial, sans-serif;
+            background: #071428;
+            color: #ffffff;
         }
-        .bg-image {
-            /* Using a high-quality background placeholder representing a University Admin Block */
-            background-image: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)), url('https://images.unsplash.com/photo-1541339907198-e087563f975b?ixlib=rb-1.2.1&auto=format&fit=crop&w=1950&q=80');
+
+        .splash-stage {
+            position: relative;
+            width: 100%;
             height: 100%;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-size: cover;
             display: flex;
             align-items: center;
             justify-content: center;
+            background:
+                radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.24), transparent 44%),
+                radial-gradient(circle at 82% 78%, rgba(245, 158, 11, 0.22), transparent 46%),
+                radial-gradient(circle at 78% 18%, rgba(37, 99, 235, 0.28), transparent 42%),
+                linear-gradient(135deg, #061224 0%, #0d2548 48%, #153c6e 100%);
+            transition: opacity 0.35s ease;
+        }
+        .splash-stage.fade-out {
+            opacity: 0;
+        }
+
+        /* Subtle geometric tech/university grid overlay */
+        .splash-grid {
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+            background-size: 46px 46px;
+            mask-image: radial-gradient(circle at center, rgba(0,0,0,0.85) 20%, transparent 78%);
+            -webkit-mask-image: radial-gradient(circle at center, rgba(0,0,0,0.85) 20%, transparent 78%);
+            pointer-events: none;
+        }
+
+        /* Ambient floating orbs */
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(48px);
+            opacity: 0.45;
+            pointer-events: none;
+            animation: floatOrb 6s ease-in-out infinite alternate;
+        }
+        .orb-1 { width: 320px; height: 320px; background: #2563eb; top: -80px; left: -60px; }
+        .orb-2 { width: 280px; height: 280px; background: #d97706; bottom: -70px; right: -50px; animation-delay: -2.5s; }
+        .orb-3 { width: 200px; height: 200px; background: #0ea5e9; top: 55%; left: 12%; animation-delay: -1.2s; }
+
+        @keyframes floatOrb {
+            from { transform: translate(0, 0) scale(1); }
+            to   { transform: translate(22px, -18px) scale(1.08); }
+        }
+
+        /* Main Frosted Glass Card */
+        .splash-card {
+            position: relative;
+            z-index: 2;
+            width: min(760px, 92vw);
+            padding: 38px 44px 32px;
             text-align: center;
-            color: white;
+            border-radius: 22px;
+            background: linear-gradient(160deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.05) 100%);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow:
+                0 24px 64px rgba(2, 10, 24, 0.6),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+            overflow: hidden;
+            animation: cardEnter 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
-        .splash-content {
-            max-width: 900px;
-            padding: 40px;
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border-radius: 20px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            box-shadow: 0 15px 35px rgba(0,0,0,0.5);
-            animation: fadeIn 2s ease-out;
+
+        /* Glossy top accent line */
+        .splash-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 14%;
+            right: 14%;
+            height: 3px;
+            border-radius: 0 0 6px 6px;
+            background: linear-gradient(90deg, transparent, #38bdf8, #fbbf24, #38bdf8, transparent);
         }
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(20px); }
-            to { opacity: 1; transform: translateY(0); }
+
+        @keyframes cardEnter {
+            from { opacity: 0.2; transform: translateY(14px) scale(0.97); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
         }
-        .main-title {
-            font-size: 48px;
-            font-weight: bold;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            margin-bottom: 30px;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
-            color: #FFFF00; /* University highlight color */
+
+        /* Luminous Logo Crest */
+        .logo-ring {
+            position: relative;
+            width: 118px;
+            height: 118px;
+            margin: 0 auto 18px;
+            border-radius: 50%;
+            padding: 7px;
+            background: linear-gradient(135deg, #fbbf24, #38bdf8, #f59e0b);
+            box-shadow: 0 0 32px rgba(56, 189, 248, 0.45), 0 8px 24px rgba(0, 0, 0, 0.35);
+            animation: logoPop 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
-        .credits {
-            font-size: 22px;
-            line-height: 1.6;
-            font-weight: 500;
-            color: #f8f9fa;
-        }
-        .author {
-            font-size: 26px;
-            font-weight: bold;
-            color: #fff;
-            margin-top: 20px;
-            display: block;
-        }
-        .university {
-            font-size: 24px;
-            color: #3c8dbc;
-            font-weight: bold;
-            background: #fff;
-            padding: 5px 15px;
-            border-radius: 5px;
-            display: inline-block;
-            margin-top: 20px;
-        }
-        .loader-bar {
+        .logo-inner {
             width: 100%;
-            height: 4px;
-            background: rgba(255,255,255,0.2);
-            margin-top: 40px;
-            border-radius: 2px;
+            height: 100%;
+            border-radius: 50%;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 6px;
+        }
+        .logo-inner img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        @keyframes logoPop {
+            from { opacity: 0; transform: scale(0.75); }
+            to   { opacity: 1; transform: scale(1); }
+        }
+
+        .sys-badge {
+            display: inline-block;
+            padding: 5px 16px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.16);
+            border: 1px solid rgba(125, 211, 252, 0.42);
+            color: #bae6fd;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 12px;
+        }
+
+        .main-title {
+            font-size: clamp(28px, 4.2vw, 40px);
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            line-height: 1.15;
+            background: linear-gradient(90deg, #ffffff 0%, #fef08a 45%, #fbbf24 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
+            margin-bottom: 6px;
+        }
+
+        .univ-name {
+            font-size: clamp(14px, 2vw, 18px);
+            font-weight: 600;
+            color: #e2e8f0;
+            letter-spacing: 0.4px;
+        }
+
+        .divider {
+            width: 160px;
+            height: 2px;
+            margin: 22px auto 18px;
+            background: linear-gradient(90deg, transparent, rgba(251, 191, 36, 0.85), transparent);
+        }
+
+        .credits-block {
+            background: rgba(7, 20, 40, 0.36);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 12px;
+            padding: 14px 22px;
+            display: inline-block;
+            min-width: min(440px, 100%);
+        }
+        .credits-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1.6px;
+            color: #93c5fd;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .credits-author {
+            font-size: 22px;
+            font-weight: 800;
+            color: #ffffff;
+            letter-spacing: 0.5px;
+            margin-bottom: 2px;
+        }
+        .credits-dept {
+            font-size: 13px;
+            color: #cbd5e1;
+            font-style: italic;
+        }
+
+        /* Sleek Animated Progress Bar */
+        .loader-wrap {
+            margin-top: 26px;
+        }
+        .loader-track {
+            width: 100%;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.14);
+            border-radius: 999px;
             overflow: hidden;
         }
-        .loader-progress {
+        .loader-fill {
             width: 0%;
             height: 100%;
-            background: #FFFF00;
-            transition: width 7s linear;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #38bdf8 0%, #fbbf24 55%, #f59e0b 100%);
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.7);
+            transition: width 2.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .loader-footer {
+            margin-top: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: rgba(226, 232, 240, 0.75);
+        }
+        .skip-link {
+            color: #fde68a;
+            text-decoration: none;
+            font-weight: 600;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+        .skip-link:hover {
+            color: #ffffff;
+            text-decoration: underline;
         }
     </style>
 </head>
 <body>
 
-<div class="bg-image">
-    <div class="splash-content">
-        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="Logo" style="width: 120px; margin-bottom: 20px;">
-        
-        <h1 class="main-title">CCS HAU <br> <span style="font-size: 32px; color: #fff;">Integrated University Management System</span></h1>
-        
-        <p class="credits">
-            Designed and Developed by
-            <span class="author">Prof. O.P. Sheoran</span>
-            <span style="font-style: italic; opacity: 0.9;">Department of Mathematics and Statistics</span>
-        </p>
-        
-        <div class="university">
-            CCS Haryana Agricultural University, Hisar
+<div class="splash-stage" id="splashStage">
+    <div class="splash-grid"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+
+    <div class="splash-card">
+        <div class="logo-ring">
+            <div class="logo-inner">
+                <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo">
+            </div>
         </div>
 
-        <div class="loader-bar">
-            <div class="loader-progress" id="progress"></div>
+        <div class="sys-badge">Integrated University Management System</div>
+        <h1 class="main-title">CCS HAU ERP</h1>
+        <div class="univ-name">CCS Haryana Agricultural University, Hisar</div>
+
+        <div class="divider"></div>
+
+        <div class="credits-block">
+            <div class="credits-label">Designed &amp; Developed by</div>
+            <div class="credits-author">Prof. O.P. Sheoran</div>
+            <div class="credits-dept">Department of Mathematics and Statistics</div>
         </div>
-        <p style="margin-top: 10px; font-size: 12px; opacity: 0.7;">Initializing system resources... please wait.</p>
+
+        <div class="loader-wrap">
+            <div class="loader-track">
+                <div class="loader-fill" id="progressBar"></div>
+            </div>
+            <div class="loader-footer">
+                <span>Launching ERP Portal...</span>
+                <a href="{{ url_for('auth.login') }}" class="skip-link" id="skipBtn">Continue &rarr;</a>
+            </div>
+        </div>
     </div>
 </div>
 
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        // Start progress bar
-        setTimeout(() => {
-            document.getElementById('progress').style.width = '100%';
-        }, 100);
-
-        // Redirect after 7 seconds
-        setTimeout(() => {
-            window.location.href = "{{ url_for('auth.login') }}";
-        }, 7000);
-    });
+    (function() {
+        var loginUrl = "{{ url_for('auth.login') }}";
+        var redirected = false;
+        function goLogin() {
+            if (redirected) return;
+            redirected = true;
+            var stage = document.getElementById('splashStage');
+            if (stage) stage.classList.add('fade-out');
+            setTimeout(function() { window.location.href = loginUrl; }, 280);
+        }
+        document.addEventListener('DOMContentLoaded', function() {
+            requestAnimationFrame(function() {
+                setTimeout(function() {
+                    var bar = document.getElementById('progressBar');
+                    if (bar) bar.style.width = '100%';
+                }, 40);
+            });
+            // Smooth 2.5 second total splash duration
+            setTimeout(goLogin, 2350);
+        });
+    })();
 </script>
 
 </body>

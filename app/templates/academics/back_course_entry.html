@@ -5,48 +5,90 @@
         <span class="mainheadingborderbottom">Back Course Entry</span>
     </div>
 
-    <div style="padding: 15px;">
-        <form method="POST">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <div style="padding: 15px 18px;">
+        <form method="POST" id="backCourseForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" id="bc_action" value="SAVE">
+            <input type="hidden" name="b_id" id="bc_del_id" value="">
+
             <table class="form-table" width="100%">
                 <tr>
-                    <td class="vtext" width="15%">Enrollment No.</td><td class="colon">:</td>
-                    <td width="35%">
-                        <input type="text" name="enrollment_no" id="enrollment_no" class="textbox w-200" maxlength="20" required> <span class="required">*</span>
-                        <input type="button" value="Validate" class="button-common" style="margin-left:5px;" onclick="validateStudent()">
-                        <span id="student_name" style="margin-left:10px; font-weight:bold; color:green;"></span>
+                    <td class="vtext" width="16%">Enrollment No.</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <input type="text" name="enrollment_no" id="R_txtLogin" class="textbox w-200" maxlength="20" required>
+                        <span class="required">*</span>
+                        <span id="student_name" style="margin-left:10px; font-weight:bold; color:#2d5a27;"></span>
                     </td>
-                    <td colspan="3"></td>
-                </tr>
-                <tr><td colspan="6" style="padding:10px 0;"><hr style="border:0.5px solid #eee;"></td></tr>
-                <tr>
-                    <td class="vtext">Course Code</td><td class="colon">:</td>
-                    <td>
-                        <input type="text" name="course_code" id="course_code" class="textbox w-150">
-                        <input type="button" value="🔍" class="button-common" onclick="searchCourses()">
-                    </td>
-                    <td class="vtext" width="15%">Course</td><td class="colon">:</td>
-                    <td>
-                        <select name="course_id" id="course_id" class="textbox w-200 w-250">
-                            <option value="">--Select Course--</option>
-                        </select>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="vtext">Semester</td><td class="colon">:</td>
-                    <td>
-                        <select name="semester_id" class="textbox w-200 w-150">
-                            <option value="">--Select Class--</option>
-                            {% for sem in lookups.semesters %}<option value="{{ sem.pk_semesterid }}">{{ sem.semester_roman }}</option>{% endfor %}
-                        </select>
-                    </td>
-                    <td colspan="3"></td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4" style="padding-top: 20px;">
-                        <input type="submit" value="SAVE" class="button-common" style="width:120px; background:#3c8dbc; color:white;">
-                        <input type="button" value="RESET" class="button-common" onclick="location.reload()" style="margin-left:10px; width:100px;">
+                    <td colspan="4" style="padding: 8px 0 12px 0;">
+                        <input type="button" value="Validate" class="button-common" onclick="validateStudent()">
+                        <input type="button" value="RESET" class="button-common" onclick="resetBackCourse()" style="margin-left:5px;">
+                        <input type="button" value="View" class="button-common" onclick="viewBackCourses()" style="margin-left:5px;">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Course Code</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <input type="text" name="course_code" id="txt_coursecode" class="textbox w-150" disabled>
+                        <a href="javascript:void(0)" id="btnSearchCourse" onclick="searchCourses()" title="Search Course" style="margin-left:4px; vertical-align:middle; text-decoration:none; font-size:13px;">&#128269;</a>
+                    </td>
+                    <td class="vtext" width="14%">Course</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="course_id" id="D_ddlcourse" class="dropdown w-250" disabled required>
+                            <option value="">--Select Course Name--</option>
+                        </select>
+                        <span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Semester</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="semester_id" id="ddlSem" class="dropdown w-150" disabled>
+                            <option value="">--Select Class--</option>
+                            {% for sem in lookups.semesters %}
+                            <option value="{{ sem.pk_semesterid }}">{{ sem.semester_roman }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="tablesubheading" colspan="6" style="padding-top:12px;">
+                        <span class="subheadingborderbottom">List of Activity(2018-19 session)</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="6">
+                        <div id="backCourseGridWrap" style="min-height: 60px; max-height: 240px; overflow-y: auto; border: 1px solid #d4d4d4; background: #fff; padding: 6px;">
+                            <div id="backCourseEmpty" style="color:#777; font-size:11px;"></div>
+                            <table class="table-grid-view" id="backCourseTbl" width="100%" style="display:none;">
+                                <thead>
+                                    <tr class="header-style">
+                                        <th width="45">S.No.</th>
+                                        <th>Enrollment No.</th>
+                                        <th>Course Code</th>
+                                        <th>Course Name</th>
+                                        <th>Semester</th>
+                                        <th>Exam Type</th>
+                                        <th>Date</th>
+                                        <th width="55">DELETE</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="backCourseTbody"></tbody>
+                            </table>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top: 12px;">
+                        <input type="submit" id="btnSave" value="Save" class="button-common" disabled>
+                        <input type="button" value="RESET" class="button-common" onclick="resetBackCourse()" style="margin-left:6px;">
                     </td>
                 </tr>
             </table>
@@ -54,26 +96,41 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}
+
+{% block extra_js %}
 <script>
+let studentValidated = false;
+
+function setCourseControlsEnabled(enabled) {
+    document.getElementById('txt_coursecode').disabled = !enabled;
+    document.getElementById('D_ddlcourse').disabled = !enabled;
+    document.getElementById('ddlSem').disabled = !enabled;
+    document.getElementById('btnSave').disabled = !enabled;
+}
+
 function validateStudent() {
-    const en = document.getElementById('enrollment_no').value;
-    if(!en) return alert('Enter Enrollment No.');
-    fetch(`/academics/validate_student/${en}`)
+    const en = document.getElementById('R_txtLogin').value.trim();
+    if (!en) { alert('Please enter Enrollment No.'); return; }
+    fetch(`/academics/validate_student/${encodeURIComponent(en)}`)
         .then(r => r.json())
         .then(data => {
-            if(data.success) {
+            if (data.success) {
+                studentValidated = true;
                 document.getElementById('student_name').innerText = data.name;
+                setCourseControlsEnabled(true);
             } else {
-                alert(data.message);
+                studentValidated = false;
                 document.getElementById('student_name').innerText = '';
+                setCourseControlsEnabled(false);
+                alert(data.message || 'Student not found.');
             }
         });
 }
 
 function searchCourses() {
-    const code = document.getElementById('course_code').value;
-    const ddl = document.getElementById('course_id');
+    if (!studentValidated) { alert('Please validate Enrollment No. first.'); return; }
+    const code = document.getElementById('txt_coursecode').value.trim();
+    const ddl = document.getElementById('D_ddlcourse');
     fetch(`/academics/search_courses?code=${encodeURIComponent(code)}`)
         .then(r => r.json())
         .then(data => {
@@ -82,13 +139,63 @@ function searchCourses() {
             defOpt.value = '';
             defOpt.textContent = '--Select Course Name--';
             ddl.appendChild(defOpt);
-            data.forEach(c => {
+            (data || []).forEach(c => {
                 const opt = document.createElement('option');
                 opt.value = c.id;
                 opt.textContent = c.name;
                 ddl.appendChild(opt);
             });
         });
+}
+
+function viewBackCourses() {
+    const en = document.getElementById('R_txtLogin').value.trim();
+    if (!en) { alert('Please enter Enrollment No.'); return; }
+    fetch(`/academics/api/back_courses/${encodeURIComponent(en)}`)
+        .then(r => r.json())
+        .then(rows => {
+            const tbl = document.getElementById('backCourseTbl');
+            const tbody = document.getElementById('backCourseTbody');
+            const emptyDiv = document.getElementById('backCourseEmpty');
+            tbody.innerHTML = '';
+            if (!rows || rows.length === 0) {
+                tbl.style.display = 'none';
+                emptyDiv.innerText = '';
+                alert('No Record Found !!!');
+                return;
+            }
+            emptyDiv.innerText = '';
+            tbl.style.display = '';
+            rows.forEach((r, idx) => {
+                const tr = document.createElement('tr');
+                tr.className = (idx % 2 === 0) ? 'item-style' : 'item-style-alt';
+                tr.innerHTML = `
+                    <td align="center">${idx + 1}</td>
+                    <td>${r.RollNo || ''}</td>
+                    <td>${r.coursecode || ''}</td>
+                    <td>${r.coursename || ''}</td>
+                    <td align="center">${r.semester_roman || ''}</td>
+                    <td align="center">${r.ExamType || 'Back'}</td>
+                    <td align="center">${r.entry_date || ''}</td>
+                    <td align="center">
+                        <a href="javascript:void(0)" onclick="deleteBackCourse(${r.b_id})" title="Delete">
+                            <img src="/static/images/Delete.gif" alt="Delete" style="border:0;">
+                        </a>
+                    </td>`;
+                tbody.appendChild(tr);
+            });
+        });
+}
+
+function deleteBackCourse(bid) {
+    if (!confirm('Are you sure you want to delete this back course entry?')) return;
+    document.getElementById('bc_action').value = 'DELETE';
+    document.getElementById('bc_del_id').value = bid;
+    document.getElementById('backCourseForm').submit();
+}
+
+function resetBackCourse() {
+    window.location.href = "{{ url_for('academics.back_course_entry') }}";
 }
 </script>
 {% endblock %}

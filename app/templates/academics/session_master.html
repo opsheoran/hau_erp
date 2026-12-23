@@ -6,6 +6,8 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_sessionid" id="sess_id">
+    <input type="hidden" name="order" id="sess_order" value="">
+    <input type="hidden" name="open" id="sess_open" value="1">
 
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
@@ -42,24 +44,10 @@
                     <span class="required">*</span>
                 </td>
                 <td></td>
-                <td class="vtext">Session Order</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="number" name="order" id="sess_order" class="textbox w-100" value="1">
-                </td>
-            </tr>
-
-            <tr>
                 <td class="vtext">Remarks</td>
                 <td class="colon">:</td>
                 <td>
                     <textarea name="remarks" id="sess_remarks" class="textbox w-250" style="height: 40px;"></textarea>
-                </td>
-                <td></td>
-                <td class="vtext">Is Admission Open?</td>
-                <td class="colon">:</td>
-                <td>
-                    <label style="font-weight:normal; font-size:11px;"><input type="checkbox" name="open" id="sess_open" checked> Admission Open</label>
                 </td>
             </tr>
 
@@ -97,7 +85,6 @@
                             <th>From Date</th>
                             <th>To Date</th>
                             <th width="12%">Session Order</th>
-                            <th width="10%">Status</th>
                             <th width="5%">EDIT</th>
                             <th width="5%">DELETE</th>
                         </tr>
@@ -111,13 +98,6 @@
                             <td>{{ s.sessionend_dt if s.sessionend_dt else '' }}</td>
                             <td>{{ s.sessionorder }}</td>
                             <td>
-                                {% if s.isadmissionopen %}
-                                <span style="color:green; font-weight:bold;">OPEN</span>
-                                {% else %}
-                                <span style="color:red;">CLOSED</span>
-                                {% endif %}
-                            </td>
-                            <td>
                                 <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editSess({{ sessions_json[loop.index0]|tojson }})'>
                             </td>
                             <td>
@@ -125,7 +105,7 @@
                                     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">
                                     <input type="hidden" name="id" value="{{ s.pk_sessionid }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
+                                    <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
                                 </form>
                             </td>
                         </tr>
@@ -191,8 +171,8 @@ function editSess(s) {
     if (endInput._flatpickr) endInput._flatpickr.setDate(endVal, false, 'd/m/Y');
 
     document.getElementById('sess_name').value = (s.sessionname || '').trim();
-    document.getElementById('sess_order').value = s.sessionorder;
-    document.getElementById('sess_open').checked = !!s.isadmissionopen;
+    document.getElementById('sess_order').value = (s.sessionorder !== undefined && s.sessionorder !== null) ? s.sessionorder : '';
+    document.getElementById('sess_open').value = s.isadmissionopen ? '1' : '0';
     document.getElementById('sess_remarks').value = (s.remarks || '').trim();
     document.getElementById('btnSaveSess').value = 'UPDATE';
     window.scrollTo(0, 0);
@@ -200,6 +180,8 @@ function editSess(s) {
 
 function resetForm() {
     document.getElementById('sess_id').value = '';
+    document.getElementById('sess_order').value = '';
+    document.getElementById('sess_open').value = '1';
     document.getElementById('sessionForm').reset();
     document.getElementById('btnSaveSess').value = 'SAVE';
     setTodayDates();

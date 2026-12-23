@@ -1,24 +1,35 @@
 {% extends "base.html" %}
 {% block content %}
 {% set s = sd %}
+{% set is_edit = (s and s.pk_sid) %}
 <style>
-    .inner-tabbing { border-bottom: 2px solid #3c8dbc; margin-bottom: 15px; }
+    .inner-tabbing { border-bottom: 2px solid #2d5a27; margin-bottom: 12px; padding: 0 12px; margin-top: 10px; }
     .inner-tab {
-        display: inline-block; padding: 6px 15px; cursor: pointer; background: #eee;
-        border: 1px solid #ddd; border-bottom: none; margin-right: 3px; font-size: 11px;
-        font-weight: bold;
+        display: inline-block; padding: 6px 15px; cursor: pointer; background: #eef3ee;
+        border: 1px solid #c9d8c9; border-bottom: none; margin-right: 3px; font-size: 11px;
+        font-weight: bold; color: #2d5a27; border-radius: 3px 3px 0 0;
     }
-    .inner-tab.active { background: #3c8dbc; color: #fff; border-color: #3c8dbc; }
-    .tab-content { display: none; padding: 10px; border: 1px solid #ddd; border-top: none; background: #fff; }
+    .inner-tab.active { background: #2d5a27; color: #fff; border-color: #2d5a27; }
+    .tab-content { display: none; padding: 8px 12px 14px 12px; background: #fff; }
     .tab-content.active { display: block; }
     .required { color: red; font-weight: bold; }
-    .search-panel { background:#f4f9ff; border:1px solid #b8d4ef; border-radius:4px; padding:12px 15px; margin-bottom:15px; }
-    .search-panel .sp-title { font-weight:bold; font-size:12px; color:#3c8dbc; margin-bottom:8px; cursor:pointer; user-select:none; }
-    .search-row { display:flex; flex-wrap:wrap; gap:8px 15px; align-items:center; }
-    .search-row label { font-size:11px; color:#555; }
-    .search-row select, .search-row input[type="text"] { font-size:11px; padding:3px 5px; border:1px solid #ccc; border-radius:3px; height:26px; }
-    #student-list-panel .sp-list-heading { background:#3c8dbc; color:#fff; padding:5px 10px; font-size:12px; font-weight:bold; margin-bottom:5px; }
-    {% if s %}.edit-mode-banner{background:#dff0d8;color:#3c763d;padding:6px 15px;font-size:12px;font-weight:bold;border-left:4px solid #3c763d;margin:0 0 10px 0;}{% endif %}
+    .edit-mode-banner {
+        background: #dff0d8; color: #2d5a27; padding: 6px 14px; font-size: 11.5px;
+        font-weight: bold; border-left: 4px solid #2d5a27; margin: 8px 12px 0 12px;
+    }
+    .search-toggle-bar {
+        margin: 14px 12px 6px 12px; padding: 7px 12px; background: #f5f9f5;
+        border: 1px solid #c9d8c9; border-left: 4px solid #2d5a27;
+    }
+    .search-toggle-link {
+        color: #2d5a27; font-weight: bold; font-size: 11.5px; text-decoration: underline;
+        cursor: pointer; background: none; border: none; padding: 0;
+    }
+    .search-panel-wrap {
+        margin: 0 12px 14px 12px; border: 1px solid #c9d8c9; padding: 10px 12px; background: #fff;
+    }
+    .note-red { font-size: 10px; color: #b94a48; display: block; margin-top: 2px; }
+    .media-preview { max-height: 75px; max-width: 110px; border: 1px solid #ccc; padding: 2px; margin-top: 4px; background: #fff; }
 </style>
 
 <div class="hau-card ajax-card">
@@ -26,103 +37,19 @@
         <span class="mainheadingborderbottom">Student Registration</span>
     </div>
 
-    {% if s %}
+    {% if is_edit %}
     <div class="edit-mode-banner">
-        Editing: {{ s.fullname }} &nbsp;|&nbsp; Enroll No: {{ s.enrollmentno or s.AdmissionNo or '-' }}
-        &nbsp;&nbsp;<a href="{{ url_for('academics.student_registration') }}" style="color:#3c763d; font-size:11px;">[New Entry]</a>
+        Editing Student: {{ s.fullname }} &nbsp;|&nbsp; Admission / Enroll No: {{ s.enrollmentno or s.AdmissionNo or '-' }}
+        &nbsp;&nbsp;<a href="{{ url_for('academics.student_registration') }}" style="color:#2d5a27; font-size:11px; text-decoration:underline;">[New Registration]</a>
+    </div>
+    {% elif s and s.is_copy_template %}
+    <div class="edit-mode-banner">
+        Copied common academic fields from last registered student. Enter new Student Name &amp; Admission No. to save.
     </div>
     {% endif %}
 
-    <!-- SEARCH STUDENTS PANEL -->
-    <div class="search-panel" id="searchPanel" style="margin:10px 15px 0 15px;">
-        <div class="sp-title" onclick="toggleSearchPanel()">&#9660; Search Students</div>
-        <div class="sp-body">
-            <div class="search-row">
-                <label>Student Name:</label>
-                <input type="text" id="s_name" placeholder="Enter name..." style="width:160px;">
-                <label>Enroll/Adm No:</label>
-                <input type="text" id="s_admission_no" placeholder="Enrollment or Adm No" style="width:160px;">
-                <label>Gender:</label>
-                <select id="s_gender" style="width:100px;">
-                    <option value="">--All--</option>
-                    <option value="M">Male</option>
-                    <option value="F">Female</option>
-                    <option value="T">Transgender</option>
-                </select>
-                <label>College:</label>
-                <select id="s_college" style="width:200px;">
-                    <option value="">--All--</option>
-                    {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-                </select>
-                <label>Session:</label>
-                <select id="s_session" style="width:160px;">
-                    <option value="">--All--</option>
-                    {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                </select>
-                <label>Degree:</label>
-                <select id="s_degree" style="width:160px;">
-                    <option value="">--All--</option>
-                    {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
-                </select>
-                <label>Class:</label>
-                <select id="s_semester" style="width:100px;">
-                    <option value="">--All--</option>
-                    {% for sem in lookups.semesters %}<option value="{{ sem.id }}">{{ sem.semester_roman }}</option>{% endfor %}
-                </select>
-                <label>Specialization:</label>
-                <select id="s_branch" style="width:160px;">
-                    <option value="">--All--</option>
-                    {% for b in lookups.branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
-                </select>
-                <label>Seat Type:</label>
-                <select id="s_seat_type" style="width:120px;">
-                    <option value="">--All--</option>
-                    {% for st in lookups.seat_types %}<option value="{{ st.id }}">{{ st.name }}</option>{% endfor %}
-                </select>
-                <label>Category:</label>
-                <select id="s_category" style="width:120px;">
-                    <option value="">--All--</option>
-                    {% for c in lookups.categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-                </select>
-                <label>Status:</label>
-                <select id="s_reg_status" style="width:110px;">
-                    <option value="">--All--</option>
-                    <option value="registered">Registered</option>
-                    <option value="cancelled">Cancelled</option>
-                </select>
-            </div>
-            <div style="margin-top:8px;">
-                <input type="button" value="VIEW" class="button-common" style="background:#3c8dbc; color:white; padding:4px 18px;" onclick="searchStudents()">
-                <input type="button" value="RESET" class="button-common" style="margin-left:8px; padding:4px 18px;" onclick="resetSearch()">
-            </div>
-            <div id="student-list-panel" style="display:none; margin-top:10px;">
-                <div class="sp-list-heading">List of Students (<span id="student-count">0</span>)</div>
-                <div style="overflow-x:auto; max-height:300px; overflow-y:auto;">
-                    <table class="table-grid-view" width="100%">
-                        <thead>
-                            <tr class="header-style">
-                                <th width="40">S.No.</th>
-                                <th>Student Name</th>
-                                <th>Enroll/Adm No</th>
-                                <th>College</th>
-                                <th>Degree</th>
-                                <th>Class</th>
-                                <th>Branch</th>
-                                <th>Seat Type</th>
-                                <th>Category</th>
-                                <th>Status</th>
-                                <th width="55">Edit</th>
-                            </tr>
-                        </thead>
-                        <tbody id="student-list-body"></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- INTERNAL TABS -->
-    <div class="inner-tabbing" style="padding: 0 15px; margin-top:12px;" id="formTabs">
+    <!-- 4 INTERNAL TABS (Exact Live SMS_Student_Mst.aspx order) -->
+    <div class="inner-tabbing" id="formTabs">
         <div class="inner-tab {% if not active_tab or active_tab == 'basic' %}active{% endif %}" id="btn-basic" onclick="showTab('basic')">Basic Details</div>
         <div class="inner-tab {% if active_tab == 'qualification' %}active{% endif %}" id="btn-qualification" onclick="showTab('qualification')">Qualification</div>
         <div class="inner-tab {% if active_tab == 'certificate' %}active{% endif %}" id="btn-certificate" onclick="showTab('certificate')">Certificate</div>
@@ -130,563 +57,1122 @@
     </div>
 
     <form method="POST" id="regForm" enctype="multipart/form-data">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="pk_sid" id="f_sid" value="{{ s.pk_sid if s else '' }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="pk_sid" id="f_sid" value="{{ s.pk_sid if is_edit else '' }}">
         <input type="hidden" name="action" id="form_action" value="SAVE_BASIC">
 
-        <!-- BASIC DETAILS TAB -->
+        <!-- ================================================================== -->
+        <!-- TAB 1: BASIC DETAILS (All 26 Exact Live Rows)                       -->
+        <!-- ================================================================== -->
         <div id="tab-basic" class="tab-content {% if not active_tab or active_tab == 'basic' %}active{% endif %}">
             <table class="form-table" width="100%">
                 <tr>
                     <td class="tablesubheading" colspan="6"><span class="subheadingborderbottom">Basic Details</span></td>
                 </tr>
                 <tr>
-                    <td class="vtext" width="15%">Student Name</td><td class="colon">:</td>
-                    <td width="35%">
-                        <select name="salutation_id" class="textbox w-200 w-75">
-                            {% for sal in lookups.salutations %}<option value="{{ sal.id }}" {% if s and s.fk_salutationid == sal.id %}selected{% endif %}>{{ sal.name }}</option>{% endfor %}
+                    <td class="vtext" width="16%">Student Name</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="salutation_id" class="dropdown" style="width:72px;">
+                            {% for sal in lookups.salutations %}
+                            <option value="{{ sal.id }}" {% if is_edit and s.fk_salutationid == sal.id %}selected{% elif not is_edit and sal.name|trim == 'Mr.' %}selected{% endif %}>{{ sal.name }}</option>
+                            {% endfor %}
                         </select>
-                        <input type="text" name="fullname" class="textbox w-150" value="{{ s.fullname or '' if s else '' }}" required> <span class="required">*</span>
+                        <input type="text" name="fullname" class="textbox w-200" value="{{ s.fullname or '' if is_edit else '' }}" required> <span class="required">*</span>
                     </td>
-                    <td class="vtext" width="15%">Mother's Name</td><td class="colon">:</td>
-                    <td><input type="text" name="mname" class="textbox w-200" value="{{ s.mname or '' if s else '' }}" required> <span class="required">*</span></td>
+                    <td class="vtext" width="16%">Mother's Name</td><td class="colon">:</td>
+                    <td><input type="text" name="mname" class="textbox w-250" value="{{ s.mname or '' if is_edit else '' }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Father's Name</td><td class="colon">:</td>
-                    <td><input type="text" name="fname" class="textbox w-200" value="{{ s.fname or '' if s else '' }}"></td>
-                    <td class="vtext">Student's Name (Hindi)</td><td class="colon">:</td>
-                    <td><input type="text" name="fullname_hindi" class="textbox w-200" value="{{ s.Sname or '' if s else '' }}"></td>
+                    <td><input type="text" name="fname" class="textbox w-250" value="{{ s.fname or '' if is_edit else '' }}"></td>
+                    <td class="vtext">Student 's Name(in hindi)</td><td class="colon">:</td>
+                    <td><input type="text" name="fullname_hindi" class="textbox w-250" value="{{ s.Sname or '' if is_edit else '' }}"></td>
                 </tr>
                 <tr>
-                    <td class="vtext">Mother's Name (Hindi)</td><td class="colon">:</td>
-                    <td><input type="text" name="mname_hindi" class="textbox w-200" value="{{ s.Mnamehindi or '' if s else '' }}"></td>
-                    <td class="vtext">Father's Name (Hindi)</td><td class="colon">:</td>
-                    <td><input type="text" name="fname_hindi" class="textbox w-200" value="{{ s.Fnamehindi or '' if s else '' }}"></td>
+                    <td class="vtext">Mother 's Name(in hindi)</td><td class="colon">:</td>
+                    <td><input type="text" name="mname_hindi" class="textbox w-250" value="{{ s.Mnamehindi or '' if is_edit else '' }}"></td>
+                    <td class="vtext">Father 's Name(in hindi)</td><td class="colon">:</td>
+                    <td><input type="text" name="fname_hindi" class="textbox w-250" value="{{ s.Fnamehindi or '' if is_edit else '' }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">College</td><td class="colon">:</td>
                     <td colspan="4">
-                        <select name="college_id" class="textbox w-200 w-300" required>
+                        <select name="college_id" id="f_college" class="dropdown w-300" required onchange="onBasicCollegeChange()">
                             <option value="">--Select College--</option>
-                            {% for c in lookups.colleges %}<option value="{{ c.id }}" {% if s and s.fk_collegeid == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                            {% for c in lookups.colleges %}
+                            <option value="{{ c.id }}" {% if s and s.fk_collegeid == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
                         </select> <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Admitted Session</td><td class="colon">:</td>
                     <td>
-                        <select name="session_id" class="textbox w-200 w-200" required>
+                        <select name="session_id" id="f_adm_session" class="dropdown w-200" required>
                             <option value="">--Select Academic Session--</option>
-                            {% for sess in lookups.sessions %}<option value="{{ sess.id }}" {% if s and s.fk_adm_session == sess.id %}selected{% endif %}>{{ sess.name }}</option>{% endfor %}
+                            {% for sess in lookups.sessions %}
+                            <option value="{{ sess.id }}" {% if s and s.fk_adm_session == sess.id %}selected{% endif %}>{{ sess.name }}</option>
+                            {% endfor %}
                         </select> <span class="required">*</span>
                     </td>
                     <td class="vtext">Admission No.</td><td class="colon">:</td>
                     <td>
-                        {% if s %}
-                            <input type="text" class="textbox w-150" value="{{ s.AdmissionNo or s.enrollmentno or '' }}" readonly style="background:#f5f5f5; color:#555;">
+                        {% if is_edit %}
+                            <input type="text" class="textbox w-200" value="{{ s.enrollmentno or s.AdmissionNo or '' }}" readonly style="background:#f5f5f5; color:#444;">
                             <input type="hidden" name="admission_no" value="{{ s.AdmissionNo or s.enrollmentno or '' }}">
-                            {% if s.enrollmentno and s.AdmissionNo and s.enrollmentno != s.AdmissionNo %}
-                            <br><small style="color:#888;">Enroll No: {{ s.enrollmentno }}</small>
-                            {% endif %}
                         {% else %}
-                            <input type="text" name="admission_no" class="textbox w-150" required> <span class="required">*</span>
+                            <input type="text" name="admission_no" class="textbox w-200" required> <span class="required">*</span>
                         {% endif %}
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td class="vtext">Current Session</td><td class="colon">:</td>
                     <td>
-                        <select name="degree_id" class="textbox w-200 w-250" required>
-                            <option value="">--Select Degree--</option>
-                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {% if s and s.fk_degreeid == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        <select name="curr_session_id" id="f_curr_session" class="dropdown w-200">
+                            <option value="">--Select Current Session--</option>
+                            {% for sess in lookups.sessions %}
+                            <option value="{{ sess.id }}" {% if s and s.fk_curr_session == sess.id %}selected{% elif not s and loop.first %}selected{% endif %}>{{ sess.name }}</option>
+                            {% endfor %}
                         </select> <span class="required">*</span>
                     </td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="f_degree" class="dropdown w-250" required onchange="onBasicDegreeChange()">
+                            <option value="">--Select Degree--</option>
+                            {% for d in lookups.degrees %}
+                            <option value="{{ d.id }}" {% if s and s.fk_degreeid == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="f_semester" class="dropdown w-200" onchange="onBasicSemesterChange()">
+                            <option value="">--Select Class--</option>
+                            {% for sem in lookups.semesters %}
+                            <option value="{{ sem.pk_semesterid }}" {% if s and s.curr_semester_id == sem.pk_semesterid %}selected{% endif %}>{{ sem.semester_roman|trim }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
                     <td class="vtext">Specialization</td><td class="colon">:</td>
                     <td>
-                        <select name="branch_id" class="textbox w-200 w-250">
-                            <option value="">--Select Specialization--</option>
-                            {% for b in lookups.branches %}<option value="{{ b.id }}" {% if s and s.fk_branchid == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                        <select name="branch_id" id="f_branch" class="dropdown w-250">
+                            <option value="0">--Select Specialization--</option>
+                            {% for b in lookups.branches %}
+                            {% set bid = b.id if b.id is defined else b.Pk_BranchId %}
+                            {% set bname = b.name if b.name is defined else b.Branchname %}
+                            <option value="{{ bid }}" {% if s and s.fk_branchid == bid %}selected{% endif %}>{{ bname }}</option>
+                            {% endfor %}
                         </select>
+                    </td>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td>
+                        <select name="year_id" id="f_year" class="dropdown w-200" disabled>
+                            <option value="">--Select Year--</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.id }}" {% if s and s.curr_year_id == y.id %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Gender</td><td class="colon">:</td>
                     <td>
-                        <select name="gender" class="textbox w-200 w-100" required>
-                            <option value="0">--Select Gender--</option>
-                            <option value="M" {% if s and s.gender == 'M' %}selected{% endif %}>Male</option>
-                            <option value="F" {% if s and s.gender == 'F' %}selected{% endif %}>Female</option>
-                            <option value="T" {% if s and s.gender == 'T' %}selected{% endif %}>Transgender</option>
+                        <select name="gender" class="dropdown w-150" required>
+                            <option value="">--Select Gender--</option>
+                            <option value="M" {% if is_edit and s.gender == 'M' %}selected{% endif %}>Male</option>
+                            <option value="F" {% if is_edit and s.gender == 'F' %}selected{% endif %}>Female</option>
+                            <option value="o" {% if is_edit and s.gender in ('T', 'o', 'O') %}selected{% endif %}>Transgender</option>
                         </select> <span class="required">*</span>
                     </td>
                     <td class="vtext">Date of Birth</td><td class="colon">:</td>
                     <td>
-                        <input type="text" name="dob" id="txt_dob" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.dob or '' if s else '' }}" required>
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_dob').focus();">
+                        <input type="text" name="dob" id="txt_dob" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.dob or '' if is_edit else '' }}" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" class="date-icon" onclick="document.getElementById('txt_dob').focus();">
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Qualifying/Institution Quota</td><td class="colon">:</td>
                     <td>
-                        <select name="rank_id" class="textbox w-200 w-200">
-                            <option value="0">--Select--</option>
-                            {% for r in lookups.ranks %}<option value="{{ r.id }}" {% if s and s.fk_rankid == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+                        <select name="rank_id" class="dropdown w-250">
+                            <option value="0">--Select Qualifying/Institution Quota--</option>
+                            {% for r in lookups.ranks %}
+                            <option value="{{ r.id }}" {% if s and s.fk_rankid == r.id %}selected{% endif %}>{{ r.name }}</option>
+                            {% endfor %}
                         </select>
                     </td>
                     <td class="vtext">Rank</td><td class="colon">:</td>
-                    <td><input type="text" name="rank_no" class="textbox w-100" value="{{ s.ranknumber or '' if s else '' }}"></td>
+                    <td><input type="text" name="rank_no" class="textbox w-150" value="{{ s.ranknumber or '' if is_edit else '' }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Nationality</td><td class="colon">:</td>
                     <td>
-                        <select name="nid" class="textbox w-200 w-200">
-                            <option value="0">--Select Nationality--</option>
-                            {% for n in lookups.nationalities %}<option value="{{ n.id }}" {% if s and s.fk_nid == n.id %}selected{% elif not s and n.name == 'INDIAN' %}selected{% endif %}>{{ n.name }}</option>{% endfor %}
-                        </select>
+                        <select name="nid" class="dropdown w-200" required>
+                            <option value="">--Select Nationality--</option>
+                            {% for n in lookups.nationalities %}
+                            <option value="{{ n.id }}" {% if s and s.fk_nid == n.id %}selected{% elif not s and n.name|trim == 'INDIAN' %}selected{% endif %}>{{ n.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
                     </td>
                     <td class="vtext">State</td><td class="colon">:</td>
                     <td>
-                        <select name="state_id" class="textbox w-200 w-200">
-                            <option value="0">--Select State--</option>
-                            {% for st in lookups.states %}<option value="{{ st.id }}" {% if s and s.fk_stateid == st.id %}selected{% elif not s and st.name == 'Haryana' %}selected{% endif %}>{{ st.name }}</option>{% endfor %}
-                        </select>
+                        <select name="state_id" id="f_state" class="dropdown w-200" required onchange="onBasicStateChange()">
+                            <option value="">--Select State--</option>
+                            {% for st in lookups.states %}
+                            <option value="{{ st.id }}" {% if s and s.fk_stateid == st.id %}selected{% elif not s and st.name|trim == 'Haryana' %}selected{% endif %}>{{ st.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Religion</td><td class="colon">:</td>
                     <td>
-                        <select name="religion_id" class="textbox w-200 w-200">
-                            <option value="0">--Select Religion--</option>
-                            {% for r in lookups.religions %}<option value="{{ r.id }}" {% if s and s.fk_religionid|string == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
-                        </select>
+                        <select name="religion_id" class="dropdown w-200" required>
+                            <option value="">--Select Religion--</option>
+                            {% for r in lookups.religions %}
+                            <option value="{{ r.id }}" {% if s and s.fk_religionid|string == r.id|string %}selected{% endif %}>{{ r.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
                     </td>
                     <td class="vtext">District</td><td class="colon">:</td>
                     <td>
-                        <select name="district_id" class="textbox w-200 w-200">
+                        <select name="district_id" id="f_district" class="dropdown w-200">
                             <option value="0">--Select District--</option>
-                            {% for d in lookups.districts %}<option value="{{ d.id }}" {% if s and s.fk_districid == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            {% for d in lookups.districts %}
+                            <option value="{{ d.id }}" {% if s and s.fk_districid == d.id %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
                         </select>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Category</td><td class="colon">:</td>
                     <td>
-                        <select name="cat_id" class="textbox w-200 w-200" required>
-                            <option value="0">--Select Category--</option>
-                            {% for c in lookups.categories %}<option value="{{ c.id }}" {% if s and s.fk_catid == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        <select name="cat_id" class="dropdown w-250" required>
+                            <option value="">--Select Category--</option>
+                            {% for c in lookups.categories %}
+                            <option value="{{ c.id }}" {% if s and s.fk_catid == c.id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
                         </select> <span class="required">*</span>
                     </td>
                     <td class="vtext">Seat Type</td><td class="colon">:</td>
                     <td>
-                        <select name="seat_type_id" class="textbox w-200 w-200" required>
-                            <option value="0">--Select Seat Type--</option>
-                            {% for st in lookups.seat_types %}<option value="{{ st.id }}" {% if s and s.fk_seattypeid == st.id %}selected{% endif %}>{{ st.name }}</option>{% endfor %}
+                        <select name="seat_type_id" class="dropdown w-200" required>
+                            <option value="">--Select Seat Type--</option>
+                            {% for st in lookups.seat_types %}
+                            <option value="{{ st.id }}" {% if s and s.fk_seattypeid == st.id %}selected{% endif %}>{{ st.name }}</option>
+                            {% endfor %}
                         </select> <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Parent's Email</td><td class="colon">:</td>
-                    <td><input type="email" name="p_email" class="textbox w-250" value="{{ s.p_emailid or '' if s else '' }}"></td>
-                    <td class="vtext">Student's Email</td><td class="colon">:</td>
-                    <td><input type="email" name="email" class="textbox w-250" value="{{ s.s_emailid or '' if s else '' }}" required> <span class="required">*</span></td>
+                    <td class="vtext">Parent's Email Id</td><td class="colon">:</td>
+                    <td><input type="email" name="p_email" class="textbox w-250" value="{{ s.p_emailid or '' if is_edit else '' }}"></td>
+                    <td class="vtext">Student's Email Id</td><td class="colon">:</td>
+                    <td><input type="email" name="email" class="textbox w-250" value="{{ s.s_emailid or '' if is_edit else '' }}" required> <span class="required">*</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Parent's Contact No.</td><td class="colon">:</td>
-                    <td><input type="text" name="p_mobile" class="textbox w-150" value="{{ s.p_phoneno or '' if s else '' }}" maxlength="11"></td>
+                    <td><input type="text" name="p_mobile" class="textbox w-150" value="{{ s.p_phoneno or '' if is_edit else '' }}" maxlength="15" required> <span class="required">*</span></td>
                     <td class="vtext">Student's Contact No.</td><td class="colon">:</td>
-                    <td><input type="text" name="mobile" class="textbox w-150" value="{{ s.phoneno or '' if s else '' }}" required maxlength="11"> <span class="required">*</span></td>
+                    <td><input type="text" name="mobile" class="textbox w-150" value="{{ s.phoneno or '' if is_edit else '' }}" maxlength="15" required> <span class="required">*</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Passport No.</td><td class="colon">:</td>
-                    <td><input type="text" name="passport_no" class="textbox w-200" value="{{ s.passportno or '' if s else '' }}"></td>
+                    <td><input type="text" name="passport_no" class="textbox w-200" value="{{ s.passportno or '' if is_edit else '' }}"></td>
                     <td class="vtext">Place of Passport Issue</td><td class="colon">:</td>
-                    <td><input type="text" name="passport_place" class="textbox w-200" value="{{ s.PassportIssuePlace or '' if s else '' }}"></td>
+                    <td><input type="text" name="passport_place" class="textbox w-200" value="{{ s.PassportIssuePlace or '' if is_edit else '' }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Passport Expiry Date</td><td class="colon">:</td>
                     <td>
-                        <input type="text" name="passport_expiry" id="txt_passport_expiry" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.PassportExpirydate or '' if s else '' }}">
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_passport_expiry').focus();">
+                        <input type="text" name="passport_expiry" id="txt_passport_expiry" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.PassportExpirydate or '' if is_edit else '' }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" class="date-icon" onclick="document.getElementById('txt_passport_expiry').focus();">
                     </td>
                     <td class="vtext">Admission Date</td><td class="colon">:</td>
                     <td>
                         <input type="text" name="doa" id="txt_doa" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.date_of_adm or '' if s else '' }}" required>
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_doa').focus();">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" class="date-icon" onclick="document.getElementById('txt_doa').focus();">
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Place of Birth</td><td class="colon">:</td>
-                    <td><input type="text" name="birth_place" class="textbox w-200" value="{{ s.birthplace or '' if s else '' }}"></td>
+                    <td><input type="text" name="birth_place" class="textbox w-200" value="{{ s.birthplace or '' if is_edit else '' }}"></td>
                     <td class="vtext">Reporting Date</td><td class="colon">:</td>
                     <td>
                         <input type="text" name="report_date" id="txt_report_date" class="textbox w-150 datepicker" maxlength="10" placeholder="DD/MM/YYYY" value="{{ s.reportdate or '' if s else '' }}" required>
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" style="cursor:pointer; vertical-align:middle;" onclick="document.getElementById('txt_report_date').focus();">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Pick Date" class="date-icon" onclick="document.getElementById('txt_report_date').focus();">
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Is Physically Handicapped?</td><td class="colon">:</td>
-                    <td><input type="checkbox" name="is_ph" class="chkbox" {% if s and s.isPhysicalHandicapped %}checked{% endif %}></td>
+                    <td><input type="checkbox" name="is_ph" {% if is_edit and s.isPhysicalHandicapped %}checked{% endif %}></td>
                     <td class="vtext">Spot Admission?</td><td class="colon">:</td>
-                    <td><input type="checkbox" name="is_spot" class="chkbox" {% if s and s.SpotAddmission %}checked{% endif %}></td>
+                    <td><input type="checkbox" name="is_spot" {% if is_edit and s.SpotAddmission %}checked{% endif %}></td>
                 </tr>
                 <tr>
                     <td class="vtext">Fee Exempted?</td><td class="colon">:</td>
                     <td>
-                        <label><input type="radio" name="fee_exempted" value="0" {% if not s or s.isFeeNotExempt %}checked{% endif %}> No</label>
-                        <label style="margin-left:10px;"><input type="radio" name="fee_exempted" value="1" {% if s and not s.isFeeNotExempt %}checked{% endif %}> Yes</label>
+                        <label><input type="radio" name="fee_exempted" value="0" {% if not is_edit or s.isFeeNotExempt %}checked{% endif %}> No</label>
+                        <label style="margin-left:10px;"><input type="radio" name="fee_exempted" value="1" {% if is_edit and not s.isFeeNotExempt %}checked{% endif %}> Yes</label>
                     </td>
                     <td class="vtext">Remarks</td><td class="colon">:</td>
-                    <td><textarea name="remarks" class="textbox w-200" style="height:40px;">{{ s.Remarks or '' if s else '' }}</textarea></td>
+                    <td><textarea name="remarks" class="textbox w-250" style="height:36px;">{{ s.Remarks or '' if is_edit else '' }}</textarea></td>
                 </tr>
                 <tr>
                     <td class="vtext">Domicile</td><td class="colon">:</td>
-                    <td><input type="checkbox" name="is_domicile" class="chkbox" {% if s and s.IsResidency %}checked{% endif %}></td>
+                    <td><input type="checkbox" name="is_domicile" {% if is_edit and s.IsResidency %}checked{% endif %}></td>
                     <td class="vtext">Marital Status</td><td class="colon">:</td>
                     <td>
-                        <label><input type="radio" name="marital_status" value="M" {% if s and s.MaritalStatus == 'M' %}checked{% endif %}> Married</label>
-                        <label style="margin-left:10px;"><input type="radio" name="marital_status" value="S" {% if not s or s.MaritalStatus != 'M' %}checked{% endif %}> Single</label>
+                        <label><input type="radio" name="marital_status" value="M" {% if is_edit and s.MaritalStatus == 'M' %}checked{% endif %}> Married</label>
+                        <label style="margin-left:10px;"><input type="radio" name="marital_status" value="S" {% if not is_edit or s.MaritalStatus != 'M' %}checked{% endif %}> Single</label>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Aadhaar Number</td><td class="colon">:</td>
-                    <td><input type="text" name="aadhaar_no" class="textbox w-200" value="{{ s.AdharNo or '' if s else '' }}" maxlength="12"></td>
+                    <td><input type="text" name="aadhaar_no" class="textbox w-200" value="{{ s.AdharNo or '' if is_edit else '' }}" maxlength="12"></td>
                     <td class="vtext">Lateral Entry</td><td class="colon">:</td>
-                    <td><input type="checkbox" name="is_lateral" class="chkbox" {% if s and s.Lateral_Entry %}checked{% endif %}></td>
+                    <td><input type="checkbox" name="is_lateral" {% if is_edit and s.Lateral_Entry %}checked{% endif %}></td>
                 </tr>
                 <tr>
                     <td class="vtext">Student USID</td><td class="colon">:</td>
-                    <td><input type="text" name="usid" class="textbox w-200" value="{{ s.USID or '' if s else '' }}"></td>
+                    <td><input type="text" name="usid" class="textbox w-200" value="{{ s.USID or '' if is_edit else '' }}"></td>
                     <td class="vtext">Blood Group</td><td class="colon">:</td>
                     <td>
-                        <select name="blood_group" class="textbox w-200 w-150">
+                        <select name="blood_group" class="dropdown w-150">
                             <option value="">--Select Blood--</option>
-                            {% for bg in ['A+','A-','B+','B-','O+','O-','AB+','AB-'] %}
-                            <option value="{{ bg }}" {% if s and s.B_Group == bg %}selected{% endif %}>{{ bg }}</option>
+                            {% for bg in ['A+','B+','O+','O-','A-','B-','AB+','AB-'] %}
+                            <option value="{{ bg }}" {% if is_edit and s.B_Group == bg %}selected{% endif %}>{{ bg }}</option>
                             {% endfor %}
                         </select>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Bank Name</td><td class="colon">:</td>
-                    <td><input type="text" name="bank_name" class="textbox w-250" value="{{ s.bankname or '' if s else '' }}"></td>
+                    <td><input type="text" name="bank_name" class="textbox w-250" value="{{ s.bankname or '' if is_edit else '' }}"></td>
                     <td class="vtext">Bank A/C Number</td><td class="colon">:</td>
-                    <td><input type="text" name="bank_ac" class="textbox w-200" value="{{ s.bankaccountnumber or '' if s else '' }}"></td>
+                    <td><input type="text" name="bank_ac" class="textbox w-200" value="{{ s.bankaccountnumber or '' if is_edit else '' }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">IFSC Code</td><td class="colon">:</td>
-                    <td><input type="text" name="bank_ifsc" class="textbox w-150" value="{{ s.IFSCcode or '' if s else '' }}"></td>
+                    <td><input type="text" name="bank_ifsc" class="textbox w-150" value="{{ s.IFSCcode or '' if is_edit else '' }}"></td>
                     <td colspan="3"></td>
                 </tr>
                 <tr>
-                    <td class="tableheading" colspan="6"><span class="mainheadingborderbottom">Address Details</span></td>
+                    <td class="tablesubheading" colspan="6"><span class="subheadingborderbottom">Address Details</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Current Address</td><td class="colon">:</td>
-                    <td>
-                        <textarea name="p_address" class="textbox w-300" style="height:40px;">{{ s.paddress or '' if s else '' }}</textarea> <span class="required">*</span>
-                    </td>
+                    <td><textarea name="p_address" id="p_address" class="textbox w-250" style="height:44px;">{{ s.paddress or '' if is_edit else '' }}</textarea></td>
                     <td class="vtext">Postal Address</td><td class="colon">:</td>
                     <td>
-                        <textarea name="postal_address" id="postal_address" class="textbox w-300" style="height:40px;">{{ s.postaladdress or '' if s else '' }}</textarea>
-                        <br><label style="font-size:10px;"><input type="checkbox" onclick="copyAddress(this)"> Same As</label> <span class="required">*</span>
+                        <textarea name="postal_address" id="postal_address" class="textbox w-250" style="height:44px;">{{ s.postaladdress or '' if is_edit else '' }}</textarea>
+                        <br><label style="font-size:10.5px;"><input type="checkbox" onclick="copyAddress(this)"> Same As</label>
                     </td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4" style="padding-top:20px;">
-                        <input type="submit" id="btn_save" value="{{ 'UPDATE' if s else 'SAVE' }}" class="button-common" style="width:120px; background:#3c8dbc; color:white;">
-                        <input type="button" value="RESET" class="button-common" onclick="location.href='{{ url_for('academics.student_registration') }}'" style="margin-left:10px; width:100px;">
+                    <td colspan="4" style="padding-top:12px; padding-bottom:6px;">
+                        <input type="submit" id="btn_save" value="{{ 'UPDATE' if is_edit else 'SAVE' }}" class="button-common" onclick="document.getElementById('form_action').value='SAVE_BASIC'">
+                        <input type="button" value="COPY LAST ENTRY" class="button-common" style="margin-left:8px;" onclick="location.href='{{ url_for('academics.student_registration', copy_last=1) }}'">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="location.href='{{ url_for('academics.student_registration') }}'">
                     </td>
                 </tr>
             </table>
         </div>
 
-        <!-- QUALIFICATION TAB -->
+        <!-- ================================================================== -->
+        <!-- TAB 2: QUALIFICATION (Exact Live 2-Column Add Form + List Grid)     -->
+        <!-- ================================================================== -->
         <div id="tab-qualification" class="tab-content {% if active_tab == 'qualification' %}active{% endif %}">
-            {% if not s %}
-            <div style="padding:15px; color:#a94442; background:#f2dede; border-radius:4px; margin-bottom:10px;">
-                Please save Basic Details first before adding qualifications.
+            {% if not is_edit %}
+            <div style="padding:10px 14px; color:#a94442; background:#f2dede; border-radius:4px; margin-bottom:10px; font-size:11px;">
+                Save Basic Details first (or select a student via Search below) to save qualifications.
             </div>
             {% endif %}
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="tablesubheading" colspan="6"><span class="subheadingborderbottom">Qualification Details</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext" width="18%">Name of Examination Passed</td><td class="colon">:</td>
+                    <td width="32%">
+                        <select id="q_exam" class="dropdown w-250">
+                            <option value="">--Select Exam--</option>
+                            {% for e in lookups.exams %}
+                            <option value="{{ e.id }}">{{ e.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="18%">Subject</td><td class="colon">:</td>
+                    <td><input type="text" id="q_subject" class="textbox w-250"> <span class="required">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td><input type="text" id="q_year" class="textbox w-150" maxlength="4"> <span class="required">*</span></td>
+                    <td class="vtext">School/College Address</td><td class="colon">:</td>
+                    <td><input type="text" id="q_inst" class="textbox w-250"> <span class="required">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Marks(%)</td><td class="colon">:</td>
+                    <td><input type="text" id="q_per" class="textbox w-150" maxlength="6"> <span class="required">*</span></td>
+                    <td class="vtext">Enrollment No. / Roll No.</td><td class="colon">:</td>
+                    <td><input type="text" id="q_roll" class="textbox w-200"> <span class="required">*</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">CGPA</td><td class="colon">:</td>
+                    <td><input type="text" id="q_cgpa" class="textbox w-150" maxlength="10"></td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Board/ University</td><td class="colon">:</td>
+                    <td colspan="4"><input type="text" id="q_board" class="textbox" style="width:450px;"> <span class="required">*</span></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:8px; padding-bottom:8px;">
+                        <input type="button" value="ADD" class="button-common" onclick="addQualificationRow()">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetQualInputs()">
+                    </td>
+                </tr>
+            </table>
+
+            <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Qualification(s)</span></div>
             <table class="table-grid-view" width="100%">
                 <thead>
                     <tr class="header-style">
-                        <th width="4%">S.No.</th><th>Exam Type</th><th>Univ/Board</th><th>Year</th>
-                        <th>Roll No.</th><th>Max Marks</th><th>% / Marks</th><th>Subjects</th>
+                        <th width="40">S.No.</th>
+                        <th>Examination Passed</th>
+                        <th>Board / University</th>
+                        <th>School / College Address</th>
+                        <th width="55">Year</th>
+                        <th width="95">Roll No.</th>
+                        <th width="70">Marks (%)</th>
+                        <th width="60">CGPA</th>
+                        <th>Subjects</th>
+                        <th width="55">DELETE</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {# Show existing qualifications first, then empty rows to total 6 #}
-                    {% set ns = namespace(count=0) %}
-                    {% for q in qualifications %}
-                    {% set ns.count = ns.count + 1 %}
-                    <tr class="{{ loop.cycle('item-style', 'item-style-alt') }}">
-                        <td align="center">{{ loop.index }}</td>
-                        <td>
-                            <select name="exam_id[]" class="textbox w-150">
-                                <option value="">---Select---</option>
-                                {% for e in lookups.edu_types %}<option value="{{ e.id }}" {% if q.fk_examid == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
-                            </select>
-                        </td>
-                        <td><input type="text" name="board[]" class="textbox w-150" value="{{ q.Bord_Univ or '' }}"></td>
-                        <td><input type="text" name="year[]" class="textbox w-60" maxlength="4" value="{{ q.yearofpassing or '' }}"></td>
-                        <td><input type="text" name="roll_no[]" class="textbox w-80" value="{{ q.enrollmentno or '' }}"></td>
-                        <td><input type="text" name="max_marks[]" class="textbox w-60" value="{{ q.marks_s or '' }}"></td>
-                        <td><input type="text" name="per[]" class="textbox w-60" value="{{ q.percentage or '' }}"></td>
-                        <td><input type="text" name="subjects[]" class="textbox w-200" value="{{ q.subject or '' }}"></td>
-                    </tr>
-                    {% endfor %}
-                    {# Empty rows to fill up to 6 total #}
-                    {% for i in range(ns.count + 1, 7) %}
-                    <tr class="{{ 'item-style' if loop.index % 2 != 0 else 'item-style-alt' }}">
-                        <td align="center">{{ loop.index + ns.count }}</td>
-                        <td>
-                            <select name="exam_id[]" class="textbox w-150">
-                                <option value="">---Select---</option>
-                                {% for e in lookups.edu_types %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}
-                            </select>
-                        </td>
-                        <td><input type="text" name="board[]" class="textbox w-150"></td>
-                        <td><input type="text" name="year[]" class="textbox w-60" maxlength="4"></td>
-                        <td><input type="text" name="roll_no[]" class="textbox w-80"></td>
-                        <td><input type="text" name="max_marks[]" class="textbox w-60"></td>
-                        <td><input type="text" name="per[]" class="textbox w-60"></td>
-                        <td><input type="text" name="subjects[]" class="textbox w-200"></td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
+                <tbody id="qualListBody"></tbody>
             </table>
-            <div style="margin-top:10px;">
-                {% if s %}
-                <input type="submit" value="SAVE QUALIFICATION" class="button-common"
-                       style="background:#3c8dbc; color:white;"
+            <div style="margin-top:12px;">
+                <input type="submit" value="SAVE" class="button-common" {% if not is_edit %}disabled style="opacity:0.6;cursor:not-allowed;"{% endif %}
                        onclick="document.getElementById('form_action').value='SAVE_QUALIFICATION'">
-                {% else %}
-                <input type="button" value="SAVE QUALIFICATION" class="button-common"
-                       style="background:#aaa; color:white; cursor:not-allowed;" disabled>
-                {% endif %}
+                <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetQualInputs()">
             </div>
         </div>
 
-        <!-- CERTIFICATE TAB -->
+        <!-- ================================================================== -->
+        <!-- TAB 3: CERTIFICATE + PHOTO & SIGNATURE UPLOAD (Exact Live Layout)   -->
+        <!-- ================================================================== -->
         <div id="tab-certificate" class="tab-content {% if active_tab == 'certificate' %}active{% endif %}">
-            {% if not s %}
-            <div style="padding:15px; color:#a94442; background:#f2dede; border-radius:4px; margin-bottom:10px;">
-                Please save Basic Details first before uploading certificates.
+            {% if not is_edit %}
+            <div style="padding:10px 14px; color:#a94442; background:#f2dede; border-radius:4px; margin-bottom:10px; font-size:11px;">
+                Save Basic Details first (or select a student via Search below) to upload certificates, photo, or signature.
             </div>
             {% endif %}
-            <table class="form-table" width="100%" style="margin-bottom:20px; border:1px solid #ddd; padding:10px; background:#fefefe;">
+            <table class="form-table" width="100%">
                 <tr>
                     <td class="tablesubheading" colspan="6"><span class="subheadingborderbottom">Certificates Upload</span></td>
                 </tr>
                 <tr>
-                    <td class="vtext" width="15%">Select Certificate</td><td class="colon">:</td>
-                    <td width="35%">
-                        <select name="upload_cert_id" id="ddlCert" class="textbox w-200 w-250">
+                    <td class="vtext" width="18%">Certificates Upload</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="upload_cert_id" id="ddlCert" class="dropdown w-300">
                             <option value="">--Select Certificate--</option>
                             {% for c in lookups.certificates %}
-                            <option value="{{ loop.index }}">{{ c.name }} {% if c.required %}(R){% endif %}</option>
+                            <option value="{{ c.id }}">{{ c.name }}{% if c.required %} (R){% endif %}</option>
                             {% endfor %}
                         </select>
+                        <input type="file" name="cert_file" id="cert_file" class="textbox" style="width:220px; margin-left:6px;">
+                        <input type="button" value="Upload" class="button-common" style="margin-left:6px;" onclick="uploadFile()" {% if not is_edit %}disabled{% endif %}>
+                        <span class="note-red">Individual Certificate size should not be more than 2MB</span>
                     </td>
-                    <td class="vtext" width="15%">Choose File</td><td class="colon">:</td>
+                </tr>
+                <tr>
+                    <td colspan="6" style="padding-top:6px;">
+                        <table class="table-grid-view" width="100%">
+                            <thead>
+                                <tr class="header-style">
+                                    <th width="45">S.No.</th>
+                                    <th>Certificate Name</th>
+                                    <th width="28%">File Name</th>
+                                    <th width="12%">Verified</th>
+                                    <th width="10%">View</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if certificates %}
+                                {% for c in certificates %}
+                                <tr class="{{ 'item-style' if loop.index % 2 != 0 else 'item-style-alt' }}">
+                                    <td align="center">{{ loop.index }}</td>
+                                    <td>{{ c.certificatename or c.OriginalFileName or 'N/A' }}</td>
+                                    <td>{{ c.OriginalFileName or c.UploadCertificateFileName }}</td>
+                                    <td align="center">
+                                        {% if c.IsVerified %}<span style="color:green; font-weight:bold;">Yes</span>
+                                        {% else %}<span style="color:#888;">Pending</span>{% endif %}
+                                    </td>
+                                    <td align="center">
+                                        <a href="/static/uploads/certificates/{{ c.UploadCertificateFileName|trim }}" target="_blank" style="color:#3c8dbc;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                                {% else %}
+                                <tr class="item-style"><td colspan="5" align="center" style="padding:12px; color:#888;">No certificates uploaded yet.</td></tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="tablesubheading" colspan="6" style="padding-top:14px;"><span class="subheadingborderbottom">Student Image &amp; Signature Upload</span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Student Photo Upload</td><td class="colon">:</td>
+                    <td width="32%">
+                        <input type="file" name="student_photo" id="student_photo" accept=".jpg,.jpeg,.bmp,.gif,.png" class="textbox w-250"> <span class="required">*</span>
+                        <span class="note-red">[Photo (Passport) file size should not be more than 50 KB and less than 15 KB and supported file types are .jpg, .jpeg, .pjpeg, .bmp, .gif and .png]</span>
+                        {% if is_edit and s.has_photo %}
+                        <img src="{{ url_for('academics.student_media', sid=s.pk_sid, kind='photo') }}" alt="Student Photo" class="media-preview">
+                        {% endif %}
+                    </td>
+                    <td class="vtext" width="14%">Signature</td><td class="colon">:</td>
                     <td>
-                        <input type="file" name="cert_file" id="cert_file" class="textbox w-200">
-                        <input type="button" value="Upload" class="button-common" style="margin-left:10px;" onclick="uploadFile()" {% if not s %}disabled{% endif %}>
+                        <input type="file" name="student_signature" id="student_signature" accept=".jpg,.jpeg,.bmp,.gif,.png" class="textbox w-250">
+                        <span class="note-red">Image size should not be more than 1 MB</span>
+                        {% if is_edit and s.has_sign %}
+                        <img src="{{ url_for('academics.student_media', sid=s.pk_sid, kind='sign') }}" alt="Student Signature" class="media-preview">
+                        {% endif %}
                     </td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4" style="font-size:10px; color:#a94442;">Individual Certificate size should not be more than 2MB (jpg, png, pdf)</td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="SAVE" class="button-common" {% if not is_edit %}disabled style="opacity:0.6;cursor:not-allowed;"{% endif %}
+                               onclick="document.getElementById('form_action').value='SAVE_MEDIA'">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('student_photo').value=''; document.getElementById('student_signature').value='';">
+                    </td>
                 </tr>
-            </table>
-            <table class="table-grid-view" width="100%">
-                <thead>
-                    <tr class="header-style">
-                        <th width="5%">S.No.</th><th>Certificate Name</th><th width="25%">File Name</th>
-                        <th width="12%">Verified</th><th width="10%">View</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% if certificates %}
-                    {% for c in certificates %}
-                    <tr class="{{ 'item-style' if loop.index % 2 != 0 else 'item-style-alt' }}">
-                        <td align="center">{{ loop.index }}</td>
-                        <td>{{ c.certificatename or 'N/A' }}</td>
-                        <td>{{ c.OriginalFileName or c.UploadCertificateFileName }}</td>
-                        <td align="center">
-                            {% if c.IsVerified %}<span style="color:green; font-weight:bold;">&#10003; Yes</span>
-                            {% else %}<span style="color:#888;">Pending</span>{% endif %}
-                        </td>
-                        <td align="center">
-                            <a href="/static/uploads/certificates/{{ c.UploadCertificateFileName }}" target="_blank" style="color:#3c8dbc; font-size:12px;">View</a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                    {% else %}
-                    <tr class="item-style"><td colspan="5" align="center" style="padding:20px; color:#999;">No certificates uploaded yet.</td></tr>
-                    {% endif %}
-                </tbody>
             </table>
         </div>
 
-        <!-- CANCEL TAB -->
+        <!-- ================================================================== -->
+        <!-- TAB 4: REGISTRATION CANCEL (Exact Live 4 Fields)                    -->
+        <!-- ================================================================== -->
         <div id="tab-cancel" class="tab-content {% if active_tab == 'cancel' %}active{% endif %}">
             <table class="form-table" width="100%">
                 <tr>
                     <td class="tablesubheading" colspan="6"><span class="subheadingborderbottom">Registration Cancel Details</span></td>
                 </tr>
                 <tr>
-                    <td class="vtext" width="20%">Is Registration Cancelled?</td><td class="colon">:</td>
-                    <td><label><input type="checkbox" name="is_reg_cancelled" value="YES" class="chkbox" {% if s and s.IsRegCancel %}checked{% endif %}> YES</label></td>
+                    <td class="vtext" width="22%">Is Registration Cancelled?</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <label><input type="checkbox" name="is_reg_cancelled" value="YES" {% if is_edit and s.IsRegCancel %}checked{% endif %}> YES</label>
+                    </td>
                 </tr>
                 <tr>
                     <td class="vtext">Admitted Session</td><td class="colon">:</td>
-                    <td>
-                        <select name="cancel_session_id" class="textbox w-200 w-250">
+                    <td colspan="4">
+                        <select name="cancel_session_id" class="dropdown w-250">
                             <option value="">--Select Academic Session--</option>
-                            {% for sess in lookups.sessions %}<option value="{{ sess.id }}" {% if s and s.RegCancelSession == sess.id %}selected{% endif %}>{{ sess.name }}</option>{% endfor %}
+                            {% for sess in lookups.sessions %}
+                            <option value="{{ sess.id }}" {% if is_edit and s.RegCancelSession == sess.id %}selected{% endif %}>{{ sess.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Semester</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="cancel_semester_id" class="dropdown w-200">
+                            <option value="">--Select Semester--</option>
+                            {% for sem in lookups.semesters %}
+                            <option value="{{ sem.pk_semesterid }}" {% if is_edit and s.RegCancelSemester == sem.pk_semesterid %}selected{% endif %}>{{ sem.semester_roman|trim }}</option>
+                            {% endfor %}
                         </select>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Remarks</td><td class="colon">:</td>
-                    <td><textarea name="cancel_remarks" class="textbox w-300" style="height:60px;">{{ s.Remarks_For_RegCancel if s else '' }}</textarea></td>
+                    <td colspan="4">
+                        <textarea name="cancel_remarks" class="textbox w-300" style="height:56px;">{{ s.Remarks_For_RegCancel or '' if is_edit else '' }}</textarea>
+                    </td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td style="padding-top:20px;">
-                        <input type="submit" value="SAVE CANCELLATION" class="button-common" style="background:#d9534f; color:white; border-color:#d43f3a;">
+                    <td colspan="4" style="padding-top:10px;">
+                        <input type="submit" value="SAVE" class="button-common" {% if not is_edit %}disabled style="opacity:0.6;cursor:not-allowed;"{% endif %}
+                               onclick="document.getElementById('form_action').value='SAVE_CANCEL'">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="showTab('cancel')">
                     </td>
                 </tr>
             </table>
         </div>
     </form>
+
+    <!-- Hidden form for DELETE_STUDENT from Search Grid -->
+    <form method="POST" id="delStudentForm" style="display:none;">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="DELETE_STUDENT">
+        <input type="hidden" name="del_sid" id="del_sid_input">
+    </form>
+
+    <!-- ====================================================================== -->
+    <!-- BOTTOM COLLAPSIBLE SEARCH STUDENTS (Exact Live SMS_Student_Mst.aspx)   -->
+    <!-- ====================================================================== -->
+    <div class="search-toggle-bar">
+        <button type="button" id="btnToggleSearch" class="search-toggle-link" onclick="toggleSearchPanel()">
+            Show Students Search Criteria
+        </button>
+    </div>
+
+    <div class="search-panel-wrap" id="searchPanel" style="display:none;">
+        <div class="tablesubheading" style="margin-bottom:8px;"><span class="subheadingborderbottom">Search Students</span></div>
+        <table class="form-table" width="100%">
+            <tr>
+                <td class="vtext" width="18%">Student Name</td><td class="colon">:</td>
+                <td width="32%"><input type="text" id="s_name" class="textbox w-200"></td>
+                <td class="vtext" width="18%">Gender</td><td class="colon">:</td>
+                <td>
+                    <select id="s_gender" class="dropdown w-200">
+                        <option value="">--Select Gender--</option>
+                        <option value="M">Male</option>
+                        <option value="F">Female</option>
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">College</td><td class="colon">:</td>
+                <td colspan="4">
+                    <select id="s_college" class="dropdown w-300" onchange="onSearchCollegeChange()">
+                        <option value="">--Select College--</option>
+                        {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                    </select> <span class="required">*</span>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Admitted Session</td><td class="colon">:</td>
+                <td>
+                    <select id="s_session" class="dropdown w-200">
+                        <option value="">--Select Admitted Session--</option>
+                        {% for sess in lookups.sessions %}<option value="{{ sess.id }}">{{ sess.name }}</option>{% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">Degree</td><td class="colon">:</td>
+                <td>
+                    <select id="s_degree" class="dropdown w-250" onchange="onSearchDegreeChange()">
+                        <option value="">--Select Degree--</option>
+                        {% for d in lookups.degrees %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Class</td><td class="colon">:</td>
+                <td>
+                    <select id="s_semester" class="dropdown w-200">
+                        <option value="">--Select Class--</option>
+                        {% for sem in lookups.semesters %}<option value="{{ sem.pk_semesterid }}">{{ sem.semester_roman|trim }}</option>{% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">Specialization</td><td class="colon">:</td>
+                <td>
+                    <select id="s_branch" class="dropdown w-250">
+                        <option value="">--Select Specialization--</option>
+                        {% for b in lookups.branches %}
+                        {% set bid = b.id if b.id is defined else b.Pk_BranchId %}
+                        {% set bname = b.name if b.name is defined else b.Branchname %}
+                        <option value="{{ bid }}">{{ bname }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Seat Type</td><td class="colon">:</td>
+                <td>
+                    <select id="s_seat_type" class="dropdown w-200">
+                        <option value="">--Select Seat Type--</option>
+                        {% for st in lookups.seat_types %}<option value="{{ st.id }}">{{ st.name }}</option>{% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">Category</td><td class="colon">:</td>
+                <td>
+                    <select id="s_category" class="dropdown w-250">
+                        <option value="">--Select Category--</option>
+                        {% for c in lookups.categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Admission No/Application ID</td><td class="colon">:</td>
+                <td><input type="text" id="s_admission_no" class="textbox w-200"></td>
+                <td class="vtext">Registered/cancelled</td><td class="colon">:</td>
+                <td>
+                    <select id="s_reg_status" class="dropdown w-200">
+                        <option value="">--Select Register/Cancel--</option>
+                        <option value="registered" selected>Registered</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="2"></td>
+                <td colspan="4" style="padding-top:8px;">
+                    <input type="button" value="VIEW" class="button-common" onclick="searchStudents()">
+                    <input type="button" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetSearch()">
+                </td>
+            </tr>
+        </table>
+
+        <div id="student-list-panel" style="display:none; margin-top:14px;">
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">List of Students (<span id="student-count">0</span> Records)</span>
+            </div>
+            <div style="overflow-x:auto;">
+                <table class="table-grid-view" width="100%">
+                    <thead>
+                        <tr class="header-style">
+                            <th width="42">S.No.</th>
+                            <th>Admission No</th>
+                            <th>Student Name</th>
+                            <th>College</th>
+                            <th>Degree</th>
+                            <th width="65">Semester</th>
+                            <th>Department</th>
+                            <th>Category</th>
+                            <th width="90">Admitted Session</th>
+                            <th width="48">EDIT</th>
+                            <th width="55">DELETE</th>
+                        </tr>
+                    </thead>
+                    <tbody id="student-list-body"></tbody>
+                </table>
+            </div>
+            <div id="student-pager" class="pager-style"></div>
+        </div>
+    </div>
 </div>
 
 <script>
+// 1. Tab switching (bypass HTML5 required on hidden Basic tab when submitting other tabs)
 function showTab(tabId) {
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-    document.querySelectorAll('.inner-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(function(c) { c.classList.remove('active'); });
+    document.querySelectorAll('.inner-tab').forEach(function(t) { t.classList.remove('active'); });
     document.getElementById('tab-' + tabId).classList.add('active');
     document.getElementById('btn-' + tabId).classList.add('active');
-    // Reset form action when switching tabs (qualification sets its own on submit)
-    const fa = document.getElementById('form_action');
-    if (fa) fa.value = 'SAVE_BASIC';
+    var form = document.getElementById('regForm');
+    if (form) form.noValidate = (tabId !== 'basic');
 }
+document.addEventListener('DOMContentLoaded', function() {
+    var active = "{{ active_tab or 'basic' }}";
+    var form = document.getElementById('regForm');
+    if (form) form.noValidate = (active !== 'basic');
+    renderQualList();
+});
 
 function copyAddress(chk) {
-    const from = document.querySelector('textarea[name="p_address"]');
-    const to = document.getElementById('postal_address');
-    if (chk.checked) to.value = from ? from.value : '';
-    else to.value = '';
+    var from = document.getElementById('p_address');
+    var to = document.getElementById('postal_address');
+    to.value = chk.checked ? (from ? from.value : '') : '';
 }
 
+// 2. Cascading dropdowns on Basic Details
+function fillSelect(sel, items, emptyVal, emptyLbl, preserveVal) {
+    sel.replaceChildren();
+    var opt0 = document.createElement('option');
+    opt0.value = emptyVal;
+    opt0.textContent = emptyLbl;
+    sel.appendChild(opt0);
+    (items || []).forEach(function(it) {
+        var o = document.createElement('option');
+        o.value = it.id !== undefined ? it.id : (it.pk_semesterid !== undefined ? it.pk_semesterid : it.Pk_BranchId);
+        o.textContent = (it.name || it.semester_roman || it.Branchname || '').trim();
+        if (preserveVal && String(o.value) === String(preserveVal)) o.selected = true;
+        sel.appendChild(o);
+    });
+}
+
+function onBasicCollegeChange() {
+    var cid = document.getElementById('f_college').value;
+    if (!cid) return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
+        .then(function(r) { return r.json(); })
+        .then(function(rows) {
+            fillSelect(document.getElementById('f_degree'), rows, '', '--Select Degree--', '');
+            fillSelect(document.getElementById('f_branch'), [], '0', '--Select Specialization--', '');
+        });
+}
+
+function onBasicDegreeChange() {
+    var cid = document.getElementById('f_college').value;
+    var did = document.getElementById('f_degree').value;
+    if (!did) return;
+    fetch('/academics/api/get_degree_details/' + encodeURIComponent(did))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var lim = parseInt(d.minsem, 10) || parseInt(d.maxsem, 10) || 8;
+            fetch('/academics/api/get_semesters_range/1/' + lim)
+                .then(function(r) { return r.json(); })
+                .then(function(sems) {
+                    fillSelect(document.getElementById('f_semester'), sems, '', '--Select Class--', '');
+                });
+        });
+    if (cid) {
+        fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degree/' + encodeURIComponent(did) + '/specializations')
+            .then(function(r) { return r.json(); })
+            .then(function(rows) {
+                fillSelect(document.getElementById('f_branch'), rows, '0', '--Select Specialization--', '');
+            });
+    }
+}
+
+function onBasicSemesterChange() {
+    var semId = document.getElementById('f_semester').value;
+    var yrSel = document.getElementById('f_year');
+    if (!semId) return;
+    fetch('/academics/api/get_semester_year/' + encodeURIComponent(semId))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            yrSel.replaceChildren();
+            if (d && d.pk_degreeyearid) {
+                var o = document.createElement('option');
+                o.value = d.pk_degreeyearid;
+                o.textContent = d.degreeyear_char || '';
+                o.selected = true;
+                yrSel.appendChild(o);
+            }
+        });
+}
+
+function onBasicStateChange() {
+    var stId = document.getElementById('f_state').value;
+    if (!stId) return;
+    fetch('/academics/api/state/' + encodeURIComponent(stId) + '/districts')
+        .then(function(r) { return r.json(); })
+        .then(function(rows) {
+            fillSelect(document.getElementById('f_district'), rows, '0', '--Select District--', '');
+        });
+}
+
+// 3. Interactive Qualification list (matching live ADD -> List of Qualification(s) -> SAVE)
+var qualRows = {{ (qualifications or []) | tojson }};
+function renderQualList() {
+    var tbody = document.getElementById('qualListBody');
+    if (!tbody) return;
+    tbody.replaceChildren();
+    if (!qualRows.length) {
+        var tr0 = document.createElement('tr');
+        tr0.className = 'item-style';
+        var td0 = document.createElement('td');
+        td0.colSpan = 10;
+        td0.align = 'center';
+        td0.style.cssText = 'padding:12px;color:#888;';
+        td0.textContent = 'No qualification added yet.';
+        tr0.appendChild(td0);
+        tbody.appendChild(tr0);
+        return;
+    }
+    qualRows.forEach(function(q, idx) {
+        var tr = document.createElement('tr');
+        tr.className = idx % 2 === 0 ? 'item-style' : 'item-style-alt';
+        var fields = [
+            ['exam_id[]', q.fk_examid || q.exam_id || ''],
+            ['exam_name[]', q.examname || q.exam_name || ''],
+            ['board[]', q.Bord_Univ || q.board || ''],
+            ['addofinst[]', q.addofinst || ''],
+            ['year[]', q.yearofpassing || q.year || ''],
+            ['roll_no[]', q.enrollmentno || q.roll_no || ''],
+            ['per[]', q.percentage !== undefined && q.percentage !== null ? String(q.percentage) : (q.per || '')],
+            ['cgpa[]', q.CGPA || q.cgpa || ''],
+            ['subjects[]', q.subject || q.subjects || '']
+        ];
+        var tdSno = document.createElement('td');
+        tdSno.align = 'center';
+        tdSno.textContent = String(idx + 1);
+        fields.forEach(function(f) {
+            var h = document.createElement('input');
+            h.type = 'hidden'; h.name = f[0]; h.value = f[1];
+            tdSno.appendChild(h);
+        });
+        tr.appendChild(tdSno);
+
+        [
+            [q.examname || q.exam_name || '-', 'left'],
+            [q.Bord_Univ || q.board || '', 'left'],
+            [q.addofinst || '', 'left'],
+            [q.yearofpassing || q.year || '', 'center'],
+            [q.enrollmentno || q.roll_no || '', 'center'],
+            [q.percentage !== undefined && q.percentage !== null ? String(q.percentage) : (q.per || ''), 'center'],
+            [q.CGPA || q.cgpa || '', 'center'],
+            [q.subject || q.subjects || '', 'left']
+        ].forEach(function(c) {
+            var td = document.createElement('td');
+            td.align = c[1];
+            td.textContent = c[0];
+            tr.appendChild(td);
+        });
+
+        var tdDel = document.createElement('td');
+        tdDel.align = 'center';
+        var img = document.createElement('img');
+        img.src = "{{ url_for('static', filename='images/Delete.gif') }}";
+        img.style.cursor = 'pointer';
+        img.title = 'Remove';
+        img.addEventListener('click', function() { qualRows.splice(idx, 1); renderQualList(); });
+        tdDel.appendChild(img);
+        tr.appendChild(tdDel);
+        tbody.appendChild(tr);
+    });
+}
+
+function addQualificationRow() {
+    var exSel = document.getElementById('q_exam');
+    var examId = exSel.value;
+    var examName = exSel.options[exSel.selectedIndex] ? exSel.options[exSel.selectedIndex].text : '';
+    var subj = document.getElementById('q_subject').value.trim();
+    var yr = document.getElementById('q_year').value.trim();
+    var inst = document.getElementById('q_inst').value.trim();
+    var per = document.getElementById('q_per').value.trim();
+    var roll = document.getElementById('q_roll').value.trim();
+    var cgpa = document.getElementById('q_cgpa').value.trim();
+    var board = document.getElementById('q_board').value.trim();
+    if (!examId || !yr || !board) {
+        alert('Please fill Name of Examination Passed, Year, and Board/University.');
+        return;
+    }
+    qualRows.push({
+        fk_examid: examId, examname: examName, subject: subj, yearofpassing: yr,
+        addofinst: inst, percentage: per, enrollmentno: roll, CGPA: cgpa, Bord_Univ: board
+    });
+    renderQualList();
+    resetQualInputs();
+}
+
+function resetQualInputs() {
+    ['q_exam','q_subject','q_year','q_inst','q_per','q_roll','q_cgpa','q_board'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+}
+
+// 4. Certificate Upload (passes real pk_certificateid AND pk_sid)
 function uploadFile() {
-    const fileInput = document.getElementById('cert_file');
-    const certDdl = document.getElementById('ddlCert');
-    if (!fileInput.files[0]) return alert('Select a file first');
-    if (!certDdl.value) return alert('Select certificate type');
-    const formData = new FormData();
+    var sid = document.getElementById('f_sid').value;
+    if (!sid) return alert('Please save Basic Details first before uploading certificates.');
+    var fileInput = document.getElementById('cert_file');
+    var certDdl = document.getElementById('ddlCert');
+    if (!certDdl.value) return alert('Please select a certificate.');
+    if (!fileInput.files[0]) return alert('Please choose a file to upload.');
+    if (fileInput.files[0].size > 2 * 1024 * 1024) return alert('Individual Certificate size should not be more than 2MB.');
+    var formData = new FormData();
     formData.append('_csrf_token', '{{ csrf_token }}');
+    formData.append('sid', sid);
     formData.append('cert_file', fileInput.files[0]);
     formData.append('upload_cert_id', certDdl.value);
     fetch('/academics/upload_certificate', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' }, body: formData })
-        .then(r => r.json())
-        .then(data => alert(data.success ? 'Uploaded: ' + data.filename : 'Failed: ' + data.message));
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                alert('Certificate uploaded successfully!');
+                window.location.href = '/academics/student_registration?sid=' + encodeURIComponent(sid) + '&tab=certificate';
+            } else {
+                alert('Upload failed: ' + (data.message || 'Error'));
+            }
+        });
 }
 
+// 5. Bottom Collapsible Search Students + Live 11-Col Paginated Grid (10 rows/page)
+var allSearchResults = [];
+var searchPage = 1;
+var SEARCH_PER_PAGE = 10;
+
 function toggleSearchPanel() {
-    const body = document.querySelector('#searchPanel .sp-body');
-    const title = document.querySelector('#searchPanel .sp-title');
-    const hidden = body.style.display === 'none';
-    body.style.display = hidden ? '' : 'none';
-    title.textContent = (hidden ? '\u25BC ' : '\u25BA ') + 'Search Students';
+    var panel = document.getElementById('searchPanel');
+    var btn = document.getElementById('btnToggleSearch');
+    var show = panel.style.display === 'none';
+    panel.style.display = show ? 'block' : 'none';
+    btn.textContent = show ? 'Hide Students Search Criteria' : 'Show Students Search Criteria';
+}
+
+function onSearchCollegeChange() {
+    var cid = document.getElementById('s_college').value;
+    if (!cid) return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
+        .then(function(r) { return r.json(); })
+        .then(function(rows) {
+            fillSelect(document.getElementById('s_degree'), rows, '', '--Select Degree--', '');
+        });
+}
+
+function onSearchDegreeChange() {
+    var cid = document.getElementById('s_college').value;
+    var did = document.getElementById('s_degree').value;
+    if (!did) return;
+    fetch('/academics/api/get_degree_details/' + encodeURIComponent(did))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var lim = parseInt(d.minsem, 10) || parseInt(d.maxsem, 10) || 8;
+            fetch('/academics/api/get_semesters_range/1/' + lim)
+                .then(function(r) { return r.json(); })
+                .then(function(sems) {
+                    fillSelect(document.getElementById('s_semester'), sems, '', '--Select Class--', '');
+                });
+        });
+    if (cid) {
+        fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degree/' + encodeURIComponent(did) + '/specializations')
+            .then(function(r) { return r.json(); })
+            .then(function(rows) {
+                fillSelect(document.getElementById('s_branch'), rows, '', '--Select Specialization--', '');
+            });
+    }
 }
 
 function resetSearch() {
-    ['s_name','s_admission_no'].forEach(id => document.getElementById(id).value = '');
-    ['s_gender','s_college','s_session','s_degree','s_semester','s_branch','s_seat_type','s_category','s_reg_status'].forEach(id => {
+    ['s_name','s_admission_no','s_gender','s_college','s_session','s_degree','s_semester','s_branch','s_seat_type','s_category'].forEach(function(id) {
         document.getElementById(id).value = '';
     });
+    document.getElementById('s_reg_status').value = 'registered';
+    allSearchResults = [];
     document.getElementById('student-list-panel').style.display = 'none';
     document.getElementById('student-list-body').replaceChildren();
+    document.getElementById('student-pager').replaceChildren();
 }
 
 async function searchStudents() {
-    const params = new URLSearchParams();
-    const map = { name:'s_name', admission_no:'s_admission_no', gender:'s_gender',
+    var params = new URLSearchParams();
+    var map = {
+        name:'s_name', admission_no:'s_admission_no', gender:'s_gender',
         college_id:'s_college', session_id:'s_session', degree_id:'s_degree',
         semester_id:'s_semester', branch_id:'s_branch', seat_type_id:'s_seat_type',
-        cat_id:'s_category', reg_status:'s_reg_status' };
-    let hasFilter = false;
-    for (const [param, elId] of Object.entries(map)) {
-        const val = document.getElementById(elId).value.trim();
-        if (val) { params.append(param, val); hasFilter = true; }
-    }
-    if (!hasFilter) { alert('Please enter at least one search criterion.'); return; }
+        cat_id:'s_category', reg_status:'s_reg_status'
+    };
+    var hasFilter = false;
+    Object.keys(map).forEach(function(k) {
+        var val = document.getElementById(map[k]).value.trim();
+        if (val) {
+            params.append(k, val);
+            if (k !== 'reg_status') hasFilter = true;
+        }
+    });
+    if (!hasFilter) { alert('Please select at least one search filter (College, Session, Admission No, or Name).'); return; }
     try {
-        const res = await fetch('/academics/api/search_students?' + params.toString());
-        const students = await res.json();
-        renderStudentList(students);
-    } catch(e) { alert('Search error: ' + e.message); }
+        var res = await fetch('/academics/api/search_students?' + params.toString());
+        allSearchResults = await res.json();
+        searchPage = 1;
+        renderSearchPage(1);
+    } catch (e) {
+        alert('Search error: ' + e.message);
+    }
 }
 
-function renderStudentList(students) {
-    document.getElementById('student-count').textContent = String(students.length);
+function renderSearchPage(page) {
+    searchPage = page;
+    document.getElementById('student-count').textContent = String(allSearchResults.length);
     document.getElementById('student-list-panel').style.display = 'block';
-    const tbody = document.getElementById('student-list-body');
+    var tbody = document.getElementById('student-list-body');
     tbody.replaceChildren();
-    if (!students.length) {
-        const tr = document.createElement('tr');
-        const td = document.createElement('td');
-        td.colSpan = 11;
-        td.align = 'center';
-        td.style.cssText = 'padding:15px;color:#999;';
-        td.textContent = 'No students found.';
-        tr.appendChild(td);
-        tbody.appendChild(tr);
+    if (!allSearchResults.length) {
+        var tr0 = document.createElement('tr');
+        tr0.className = 'item-style';
+        var td0 = document.createElement('td');
+        td0.colSpan = 11; td0.align = 'center'; td0.style.cssText = 'padding:14px;color:#888;';
+        td0.textContent = 'No Student Found!';
+        tr0.appendChild(td0);
+        tbody.appendChild(tr0);
+        document.getElementById('student-pager').replaceChildren();
         return;
     }
-    students.forEach((s, i) => {
-        const tr = document.createElement('tr');
+    var start = (page - 1) * SEARCH_PER_PAGE;
+    var slice = allSearchResults.slice(start, start + SEARCH_PER_PAGE);
+    slice.forEach(function(st, i) {
+        var tr = document.createElement('tr');
         tr.className = i % 2 === 0 ? 'item-style' : 'item-style-alt';
-        const admNo = s.enrollmentno || s.AdmissionNo || '-';
-        const cells = [
-            [String(i + 1), 'center', false],
-            [s.fullname || '', 'left', true],
+        var admNo = st.enrollmentno || st.AdmissionNo || '';
+        [
+            [String(start + i + 1), 'center', false],
             [admNo, 'left', false],
-            [s.collegename || '', 'left', false],
-            [s.degreename || '', 'left', false],
-            [s.semester_roman || '', 'center', false],
-            [s.branchname || '', 'left', false],
-            [s.seatype || '', 'left', false],
-            [s.category || '', 'left', false],
-            [s.reg_status || '', 'center', false],
-        ];
-        cells.forEach(([txt, al, bold]) => {
-            const td = document.createElement('td');
-            td.align = al;
-            if (bold) td.style.fontWeight = 'bold';
-            td.textContent = txt;
+            [st.fullname || '', 'left', true],
+            [st.collegename || '', 'left', false],
+            [st.degreename || '', 'left', false],
+            [st.semester_roman || '', 'center', false],
+            [st.branchname || '', 'left', false],
+            [st.category || '', 'left', false],
+            [(st.adm_session_name || '').trim(), 'center', false]
+        ].forEach(function(c) {
+            var td = document.createElement('td');
+            td.align = c[1];
+            if (c[2]) td.style.fontWeight = 'bold';
+            td.textContent = c[0];
             tr.appendChild(td);
         });
-        const tdEdit = document.createElement('td');
+
+        var tdEdit = document.createElement('td');
         tdEdit.align = 'center';
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = 'Edit';
-        btn.style.cssText = 'background:#3c8dbc;color:#fff;border:none;padding:3px 10px;cursor:pointer;border-radius:3px;font-size:11px;';
-        btn.addEventListener('click', () => {
-            window.location.href = '/academics/student_registration?sid=' + encodeURIComponent(String(s.pk_sid));
+        var eImg = document.createElement('img');
+        eImg.src = "{{ url_for('static', filename='images/Edit.gif') }}";
+        eImg.style.cursor = 'pointer';
+        eImg.title = 'Edit Student';
+        eImg.addEventListener('click', function() {
+            window.location.href = '/academics/student_registration?sid=' + encodeURIComponent(String(st.pk_sid));
         });
-        tdEdit.appendChild(btn);
+        tdEdit.appendChild(eImg);
         tr.appendChild(tdEdit);
+
+        var tdDel = document.createElement('td');
+        tdDel.align = 'center';
+        var dImg = document.createElement('img');
+        dImg.src = "{{ url_for('static', filename='images/Delete.gif') }}";
+        dImg.style.cursor = 'pointer';
+        dImg.title = 'Delete Student';
+        dImg.addEventListener('click', function() {
+            if (confirm('Are you sure you want to delete student ' + (st.fullname || admNo) + '?')) {
+                document.getElementById('del_sid_input').value = String(st.pk_sid);
+                document.getElementById('delStudentForm').submit();
+            }
+        });
+        tdDel.appendChild(dImg);
+        tr.appendChild(tdDel);
         tbody.appendChild(tr);
     });
+
+    // Sliding-window pager (10 pages per window, matching live & includes/pagination.html)
+    var totalPages = Math.ceil(allSearchResults.length / SEARCH_PER_PAGE);
+    var pager = document.getElementById('student-pager');
+    pager.replaceChildren();
+    if (totalPages <= 1) return;
+    var winStart = Math.floor((page - 1) / 10) * 10 + 1;
+    var winEnd = Math.min(totalPages, winStart + 9);
+    if (winStart > 1) {
+        var aPrev = document.createElement('a');
+        aPrev.href = 'javascript:void(0)'; aPrev.textContent = '...';
+        aPrev.addEventListener('click', function() { renderSearchPage(winStart - 1); });
+        pager.appendChild(aPrev);
+    }
+    for (var p = winStart; p <= winEnd; p++) {
+        (function(pn) {
+            if (pn === page) {
+                var sp = document.createElement('span');
+                sp.className = 'active'; sp.textContent = String(pn);
+                pager.appendChild(sp);
+            } else {
+                var a = document.createElement('a');
+                a.href = 'javascript:void(0)'; a.textContent = String(pn);
+                a.addEventListener('click', function() { renderSearchPage(pn); });
+                pager.appendChild(a);
+            }
+        })(p);
+    }
+    if (winEnd < totalPages) {
+        var aNext = document.createElement('a');
+        aNext.href = 'javascript:void(0)'; aNext.textContent = '...';
+        aNext.addEventListener('click', function() { renderSearchPage(winEnd + 1); });
+        pager.appendChild(aNext);
+    }
 }
 </script>
 {% endblock %}

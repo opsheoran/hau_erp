@@ -4,6 +4,7 @@ import os
 from datetime import datetime
 from flask import Blueprint, render_template, request, session, redirect, url_for, flash, jsonify, make_response, send_file
 from openpyxl import Workbook
+from app.db import DB
 from app.models import NavModel
 from app.models.payroll import PayrollModel
 from app.models.hrms_payroll import HrmsPayrollModel, safe_date_iso
@@ -4378,8 +4379,6 @@ def api_salary_report_bills():
     return jsonify(rows)
 
 
-@payroll_bp.route('/')
-@payroll_bp.route('/dashboard')
 @payroll_bp.route('/salary_register')
 @payroll_bp.route('/report_salary_slip_register')
 def salary_register():
@@ -5707,3 +5706,279 @@ def report_challan_master():
         hrms_tabs=tabs,
         hrms_breadcrumb=bc,
     )
+
+
+@payroll_bp.route('/')
+@payroll_bp.route('/dashboard')
+def dashboard():
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
+    session['current_module_id'] = '13'
+    session['ui_mode'] = 'standard'
+
+    # Default to the latest full processed payroll month (>= 50 employees)
+    latest = DB.fetch_one("""
+        SELECT TOP 1 fk_yearId AS yr, fk_monthId AS mo
+        FROM SAL_Salary_Master
+        GROUP BY fk_yearId, fk_monthId
+        HAVING COUNT(*) >= 50
+        ORDER BY fk_yearId DESC, fk_monthId DESC
+    """) or DB.fetch_one("""
+        SELECT TOP 1 fk_yearId AS yr, fk_monthId AS mo
+        FROM SAL_Salary_Master
+        ORDER BY fk_yearId DESC, fk_monthId DESC
+    """) or {'yr': 2026, 'mo': 1}
+
+    years = [int(r['yr']) for r in (DB.fetch_all(
+        "SELECT DISTINCT fk_yearId AS yr FROM SAL_Salary_Master WHERE fk_yearId IS NOT NULL ORDER BY fk_yearId DESC"
+    ) or [])]
+    months = [
+        {'id': i, 'name': n}
+        for i, n in enumerate([
+            '', 'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+            'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
+        ]) if i > 0
+    ]
+    controlling_offices = DB.fetch_all("""
+        SELECT pk_Controllid AS id, LTRIM(RTRIM(description)) AS name
+        FROM SAL_ControllingOffice_Mst
+        ORDER BY LTRIM(RTRIM(description))
+    """) or []
+    fund_types = DB.fetch_all("""
+        SELECT pk_fundid AS id, LTRIM(RTRIM(fundtype)) AS name
+        FROM fundtype_master
+        ORDER BY LTRIM(RTRIM(fundtype))
+    """) or []
+
+    return render_template(
+        'payroll/dashboard.html',
+        years=years,
+        months=months,
+        default_year=int(latest['yr']),
+        default_month=int(latest['mo']),
+        controlling_offices=controlling_offices,
+        fund_types=fund_types,
+    )
+
+
+@payroll_bp.route('/api/dashboard_stats')
+def dashboard_stats_api():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    year = safe_int(request.args.get('year'), 0, 1990, 2100)
+    month = safe_int(request.args.get('month'), 0, 1, 12)
+    ctrl_id = (request.args.get('ctrl_id') or '').strip()
+    fund_id = (request.args.get('fund_id') or '').strip()
+
+    if not year or not month:
+        latest = DB.fetch_one("""
+            SELECT TOP 1 fk_yearId AS yr, fk_monthId AS mo
+            FROM SAL_Salary_Master
+            GROUP BY fk_yearId, fk_monthId
+            HAVING COUNT(*) >= 50
+            ORDER BY fk_yearId DESC, fk_monthId DESC
+        """) or {'yr': 2026, 'mo': 1}
+        year = year or int(latest['yr'])
+        month = month or int(latest['mo'])
+
+    from app.cache import data_cache
+    cache_key = ('hrms_dash_stats', year, month, ctrl_id, fund_id)
+    cached_payload, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached_payload)
+
+    where = ["S.fk_yearId = ?", "S.fk_monthId = ?"]
+    params = [year, month]
+    if ctrl_id:
+        where.append("DDO.fk_Controllid = ?")
+        params.append(ctrl_id)
+    if fund_id:
+        where.append("S.fk_fundid = ?")
+        params.append(fund_id)
+    w_sql = " AND ".join(where)
+
+    kpi_row = DB.fetch_one(f"""
+        SELECT
+            COUNT(*) AS emp_cnt,
+            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+            SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
+            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net,
+            SUM(CAST(ISNULL(S.IT, 0) AS FLOAT)) AS it_amt,
+            SUM(CAST(ISNULL(S.LoanDedAmt, 0) AS FLOAT)) AS loan_amt,
+            SUM(CAST(ISNULL(S.InsDedAmt, 0) AS FLOAT)) AS ins_amt,
+            AVG(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS avg_net
+        FROM SAL_Salary_Master S
+        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+        WHERE {w_sql}
+    """, params) or {}
+
+    kpi = {
+        'year': year,
+        'month': month,
+        'emp_cnt': int(kpi_row.get('emp_cnt') or 0),
+        'gross': round(float(kpi_row.get('gross') or 0), 2),
+        'ded': round(float(kpi_row.get('ded') or 0), 2),
+        'net': round(float(kpi_row.get('net') or 0), 2),
+        'it_amt': round(float(kpi_row.get('it_amt') or 0), 2),
+        'loan_amt': round(float(kpi_row.get('loan_amt') or 0), 2),
+        'ins_amt': round(float(kpi_row.get('ins_amt') or 0), 2),
+        'avg_net': round(float(kpi_row.get('avg_net') or 0), 2),
+    }
+
+    # 12-month payroll trend ending at selected (year, month)
+    trend_where = ["(S.fk_yearId * 100 + S.fk_monthId) <= ?"]
+    trend_params = [year * 100 + month]
+    if ctrl_id:
+        trend_where.append("DDO.fk_Controllid = ?")
+        trend_params.append(ctrl_id)
+    if fund_id:
+        trend_where.append("S.fk_fundid = ?")
+        trend_params.append(fund_id)
+
+    trend_rows = DB.fetch_all(f"""
+        SELECT TOP 12
+            S.fk_yearId AS yr, S.fk_monthId AS mo,
+            COUNT(*) AS emp_cnt,
+            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+            SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
+            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
+        FROM SAL_Salary_Master S
+        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+        WHERE {' AND '.join(trend_where)}
+        GROUP BY S.fk_yearId, S.fk_monthId
+        ORDER BY S.fk_yearId DESC, S.fk_monthId DESC
+    """, trend_params) or []
+    trend_rows.reverse()
+    m_abbr = {1:'Jan',2:'Feb',3:'Mar',4:'Apr',5:'May',6:'Jun',7:'Jul',8:'Aug',9:'Sep',10:'Oct',11:'Nov',12:'Dec'}
+
+    # Controlling Office-wise Payroll (Top 12)
+    office_rows = DB.fetch_all(f"""
+        SELECT TOP 12
+            ISNULL(NULLIF(LTRIM(RTRIM(CO.description)), ''), 'Unspecified') AS office,
+            COUNT(*) AS emp_cnt,
+            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+            SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
+            SUM(CAST(ISNULL(S.IT, 0) AS FLOAT)) AS it_amt,
+            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
+        FROM SAL_Salary_Master S
+        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+        LEFT JOIN SAL_ControllingOffice_Mst CO ON DDO.fk_Controllid = CO.pk_Controllid
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(CO.description)), ''), 'Unspecified')
+        ORDER BY gross DESC
+    """, params) or []
+
+    # Top Earning Heads
+    earn_rows = DB.fetch_all(f"""
+        SELECT TOP 8
+            ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) AS head,
+            SUM(CAST(ISNULL(D.paid_amount, 0) AS FLOAT)) AS amt
+        FROM SAL_SalaryHead_Details D
+        INNER JOIN SAL_Salary_Master S ON D.fk_salid = S.pk_salid
+        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+        INNER JOIN SAL_Head_Mst H ON D.fk_headid = H.pk_headid
+        WHERE {w_sql} AND H.headtype = 'E' AND ISNULL(D.paid_amount, 0) > 0
+          AND ISNULL(H.SalSlipShow_Flag, 'Y') = 'Y'
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description)
+        ORDER BY amt DESC
+    """, params) or []
+
+    # Top Deduction Heads (+ Income Tax & Loan Recoveries)
+    ded_rows = DB.fetch_all(f"""
+        SELECT TOP 8
+            ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) AS head,
+            SUM(CAST(ISNULL(D.paid_amount, 0) AS FLOAT)) AS amt
+        FROM SAL_SalaryHead_Details D
+        INNER JOIN SAL_Salary_Master S ON D.fk_salid = S.pk_salid
+        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+        INNER JOIN SAL_Head_Mst H ON D.fk_headid = H.pk_headid
+        WHERE {w_sql} AND H.headtype = 'D' AND ISNULL(D.paid_amount, 0) > 0
+          AND ISNULL(H.SalSlipShow_Flag, 'Y') = 'Y'
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description)
+        ORDER BY amt DESC
+    """, params) or []
+    ded_list = [{'head': r['head'], 'amt': round(float(r['amt'] or 0), 2)} for r in ded_rows]
+    if kpi['it_amt'] > 0:
+        ded_list.append({'head': 'Income Tax (TDS)', 'amt': kpi['it_amt']})
+    if kpi['loan_amt'] > 0:
+        ded_list.append({'head': 'Loan Recoveries', 'amt': kpi['loan_amt']})
+    ded_list.sort(key=lambda x: -x['amt'])
+    ded_list = ded_list[:8]
+
+    # Fund Type-wise Payroll
+    fund_rows = DB.fetch_all(f"""
+        SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(F.fundtype)), ''), 'Unspecified') AS fund,
+            COUNT(*) AS emp_cnt,
+            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
+        FROM SAL_Salary_Master S
+        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+        LEFT JOIN fundtype_master F ON S.fk_fundid = F.pk_fundid
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(F.fundtype)), ''), 'Unspecified')
+        ORDER BY gross DESC
+    """, params) or []
+
+    # Teaching vs Non-Teaching Payroll Split
+    cadre_rows = DB.fetch_all(f"""
+        SELECT
+            CASE WHEN ISNULL(DG.isteaching, 0) = 1 THEN 'Teaching' ELSE 'Non-Teaching' END AS grp,
+            COUNT(*) AS emp_cnt,
+            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+            SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
+            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
+        FROM SAL_Salary_Master S
+        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+        LEFT JOIN SAL_Designation_Mst DG ON S.fk_desgid = DG.pk_desgid
+        WHERE {w_sql}
+        GROUP BY CASE WHEN ISNULL(DG.isteaching, 0) = 1 THEN 'Teaching' ELSE 'Non-Teaching' END
+        ORDER BY gross DESC
+    """, params) or []
+
+    payload = {
+        'kpi': kpi,
+        'trend': [
+            {
+                'label': f"{m_abbr.get(int(r['mo']), r['mo'])} {r['yr']}",
+                'emp_cnt': int(r['emp_cnt'] or 0),
+                'gross_lakh': round(float(r['gross'] or 0) / 100000.0, 2),
+                'ded_lakh': round(float(r['ded'] or 0) / 100000.0, 2),
+                'net_lakh': round(float(r['net'] or 0) / 100000.0, 2),
+            } for r in trend_rows
+        ],
+        'office_wise': [
+            {
+                'office': r['office'],
+                'emp_cnt': int(r['emp_cnt'] or 0),
+                'gross': round(float(r['gross'] or 0), 2),
+                'ded': round(float(r['ded'] or 0), 2),
+                'it_amt': round(float(r['it_amt'] or 0), 2),
+                'net': round(float(r['net'] or 0), 2),
+                'net_lakh': round(float(r['net'] or 0) / 100000.0, 2),
+                'ded_lakh': round(float(r['ded'] or 0) / 100000.0, 2),
+            } for r in office_rows
+        ],
+        'earnings': [{'head': r['head'], 'amt_lakh': round(float(r['amt'] or 0) / 100000.0, 2)} for r in earn_rows],
+        'deductions': [{'head': d['head'], 'amt_lakh': round(float(d['amt'] or 0) / 100000.0, 2)} for d in ded_list],
+        'fund_wise': [
+            {
+                'fund': r['fund'],
+                'emp_cnt': int(r['emp_cnt'] or 0),
+                'gross_lakh': round(float(r['gross'] or 0) / 100000.0, 2),
+                'net_lakh': round(float(r['net'] or 0) / 100000.0, 2),
+            } for r in fund_rows
+        ],
+        'cadre_split': [
+            {
+                'grp': r['grp'],
+                'emp_cnt': int(r['emp_cnt'] or 0),
+                'gross_lakh': round(float(r['gross'] or 0) / 100000.0, 2),
+                'ded_lakh': round(float(r['ded'] or 0) / 100000.0, 2),
+                'net_lakh': round(float(r['net'] or 0) / 100000.0, 2),
+            } for r in cadre_rows
+        ],
+    }
+    data_cache.set(cache_key, payload, ttl=60.0)
+    return jsonify(payload)

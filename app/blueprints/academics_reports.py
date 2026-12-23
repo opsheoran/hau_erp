@@ -141,7 +141,7 @@ def api_report_courses():
         if rows:
             return jsonify(clean_json_data(rows))
     rows = DB.fetch_all(
-        "SELECT TOP 500 pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode"
+        "SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode"
     )
     return jsonify(clean_json_data(rows))
 
@@ -302,7 +302,7 @@ def report_registration_no_certificate():
     return render_template('academics/report_registration_no_certificate.html', lookups=_base_lookups(filters), filters=filters)
 
 
-# Tab 3: Admission No Certificate
+# Tab 3: Admission No Certificate (Live Title: ADMISSION NO. NOTIFICATION)
 @academics_reports_bp.route('/report_admission_no_certificate', methods=['GET', 'POST'])
 @permission_required('Admission No Certificate')
 def report_admission_no_certificate():
@@ -316,17 +316,11 @@ def report_admission_no_certificate():
     }
     if request.method == 'POST':
         sql = f"""
-            SELECT TOP 1500
-                COALESCE(NULLIF(LTRIM(RTRIM(S.AdmissionNo)), ''), '-') AS AdmissionNo,
-                COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), '-') AS enrollmentno,
-                S.fullname,
-                ISNULL(S.fname, '') AS fname,
-                ISNULL(S.mname, '') AS mname,
-                CONVERT(VARCHAR(10), S.dob, 103) AS dob,
-                CONVERT(VARCHAR(10), S.date_of_adm, 103) AS doa,
-                ISNULL(B.Branchname, '-') AS Branchname
+            SELECT TOP 2000
+                LTRIM(RTRIM(ISNULL(S.fullname, ''))) AS fullname,
+                COALESCE(NULLIF(LTRIM(RTRIM(S.manualRegno)), ''), NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), '') AS reg_no,
+                COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), ''), '') AS adm_no
             FROM SMS_Student_Mst S
-            LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
             WHERE 1=1 {_reg_type_clause(filters['rpt_type'], 'S')}
         """
         params = []
@@ -342,24 +336,160 @@ def report_admission_no_certificate():
         if filters['branch_id']:
             sql += " AND S.fk_branchid = ?"
             params.append(filters['branch_id'])
-        sql += " ORDER BY S.AdmissionNo, S.fullname"
+        sql += " ORDER BY LEN(COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), ''), '')), COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), ''), ''), S.fullname"
         data = DB.fetch_all(sql, params)
-        m = _meta(filters)
-        rows = [
-            [i, r['AdmissionNo'], r['enrollmentno'], r['fullname'], r['fname'], r['mname'], r['dob'] or '', r['doa'] or '', r['Branchname']]
-            for i, r in enumerate(data, 1)
-        ]
-        return export_academic_report(
-            title='ADMISSION NO. CERTIFICATE GENERATION',
-            subtitle=f"College: {m['College']} | Admitted Session: {m['Session']} | Degree: {m['Degree']}",
-            filters_meta=m,
-            headers=['S.No.', 'Admission No.', 'Enrollment No.', 'Student Name', "Father's Name", "Mother's Name", 'DOB', 'Adm Date', 'Specialization'],
-            rows=rows,
-            rpt_format=filters['rpt_format'],
-            filename_base='Admission_No_Certificate',
-            landscape_mode=True,
-            col_width_ratios=[0.05, 0.12, 0.12, 0.17, 0.14, 0.13, 0.08, 0.08, 0.11],
+        if not data:
+            flash('No Record Found!', 'warning')
+            return redirect(url_for('academics_reports.report_admission_no_certificate'))
+
+        fmt = str(filters['rpt_format'] or '3').strip()
+        if fmt == '2':
+            import io, xlsxwriter
+            from flask import send_file
+            out = io.BytesIO()
+            wb = xlsxwriter.Workbook(out, {'in_memory': True})
+            ws = wb.add_worksheet('Admission No Notification')
+            bdr = {'border': 1, 'border_color': '#000000'}
+            f_u = wb.add_format({'bold': True, 'font_size': 13, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Verdana'})
+            f_t = wb.add_format({'bold': True, 'font_size': 10.5, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Verdana'})
+            f_h = wb.add_format({'bold': True, 'font_size': 9.5, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Verdana', **bdr})
+            f_c = wb.add_format({'font_size': 9.5, 'align': 'center', 'valign': 'vcenter', 'font_name': 'Verdana', **bdr})
+            f_l = wb.add_format({'font_size': 9.5, 'align': 'left', 'valign': 'vcenter', 'font_name': 'Verdana', **bdr})
+            ws.merge_range(0, 0, 0, 3, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURE UNIVERSITY', f_u)
+            ws.merge_range(1, 0, 1, 3, 'ADMISSION NO. NOTIFICATION', f_t)
+            for ci, h in enumerate(['S.No.', 'Student Name', 'Reg. No.', 'Admission No.']):
+                ws.write(3, ci, h, f_h)
+            ws.set_row(3, 24)
+            ws.set_column(0, 0, 8)
+            ws.set_column(1, 1, 34)
+            ws.set_column(2, 2, 20)
+            ws.set_column(3, 3, 24)
+            for idx, r in enumerate(data, 1):
+                rr = 3 + idx
+                ws.write(rr, 0, idx, f_c)
+                ws.write(rr, 1, r['fullname'], f_l)
+                ws.write(rr, 2, r['reg_no'], f_c)
+                ws.write(rr, 3, r['adm_no'], f_c)
+                ws.set_row(rr, 22)
+            wb.close()
+            out.seek(0)
+            return send_file(out, as_attachment=True, download_name='Admission_No_Notification.xlsx',
+                             mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+        if fmt == '1':
+            from flask import make_response
+            from html import escape as html_esc
+            trs = ''.join(
+                f"<tr><td align='center'>{idx}</td><td>{html_esc(r['fullname'])}</td>"
+                f"<td align='center'>{html_esc(r['reg_no'])}</td><td align='center'>{html_esc(r['adm_no'])}</td></tr>"
+                for idx, r in enumerate(data, 1)
+            )
+            doc_html = (
+                "<html><head><meta charset='utf-8'><style>"
+                "body{font-family:Verdana,Arial,sans-serif;font-size:10pt;color:#000;}"
+                "table{width:100%;border-collapse:collapse;margin-top:12px;}"
+                "th,td{border:1px solid #000;padding:8px 6px;font-size:9.5pt;}"
+                "th{font-weight:bold;text-align:center;background:#fff;}"
+                "</style></head><body>"
+                "<h3 style='text-align:center;margin:2px 0;'>CHAUDHARY CHARAN SINGH HARYANA<br/>AGRICULTURE UNIVERSITY</h3>"
+                "<h4 style='text-align:center;margin:10px 0;'>ADMISSION NO. NOTIFICATION</h4>"
+                "<table><thead><tr>"
+                "<th width='9%'>S.No.</th><th width='37%'>Student Name</th>"
+                "<th width='20%'>Reg. No.</th><th width='34%'>Admission No.</th>"
+                f"</tr></thead><tbody>{trs}</tbody></table></body></html>"
+            )
+            resp = make_response(doc_html.encode('utf-8'))
+            resp.headers['Content-Type'] = 'application/msword; charset=utf-8'
+            resp.headers['Content-Disposition'] = 'attachment; filename="Admission_No_Notification.doc"'
+            return resp
+
+        # PDF Format (Exact Live ADMISSION NO. NOTIFICATION Layout)
+        import io, os
+        from flask import current_app, make_response
+        from xml.sax.saxutils import escape as xml_esc
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib import colors
+        from reportlab.lib.styles import ParagraphStyle
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT
+        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image as RLImage
+
+        pdf_buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            pdf_buf,
+            pagesize=A4,
+            leftMargin=18,
+            rightMargin=18,
+            topMargin=18,
+            bottomMargin=18,
+            title='ADMISSION NO. NOTIFICATION',
         )
+        usable_w = A4[0] - 36  # ~559pt
+
+        st_univ = ParagraphStyle('univ', fontName='Helvetica-Bold', fontSize=14, leading=19, alignment=TA_LEFT, textColor=colors.black)
+        st_sub = ParagraphStyle('sub', fontName='Helvetica-Bold', fontSize=11, leading=15, alignment=TA_CENTER, textColor=colors.black)
+        st_th = ParagraphStyle('th', fontName='Helvetica-Bold', fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.black)
+        st_td_l = ParagraphStyle('tdl', fontName='Helvetica', fontSize=10, leading=13, alignment=TA_LEFT, textColor=colors.black)
+        st_td_c = ParagraphStyle('tdc', fontName='Helvetica', fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.black)
+
+        story = []
+        logo_path = os.path.join(current_app.root_path, 'static', 'images', 'logo.png')
+        logo_flow = RLImage(logo_path, width=102, height=102) if os.path.exists(logo_path) else Paragraph('', st_univ)
+
+        hdr_right = [
+            Spacer(1, 10),
+            Paragraph('CHAUDHARY CHARAN SINGH HARYANA<br/>AGRICULTURE UNIVERSITY', st_univ),
+            Spacer(1, 22),
+            Paragraph('ADMISSION NO. NOTIFICATION', st_sub),
+        ]
+        hdr_tbl = Table([[logo_flow, hdr_right]], colWidths=[116, usable_w - 116])
+        hdr_tbl.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('TOPPADDING', (0, 0), (-1, -1), 0),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+        ]))
+        story.append(hdr_tbl)
+        story.append(Spacer(1, 14))
+
+        tbl_data = [[
+            Paragraph('S.No.', st_th),
+            Paragraph('Student Name', st_th),
+            Paragraph('Reg. No.', st_th),
+            Paragraph('Admission No.', st_th),
+        ]]
+        for idx, r in enumerate(data, 1):
+            tbl_data.append([
+                Paragraph(str(idx), st_td_c),
+                Paragraph(xml_esc(r['fullname']), st_td_l),
+                Paragraph(xml_esc(r['reg_no']), st_td_c),
+                Paragraph(xml_esc(r['adm_no']), st_td_c),
+            ])
+
+        w_sno = 52
+        w_name = 205
+        w_reg = 112
+        w_adm = usable_w - w_sno - w_name - w_reg  # 190
+        grid_tbl = Table(tbl_data, colWidths=[w_sno, w_name, w_reg, w_adm], repeatRows=1)
+        grid_tbl.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.7, colors.black),
+            ('VALIGN', (0, 0), (-1, 0), 'MIDDLE'),
+            ('VALIGN', (0, 1), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, 0), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 7),
+            ('TOPPADDING', (0, 1), (-1, -1), 11),
+            ('BOTTOMPADDING', (0, 1), (-1, -1), 11),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        story.append(grid_tbl)
+
+        doc.build(story)
+        pdf_buf.seek(0)
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = 'inline; filename="Admission_No_Notification.pdf"'
+        return resp
     return render_template('academics/report_admission_no_certificate.html', lookups=_base_lookups(filters), filters=filters)
 
 
@@ -679,7 +809,7 @@ def report_student_enrolled_teacher():
             col_width_ratios=[0.05, 0.13, 0.19, 0.14, 0.06, 0.14, 0.10, 0.19],
         )
     lookups = _base_lookups(filters)
-    lookups['courses'] = DB.fetch_all("SELECT TOP 400 pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
+    lookups['courses'] = DB.fetch_all("SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
     return render_template('academics/report_student_enrolled_teacher.html', lookups=lookups, filters=filters)
 
 
@@ -752,7 +882,7 @@ def report_course_assignment_card():
             col_width_ratios=[0.05, 0.13, 0.18, 0.15, 0.13, 0.10, 0.19, 0.07],
         )
     lookups = _base_lookups(filters)
-    lookups['courses'] = DB.fetch_all("SELECT TOP 400 pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
+    lookups['courses'] = DB.fetch_all("SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
     return render_template('academics/report_course_assignment_card.html', lookups=lookups, filters=filters)
 
 
@@ -815,7 +945,7 @@ def report_student_list_coursewise():
         )
     lookups = {
         'sessions': InfrastructureModel.get_sessions(),
-        'courses': DB.fetch_all("SELECT TOP 500 pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode"),
+        'courses': DB.fetch_all("SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode"),
     }
     return render_template('academics/report_student_list_coursewise.html', lookups=lookups, filters=filters)
 
@@ -1273,7 +1403,7 @@ def report_student_count_coursecode():
             col_width_ratios=[0.08, 0.18, 0.48, 0.13, 0.13],
         )
     lookups = _base_lookups(filters)
-    lookups['courses'] = DB.fetch_all("SELECT TOP 500 pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
+    lookups['courses'] = DB.fetch_all("SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
     return render_template('academics/report_student_count_coursecode.html', lookups=lookups, filters=filters)
 
 
@@ -1443,7 +1573,7 @@ def report_back_course_wise():
             col_width_ratios=[0.05, 0.13, 0.20, 0.16, 0.06, 0.12, 0.28],
         )
     lookups = _base_lookups(filters)
-    lookups['courses'] = DB.fetch_all("SELECT TOP 500 pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
+    lookups['courses'] = DB.fetch_all("SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
     return render_template('academics/report_back_course_wise.html', lookups=lookups, filters=filters)
 
 
@@ -1628,50 +1758,62 @@ def report_course_master_log():
         f_iso = _parse_dmy(filters['from_date'])
         t_iso = _parse_dmy(filters['to_date'])
         sql = """
-            SELECT TOP 500
-                C.coursecode,
-                C.coursename,
-                CAST(ISNULL(C.crhr_theory, 0) AS VARCHAR) + '+' + CAST(ISNULL(C.crhr_practical, 0) AS VARCHAR) AS credits,
-                ISNULL(U1.loginname, ISNULL(C.InsertedBy, '-')) AS inserted_by,
-                CONVERT(VARCHAR(10), C.InsertedDate, 103) AS inserted_date,
-                ISNULL(U2.loginname, ISNULL(C.UpdatedBy, '-')) AS updated_by,
-                CONVERT(VARCHAR(10), C.UpdatedDate, 103) AS updated_date
-            FROM SMS_Course_Mst C
-            LEFT JOIN UM_Users_Mst U1 ON C.InsertedBy = U1.pk_userId
-            LEFT JOIN UM_Users_Mst U2 ON C.UpdatedBy = U2.pk_userId
+            SELECT TOP 1000 * FROM (
+                SELECT
+                    C.InsertedBy AS uid,
+                    ISNULL(U1.loginname, ISNULL(C.InsertedBy, '-')) AS username,
+                    C.InsertedDate AS log_dt,
+                    CONVERT(VARCHAR(10), C.InsertedDate, 103) AS log_date,
+                    C.coursecode,
+                    'Inserted' AS action_type
+                FROM SMS_Course_Mst C
+                LEFT JOIN UM_Users_Mst U1 ON C.InsertedBy = U1.pk_userId
+                WHERE C.InsertedDate IS NOT NULL
+                UNION ALL
+                SELECT
+                    C.UpdatedBy AS uid,
+                    ISNULL(U2.loginname, ISNULL(C.UpdatedBy, '-')) AS username,
+                    C.UpdatedDate AS log_dt,
+                    CONVERT(VARCHAR(10), C.UpdatedDate, 103) AS log_date,
+                    C.coursecode,
+                    'Updated' AS action_type
+                FROM SMS_Course_Mst C
+                LEFT JOIN UM_Users_Mst U2 ON C.UpdatedBy = U2.pk_userId
+                WHERE C.UpdatedDate IS NOT NULL
+            ) L
             WHERE 1=1
         """
         params = []
         if filters['user_id']:
-            sql += " AND (C.InsertedBy = ? OR C.UpdatedBy = ?)"
-            params.extend([filters['user_id'], filters['user_id']])
+            sql += " AND L.uid = ?"
+            params.append(filters['user_id'])
         if f_iso:
-            sql += " AND (CONVERT(DATE, C.InsertedDate) >= ? OR CONVERT(DATE, C.UpdatedDate) >= ?)"
-            params.extend([f_iso, f_iso])
+            sql += " AND CONVERT(DATE, L.log_dt) >= ?"
+            params.append(f_iso)
         if t_iso:
-            sql += " AND (CONVERT(DATE, C.InsertedDate) <= ? OR CONVERT(DATE, C.UpdatedDate) <= ?)"
-            params.extend([t_iso, t_iso])
-        sql += " ORDER BY ISNULL(C.UpdatedDate, C.InsertedDate) DESC, C.coursecode"
+            sql += " AND CONVERT(DATE, L.log_dt) <= ?"
+            params.append(t_iso)
+        sql += " ORDER BY L.log_dt DESC, L.coursecode"
         logs = DB.fetch_all(sql, params)
         if filters['export'] == '1':
             rows = [
-                [i, r['coursecode'], r['coursename'], r['credits'], r['inserted_by'], r['inserted_date'] or '-', r['updated_by'], r['updated_date'] or '-']
+                [i, r['username'], r['log_date'] or '-', r['coursecode'], r['action_type']]
                 for i, r in enumerate(logs, 1)
             ]
             return export_academic_report(
                 title='COURSE MASTER LOG REPORT',
                 subtitle=f"Date Range: {filters['from_date'] or 'All'} to {filters['to_date'] or 'All'}",
                 filters_meta={'From Date': filters['from_date'] or 'All', 'To Date': filters['to_date'] or 'All'},
-                headers=['S.No.', 'Course Code', 'Course Name', 'Cr Hr', 'Inserted By', 'Inserted Date', 'Updated By', 'Updated Date'],
+                headers=['S No.', 'User Name', 'Date', 'Course Code', 'Insert/Update'],
                 rows=rows,
                 rpt_format='3',
                 filename_base='Course_Master_Log_Report',
-                landscape_mode=True,
-                col_width_ratios=[0.05, 0.12, 0.29, 0.08, 0.12, 0.11, 0.12, 0.11],
+                landscape_mode=False,
+                col_width_ratios=[0.08, 0.28, 0.18, 0.26, 0.20],
             )
 
     users = DB.fetch_all(
-        "SELECT TOP 500 pk_userId as id, '[ User Name -{ ' + ISNULL(loginname, '') + ' } ]' as name FROM UM_Users_Mst ORDER BY loginname"
+        "SELECT pk_userId as id, '[ User Name -{ ' + ISNULL(loginname, '') + ' } ]' as name FROM UM_Users_Mst ORDER BY loginname"
     )
     return render_template('academics/report_course_master_log.html', users=users, filters=filters, logs=clean_json_data(logs))
 
@@ -1682,7 +1824,7 @@ def report_course_master_log():
 def report_course_content_upload():
     filters = {
         'session_id': request.values.get('session_id', type=int),
-        'rpt_format': request.values.get('rpt_format', '3'),
+        'rpt_format': request.values.get('rpt_format', '2'),
     }
     if request.method == 'POST':
         sql = """

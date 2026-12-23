@@ -1,416 +1,564 @@
 {% extends "base.html" %}
-
 {% block content %}
-<div class="body-form">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% if messages %}
-        {% for category, message in messages %}
-          <div class="alert alert-{{ category }}">{{ message }}</div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
 
-    <form method="get" action="{{ url_for('examination.deanpgs_approval_form') }}" id="searchForm">
-        <table border="0" cellpadding="0" cellspacing="0" class="form-table" width="100%">
-            <tbody>
-                <tr>
-                    <td colspan="6" class="gap"></td>
-                </tr>
-                <tr>
-                    <td class="tableheading" colspan="6">DeanPGS Marks Approval Form</td>
-                </tr>
-                <tr>
-                    <td class="tdgap" colspan="6"></td>
-                </tr>
+<form method="POST" id="mainForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="btnAction" id="h_btnAction" value="">
+    <input type="hidden" name="alloc_ids" id="h_alloc_ids" value="[]">
+    <input type="hidden" name="exam_map_ids" id="h_exam_map_ids" value="[]">
+    <input type="hidden" name="is_grade_only" id="h_is_grade_only" value="0">
+
+    <table border="0" cellpadding="0" cellspacing="0" class="form-table" width="100%">
+        <tbody>
             <tr>
-                <td class="vtext" width="15%">College</td>
+                <td colspan="6" class="gap"></td>
+            </tr>
+            <tr>
+                <td class="tableheading" colspan="6">DeanPGS Marks Approval Form</td>
+            </tr>
+            <tr>
+                <td class="tdgap" colspan="6"></td>
+            </tr>
+
+            <tr>
+                <td class="vtext" id="lblCollege" width="15%">College</td>
                 <td class="colon" width="2%">:</td>
                 <td class="required" colspan="4">
-                    <select name="college_id" id="ddlCollege" class="textbox w-300">
-                        <option value="">-- Select College --</option>
+                    <select name="college_id" id="college_id" class="textbox w-300" required onchange="onCollegeOrSessionChange()">
+                        <option value="">-- Select College--</option>
                         {% for c in lookups.colleges %}
                         <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
             </tr>
+
             <tr>
-                <td class="vtext" width="15%">Academic Session</td>
-                <td class="colon" width="2%">:</td>
-                <td class="required">
-                    <select name="session_id" id="ddlSession" class="textbox w-250">
-                        <option value="">-- Select Academic Session --</option>
+                <td class="vtext" id="lblAcdSession">Academic Session</td>
+                <td class="colon">:</td>
+                <td class="required" colspan="4">
+                    <select name="session_id" id="session_id" class="textbox w-250" required onchange="onCollegeOrSessionChange()">
+                        <option value="">--Select Academic Session--</option>
                         {% for s in lookups.sessions %}
                         <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
-                <td class="vtext" width="15%">Degree</td>
+            </tr>
+
+            <tr>
+                <td class="vtext" id="lblDegree" width="15%">Degree</td>
                 <td class="colon" width="2%">:</td>
-                <td class="required">
-                    <select name="degree_id" id="ddlDegree" class="textbox w-300">
-                        <option value="">-- Select Degree --</option>
+                <td class="required" width="33%">
+                    <select name="degree_id" id="degree_id" class="textbox w-250" required onchange="onDegreeChange()">
+                        <option value="">--Select Degree--</option>
                         {% for d in lookups.degrees %}
                         <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
-            </tr>
-            <tr>
-                <td class="vtext" width="15%">Class</td>
+                <td class="vtext" id="lblSemester" width="15%">Class</td>
                 <td class="colon" width="2%">:</td>
-                <td class="required" width="30%">
-                    <select name="class_id" id="ddlSemester" class="textbox w-150" onchange="onClassSelect()">
-                        <option value="">-- Select Class --</option>
-                        {% for c in lookups.classes %}
-                        <option value="{{ c.id }}" data-order="{{ c.order }}" {% if filters.class_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                <td class="required" width="33%">
+                    <select name="class_id" id="class_id" class="textbox w-150" required onchange="onClassChange()">
+                        <option value="">-- Select Class--</option>
+                        {% for s in lookups.classes %}
+                        <option value="{{ s.id }}" data-order="{{ s.semesterorder | default(loop.index) }}" data-year="{{ s.year_id | default('') }}" {% if filters.class_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
-                <td class="vtext" width="15%">Department</td>
-                <td class="colon" width="2%">:</td>
-                <td width="36%">
-                    <select name="department_id" id="ddlDepartment" class="textbox w-300">
+            </tr>
+
+            <tr>
+                <td class="vtext" id="lblDept">Department</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="department_id" id="department_id" class="textbox w-250" onchange="clearCourseSection()">
                         <option value="">-- Select Department --</option>
-                        {% for d in lookups.departments %}
-                        <option value="{{ d.id }}" {% if filters.department_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                        {% for b in lookups.branches %}
+                        <option value="{{ b.id }}" {% if filters.department_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
                         {% endfor %}
                     </select>
                 </td>
-            </tr>
-            <tr>
-                <td class="vtext" width="15%">Year</td>
-                <td class="colon" width="2%">:</td>
-                <td class="required" width="30%">
-                    <select name="year_id" id="ddlYear" class="textbox w-150" style="background:#f4f4f4; pointer-events:none;" readonly>
-                        <option value="">-- Select Year --</option>
+                <td id="Year" class="vtext">Year</td>
+                <td class="colon">:</td>
+                <td class="required">
+                    <select name="year_id" id="year_id" class="textbox w-150" required disabled style="background:#f4f4f4;">
+                        <option value="">--Select Year--</option>
                         {% for y in lookups.years %}
                         <option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
-                <td class="vtext" width="15%">Exam Config.</td>
-                <td class="colon" width="2%">:</td>
-                <td class="required" width="36%">
-                    <select name="exam_config_id" id="ddlExamConfig" class="textbox w-150">
-                        <option value="">-- Select Exam Config --</option>
-                        {% for c in lookups.exam_configs %}
-                        <option value="{{ c.id }}" {% if filters.exam_config_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+            </tr>
+
+            <tr>
+                <td id="lblExamConfig" class="vtext">Exam Config.</td>
+                <td class="colon">:</td>
+                <td class="required" colspan="4">
+                    <select name="exam_config_id" id="exam_config_id" class="textbox" style="width: 440px;" required onchange="clearCourseSection()">
+                        <option value="">-- Select Exam Config--</option>
+                        {% for ec in lookups.exam_configs %}
+                        <option value="{{ ec.id }}" {% if filters.exam_config_id|string == ec.id|string %}selected{% endif %}>{{ ec.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
             </tr>
+
             <tr>
-                <td></td><td></td>
-                <td colspan="4">
-                    <table class="radio" border="0">
-                        <tr>
-                            <td><input type="radio" name="exam_category" value="1" id="cat1" {% if filters.exam_category == '1' or not filters.exam_category %}checked{% endif %}><label for="cat1">Regular/Back Exam</label></td>
-                            <td><input type="radio" name="exam_category" value="2" id="cat2" {% if filters.exam_category == '2' %}checked{% endif %}><label for="cat2">Supple/Summer Exam</label></td>
-                        </tr>
+                <td colspan="2"></td>
+                <td colspan="4" style="padding: 4px 0;">
+                    <table border="0" class="radio" cellspacing="0" cellpadding="4">
+                        <tbody>
+                            <tr>
+                                <td style="padding-right: 16px;"><label style="cursor:pointer;"><input type="radio" name="exam_category" value="1" {% if filters.exam_category == '1' or not filters.exam_category %}checked{% endif %} onchange="clearCourseSection()"> Regular/Back Exam</label></td>
+                                <td><label style="cursor:pointer;"><input type="radio" name="exam_category" value="2" {% if filters.exam_category == '2' %}checked{% endif %} onchange="clearCourseSection()"> Supple/Summer Exam</label></td>
+                            </tr>
+                        </tbody>
                     </table>
                 </td>
             </tr>
+
             <tr>
                 <td colspan="2"></td>
-                <td colspan="4">
-                    <input type="button" value="GET COURSES" class="button-common" onclick="loadCourses()">
+                <td colspan="4" style="padding: 6px 0;">
+                    <input type="button" id="btnGetCourse" value="GET COURSES" class="button-common" style="width: 123px;" onclick="fetchCourses()">
                 </td>
             </tr>
+
+            <!-- COURSE SELECTION (Always visible on load, matching live) -->
             <tr>
                 <td class="tablesubheading" colspan="6">Course Selection</td>
             </tr>
             <tr>
-                <td class="vtext" width="15%">Course</td>
-                <td class="colon" width="2%">:</td>
+                <td id="lblCourse" class="vtext">Course</td>
+                <td class="colon">:</td>
                 <td class="required" colspan="4">
-                    <select name="course_id" id="ddlCourse" class="textbox w-400" onchange="loadStudents()">
-                        <option value="">-- Select Course --</option>
-                        {% if filters.course_id %}
-                        <option value="{{ filters.course_id }}" selected>{{ filters.course_name or 'Course Selected (Loading...)' }}</option>
-                        {% endif %}
+                    <select name="course_id" id="course_id" class="textbox" style="width: 480px;" onchange="onCourseSelect()">
+                        <option value="">--Select Course--</option>
                     </select> *
                 </td>
             </tr>
-            </tbody>
-        </table>
-    </form>
+            <tr>
+                <td class="vtext">Cr. Hr. Theory</td>
+                <td class="colon">:</td>
+                <td>
+                    <input name="txtCrHrTheory" type="text" id="txtCrHrTheory" readonly="readonly" class="textbox" style="width: 60px; background:#f4f4f4;">
+                </td>
+                <td class="vtext">Cr. Hr. Practical</td>
+                <td class="colon">:</td>
+                <td>
+                    <input name="txtCrHrPractical" type="text" id="txtCrHrPractical" readonly="readonly" class="textbox" style="width: 60px; background:#f4f4f4;">
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Is NC</td>
+                <td class="colon">:</td>
+                <td>
+                    <span class="chkbox"><input id="chkIsNC" type="checkbox" name="chkIsNC" disabled="disabled"></span>
+                </td>
+                <td class="vtext">Exam Type</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="ddlExamType" id="ddlExamType" class="textbox w-150">
+                        <option value="1" selected>Internal</option>
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Is Research</td>
+                <td class="colon">:</td>
+                <td colspan="4">
+                    <span class="chkbox"><input id="chkIsResearch" type="checkbox" name="chkIsResearch" disabled="disabled"></span>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="2"></td>
+                <td colspan="4" style="padding: 6px 0;">
+                    <input type="button" id="btnSearch" value="GET MARKS FILLING SHEET >>" class="button-common" onclick="fetchStudents()">
+                    <input type="button" id="btnReset" value="RESET" class="button-common" style="margin-left: 6px;" onclick="resetForm()">
+                    <span id="lblMsg" class="lblmessage" style="margin-left: 10px; font-weight: bold;"></span>
+                </td>
+            </tr>
 
-    <form method="post" action="{{ url_for('examination.deanpgs_approval_form') }}" id="approvalForm" style="display:none; margin-top:20px;">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="action" value="APPROVE">
-        <input type="hidden" name="college_id" id="hdnCollege">
-        <input type="hidden" name="session_id" id="hdnSession">
-        <input type="hidden" name="degree_id" id="hdnDegree">
-        <input type="hidden" name="class_id" id="hdnClass">
-        <input type="hidden" name="year_id" id="hdnYear">
-        <input type="hidden" name="exam_config_id" id="hdnConfig">
-        <input type="hidden" name="course_id" id="hdnCourse">
-        <input type="hidden" name="exam_category" id="hdnCategory">
-        <input type="hidden" name="alloc_ids" id="hdnAllocIds">
-        <input type="hidden" name="exam_map_ids" id="hdnExamMapIds">
+            <!-- APPROVED SHEET (Always visible heading, matching live) -->
+            <tr>
+                <td class="tablesubheading" colspan="6">Approved Sheet</td>
+            </tr>
 
-        <div style="overflow-x:auto;">
-            <table class="table-grid-view" id="studentsGrid" style="width:100%;">
-                <thead>
-                    <tr class="header-style" id="studentsHeader">
-                        <th>S.No.</th>
-                        <th>Student Name</th>
-                        <!-- Dynamic Exams injected here -->
-                    </tr>
-                </thead>
-                <tbody id="studentsBody"></tbody>
-            </table>
-        </div>
-        
-        <div style="margin-top: 20px; text-align:left; padding-left: 20px;" id="btnContainer">
-            <input type="submit" name="btnAction" value="Approve & Submit" class="button-common" onclick="return confirm('Do you really want to Approve the Sheet?');">
-            <input type="submit" name="btnAction" value="UNLOCK" class="button-common" style="font-weight:normal; margin-left: 10px;">
-            <span class="lblmessage" style="color: red; margin-left: 10px; font-weight: bold;">* * After Unlock ,Please Submit the marks again at Teacher,HOD,COE and DeanPGS level</span>
-        </div>
-    </form>
-</div>
+            <tr class="marksGridSection" style="display: none;">
+                <td colspan="6">
+                    <div id="Div2" class="DivStyleWithScroll" style="width: 100%; max-height: 600px; overflow: auto;">
+                        <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" id="marksGridTable" style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr class="header-style" id="marksGridHeader"></tr>
+                            </thead>
+                            <tbody id="marksGridBody"></tbody>
+                        </table>
+                    </div>
+                </td>
+            </tr>
 
+            <tr class="marksGridSection" style="display: none;">
+                <td colspan="2"></td>
+                <td colspan="4" style="padding-top: 10px;">
+                    <input type="button" id="btnSave" value="Approve & Submit" class="button-common" onclick="submitDeanAction('APPROVE & SUBMIT')">
+                    <input type="button" id="btnUnProcess" value="UNLOCK" class="button-common" style="margin-left: 8px;" onclick="submitDeanAction('UNLOCK')">
+                    <div class="lblmessage" style="color: red; margin-top: 6px; font-weight: bold;">
+                        * * After Unlock ,Please Submit the marks again at Teacher,HOD,COE and Dean PGS level
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</form>
+
+{% endblock %}
+
+{% block extra_js %}
 <script>
-window.onload = function() {
-    onClassSelect();
-    if ("{{ filters.course_id }}") {
-        // Automatically load students to display the form in one go
-        loadStudents();
-    }
-};
+const TOP_FILTER_IDS = ['college_id', 'session_id', 'degree_id', 'class_id', 'department_id', 'year_id', 'exam_config_id'];
 
-function onClassSelect() {
-    const classSelect = document.getElementById('ddlSemester');
-    const yearSelect = document.getElementById('ddlYear');
+function setTopFiltersDisabled(flag) {
+    TOP_FILTER_IDS.forEach(function(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (id === 'year_id') {
+            el.disabled = true;
+        } else {
+            el.disabled = flag;
+            el.style.background = flag ? '#f4f4f4' : '';
+        }
+    });
+}
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function clearGrid() {
+    document.querySelectorAll('.marksGridSection').forEach(el => el.style.display = 'none');
+    document.getElementById('marksGridHeader').innerHTML = '';
+    document.getElementById('marksGridBody').innerHTML = '';
+    document.getElementById('lblMsg').textContent = '';
+}
+
+function clearCourseSection() {
+    document.getElementById('course_id').innerHTML = '<option value="">--Select Course--</option>';
+    document.getElementById('txtCrHrTheory').value = '';
+    document.getElementById('txtCrHrPractical').value = '';
+    document.getElementById('chkIsNC').checked = false;
+    document.getElementById('chkIsResearch').checked = false;
+    clearGrid();
+}
+
+function resetForm() {
+    setTopFiltersDisabled(false);
+    window.location.href = "{{ url_for('examination.deanpgs_approval_form') }}";
+}
+
+function onCollegeOrSessionChange() {
+    const college_id = document.getElementById('college_id').value;
+    const session_id = document.getElementById('session_id').value;
+    const degreeSelect = document.getElementById('degree_id');
+    const classSelect = document.getElementById('class_id');
+    const deptSelect = document.getElementById('department_id');
+    const yearSelect = document.getElementById('year_id');
+    const examConfigSelect = document.getElementById('exam_config_id');
+
+    degreeSelect.innerHTML = '<option value="">--Select Degree--</option>';
+    classSelect.innerHTML = '<option value="">-- Select Class--</option>';
+    deptSelect.innerHTML = '<option value="">-- Select Department --</option>';
+    yearSelect.value = '';
+    examConfigSelect.innerHTML = '<option value="">-- Select Exam Config--</option>';
+    clearCourseSection();
+
+    if (!college_id || !session_id) return;
+
+    fetch(`{{ url_for('examination.get_deanpgs_degrees_api') }}?college_id=${encodeURIComponent(college_id)}`)
+        .then(res => res.json())
+        .then(data => {
+            let html = '<option value="">--Select Degree--</option>';
+            (data || []).forEach(d => {
+                html += `<option value="${d.id}">${escapeHtml(d.name)}</option>`;
+            });
+            degreeSelect.innerHTML = html;
+        });
+}
+
+function onDegreeChange() {
+    const college_id = document.getElementById('college_id').value;
+    const degree_id = document.getElementById('degree_id').value;
+    const session_id = document.getElementById('session_id').value;
+    const classSelect = document.getElementById('class_id');
+    const deptSelect = document.getElementById('department_id');
+    const yearSelect = document.getElementById('year_id');
+    const examConfigSelect = document.getElementById('exam_config_id');
+
+    classSelect.innerHTML = '<option value="">-- Select Class--</option>';
+    deptSelect.innerHTML = '<option value="">-- Select Department --</option>';
+    yearSelect.value = '';
+    examConfigSelect.innerHTML = '<option value="">-- Select Exam Config--</option>';
+    clearCourseSection();
+
+    if (!degree_id) return;
+
+    fetch(`{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}`.replace('0', encodeURIComponent(degree_id)))
+        .then(res => res.json())
+        .then(data => {
+            let html = '<option value="">-- Select Class--</option>';
+            (data || []).forEach((s, idx) => {
+                const ord = s.semesterorder || (idx + 1);
+                const yid = s.year_id || Math.ceil(ord / 2);
+                html += `<option value="${s.id}" data-order="${ord}" data-year="${yid}">${escapeHtml(s.name)}</option>`;
+            });
+            classSelect.innerHTML = html;
+        });
+
+    fetch(`{{ url_for('examination.get_branches_for_coe') }}?college_id=${encodeURIComponent(college_id)}&degree_id=${encodeURIComponent(degree_id)}`)
+        .then(res => res.json())
+        .then(data => {
+            let html = '<option value="">-- Select Department --</option>';
+            (data || []).forEach(b => {
+                html += `<option value="${b.id}">${escapeHtml(b.name)}</option>`;
+            });
+            deptSelect.innerHTML = html;
+        });
+
+    if (session_id) {
+        fetch(`{{ url_for('examination.get_exam_configs_for_marks') }}?degree_id=${encodeURIComponent(degree_id)}&session_id=${encodeURIComponent(session_id)}`)
+            .then(res => res.json())
+            .then(data => {
+                let html = '<option value="">-- Select Exam Config--</option>';
+                (data || []).forEach(ec => {
+                    html += `<option value="${ec.id}">${escapeHtml(ec.name)}</option>`;
+                });
+                examConfigSelect.innerHTML = html;
+            });
+    }
+}
+
+function onClassChange() {
+    const classSelect = document.getElementById('class_id');
+    const yearSelect = document.getElementById('year_id');
+    clearCourseSection();
 
     if (classSelect.selectedIndex <= 0) {
         yearSelect.value = '';
         return;
     }
 
-    const selectedOption = classSelect.options[classSelect.selectedIndex];
-    const order = parseInt(selectedOption.getAttribute('data-order')) || 1;
-    const yearValue = Math.ceil(order / 2).toString();
+    const opt = classSelect.options[classSelect.selectedIndex];
+    const dataYear = opt.getAttribute('data-year');
+    const order = parseInt(opt.getAttribute('data-order') || '0', 10);
+    const targetYear = dataYear ? parseInt(dataYear, 10) : Math.ceil(order / 2);
 
-    for(let i = 0; i < yearSelect.options.length; i++) {
-        if(yearSelect.options[i].value === yearValue) {
-            yearSelect.selectedIndex = i;
-            break;
+    if (targetYear > 0) {
+        for (let i = 0; i < yearSelect.options.length; i++) {
+            if (parseInt(yearSelect.options[i].value, 10) === targetYear) {
+                yearSelect.selectedIndex = i;
+                break;
+            }
         }
     }
 }
 
-function loadCourses(autoLoadStudents = false) {
-    var coll = document.getElementById('ddlCollege').value;
-    var sess = document.getElementById('ddlSession').value;
-    var deg = document.getElementById('ddlDegree').value;
-    var cls = document.getElementById('ddlSemester').value;
-    var yr = document.getElementById('ddlYear').value;
-    var conf = document.getElementById('ddlExamConfig').value;
-    
-    var catRadios = document.getElementsByName('exam_category');
-    var cat = '1';
-    for (var i = 0; i < catRadios.length; i++) {
-        if (catRadios[i].checked) cat = catRadios[i].value;
-    }
+function fetchCourses(preselectCourseId) {
+    const college_id = document.getElementById('college_id').value;
+    const session_id = document.getElementById('session_id').value;
+    const degree_id = document.getElementById('degree_id').value;
+    const class_id = document.getElementById('class_id').value;
+    const department_id = document.getElementById('department_id').value;
+    const year_id = document.getElementById('year_id').value;
+    const exam_config_id = document.getElementById('exam_config_id').value;
+    const exam_category = document.querySelector('input[name="exam_category"]:checked').value;
 
-    if(!coll || !sess || !deg || !cls || !yr || !conf) {
-        if(!autoLoadStudents) alert("Please select all required fields before fetching courses.");
+    if (!college_id || !session_id || !degree_id || !class_id || !year_id || !exam_config_id) {
+        alert("Please select all mandatory fields (College, Academic Session, Degree, Class, Year, Exam Config.).");
         return;
     }
 
-    var url = `{{ url_for('examination.get_deanpgs_courses') }}?college_id=${encodeURIComponent(coll)}&session_id=${encodeURIComponent(sess)}&degree_id=${encodeURIComponent(deg)}&class_id=${encodeURIComponent(cls)}&exam_type=1&exam_category=${encodeURIComponent(cat)}&is_exact_sem=1`;
-    
-    fetch(url)
-        .then(r => r.json())
-        .then(data => {
-            var ddl = document.getElementById('ddlCourse');
-            ddl.innerHTML = '<option value="">-- Select Course --</option>';
-            var allCourses = [];
-            if (data.pending) allCourses = allCourses.concat(data.pending);
-            if (data.approved) allCourses = allCourses.concat(data.approved);
-            
-            if(allCourses.length > 0) {
-                allCourses.forEach(c => {
-                    var opt = document.createElement('option');
-                    opt.value = c.pk_courseid;
-                    opt.textContent = c.coursecode + " || " + c.coursename;
-                    if (c.pk_courseid == "{{ filters.course_id }}") opt.selected = true;
-                    ddl.appendChild(opt);
-                });
-                if (autoLoadStudents) loadStudents();
-            } else {
-                if(!autoLoadStudents) alert("No COE approved courses found for the selected criteria.");
-            }
-        });
-}
-
-function loadStudents() {
-    var coll = document.getElementById('ddlCollege').value;
-    var sess = document.getElementById('ddlSession').value;
-    var deg = document.getElementById('ddlDegree').value;
-    var cls = document.getElementById('ddlSemester').value;
-    var yr = document.getElementById('ddlYear').value;
-    var conf = document.getElementById('ddlExamConfig').value;
-    var crs = document.getElementById('ddlCourse').value;
-    
-    var catRadios = document.getElementsByName('exam_category');
-    var cat = '1';
-    for (var i = 0; i < catRadios.length; i++) {
-        if (catRadios[i].checked) cat = catRadios[i].value;
-    }
-
-    if(!crs) {
-        document.getElementById('approvalForm').style.display = 'none';
-        return;
-    }
-
-    // Populate hidden inputs for form submission
-    document.getElementById('hdnCollege').value = coll;
-    document.getElementById('hdnSession').value = sess;
-    document.getElementById('hdnDegree').value = deg;
-    document.getElementById('hdnClass').value = cls;
-    document.getElementById('hdnYear').value = yr;
-    document.getElementById('hdnConfig').value = conf;
-    document.getElementById('hdnCourse').value = crs;
-    document.getElementById('hdnCategory').value = cat;
-
-    var url = `{{ url_for('examination.get_students_for_deanpgs_approval') }}?college_id=${coll}&session_id=${sess}&degree_id=${deg}&class_id=${cls}&year_id=${yr}&course_id=${crs}&exam_category=${cat}`;
+    clearCourseSection();
+    const url = `{{ url_for('examination.get_courses_for_deanpgs_approval') }}?college_id=${encodeURIComponent(college_id)}&session_id=${encodeURIComponent(session_id)}&degree_id=${encodeURIComponent(degree_id)}&class_id=${encodeURIComponent(class_id)}&department_id=${encodeURIComponent(department_id)}&year_id=${encodeURIComponent(year_id)}&exam_config_id=${encodeURIComponent(exam_config_id)}&exam_category=${encodeURIComponent(exam_category)}`;
 
     fetch(url)
-        .then(r => r.json())
+        .then(res => res.json())
         .then(data => {
-            if(data.error) {
+            if (data.error) {
                 alert(data.error);
                 return;
             }
-            
-            document.getElementById('hdnAllocIds').value = JSON.stringify(data.alloc_ids);
-            document.getElementById('hdnExamMapIds').value = JSON.stringify(data.exam_map_ids);
-
-            var head = document.getElementById('studentsHeader');
-            let headerHtml = `
-                <th scope="col" style="width: 50px;">S.No.</th>
-                <th scope="col">Student Name</th>
-            `;
-            data.columns.forEach(col => {
-                headerHtml += `<th scope="col">${col.name}</th>`;
+            const courses = data.courses || [];
+            const courseSelect = document.getElementById('course_id');
+            let html = '<option value="">--Select Course--</option>';
+            courses.forEach(c => {
+                html += `<option value="${c.id}" data-th="${c.crhr_theory}" data-pr="${c.crhr_practical}" data-nc="${c.is_nc ? 1 : 0}" data-res="${c.is_research ? 1 : 0}">${escapeHtml(c.name)}</option>`;
             });
-            head.innerHTML = headerHtml;
+            courseSelect.innerHTML = html;
 
-            var tbody = document.getElementById('studentsBody');
-            tbody.innerHTML = '';
-
-            if (data.students.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="${2 + data.columns.length}" align="center" style="color:red;">No pending marks found for DeanPGS approval.</td></tr>`;
-                document.getElementById('approvalForm').style.display = 'block';
-                document.getElementById('btnContainer').style.display = 'none';
-                return;
+            if (courses.length === 0) {
+                alert("No Courses Available");
+            } else {
+                setTopFiltersDisabled(true);
+                if (preselectCourseId) {
+                    courseSelect.value = preselectCourseId;
+                    onCourseSelect();
+                    fetchStudents();
+                }
             }
-            
-            document.getElementById('btnContainer').style.display = 'block';
-
-            data.students.forEach((s, idx) => {
-                const bgColor = (idx % 2 === 0) ? 'White' : '#FAFAFA';
-                var tr = document.createElement('tr');
-                tr.className = 'item-style';
-                tr.style.backgroundColor = bgColor;
-                
-                var h = `
-                    <td align="center" style="width:4%;">${idx + 1}</td>
-                    <td align="left" style="width:20%;">
-                        <span>${s.fullname.toUpperCase()} || ${s.enrollmentno} || ${s.roll_no} ||<b> ${s.encryptuniv || ''}</b></span>
-                    </td>
-                `;
-                
-                data.columns.forEach((col, c_idx) => {
-                    var m = s.marks[col.id];
-                    var val = m ? m.val : '';
-                    if(val !== null && val !== undefined && val !== '') {
-                        val = parseFloat(val).toString();
-                    } else {
-                        val = '';
-                    }
-                    var isAbs = m && m.absent;
-                    
-                    var ro = (s.is_approved_by_deanpgs || isAbs) ? 'readonly style="background:#f4f4f4;"' : '';
-                    var dis = s.is_approved_by_deanpgs ? 'disabled' : '';
-                    const tabindex = (c_idx * 2) + 1;
-
-                    h += `
-                        <td>
-                            <input type="hidden" name="max_${s.alloc_id}_${col.id}" value="${col.max_val}">
-                            <div class="marks-entry-container">
-                                <input type="text" name="marks_${s.alloc_id}_${col.id}" value="${isAbs ? '' : val}" 
-                                       class="textbox marks-entry-input" ${ro}
-                                       id="txt_${s.alloc_id}_${col.id}" tabindex="${tabindex}" onkeyup="checkMax(this, ${col.max_val})">
-                                <input type="text" value="${col.max_val}" readonly="readonly" class="textbox marks-entry-max" tabindex="${tabindex + 1}">
-                                <select name="absent_${s.alloc_id}_${col.id}" class="textbox marks-entry-dropdown" ${dis} 
-                                        id="ddl_${s.alloc_id}_${col.id}" onchange="toggleAbs(this, 'txt_${s.alloc_id}_${col.id}')">
-                                    <option value="0" ${!isAbs ? 'selected' : ''}>P</option>
-                                    <option value="1" ${isAbs ? 'selected' : ''}>A</option>
-                                </select>
-                            </div>
-                        </td>
-                    `;
-                });
-                
-                tr.innerHTML = h;
-                tbody.appendChild(tr);
-            });
-            
-            document.getElementById('approvalForm').style.display = 'block';
         });
 }
 
-function checkMax(input, maxVal) {
-    if(input.value !== '') {
-        var val = parseFloat(input.value);
-        if(val > parseFloat(maxVal)) {
-            alert("Marks cannot exceed " + maxVal);
-            input.value = '';
-            input.focus();
-        }
+function onCourseSelect() {
+    const courseSelect = document.getElementById('course_id');
+    clearGrid();
+    if (courseSelect.selectedIndex <= 0) {
+        document.getElementById('txtCrHrTheory').value = '';
+        document.getElementById('txtCrHrPractical').value = '';
+        document.getElementById('chkIsNC').checked = false;
+        document.getElementById('chkIsResearch').checked = false;
+        return;
     }
+    const opt = courseSelect.options[courseSelect.selectedIndex];
+    document.getElementById('txtCrHrTheory').value = opt.getAttribute('data-th') || '0';
+    document.getElementById('txtCrHrPractical').value = opt.getAttribute('data-pr') || '0';
+    document.getElementById('chkIsNC').checked = opt.getAttribute('data-nc') === '1';
+    document.getElementById('chkIsResearch').checked = opt.getAttribute('data-res') === '1';
 }
 
-function toggleAbs(selectObj, txtId) {
-    const txtBox = document.getElementById(txtId);
-    if(selectObj.value === '1') {
-        txtBox.value = '';
-        txtBox.readOnly = true;
-        txtBox.style.background = '#f4f4f4';
-    } else {
-        txtBox.readOnly = false;
-        txtBox.style.background = '#fff';
-    }
+function onStatusToggle(sel, targetId) {
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    const isAbs = (sel.value === 'A' || sel.value === 'N');
+    target.disabled = isAbs;
+    if (isAbs && target.tagName === 'INPUT') target.value = '0';
 }
 
-// Update exam config dropdown when Degree/Session changes
-document.getElementById('ddlDegree').addEventListener('change', updateConfigs);
-document.getElementById('ddlSession').addEventListener('change', updateConfigs);
+function fetchStudents() {
+    const college_id = document.getElementById('college_id').value;
+    const session_id = document.getElementById('session_id').value;
+    const degree_id = document.getElementById('degree_id').value;
+    const class_id = document.getElementById('class_id').value;
+    const department_id = document.getElementById('department_id').value;
+    const year_id = document.getElementById('year_id').value;
+    const exam_config_id = document.getElementById('exam_config_id').value;
+    const course_id = document.getElementById('course_id').value;
+    const exam_category = document.querySelector('input[name="exam_category"]:checked').value;
 
-function updateConfigs() {
-    var deg = document.getElementById('ddlDegree').value;
-    var sess = document.getElementById('ddlSession').value;
-    var ddlConfig = document.getElementById('ddlExamConfig');
-    
-    if (deg && sess) {
-        fetch(`{{ url_for('examination.get_exam_configs_for_marks') }}?degree_id=${deg}&session_id=${sess}`)
-            .then(response => response.json())
-            .then(data => {
-                ddlConfig.innerHTML = '<option value="">-- Select Exam Config --</option>';
-                data.forEach(config => {
-                    let option = document.createElement('option');
-                    option.value = config.id;
-                    option.textContent = config.name;
-                    ddlConfig.appendChild(option);
+    if (!course_id) {
+        alert("Please select a course first.");
+        return;
+    }
+
+    const url = `{{ url_for('examination.get_students_for_deanpgs_approval') }}?college_id=${encodeURIComponent(college_id)}&session_id=${encodeURIComponent(session_id)}&degree_id=${encodeURIComponent(degree_id)}&class_id=${encodeURIComponent(class_id)}&department_id=${encodeURIComponent(department_id)}&year_id=${encodeURIComponent(year_id)}&exam_config_id=${encodeURIComponent(exam_config_id)}&course_id=${encodeURIComponent(course_id)}&exam_category=${encodeURIComponent(exam_category)}`;
+
+    fetch(url)
+        .then(res => res.json())
+        .then(data => {
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+            if (!data.students || data.students.length === 0) {
+                clearGrid();
+                alert("No Students Found");
+                return;
+            }
+            renderMarksGrid(data);
+        });
+}
+
+function renderMarksGrid(data) {
+    document.querySelectorAll('.marksGridSection').forEach(el => el.style.display = '');
+    document.getElementById('h_alloc_ids').value = JSON.stringify(data.alloc_ids || []);
+    document.getElementById('h_exam_map_ids').value = JSON.stringify(data.exam_map_ids || []);
+    document.getElementById('h_is_grade_only').value = data.is_grade_only ? '1' : '0';
+
+    const btnSave = document.getElementById('btnSave');
+    btnSave.disabled = !!data.all_approved;
+
+    const cols = data.columns || [];
+    let hHtml = '<th scope="col" style="width: 50px; text-align:center;">S. No</th>';
+    hHtml += '<th scope="col" style="text-align:left; min-width: 260px;">Student Name</th>';
+    cols.forEach(col => {
+        hHtml += `<th scope="col" style="text-align:center; width: 210px;">${escapeHtml(col.name)}</th>`;
+    });
+    document.getElementById('marksGridHeader').innerHTML = hHtml;
+
+    const grades = data.grades || [{ id: 1, name: 'S' }, { id: 2, name: 'US' }];
+    let bHtml = '';
+    data.students.forEach((stu, idx) => {
+        const bg = idx % 2 === 0 ? 'White' : '#FAFAFA';
+        bHtml += `<tr class="item-style" style="background-color:${bg};">`;
+        bHtml += `<td align="center">${idx + 1}</td>`;
+        bHtml += `<td align="left" style="padding: 4px 8px;">${escapeHtml(stu.fullname)} || ${escapeHtml(stu.enrollmentno)}</td>`;
+
+        cols.forEach(col => {
+            const m = (stu.marks && stu.marks[String(col.id)]) ? stu.marks[String(col.id)] : { val: '', max_val: col.max_val, grade_id: '1', rgp: '', status: '0', approved: false };
+            const disAttr = m.approved ? 'disabled="disabled"' : '';
+            const isAbs = (m.status === 'A' || m.status === 'N');
+            const targetId = data.is_grade_only ? `grade_${stu.alloc_id}_${col.id}` : `marks_${stu.alloc_id}_${col.id}`;
+
+            bHtml += `<td align="center" style="white-space:nowrap; padding: 4px 6px;">`;
+            if (data.is_grade_only) {
+                let gOpts = '';
+                grades.forEach(g => {
+                    const sel = String(m.grade_id) === String(g.id) ? 'selected' : '';
+                    gOpts += `<option value="${g.id}" ${sel}>${escapeHtml(g.name)}</option>`;
                 });
-            });
-    } else {
-        ddlConfig.innerHTML = '<option value="">-- Select Exam Config --</option>';
-    }
+                if (m.rgp !== '') {
+                    bHtml += `<input type="text" value="${escapeHtml(m.rgp)}" class="textbox" style="width:44px; text-align:center; background:#f4f4f4;" disabled> `;
+                }
+                bHtml += `<select name="status_${stu.alloc_id}_${col.id}" class="textbox" style="width:52px; margin-right:6px;" ${disAttr} onchange="onStatusToggle(this, '${targetId}')">`;
+                bHtml += `<option value="0" ${m.status === '0' ? 'selected' : ''}>P</option>`;
+                bHtml += `<option value="A" ${m.status === 'A' ? 'selected' : ''}>A</option>`;
+                bHtml += `<option value="N" ${m.status === 'N' ? 'selected' : ''}>N</option>`;
+                bHtml += `</select>`;
+                bHtml += `<select name="grade_${stu.alloc_id}_${col.id}" id="${targetId}" class="textbox" style="width:66px;" ${(m.approved || isAbs) ? 'disabled="disabled"' : ''}>${gOpts}</select>`;
+            } else {
+                bHtml += `<input type="text" name="marks_${stu.alloc_id}_${col.id}" id="${targetId}" value="${escapeHtml(m.val)}" class="textbox" style="width:58px; text-align:center;" ${(m.approved || isAbs) ? 'disabled="disabled"' : ''}> `;
+                bHtml += `<input type="text" name="max_${stu.alloc_id}_${col.id}" value="${m.max_val}" class="textbox" style="width:44px; text-align:center; background:#eef2f7;" readonly> `;
+                bHtml += `<select name="status_${stu.alloc_id}_${col.id}" class="textbox" style="width:50px;" ${disAttr} onchange="onStatusToggle(this, '${targetId}')">`;
+                bHtml += `<option value="0" ${m.status === '0' ? 'selected' : ''}>P</option>`;
+                bHtml += `<option value="A" ${m.status === 'A' ? 'selected' : ''}>A</option>`;
+                bHtml += `<option value="N" ${m.status === 'N' ? 'selected' : ''}>N</option>`;
+                bHtml += `</select>`;
+            }
+            bHtml += `</td>`;
+        });
+        bHtml += `</tr>`;
+    });
+    document.getElementById('marksGridBody').innerHTML = bHtml;
+    document.getElementById('lblMsg').textContent = `Total Students: ${data.student_count}`;
 }
+
+function submitDeanAction(act) {
+    if (act === 'APPROVE & SUBMIT') {
+        if (!confirm('Do you really want to Approve the Sheet?')) return;
+    } else if (act === 'UNLOCK') {
+        if (!confirm('Are you sure you want to UNLOCK this marks sheet?')) return;
+    }
+    setTopFiltersDisabled(false);
+    document.getElementById('year_id').disabled = false;
+    document.getElementById('h_btnAction').value = act;
+    document.getElementById('mainForm').submit();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const initialCourseId = "{{ filters.course_id }}";
+    const c = document.getElementById('college_id').value;
+    const s = document.getElementById('session_id').value;
+    const d = document.getElementById('degree_id').value;
+    const cl = document.getElementById('class_id').value;
+    const ec = document.getElementById('exam_config_id').value;
+    if (c && s && d && cl && ec) {
+        fetchCourses(initialCourseId);
+    }
+});
 </script>
 {% endblock %}

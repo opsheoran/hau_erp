@@ -1,36 +1,40 @@
 {% extends "base.html" %}
-
 {% block content %}
-<div class="page-container">
 
-    <form method="post" id="mainForm" action="{{ url_for('examination.marks_process_pg_phd') }}">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="action" id="formAction" value="">
-        
-        <table border="0" cellpadding="0" cellspacing="0" class="form-table" width="100%">
+<form method="POST" id="mainForm" action="{{ url_for('examination.marks_process_pg_phd') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" id="formAction" value="">
+
+    <table border="0" cellpadding="0" cellspacing="0" class="form-table" width="100%">
+        <tbody>
             <tr>
-                <td class="tableheading" colspan="6">Student Marks Process For PG/PHD</td>
+                <td colspan="6" class="gap"></td>
+            </tr>
+            <tr>
+                <td class="tableheading" colspan="6">Student Marks Process For PG_PHD</td>
             </tr>
             <tr>
                 <td class="tdgap" colspan="6"></td>
             </tr>
+
             <tr>
                 <td class="vtext" id="lblCollege" width="15%">College</td>
                 <td class="colon" width="2%">:</td>
                 <td class="required" colspan="4">
-                    <select name="college_id" id="college_id" class="textbox w-300" required onchange="fetchDegrees()">
-                        <option value="">--Select College--</option>
+                    <select name="college_id" id="college_id" class="textbox w-300" required onchange="onCollegeOrSessionChange()">
+                        <option value="">-- Select College--</option>
                         {% for c in lookups.colleges %}
                         <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
             </tr>
+
             <tr>
                 <td class="vtext" id="lblAcdSession">Academic Session</td>
                 <td class="colon">:</td>
                 <td class="required" colspan="4">
-                    <select name="session_id" id="session_id" class="textbox w-250" required onchange="fetchExamConfigs()">
+                    <select name="session_id" id="session_id" class="textbox w-250" required onchange="onCollegeOrSessionChange()">
                         <option value="">--Select Academic Session--</option>
                         {% for s in lookups.sessions %}
                         <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
@@ -38,37 +42,45 @@
                     </select> *
                 </td>
             </tr>
+
             <tr>
                 <td class="vtext" id="lblDegree" width="15%">Degree</td>
                 <td class="colon" width="2%">:</td>
-                <td class="required" width="36%">
-                    <select name="degree_id" id="degree_id" class="textbox w-300" required onchange="handleDegreeChange()">
+                <td class="required" width="33%">
+                    <select name="degree_id" id="degree_id" class="textbox w-250" required onchange="onDegreeChange()">
                         <option value="">--Select Degree--</option>
+                        {% for d in lookups.degrees %}
+                        <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
                     </select> *
                 </td>
                 <td class="vtext" id="lblSemester" width="15%">Class</td>
                 <td class="colon" width="2%">:</td>
-                <td class="required" width="30%">
-                    <select name="class_id" id="class_id" class="textbox w-150" required onchange="onClassSelect()">
-                        <option value="">-- Select Class --</option>
+                <td class="required" width="33%">
+                    <select name="class_id" id="class_id" class="textbox w-150" required onchange="onClassChange()">
+                        <option value="">-- Select Class--</option>
                         {% for s in lookups.classes %}
-                        <option value="{{ s.id }}" data-order="{{ s.semesterorder | default(loop.index) }}" {% if filters.class_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                        <option value="{{ s.id }}" data-order="{{ s.semesterorder | default(loop.index) }}" data-year="{{ s.year_id | default('') }}" {% if filters.class_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                         {% endfor %}
                     </select> *
                 </td>
             </tr>
+
             <tr>
-                <td class="vtext">Branch</td>
+                <td class="vtext">Department</td>
                 <td class="colon">:</td>
                 <td>
                     <select name="branch_id" id="branch_id" class="textbox w-250">
-                        <option value="">--Select Branch--</option>
+                        <option value="">-- Select Department --</option>
+                        {% for b in lookups.branches %}
+                        <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                        {% endfor %}
                     </select>
                 </td>
                 <td id="Year" class="vtext">Year</td>
                 <td class="colon">:</td>
                 <td class="required">
-                    <select name="year_id" id="year_id" class="textbox w-150" style="background:#f4f4f4; pointer-events:none;" required readonly>
+                    <select name="year_id" id="year_id" class="textbox w-150" required disabled style="background:#f4f4f4;">
                         <option value="">--Select Year--</option>
                         {% for y in lookups.years %}
                         <option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
@@ -76,316 +88,308 @@
                     </select> *
                 </td>
             </tr>
+
             <tr>
-                <td id="lblExamConfig" class="vtext" width="15%">Exam Config.</td>
+                <td id="lblExamConfig" class="vtext">Exam Config.</td>
                 <td class="colon">:</td>
                 <td class="required" colspan="4">
-                    <select name="exam_config_id" id="exam_config_id" class="textbox w-250" required>
-                        <option value="">-- Select Exam Config --</option>
+                    <select name="exam_config_id" id="exam_config_id" class="textbox" style="width: 440px;" required>
+                        <option value="">-- Select Exam Config--</option>
+                        {% for ec in lookups.exam_configs %}
+                        <option value="{{ ec.id }}" {% if filters.exam_config_id|string == ec.id|string %}selected{% endif %}>{{ ec.name }}</option>
+                        {% endfor %}
                     </select> *
                 </td>
             </tr>
+
             <tr>
                 <td colspan="2"></td>
-                <td colspan="4">
-                    <table class="radio" border="0">
-                        <tr>
-                            <td><span><input id="rbtExamType_0" type="radio" name="exam_type" value="1" {% if filters.exam_type == '1' %}checked{% endif %}><label for="rbtExamType_0">Regular/Back Exam</label></span></td>
-                            <td><span><input id="rbtExamType_1" type="radio" name="exam_type" value="2" {% if filters.exam_type == '2' %}checked{% endif %}><label for="rbtExamType_1">ReEvaluation Exam</label></span></td>
-                            <td><span><input id="rbtExamType_2" type="radio" name="exam_type" value="3" {% if filters.exam_type == '3' %}checked{% endif %}><label for="rbtExamType_2">Revised Exam</label></span></td>
-                        </tr>
-                    </table>
+                <td style="padding: 6px 0;">
+                    <input type="button" id="btnGetStudent" value="Get Student" class="button-common" onclick="getStudents()">
+                    <input type="button" id="btnReset" value="RESET" class="button-common" style="margin-left: 6px;" onclick="resetForm()">
+                </td>
+                <td class="vtext">Report Format</td>
+                <td class="colon">:</td>
+                <td>
+                    <label style="margin-right: 10px; cursor:pointer;"><input type="radio" name="report_format" value="word" {% if filters.report_format == 'word' %}checked{% endif %}> Word Format</label>
+                    <label style="margin-right: 10px; cursor:pointer;"><input type="radio" name="report_format" value="excel" {% if filters.report_format == 'excel' %}checked{% endif %}> Excel Format</label>
+                    <label style="cursor:pointer;"><input type="radio" name="report_format" value="pdf" {% if filters.report_format == 'pdf' or not filters.report_format %}checked{% endif %}> PDF Format</label>
                 </td>
             </tr>
+
             <tr>
-                <td colspan="2" style="width: 17%"></td>
-                <td colspan="4">
-                    <button type="button" class="button-common" onclick="getStudents()">Get Student</button>
-                    <button type="button" class="button-common" style="font-weight:normal;" onclick="resetForm()">RESET</button>
-                </td>
+                <td colspan="6" class="tdgap"></td>
             </tr>
-            <tr>
-                <td colspan="6" class="gap"></td>
-            </tr>
-        </table>
-        
-        {% if show_grids or students or locked_students %}
-        <div style="margin-bottom: 10px;">
-            <span>Total Student = {{ filters.total_students|default(0) }}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-            <span style="color:red;">Fail Student = {{ filters.fail_students|default(0) }}</span>
-        </div>
-        <table border="0" cellpadding="0" cellspacing="0" class="form-table" width="100%">
+
+            <!-- SECTION 1: STUDENT LIST (Always visible heading, matching live) -->
             <tr>
                 <td colspan="6" class="tablesubheading">Student List</td>
             </tr>
             <tr>
-                <td class="gap" colspan="6"></td>
-            </tr>
-            <tr>
                 <td colspan="6">
-                    <div style="max-height: 250px; overflow-y: auto;">
-                    <table class="table-grid-view" cellspacing="1" cellpadding="1" border="1" style="width:100%;border:1px solid #D4D4D4;border-collapse:collapse;">
-                        <thead>
-                            <tr class="header-style" style="position: sticky; top: 0; z-index: 1;">
-                                <th scope="col" style="width:5%;">S.No.</th>
-                                <th scope="col" style="width:30%; text-align:left;">Student Name</th>
-                                <th scope="col" style="width:15%;">
-                                    <span class="chkbox"><input type="checkbox" id="chkSelectAll" onclick="toggleAll(this)"><label for="chkSelectAll">Action</label></span>
-                                </th>
-                                <th scope="col" style="width:30%;">Last Process Date</th>
-                                <th scope="col">&nbsp;</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% if students %}
-                            {% for student in students %}
-                            <tr class="item-style" style="background-color:White;">
-                                <td align="center">{{ loop.index }}</td>
-                                <td align="left" {% if student.is_fail %}style="color:red;"{% endif %}>{{ student.name }}</td>
-                                <td align="center">
-                                    <span class="chkbox"><input type="checkbox" name="chk_student[]" value="{{ student.id }}" class="chk-student"></span>
-                                </td>
-                                <td align="center">{{ student.last_process_date }}</td>
-                                <td align="center">
-                                    <a href="javascript:void(0);" onclick="viewStudentResult('{{ student.id }}')">View</a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                            {% else %}
-                            <tr><td colspan="5" align="center" style="color:red;">No unprocessed/unlocked records to display.</td></tr>
-                            {% endif %}
-                        </tbody>
-                    </table>
+                    {% if show_grids or students or locked_students %}
+                    <div style="max-height: 280px; overflow-y: auto; margin-top: 4px;">
+                        <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" style="width:100%; border-collapse:collapse;">
+                            <thead>
+                                <tr class="header-style" style="position: sticky; top: 0; z-index: 1;">
+                                    <th scope="col" style="width:55px;">S.No.</th>
+                                    <th scope="col" style="text-align:left;">Student Name</th>
+                                    <th scope="col" style="width:120px;"><label style="cursor:pointer;"><input type="checkbox" id="chkSelectAll" onclick="toggleAll(this)"> Action</label></th>
+                                    <th scope="col" style="width:220px;">Last Process Date</th>
+                                    <th scope="col" style="width:70px;">&nbsp;</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if students %}
+                                {% for student in students %}
+                                <tr class="item-style" style="background-color: {{ 'White' if loop.index0 % 2 == 0 else '#FAFAFA' }};">
+                                    <td align="center">{{ loop.index }}</td>
+                                    <td align="left" style="padding:3px 6px; {% if student.is_fail %}color:red;{% endif %}">{{ student.name }}</td>
+                                    <td align="center"><input type="checkbox" name="chk_student[]" value="{{ student.id }}" class="chk-student"></td>
+                                    <td align="center">{{ student.last_process_date }}</td>
+                                    <td align="center"><a href="javascript:void(0);" onclick="viewStudentResult('{{ student.id }}')" style="text-decoration:underline; color:#1b4f8a;">View</a></td>
+                                </tr>
+                                {% endfor %}
+                                {% else %}
+                                <tr><td colspan="5" align="center" style="padding:8px; color:#666;">No unprocessed/unlocked records to display.</td></tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
                     </div>
-                </td>
-            </tr>
-            <tr>
-                <td colspan="6" class="gap"></td>
-            </tr>
-            <tr>
-                <td colspan="6">
-                    <button type="button" class="button-common" onclick="submitProcess()" {% if not students %}disabled{% endif %}>Process</button>
-                </td>
-            </tr>
-            
-            <!-- Standalone Student Details Grid -->
-            <tr id="trStudentDetails" style="display:none;">
-                <td colspan="6">
-                    <div style="margin-top:20px; width:100%; overflow:auto;">
-                        <div class="tablesubheading" style="margin-bottom:6px;">Student Course</div>
-                        <div id="studentDetailsContainer"></div>
-                        <div style="margin-top:10px;">
-                            <span id="lblTotalCourse">Total Course = 0</span> &nbsp;&nbsp;&nbsp;
-                            <span id="lblfailCourse" style="color:Red;">Fail Course = 0</span>
-                        </div>
-                        <div style="margin-top:10px;">
-                            <button type="button" class="button-common" onclick="alert('Not implemented yet')">UNFAIR MEAN ACTION</button>
-                        </div>
+                    <div style="margin: 6px 0;">
+                        <span>Total Student = {{ filters.total_students|default(0) }}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                        <span style="color:red;">Fail Student = {{ filters.fail_students|default(0) }}</span>
+                    </div>
+                    {% endif %}
+                    <div style="padding: 6px 0;">
+                        <input type="button" id="btnProcess" value="Process" class="button-common" onclick="submitProcess()" {% if not students %}disabled{% endif %}>
                     </div>
                 </td>
             </tr>
 
+            <!-- SECTION 2: STUDENT COURSE (Always visible heading, 12 columns, NO Unfair Mean button, matching live) -->
             <tr>
-                <td colspan="6" class="gap"></td>
+                <td colspan="6" class="tablesubheading">Student Course</td>
             </tr>
-            <tr>
-                <td class="tablesubheading" colspan="6">Locked Student</td>
+            <tr id="trStudentDetails" style="display:none;">
+                <td colspan="6">
+                    <div style="width:100%; overflow-x:auto; margin-top:4px;">
+                        <div id="studentDetailsContainer"></div>
+                    </div>
+                    <div style="margin: 8px 0;">
+                        <span id="lblTotalCourse">Total Course = 0</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                        <span id="lblfailCourse" style="color:red;">Fail Course = 0</span>
+                    </div>
+                </td>
             </tr>
+
+            <!-- SECTION 3: LOCKED STUDENT (Always visible heading, matching live) -->
             <tr>
-                <td class="gap" colspan="6"></td>
+                <td colspan="6" class="tablesubheading">Locked Student</td>
             </tr>
             <tr>
                 <td colspan="6">
-                    <div style="margin-bottom: 6px;">
+                    {% if show_grids or students or locked_students %}
+                    <div style="max-height: 260px; overflow-y: auto; margin-top: 4px;">
+                        <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" style="width:100%; border-collapse:collapse;">
+                            <thead>
+                                <tr class="header-style" style="position: sticky; top: 0; z-index: 1;">
+                                    <th scope="col" style="width:55px;">S.No.</th>
+                                    <th scope="col" style="text-align:left;">Student Name</th>
+                                    <th scope="col" style="width:120px;"><label style="cursor:pointer;"><input type="checkbox" id="chkSelectAllLocked" onclick="toggleAllLocked(this)"> Action</label></th>
+                                    <th scope="col" style="width:220px;">Process Date</th>
+                                    <th scope="col" style="width:70px;">&nbsp;</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if locked_students %}
+                                {% for student in locked_students %}
+                                <tr class="item-style" style="background-color: {{ 'White' if loop.index0 % 2 == 0 else '#FAFAFA' }};">
+                                    <td align="center">{{ loop.index }}</td>
+                                    <td align="left" style="padding:3px 6px; {% if student.is_fail %}color:red;{% endif %}">{{ student.name }}</td>
+                                    <td align="center"><input type="checkbox" name="chk_locked_student[]" value="{{ student.id }}" class="chk-locked-student"></td>
+                                    <td align="center">{{ student.last_process_date }}</td>
+                                    <td align="center"><a href="javascript:void(0);" onclick="viewStudentResult('{{ student.id }}')" style="text-decoration:underline; color:#1b4f8a;">View</a></td>
+                                </tr>
+                                {% endfor %}
+                                {% else %}
+                                <tr><td colspan="5" align="center" style="padding:8px; color:#666;">No locked records to display.</td></tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div style="margin: 6px 0;">
                         <span>Total Locked Student = {{ filters.total_locked_students|default(0) }}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
                         <span style="color:red;">Fail Student = {{ filters.locked_fail_students|default(0) }}</span>
                     </div>
-                    <div style="max-height: 250px; overflow-y: auto;">
-                    <table class="table-grid-view" cellspacing="1" cellpadding="1" border="1" style="width:100%;border:1px solid #D4D4D4;border-collapse:collapse;">
-                        <thead>
-                            <tr class="header-style" style="position: sticky; top: 0; z-index: 1;">
-                                <th scope="col" style="width:5%;">S.No.</th>
-                                <th scope="col" style="width:30%; text-align:left;">Student Name</th>
-                                <th scope="col" style="width:15%;">
-                                    <span class="chkbox"><input type="checkbox" id="chkSelectAllLocked" onclick="toggleAllLocked(this)"><label for="chkSelectAllLocked">Action</label></span>
-                                </th>
-                                <th scope="col" style="width:30%;">Process Date</th>
-                                <th scope="col">&nbsp;</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% if locked_students %}
-                            {% for student in locked_students %}
-                            <tr class="item-style" style="background-color:White;">
-                                <td align="center">{{ loop.index }}</td>
-                                <td align="left" {% if student.is_fail %}style="color:red;"{% endif %}>{{ student.name }}</td>
-                                <td align="center">
-                                    <span class="chkbox"><input type="checkbox" name="chk_locked_student[]" value="{{ student.id }}" class="chk-locked-student"></span>
-                                </td>
-                                <td align="center">{{ student.last_process_date }}</td>
-                                <td align="center">
-                                    <a href="javascript:void(0);" onclick="viewStudentResult('{{ student.id }}')">View</a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                            {% else %}
-                            <tr><td colspan="5" align="center" style="color:red;">No records to display.</td></tr>
-                            {% endif %}
-                        </tbody>
-                    </table>
+                    {% if locked_students %}
+                    <div style="padding: 4px 0;">
+                        <input type="button" value="Unlock / Unprocess" class="button-common" onclick="submitUnlock()">
                     </div>
+                    {% endif %}
+                    {% endif %}
                 </td>
             </tr>
-            {% if locked_students %}
-            <tr>
-                <td colspan="6" style="padding-top:8px;">
-                    <button type="button" class="button-common" onclick="submitUnlock()">Unlock / Unprocess</button>
-                </td>
-            </tr>
-            {% endif %}
-        </table>
-        {% endif %}
-    </form>
-</div>
+        </tbody>
+    </table>
+</form>
 
-<style>
-.inner-grid { width: 100%; border-collapse: collapse; border: 1px solid #ddd; }
-.inner-grid th { background-color: #2d5a27; color: white; padding: 4px; font-size: 11px; }
-.inner-grid td { border: 1px solid #ddd; padding: 4px; font-size: 11px; text-align: center; }
-.inner-grid td:first-child { text-align: left; }
-</style>
+{% endblock %}
 
+{% block extra_js %}
 <script>
-window.onload = function() {
-    if (document.getElementById('college_id').value) {
-        fetchDegrees('{{ filters.degree_id }}', '{{ filters.exam_config_id }}');
-    }
-};
+const TOP_LOCK_IDS = ['college_id', 'session_id', 'degree_id', 'class_id', 'year_id', 'exam_config_id'];
 
-function fetchDegrees(selectedDegreeId = null, selectedConfigId = null) {
+function setTopFiltersDisabled(flag) {
+    TOP_LOCK_IDS.forEach(function(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (id === 'year_id') {
+            el.disabled = true;
+        } else {
+            el.disabled = flag;
+            el.style.background = flag ? '#f4f4f4' : '';
+        }
+    });
+}
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function onCollegeOrSessionChange() {
     const college_id = document.getElementById('college_id').value;
+    const session_id = document.getElementById('session_id').value;
     const degreeSelect = document.getElementById('degree_id');
+    const classSelect = document.getElementById('class_id');
     const branchSelect = document.getElementById('branch_id');
-    
+    const yearSelect = document.getElementById('year_id');
+    const configSelect = document.getElementById('exam_config_id');
+
     degreeSelect.innerHTML = '<option value="">--Select Degree--</option>';
-    branchSelect.innerHTML = '<option value="">--Select Branch--</option>';
-    
-    if (!college_id) return;
-    
-    fetch(`{{ url_for('examination.get_college_pg_phd_degrees') }}?college_id=${college_id}`)
+    classSelect.innerHTML = '<option value="">-- Select Class--</option>';
+    branchSelect.innerHTML = '<option value="">-- Select Department --</option>';
+    yearSelect.value = '';
+    configSelect.innerHTML = '<option value="">-- Select Exam Config--</option>';
+
+    if (!college_id || !session_id) return;
+
+    fetch(`{{ url_for('examination.get_college_pg_phd_degrees') }}?college_id=${encodeURIComponent(college_id)}`)
         .then(res => res.json())
         .then(data => {
             let html = '<option value="">--Select Degree--</option>';
-            data.forEach(d => {
-                const selected = (selectedDegreeId && d.id == selectedDegreeId) ? 'selected' : '';
-                html += `<option value="${d.id}" ${selected}>${d.name}</option>`;
+            (data || []).forEach(d => {
+                html += `<option value="${d.id}">${escapeHtml(d.name)}</option>`;
             });
             degreeSelect.innerHTML = html;
-            
-            if (selectedDegreeId) {
-                fetchBranches('{{ filters.branch_id }}');
-                if (document.getElementById('session_id').value) {
-                    fetchExamConfigs(selectedConfigId);
-                }
-            }
         });
 }
 
-function handleDegreeChange() {
-    fetchBranches();
-    fetchExamConfigs();
-}
-
-function fetchBranches(selectedBranchId = null) {
+function onDegreeChange() {
+    const college_id = document.getElementById('college_id').value;
     const degree_id = document.getElementById('degree_id').value;
+    const session_id = document.getElementById('session_id').value;
+    const classSelect = document.getElementById('class_id');
     const branchSelect = document.getElementById('branch_id');
-    
-    branchSelect.innerHTML = '<option value="">--Select Branch--</option>';
-    
+    const yearSelect = document.getElementById('year_id');
+    const configSelect = document.getElementById('exam_config_id');
+
+    classSelect.innerHTML = '<option value="">-- Select Class--</option>';
+    branchSelect.innerHTML = '<option value="">-- Select Department --</option>';
+    yearSelect.value = '';
+    configSelect.innerHTML = '<option value="">-- Select Exam Config--</option>';
+
     if (!degree_id) return;
-    
-    fetch(`{{ url_for('academics.get_degree_branches_api', degree_id=0) }}`.replace('0', degree_id))
+
+    fetch(`{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}`.replace('0', encodeURIComponent(degree_id)))
         .then(res => res.json())
         .then(data => {
-            let html = '<option value="">--Select Branch--</option>';
-            data.forEach(b => {
-                const selected = (selectedBranchId && b.id == selectedBranchId) ? 'selected' : '';
-                html += `<option value="${b.id}" ${selected}>${b.name}</option>`;
+            let html = '<option value="">-- Select Class--</option>';
+            (data || []).forEach((s, idx) => {
+                const ord = s.semesterorder || (idx + 1);
+                const yid = s.year_id || Math.ceil(ord / 2);
+                html += `<option value="${s.id}" data-order="${ord}" data-year="${yid}">${escapeHtml(s.name)}</option>`;
+            });
+            classSelect.innerHTML = html;
+        });
+
+    fetch(`{{ url_for('examination.get_branches_for_coe') }}?college_id=${encodeURIComponent(college_id)}&degree_id=${encodeURIComponent(degree_id)}`)
+        .then(res => res.json())
+        .then(data => {
+            let html = '<option value="">-- Select Department --</option>';
+            (data || []).forEach(b => {
+                html += `<option value="${b.id}">${escapeHtml(b.name)}</option>`;
             });
             branchSelect.innerHTML = html;
         });
-}
 
-function fetchExamConfigs(selectedConfigId = null) {
-    const degree_id = document.getElementById('degree_id').value;
-    const session_id = document.getElementById('session_id').value;
-    const ddlConfig = document.getElementById('exam_config_id');
-    
-    ddlConfig.innerHTML = '<option value="">-- Select Exam Config --</option>';
-    
-    if (degree_id && session_id) {
-        fetch(`{{ url_for('examination.get_exam_configs_for_marks') }}?degree_id=${degree_id}&session_id=${session_id}`)
+    if (session_id) {
+        fetch(`{{ url_for('examination.get_exam_configs_for_marks') }}?degree_id=${encodeURIComponent(degree_id)}&session_id=${encodeURIComponent(session_id)}`)
             .then(res => res.json())
             .then(data => {
-                data.forEach(config => {
-                    let option = document.createElement('option');
-                    option.value = config.id;
-                    option.textContent = config.name;
-                    if (selectedConfigId && config.id == selectedConfigId) {
-                        option.selected = true;
-                    }
-                    ddlConfig.appendChild(option);
+                let html = '<option value="">-- Select Exam Config--</option>';
+                (data || []).forEach(ec => {
+                    html += `<option value="${ec.id}">${escapeHtml(ec.name)}</option>`;
                 });
+                configSelect.innerHTML = html;
             });
     }
 }
 
-function onClassSelect() {
+function onClassChange() {
     const classSelect = document.getElementById('class_id');
     const yearSelect = document.getElementById('year_id');
-    
-    if (classSelect.selectedIndex > 0) {
-        const selectedOption = classSelect.options[classSelect.selectedIndex];
-        const semesterOrder = parseInt(selectedOption.getAttribute('data-order'), 10) || 1;
-        const computedYearOrder = Math.ceil(semesterOrder / 2);
-        
+    if (classSelect.selectedIndex <= 0) {
+        yearSelect.value = '';
+        return;
+    }
+    const opt = classSelect.options[classSelect.selectedIndex];
+    const dataYear = opt.getAttribute('data-year');
+    const order = parseInt(opt.getAttribute('data-order') || '0', 10);
+    const targetYear = dataYear ? parseInt(dataYear, 10) : Math.ceil(order / 2);
+    if (targetYear > 0) {
         for (let i = 0; i < yearSelect.options.length; i++) {
-            if (i === computedYearOrder) {
+            if (parseInt(yearSelect.options[i].value, 10) === targetYear) {
                 yearSelect.selectedIndex = i;
                 break;
             }
         }
-    } else {
-        yearSelect.selectedIndex = 0;
     }
 }
 
 function getStudents() {
-    // Validate required fields
-    if (!document.getElementById('college_id').value || 
-        !document.getElementById('session_id').value || 
-        !document.getElementById('degree_id').value || 
-        !document.getElementById('class_id').value || 
+    setTopFiltersDisabled(false);
+    document.getElementById('year_id').disabled = false;
+    if (!document.getElementById('college_id').value ||
+        !document.getElementById('session_id').value ||
+        !document.getElementById('degree_id').value ||
+        !document.getElementById('class_id').value ||
+        !document.getElementById('year_id').value ||
         !document.getElementById('exam_config_id').value) {
-        alert("Please select all required fields.");
+        document.getElementById('year_id').disabled = true;
+        alert("Please select all mandatory fields.");
         return;
     }
-    
     document.getElementById('formAction').value = 'GET_STUDENTS';
     document.getElementById('mainForm').submit();
 }
 
 function submitProcess() {
     const checkboxes = document.querySelectorAll('.chk-student:checked');
-    if(checkboxes.length === 0) {
+    if (checkboxes.length === 0) {
         alert("Please select at least one student.");
         return;
     }
-    
-    if(confirm("Are you sure you want to Process marks for the selected student(s)?")) {      
-        document.getElementById('formAction').value = 'PROCESS';
-        document.getElementById('mainForm').submit();
-    }
+    if (!confirm("Are you sure you want to Process marks for the selected student(s)?")) return;
+    setTopFiltersDisabled(false);
+    document.getElementById('year_id').disabled = false;
+    document.getElementById('formAction').value = 'PROCESS';
+    document.getElementById('mainForm').submit();
 }
 
 function submitUnlock() {
@@ -394,47 +398,42 @@ function submitUnlock() {
         alert("Please select at least one locked student to unlock.");
         return;
     }
-    if (confirm("Are you sure you want to Unlock / Unprocess the selected student(s)?")) {
-        document.getElementById('formAction').value = 'UNLOCK';
-        document.getElementById('mainForm').submit();
-    }
+    if (!confirm("Are you sure you want to Unlock / Unprocess the selected student(s)?")) return;
+    setTopFiltersDisabled(false);
+    document.getElementById('year_id').disabled = false;
+    document.getElementById('formAction').value = 'UNLOCK';
+    document.getElementById('mainForm').submit();
 }
 
 function resetForm() {
+    setTopFiltersDisabled(false);
     window.location.href = "{{ url_for('examination.marks_process_pg_phd') }}";
 }
 
-function toggleAll(source) {
-    var checkboxes = document.querySelectorAll('.chk-student');
-    for (var i = 0; i < checkboxes.length; i++) {
-        checkboxes[i].checked = source.checked;
-    }
+function toggleAll(src) {
+    document.querySelectorAll('.chk-student').forEach(cb => { cb.checked = src.checked; });
 }
 
-function toggleAllLocked(source) {
-    var checkboxes = document.querySelectorAll('.chk-locked-student');
-    for (var i = 0; i < checkboxes.length; i++) {
-        checkboxes[i].checked = source.checked;
-    }
+function toggleAllLocked(src) {
+    document.querySelectorAll('.chk-locked-student').forEach(cb => { cb.checked = src.checked; });
 }
 
 function viewStudentResult(studentId) {
-    var sess = document.getElementById('session_id').value;
-    var sem = document.getElementById('class_id').value;
-    var degYear = document.getElementById('year_id').value;
-    var deg = document.getElementById('degree_id').value;
+    const sess = document.getElementById('session_id').value;
+    const sem = document.getElementById('class_id').value;
+    const degYear = document.getElementById('year_id').value;
+    const cfg = document.getElementById('exam_config_id').value;
 
-    fetch(`{{ url_for('examination.get_student_courses_pg_phd') }}?student_id=${studentId}&session_id=${sess}&semester_id=${sem}&year_id=${degYear}&degree_id=${deg}`)
+    fetch(`{{ url_for('examination.get_student_courses_pg_phd') }}?student_id=${encodeURIComponent(studentId)}&session_id=${encodeURIComponent(sess)}&semester_id=${encodeURIComponent(sem)}&year_id=${encodeURIComponent(degYear)}&exam_config_id=${encodeURIComponent(cfg)}`)
         .then(r => r.json())
         .then(data => {
             document.getElementById('trStudentDetails').style.display = 'table-row';
-            
-            let html = `
-                <table class="table-grid-view" cellspacing="1" cellpadding="1" border="1" style="width:100%; border:1px solid #D4D4D4; border-collapse:collapse;">
+            let html = `<table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" style="width:100%; border-collapse:collapse;">
+                <thead>
                     <tr class="header-style">
                         <th scope="col">S.No.</th>
-                        <th scope="col"><span class="chkbox"><input type="checkbox" onclick="toggleInnerAll(this, '${studentId}')"><label>UNFAIR MEAN</label></span></th>
-                        <th scope="col">Course Name</th>
+                        <th scope="col"><label style="cursor:pointer;"><input type="checkbox" onclick="toggleInnerAll(this)"> UNFAIR MEAN</label></th>
+                        <th scope="col" style="text-align:left;">Course Name</th>
                         <th scope="col">In Theory</th>
                         <th scope="col">In Practical</th>
                         <th scope="col">InTh Grade</th>
@@ -445,49 +444,50 @@ function viewStudentResult(studentId) {
                         <th scope="col">OGPA</th>
                         <th scope="col">Passed</th>
                     </tr>
-            `;
-            
-            let total = 0;
+                </thead><tbody>`;
+
+            let total = (data || []).length;
             let fail = 0;
 
-            if(data.length === 0) {
-                html += `<tr><td colspan="12" style="color:red; text-align:center;">No courses found for this student.</td></tr>`;
+            if (total === 0) {
+                html += '<tr><td colspan="12" align="center" style="color:red; padding:8px;">No courses found for this student.</td></tr>';
             } else {
-                total = data.length;
                 data.forEach((c, idx) => {
                     if (c.is_fail) fail++;
                     const rowColor = c.is_fail ? 'color:red;' : '';
-                    html += `
-                        <tr class="item-style" style="background-color: ${idx % 2 === 0 ? 'White' : '#FAFAFA'}; ${rowColor}">
-                            <td align="center">${idx + 1}</td>
-                            <td align="center"><span class="chkbox"><input type="checkbox" class="chk-inner-${studentId}" value="${c.coursecode}"></span></td>
-                            <td align="left">${c.coursename} [${c.coursecode}]</td>
-                            <td align="center">${c.in_th}</td>
-                            <td align="center">${c.in_pr}</td>
-                            <td align="center">${c.ith_grade || ''}</td>
-                            <td align="center">${c.ipr_grade || ''}</td>
-                            <td align="center">${c.gp}</td>
-                            <td align="center">${c.cp}</td>
-                            <td align="center">${c.gpa}</td>
-                            <td align="center">${c.ogpa}</td>
-                            <td align="center">${c.passed}</td>
-                        </tr>
-                    `;
+                    const bg = idx % 2 === 0 ? 'White' : '#FAFAFA';
+                    const umcChk = c.is_umc ? 'checked' : '';
+                    html += `<tr class="item-style" style="background-color:${bg}; ${rowColor}">
+                        <td align="center">${idx + 1}</td>
+                        <td align="center"><input type="checkbox" class="chk-umc" value="${c.alloc_id}" ${umcChk}></td>
+                        <td align="left" style="padding:3px 6px;">${escapeHtml(c.coursename)} [${escapeHtml(c.coursecode)}]</td>
+                        <td align="center">${escapeHtml(c.in_th)}</td>
+                        <td align="center">${escapeHtml(c.in_pr)}</td>
+                        <td align="center">${escapeHtml(c.ith_grade)}</td>
+                        <td align="center">${escapeHtml(c.ipr_grade)}</td>
+                        <td align="center">${escapeHtml(c.gp)}</td>
+                        <td align="center">${escapeHtml(c.cp)}</td>
+                        <td align="center">${escapeHtml(c.gpa)}</td>
+                        <td align="center">${escapeHtml(c.ogpa)}</td>
+                        <td align="center">${escapeHtml(c.passed)}</td>
+                    </tr>`;
                 });
             }
-            
-            html += `</table>`;
+            html += '</tbody></table>';
             document.getElementById('studentDetailsContainer').innerHTML = html;
-            document.getElementById('lblTotalCourse').innerText = 'Total Course = ' + total;
-            document.getElementById('lblfailCourse').innerText = 'Fail Course = ' + fail;
+            document.getElementById('lblTotalCourse').textContent = 'Total Course = ' + total;
+            document.getElementById('lblfailCourse').textContent = 'Fail Course = ' + fail;
         });
 }
 
-function toggleInnerAll(source, studentId) {
-    var checkboxes = document.querySelectorAll('.chk-inner-' + studentId);
-    for (var i = 0; i < checkboxes.length; i++) {
-        checkboxes[i].checked = source.checked;
-    }
+function toggleInnerAll(src) {
+    document.querySelectorAll('.chk-umc').forEach(cb => { cb.checked = src.checked; });
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    {% if show_grids and (students or locked_students) %}
+    setTopFiltersDisabled(true);
+    {% endif %}
+});
 </script>
 {% endblock %}

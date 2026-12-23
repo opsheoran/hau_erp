@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} - Examination - CCS HAU ERP{% endblock %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">{{ heading }}</span>
+    </div>
+    <div style="padding:12px 15px;">
+        <form method="POST" id="certForm" action="{{ url_for(route_ep) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="log_id" id="hdnLogId" value="">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="17%">College</td><td class="colon">:</td>
+                    <td width="33%">
+                        <select name="college_id" id="ddlCollege" class="dropdown w-250" required onchange="onCertCollegeChange()">
+                            <option value="">-- Select College--</option>
+                            {% for c in colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="17%">Academic Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="ddlSession" class="dropdown w-250" required onchange="loadCertHistory()">
+                            <option value="">--Select Academic Session--</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="dropdown w-250" required onchange="onCertDegreeChange()">
+                            <option value="">--Select Degree--</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="ddlSemester" class="dropdown w-200" required onchange="onCertSemesterChange()">
+                            <option value="">--Select Class--</option>
+                            {% for sm in semesters %}
+                            <option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <input type="hidden" name="year_id" id="hdnYearId" value="{{ filters.year_id }}">
+                        <select id="ddlYear" class="dropdown w-200" disabled>
+                            <option value="">--Select Year--</option>
+                            {% for y in years %}
+                            <option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Month and Year</td><td class="colon">:</td>
+                    <td><input type="text" name="month_year" class="textbox w-200" placeholder="e.g. June, 2025." value="{{ filters.month_year }}"></td>
+                    <td class="vtext">Month and Year (Hindi)</td><td class="colon">:</td>
+                    <td><input type="text" name="month_year_h" class="textbox w-200" value="{{ filters.month_year_h }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Selection</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" id="ddlReportType" class="dropdown w-250" required>
+                            <option value="">-Select Report Type--</option>
+                            {% for code, label in cert_types %}
+                            <option value="{{ code }}" {% if filters.report_type == code or filters.report_type == label %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Enrollment No.</td><td class="colon">:</td>
+                    <td><input type="text" name="enrollment_no" class="textbox w-200" value="{{ filters.enrollment_no }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Format</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:12px;"><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
+                        <label><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' or not filters.report_format %}checked{% endif %}> PDF Format</label>
+                    </td>
+                    <td class="vtext">Serial Number</td><td class="colon">:</td>
+                    <td><input type="text" name="serial_no" class="textbox w-150" value="{{ filters.serial_no }}"></td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="submit" name="action" value="PRINT" formtarget="_blank" class="button-common">PRINT</button>
+                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <!-- Saved Certificate History Grid (exact live 8 columns) -->
+        <div style="margin-top:18px;">
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">Saved Certificate History (<span id="certHistCount">{{ cert_history|length }}</span>)</span>
+            </div>
+            <div style="max-height:400px; overflow-y:auto; border:1px solid #d4d4d4;">
+                <table class="table-grid-view" style="margin-top:0;">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px; text-align:center;">S.No.</th>
+                            <th>Title</th>
+                            <th>Degree</th>
+                            <th>College</th>
+                            <th style="width:70px; text-align:center;">Semester</th>
+                            <th style="width:130px; text-align:center;">Month Year</th>
+                            <th style="width:120px; text-align:center;">Download</th>
+                            <th style="width:65px; text-align:center;">Delete</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbCertHistory">
+                        {% for h in cert_history %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ h.title }}</td>
+                            <td>{{ h.degree }}</td>
+                            <td>{{ h.college }}</td>
+                            <td align="center">{{ h.semester }}</td>
+                            <td align="center">{{ h.month_year }}</td>
+                            <td align="center"><a href="javascript:void(0);" onclick="downloadCertLog('{{ h.id }}')" style="color:#1b3a5c; text-decoration:underline;">Download Report</a></td>
+                            <td align="center"><a href="javascript:void(0);" onclick="deleteCertLog('{{ h.id }}')" style="color:#c0392b;">Delete</a></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" align="center" style="padding:10px; color:#666;">Select College and Academic Session to view saved certificate print history.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CERT_LEVEL = "{{ level }}";
+const URL_DEGREES = "{{ url_for('examination.api_get_pg_cert_degrees') if is_pg else url_for('examination.get_all_degrees_for_college') }}";
+const URL_SEM_BASE = "{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}";
+const URL_YEAR_FOR_SEM = "{{ url_for('examination.get_year_for_semester') }}";
+const URL_CERT_HIST = "{{ url_for('examination.api_degree_cert_history') }}";
+
+async function onCertCollegeChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const degSel = document.getElementById('ddlDegree');
+    const semSel = document.getElementById('ddlSemester');
+    degSel.innerHTML = '<option value="">--Select Degree--</option>';
+    semSel.innerHTML = '<option value="">--Select Class--</option>';
+    document.getElementById('ddlYear').value = '';
+    document.getElementById('hdnYearId').value = '';
+    if (cid) {
+        const res = await fetch(`${URL_DEGREES}?college_id=${encodeURIComponent(cid)}`);
+        const data = await res.json();
+        data.forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d.id; opt.textContent = d.name;
+            degSel.appendChild(opt);
+        });
+    }
+    await loadCertHistory();
+}
+
+async function onCertDegreeChange() {
+    const did = document.getElementById('ddlDegree').value;
+    const semSel = document.getElementById('ddlSemester');
+    semSel.innerHTML = '<option value="">--Select Class--</option>';
+    document.getElementById('ddlYear').value = '';
+    document.getElementById('hdnYearId').value = '';
+    if (!did) return;
+    const url = URL_SEM_BASE.replace(/\/0$/, '/' + encodeURIComponent(did));
+    const res = await fetch(url);
+    const data = await res.json();
+    data.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id; opt.textContent = s.name;
+        semSel.appendChild(opt);
+    });
+}
+
+async function onCertSemesterChange() {
+    const semId = document.getElementById('ddlSemester').value;
+    const yrSel = document.getElementById('ddlYear');
+    const hdnYr = document.getElementById('hdnYearId');
+    yrSel.value = ''; hdnYr.value = '';
+    if (!semId) return;
+    const res = await fetch(`${URL_YEAR_FOR_SEM}?semester_id=${encodeURIComponent(semId)}`);
+    const data = await res.json();
+    if (data && data.id) {
+        yrSel.value = String(data.id);
+        hdnYr.value = String(data.id);
+    }
+}
+
+async function loadCertHistory() {
+    const cid = document.getElementById('ddlCollege').value;
+    const sid = document.getElementById('ddlSession').value;
+    const tb = document.getElementById('tbCertHistory');
+    const cnt = document.getElementById('certHistCount');
+    if (!cid || !sid) {
+        cnt.textContent = '0';
+        tb.innerHTML = '<tr><td colspan="8" align="center" style="padding:10px; color:#666;">Select College and Academic Session to view saved certificate print history.</td></tr>';
+        return;
+    }
+    const res = await fetch(`${URL_CERT_HIST}?level=${encodeURIComponent(CERT_LEVEL)}&college_id=${encodeURIComponent(cid)}&session_id=${encodeURIComponent(sid)}`);
+    const data = await res.json();
+    cnt.textContent = String((data || []).length);
+    if (!data || !data.length) {
+        tb.innerHTML = '<tr><td colspan="8" align="center" style="padding:10px; color:#666;">No saved certificate history found for selected College and Academic Session.</td></tr>';
+        return;
+    }
+    tb.innerHTML = data.map((h, i) => `
+        <tr class="${i % 2 ? 'item-style-alt' : 'item-style'}">
+            <td align="center">${i + 1}</td>
+            <td>${h.title}</td>
+            <td>${h.degree}</td>
+            <td>${h.college}</td>
+            <td align="center">${h.semester}</td>
+            <td align="center">${h.month_year}</td>
+            <td align="center"><a href="javascript:void(0);" onclick="downloadCertLog('${h.id}')" style="color:#1b3a5c; text-decoration:underline;">Download Report</a></td>
+            <td align="center"><a href="javascript:void(0);" onclick="deleteCertLog('${h.id}')" style="color:#c0392b;">Delete</a></td>
+        </tr>
+    `).join('');
+}
+
+function downloadCertLog(lid) {
+    const f = document.getElementById('certForm');
+    document.getElementById('hdnLogId').value = lid;
+    const inp = document.createElement('input');
+    inp.type = 'hidden'; inp.name = 'action'; inp.value = 'DOWNLOAD_LOG';
+    f.appendChild(inp);
+    const oldTarget = f.target;
+    const oldNoVal = f.noValidate;
+    f.target = '_blank';
+    f.noValidate = true;
+    f.submit();
+    f.target = oldTarget;
+    f.noValidate = oldNoVal;
+    f.removeChild(inp);
+}
+
+function deleteCertLog(lid) {
+    if (!confirm('Delete this saved certificate log entry?')) return;
+    const f = document.getElementById('certForm');
+    document.getElementById('hdnLogId').value = lid;
+    const inp = document.createElement('input');
+    inp.type = 'hidden'; inp.name = 'action'; inp.value = 'DELETE_LOG';
+    f.appendChild(inp);
+    f.noValidate = true;
+    f.submit();
+}
+</script>
+{% endblock %}

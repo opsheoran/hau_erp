@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Student Certificate Report - Examination - CCS HAU ERP{% endblock %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Student Certificate Report</span>
+    </div>
+    <div style="padding:12px 15px;">
+        <form method="POST" action="{{ url_for('examination.student_certificate_report') }}" target="_blank">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">Enrollment No</td><td class="colon">:</td>
+                    <td width="34%"><input type="text" name="enrollment_no" class="textbox w-200" value="{{ filters.enrollment_no }}" required></td>
+                    <td class="vtext" width="16%">Serial No</td><td class="colon">:</td>
+                    <td><input type="text" name="serial_no" class="textbox w-150" value="{{ filters.serial_no }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Selection</td><td class="colon">:</td>
+                    <td>
+                        <select name="report_type" class="dropdown w-200">
+                            <option value="">-Select Report Type--</option>
+                            <option value="Transcript" {% if filters.report_type == 'Transcript' %}selected{% endif %}>Transcript</option>
+                            <option value="OtherCertificate" {% if filters.report_type == 'OtherCertificate' %}selected{% endif %}>+1&amp;+2Certificate</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Report Format</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="EXCEL" {% if filters.report_format == 'EXCEL' %}checked{% endif %}> Excel Format</label>
+                        <label><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' or not filters.report_format %}checked{% endif %}> PDF Format</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="submit" name="action" value="VIEW" class="button-common">View</button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+{% endblock %}

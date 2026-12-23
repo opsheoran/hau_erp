@@ -107,8 +107,9 @@
     box-shadow: 0 2px 6px rgba(0,0,0,0.06);
   }
   .acad-chart-head {
-    background: #2d5a27;
-    color: #fff;
+    background: #dce8f5;
+    color: #1b3a5c;
+    border-bottom: 1px solid #b8cde3;
     font-weight: bold;
     font-size: 11.5px;
     padding: 7px 12px;
@@ -116,8 +117,8 @@
     justify-content: space-between;
     align-items: center;
   }
-  .acad-chart-head.blue { background: #3c8dbc; }
-  .acad-chart-head.teal { background: #00897b; }
+  .acad-chart-head.blue { background: #e3edf8; color: #1b3a5c; }
+  .acad-chart-head.teal { background: #e1eef2; color: #174552; }
   .acad-chart-body {
     padding: 8px 10px;
     min-height: 310px;
@@ -138,7 +139,10 @@
           Showing Academic Session: <strong id="lblActiveSession">{{ stats.session_name }}</strong>
         </span>
       </div>
-      <span id="dashStatusMsg" style="font-size:10.5px; color:#2d5a27; font-weight:bold;"></span>
+      <span style="display:inline-flex; align-items:center; gap:8px;">
+        <span id="dashStatusMsg" style="font-size:10.5px; color:#1b3a5c; font-weight:bold;"></span>
+        <a href="{{ url_for('examination.nirf_dashboard') }}" style="background:#fff; color:#1b3a5c; border:1px solid #8fb1d4; border-radius:4px; padding:3px 10px; font-size:10.5px; font-weight:bold; text-decoration:none;">&#127891; Degree Completed &amp; NIRF Stats &rarr;</a>
+      </span>
     </div>
     <form id="acadDashForm" method="GET" action="{{ url_for('academics.dashboard') }}" class="acad-criteria-body">
       <div class="acad-field">

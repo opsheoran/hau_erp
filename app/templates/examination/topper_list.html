@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}College Subject Wise Topper List - Examination - CCS HAU ERP{% endblock %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">College/Subject Wise Topper List</span>
+    </div>
+    <div style="padding:12px 15px;">
+        <form method="POST" action="{{ url_for('examination.topper_list') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="college_id" id="ddlCollege" class="dropdown w-250" required onchange="onTopCollegeChange()">
+                            <option value="">-- Select College--</option>
+                            {% for c in colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Current Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="ddlSession" class="dropdown w-250" required onchange="loadTopCourses()">
+                            <option value="">--Select Current Session--</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="dropdown w-250" required onchange="onTopDegreeChange()">
+                            <option value="">--Select Degree--</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="ddlSemester" class="dropdown w-200" required onchange="loadTopCourses()">
+                            <option value="">-- Select Class--</option>
+                            {% for sm in semesters %}
+                            <option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext" style="vertical-align:top; padding-top:6px;">Course</td>
+                    <td class="colon" style="vertical-align:top; padding-top:6px;">:</td>
+                    <td colspan="4">
+                        <div id="courseChecklistBox" style="max-height:130px; overflow-y:auto; border:1px solid #ccc; padding:6px 10px; background:#fff; display:grid; grid-template-columns:repeat(2, minmax(220px, 1fr)); gap:4px 12px; font-size:11px;">
+                            {% for cr in avail_courses %}
+                            <label style="cursor:pointer;">
+                                <input type="checkbox" name="course_id[]" value="{{ cr.id }}"
+                                       {% if (not selected_courses) or (cr.id|string in selected_courses) %}checked{% endif %}>
+                                {{ cr.name }}
+                            </label>
+                            {% else %}
+                            <span style="color:#777;">Select College, Current Session, Degree &amp; Class to load courses.</span>
+                            {% endfor %}
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="submit" name="action" value="GET_STUDENTS" class="button-common">GET STUDENTS</button>
+                        <a href="{{ url_for('examination.topper_list') }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:6px;">RESET</a>
+                        <button type="submit" name="action" value="PDF" formtarget="_blank" class="button-common" style="margin-left:8px;">PRINT PDF</button>
+                        <button type="submit" name="action" value="EXCEL" class="button-common" style="margin-left:4px;">EXPORT EXCEL</button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:16px;">
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">Topper List{% if rows %} ({{ rows|length }}){% endif %}</span>
+            </div>
+            <div style="max-height:460px; overflow-y:auto; border:1px solid #d4d4d4;">
+                <table class="table-grid-view" style="margin-top:0;">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px; text-align:center;">S.No.</th>
+                            <th style="width:105px;">Title</th>
+                            <th>Course Name</th>
+                            <th style="width:130px;">Admission Number</th>
+                            <th style="width:170px;">Student Name</th>
+                            <th>Degree</th>
+                            <th style="width:70px; text-align:center;">Semester</th>
+                            <th style="width:90px; text-align:center;">Grade Point</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ r.title }}</td>
+                            <td>{{ r.course_disp }}</td>
+                            <td>{{ r.enrollmentno }}</td>
+                            <td>{{ r.fullname }}</td>
+                            <td>{{ r.degreename }}</td>
+                            <td align="center">{{ r.sem_no }}</td>
+                            <td align="center"><b>{{ '%.2f'|format(r.gp or 0) }}</b></td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" align="center" style="padding:10px; color:#666;">Select filters and click GET STUDENTS.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const URL_ALL_DEGREES = "{{ url_for('examination.get_all_degrees_for_college') }}";
+const URL_SEM_BASE = "{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}";
+const URL_TOP_COURSES = "{{ url_for('examination.api_topper_courses') }}";
+
+async function onTopCollegeChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const degSel = document.getElementById('ddlDegree');
+    const semSel = document.getElementById('ddlSemester');
+    degSel.innerHTML = '<option value="">--Select Degree--</option>';
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    document.getElementById('courseChecklistBox').innerHTML = '<span style="color:#777;">Select College, Current Session, Degree &amp; Class to load courses.</span>';
+    if (!cid) return;
+    const res = await fetch(`${URL_ALL_DEGREES}?college_id=${encodeURIComponent(cid)}`);
+    const data = await res.json();
+    data.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id; opt.textContent = d.name;
+        degSel.appendChild(opt);
+    });
+}
+
+async function onTopDegreeChange() {
+    const did = document.getElementById('ddlDegree').value;
+    const semSel = document.getElementById('ddlSemester');
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    document.getElementById('courseChecklistBox').innerHTML = '<span style="color:#777;">Select Class to load courses.</span>';
+    if (!did) return;
+    const url = URL_SEM_BASE.replace(/\/0$/, '/' + encodeURIComponent(did));
+    const res = await fetch(url);
+    const data = await res.json();
+    data.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id; opt.textContent = s.name;
+        semSel.appendChild(opt);
+    });
+}
+
+async function loadTopCourses() {
+    const cid = document.getElementById('ddlCollege').value;
+    const sid = document.getElementById('ddlSession').value;
+    const did = document.getElementById('ddlDegree').value;
+    const sem = document.getElementById('ddlSemester').value;
+    const box = document.getElementById('courseChecklistBox');
+    if (!sid || !did || !sem) return;
+    box.innerHTML = '<span style="color:#777;">Loading courses...</span>';
+    const res = await fetch(`${URL_TOP_COURSES}?college_id=${encodeURIComponent(cid)}&session_id=${encodeURIComponent(sid)}&degree_id=${encodeURIComponent(did)}&semester_id=${encodeURIComponent(sem)}`);
+    const data = await res.json();
+    if (!data || !data.length) {
+        box.innerHTML = '<span style="color:#777;">No courses found.</span>';
+        return;
+    }
+    box.innerHTML = data.map(c => `<label style="cursor:pointer;"><input type="checkbox" name="course_id[]" value="${c.id}" checked> ${c.name}</label>`).join('');
+}
+</script>
+{% endblock %}

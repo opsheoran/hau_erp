@@ -1,355 +1,259 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="hau-card ajax-card">
+    <form method="POST" id="batchForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="SAVE">
+        <input type="hidden" name="pk_id" id="pk_id">
 
-<!-- SAVE FORM -->
-<form method="POST" id="batchForm">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="action" value="SAVE">
-    <input type="hidden" name="pk_id" id="pk_id">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tableheading" colspan="6">
+                        <span class="mainheadingborderbottom">Class Batch Master</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="8"></td></tr>
 
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-        <tbody>
-            <tr>
-                <td class="tableheading" colspan="6">
-                    <span class="mainheadingborderbottom">Class Batch Master</span>
-                </td>
-            </tr>
-            <tr><td colspan="6" height="10"></td></tr>
+                <tr>
+                    <td class="vtext" width="15%">College</td>
+                    <td class="colon">:</td>
+                    <td width="35%">
+                        <select name="college_id" id="b_college" class="dropdown w-250" required onchange="onBatchCollegeChange()">
+                            <option value="">-- Select College --</option>
+                            {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="15%">Academic Session</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="b_session" class="dropdown w-200" required>
+                            <option value="">-- Select Academic Session --</option>
+                            {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
 
-            <tr>
-                <td class="vtext" width="15%">College</td>
-                <td class="colon">:</td>
-                <td width="30%">
-                    <select name="college_id" id="b_college" class="textbox w-250" required>
-                        <option value="">-- Select College --</option>
-                        {% for c in lookups.colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
-                    </select> <span class="required">*</span>
-                </td>
-                <td class="vtext" width="15%">Academic Session</td>
-                <td class="colon">:</td>
-                <td width="35%">
-                    <select name="session_id" id="b_session" class="textbox w-200" required>
-                        <option value="">-- Select Academic Session --</option>
-                        {% for s in lookups.sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-                    </select> <span class="required">*</span>
-                </td>
-            </tr>
+                <tr>
+                    <td class="vtext">Degree</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="b_degree" class="dropdown w-250" required onchange="onBatchDegreeChange()">
+                            <option value="">-- Select Degree --</option>
+                        </select> <span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="sem_id" id="b_sem" class="dropdown w-150" required>
+                            <option value="">--Select Class--</option>
+                        </select> <span class="required">*</span>
+                    </td>
+                </tr>
 
-            <tr>
-                <td class="vtext">Degree</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="degree_id" id="b_degree" class="textbox w-250" required>
-                        <option value="">-- Select Degree --</option>
-                    </select> <span class="required">*</span>
-                </td>
-                <td class="vtext">Class</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="sem_id" id="b_sem" class="textbox w-150" required>
-                        <option value="">--Select Class--</option>
-                    </select> <span class="required">*</span>
-                </td>
-            </tr>
+                <tr>
+                    <td class="vtext">Theory/Practical</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="type" id="b_type" class="dropdown w-150">
+                            <option value="T">Theory</option>
+                            <option value="P">Practical</option>
+                        </select>
+                    </td>
+                    <td class="vtext">Specialization</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="b_branch" class="dropdown w-250">
+                            <option value="">-- Select Specialization --</option>
+                        </select>
+                    </td>
+                </tr>
 
-            <tr>
-                <td class="vtext">Theory/Practical</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="type" id="b_type" class="textbox w-150">
-                        {% for t in lookups.batch_types %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
-                    </select>
-                </td>
-                <td class="vtext">Specialization</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="branch_id" id="b_branch" class="textbox w-250">
-                        <option value="">-- Select Specialization --</option>
-                    </select>
-                </td>
-            </tr>
+                <tr>
+                    <td class="vtext">Number of Batches</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <input type="number" name="count" id="b_count" min="1" max="20" class="textbox w-100" required oninput="renderBatchDetailRows()">
+                        <span class="required">*</span>
+                    </td>
+                </tr>
 
-            <tr>
-                <td class="vtext">Number of Batches</td>
-                <td class="colon">:</td>
-                <td>
-                    <input type="number" name="count" id="b_count" min="1" max="9" class="textbox w-100" value="1" required>
-                    <span class="required">*</span>
-                </td>
-                <td colspan="3"></td>
-            </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:8px;">
+                        <input type="button" value="VIEW" class="button-common" onclick="renderBatchDetailRows(true)">
+                        <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:6px;">
+                    </td>
+                </tr>
 
-            <tr><td colspan="6" height="15"></td></tr>
+                <tr><td colspan="6" height="10"></td></tr>
+                <tr>
+                    <td class="tablesubheading" colspan="6">
+                        <span class="subheadingborderbottom">Batch Detail</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="6" style="padding: 6px;">
+                        <div id="batchDetailWrap" style="display:none;">
+                            <table class="table-grid-view" width="60%">
+                                <thead>
+                                    <tr class="header-style">
+                                        <th width="15%">S. No.</th>
+                                        <th>Name Of Batches</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="batchDetailBody"></tbody>
+                            </table>
+                            <div style="margin-top:8px;">
+                                <input type="submit" value="SAVE" id="btnSave" class="button-common">
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
 
-            <tr>
-                <td colspan="2"></td>
-                <td colspan="4">
-                    <input type="button" value="VIEW" class="button-common" onclick="loadBatchList()">
-                    <input type="submit" value="SAVE" id="btnSave" class="button-common" style="margin-left:8px;">
-                    <input type="button" value="RESET" class="button-common" onclick="resetForm()" style="margin-left:8px;">
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</form>
+    <div style="margin-top: 14px;">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="tablesubheading" colspan="6">
+                        <span class="subheadingborderbottom">List of Session Wise Batches</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="6"></td></tr>
+                <tr>
+                    <td colspan="6">
+                        <table class="table-grid-view" width="100%" id="batchList">
+                            <thead>
+                                <tr class="header-style">
+                                    <th width="5%">S.No.</th>
+                                    <th width="25%">College</th>
+                                    <th width="10%">Academic Session</th>
+                                    <th width="20%">Degree</th>
+                                    <th width="6%">Class</th>
+                                    <th width="12%">Specialization</th>
+                                    <th width="8%">TheoryPractical</th>
+                                    <th width="6%">No. of Batches</th>
+                                    <th width="4%">EDIT</th>
+                                    <th width="4%">DELETE</th>
+                                </tr>
+                            </thead>
+                            <tbody id="batchListBody">
+                                {% for item in items %}
+                                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="left">
+                                    <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                                    <td>{{ item.collegename }}</td>
+                                    <td align="center">{{ item.sessionname }}</td>
+                                    <td>{{ item.degreename }}</td>
+                                    <td align="center">{{ item.semester_roman }}</td>
+                                    <td>{{ item.specialization or '' }}</td>
+                                    <td align="center">{{ item.theory_practical_label }}</td>
+                                    <td align="center">{{ item.no_of_batch }}</td>
+                                    <td align="center">
+                                        <a href="javascript:void(0)" onclick='editB({{ item|tojson }})' title="Edit">
+                                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:0;">
+                                        </a>
+                                    </td>
+                                    <td align="center">
+                                        <form method="POST" onsubmit="return confirm('Delete this record?');" style="display:inline;">
+                                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="action" value="DELETE">
+                                            <input type="hidden" name="id" value="{{ item.pk_batchid }}">
+                                            <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
 
-<br>
+                        {% if pagination.total_pages > 1 %}
+                        {% include "includes/pagination.html" %}
+                        {% endif %}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
 
-<!-- LIST VIEW -->
-<table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-    <tbody>
-        <tr>
-            <td class="tablesubheading" colspan="6">
-                <span class="subheadingborderbottom">List of Session Wise Batches</span>
-            </td>
-        </tr>
-        <tr><td colspan="6" height="10"></td></tr>
-        <tr>
-            <td colspan="6">
-                <table class="table-grid-view" width="100%" id="batchList">
-                    <thead>
-                        <tr class="header-style">
-                            <th width="5%">S.No.</th>
-                            <th width="28%">College</th>
-                            <th width="10%">Academic Session</th>
-                            <th width="20%">Degree</th>
-                            <th width="7%">Class</th>
-                            <th width="12%">Specialization</th>
-                            <th width="8%">TheoryPractical</th>
-                            <th width="8%">No. of Batches</th>
-                            <th width="5%">EDIT</th>
-                            <th width="5%">DELETE</th>
-                        </tr>
-                    </thead>
-                    <tbody id="batchListBody">
-                        {% for item in items %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="left">
-                            <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
-                            <td>{{ item.collegename }}</td>
-                            <td>{{ item.sessionname }}</td>
-                            <td>{{ item.degreename }}</td>
-                            <td align="center">{{ item.semester_roman }}</td>
-                            <td>{{ item.specialization or '' }}</td>
-                            <td align="center">{{ item.theory_practical_label }}</td>
-                            <td align="center">{{ item.no_of_batch }}</td>
-                            <td align="center">
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" style="cursor:pointer" onclick='editB({{ item|tojson }})'>
-                            </td>
-                            <td align="center">
-                                <form method="POST" onsubmit="return confirm('Delete this record?');" style="display:inline;">
-                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="action" value="DELETE">
-                                    <input type="hidden" name="id" value="{{ item.pk_batchid }}">
-                                    <input type="image" src="{{ url_for('static', filename='images/delete.gif') }}" alt="Delete">
-                                </form>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-
-                {% if pagination.total_pages > 1 %}
-                <div id="batchPager">
-                    {% include "includes/pagination.html" %}
-                </div>
-                {% endif %}
-            </td>
-        </tr>
-    </tbody>
-</table>
-
+{% block extra_js %}
 <script>
-const BATCH_EDIT_ICON = "{{ url_for('static', filename='images/Edit.gif') }}";
-const BATCH_DEL_ICON = "{{ url_for('static', filename='images/delete.gif') }}";
-const BATCH_CSRF = "{{ csrf_token }}";
-
-function setDegreeOptions(degrees) {
-    const degree = document.getElementById('b_degree');
-    degree.length = 0;
-    degree.appendChild(new Option('-- Select Degree --', ''));
-    degrees.forEach(d => degree.appendChild(new Option(d.name || d.degreename || '', d.id || d.pk_degreeid)));
+async function onBatchCollegeChange() {
+    const cid = document.getElementById('b_college').value;
+    const dSel = document.getElementById('b_degree');
+    const sSel = document.getElementById('b_sem');
+    const bSel = document.getElementById('b_branch');
+    dSel.innerHTML = '<option value="">-- Select Degree --</option>';
+    sSel.innerHTML = '<option value="">--Select Class--</option>';
+    bSel.innerHTML = '<option value="">-- Select Specialization --</option>';
+    if (!cid) return;
+    const rows = await (await fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')).json();
+    (rows || []).forEach(d => dSel.appendChild(new Option(d.name || d.degreename || '', d.id || d.pk_degreeid)));
 }
 
-function setSemesterOptions(semesters) {
-    const sem = document.getElementById('b_sem');
-    sem.length = 0;
-    sem.appendChild(new Option('--Select Class--', ''));
-    semesters.forEach(s => sem.appendChild(new Option(s.name || s.semester_roman || '', s.id || s.pk_semesterid)));
+async function onBatchDegreeChange() {
+    const cid = document.getElementById('b_college').value;
+    const did = document.getElementById('b_degree').value;
+    const sSel = document.getElementById('b_sem');
+    const bSel = document.getElementById('b_branch');
+    sSel.innerHTML = '<option value="">--Select Class--</option>';
+    bSel.innerHTML = '<option value="">-- Select Specialization --</option>';
+    if (!did) return;
+    const [sems, brs] = await Promise.all([
+        fetch('/academics/api/get_degree_semesters/' + encodeURIComponent(did))
+            .then(r => r.ok ? r.json() : [])
+            .catch(() => []),
+        cid
+            ? fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degree/' + encodeURIComponent(did) + '/branches')
+                .then(r => r.ok ? r.json() : [])
+                .catch(() => [])
+            : Promise.resolve([])
+    ]);
+    (sems || []).forEach(s => sSel.appendChild(new Option((s.name || s.semester_roman || '').trim(), s.id || s.pk_semesterid)));
+    (brs || []).forEach(b => bSel.appendChild(new Option((b.name || b.Branchname || '').trim(), b.id || b.Pk_BranchId)));
 }
 
-function setBranchOptions(branches) {
-    const br = document.getElementById('b_branch');
-    br.length = 0;
-    br.appendChild(new Option('-- Select Specialization --', ''));
-    branches.forEach(b => br.appendChild(new Option(b.name || '', b.id)));
-}
-
-function _cell(text, align) {
-    const td = document.createElement('td');
-    if (align) td.setAttribute('align', align);
-    td.textContent = text !== null && text !== undefined ? String(text) : '';
-    return td;
-}
-
-function renderBatchList(items) {
-    const tbody = document.getElementById('batchListBody');
-    tbody.textContent = '';
-    if (!Array.isArray(items) || items.length === 0) {
-        const tr = document.createElement('tr');
-        tr.className = 'item-style';
-        const td = document.createElement('td');
-        td.colSpan = 10;
-        td.setAttribute('align', 'center');
-        td.textContent = 'No records found.';
-        tr.appendChild(td);
-        tbody.appendChild(tr);
-        return;
+function renderBatchDetailRows(explicitNames) {
+    const cnt = parseInt(document.getElementById('b_count').value || '0', 10);
+    const wrap = document.getElementById('batchDetailWrap');
+    const tbody = document.getElementById('batchDetailBody');
+    const names = Array.isArray(explicitNames) ? explicitNames : [];
+    const total = names.length > 0 ? names.length : cnt;
+    if (!total || total < 1) { wrap.style.display = 'none'; tbody.replaceChildren(); return; }
+    tbody.replaceChildren();
+    for (let i = 0; i < total; i++) {
+        const tr = tbody.insertRow();
+        tr.className = i % 2 === 0 ? 'item-style' : 'item-style-alt';
+        const val = names[i] ? (names[i].name_of_batch || names[i]) : ('Batch ' + (i + 1));
+        tr.innerHTML = `<td align="center">${i + 1}</td><td><input type="text" name="batch_name[]" class="textbox w-250" value="${String(val).replace(/"/g, '&quot;')}" required></td>`;
     }
-    items.forEach(function(item, idx) {
-        const tr = document.createElement('tr');
-        tr.className = idx % 2 === 0 ? 'item-style' : 'item-style-alt';
-        tr.appendChild(_cell(idx + 1, 'center'));
-        tr.appendChild(_cell(item.collegename || ''));
-        tr.appendChild(_cell(item.sessionname || ''));
-        tr.appendChild(_cell(item.degreename || ''));
-        tr.appendChild(_cell(item.semester_roman || '', 'center'));
-        tr.appendChild(_cell(item.specialization || ''));
-        tr.appendChild(_cell(item.theory_practical_label || '', 'center'));
-        tr.appendChild(_cell(item.no_of_batch || '', 'center'));
-
-        const tdEdit = document.createElement('td');
-        tdEdit.setAttribute('align', 'center');
-        const editImg = document.createElement('img');
-        editImg.src = BATCH_EDIT_ICON;
-        editImg.alt = 'Edit';
-        editImg.style.cursor = 'pointer';
-        editImg.addEventListener('click', function() { editB(item); });
-        tdEdit.appendChild(editImg);
-        tr.appendChild(tdEdit);
-
-        const tdDel = document.createElement('td');
-        tdDel.setAttribute('align', 'center');
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.style.display = 'inline';
-        form.addEventListener('submit', function(ev) {
-            if (!confirm('Delete this record?')) ev.preventDefault();
-        });
-        const hCsrf = document.createElement('input');
-        hCsrf.type = 'hidden'; hCsrf.name = '_csrf_token'; hCsrf.value = BATCH_CSRF;
-        const hAct = document.createElement('input');
-        hAct.type = 'hidden'; hAct.name = 'action'; hAct.value = 'DELETE';
-        const hId = document.createElement('input');
-        hId.type = 'hidden'; hId.name = 'id'; hId.value = item.pk_batchid;
-        const delBtn = document.createElement('input');
-        delBtn.type = 'image'; delBtn.src = BATCH_DEL_ICON; delBtn.alt = 'Delete';
-        form.appendChild(hCsrf);
-        form.appendChild(hAct);
-        form.appendChild(hId);
-        form.appendChild(delBtn);
-        tdDel.appendChild(form);
-        tr.appendChild(tdDel);
-
-        tbody.appendChild(tr);
-    });
+    wrap.style.display = 'block';
 }
 
-async function loadDegrees() {
-    const collegeId = document.getElementById('b_college').value;
-    const sessionId = document.getElementById('b_session').value;
-    if (!collegeId || !sessionId) {
-        setDegreeOptions([]);
-        setSemesterOptions([]);
-        setBranchOptions([]);
-        return;
-    }
-    const res = await fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`);
-    const data = await res.json();
-    setDegreeOptions(Array.isArray(data) ? data : []);
-    setSemesterOptions([]);
-    setBranchOptions([]);
-}
-
-async function loadSemesters() {
-    const degreeId = document.getElementById('b_degree').value;
-    if (!degreeId) {
-        setSemesterOptions([]);
-        setBranchOptions([]);
-        return;
-    }
-    const res = await fetch(`/academics/api/get_degree_semesters/${encodeURIComponent(degreeId)}`);
-    const data = await res.json();
-    setSemesterOptions(Array.isArray(data) ? data : []);
-}
-
-async function loadBranches() {
-    const collegeId = document.getElementById('b_college').value;
-    const degreeId = document.getElementById('b_degree').value;
-    if (!collegeId || !degreeId) {
-        setBranchOptions([]);
-        return;
-    }
-    const res = await fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degree/${encodeURIComponent(degreeId)}/branches`);
-    const data = await res.json();
-    setBranchOptions(Array.isArray(data) ? data : []);
-}
-
-async function loadBatchList() {
-    const params = new URLSearchParams({
-        college_id: document.getElementById('b_college').value || '',
-        session_id: document.getElementById('b_session').value || '',
-        degree_id: document.getElementById('b_degree').value || '',
-        semester_id: document.getElementById('b_sem').value || ''
-    });
-    const res = await fetch(`/academics/api/batches?${params.toString()}`);
-    const data = await res.json();
-    const pager = document.getElementById('batchPager');
-    if (pager) pager.style.display = 'none';
-    renderBatchList(data);
-}
-
-function editB(item) {
+async function editB(item) {
     document.getElementById('pk_id').value = item.pk_batchid;
-    document.getElementById('b_college').value = item.fk_collegeid;
-    document.getElementById('b_session').value = item.fk_sessionid;
-    loadDegrees().then(() => {
-        document.getElementById('b_degree').value = item.fk_degreeid;
-        loadSemesters().then(() => {
-            const sem = document.getElementById('b_sem');
-            sem.value = item.fk_semesterid;
-            if (!sem.value && item.semester_roman) {
-                const opt = Array.from(sem.options).find(o => o.textContent.trim() === item.semester_roman.trim());
-                if (opt) sem.value = opt.value;
-            }
-        });
-        loadBranches().then(() => {
-            document.getElementById('b_branch').value = item.fk_branchid || '';
-        });
-    });
-    document.getElementById('b_type').value = item.theory_practical_value || item.theory_practical || '';
-    document.getElementById('b_count').value = item.no_of_batch;
+    document.getElementById('b_college').value = item.fk_collegeid || '';
+    document.getElementById('b_session').value = item.fk_sessionid || '';
+    await onBatchCollegeChange();
+    document.getElementById('b_degree').value = item.fk_degreeid || '';
+    await onBatchDegreeChange();
+    document.getElementById('b_sem').value = item.fk_semesterid || '';
+    document.getElementById('b_branch').value = item.fk_branchid || '';
+    const tp = String(item.theory_practical_value || item.theory_Practical || 'T').trim().toUpperCase();
+    document.getElementById('b_type').value = tp.startsWith('P') ? 'P' : 'T';
+    document.getElementById('b_count').value = item.no_of_batch || 1;
+    const dtls = await (await fetch('/academics/api/batch_details/' + encodeURIComponent(item.pk_batchid))).json();
+    renderBatchDetailRows(dtls && dtls.length ? dtls : null);
     document.getElementById('btnSave').value = 'UPDATE';
     window.scrollTo(0, 0);
 }
 
 function resetForm() {
-    document.getElementById('pk_id').value = '';
-    document.getElementById('batchForm').reset();
-    document.getElementById('btnSave').value = 'SAVE';
+    window.location.href = "{{ url_for('academics.batch_master') }}";
 }
-
-document.getElementById('b_college').addEventListener('change', function() {
-    loadDegrees();
-    loadBatchList();
-});
-document.getElementById('b_session').addEventListener('change', function() {
-    loadDegrees();
-    loadBatchList();
-});
-document.getElementById('b_degree').addEventListener('change', function() {
-    loadSemesters();
-    loadBranches();
-});
-document.getElementById('b_sem').addEventListener('change', loadBatchList);
 </script>
 {% endblock %}

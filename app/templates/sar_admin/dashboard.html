@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+  .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .mod-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
+  .mod-field label { font-weight: bold; color: #333; white-space: nowrap; }
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1150px) { .mod-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .mod-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 10px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+  .mod-kpi-val { font-size: 17px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; }
+  .mod-chart-body { padding: 8px 10px; min-height: 295px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mod-dash-wrap">
+  <div class="mod-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>SAR / APAR Module Dashboard — Self-Appraisal &amp; Evaluation Analytics</span>
+      <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+    </div>
+    <div class="mod-filter-body">
+      <div class="mod-field">
+        <label for="fFin">Financial Year :</label>
+        <select id="fFin" class="dropdown w-200">
+          <option value="">-- All Years --</option>
+          {% for f in fin_years %}
+          <option value="{{ f.id }}" {% if f.id == default_fin %}selected{% endif %}>{{ f.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fCat">Employee Category :</label>
+        <select id="fCat" class="dropdown w-200">
+          <option value="0">-- All Categories --</option>
+          {% for c in categories %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="button" class="button-common" onclick="loadSarDash()">VIEW</button>
+      <button type="button" class="button-common" onclick="resetSarDash()">RESET</button>
+    </div>
+  </div>
+
+  <div class="mod-kpi-row">
+    <div class="mod-kpi-card">
+      <div class="mod-kpi-lbl">SAR Submissions</div>
+      <div class="mod-kpi-val" id="kSar">-</div>
+      <div class="mod-kpi-sub" id="kEmpSub">Unique employees</div>
+    </div>
+    <div class="mod-kpi-card green">
+      <div class="mod-kpi-lbl">Approved Stages</div>
+      <div class="mod-kpi-val" id="kOk">-</div>
+      <div class="mod-kpi-sub">Completed reviews</div>
+    </div>
+    <div class="mod-kpi-card amber">
+      <div class="mod-kpi-lbl">Pending Reviews</div>
+      <div class="mod-kpi-val" id="kPend">-</div>
+      <div class="mod-kpi-sub">Awaiting evaluation</div>
+    </div>
+    <div class="mod-kpi-card teal">
+      <div class="mod-kpi-lbl">Non-Teaching ACRs</div>
+      <div class="mod-kpi-val" id="kNT">-</div>
+      <div class="mod-kpi-sub">Submitted in filter</div>
+    </div>
+    <div class="mod-kpi-card indigo">
+      <div class="mod-kpi-lbl">Total Activities</div>
+      <div class="mod-kpi-val" id="kAct">-</div>
+      <div class="mod-kpi-sub">All SAR activity records</div>
+    </div>
+    <div class="mod-kpi-card rose">
+      <div class="mod-kpi-lbl">NAAS Publications</div>
+      <div class="mod-kpi-val" id="kPub">-</div>
+      <div class="mod-kpi-sub">Research publications</div>
+    </div>
+  </div>
+
+  <div class="mod-charts-grid">
+    <div class="mod-chart-card">
+      <div class="mod-chart-head">Year-wise SAR Submissions Trend</div>
+      <div class="mod-chart-body"><div id="chFy" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head">Workflow Evaluation Status (Approved vs Pending)</div>
+      <div class="mod-chart-body"><div id="chStatus" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head">Academic Activity Records by Domain</div>
+      <div class="mod-chart-body"><div id="chAct" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head">SAR Submissions by Employee Category</div>
+      <div class="mod-chart-body"><div id="chCat" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head">Reporting Officer Grading Distribution</div>
+      <div class="mod-chart-body"><div id="chGrades" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head">Top DDOs by SAR Submissions</div>
+      <div class="mod-chart-body"><div id="chDdos" style="height:290px;"></div></div>
+    </div>
+  </div>
+
+  <div class="mod-chart-card">
+    <div class="mod-chart-head">DDO-wise SAR Submission Summary</div>
+    <div style="padding:10px; overflow-x:auto;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr><th style="width:6%;">S.No.</th><th style="text-align:left;">DDO / Office</th><th style="text-align:right;">Unique Employees</th><th style="text-align:right;">SAR Submissions</th></tr>
+        </thead>
+        <tbody id="sarTableBody"><tr><td colspan="4" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const DEFAULT_SAR_FIN = "{{ default_fin }}";
+function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
+
+function loadSarDash() {
+  const st = document.getElementById('dashStatus');
+  st.textContent = 'Loading...';
+  const qs = new URLSearchParams({
+    fin_id: document.getElementById('fFin').value,
+    cat_id: document.getElementById('fCat').value
+  });
+  fetch('/sar_admin/api/dashboard_stats?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      st.textContent = 'Updated';
+      const k = d.kpi || {};
+      document.getElementById('kSar').textContent = fmtNum(k.total_sar);
+      document.getElementById('kEmpSub').textContent = fmtNum(k.unique_emp) + ' unique employees';
+      document.getElementById('kOk').textContent = fmtNum(k.ok_txn);
+      document.getElementById('kPend').textContent = fmtNum(k.pend_txn);
+      document.getElementById('kNT').textContent = fmtNum(k.nt_cnt);
+      document.getElementById('kAct').textContent = fmtNum(k.total_activities);
+      document.getElementById('kPub').textContent = fmtNum(k.pub_cnt);
+
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+      Highcharts.chart('chFy', {
+        chart: { type: 'areaspline' }, title: { text: '' },
+        xAxis: { categories: (d.fy_trend || {}).categories || [] },
+        yAxis: { title: { text: 'Submissions' }, min: 0 }, legend: { enabled: false },
+        series: [{ name: 'SARs', data: (d.fy_trend || {}).counts || [], color: '#2563eb', fillOpacity: 0.18 }]
+      });
+      Highcharts.chart('chStatus', {
+        chart: { type: 'pie' }, title: { text: '' },
+        plotOptions: { pie: { innerSize: '55%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } },
+        series: [{ name: 'Stages', data: d.status_pie || [] }]
+      });
+      Highcharts.chart('chAct', {
+        chart: { type: 'column' }, title: { text: '' },
+        xAxis: { type: 'category' }, yAxis: { title: { text: 'Records' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Records', colorByPoint: true, data: d.activities || [] }]
+      });
+      Highcharts.chart('chCat', {
+        chart: { type: 'column' }, title: { text: '' },
+        xAxis: { categories: (d.categories || {}).categories || [] },
+        yAxis: { title: { text: 'SARs' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'SARs', data: (d.categories || {}).counts || [], color: '#0d9488' }]
+      });
+      Highcharts.chart('chGrades', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.grades || {}).categories || [] },
+        yAxis: { title: { text: 'Count' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Count', data: (d.grades || {}).counts || [], color: '#4f46e5' }]
+      });
+      Highcharts.chart('chDdos', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.ddos || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'SARs' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'SARs', data: (d.ddos || {}).counts || [], color: '#d97706' }]
+      });
+
+      const tb = document.getElementById('sarTableBody');
+      const rows = d.ddo_table || [];
+      tb.innerHTML = rows.length ? rows.map((r, i) => `
+        <tr><td style="text-align:center;">${i + 1}</td><td>${r.ddo_name}</td><td style="text-align:right;">${fmtNum(r.emp_cnt)}</td><td style="text-align:right; font-weight:bold;">${fmtNum(r.sar_cnt)}</td></tr>
+      `).join('') : '<tr><td colspan="4" style="text-align:center;">No SAR records found.</td></tr>';
+    })
+    .catch(() => { st.textContent = 'Error loading data'; });
+}
+function resetSarDash() {
+  document.getElementById('fFin').value = DEFAULT_SAR_FIN;
+  document.getElementById('fCat').value = '0';
+  loadSarDash();
+}
+document.addEventListener('DOMContentLoaded', loadSarDash);
+</script>
+{% endblock %}

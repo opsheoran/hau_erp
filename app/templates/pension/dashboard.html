@@ -1,59 +1,267 @@
 {% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+  .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .mod-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
+  .mod-field label { font-weight: bold; color: #333; white-space: nowrap; }
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1150px) { .mod-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .mod-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 10px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+  .mod-kpi-val { font-size: 16px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .mod-chart-body { padding: 8px 10px; min-height: 300px; }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="hau-card">
-  <div class="tableheading">Pension Management Dashboard — F.Y. {{ fy.name }}</div>
-  <div style="padding:10px;">
-    <form method="GET" style="margin-bottom:12px;">
-      <table class="form-table" width="100%">
-        <tr>
-          <td class="vtext" width="15%">Month</td><td class="colon">:</td>
-          <td width="30%">
-            <select name="month" class="dropdown w-200">
-              {% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if summary.month == m_id %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}
-            </select>
-          </td>
-          <td class="vtext" width="15%">Year</td><td class="colon">:</td>
-          <td>
-            <select name="year" class="dropdown w-150">
-              {% for y in years %}<option value="{{ y }}" {% if summary.year == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
-            </select>
-            <button type="submit" class="button-common" style="margin-left:8px;">VIEW</button>
-          </td>
-        </tr>
-      </table>
-    </form>
-
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin-bottom:14px;">
-      <div style="border:1px solid #c5d6c5; border-left:4px solid #2d5a27; padding:10px; background:#f8fbf8;">
-        <div style="font-size:10.5px; color:#555; font-weight:bold;">TOTAL PENSIONERS</div>
-        <div style="font-size:18px; font-weight:bold; color:#2d5a27; margin-top:4px;">{{ summary.total_pensioners }}</div>
-      </div>
-      <div style="border:1px solid #c5d6c5; border-left:4px solid #3c8dbc; padding:10px; background:#f4f9fc;">
-        <div style="font-size:10.5px; color:#555; font-weight:bold;">PROCESSED ({{ summary.month }}/{{ summary.year }})</div>
-        <div style="font-size:18px; font-weight:bold; color:#24618a; margin-top:4px;">{{ summary.processed_cnt }}</div>
-      </div>
-      <div style="border:1px solid #c5d6c5; border-left:4px solid #2e7d32; padding:10px; background:#f6fbf6;">
-        <div style="font-size:10.5px; color:#555; font-weight:bold;">TOTAL GROSS PENSION</div>
-        <div style="font-size:16px; font-weight:bold; color:#1b5e20; margin-top:4px;">Rs. {{ '{:,.2f}'.format(summary.total_gross) }}</div>
-      </div>
-      <div style="border:1px solid #c5d6c5; border-left:4px solid #1565c0; padding:10px; background:#f4f8fd;">
-        <div style="font-size:10.5px; color:#555; font-weight:bold;">TOTAL NET PAYABLE</div>
-        <div style="font-size:16px; font-weight:bold; color:#0d47a1; margin-top:4px;">Rs. {{ '{:,.2f}'.format(summary.total_net) }}</div>
-      </div>
-      <div style="border:1px solid #c5d6c5; border-left:4px solid #ef6c00; padding:10px; background:#fffaf3;">
-        <div style="font-size:10.5px; color:#555; font-weight:bold;">PENDING REQUESTS</div>
-        <div style="font-size:18px; font-weight:bold; color:#e65100; margin-top:4px;">{{ summary.pending_requests }}</div>
-      </div>
+<div class="mod-dash-wrap">
+  <div class="mod-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>Pension Management Dashboard — Disbursement &amp; Pensioner Analytics (F.Y. {{ fy.name }})</span>
+      <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
     </div>
+    <div class="mod-filter-body">
+      <div class="mod-field">
+        <label for="fMonth">Month :</label>
+        <select id="fMonth" class="dropdown w-150">
+          {% for m_id, m_nm in months %}
+          <option value="{{ m_id }}" {% if summary.month == m_id %}selected{% endif %}>{{ m_nm }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fYear">Year :</label>
+        <select id="fYear" class="dropdown w-150">
+          {% for y in years %}
+          <option value="{{ y }}" {% if summary.year == y %}selected{% endif %}>{{ y }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fPtype">Pension Type :</label>
+        <select id="fPtype" class="dropdown w-150">
+          <option value="">-- All Types --</option>
+          <option value="M">Main Pension</option>
+          <option value="F">Family Pension</option>
+        </select>
+      </div>
+      <button type="button" class="button-common" onclick="loadPensionDash()">VIEW</button>
+      <a href="{{ url_for('pension.master_page', slug='employee_master') }}" class="button-common">Pensioners</a>
+      <a href="{{ url_for('pension.txn_page', slug='pension_process') }}" class="button-common">Process</a>
+      <a href="{{ url_for('pension.report_page', slug='pension_reports') }}" class="button-common">Reports</a>
+    </div>
+  </div>
 
-    <div class="tablesubheading">Quick Navigation</div>
-    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
-      <a href="{{ url_for('pension.master_page', slug='employee_master') }}" class="button-common">Pension Employee Master</a>
-      <a href="{{ url_for('pension.txn_page', slug='pension_process') }}" class="button-common">Pension Process</a>
-      <a href="{{ url_for('pension.txn_page', slug='create_bill') }}" class="button-common">Create Pension Bill</a>
-      <a href="{{ url_for('pension.txn_page', slug='request_pending') }}" class="button-common">Pending Requests</a>
-      <a href="{{ url_for('pension.report_page', slug='pension_reports') }}" class="button-common">Pension Reports</a>
+  <div class="mod-kpi-row">
+    <div class="mod-kpi-card">
+      <div class="mod-kpi-lbl">Total Pensioners</div>
+      <div class="mod-kpi-val" id="kTotal">-</div>
+      <div class="mod-kpi-sub" id="kSplitSub">Main / Family</div>
+    </div>
+    <div class="mod-kpi-card teal">
+      <div class="mod-kpi-lbl">Processed Period</div>
+      <div class="mod-kpi-val" id="kProc">-</div>
+      <div class="mod-kpi-sub" id="kPeriodSub">Selected month</div>
+    </div>
+    <div class="mod-kpi-card green">
+      <div class="mod-kpi-lbl">Gross Pension</div>
+      <div class="mod-kpi-val" id="kGross">-</div>
+      <div class="mod-kpi-sub">Total gross outlay</div>
+    </div>
+    <div class="mod-kpi-card indigo">
+      <div class="mod-kpi-lbl">Net Payable</div>
+      <div class="mod-kpi-val" id="kNet">-</div>
+      <div class="mod-kpi-sub" id="kAvgSub">Avg per pensioner</div>
+    </div>
+    <div class="mod-kpi-card amber">
+      <div class="mod-kpi-lbl">Deductions</div>
+      <div class="mod-kpi-val" id="kDed">-</div>
+      <div class="mod-kpi-sub">IT &amp; recoveries</div>
+    </div>
+    <div class="mod-kpi-card rose">
+      <div class="mod-kpi-lbl">Pension Requests</div>
+      <div class="mod-kpi-val" id="kReq">-</div>
+      <div class="mod-kpi-sub">Submitted cases</div>
+    </div>
+  </div>
+
+  <div class="mod-charts-grid">
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Period-wise Pension Disbursement (&#8377; Lakhs)</span></div>
+      <div class="mod-chart-body"><div id="chPeriod" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Pensioner Category Split (Main vs Family)</span></div>
+      <div class="mod-chart-body"><div id="chType" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Top Pension Heads Outlay (&#8377; Lakhs)</span></div>
+      <div class="mod-chart-body"><div id="chHeads" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Bank-wise Net Pension Disbursed (&#8377; Lakhs)</span></div>
+      <div class="mod-chart-body"><div id="chBanks" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Controlling Office-wise Registered Pensioners (Top 10)</span></div>
+      <div class="mod-chart-body"><div id="chCO" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Monthly Net Pension Slab Distribution</span></div>
+      <div class="mod-chart-body"><div id="chSlabs" style="height:295px;"></div></div>
+    </div>
+  </div>
+
+  <div class="mod-chart-card">
+    <div class="mod-chart-head"><span>Bank-wise Pension Disbursement Summary</span></div>
+    <div style="padding:10px; overflow-x:auto;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:6%;">S.No.</th>
+            <th style="text-align:left;">Bank Name</th>
+            <th style="text-align:right;">Pensioners</th>
+            <th style="text-align:right;">Gross Pension (&#8377;)</th>
+            <th style="text-align:right;">Net Payable (&#8377;)</th>
+          </tr>
+        </thead>
+        <tbody id="penTableBody">
+          <tr><td colspan="5" style="text-align:center;">Loading pension summary...</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
+function fmtCr(v) {
+  const n = Number(v || 0);
+  if (n >= 10000000) return '\u20B9' + (n / 10000000).toFixed(2) + ' Cr';
+  if (n >= 100000) return '\u20B9' + (n / 100000).toFixed(2) + ' L';
+  return '\u20B9' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
+
+function loadPensionDash() {
+  const st = document.getElementById('dashStatus');
+  st.textContent = 'Loading...';
+  const qs = new URLSearchParams({
+    month: document.getElementById('fMonth').value,
+    year: document.getElementById('fYear').value,
+    ptype: document.getElementById('fPtype').value
+  });
+  fetch('/pension/api/dashboard_stats?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      st.textContent = 'Period: ' + (d.period_label || '');
+      const k = d.kpi || {};
+      document.getElementById('kTotal').textContent = fmtNum(k.total_pensioners);
+      document.getElementById('kSplitSub').textContent = 'Main: ' + fmtNum(k.main_cnt) + ' | Family: ' + fmtNum(k.family_cnt);
+      document.getElementById('kProc').textContent = fmtNum(k.processed_cnt);
+      document.getElementById('kPeriodSub').textContent = d.period_label || '';
+      document.getElementById('kGross').textContent = fmtCr(k.total_gross);
+      document.getElementById('kNet').textContent = fmtCr(k.total_net);
+      document.getElementById('kAvgSub').textContent = 'Avg ' + fmtCr(k.avg_net);
+      document.getElementById('kDed').textContent = fmtCr(k.total_ded);
+      document.getElementById('kReq').textContent = fmtNum(k.req_cnt);
+
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+
+      Highcharts.chart('chPeriod', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { categories: (d.period_trend || {}).categories || [] },
+        yAxis: { title: { text: 'Amount (\u20B9 Lakhs)' }, min: 0 },
+        series: [
+          { name: 'Gross (\u20B9 L)', data: (d.period_trend || {}).gross_lac || [], color: '#2563eb' },
+          { name: 'Net (\u20B9 L)', data: (d.period_trend || {}).net_lac || [], color: '#16a34a' }
+        ]
+      });
+
+      Highcharts.chart('chType', {
+        chart: { type: 'pie' },
+        title: { text: '' },
+        plotOptions: { pie: { innerSize: '55%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } },
+        series: [{ name: 'Pensioners', data: d.ptype_pie || [] }]
+      });
+
+      Highcharts.chart('chHeads', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.heads || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: '\u20B9 Lakhs' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true, format: '\u20B9{y:.1f} L' } } },
+        series: [{ name: 'Amount', data: (d.heads || {}).amounts_lac || [], color: '#0d9488' }]
+      });
+
+      Highcharts.chart('chBanks', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.banks || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: '\u20B9 Lakhs' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true, format: '\u20B9{y:.1f} L' } } },
+        series: [{ name: 'Net Pension', data: (d.banks || {}).net_lac || [], color: '#4f46e5' }]
+      });
+
+      Highcharts.chart('chCO', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.co_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Pensioners' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Pensioners', data: (d.co_chart || {}).counts || [], color: '#d97706' }]
+      });
+
+      Highcharts.chart('chSlabs', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { categories: (d.slabs || {}).categories || [] },
+        yAxis: { title: { text: 'Pensioners' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Pensioners', data: (d.slabs || {}).counts || [], color: '#0284c7' }]
+      });
+
+      const tb = document.getElementById('penTableBody');
+      const rows = d.bank_table || [];
+      if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="5" style="text-align:center;">No processed pension records for selected period.</td></tr>';
+      } else {
+        tb.innerHTML = rows.map((r, i) => `
+          <tr>
+            <td style="text-align:center;">${i + 1}</td>
+            <td>${r.bank_name}</td>
+            <td style="text-align:right;">${fmtNum(r.count)}</td>
+            <td style="text-align:right;">\u20B9 ${Number(r.gross).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
+            <td style="text-align:right; font-weight:bold; color:#166534;">\u20B9 ${Number(r.net).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
+          </tr>
+        `).join('');
+      }
+    })
+    .catch(() => { st.textContent = 'Error loading data'; });
+}
+
+document.addEventListener('DOMContentLoaded', loadPensionDash);
+</script>
 {% endblock %}

@@ -107,12 +107,200 @@ def _export_excel(filename, headers, rows):
 @pf_bp.route('/dashboard')
 def dashboard():
     fin_id = request.args.get('fin_id', '')
+    if not fin_id:
+        latest = DB.fetch_one("""
+            SELECT TOP 1 b.fk_finid
+            FROM GPF_Balance_Mst b
+            LEFT JOIN SAL_Financial_Year f ON b.fk_finid = f.pk_finid
+            GROUP BY b.fk_finid, f.Lyear
+            HAVING COUNT(*) >= 10
+            ORDER BY f.Lyear DESC
+        """)
+        if latest:
+            fin_id = latest['fk_finid']
     return render_template(
         'pf/dashboard.html',
         summary=PFModel.get_dashboard_summary(fin_id),
         fin_years=PFModel.get_fin_years(),
         fy=PFModel.get_active_fin_year(session.get('user_id')),
     )
+
+
+@pf_bp.route('/api/dashboard_stats')
+def api_pf_dashboard_stats():
+    from app.cache import data_cache
+    fin_id = safe_str(request.args.get('fin_id'), 20)
+    pf_type = safe_str(request.args.get('pf_type'), 4).upper()
+
+    cache_key = ('pf_dash_v1', fin_id, pf_type)
+    cached, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached)
+
+    if not fin_id:
+        latest = DB.fetch_one("""
+            SELECT TOP 1 b.fk_finid
+            FROM GPF_Balance_Mst b
+            LEFT JOIN SAL_Financial_Year f ON b.fk_finid = f.pk_finid
+            GROUP BY b.fk_finid, f.Lyear
+            HAVING COUNT(*) >= 10
+            ORDER BY f.Lyear DESC
+        """)
+        fin_id = latest['fk_finid'] if latest else ''
+
+    # 1. Subscriber breakdown
+    sub_rows = DB.fetch_all("""
+        SELECT UPPER(LTRIM(RTRIM(ISNULL(PFType, 'G')))) AS pt, COUNT(*) AS cnt
+        FROM gpf_employee_details
+        GROUP BY UPPER(LTRIM(RTRIM(ISNULL(PFType, 'G'))))
+    """)
+    sub_map = {r['pt']: int(r['cnt'] or 0) for r in sub_rows}
+    gpf_cnt = sub_map.get('G', 0)
+    cpf_cnt = sub_map.get('C', 0)
+    nps_cnt = sub_map.get('N', 0)
+    total_subs = sum(sub_map.values())
+
+    # 2. Selected FY Balance KPIs
+    b_where = ["b.fk_finid = ?"]
+    b_params = [fin_id]
+    if pf_type in ('G', 'C', 'N'):
+        b_where.append("UPPER(LTRIM(RTRIM(ISNULL(g.PFType, 'G')))) = ?")
+        b_params.append(pf_type)
+    bw_sql = " AND ".join(b_where)
+
+    bal_kpi = DB.fetch_one(f"""
+        SELECT
+            COUNT(*) AS processed_cnt,
+            ISNULL(SUM(b.OpningBal), 0) AS sum_open,
+            ISNULL(SUM(b.IntAmount), 0) AS sum_int,
+            ISNULL(SUM(b.ClosingBal), 0) AS sum_close,
+            SUM(CASE WHEN ISNULL(b.isretired, 0) = 1 THEN 1 ELSE 0 END) AS retired_cnt
+        FROM GPF_Balance_Mst b
+        LEFT JOIN gpf_employee_details g ON b.fk_empid = g.fk_empid
+        WHERE {bw_sql}
+    """, b_params) or {}
+
+    vouchers_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM GPF_CPF_VoucherReceive_Mst") or 0
+    final_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM GPF_FinalPaymentDetails") or 0
+    final_amt = DB.fetch_scalar("SELECT ISNULL(SUM(FinalAmount), 0) FROM GPF_FinalPaymentDetails") or 0
+    transfer_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM PF_Account_Transfer_Details") or 0
+
+    # 3. FY-wise Corpus & Interest Growth
+    fy_trend = DB.fetch_all("""
+        SELECT TOP 8
+            b.fk_finid,
+            ISNULL(CAST(f.Lyear - 1 AS varchar) + '-' + RIGHT(CAST(f.Lyear AS varchar), 2), b.fk_finid) AS fy_lbl,
+            f.Lyear,
+            COUNT(*) AS accts,
+            ISNULL(SUM(b.OpningBal), 0) AS op_amt,
+            ISNULL(SUM(b.IntAmount), 0) AS int_amt,
+            ISNULL(SUM(b.ClosingBal), 0) AS cl_amt
+        FROM GPF_Balance_Mst b
+        LEFT JOIN SAL_Financial_Year f ON b.fk_finid = f.pk_finid
+        GROUP BY b.fk_finid, f.Lyear
+        HAVING COUNT(*) >= 10
+        ORDER BY f.Lyear DESC
+    """)
+    fy_trend = list(reversed(fy_trend))
+
+    # 4. Monthly Contributions & Withdrawals in Selected FY
+    m_rows = DB.fetch_all("""
+        SELECT
+            fk_monthId AS m,
+            ISNULL(SUM(ISNULL(contemp, 0) + ISNULL(optional, 0) + ISNULL(refund, 0)), 0) AS sub_amt,
+            ISNULL(SUM(ISNULL(WithdrawllAmtEmp, 0)), 0) AS wd_amt
+        FROM GPF_EmployeeWithdrawldtl
+        WHERE fk_finid = ?
+        GROUP BY fk_monthId
+        ORDER BY CASE WHEN fk_monthId >= 4 THEN fk_monthId - 3 ELSE fk_monthId + 9 END
+    """, [fin_id])
+    m_abbr = {1:'Jan',2:'Feb',3:'Mar',4:'Apr',5:'May',6:'Jun',7:'Jul',8:'Aug',9:'Sep',10:'Oct',11:'Nov',12:'Dec'}
+
+    # 5. Balance Slab Distribution
+    slab_rows = DB.fetch_all(f"""
+        SELECT slab, COUNT(*) AS cnt FROM (
+            SELECT CASE
+                WHEN ISNULL(b.ClosingBal,0) < 500000 THEN 'Below 5 L'
+                WHEN b.ClosingBal < 1500000 THEN '5 L - 15 L'
+                WHEN b.ClosingBal < 3000000 THEN '15 L - 30 L'
+                WHEN b.ClosingBal < 5000000 THEN '30 L - 50 L'
+                ELSE '50 L+'
+            END AS slab,
+            CASE
+                WHEN ISNULL(b.ClosingBal,0) < 500000 THEN 1
+                WHEN b.ClosingBal < 1500000 THEN 2
+                WHEN b.ClosingBal < 3000000 THEN 3
+                WHEN b.ClosingBal < 5000000 THEN 4
+                ELSE 5
+            END AS ord
+            FROM GPF_Balance_Mst b
+            LEFT JOIN gpf_employee_details g ON b.fk_empid = g.fk_empid
+            WHERE {bw_sql}
+        ) t GROUP BY slab, ord ORDER BY ord
+    """, b_params)
+
+    # 6. Interest Rate History
+    rate_rows = DB.fetch_all("""
+        SELECT TOP 12
+            ISNULL(CAST(f.Lyear - 1 AS varchar) + '-' + RIGHT(CAST(f.Lyear AS varchar), 2), r.fk_finid) AS fy_lbl,
+            r.RatePercentage AS rate_pct,
+            r.pftype,
+            r.orderno,
+            CONVERT(varchar, r.effectivedate, 103) AS eff_date
+        FROM GPF_RatePercentage_Mst r
+        LEFT JOIN SAL_Financial_Year f ON r.fk_finid = f.pk_finid
+        ORDER BY r.effectivedate DESC, r.pk_rateid DESC
+    """)
+
+    payload = {
+        'kpi': {
+            'total_subs': total_subs,
+            'gpf_cnt': gpf_cnt,
+            'cpf_cnt': cpf_cnt,
+            'nps_cnt': nps_cnt,
+            'processed_cnt': int(bal_kpi.get('processed_cnt') or 0),
+            'retired_cnt': int(bal_kpi.get('retired_cnt') or 0),
+            'sum_open': round(float(bal_kpi.get('sum_open') or 0), 2),
+            'sum_int': round(float(bal_kpi.get('sum_int') or 0), 2),
+            'sum_close': round(float(bal_kpi.get('sum_close') or 0), 2),
+            'vouchers_cnt': int(vouchers_cnt),
+            'final_cnt': int(final_cnt),
+            'final_amt': round(float(final_amt or 0), 2),
+            'transfer_cnt': int(transfer_cnt),
+        },
+        'fy_trend': {
+            'categories': [r['fy_lbl'] for r in fy_trend],
+            'closing_cr': [round(float(r['cl_amt'] or 0) / 10000000.0, 2) for r in fy_trend],
+            'interest_cr': [round(float(r['int_amt'] or 0) / 10000000.0, 2) for r in fy_trend],
+            'opening_cr': [round(float(r['op_amt'] or 0) / 10000000.0, 2) for r in fy_trend],
+        },
+        'sub_pie': [
+            {'name': 'GPF Subscribers', 'y': gpf_cnt, 'color': '#2563eb'},
+            {'name': 'CPF / EPF Subscribers', 'y': cpf_cnt, 'color': '#0d9488'},
+            {'name': 'NPS Subscribers', 'y': nps_cnt, 'color': '#d97706'},
+        ],
+        'monthly_flow': {
+            'categories': [m_abbr.get(int(r['m']), str(r['m'])) for r in m_rows],
+            'subs_lac': [round(float(r['sub_amt'] or 0) / 100000.0, 2) for r in m_rows],
+            'wd_lac': [round(float(r['wd_amt'] or 0) / 100000.0, 2) for r in m_rows],
+        },
+        'slabs': {
+            'categories': [r['slab'] for r in slab_rows],
+            'counts': [int(r['cnt'] or 0) for r in slab_rows],
+        },
+        'rate_chart': {
+            'categories': [r['fy_lbl'] for r in reversed(rate_rows)],
+            'rates': [round(float(r['rate_pct'] or 0), 2) for r in reversed(rate_rows)],
+        },
+        'ops_bar': [
+            {'name': 'Vouchers Received', 'y': int(vouchers_cnt), 'color': '#2563eb'},
+            {'name': 'Final Payments', 'y': int(final_cnt), 'color': '#16a34a'},
+            {'name': 'Account Transfers', 'y': int(transfer_cnt), 'color': '#d97706'},
+            {'name': 'Retired in FY', 'y': int(bal_kpi.get('retired_cnt') or 0), 'color': '#7c3aed'},
+        ],
+    }
+    data_cache.set(cache_key, payload, ttl=120)
+    return jsonify(payload)
 
 
 # ------------------------------------------------------------------

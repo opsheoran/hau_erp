@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}Print Marks Report - Examination - CCS HAU ERP{% endblock %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Print Marks Report</span>
+    </div>
+    <div style="padding:12px 15px;">
+        <form method="POST" id="printResultForm" action="{{ url_for('examination.print_result_report') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="college_id" id="ddlCollege" class="dropdown w-250" required onchange="onPrCollegeChange()">
+                            <option value="">-- Select College--</option>
+                            {% for c in colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="ddlSession" class="dropdown w-250" required onchange="loadPrExamConfigs()">
+                            <option value="">--Select Academic Session--</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="dropdown w-250" required onchange="onPrDegreeChange()">
+                            <option value="">--Select Degree--</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="ddlSemester" class="dropdown w-200" required onchange="onPrSemesterChange()">
+                            <option value="">-- Select Class--</option>
+                            {% for sm in semesters %}
+                            <option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td><td class="colon">:</td>
+                    <td>
+                        <select name="branch_id" id="ddlBranch" class="dropdown w-250" {% if not branches %}disabled{% endif %}>
+                            <option value="">--Select Department--</option>
+                            {% for b in branches %}
+                            <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext">Year</td><td class="colon">:</td>
+                    <td>
+                        <input type="hidden" name="year_id" id="hdnYearId" value="{{ filters.year_id }}">
+                        <select id="ddlYear" class="dropdown w-200" disabled>
+                            <option value="">--Select Year--</option>
+                            {% for y in years %}
+                            <option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Exam Config.</td><td class="colon">:</td>
+                    <td>
+                        <select name="config_id" id="ddlExamConfig" class="dropdown w-300" required>
+                            <option value="">-- Select ExamConfig. --</option>
+                            {% for ec in exam_configs %}
+                            <option value="{{ ec.id }}" {% if filters.config_id|string == ec.id|string %}selected{% endif %}>{{ ec.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Report Format</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="EXCEL" {% if filters.report_format == 'EXCEL' %}checked{% endif %}> Excel Format</label>
+                        <label><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' or not filters.report_format %}checked{% endif %}> PDF Format</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Exam Type</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <label style="margin-right:14px;"><input type="radio" name="exam_type" value="REGULAR" {% if filters.exam_type == 'REGULAR' or not filters.exam_type %}checked{% endif %}> Regular/Back</label>
+                        <label><input type="radio" name="exam_type" value="SUPPLY" {% if filters.exam_type == 'SUPPLY' %}checked{% endif %}> Supplementry/Summer</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="submit" name="action" value="GET_COURSE" class="button-common">Get Course</button>
+                        <a href="{{ url_for('examination.print_result_report') }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:4px;">Reset</a>
+                        <button type="submit" name="action" value="WITHOUT_GRACE" formtarget="_blank" class="button-common" style="margin-left:8px;">Without Grace</button>
+                        <button type="submit" name="action" value="AFTER_GRACE" formtarget="_blank" class="button-common" style="margin-left:4px;">After Grace</button>
+                        <button type="submit" name="action" value="GRACE_AWARDED" formtarget="_blank" class="button-common" style="margin-left:4px;">Grace Awarded</button>
+                        <button type="submit" name="action" value="MARKS_DETAIL" formtarget="_blank" class="button-common" style="margin-left:4px;">Marks Detail</button>
+                    </td>
+                </tr>
+            </table>
+
+            <!-- Subheading & Live Package / Course Dual Grids -->
+            <div style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Package and Courses List</span></div>
+
+                {% if packages or courses %}
+                <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:8px;">
+                    {% if packages %}
+                    <div style="flex:1; min-width:280px;">
+                        <table class="table-grid-view" style="margin-top:0;">
+                            <thead>
+                                <tr class="header-style">
+                                    <th style="width:55px; text-align:center;">S.No.</th>
+                                    <th style="text-align:left;">PackageName</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for p in packages %}
+                                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                    <td align="center">{{ loop.index }}</td>
+                                    <td>
+                                        <label style="cursor:pointer;">
+                                            <input type="checkbox" name="package_id[]" value="{{ p.id }}"
+                                                   data-courses="{{ p.course_ids|join(',') }}"
+                                                   onchange="togglePackageCourses(this)"
+                                                   {% if p.id|string in selected_packages %}checked{% endif %}>
+                                            {{ p.name }}
+                                        </label>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+
+                    <div style="flex:2; min-width:380px;">
+                        <table class="table-grid-view" style="margin-top:0;">
+                            <thead>
+                                <tr class="header-style">
+                                    <th style="width:55px; text-align:center;">S.No.</th>
+                                    <th style="text-align:left;">
+                                        <label style="cursor:pointer; font-weight:bold;">
+                                            <input type="checkbox" id="chkAllCourses" onclick="toggleAllPrCourses(this)"> CourseName
+                                        </label>
+                                    </th>
+                                    <th style="width:170px; text-align:left;">CourseCode</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for c in courses %}
+                                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                    <td align="center">{{ loop.index }}</td>
+                                    <td>
+                                        <label style="cursor:pointer;">
+                                            <input type="checkbox" name="course_id[]" value="{{ c.id }}" class="chkPrCourse"
+                                                   {% if c.id|string in selected_courses %}checked{% endif %}>
+                                            {{ c.coursename }}
+                                        </label>
+                                    </td>
+                                    <td>{{ c.coursecode }}</td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="3" align="center" style="padding:10px; color:#666;">No courses found for selected filters.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {% else %}
+                <div style="padding:10px; color:#666; font-size:12px; border:1px solid #e0e0e0; background:#fafafa;">
+                    Select criteria and click <b>Get Course</b> to load packages and courses.
+                </div>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const URL_ALL_DEGREES = "{{ url_for('examination.get_all_degrees_for_college') }}";
+const URL_SEM_BASE = "{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}";
+const URL_BRANCHES = "{{ url_for('examination.get_branches_for_coe') }}";
+const URL_YEAR_FOR_SEM = "{{ url_for('examination.get_year_for_semester') }}";
+const URL_EXAM_CONFIGS = "{{ url_for('examination.get_exam_configs_for_marks') }}";
+
+async function onPrCollegeChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const degSel = document.getElementById('ddlDegree');
+    const semSel = document.getElementById('ddlSemester');
+    const brSel = document.getElementById('ddlBranch');
+    const cfgSel = document.getElementById('ddlExamConfig');
+    degSel.innerHTML = '<option value="">--Select Degree--</option>';
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    brSel.innerHTML = '<option value="">--Select Department--</option>';
+    brSel.disabled = true;
+    cfgSel.innerHTML = '<option value="">-- Select ExamConfig. --</option>';
+    document.getElementById('ddlYear').value = '';
+    document.getElementById('hdnYearId').value = '';
+    if (!cid) return;
+    const res = await fetch(`${URL_ALL_DEGREES}?college_id=${encodeURIComponent(cid)}`);
+    const data = await res.json();
+    data.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id; opt.textContent = d.name;
+        degSel.appendChild(opt);
+    });
+}
+
+async function onPrDegreeChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const did = document.getElementById('ddlDegree').value;
+    const semSel = document.getElementById('ddlSemester');
+    const brSel = document.getElementById('ddlBranch');
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    brSel.innerHTML = '<option value="">--Select Department--</option>';
+    brSel.disabled = true;
+    document.getElementById('ddlYear').value = '';
+    document.getElementById('hdnYearId').value = '';
+    if (!did) {
+        document.getElementById('ddlExamConfig').innerHTML = '<option value="">-- Select ExamConfig. --</option>';
+        return;
+    }
+    const semUrl = URL_SEM_BASE.replace(/\/0$/, '/' + encodeURIComponent(did));
+    const [semRes, brRes] = await Promise.all([
+        fetch(semUrl),
+        cid ? fetch(`${URL_BRANCHES}?college_id=${encodeURIComponent(cid)}&degree_id=${encodeURIComponent(did)}`) : Promise.resolve(null)
+    ]);
+    const sems = await semRes.json();
+    sems.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id; opt.textContent = s.name;
+        semSel.appendChild(opt);
+    });
+    if (brRes) {
+        const branches = await brRes.json();
+        if (branches && branches.length > 0) {
+            brSel.disabled = false;
+            branches.forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = b.id; opt.textContent = b.name;
+                brSel.appendChild(opt);
+            });
+        }
+    }
+    await loadPrExamConfigs();
+}
+
+async function onPrSemesterChange() {
+    const semId = document.getElementById('ddlSemester').value;
+    const yrSel = document.getElementById('ddlYear');
+    const hdnYr = document.getElementById('hdnYearId');
+    yrSel.value = ''; hdnYr.value = '';
+    if (!semId) return;
+    const res = await fetch(`${URL_YEAR_FOR_SEM}?semester_id=${encodeURIComponent(semId)}`);
+    const data = await res.json();
+    if (data && data.id) {
+        yrSel.value = String(data.id);
+        hdnYr.value = String(data.id);
+    }
+}
+
+async function loadPrExamConfigs() {
+    const did = document.getElementById('ddlDegree').value;
+    const sid = document.getElementById('ddlSession').value;
+    const cfgSel = document.getElementById('ddlExamConfig');
+    cfgSel.innerHTML = '<option value="">-- Select ExamConfig. --</option>';
+    if (!did || !sid) return;
+    const res = await fetch(`${URL_EXAM_CONFIGS}?degree_id=${encodeURIComponent(did)}&session_id=${encodeURIComponent(sid)}`);
+    const data = await res.json();
+    data.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id; opt.textContent = c.name;
+        cfgSel.appendChild(opt);
+    });
+}
+
+function toggleAllPrCourses(master) {
+    document.querySelectorAll('.chkPrCourse').forEach(cb => { cb.checked = master.checked; });
+}
+
+function togglePackageCourses(pkgChk) {
+    const raw = (pkgChk.dataset.courses || '').split(',').filter(Boolean);
+    if (!raw.length) return;
+    const set = new Set(raw);
+    document.querySelectorAll('.chkPrCourse').forEach(cb => {
+        if (set.has(cb.value)) cb.checked = pkgChk.checked;
+    });
+}
+</script>
+{% endblock %}

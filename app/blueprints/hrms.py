@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash, make_response, abort
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash, make_response, abort, jsonify
 from app.db import DB
 from app.models import NavModel, EmployeeModel, EmployeePortalModel, LoanModel, PayrollModel, IncomeTaxModel, PropertyReturnModel
 from app.models.portal_ext import PortalExtModel
@@ -98,23 +98,18 @@ def employee_portal():
 def salary_slip():
     if 'user_id' not in session:
         return redirect(url_for('auth.login'))
-    emp_id = session.get('emp_id')
-    if not emp_id:
-        flash("Employee record not linked.", "warning")
-        return redirect(url_for('main.index'))
+    emp_id = resolve_portal_emp_id() or session.get('emp_id')
 
     if request.method == 'POST':
         month = safe_int(request.form.get('month'), 0, 1, 12)
         year = safe_int(request.form.get('year'), 0, 1985, 2100)
-        report_type = safe_str(request.form.get('report_type'), 2) or 'R'
+        report_type = (safe_str(request.form.get('report_type'), 2) or 'R').upper()
         if not month or not year:
             flash("Please select a valid Month and Year.", "warning")
             return redirect(url_for('hrms.salary_slip'))
         return redirect(url_for('hrms.download_salary_slip', month=month, year=year, report_type=report_type))
 
-    report_type = safe_str(request.args.get('report_type'), 2) or 'R'
-    available = PayrollModel.get_employee_salary_months(emp_id)
-    emp = PayrollModel.get_employee_rent_header(emp_id)
+    report_type = (safe_str(request.args.get('report_type'), 2) or 'R').upper()
     months = [
         {'id': i, 'name': n}
         for i, n in enumerate([
@@ -122,96 +117,98 @@ def salary_slip():
             "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
         ]) if i > 0
     ]
-    years = list(range(datetime.now().year, 1984, -1))
-    latest_month = available[0]['month_id'] if available else datetime.now().month
-    latest_year = available[0]['year_id'] if available else datetime.now().year
+    years = list(range(max(datetime.now().year + 1, 2027), 1984, -1))
     return render_template(
         'hrms/salary_slip.html',
-        emp=emp,
         months=months,
         years=years,
-        available=available,
-        latest_month=latest_month,
-        latest_year=latest_year,
         report_type=report_type,
+        has_emp=bool(emp_id),
     )
+
+
+@hrms_bp.route('/api/salary_slip_check')
+def salary_slip_check_api():
+    if 'user_id' not in session:
+        return jsonify({'found': False, 'message': 'Unauthorized'}), 401
+    emp_id = resolve_portal_emp_id() or session.get('emp_id')
+    month = safe_int(request.args.get('month'), 0, 1, 12)
+    year = safe_int(request.args.get('year'), 0, 1985, 2100)
+    report_type = (safe_str(request.args.get('report_type'), 2) or 'R').upper()
+    if not emp_id or not month or not year:
+        return jsonify({'found': False, 'message': 'No Record Found!'})
+
+    if report_type == 'S':
+        sal_row = DB.fetch_one(
+            """SELECT TOP 1 pk_salid FROM SAL_Salary_Master
+               WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ?
+                 AND ISNULL(stopsalary, 'N') = 'Y'
+               ORDER BY pk_salid DESC""",
+            [emp_id, int(month), int(year)]
+        )
+    else:
+        sal_row = DB.fetch_one(
+            """SELECT TOP 1 pk_salid FROM SAL_Salary_Master
+               WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ?
+               ORDER BY pk_salid DESC""",
+            [emp_id, int(month), int(year)]
+        )
+    if not sal_row:
+        return jsonify({'found': False, 'message': 'No Record Found!'})
+
+    return jsonify({
+        'found': True,
+        'url': url_for('hrms.download_salary_slip', month=month, year=year, report_type=report_type),
+    })
 
 
 @hrms_bp.route('/salary_slip/download')
 def download_salary_slip():
     if 'user_id' not in session:
         return redirect(url_for('auth.login'))
-    emp_id = session.get('emp_id')
+    emp_id = resolve_portal_emp_id() or session.get('emp_id')
     month = safe_int(request.args.get('month'), 0, 1, 12)
     year = safe_int(request.args.get('year'), 0, 1985, 2100)
     report_type = (safe_str(request.args.get('report_type'), 2) or 'R').upper()
 
     if not emp_id or not month or not year:
-        flash("Invalid salary slip parameters.", "danger")
+        flash("No Record Found!", "warning")
         return redirect(url_for('hrms.salary_slip'))
 
-    s = PayrollModel.get_salary_slip_data(emp_id, month, year)
-    if not s:
-        flash("Salary slip not found for the selected month and year.", "warning")
-        return redirect(url_for('hrms.salary_slip'))
-
-    master = dict(s['master'])
-    if report_type == 'S' and str(master.get('saltype') or '').upper() != 'S':
-        # Check if an explicit stop salary record exists; if none, inform cleanly
-        stop_row = DB.fetch_one(
-            "SELECT TOP 1 pk_salid FROM SAL_Salary_Master WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ? AND (ISNULL(isStopSal, 0) = 1 OR saltype = 'S')",
+    if report_type == 'S':
+        sal_row = DB.fetch_one(
+            """SELECT TOP 1 pk_salid FROM SAL_Salary_Master
+               WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ?
+                 AND (ISNULL(stopsalary, 'N') = 'Y')
+               ORDER BY pk_salid DESC""",
             [emp_id, int(month), int(year)]
         )
-        if not stop_row:
-            flash("No Stop Salary record found for the selected month and year.", "warning")
-            return redirect(url_for('hrms.salary_slip', report_type='S'))
+    else:
+        sal_row = DB.fetch_one(
+            """SELECT TOP 1 pk_salid FROM SAL_Salary_Master
+               WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ?
+               ORDER BY pk_salid DESC""",
+            [emp_id, int(month), int(year)]
+        )
+
+    if not sal_row:
+        flash("No Record Found!", "warning")
+        return redirect(url_for('hrms.salary_slip'))
+
+    mst, earnings, deductions = PayrollModel.get_employee_salary_slip(sal_row['pk_salid'])
+    if not mst:
+        flash("No Record Found!", "warning")
+        return redirect(url_for('hrms.salary_slip'))
 
     slip_payload = {
-        'master': {
-            'empcode': master.get('empcode'),
-            'manualempcode': master.get('manualempcode') or master.get('empcode'),
-            'empname': master.get('empname'),
-            'designation': master.get('designation'),
-            'department': master.get('department'),
-            'scheme_label': master.get('scheme_name') or '',
-            'dob': master.get('dob_fmt') or '',
-            'level_name': master.get('level_name') or '',
-            'gradepay': master.get('gradepay') or 0,
-            'pf_code': master.get('gpf_nps_no') or '',
-            'bankacno': master.get('bankaccountno') or '',
-            'panno': master.get('panno') or '',
-            'bankname': master.get('bankname') or '',
-            'fk_monthId': int(month),
-            'fk_yearId': int(year),
-            'paid_days': master.get('paid_days') or master.get('Paiddays'),
-            'EarnGross': float(master.get('EarnGross') or master.get('GrossTotal') or 0),
-            'TotalDeductions': float(master.get('TotalDeductions') or 0),
-            'NetPay': float(master.get('NetPay') or 0),
-        },
-        'earnings': [
-            {'HeadName': e.get('Description') or '', 'Amount': float(e.get('paid_amount') or 0)}
-            for e in s.get('earnings') or [] if float(e.get('paid_amount') or 0) > 0
-        ],
-        'deductions': [
-            {
-                'HeadName': d.get('Description') or '',
-                'Amount': float(d.get('paid_amount') or 0),
-                '_is_it': 'income tax' in str(d.get('Description') or '').lower() or str(d.get('Description') or '').strip().upper() == 'IT',
-            }
-            for d in s.get('deductions') or [] if float(d.get('paid_amount') or 0) > 0
-        ],
-        'loans': [
-            {
-                'LoanName': l.get('Description') or '',
-                'InsAmt': float(l.get('InstalmentAmount') or 0),
-                'BalAmt': float(l.get('balAmount') or 0),
-            }
-            for l in s.get('loans') or []
-        ],
+        'mst': mst,
+        'earnings': earnings,
+        'deductions': deductions,
+        'loans': mst.get('loans') or [],
     }
 
     pdf_buf = generate_salary_slips_batch_pdf([slip_payload], title='MONTHLY SALARY SLIP')
-    fname = safe_filename(f"Salary_Slip_{master.get('empcode')}_{master.get('month_name') or month}_{year}.pdf", default="Salary_Slip.pdf", ext=".pdf")
+    fname = safe_filename(f"Salary_Slip_{mst.get('empcode')}_{month}_{year}.pdf", default="Salary_Slip.pdf", ext=".pdf")
     response = make_response(pdf_buf.getvalue())
     response.headers['Content-Type'] = 'application/pdf'
     response.headers['Content-Disposition'] = f'inline; filename="{fname}"'

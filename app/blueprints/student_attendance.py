@@ -613,3 +613,215 @@ def timetable_report():
                            filters=filters, lookups=_base_lookups(filters),
                            days=StudentAttendanceModel.DAYS_MAP, rows=rows,
                            attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+# ==============================================================================
+# STUDENT ATTENDANCE ANALYTICS DASHBOARD (Module 74)
+# ==============================================================================
+
+@attendance_bp.route('/')
+@attendance_bp.route('/dashboard')
+def dashboard():
+    from app.db import DB
+    sessions = DB.fetch_all("""
+        SELECT pk_sessionid AS id, LTRIM(RTRIM(sessionname)) AS name
+        FROM SMS_AcademicSession_Mst
+        ORDER BY sessionorder DESC, pk_sessionid DESC
+    """)
+    colleges = DB.fetch_all("""
+        SELECT pk_collegeid AS id, LTRIM(RTRIM(collegename)) AS name
+        FROM SMS_College_Mst ORDER BY collegename
+    """)
+    degrees = DB.fetch_all("""
+        SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
+        FROM SMS_Degree_Mst ORDER BY degreename
+    """)
+    latest = DB.fetch_one("""
+        SELECT TOP 1 a.Fk_SessionId AS sid
+        FROM FMS_StudentAttendance_Mst a
+        JOIN SMS_AcademicSession_Mst s ON a.Fk_SessionId = s.pk_sessionid
+        GROUP BY a.Fk_SessionId, s.sessionorder
+        HAVING COUNT(*) >= 100
+        ORDER BY s.sessionorder DESC
+    """)
+    default_session = int(latest['sid']) if latest else (int(sessions[0]['id']) if sessions else 0)
+    return render_template(
+        'student_attendance/dashboard.html',
+        sessions=sessions,
+        colleges=colleges,
+        degrees=degrees,
+        default_session=default_session,
+    )
+
+
+@attendance_bp.route('/api/dashboard_stats')
+def api_attendance_dashboard_stats():
+    from app.db import DB
+    from app.cache import data_cache
+
+    session_id = safe_int(request.args.get('session_id'), 0)
+    college_id = safe_int(request.args.get('college_id'), 0)
+    degree_id = safe_int(request.args.get('degree_id'), 0)
+
+    cache_key = ('att_dash_v1', session_id, college_id, degree_id)
+    cached, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached)
+
+    where = ["1=1"]
+    params = []
+    if session_id:
+        where.append("a.Fk_SessionId = ?")
+        params.append(session_id)
+    if college_id:
+        where.append("a.Fk_CollegeId = ?")
+        params.append(college_id)
+    if degree_id:
+        where.append("a.Fk_DegreeId = ?")
+        params.append(degree_id)
+    w_sql = " AND ".join(where)
+
+    # 1. Master lecture KPIs
+    mst_kpi = DB.fetch_one(f"""
+        SELECT
+            COUNT(*) AS total_lectures,
+            COUNT(DISTINCT a.Fk_courseid) AS courses_cnt,
+            COUNT(DISTINCT a.MarkedBy) AS teachers_cnt,
+            SUM(CASE WHEN ISNULL(a.IsLock, 0) = 1 THEN 1 ELSE 0 END) AS locked_cnt,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'T' THEN 1 ELSE 0 END) AS theory_cnt,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'P' THEN 1 ELSE 0 END) AS practical_cnt
+        FROM FMS_StudentAttendance_Mst a
+        WHERE {w_sql}
+    """, params) or {}
+
+    # 2. Detail Present/Absent breakdown (fast when filtered by session; if All Sessions, sample via session or aggregate)
+    dtl_rows = DB.fetch_all(f"""
+        SELECT UPPER(LTRIM(RTRIM(ISNULL(d.Attandance, '')))) AS code, COUNT(*) AS cnt
+        FROM FMS_StudentAttendance_Dtls d
+        INNER JOIN FMS_StudentAttendance_Mst a ON d.Fk_Attid = a.Pk_AttId
+        WHERE {w_sql}
+        GROUP BY UPPER(LTRIM(RTRIM(ISNULL(d.Attandance, ''))))
+    """, params)
+    p_cnt = sum(int(r['cnt']) for r in dtl_rows if r['code'] in ('P', 'PRESENT'))
+    a_cnt = sum(int(r['cnt']) for r in dtl_rows if r['code'] in ('A', 'ABSENT'))
+    b_cnt = sum(int(r['cnt']) for r in dtl_rows if r['code'] in ('B', 'L', 'ML', 'OD'))
+    other_cnt = sum(int(r['cnt']) for r in dtl_rows if r['code'] not in ('P', 'PRESENT', 'A', 'ABSENT', 'B', 'L', 'ML', 'OD'))
+    total_marks = p_cnt + a_cnt + b_cnt + other_cnt
+    present_pct = round(((p_cnt + b_cnt) / total_marks) * 100, 1) if total_marks > 0 else 0.0
+
+    ben_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM FMS_StuAttendanceBenefits") or 0
+    susp_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM sms_AttendanceSuspend") or 0
+
+    # 3. Session-wise Lecture Trend (last 8 sessions)
+    sess_trend = DB.fetch_all("""
+        SELECT TOP 8
+            LTRIM(RTRIM(s.sessionname)) AS session_name,
+            s.sessionorder,
+            COUNT(*) AS lectures
+        FROM FMS_StudentAttendance_Mst a
+        INNER JOIN SMS_AcademicSession_Mst s ON a.Fk_SessionId = s.pk_sessionid
+        GROUP BY s.pk_sessionid, s.sessionname, s.sessionorder
+        ORDER BY s.sessionorder DESC
+    """)
+    sess_trend = list(reversed(sess_trend))
+
+    # 4. Monthly Lecture Marking Trend
+    m_rows = DB.fetch_all(f"""
+        SELECT MONTH(a.AttDate) AS m, COUNT(*) AS cnt
+        FROM FMS_StudentAttendance_Mst a
+        WHERE {w_sql} AND a.AttDate IS NOT NULL
+        GROUP BY MONTH(a.AttDate)
+        ORDER BY m
+    """, params)
+    m_map = {int(r['m']): int(r['cnt'] or 0) for r in m_rows}
+    m_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+    # 5. College-wise Attendance Summary
+    col_rows = DB.fetch_all(f"""
+        SELECT TOP 12
+            LTRIM(RTRIM(c.collegename)) AS college_name,
+            COUNT(*) AS lectures,
+            COUNT(DISTINCT a.Fk_courseid) AS courses,
+            COUNT(DISTINCT a.MarkedBy) AS teachers,
+            SUM(CASE WHEN ISNULL(a.IsLock, 0) = 1 THEN 1 ELSE 0 END) AS locked,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'T' THEN 1 ELSE 0 END) AS theory,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'P' THEN 1 ELSE 0 END) AS practical
+        FROM FMS_StudentAttendance_Mst a
+        INNER JOIN SMS_College_Mst c ON a.Fk_CollegeId = c.pk_collegeid
+        WHERE {w_sql}
+        GROUP BY c.pk_collegeid, c.collegename
+        ORDER BY lectures DESC
+    """, params)
+
+    # 6. Degree-wise Attendance Sessions (Top 10)
+    deg_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            LTRIM(RTRIM(d.degreename)) AS degree_name,
+            COUNT(*) AS lectures
+        FROM FMS_StudentAttendance_Mst a
+        INNER JOIN SMS_Degree_Mst d ON a.Fk_DegreeId = d.pk_degreeid
+        WHERE {w_sql}
+        GROUP BY d.pk_degreeid, d.degreename
+        ORDER BY lectures DESC
+    """, params)
+
+    total_lec = int(mst_kpi.get('total_lectures') or 0)
+    locked_cnt = int(mst_kpi.get('locked_cnt') or 0)
+    lock_pct = round((locked_cnt / total_lec) * 100, 1) if total_lec > 0 else 0.0
+
+    payload = {
+        'kpi': {
+            'total_lectures': total_lec,
+            'courses_cnt': int(mst_kpi.get('courses_cnt') or 0),
+            'teachers_cnt': int(mst_kpi.get('teachers_cnt') or 0),
+            'total_marks': total_marks,
+            'present_pct': present_pct,
+            'locked_cnt': locked_cnt,
+            'lock_pct': lock_pct,
+            'theory_cnt': int(mst_kpi.get('theory_cnt') or 0),
+            'practical_cnt': int(mst_kpi.get('practical_cnt') or 0),
+            'ben_cnt': int(ben_cnt),
+            'susp_cnt': int(susp_cnt),
+        },
+        'session_trend': {
+            'categories': [r['session_name'] for r in sess_trend],
+            'lectures': [int(r['lectures'] or 0) for r in sess_trend],
+        },
+        'presence_pie': [
+            {'name': 'Present', 'y': p_cnt, 'color': '#16a34a'},
+            {'name': 'Absent', 'y': a_cnt, 'color': '#dc2626'},
+            {'name': 'Benefit / Leave', 'y': b_cnt, 'color': '#2563eb'},
+        ],
+        'monthly': {
+            'categories': m_names,
+            'lectures': [m_map.get(i, 0) for i in range(1, 13)],
+        },
+        'college_chart': {
+            'categories': [r['college_name'] for r in col_rows[:10]],
+            'lectures': [int(r['lectures'] or 0) for r in col_rows[:10]],
+        },
+        'degree_chart': {
+            'categories': [r['degree_name'] for r in deg_rows],
+            'lectures': [int(r['lectures'] or 0) for r in deg_rows],
+        },
+        'mode_lock': [
+            {'name': 'Theory Lectures', 'y': int(mst_kpi.get('theory_cnt') or 0), 'color': '#2563eb'},
+            {'name': 'Practical Sessions', 'y': int(mst_kpi.get('practical_cnt') or 0), 'color': '#0d9488'},
+            {'name': 'Locked Sessions', 'y': locked_cnt, 'color': '#16a34a'},
+            {'name': 'Unlocked Sessions', 'y': max(0, total_lec - locked_cnt), 'color': '#d97706'},
+        ],
+        'college_table': [
+            {
+                'college_name': r['college_name'],
+                'lectures': int(r['lectures'] or 0),
+                'courses': int(r['courses'] or 0),
+                'teachers': int(r['teachers'] or 0),
+                'theory': int(r['theory'] or 0),
+                'practical': int(r['practical'] or 0),
+                'lock_pct': round((int(r['locked'] or 0) / int(r['lectures'] or 1)) * 100, 1),
+            }
+            for r in col_rows
+        ],
+    }
+    data_cache.set(cache_key, payload, ttl=120)
+    return jsonify(payload)

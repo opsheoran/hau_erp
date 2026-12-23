@@ -1,0 +1,592 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+  .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .mod-field { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+  .mod-field label { font-weight: bold; color: #333; white-space: nowrap; }
+
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1150px) { .mod-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .mod-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 9px 11px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 9.8px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 3px; }
+  .mod-kpi-val { font-size: 16px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+
+  .stream-split-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  @media (max-width: 980px) { .stream-split-row { grid-template-columns: 1fr; } }
+  .stream-box { background: #fff; border: 1px solid #cfd8df; border-radius: 5px; overflow: hidden; box-shadow: 0 1px 5px rgba(0,0,0,.05); }
+  .stream-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; padding: 7px 12px; font-size: 11px; font-weight: bold; display: flex; justify-content: space-between; align-items: center; }
+  .stream-flow-pill { font-size: 9.5px; font-weight: bold; background: #fff; color: #1b3a5c; border: 1px solid #b8cde3; border-radius: 12px; padding: 2px 8px; }
+  .stream-metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 10px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+  .stream-metrics.pg-cols { grid-template-columns: repeat(4, 1fr); }
+  .sm-item { background: #fff; border: 1px solid #e2e8f0; border-radius: 4px; padding: 6px 8px; text-align: center; }
+  .sm-lbl { font-size: 9.5px; color: #64748b; font-weight: bold; text-transform: uppercase; }
+  .sm-val { font-size: 14px; font-weight: bold; color: #1b3a5c; margin-top: 2px; }
+  .sm-sub { font-size: 9.5px; color: #16a34a; font-weight: bold; }
+
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .mod-chart-body { padding: 8px 10px; min-height: 295px; }
+
+  .exam-tab-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0 12px; background: #f4f8fc; border-bottom: 1px solid #b8cde3; align-items: center; justify-content: space-between; }
+  .exam-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .exam-tab-btn { background: #e8f0f8; color: #1b3a5c; border: 1px solid #b8cde3; border-bottom: none; padding: 6px 12px; font-size: 11px; font-weight: bold; cursor: pointer; border-radius: 4px 4px 0 0; }
+  .exam-tab-btn.active { background: #ffffff; color: #0f2a47; border-top: 2px solid #2563eb; position: relative; top: 1px; }
+  .exam-export-bar { display: inline-flex; gap: 6px; align-items: center; padding-bottom: 6px; }
+  .btn-exp { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 10.5px; font-weight: bold; border-radius: 3px; text-decoration: none; cursor: pointer; border: 1px solid #b8cde3; background: #fff; color: #1b3a5c; }
+  .btn-exp:hover { background: #e8f1fa; }
+  .btn-exp img { width: 15px; height: 15px; vertical-align: middle; }
+  .badge-ug { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 9.5px; font-weight: bold; background: #dbeafe; color: #1e40af; }
+  .badge-pg { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 9.5px; font-weight: bold; background: #ede9fe; color: #5b21b6; }
+  .badge-ok { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 9.5px; font-weight: bold; background: #dcfce7; color: #166534; }
+  .badge-warn { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 9.5px; font-weight: bold; background: #fef3c7; color: #92400e; }
+  .exam-tab-pane { display: none; padding: 10px; overflow-x: auto; }
+  .exam-tab-pane.active { display: block; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mod-dash-wrap">
+  <!-- Filter Card -->
+  <div class="mod-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <span>Examination &amp; Results Dashboard — Separate UG/MBA &amp; PG/PhD Approval Pipelines</span>
+      <span style="display:inline-flex; align-items:center; gap:8px;">
+        <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+        <a href="{{ url_for('examination.nirf_dashboard') }}" style="background:#fff; color:#1b3a5c; border:1px solid #8fb1d4; border-radius:4px; padding:3px 10px; font-size:10.5px; font-weight:bold; text-decoration:none;">&#127891; Degree Completed &amp; NIRF Stats &rarr;</a>
+      </span>
+    </div>
+    <div class="mod-filter-body">
+      <div class="mod-field">
+        <label for="fSession">Session :</label>
+        <select id="fSession" class="dropdown w-150">
+          <option value="0">-- All Sessions --</option>
+          {% for s in sessions %}
+          <option value="{{ s.id }}" {% if s.id == default_session %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fStream">Program :</label>
+        <select id="fStream" class="dropdown" style="width:130px;" onchange="cascadeExamFilters(true)">
+          <option value="">All (UG &amp; PG)</option>
+          <option value="UG">UG / MBA Only</option>
+          <option value="PG">PG / PhD Only</option>
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fCollege">College :</label>
+        <select id="fCollege" class="dropdown w-200" onchange="cascadeExamFilters(true)">
+          <option value="0">-- All Colleges --</option>
+          {% for c in colleges %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fDegree">Degree :</label>
+        <select id="fDegree" class="dropdown w-200" onchange="cascadeExamFilters(false)">
+          <option value="0">-- All Degrees --</option>
+          {% for d in degrees %}
+          <option value="{{ d.id }}">{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fDept">Department :</label>
+        <select id="fDept" class="dropdown w-200">
+          <option value="0">-- All Departments --</option>
+          {% for dep in departments %}
+          <option value="{{ dep.id }}">{{ dep.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fCourseQ">Course :</label>
+        <input type="text" id="fCourseQ" class="textbox" style="width:140px;" placeholder="Code or name...">
+      </div>
+      <button type="button" class="button-common" onclick="loadExamDash()">VIEW</button>
+      <button type="button" class="button-common" onclick="resetExamDash()">RESET</button>
+    </div>
+  </div>
+
+  <!-- Top 6 KPIs -->
+  <div class="mod-kpi-row">
+    <div class="mod-kpi-card">
+      <div class="mod-kpi-lbl">Total Students</div>
+      <div class="mod-kpi-val" id="kStuTot">-</div>
+      <div class="mod-kpi-sub" id="kStuSplit">UG / PG split</div>
+    </div>
+    <div class="mod-kpi-card teal">
+      <div class="mod-kpi-lbl">Courses Evaluated</div>
+      <div class="mod-kpi-val" id="kCourses">-</div>
+      <div class="mod-kpi-sub" id="kCourseSplit">UG / PG courses</div>
+    </div>
+    <div class="mod-kpi-card green">
+      <div class="mod-kpi-lbl">UG / MBA COE App.</div>
+      <div class="mod-kpi-val" id="kUgCoe">-</div>
+      <div class="mod-kpi-sub" id="kUgRegSub">Registrar finalized</div>
+    </div>
+    <div class="mod-kpi-card indigo">
+      <div class="mod-kpi-lbl">PG / PhD Dean PGS</div>
+      <div class="mod-kpi-val" id="kPgDean">-</div>
+      <div class="mod-kpi-sub" id="kPgMarksSub">Final PG/PhD stage</div>
+    </div>
+    <div class="mod-kpi-card amber">
+      <div class="mod-kpi-lbl">Result DMCs Issued</div>
+      <div class="mod-kpi-val" id="kDmcs">-</div>
+      <div class="mod-kpi-sub" id="kNotifSub">Result notifications</div>
+    </div>
+    <div class="mod-kpi-card rose">
+      <div class="mod-kpi-lbl">Marks Entries / Absent</div>
+      <div class="mod-kpi-val" id="kMarks">-</div>
+      <div class="mod-kpi-sub" id="kAbsSub">Absent entries</div>
+    </div>
+  </div>
+
+  <!-- Separate UG/MBA vs PG/PhD Pipeline Cards & Charts -->
+  <div class="stream-split-row">
+    <div class="stream-box">
+      <div class="stream-head">
+        <span>UG / MBA Approval Pipeline</span>
+        <span class="stream-flow-pill">Teacher &rarr; HOD &rarr; COE &rarr; Registrar</span>
+      </div>
+      <div class="stream-metrics">
+        <div class="sm-item"><div class="sm-lbl">Entered</div><div class="sm-val" id="ugEnt">-</div><div class="sm-sub" id="ugStu">-</div></div>
+        <div class="sm-item"><div class="sm-lbl">T. Locked</div><div class="sm-val" id="ugLock">-</div><div class="sm-sub" id="ugLockPct">-</div></div>
+        <div class="sm-item"><div class="sm-lbl">HOD App.</div><div class="sm-val" id="ugHod">-</div><div class="sm-sub" id="ugHodPct">-</div></div>
+        <div class="sm-item"><div class="sm-lbl">COE App.</div><div class="sm-val" id="ugCoe">-</div><div class="sm-sub" id="ugCoePct">-</div></div>
+        <div class="sm-item"><div class="sm-lbl">Registrar</div><div class="sm-val" id="ugReg">-</div><div class="sm-sub" id="ugRegPct">-</div></div>
+      </div>
+      <div class="mod-chart-body"><div id="chUgPipe" style="height:260px;"></div></div>
+    </div>
+
+    <div class="stream-box">
+      <div class="stream-head">
+        <span>PG / PhD Approval Pipeline</span>
+        <span class="stream-flow-pill">Teacher &rarr; HOD &rarr; Dean PGS (Final)</span>
+      </div>
+      <div class="stream-metrics pg-cols">
+        <div class="sm-item"><div class="sm-lbl">Entered</div><div class="sm-val" id="pgEnt">-</div><div class="sm-sub" id="pgStu">-</div></div>
+        <div class="sm-item"><div class="sm-lbl">T. Locked</div><div class="sm-val" id="pgLock">-</div><div class="sm-sub" id="pgLockPct">-</div></div>
+        <div class="sm-item"><div class="sm-lbl">HOD App.</div><div class="sm-val" id="pgHod">-</div><div class="sm-sub" id="pgHodPct">-</div></div>
+        <div class="sm-item"><div class="sm-lbl">Dean PGS</div><div class="sm-val" id="pgDean">-</div><div class="sm-sub" id="pgDeanPct">-</div></div>
+      </div>
+      <div class="mod-chart-body"><div id="chPgPipe" style="height:260px;"></div></div>
+    </div>
+  </div>
+
+  <!-- College, Department, Course & Session Trend Charts -->
+  <div class="mod-charts-grid">
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>College-wise Student Counts (UG/MBA vs PG/PhD)</span></div>
+      <div class="mod-chart-body"><div id="chCollege" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Department-wise Student Counts (Top 12 — UG vs PG/PhD)</span></div>
+      <div class="mod-chart-body"><div id="chDept" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Course-wise Student Enrollment (Top 12 Courses)</span></div>
+      <div class="mod-chart-body"><div id="chCourse" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Session-wise Result DMCs Trend</span></div>
+      <div class="mod-chart-body"><div id="chSessTrend" style="height:295px;"></div></div>
+    </div>
+  </div>
+
+  <!-- Tabbed Drilldown Grids with Dedicated PDF & Excel Report Exports -->
+  <div class="mod-chart-card">
+    <div class="exam-tab-bar">
+      <div class="exam-tabs">
+        <button type="button" class="exam-tab-btn active" data-tab="ug_pg" onclick="switchExamTab('ug_pg')">UG vs PG/PhD Pipeline (<span id="cntDeg">0</span>)</button>
+        <button type="button" class="exam-tab-btn" data-tab="college" onclick="switchExamTab('college')">College-wise Summary (<span id="cntCol">0</span>)</button>
+        <button type="button" class="exam-tab-btn" data-tab="department" onclick="switchExamTab('department')">Department-wise Summary (<span id="cntDept">0</span>)</button>
+        <button type="button" class="exam-tab-btn" data-tab="course" onclick="switchExamTab('course')">Course-wise Students &amp; Status (<span id="cntCourse">0</span>)</button>
+      </div>
+      <div class="exam-export-bar">
+        <a id="btnExportPdf" href="#" target="_blank" class="btn-exp" title="Export active tab report as PDF">
+          <img src="{{ url_for('static', filename='images/pdf.gif') }}" alt="PDF"> Export PDF
+        </a>
+        <a id="btnExportExcel" href="#" class="btn-exp" title="Export active tab report as Excel">
+          &#128202; Export Excel
+        </a>
+      </div>
+    </div>
+
+    <!-- Tab 1: UG vs PG/PhD Degree-wise Pipeline -->
+    <div id="pane_ug_pg" class="exam-tab-pane active">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="width:8%;">Stream</th>
+            <th style="text-align:left;">Degree Name</th>
+            <th style="text-align:right;">Students</th>
+            <th style="text-align:right;">Courses</th>
+            <th style="text-align:right;">Marks</th>
+            <th style="text-align:right;">T. Locked</th>
+            <th style="text-align:right;">HOD App.</th>
+            <th style="text-align:right;">Dean PGS (PG)</th>
+            <th style="text-align:right;">COE (UG)</th>
+            <th style="text-align:right;">Registrar (UG)</th>
+            <th style="text-align:right;">Absent</th>
+            <th style="text-align:right;">Stage %</th>
+          </tr>
+        </thead>
+        <tbody id="tbDeg"><tr><td colspan="13" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Tab 2: College-wise Summary -->
+    <div id="pane_college" class="exam-tab-pane">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="text-align:left;">College</th>
+            <th style="text-align:right;">Total Students</th>
+            <th style="text-align:right;">UG/MBA Stu.</th>
+            <th style="text-align:right;">PG/PhD Stu.</th>
+            <th style="text-align:right;">Courses</th>
+            <th style="text-align:right;">Marks</th>
+            <th style="text-align:right;">HOD App.</th>
+            <th style="text-align:right;">Dean PGS</th>
+            <th style="text-align:right;">COE App.</th>
+            <th style="text-align:right;">Registrar</th>
+            <th style="text-align:right;">Absent</th>
+          </tr>
+        </thead>
+        <tbody id="tbCol"><tr><td colspan="12" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Tab 3: Department-wise Summary -->
+    <div id="pane_department" class="exam-tab-pane">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="text-align:left;">College</th>
+            <th style="text-align:left;">Department (SMS_BranchMst)</th>
+            <th style="text-align:right;">Total Students</th>
+            <th style="text-align:right;">UG/MBA Stu.</th>
+            <th style="text-align:right;">PG/PhD Stu.</th>
+            <th style="text-align:right;">Courses</th>
+            <th style="text-align:right;">Marks</th>
+            <th style="text-align:right;">HOD App.</th>
+            <th style="text-align:right;">Dean PGS</th>
+            <th style="text-align:right;">COE App.</th>
+            <th style="text-align:right;">Registrar</th>
+            <th style="text-align:right;">Absent</th>
+          </tr>
+        </thead>
+        <tbody id="tbDept"><tr><td colspan="13" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Tab 4: Course-wise Student Counts & Pipeline Status -->
+    <div id="pane_course" class="exam-tab-pane">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="text-align:left;">Course Code</th>
+            <th style="text-align:left;">Course Name</th>
+            <th>Stream</th>
+            <th style="text-align:left;">College</th>
+            <th style="text-align:left;">Department</th>
+            <th style="text-align:right;">Students</th>
+            <th style="text-align:right;">Marks</th>
+            <th style="text-align:right;">HOD</th>
+            <th style="text-align:right;">Dean PGS</th>
+            <th style="text-align:right;">COE</th>
+            <th style="text-align:right;">Registrar</th>
+            <th>Pipeline Status</th>
+          </tr>
+        </thead>
+        <tbody id="tbCourse"><tr><td colspan="13" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const DEFAULT_EXAM_SESSION = "{{ default_session }}";
+let ACTIVE_EXAM_TAB = 'ug_pg';
+
+function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
+function pctStr(num, den) { return den > 0 ? ((num / den) * 100).toFixed(1) + '%' : '0%'; }
+
+function getFilterParams() {
+  return new URLSearchParams({
+    session_id: document.getElementById('fSession').value,
+    stream: document.getElementById('fStream').value,
+    college_id: document.getElementById('fCollege').value,
+    dept_id: document.getElementById('fDept').value,
+    degree_id: document.getElementById('fDegree').value,
+    course_q: document.getElementById('fCourseQ').value.trim()
+  });
+}
+
+function cascadeExamFilters(resetDegree) {
+  const collegeId = document.getElementById('fCollege').value;
+  const stream = document.getElementById('fStream').value;
+  const degEl = document.getElementById('fDegree');
+  const deptEl = document.getElementById('fDept');
+  const degreeId = resetDegree ? '0' : degEl.value;
+  const qs = new URLSearchParams({ college_id: collegeId, degree_id: degreeId, stream: stream });
+  return fetch('/examination/api/dashboard_cascade?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      if (resetDegree) {
+        const curDeg = degEl.value;
+        degEl.innerHTML = '<option value="0">-- All Degrees --</option>' +
+          (d.degrees || []).map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+        if ((d.degrees || []).some(x => String(x.id) === String(curDeg))) {
+          degEl.value = curDeg;
+        }
+      }
+      const curDept = deptEl.value;
+      deptEl.innerHTML = '<option value="0">-- All Departments --</option>' +
+        (d.departments || []).map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+      if ((d.departments || []).some(x => String(x.id) === String(curDept))) {
+        deptEl.value = curDept;
+      }
+      updateExportLinks();
+    });
+}
+
+function updateExportLinks() {
+  const qs = getFilterParams();
+  qs.set('report', ACTIVE_EXAM_TAB);
+  const qsPdf = new URLSearchParams(qs);
+  qsPdf.set('format', 'pdf');
+  const qsXls = new URLSearchParams(qs);
+  qsXls.set('format', 'excel');
+  document.getElementById('btnExportPdf').href = '/examination/api/dashboard_export?' + qsPdf.toString();
+  document.getElementById('btnExportExcel').href = '/examination/api/dashboard_export?' + qsXls.toString();
+}
+
+function switchExamTab(tabName) {
+  ACTIVE_EXAM_TAB = tabName;
+  document.querySelectorAll('.exam-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+  document.querySelectorAll('.exam-tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane_' + tabName));
+  updateExportLinks();
+}
+
+function loadExamDash() {
+  const st = document.getElementById('dashStatus');
+  st.textContent = 'Loading...';
+  updateExportLinks();
+  fetch('/examination/api/dashboard_stats?' + getFilterParams().toString())
+    .then(r => r.json())
+    .then(d => {
+      st.textContent = 'Updated';
+      const k = d.kpi || {};
+      const ug = d.ug_summary || {};
+      const pg = d.pg_summary || {};
+
+      // Top KPIs
+      document.getElementById('kStuTot').textContent = fmtNum(k.total_students);
+      document.getElementById('kStuSplit').textContent = 'UG: ' + fmtNum(k.ug_students) + ' | PG/PhD: ' + fmtNum(k.pg_students);
+      document.getElementById('kCourses').textContent = fmtNum(k.total_courses);
+      document.getElementById('kCourseSplit').textContent = 'UG: ' + fmtNum(k.ug_courses) + ' | PG/PhD: ' + fmtNum(k.pg_courses);
+      document.getElementById('kUgCoe').textContent = (k.ug_coe_pct || 0) + '%';
+      document.getElementById('kUgRegSub').textContent = 'Registrar: ' + (k.ug_reg_pct || 0) + '%';
+      document.getElementById('kPgDean').textContent = (k.pg_deanpgs_pct || 0) + '%';
+      document.getElementById('kPgMarksSub').textContent = fmtNum(pg.deanpgs_app) + ' / ' + fmtNum(pg.total_marks);
+      document.getElementById('kDmcs').textContent = fmtNum(k.dmcs);
+      document.getElementById('kNotifSub').textContent = fmtNum(k.notifications) + ' notifications';
+      document.getElementById('kMarks').textContent = fmtNum(k.total_marks);
+      document.getElementById('kAbsSub').textContent = fmtNum(k.total_absent) + ' absent';
+
+      // UG/MBA pipeline strip
+      document.getElementById('ugEnt').textContent = fmtNum(ug.total_marks);
+      document.getElementById('ugStu').textContent = fmtNum(ug.students) + ' stu.';
+      document.getElementById('ugLock').textContent = fmtNum(ug.t_locked);
+      document.getElementById('ugLockPct').textContent = pctStr(ug.t_locked, ug.total_marks);
+      document.getElementById('ugHod').textContent = fmtNum(ug.hod_app);
+      document.getElementById('ugHodPct').textContent = pctStr(ug.hod_app, ug.total_marks);
+      document.getElementById('ugCoe').textContent = fmtNum(ug.coe_app);
+      document.getElementById('ugCoePct').textContent = pctStr(ug.coe_app, ug.total_marks);
+      document.getElementById('ugReg').textContent = fmtNum(ug.reg_app);
+      document.getElementById('ugRegPct').textContent = pctStr(ug.reg_app, ug.total_marks);
+
+      // PG/PhD pipeline strip
+      document.getElementById('pgEnt').textContent = fmtNum(pg.total_marks);
+      document.getElementById('pgStu').textContent = fmtNum(pg.students) + ' stu.';
+      document.getElementById('pgLock').textContent = fmtNum(pg.t_locked);
+      document.getElementById('pgLockPct').textContent = pctStr(pg.t_locked, pg.total_marks);
+      document.getElementById('pgHod').textContent = fmtNum(pg.hod_app);
+      document.getElementById('pgHodPct').textContent = pctStr(pg.hod_app, pg.total_marks);
+      document.getElementById('pgDean').textContent = fmtNum(pg.deanpgs_app);
+      document.getElementById('pgDeanPct').textContent = pctStr(pg.deanpgs_app, pg.total_marks);
+
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+
+      Highcharts.chart('chUgPipe', {
+        chart: { type: 'column' }, title: { text: '' },
+        xAxis: { type: 'category', labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Marks Entries' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'UG/MBA Marks', colorByPoint: true, data: d.ug_pipeline || [] }]
+      });
+
+      Highcharts.chart('chPgPipe', {
+        chart: { type: 'column' }, title: { text: '' },
+        xAxis: { type: 'category', labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Marks Entries' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'PG/PhD Marks', colorByPoint: true, data: d.pg_pipeline || [] }]
+      });
+
+      Highcharts.chart('chCollege', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.college_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Unique Students' }, min: 0 },
+        plotOptions: { series: { stacking: 'normal' } },
+        series: [
+          { name: 'UG / MBA Students', data: (d.college_chart || {}).ug_students || [], color: '#2563eb' },
+          { name: 'PG / PhD Students', data: (d.college_chart || {}).pg_students || [], color: '#7c3aed' }
+        ]
+      });
+
+      Highcharts.chart('chDept', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.dept_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Unique Students' }, min: 0 },
+        plotOptions: { series: { stacking: 'normal' } },
+        series: [
+          { name: 'UG / MBA Students', data: (d.dept_chart || {}).ug_students || [], color: '#0d9488' },
+          { name: 'PG / PhD Students', data: (d.dept_chart || {}).pg_students || [], color: '#d97706' }
+        ]
+      });
+
+      Highcharts.chart('chCourse', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.course_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Enrolled Students' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Students', data: (d.course_chart || {}).students || [], color: '#4f46e5' }]
+      });
+
+      Highcharts.chart('chSessTrend', {
+        chart: { type: 'areaspline' }, title: { text: '' },
+        xAxis: { categories: (d.session_trend || {}).categories || [] },
+        yAxis: { title: { text: 'DMCs Issued' }, min: 0 }, legend: { enabled: false },
+        series: [{ name: 'DMCs Issued', data: (d.session_trend || {}).dmcs || [], color: '#2563eb', fillOpacity: 0.18 }]
+      });
+
+      // Render 4 Tables
+      const degRows = d.degree_table || [];
+      document.getElementById('cntDeg').textContent = degRows.length;
+      document.getElementById('tbDeg').innerHTML = degRows.length ? degRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="text-align:center;"><span class="${r.stream.includes('PG') ? 'badge-pg' : 'badge-ug'}">${r.stream}</span></td>
+          <td>${r.degree_name}</td>
+          <td style="text-align:right; font-weight:bold;">${fmtNum(r.students)}</td>
+          <td style="text-align:right;">${fmtNum(r.courses)}</td>
+          <td style="text-align:right;">${fmtNum(r.marks)}</td>
+          <td style="text-align:right;">${fmtNum(r.t_locked)}</td>
+          <td style="text-align:right;">${fmtNum(r.hod_app)}</td>
+          <td style="text-align:right; color:#5b21b6; font-weight:bold;">${r.stream.includes('PG') ? fmtNum(r.deanpgs_app) : '-'}</td>
+          <td style="text-align:right; color:#166534; font-weight:bold;">${r.stream.includes('UG') ? fmtNum(r.coe_app) : '-'}</td>
+          <td style="text-align:right; color:#0f766e;">${r.stream.includes('UG') ? fmtNum(r.reg_app) : '-'}</td>
+          <td style="text-align:right; color:#b91c1c;">${fmtNum(r.absent_cnt)}</td>
+          <td style="text-align:right; font-weight:bold;">${r.stage_pct}%</td>
+        </tr>
+      `).join('') : '<tr><td colspan="13" style="text-align:center;">No records found.</td></tr>';
+
+      const colRows = d.college_table || [];
+      document.getElementById('cntCol').textContent = colRows.length;
+      document.getElementById('tbCol').innerHTML = colRows.length ? colRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td>${r.college_name}</td>
+          <td style="text-align:right; font-weight:bold;">${fmtNum(r.total_students)}</td>
+          <td style="text-align:right; color:#1e40af;">${fmtNum(r.ug_students)}</td>
+          <td style="text-align:right; color:#5b21b6;">${fmtNum(r.pg_students)}</td>
+          <td style="text-align:right;">${fmtNum(r.courses)}</td>
+          <td style="text-align:right;">${fmtNum(r.marks)}</td>
+          <td style="text-align:right;">${fmtNum(r.hod_app)}</td>
+          <td style="text-align:right; color:#5b21b6;">${fmtNum(r.deanpgs_app)}</td>
+          <td style="text-align:right; color:#166534;">${fmtNum(r.coe_app)}</td>
+          <td style="text-align:right; color:#0f766e;">${fmtNum(r.reg_app)}</td>
+          <td style="text-align:right; color:#b91c1c;">${fmtNum(r.absent_cnt)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="12" style="text-align:center;">No records found.</td></tr>';
+
+      const deptRows = d.dept_table || [];
+      document.getElementById('cntDept').textContent = deptRows.length;
+      document.getElementById('tbDept').innerHTML = deptRows.length ? deptRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td>${r.college_name}</td>
+          <td>${r.dept_name}</td>
+          <td style="text-align:right; font-weight:bold;">${fmtNum(r.total_students)}</td>
+          <td style="text-align:right; color:#1e40af;">${fmtNum(r.ug_students)}</td>
+          <td style="text-align:right; color:#5b21b6;">${fmtNum(r.pg_students)}</td>
+          <td style="text-align:right;">${fmtNum(r.courses)}</td>
+          <td style="text-align:right;">${fmtNum(r.marks)}</td>
+          <td style="text-align:right;">${fmtNum(r.hod_app)}</td>
+          <td style="text-align:right; color:#5b21b6;">${fmtNum(r.deanpgs_app)}</td>
+          <td style="text-align:right; color:#166534;">${fmtNum(r.coe_app)}</td>
+          <td style="text-align:right; color:#0f766e;">${fmtNum(r.reg_app)}</td>
+          <td style="text-align:right; color:#b91c1c;">${fmtNum(r.absent_cnt)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="13" style="text-align:center;">No records found.</td></tr>';
+
+      const crsRows = d.course_table || [];
+      document.getElementById('cntCourse').textContent = crsRows.length;
+      document.getElementById('tbCourse').innerHTML = crsRows.length ? crsRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="font-weight:bold; white-space:nowrap;">${r.course_code}</td>
+          <td>${r.course_name}</td>
+          <td style="text-align:center;"><span class="${r.stream.includes('PG') ? 'badge-pg' : 'badge-ug'}">${r.stream}</span></td>
+          <td>${r.college_name}</td>
+          <td>${r.dept_name}</td>
+          <td style="text-align:right; font-weight:bold;">${fmtNum(r.students)}</td>
+          <td style="text-align:right;">${fmtNum(r.marks)}</td>
+          <td style="text-align:right;">${fmtNum(r.hod_app)}</td>
+          <td style="text-align:right; color:#5b21b6;">${r.stream.includes('PG') ? fmtNum(r.deanpgs_app) : '-'}</td>
+          <td style="text-align:right; color:#166534;">${r.stream.includes('UG') ? fmtNum(r.coe_app) : '-'}</td>
+          <td style="text-align:right; color:#0f766e;">${r.stream.includes('UG') ? fmtNum(r.reg_app) : '-'}</td>
+          <td style="text-align:center;"><span class="${r.stage.includes('Approved') ? 'badge-ok' : 'badge-warn'}">${r.stage}</span></td>
+        </tr>
+      `).join('') : '<tr><td colspan="13" style="text-align:center;">No course records found.</td></tr>';
+    })
+    .catch(() => { st.textContent = 'Error loading data'; });
+}
+
+function resetExamDash() {
+  document.getElementById('fSession').value = DEFAULT_EXAM_SESSION;
+  document.getElementById('fStream').value = '';
+  document.getElementById('fCollege').value = '0';
+  document.getElementById('fDegree').value = '0';
+  document.getElementById('fDept').value = '0';
+  document.getElementById('fCourseQ').value = '';
+  cascadeExamFilters(true).then(loadExamDash);
+}
+
+document.addEventListener('DOMContentLoaded', loadExamDash);
+</script>
+{% endblock %}

@@ -1,18 +1,22 @@
 {% extends "base.html" %}
+{% block title %}{{ heading }} - Examination - CCS HAU ERP{% endblock %}
 {% block content %}
 <div class="hau-card">
     <div class="tableheading">
         <span class="mainheadingborderbottom">{{ heading }}</span>
     </div>
-    <div style="padding:15px;">
-        <form method="POST">
+    <div style="padding:12px 15px;">
+        <form method="POST" id="stuResultForm" action="{{ url_for(route_ep) }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="delete_result_id" id="hdnDelHistId" value="">
+            <input type="hidden" name="history_result_id" id="hdnViewHistId" value="">
+
             <table class="form-table" width="100%">
                 <tr>
                     <td class="vtext" width="16%">College</td><td class="colon">:</td>
-                    <td width="33%">
-                        <select name="college_id" id="resCollege" class="dropdown w-250" onchange="resLoadDegrees()">
-                            <option value="">-- Select College --</option>
+                    <td width="34%">
+                        <select name="college_id" id="resCollege" class="dropdown w-250" required onchange="onResCollegeChange()">
+                            <option value="">-- Select College--</option>
                             {% for c in colleges %}
                             <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                             {% endfor %}
@@ -20,8 +24,8 @@
                     </td>
                     <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
                     <td>
-                        <select name="session_id" id="resSession" class="dropdown w-250" onchange="resLoadConfigs()">
-                            <option value="">-- Select Academic Session --</option>
+                        <select name="session_id" id="resSession" class="dropdown w-250" required onchange="loadResExamConfigs()">
+                            <option value="">--Select Academic Session--</option>
                             {% for s in sessions %}
                             <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                             {% endfor %}
@@ -31,8 +35,8 @@
                 <tr>
                     <td class="vtext">Degree</td><td class="colon">:</td>
                     <td>
-                        <select name="degree_id" id="resDegree" class="dropdown w-250" onchange="resLoadConfigs()">
-                            <option value="">-- Select Degree --</option>
+                        <select name="degree_id" id="resDegree" class="dropdown w-250" required onchange="onResDegreeChange()">
+                            <option value="">--Select Degree--</option>
                             {% for d in degrees %}
                             <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                             {% endfor %}
@@ -40,8 +44,8 @@
                     </td>
                     <td class="vtext">Class</td><td class="colon">:</td>
                     <td>
-                        <select name="semester_id" id="resSemester" class="dropdown w-200">
-                            <option value="">-- Select Class --</option>
+                        <select name="semester_id" id="resSemester" class="dropdown w-200" required onchange="onResSemesterChange()">
+                            <option value="">-- Select Class--</option>
                             {% for sm in semesters %}
                             <option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>
                             {% endfor %}
@@ -51,7 +55,7 @@
                 <tr>
                     <td class="vtext">Department</td><td class="colon">:</td>
                     <td>
-                        <select name="branch_id" class="dropdown w-250">
+                        <select name="branch_id" id="resBranch" class="dropdown w-250" {% if not branches %}disabled{% endif %} onchange="loadResHistory()">
                             <option value="">-- Select Department --</option>
                             {% for b in branches %}
                             <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
@@ -60,117 +64,420 @@
                     </td>
                     <td class="vtext">Year</td><td class="colon">:</td>
                     <td>
-                        <select name="year_id" class="dropdown w-200">
-                            <option value="">-- Select Year --</option>
+                        <input type="hidden" name="year_id" id="hdnYearId" value="{{ filters.year_id }}">
+                        <select id="resYear" class="dropdown w-200" disabled>
+                            <option value="">--Select Year--</option>
                             {% for y in years %}
                             <option value="{{ y.id }}" {% if filters.year_id|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
                             {% endfor %}
-                        </select>
+                        </select><span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Exam Config.</td><td class="colon">:</td>
                     <td colspan="4">
-                        <select name="config_id" id="resConfig" class="dropdown" style="width:420px;">
-                            <option value="">-- Select Exam Config --</option>
+                        <select name="config_id" id="resConfig" class="dropdown" style="width:420px;" required onchange="loadResHistory()">
+                            <option value="">-- Select Exam Config--</option>
                             {% for ec in exam_configs %}
                             <option value="{{ ec.id }}" {% if filters.config_id|string == ec.id|string %}selected{% endif %}>{{ ec.name }}</option>
                             {% endfor %}
-                        </select>
+                        </select><span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Report Selection</td><td class="colon">:</td>
                     <td>
-                        <select name="report_type" class="dropdown w-250">
-                            {% for rt in report_types %}
-                            <option value="{{ rt }}" {% if filters.report_type == rt %}selected{% endif %}>{{ rt }}</option>
+                        <select name="report_type" id="resReportType" class="dropdown w-250">
+                            <option value="">-Select Report Type--</option>
+                            {% for code, label in report_types %}
+                            <option value="{{ code }}" {% if filters.report_type|string == code|string %}selected{% endif %}>{{ label }}</option>
                             {% endfor %}
                         </select>
                     </td>
                     <td class="vtext">Report Format</td><td class="colon">:</td>
                     <td>
-                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' %}checked{% endif %}> PDF Format</label>
+                        <label style="margin-right:10px;"><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
                         <label style="margin-right:10px;"><input type="radio" name="report_format" value="EXCEL" {% if filters.report_format == 'EXCEL' %}checked{% endif %}> Excel Format</label>
-                        <label><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
+                        <label><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' or not filters.report_format %}checked{% endif %}> PDF Format</label>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Date</td><td class="colon">:</td>
-                    <td>
-                        <input type="text" name="result_date" id="txtResultDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ filters.result_date }}">
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtResultDate'); if(el && el._flatpickr) el._flatpickr.open();">
+                    <td colspan="3" style="vertical-align:top; padding:0;">
+                        <table class="form-table" width="100%">
+                            <tr>
+                                <td class="vtext" width="32%">Date</td><td class="colon">:</td>
+                                <td>
+                                    <input type="text" name="result_date" id="txtResultDate" class="textbox datepicker" style="width:110px;" maxlength="10" placeholder="DD/MM/YYYY" value="{{ filters.result_date }}">
+                                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtResultDate'); if(el && el._flatpickr) el._flatpickr.open();">
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="vtext">Serial No.</td><td class="colon">:</td>
+                                <td>
+                                    <input type="text" name="serial_no" id="txtSerialNo" class="textbox" style="width:110px;" maxlength="6" value="{{ filters.serial_no }}" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="vtext">Enrollment No.</td><td class="colon">:</td>
+                                <td>
+                                    <input type="text" name="enrollment_no" id="txtEnroll" class="textbox w-150" value="{{ filters.enrollment_no }}">
+                                </td>
+                            </tr>
+                        </table>
                     </td>
-                    <td class="vtext">Serial No. / Enrollment No.</td><td class="colon">:</td>
-                    <td>
-                        <input type="text" name="serial_no" class="textbox" style="width:95px;" placeholder="Serial No." value="{{ filters.serial_no }}">
-                        <input type="text" name="enrollment_no" class="textbox" style="width:145px; margin-left:5px;" placeholder="Enrollment No." value="{{ filters.enrollment_no }}">
+                    <td colspan="3" style="vertical-align:top; padding:4px 0 0 8px;">
+                        <!-- Saved Report History Grid (gvrptRsult) -->
+                        <div style="max-height:140px; overflow-y:auto; border:1px solid #d4d4d4;">
+                            <table class="table-grid-view" id="tblReportHistory" style="margin-top:0; font-size:11px;">
+                                <thead>
+                                    <tr class="header-style">
+                                        <th style="width:45px; text-align:center;">S.No.</th>
+                                        <th>Result Type</th>
+                                        <th style="width:95px; text-align:center;">Date</th>
+                                        <th style="width:55px; text-align:center;">Delete</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbReportHistory">
+                                    {% for h in report_history %}
+                                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                        <td align="center">{{ loop.index }}</td>
+                                        <td>
+                                            <a href="javascript:void(0);" onclick="viewHistoryBatch('{{ h.id }}')" style="color:#1b3a5c; text-decoration:underline;">{{ h.result_type }}</a>
+                                        </td>
+                                        <td align="center">{{ h.result_date }}</td>
+                                        <td align="center">
+                                            <a href="javascript:void(0);" onclick="deleteHistoryBatch('{{ h.id }}')" style="color:#c0392b;">Delete</a>
+                                        </td>
+                                    </tr>
+                                    {% else %}
+                                    <tr><td colspan="4" align="center" style="padding:8px; color:#666;">No saved result reports for selected configuration.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
                     </td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4" style="padding-top:12px;">
+                    <td colspan="4" style="padding-top:10px;">
                         {% if show_get_btn %}
-                        <button type="submit" name="action" value="GET_STUDENTS" class="button-common">GET STUDENTS</button>
+                        <button type="submit" name="action" value="GET_STUDENTS" class="button-common"
+                                {% if show_promo_sections %}onclick="alert('Only those Students will be promoted whose All Certificates are Submitted!');"{% endif %}>GET STUDENTS</button>
                         {% endif %}
-                        <button type="submit" name="action" value="VIEW" formtarget="_blank" class="button-common">VIEW</button>
-                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; padding:2px 10px;">RESET</a>
+                        <button type="submit" name="action" value="VIEW" formtarget="_blank" class="button-common" style="margin-left:4px;">VIEW</button>
+                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:4px;">RESET</a>
                     </td>
                 </tr>
             </table>
-        </form>
 
-        <div style="margin-top:20px;">
-            <div class="tablesubheading"><span class="subheadingborderbottom">List of Students ({{ students|length }})</span></div>
-            <table class="table-grid-view">
-                <thead>
-                    <tr class="header-style">
-                        <th>S.No.</th><th>Enrollment No.</th><th>Student Name</th><th>Father's Name</th>
-                        <th>Courses</th><th>Credits</th><th>GPA</th><th>OGPA</th><th>Result Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for s in students %}
-                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                        <td align="center">{{ loop.index }}</td>
-                        <td>{{ s.enrollmentno }}</td>
-                        <td>{{ s.fullname }}</td>
-                        <td>{{ s.fname or '' }}</td>
-                        <td align="center">{{ s.course_count }}</td>
-                        <td align="center">{{ s.total_crhr }}</td>
-                        <td align="center">{{ '%.3f'|format(s.sgpa or 0) }}</td>
-                        <td align="center">{{ '%.3f'|format(s.ogpa or 0) }}</td>
-                        <td align="center"><b>{{ s.result_status or ('PASS' if s.passed_cnt == s.course_count else 'RE-APPEAR') }}</b></td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="9" align="center" style="padding:10px;">Select filters and click GET STUDENTS or VIEW to generate the report.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+            {% if show_promo_sections %}
+            <!-- Live UG / Supply / PG Promotion Sections -->
+            <div style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Semester Promotion ({{ students|length }})</span></div>
+                <div style="max-height:200px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" style="margin-top:0;">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:45px; text-align:center;">S.No.</th>
+                                <th>Roll No.</th><th>Enrollment No.</th><th>Student Name</th><th>Father's Name</th>
+                                <th style="text-align:center;">Courses</th><th style="text-align:center;">GPA</th><th style="text-align:center;">OGPA</th><th style="text-align:center;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in students %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="center">{{ s.roll_no }}</td>
+                                <td>{{ s.enrollmentno }}</td>
+                                <td>{{ s.fullname }}</td>
+                                <td>{{ s.fname }}</td>
+                                <td align="center">{{ s.course_count }}</td>
+                                <td align="center">{{ '%.3f'|format((s.sgpa or 0)|float|round(2)) }}</td>
+                                <td align="center">{{ '%.3f'|format((s.ogpa or 0)|float|round(2)) }}</td>
+                                <td align="center"><b>{{ s.result_status }}</b></td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="9" align="center" style="padding:10px; color:#666;">No students loaded.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-top:6px;">
+                    <button type="button" class="button-common" {% if not students %}disabled{% endif %}>SEMESTER PROMOTE</button>
+                    <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:4px;">RESET</a>
+                </div>
+            </div>
+
+            <div style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Yearly Promotion — List of Passed Students ({{ passed_students|length }})</span></div>
+                <div style="max-height:180px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" style="margin-top:0;">
+                        <thead><tr class="header-style"><th style="width:45px; text-align:center;">S.No.</th><th>Roll No.</th><th>Enrollment No.</th><th>Student Name</th><th style="text-align:center;">GPA</th><th style="text-align:center;">OGPA</th></tr></thead>
+                        <tbody>
+                            {% for s in passed_students %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}</td><td align="center">{{ s.roll_no }}</td>
+                                <td>{{ s.enrollmentno }}</td><td>{{ s.fullname }}</td>
+                                <td align="center">{{ '%.3f'|format((s.sgpa or 0)|float|round(2)) }}</td>
+                                <td align="center">{{ '%.3f'|format((s.ogpa or 0)|float|round(2)) }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="6" align="center" style="padding:8px; color:#666;">No records.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-top:6px;">
+                    <button type="button" class="button-common" {% if not passed_students %}disabled{% endif %}>PROMOTE</button>
+                </div>
+            </div>
+
+            <div style="margin-top:14px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Compartmental Student ({{ comp_students|length }})</span></div>
+                <div style="max-height:160px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" style="margin-top:0;">
+                        <thead><tr class="header-style"><th style="width:45px; text-align:center;">S.No.</th><th>Roll No.</th><th>Enrollment No.</th><th>Student Name</th><th style="text-align:center;">Status</th></tr></thead>
+                        <tbody>
+                            {% for s in comp_students %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}</td><td align="center">{{ s.roll_no }}</td>
+                                <td>{{ s.enrollmentno }}</td><td>{{ s.fullname }}</td>
+                                <td align="center">{{ s.result_status }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="5" align="center" style="padding:8px; color:#666;">No records.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-top:6px;">
+                    <button type="button" class="button-common" {% if not comp_students %}disabled{% endif %}>COMPARTMENT PROCESS</button>
+                </div>
+            </div>
+
+            <div style="margin-top:14px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Year Back Students ({{ yearback_students|length }})</span></div>
+                <div style="max-height:160px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" style="margin-top:0;">
+                        <thead><tr class="header-style"><th style="width:45px; text-align:center;">S.No.</th><th>Roll No.</th><th>Enrollment No.</th><th>Student Name</th><th style="text-align:center;">Status</th></tr></thead>
+                        <tbody>
+                            {% for s in yearback_students %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}</td><td align="center">{{ s.roll_no }}</td>
+                                <td>{{ s.enrollmentno }}</td><td>{{ s.fullname }}</td>
+                                <td align="center">{{ s.result_status }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="5" align="center" style="padding:8px; color:#666;">No records.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-top:6px;">
+                    <button type="button" class="button-common" {% if not yearback_students %}disabled{% endif %}>YEAR BACK PROCESS</button>
+                </div>
+            </div>
+
+            {% else %}
+            <!-- Summer: ONLY List of Students (exact live layout) -->
+            <div style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Students ({{ students|length }})</span></div>
+                <div style="max-height:240px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" style="margin-top:0;">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:45px; text-align:center;">S.No.</th>
+                                <th>Roll No.</th><th>Enrollment No.</th><th>Student Name</th><th>Father's Name</th>
+                                <th style="text-align:center;">Courses</th><th style="text-align:center;">GPA</th><th style="text-align:center;">OGPA</th><th style="text-align:center;">Result</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in students %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="center">{{ s.roll_no }}</td>
+                                <td>{{ s.enrollmentno }}</td>
+                                <td>{{ s.fullname }}</td>
+                                <td>{{ s.fname }}</td>
+                                <td align="center">{{ s.course_count }}</td>
+                                <td align="center">{{ '%.3f'|format((s.sgpa or 0)|float|round(2)) }}</td>
+                                <td align="center">{{ '%.3f'|format((s.ogpa or 0)|float|round(2)) }}</td>
+                                <td align="center"><b>{{ s.result_status }}</b></td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="9" align="center" style="padding:10px; color:#666;">Select filters and click GET STUDENTS or VIEW.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+        </form>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
 <script>
-async function resLoadDegrees() {
+const RES_MODE = "{{ mode }}";
+const URL_DEGREES = "{{ url_for('examination.get_ug_degrees_for_supply') if deg_scope == 'UG' else url_for('examination.get_deanpgs_degrees_api') }}";
+const URL_SEM_BASE = "{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}";
+const URL_BRANCHES = "{{ url_for('examination.get_branches_for_coe') }}";
+const URL_YEAR_FOR_SEM = "{{ url_for('examination.get_year_for_semester') }}";
+const URL_EXAM_CONFIGS = "{{ url_for('examination.get_exam_configs_for_marks') }}";
+const URL_HISTORY = "{{ url_for('examination.api_get_result_report_history') }}";
+
+async function onResCollegeChange() {
     const cid = document.getElementById('resCollege').value;
-    const sel = document.getElementById('resDegree');
-    sel.textContent = '';
-    const d0 = document.createElement('option'); d0.value = ''; d0.textContent = '-- Select Degree --'; sel.appendChild(d0);
+    const degSel = document.getElementById('resDegree');
+    const semSel = document.getElementById('resSemester');
+    const brSel = document.getElementById('resBranch');
+    const cfgSel = document.getElementById('resConfig');
+    degSel.innerHTML = '<option value="">--Select Degree--</option>';
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    brSel.innerHTML = '<option value="">-- Select Department --</option>';
+    brSel.disabled = true;
+    cfgSel.innerHTML = '<option value="">-- Select Exam Config--</option>';
+    document.getElementById('resYear').value = '';
+    document.getElementById('hdnYearId').value = '';
+    renderHistoryRows([]);
     if (!cid) return;
-    const res = await fetch(`{{ url_for('examination.api_ext_degrees') }}?college_id=${encodeURIComponent(cid)}`);
+    const res = await fetch(`${URL_DEGREES}?college_id=${encodeURIComponent(cid)}`);
     const data = await res.json();
-    data.forEach(x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; sel.appendChild(o); });
+    data.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id; opt.textContent = d.name;
+        degSel.appendChild(opt);
+    });
 }
-async function resLoadConfigs() {
+
+async function onResDegreeChange() {
+    const cid = document.getElementById('resCollege').value;
+    const did = document.getElementById('resDegree').value;
+    const semSel = document.getElementById('resSemester');
+    const brSel = document.getElementById('resBranch');
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    brSel.innerHTML = '<option value="">-- Select Department --</option>';
+    brSel.disabled = true;
+    document.getElementById('resYear').value = '';
+    document.getElementById('hdnYearId').value = '';
+    renderHistoryRows([]);
+    if (!did) {
+        document.getElementById('resConfig').innerHTML = '<option value="">-- Select Exam Config--</option>';
+        return;
+    }
+    const semUrl = URL_SEM_BASE.replace(/\/0$/, '/' + encodeURIComponent(did));
+    const [semRes, brRes] = await Promise.all([
+        fetch(semUrl),
+        cid ? fetch(`${URL_BRANCHES}?college_id=${encodeURIComponent(cid)}&degree_id=${encodeURIComponent(did)}`) : Promise.resolve(null)
+    ]);
+    const sems = await semRes.json();
+    sems.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id; opt.textContent = s.name;
+        semSel.appendChild(opt);
+    });
+    if (brRes) {
+        const branches = await brRes.json();
+        if (branches && branches.length > 0) {
+            brSel.disabled = false;
+            branches.forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = b.id; opt.textContent = b.name;
+                brSel.appendChild(opt);
+            });
+        }
+    }
+    await loadResExamConfigs();
+}
+
+async function onResSemesterChange() {
+    const semId = document.getElementById('resSemester').value;
+    const yrSel = document.getElementById('resYear');
+    const hdnYr = document.getElementById('hdnYearId');
+    yrSel.value = ''; hdnYr.value = '';
+    if (semId) {
+        const res = await fetch(`${URL_YEAR_FOR_SEM}?semester_id=${encodeURIComponent(semId)}`);
+        const data = await res.json();
+        if (data && data.id) {
+            yrSel.value = String(data.id);
+            hdnYr.value = String(data.id);
+        }
+    }
+    await loadResHistory();
+}
+
+async function loadResExamConfigs() {
     const did = document.getElementById('resDegree').value;
     const sid = document.getElementById('resSession').value;
-    const sel = document.getElementById('resConfig');
-    sel.textContent = '';
-    const d0 = document.createElement('option'); d0.value = ''; d0.textContent = '-- Select Exam Config --'; sel.appendChild(d0);
+    const cfgSel = document.getElementById('resConfig');
+    cfgSel.innerHTML = '<option value="">-- Select Exam Config--</option>';
+    renderHistoryRows([]);
     if (!did || !sid) return;
-    const res = await fetch(`{{ url_for('examination.api_ext_exam_configs') }}?degree_id=${encodeURIComponent(did)}&session_id=${encodeURIComponent(sid)}`);
+    const res = await fetch(`${URL_EXAM_CONFIGS}?degree_id=${encodeURIComponent(did)}&session_id=${encodeURIComponent(sid)}`);
     const data = await res.json();
-    data.forEach(x => { const o = document.createElement('option'); o.value = x.id; o.textContent = x.name; sel.appendChild(o); });
+    data.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id; opt.textContent = c.name;
+        cfgSel.appendChild(opt);
+    });
+}
+
+async function loadResHistory() {
+    const cid = document.getElementById('resCollege').value;
+    const sid = document.getElementById('resSession').value;
+    const did = document.getElementById('resDegree').value;
+    const semid = document.getElementById('resSemester').value;
+    const cfgid = document.getElementById('resConfig').value;
+    const brid = document.getElementById('resBranch').value;
+    if (!cid || !sid || !did || !semid || !cfgid) {
+        renderHistoryRows([]);
+        return;
+    }
+    const qs = `mode=${encodeURIComponent(RES_MODE)}&college_id=${encodeURIComponent(cid)}&session_id=${encodeURIComponent(sid)}&degree_id=${encodeURIComponent(did)}&semester_id=${encodeURIComponent(semid)}&config_id=${encodeURIComponent(cfgid)}&branch_id=${encodeURIComponent(brid)}`;
+    const res = await fetch(`${URL_HISTORY}?${qs}`);
+    const data = await res.json();
+    renderHistoryRows(data || []);
+}
+
+function renderHistoryRows(rows) {
+    const tb = document.getElementById('tbReportHistory');
+    if (!tb) return;
+    if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="4" align="center" style="padding:8px; color:#666;">No saved result reports for selected configuration.</td></tr>';
+        return;
+    }
+    tb.innerHTML = rows.map((h, i) => `
+        <tr class="${i % 2 ? 'item-style-alt' : 'item-style'}">
+            <td align="center">${i + 1}</td>
+            <td><a href="javascript:void(0);" onclick="viewHistoryBatch('${h.id}')" style="color:#1b3a5c; text-decoration:underline;">${h.result_type}</a></td>
+            <td align="center">${h.result_date}</td>
+            <td align="center"><a href="javascript:void(0);" onclick="deleteHistoryBatch('${h.id}')" style="color:#c0392b;">Delete</a></td>
+        </tr>
+    `).join('');
+}
+
+function viewHistoryBatch(rid) {
+    const f = document.getElementById('stuResultForm');
+    document.getElementById('hdnViewHistId').value = rid;
+    const inp = document.createElement('input');
+    inp.type = 'hidden'; inp.name = 'action'; inp.value = 'VIEW_HISTORY';
+    f.appendChild(inp);
+    const oldTarget = f.target;
+    f.target = '_blank';
+    f.submit();
+    f.target = oldTarget;
+    f.removeChild(inp);
+}
+
+function deleteHistoryBatch(rid) {
+    if (!confirm('Delete this saved result report record?')) return;
+    const f = document.getElementById('stuResultForm');
+    document.getElementById('hdnDelHistId').value = rid;
+    const inp = document.createElement('input');
+    inp.type = 'hidden'; inp.name = 'action'; inp.value = 'DELETE_HISTORY';
+    f.appendChild(inp);
+    f.submit();
 }
 </script>
 {% endblock %}

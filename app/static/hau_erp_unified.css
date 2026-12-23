@@ -11,13 +11,17 @@
 :root {
     --hau-blue: #3c8dbc;
     --hau-blue-dark: #2c729e;
+    --hau-heading-bg: #dce8f5;
+    --hau-heading-bg-soft: #e6eff8;
+    --hau-heading-text: #1b3a5c;
+    --hau-heading-border: #b8cde3;
     --hau-green: #2d5a27;
     --hau-green-dark: #1f421b;
     --hau-border: #cfd8df;
     --hau-input-border: #b5c0ca;
     --hau-text: #2d3436;
     --hau-muted: #5a6570;
-    --hau-bg-alt: #f6f9f6;
+    --hau-bg-alt: #f7fafe;
     --hau-bg-hover: #eaf4fc;
     --hau-danger: #c9302c;
     --hau-font: Verdana, Arial, Helvetica, sans-serif;
@@ -382,14 +386,14 @@ td.tabbing {
 .portal-subheading,
 td.tablesubheading,
 div.tablesubheading {
-    background-color: var(--hau-green) !important;
-    color: #ffffff !important;
+    background-color: var(--hau-heading-bg) !important;
+    color: var(--hau-heading-text) !important;
     font-family: var(--hau-font) !important;
     font-size: 11px !important;
     font-weight: bold !important;
     line-height: 1.35 !important;
     padding: 5px 10px !important;
-    border: 1px solid var(--hau-green-dark) !important;
+    border: 1px solid var(--hau-heading-border) !important;
     border-radius: 4px 4px 0 0;
     letter-spacing: 0.15px;
     text-align: left !important;
@@ -397,7 +401,7 @@ div.tablesubheading {
 
 .tablesubheading .subheadingborderbottom,
 .subheadingborderbottom {
-    color: #ffffff !important;
+    color: var(--hau-heading-text) !important;
     border-bottom: none !important;
     padding-bottom: 0 !important;
     font-size: inherit !important;
@@ -486,7 +490,7 @@ td.required span:not(.required):not(.required-star) {
     font-weight: normal;
 }
 
-/* UNIFORM TEXTBOXES ACROSS ENTIRE APPLICATION */
+/* UNIFORM LIVE-STYLE TEXTBOXES ACROSS ENTIRE APPLICATION */
 input[type="text"]:not(.marks-entry-input):not(.marks-entry-max),
 input[type="number"]:not(.marks-entry-input):not(.marks-entry-max),
 input[type="email"],
@@ -513,19 +517,38 @@ input.textboxoffline,
     line-height: 1.35 !important;
     color: #222222 !important;
     background-color: #ffffff;
-    border: 1px solid var(--hau-input-border) !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%235a6570' stroke-width='1.3' stroke-linejoin='round' d='M11.6 2.2l2.2 2.2-7.8 7.8-2.9.7.7-2.9 7.8-7.8z'/%3E%3Cpath fill='none' stroke='%235a6570' stroke-width='1.1' d='M9.9 3.9l2.2 2.2'/%3E%3Cpath fill='none' stroke='%238c96a0' stroke-width='1.2' stroke-linecap='round' d='M2.5 14h11'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 6px center;
+    background-size: 12px 12px;
+    border: 1px solid #aeb8c2 !important;
     border-radius: 4px !important;
-    height: 27px !important;
-    min-height: 27px !important;
-    padding: 3px 7px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 3px 8px 3px 24px !important;
     box-sizing: border-box !important;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
     vertical-align: middle;
     margin-bottom: 0;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-/* UNIFORM DROPDOWN LISTS ACROSS ENTIRE APPLICATION */
+/* Keep compact/date/numeric/grid inputs free of left pencil padding so values stay centered & spacious */
+input[type="date"],
+input[type="number"]:not(.marks-entry-input):not(.marks-entry-max),
+input.flatpickr-input,
+input.textboxdate,
+input.textboxsmall,
+input.w-50,
+input.w-75,
+input.w-100,
+.table-grid-view input[type="text"]:not(.marks-entry-input):not(.marks-entry-max),
+.table-grid-view input[type="number"]:not(.marks-entry-input):not(.marks-entry-max) {
+    background-image: none !important;
+    padding-left: 7px !important;
+}
+
+/* UNIFORM LIVE-STYLE DROPDOWN LISTS ACROSS ENTIRE APPLICATION */
 select:not([multiple]):not(.marks-entry-dropdown),
 select.dropdown:not([multiple]),
 select.textbox:not([multiple]),
@@ -539,22 +562,39 @@ select.dropdownshowhide:not([multiple]),
 select.form-select:not([multiple]),
 select.form-select-sm:not([multiple]),
 .form-table select:not([multiple]):not(.marks-entry-dropdown) {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
     font-family: var(--hau-font) !important;
     font-size: 11px !important;
     line-height: 1.35 !important;
     color: #222222 !important;
     background-color: #ffffff !important;
-    border: 1px solid var(--hau-input-border) !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 9 6'%3E%3Cpath fill='%23c62828' d='M0.5 0.5h8L4.5 5.5z'/%3E%3C/svg%3E"),
+        linear-gradient(to bottom, #ffffff 0%, #f4f5f7 100%) !important;
+    background-repeat: no-repeat, no-repeat !important;
+    background-position: right 8px center, 0 0 !important;
+    background-size: 8px 6px, 100% 100% !important;
+    border: 1px solid #aeb8c2 !important;
     border-radius: 4px !important;
-    height: 27px !important;
-    min-height: 27px !important;
-    padding: 2px 6px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 2px 24px 2px 8px !important;
     box-sizing: border-box !important;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 1px 2px rgba(0, 0, 0, 0.05);
     vertical-align: middle;
     margin-bottom: 0;
     max-width: 100%;
+    cursor: pointer;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+select:not([multiple]):not(.marks-entry-dropdown):hover:not([disabled]) {
+    border-color: #8a99a8 !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 9 6'%3E%3Cpath fill='%23b71c1c' d='M0.5 0.5h8L4.5 5.5z'/%3E%3C/svg%3E"),
+        linear-gradient(to bottom, #ffffff 0%, #edf0f4 100%) !important;
 }
 
 select[multiple] {
@@ -562,7 +602,7 @@ select[multiple] {
     font-size: 12px !important;
     line-height: 1.5 !important;
     color: #222222 !important;
-    border: 1px solid var(--hau-input-border) !important;
+    border: 1px solid #aeb8c2 !important;
     border-radius: 4px !important;
     padding: 4px 6px !important;
     background: #ffffff;
@@ -575,17 +615,17 @@ textarea.textboxmultiline,
 textarea.textboxmultilinelong,
 .form-table textarea {
     font-family: var(--hau-font) !important;
-    font-size: 12px !important;
-    line-height: 1.5 !important;
+    font-size: 11px !important;
+    line-height: 1.45 !important;
     color: #222222 !important;
     background-color: #ffffff;
-    border: 1px solid var(--hau-input-border) !important;
+    border: 1px solid #aeb8c2 !important;
     border-radius: 4px !important;
     height: auto !important;
-    min-height: 62px !important;
-    padding: 6px 10px !important;
+    min-height: 60px !important;
+    padding: 6px 9px !important;
     box-sizing: border-box !important;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.07);
     vertical-align: top;
 }
 
@@ -601,10 +641,23 @@ textarea:focus {
 input[readonly]:not(.flatpickr-input),
 textarea[readonly],
 input[disabled],
-select[disabled],
 textarea[disabled] {
     background-color: #f3f5f7 !important;
-    color: #555555 !important;
+    border-color: #cfd5dc !important;
+    color: #666666 !important;
+}
+
+select[disabled],
+select:not([multiple]):not(.marks-entry-dropdown)[disabled],
+select.dropdown:not([multiple])[disabled],
+.form-table select:not([multiple]):not(.marks-entry-dropdown)[disabled] {
+    background-color: #f3f4f6 !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 9 6'%3E%3Cpath fill='%23999999' d='M0.5 0.5h8L4.5 5.5z'/%3E%3C/svg%3E"),
+        linear-gradient(to bottom, #f5f6f8 0%, #eceef1 100%) !important;
+    border-color: #cfd5dc !important;
+    color: #888888 !important;
+    cursor: not-allowed;
 }
 
 .flatpickr-input[readonly] {
@@ -622,7 +675,7 @@ input[type="file"] {
 
 input[type="checkbox"],
 input[type="radio"] {
-    accent-color: var(--hau-green);
+    accent-color: var(--hau-blue);
     width: 14px;
     height: 14px;
     vertical-align: middle;
@@ -700,11 +753,11 @@ table.w-100, div.w-100 { width: 100% !important; }
 .inner-grid {
     width: 100% !important;
     border-collapse: collapse !important;
-    border: 1px solid var(--hau-border) !important;
+    border: 1px solid #d0d0d0 !important;
     background-color: #ffffff;
     font-family: var(--hau-font) !important;
-    font-size: 10.5px !important;
-    line-height: 1.32 !important;
+    font-size: 11px !important;
+    line-height: 1.38 !important;
     margin-top: 5px;
     margin-bottom: 12px;
 }
@@ -717,15 +770,16 @@ table.w-100, div.w-100 { width: 100% !important; }
 .hau-table-bordered th,
 .table-grid th,
 .inner-grid th {
-    background-color: var(--hau-green) !important;
-    color: #ffffff !important;
-    border: 1px solid var(--hau-green-dark) !important;
-    padding: 5px 4px !important;
+    background: linear-gradient(to bottom, #f6f6f6 0%, #e9e9e9 100%) !important;
+    background-color: #efefef !important;
+    color: #333333 !important;
+    border: 1px solid #d0d0d0 !important;
+    padding: 6px 6px !important;
     font-family: var(--hau-font) !important;
-    font-size: 10.5px !important;
-    line-height: 1.25 !important;
+    font-size: 11px !important;
+    line-height: 1.3 !important;
     font-weight: bold !important;
-    text-transform: uppercase;
+    text-transform: none !important;
     letter-spacing: 0;
     text-align: center;
     vertical-align: middle;
@@ -739,12 +793,12 @@ table.w-100, div.w-100 { width: 100% !important; }
 .hau-table-bordered td,
 .table-grid td,
 .inner-grid td {
-    border: 1px solid #d6dde3 !important;
-    padding: 4px 4px !important;
+    border: 1px solid #dcdcdc !important;
+    padding: 5px 6px !important;
     font-family: var(--hau-font) !important;
-    font-size: 10.5px !important;
-    line-height: 1.32 !important;
-    color: var(--hau-text);
+    font-size: 11px !important;
+    line-height: 1.38 !important;
+    color: #333333;
     vertical-align: middle;
 }
 
@@ -765,23 +819,29 @@ table.w-100, div.w-100 { width: 100% !important; }
 .item-style-alt,
 .table-grid-view tbody tr:nth-child(even),
 .hau-table tbody tr:nth-child(even) {
-    background-color: var(--hau-bg-alt);
+    background-color: #fafafa;
 }
 
 .table-grid-view tbody tr:hover td,
 .hau-table tbody tr:hover td,
 .data-table tbody tr:hover td,
 .hau-table-bordered tbody tr:hover td {
-    background-color: var(--hau-bg-hover) !important;
+    background-color: #f2f7fc !important;
 }
 
 /* Inline controls inside grid rows stay neat and compact */
 .table-grid-view input[type="text"]:not(.marks-entry-input):not(.marks-entry-max),
-.table-grid-view input[type="number"]:not(.marks-entry-input):not(.marks-entry-max),
+.table-grid-view input[type="number"]:not(.marks-entry-input):not(.marks-entry-max) {
+    height: 24px !important;
+    min-height: 24px !important;
+    padding: 1px 5px !important;
+    font-size: 10.5px !important;
+}
 .table-grid-view select:not(.marks-entry-dropdown) {
     height: 24px !important;
     min-height: 24px !important;
-    padding: 1px 4px !important;
+    padding: 1px 20px 1px 5px !important;
+    background-position: right 6px center, 0 0 !important;
     font-size: 10.5px !important;
 }
 
@@ -887,17 +947,22 @@ a.button-common {
     background: #a82420 !important;
 }
 
-/* Standardized CRUD Grid Icons (Edit.gif, Delete.gif, print.gif) */
+/* Standardized CRUD Grid Icons (Edit.gif, Delete.gif, print.gif, view.gif, pdf.gif) */
 .table-grid-view img[src*="Edit.gif"],
 .table-grid-view img[src*="Delete.gif"],
 .table-grid-view img[src*="print.gif"],
+.table-grid-view img[src*="view.gif"],
+.table-grid-view img[src*="pdf.gif"],
 .table-grid-view input[type="image"][src*="Delete.gif"],
 .table-grid-view input[type="image"][src*="Edit.gif"],
 .hau-table img[src*="Edit.gif"],
 .hau-table img[src*="Delete.gif"],
+.hau-table img[src*="print.gif"],
+.hau-table img[src*="view.gif"],
+.hau-table img[src*="pdf.gif"],
 .crud-icon {
-    width: 17px !important;
-    height: 17px !important;
+    width: 18px !important;
+    height: 18px !important;
     object-fit: contain;
     vertical-align: middle;
     cursor: pointer;
@@ -910,9 +975,14 @@ a.button-common {
 .table-grid-view img[src*="Edit.gif"]:hover,
 .table-grid-view img[src*="Delete.gif"]:hover,
 .table-grid-view img[src*="print.gif"]:hover,
+.table-grid-view img[src*="view.gif"]:hover,
+.table-grid-view img[src*="pdf.gif"]:hover,
 .table-grid-view input[type="image"][src*="Delete.gif"]:hover,
 .hau-table img[src*="Edit.gif"]:hover,
 .hau-table img[src*="Delete.gif"]:hover,
+.hau-table img[src*="print.gif"]:hover,
+.hau-table img[src*="view.gif"]:hover,
+.hau-table img[src*="pdf.gif"]:hover,
 .crud-icon:hover {
     transform: scale(1.16);
     opacity: 0.88;

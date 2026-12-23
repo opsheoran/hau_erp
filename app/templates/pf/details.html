@@ -526,9 +526,9 @@
             <td class="text-center"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></td>
             <td class="text-center"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></td>
             <td class="text-center">{% if b.is_submit %}<form method="post" style="display:inline;"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="UNDO_SUBMIT"><input type="hidden" name="id" value="{{ b.id }}"><button type="submit" class="button-common" style="padding:1px 5px; font-size:9.5px;">Undo</button></form>{% endif %}</td>
-            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print"></a></td>
-            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print Bill"></a></td>
-            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank" style="font-size:10px;">Print</a></td>
+            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank" title="Print"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a></td>
+            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank" title="Print Bill"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print Bill"></a></td>
+            <td class="text-center"><a href="{{ url_for('pf.print_pf_bill', bill_id=b.id) }}" target="_blank" title="Print Ref/Non-Ref Adv"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a></td>
           </tr>
           {% else %}<tr><td colspan="12" class="text-center">No Record Found!</td></tr>{% endfor %}
         </tbody>

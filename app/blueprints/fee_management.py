@@ -3,6 +3,7 @@ import math
 from datetime import datetime
 from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
 from openpyxl import Workbook
+from app.db import DB
 from app.models import NavModel
 from app.models.fee_management import FeeManagementModel
 from app.report_engine import generate_crystal_pdf
@@ -628,3 +629,254 @@ def online_transactions():
     return render_template('fee_management/online_transactions.html',
                            enroll_no=enroll_no, student=student, txns=txns,
                            fee_tabs=tabs, fee_breadcrumb=bc)
+
+
+@fee_bp.route('/')
+@fee_bp.route('/dashboard')
+def dashboard():
+    sessions = DB.fetch_all("""
+        SELECT DISTINCT S.pk_sessionid AS id, LTRIM(RTRIM(S.sessionname)) AS name, S.sessionorder
+        FROM FMS_Feecollection_Mst M
+        INNER JOIN SMS_AcademicSession_Mst S ON M.CsessionId = S.pk_sessionid
+        ORDER BY S.sessionorder DESC, S.pk_sessionid DESC
+    """) or []
+    default_session = int(sessions[0]['id']) if sessions else 0
+    colleges = DB.fetch_all("""
+        SELECT pk_collegeid AS id, LTRIM(RTRIM(collegename)) AS name
+        FROM SMS_College_Mst
+        ORDER BY LTRIM(RTRIM(collegename))
+    """) or []
+    degrees = DB.fetch_all("""
+        SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
+        FROM SMS_Degree_Mst
+        ORDER BY LTRIM(RTRIM(degreename))
+    """) or []
+    return render_template(
+        'fee_management/dashboard.html',
+        sessions=sessions,
+        default_session=default_session,
+        colleges=colleges,
+        degrees=degrees,
+    )
+
+
+@fee_bp.route('/api/dashboard_stats')
+def dashboard_stats_api():
+    session_id = safe_int(request.args.get('session_id'), 0)
+    college_id = safe_int(request.args.get('college_id'), 0)
+    degree_id = safe_int(request.args.get('degree_id'), 0)
+    pay_mode = (request.args.get('pay_mode') or '').strip().upper()
+
+    if not session_id:
+        latest = DB.fetch_one("""
+            SELECT TOP 1 S.pk_sessionid AS id
+            FROM FMS_Feecollection_Mst M
+            INNER JOIN SMS_AcademicSession_Mst S ON M.CsessionId = S.pk_sessionid
+            GROUP BY S.pk_sessionid, S.sessionorder
+            ORDER BY S.sessionorder DESC, S.pk_sessionid DESC
+        """)
+        session_id = int(latest['id']) if latest else 0
+
+    from app.cache import data_cache
+    cache_key = ('fee_dash_stats', session_id, college_id, degree_id, pay_mode)
+    cached_payload, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached_payload)
+
+    where = ["ISNULL(M.Iscancel, 0) = 0"]
+    params = []
+    if session_id:
+        where.append("M.CsessionId = ?")
+        params.append(session_id)
+    if college_id:
+        where.append("M.Collegeid = ?")
+        params.append(college_id)
+    if degree_id:
+        where.append("M.DegreeId = ?")
+        params.append(degree_id)
+    if pay_mode == 'O':
+        where.append("UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) = 'O'")
+    elif pay_mode == 'OTHER':
+        where.append("UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) <> 'O'")
+    w_sql = " AND ".join(where)
+
+    kpi_row = DB.fetch_one(f"""
+        SELECT
+            COUNT(*) AS receipts,
+            COUNT(DISTINCT M.Fk_Sid) AS students,
+            SUM(CAST(ISNULL(M.Dueamt, 0) AS FLOAT)) AS due_amt,
+            SUM(CAST(ISNULL(M.Payamt, 0) AS FLOAT)) AS pay_amt,
+            SUM(CAST(ISNULL(M.ExempAmt, 0) AS FLOAT)) AS exemp_amt,
+            SUM(CAST(ISNULL(M.TotalLateFine, 0) AS FLOAT)) AS fine_amt,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) = 'O' THEN 1 ELSE 0 END) AS online_cnt,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) = 'O' THEN CAST(ISNULL(M.Payamt, 0) AS FLOAT) ELSE 0 END) AS online_amt
+        FROM FMS_Feecollection_Mst M
+        WHERE {w_sql}
+    """, params) or {}
+
+    receipts = int(kpi_row.get('receipts') or 0)
+    pay_amt = round(float(kpi_row.get('pay_amt') or 0), 2)
+    due_amt = round(float(kpi_row.get('due_amt') or 0), 2)
+    kpi = {
+        'session_id': session_id,
+        'receipts': receipts,
+        'students': int(kpi_row.get('students') or 0),
+        'due_amt': due_amt,
+        'pay_amt': pay_amt,
+        'exemp_amt': round(float(kpi_row.get('exemp_amt') or 0), 2),
+        'fine_amt': round(float(kpi_row.get('fine_amt') or 0), 2),
+        'online_cnt': int(kpi_row.get('online_cnt') or 0),
+        'online_amt': round(float(kpi_row.get('online_amt') or 0), 2),
+        'avg_receipt': round(pay_amt / receipts, 2) if receipts else 0.0,
+        'collection_pct': round((pay_amt * 100.0) / due_amt, 1) if due_amt > 0 else 0.0,
+    }
+
+    # Multi-year Session-wise Trend (last 8 sessions respecting college/degree/mode filters)
+    tr_where = ["ISNULL(M.Iscancel, 0) = 0"]
+    tr_params = []
+    if college_id:
+        tr_where.append("M.Collegeid = ?")
+        tr_params.append(college_id)
+    if degree_id:
+        tr_where.append("M.DegreeId = ?")
+        tr_params.append(degree_id)
+    if pay_mode == 'O':
+        tr_where.append("UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) = 'O'")
+    elif pay_mode == 'OTHER':
+        tr_where.append("UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) <> 'O'")
+
+    sess_rows = DB.fetch_all(f"""
+        SELECT TOP 8
+            LTRIM(RTRIM(S.sessionname)) AS sess,
+            S.sessionorder, S.pk_sessionid,
+            COUNT(*) AS receipts,
+            COUNT(DISTINCT M.Fk_Sid) AS students,
+            SUM(CAST(ISNULL(M.Payamt, 0) AS FLOAT)) AS pay_amt
+        FROM FMS_Feecollection_Mst M
+        INNER JOIN SMS_AcademicSession_Mst S ON M.CsessionId = S.pk_sessionid
+        WHERE {' AND '.join(tr_where)}
+        GROUP BY LTRIM(RTRIM(S.sessionname)), S.sessionorder, S.pk_sessionid
+        ORDER BY S.sessionorder DESC, S.pk_sessionid DESC
+    """, tr_params) or []
+    sess_rows.reverse()
+
+    # College-wise Collection (Top 12)
+    col_rows = DB.fetch_all(f"""
+        SELECT TOP 12
+            ISNULL(NULLIF(LTRIM(RTRIM(C.collegename)), ''), 'Unspecified') AS college,
+            COUNT(*) AS receipts,
+            COUNT(DISTINCT M.Fk_Sid) AS students,
+            SUM(CAST(ISNULL(M.Dueamt, 0) AS FLOAT)) AS due_amt,
+            SUM(CAST(ISNULL(M.Payamt, 0) AS FLOAT)) AS pay_amt,
+            SUM(CAST(ISNULL(M.ExempAmt, 0) AS FLOAT)) AS exemp_amt
+        FROM FMS_Feecollection_Mst M
+        LEFT JOIN SMS_College_Mst C ON M.Collegeid = C.pk_collegeid
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(C.collegename)), ''), 'Unspecified')
+        ORDER BY pay_amt DESC
+    """, params) or []
+
+    # Degree-wise Collection (Top 10)
+    deg_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            ISNULL(NULLIF(LTRIM(RTRIM(D.degreename)), ''), 'Unspecified') AS degree,
+            COUNT(*) AS receipts,
+            SUM(CAST(ISNULL(M.Payamt, 0) AS FLOAT)) AS pay_amt
+        FROM FMS_Feecollection_Mst M
+        LEFT JOIN SMS_Degree_Mst D ON M.DegreeId = D.pk_degreeid
+        WHERE {w_sql}
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(D.degreename)), ''), 'Unspecified')
+        ORDER BY pay_amt DESC
+    """, params) or []
+
+    # Top 8 Fee Heads
+    head_rows = DB.fetch_all(f"""
+        SELECT TOP 8
+            ISNULL(NULLIF(LTRIM(RTRIM(H.HeadName)), ''), 'Other') AS head,
+            SUM(CAST(ISNULL(DT.Payamt, 0) AS FLOAT)) AS pay_amt
+        FROM FMS_Feecollection_Dtls DT
+        INNER JOIN FMS_Feecollection_Mst M ON DT.Fk_colId = M.Pk_colId
+        LEFT JOIN FMS_FeeHead_Mst H ON DT.Fk_Headid = H.Pk_headid
+        WHERE {w_sql} AND ISNULL(DT.Payamt, 0) > 0
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(H.HeadName)), ''), 'Other')
+        ORDER BY pay_amt DESC
+    """, params) or []
+
+    # Monthly Collection Flow within Selected Session
+    month_rows = DB.fetch_all(f"""
+        SELECT
+            YEAR(M.Paydate) AS yr,
+            MONTH(M.Paydate) AS mo,
+            COUNT(*) AS receipts,
+            SUM(CAST(ISNULL(M.Payamt, 0) AS FLOAT)) AS pay_amt
+        FROM FMS_Feecollection_Mst M
+        WHERE {w_sql} AND M.Paydate IS NOT NULL
+        GROUP BY YEAR(M.Paydate), MONTH(M.Paydate)
+        ORDER BY yr, mo
+    """, params) or []
+    m_abbr = {1:'Jan',2:'Feb',3:'Mar',4:'Apr',5:'May',6:'Jun',7:'Jul',8:'Aug',9:'Sep',10:'Oct',11:'Nov',12:'Dec'}
+
+    # Payment Mode Split
+    mode_labels = {'O': 'Online Payment', 'C': 'Cash', 'D': 'Demand Draft', 'Q': 'Cheque', 'B': 'Bank Challan'}
+    mode_rows = DB.fetch_all(f"""
+        SELECT
+            UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) AS code,
+            COUNT(*) AS cnt,
+            SUM(CAST(ISNULL(M.Payamt, 0) AS FLOAT)) AS pay_amt
+        FROM FMS_Feecollection_Mst M
+        WHERE {w_sql}
+        GROUP BY UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, ''))))
+        ORDER BY pay_amt DESC
+    """, params) or []
+
+    payload = {
+        'kpi': kpi,
+        'session_trend': [
+            {
+                'sess': r['sess'],
+                'receipts': int(r['receipts'] or 0),
+                'students': int(r['students'] or 0),
+                'pay_lakh': round(float(r['pay_amt'] or 0) / 100000.0, 2),
+            } for r in sess_rows
+        ],
+        'college_wise': [
+            {
+                'college': r['college'],
+                'receipts': int(r['receipts'] or 0),
+                'students': int(r['students'] or 0),
+                'due_amt': round(float(r['due_amt'] or 0), 2),
+                'pay_amt': round(float(r['pay_amt'] or 0), 2),
+                'exemp_amt': round(float(r['exemp_amt'] or 0), 2),
+                'pay_lakh': round(float(r['pay_amt'] or 0) / 100000.0, 2),
+            } for r in col_rows
+        ],
+        'degree_wise': [
+            {
+                'degree': r['degree'],
+                'receipts': int(r['receipts'] or 0),
+                'pay_lakh': round(float(r['pay_amt'] or 0) / 100000.0, 2),
+            } for r in deg_rows
+        ],
+        'head_wise': [
+            {
+                'head': r['head'],
+                'pay_lakh': round(float(r['pay_amt'] or 0) / 100000.0, 2),
+            } for r in head_rows
+        ],
+        'monthly_flow': [
+            {
+                'label': f"{m_abbr.get(int(r['mo']), r['mo'])} {r['yr']}",
+                'receipts': int(r['receipts'] or 0),
+                'pay_lakh': round(float(r['pay_amt'] or 0) / 100000.0, 2),
+            } for r in month_rows
+        ],
+        'pay_modes': [
+            {
+                'mode': mode_labels.get(r['code'], r['code'] or 'Other'),
+                'cnt': int(r['cnt'] or 0),
+                'pay_lakh': round(float(r['pay_amt'] or 0) / 100000.0, 2),
+            } for r in mode_rows
+        ],
+    }
+    data_cache.set(cache_key, payload, ttl=60.0)
+    return jsonify(payload)

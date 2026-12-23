@@ -1,0 +1,747 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+  .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .mod-field { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+  .mod-field label { font-weight: bold; color: #333; white-space: nowrap; }
+
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1150px) { .mod-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .mod-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 9px 11px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 9.8px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 3px; }
+  .mod-kpi-val { font-size: 16px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .mod-chart-body { padding: 8px 10px; min-height: 295px; }
+
+  .exam-tab-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0 12px; background: #f4f8fc; border-bottom: 1px solid #b8cde3; align-items: center; justify-content: space-between; }
+  .exam-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .exam-tab-btn { background: #e8f0f8; color: #1b3a5c; border: 1px solid #b8cde3; border-bottom: none; padding: 6px 11px; font-size: 11px; font-weight: bold; cursor: pointer; border-radius: 4px 4px 0 0; }
+  .exam-tab-btn.active { background: #ffffff; color: #0f2a47; border-top: 2px solid #2563eb; position: relative; top: 1px; }
+  .exam-export-bar { display: inline-flex; gap: 6px; align-items: center; padding-bottom: 6px; }
+  .btn-exp { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 10.5px; font-weight: bold; border-radius: 3px; text-decoration: none; cursor: pointer; border: 1px solid #b8cde3; background: #fff; color: #1b3a5c; }
+  .btn-exp:hover { background: #e8f1fa; }
+  .btn-exp img { width: 15px; height: 15px; vertical-align: middle; }
+  .exam-tab-pane { display: none; padding: 10px; overflow-x: auto; }
+  .exam-tab-pane.active { display: block; }
+  .badge-ug { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 9.5px; font-weight: bold; background: #dbeafe; color: #1e40af; }
+  .badge-pg { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 9.5px; font-weight: bold; background: #ede9fe; color: #5b21b6; }
+  .badge-phd { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 9.5px; font-weight: bold; background: #dcfce7; color: #166534; }
+  .nav-pill-btn { background: #ffffff; color: #1b3a5c; border: 1px solid #8fb1d4; border-radius: 4px; padding: 3px 10px; font-size: 10.5px; font-weight: bold; text-decoration: none; }
+  .nav-pill-btn:hover { background: #eaf3fc; }
+  .stu-note { font-size: 10.5px; color: #475569; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .drill-link { color: #1d4ed8; font-weight: bold; text-decoration: underline; cursor: pointer; background: none; border: none; padding: 0; font-family: inherit; font-size: inherit; }
+  .drill-link:hover { color: #1e3a8a; }
+  .drill-link.green { color: #15803d; }
+  .drill-link.green:hover { color: #14532d; }
+  .stu-modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 16px; }
+  .stu-modal-backdrop.open { display: flex; }
+  .stu-modal-box { background: #fff; border: 1px solid #b8cde3; border-radius: 6px; width: 96%; max-width: 1280px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 18px 48px rgba(0,0,0,0.28); }
+  .stu-modal-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; padding: 9px 14px; font-weight: bold; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .stu-modal-toolbar { padding: 8px 14px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 11px; }
+  .stu-modal-body { padding: 10px 14px; overflow: auto; flex: 1; }
+  .stu-modal-close { background: #fff; border: 1px solid #94a3b8; color: #1b3a5c; border-radius: 4px; padding: 2px 10px; font-weight: bold; cursor: pointer; font-size: 12px; }
+  .stu-modal-close:hover { background: #fee2e2; border-color: #ef4444; color: #991b1b; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mod-dash-wrap">
+  <div class="mod-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <span>University Degree Completed &amp; NIRF Student Analytics Dashboard</span>
+      <span style="display:inline-flex; align-items:center; gap:8px;">
+        <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+        <a href="{{ url_for('examination.dashboard') }}" class="nav-pill-btn">&larr; Marks Approval Pipeline</a>
+      </span>
+    </div>
+    <div class="mod-filter-body">
+      <div class="mod-field">
+        <label for="nSession">Completion Session :</label>
+        <select id="nSession" class="dropdown w-150">
+          <option value="0">-- All Sessions (Cumulative) --</option>
+          {% for s in sessions %}
+          <option value="{{ s.id }}" {% if s.id == default_session %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="nLevel">Program Level :</label>
+        <select id="nLevel" class="dropdown" style="width:130px;" onchange="cascadeNirfFilters(true)">
+          <option value="">All Programs</option>
+          <option value="UG">UG (Bachelors)</option>
+          <option value="PG">PG (Masters/MBA)</option>
+          <option value="Ph.D">Ph.D (Doctorate)</option>
+          <option value="Diploma/Cert">Diploma / Cert.</option>
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="nCollege">College :</label>
+        <select id="nCollege" class="dropdown w-200" onchange="cascadeNirfFilters(true)">
+          <option value="0">-- University Whole (All) --</option>
+          {% for c in colleges %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="nDegree">Degree :</label>
+        <select id="nDegree" class="dropdown w-200" onchange="cascadeNirfFilters(false)">
+          <option value="0">-- All Degrees --</option>
+          {% for d in degrees %}
+          <option value="{{ d.id }}">{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="nDept">Department :</label>
+        <select id="nDept" class="dropdown w-200">
+          <option value="0">-- All Departments --</option>
+          {% for dep in departments %}
+          <option value="{{ dep.id }}">{{ dep.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="nSearch">Student :</label>
+        <input type="text" id="nSearch" class="textbox" style="width:140px;" placeholder="Name / Adm No...">
+      </div>
+      <button type="button" class="button-common" onclick="loadNirfDash()">VIEW</button>
+      <button type="button" class="button-common" onclick="resetNirfDash()">RESET</button>
+    </div>
+  </div>
+
+  <!-- 6 NIRF Executive KPI Cards -->
+  <div class="mod-kpi-row">
+    <div class="mod-kpi-card green">
+      <div class="mod-kpi-lbl">Degree Completed</div>
+      <div class="mod-kpi-val" id="kCompTot">-</div>
+      <div class="mod-kpi-sub" id="kCompSplit">UG | PG | Ph.D</div>
+    </div>
+    <div class="mod-kpi-card">
+      <div class="mod-kpi-lbl">Active Student Strength</div>
+      <div class="mod-kpi-val" id="kActTot">-</div>
+      <div class="mod-kpi-sub" id="kIntakeSub">Sanctioned intake</div>
+    </div>
+    <div class="mod-kpi-card rose">
+      <div class="mod-kpi-lbl">Women Diversity (WD)</div>
+      <div class="mod-kpi-val" id="kFemPct">-</div>
+      <div class="mod-kpi-sub" id="kFemSub">Completed female %</div>
+    </div>
+    <div class="mod-kpi-card teal">
+      <div class="mod-kpi-lbl">Region Diversity (RD)</div>
+      <div class="mod-kpi-val" id="kGeoPct">-</div>
+      <div class="mod-kpi-sub" id="kGeoSub">Out-of-state + Foreign</div>
+    </div>
+    <div class="mod-kpi-card indigo">
+      <div class="mod-kpi-lbl">Social Inclusion (ESCS)</div>
+      <div class="mod-kpi-val" id="kSocPct">-</div>
+      <div class="mod-kpi-sub" id="kPwdSub">SC/ST/OBC/EWS &amp; PwD</div>
+    </div>
+    <div class="mod-kpi-card amber">
+      <div class="mod-kpi-lbl">Ph.D. Awarded / Active</div>
+      <div class="mod-kpi-val" id="kPhd">-</div>
+      <div class="mod-kpi-sub" id="kPhdSub">Doctoral outcomes</div>
+    </div>
+  </div>
+
+  <!-- 6 NIRF Highcharts Graphs -->
+  <div class="mod-charts-grid">
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Session-wise Degree Completed Trend (UG vs PG vs Ph.D)</span></div>
+      <div class="mod-chart-body"><div id="chSessGrad" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>College-wise Degree Completed Breakdown (UG / PG / Ph.D)</span></div>
+      <div class="mod-chart-body"><div id="chColGrad" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Department-wise Degree Completed (Top 12 — SMS_BranchMst)</span></div>
+      <div class="mod-chart-body"><div id="chDeptGrad" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>NIRF Geographic Diversity (Within State / Outside State / Foreign)</span></div>
+      <div class="mod-chart-body"><div id="chGeo" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>NIRF Social Inclusion &amp; Category Breakdown (Active Strength)</span></div>
+      <div class="mod-chart-body"><div id="chCat" style="height:290px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>NIRF Program Matrix — Sanctioned Intake vs Active vs Graduated</span></div>
+      <div class="mod-chart-body"><div id="chIntake" style="height:290px;"></div></div>
+    </div>
+  </div>
+
+  <!-- 5 Interactive NIRF & Degree Completed Drilldown Tabs with PDF & Excel Export -->
+  <div class="mod-chart-card">
+    <div class="exam-tab-bar">
+      <div class="exam-tabs">
+        <button type="button" class="exam-tab-btn active" data-tab="university" onclick="switchNirfTab('university')">University NIRF Matrix</button>
+        <button type="button" class="exam-tab-btn" data-tab="college" onclick="switchNirfTab('college')">College-wise (<span id="cCol">0</span>)</button>
+        <button type="button" class="exam-tab-btn" data-tab="department" onclick="switchNirfTab('department')">Department-wise (<span id="cDept">0</span>)</button>
+        <button type="button" class="exam-tab-btn" data-tab="degree" onclick="switchNirfTab('degree')">Degree-wise (<span id="cDeg">0</span>)</button>
+        <button type="button" class="exam-tab-btn" data-tab="students" onclick="switchNirfTab('students')">Degree Completed Students Names (<span id="cStu">0</span>)</button>
+      </div>
+      <div class="exam-export-bar">
+        <a id="btnNirfPdf" href="#" target="_blank" class="btn-exp" title="Export active report as PDF">
+          <img src="{{ url_for('static', filename='images/pdf.gif') }}" alt="PDF"> Export PDF
+        </a>
+        <a id="btnNirfXls" href="#" class="btn-exp" title="Export active report as Excel">
+          &#128202; Export Excel
+        </a>
+      </div>
+    </div>
+
+    <!-- Tab 1: University NIRF Summary -->
+    <div id="pane_university" class="exam-tab-pane active">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="text-align:left;">Program Level</th>
+            <th style="text-align:right;">Sanctioned Intake</th>
+            <th style="text-align:right;">Active Total</th>
+            <th style="text-align:right;">Act. Male</th>
+            <th style="text-align:right;">Act. Female</th>
+            <th style="text-align:right;">WD %</th>
+            <th style="text-align:right;">Within State</th>
+            <th style="text-align:right;">Outside State</th>
+            <th style="text-align:right;">Foreign</th>
+            <th style="text-align:right;">SC</th>
+            <th style="text-align:right;">ST</th>
+            <th style="text-align:right;">OBC</th>
+            <th style="text-align:right;">EWS</th>
+            <th style="text-align:right;">PwD</th>
+            <th style="text-align:right;">Degree Completed</th>
+            <th style="text-align:right;">Comp. M / F</th>
+          </tr>
+        </thead>
+        <tbody id="tbUniv"><tr><td colspan="17" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Tab 2: College-wise -->
+    <div id="pane_college" class="exam-tab-pane">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="text-align:left;">College</th>
+            <th style="text-align:right;">Completed</th>
+            <th style="text-align:right;">UG</th>
+            <th style="text-align:right;">PG</th>
+            <th style="text-align:right;">Ph.D</th>
+            <th style="text-align:right;">Male</th>
+            <th style="text-align:right;">Female</th>
+            <th style="text-align:right;">Female %</th>
+            <th style="text-align:right;">Out State</th>
+            <th style="text-align:right;">Foreign</th>
+            <th style="text-align:right;">SC/ST</th>
+            <th style="text-align:right;">OBC</th>
+            <th style="text-align:right;">EWS</th>
+            <th style="text-align:right;">Active Enrolled</th>
+          </tr>
+        </thead>
+        <tbody id="tbCol"><tr><td colspan="15" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Tab 3: Department-wise -->
+    <div id="pane_department" class="exam-tab-pane">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="text-align:left;">College</th>
+            <th style="text-align:left;">Department (SMS_BranchMst)</th>
+            <th style="text-align:right;">Completed</th>
+            <th style="text-align:right;">UG</th>
+            <th style="text-align:right;">PG</th>
+            <th style="text-align:right;">Ph.D</th>
+            <th style="text-align:right;">Male</th>
+            <th style="text-align:right;">Female</th>
+            <th style="text-align:right;">Female %</th>
+            <th style="text-align:right;">Out State</th>
+            <th style="text-align:right;">Foreign</th>
+            <th style="text-align:right;">SC/ST</th>
+            <th style="text-align:right;">OBC</th>
+            <th style="text-align:right;">EWS</th>
+          </tr>
+        </thead>
+        <tbody id="tbDept"><tr><td colspan="15" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Tab 4: Degree-wise -->
+    <div id="pane_degree" class="exam-tab-pane">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th>Level</th>
+            <th style="text-align:left;">Degree Name</th>
+            <th style="text-align:right;">Completed</th>
+            <th style="text-align:right;">Male</th>
+            <th style="text-align:right;">Female</th>
+            <th style="text-align:right;">Female %</th>
+            <th style="text-align:right;">Out State</th>
+            <th style="text-align:right;">Foreign</th>
+            <th style="text-align:right;">SC/ST</th>
+            <th style="text-align:right;">OBC</th>
+            <th style="text-align:right;">EWS</th>
+          </tr>
+        </thead>
+        <tbody id="tbDeg"><tr><td colspan="12" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Tab 5: Degree Completed Students Directory WITH FULL NAMES -->
+    <div id="pane_students" class="exam-tab-pane">
+      <div class="stu-note">
+        <span id="stuNoteText">Showing degree completed students...</span>
+        <span>Tip: Use <b>Export Excel</b> to download 100% of all matching student names, or filter by College / Department / Student Name above.</span>
+      </div>
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="text-align:left;">Admission No.</th>
+            <th style="text-align:left;">Enrollment No.</th>
+            <th style="text-align:left;">Student Name</th>
+            <th style="text-align:left;">Father Name</th>
+            <th>Gen</th>
+            <th style="text-align:left;">Category</th>
+            <th style="text-align:left;">State</th>
+            <th style="text-align:left;">College</th>
+            <th style="text-align:left;">Degree</th>
+            <th style="text-align:left;">Department</th>
+            <th>Adm. Sess.</th>
+            <th>Comp. Sess.</th>
+            <th>Comp. Date</th>
+          </tr>
+        </thead>
+        <tbody id="tbStu"><tr><td colspan="14" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Drilldown Student List Modal -->
+<div id="stuDrillModal" class="stu-modal-backdrop" onclick="if(event.target===this) closeStuModal()">
+  <div class="stu-modal-box">
+    <div class="stu-modal-head">
+      <span id="stuModalTitle">Degree Completed Students</span>
+      <button type="button" class="stu-modal-close" onclick="closeStuModal()">&times; Close</button>
+    </div>
+    <div class="stu-modal-toolbar">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <strong id="stuModalCount" style="color:#166534;">0 Students</strong>
+        <input type="text" id="stuModalSearch" class="textbox" style="width:220px;" placeholder="Filter by Name / Adm No / Enroll No..." oninput="filterModalStudents()">
+      </div>
+      <div class="exam-export-bar" style="padding-bottom:0;">
+        <a id="stuModalPdf" href="#" target="_blank" class="btn-exp"><img src="{{ url_for('static', filename='images/pdf.gif') }}" alt="PDF"> Export PDF</a>
+        <a id="stuModalXls" href="#" class="btn-exp">&#128202; Export Excel</a>
+      </div>
+    </div>
+    <div class="stu-modal-body">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:4%;">S.No.</th>
+            <th style="text-align:left;">Admission No.</th>
+            <th style="text-align:left;">Enrollment No.</th>
+            <th style="text-align:left;">Student Name</th>
+            <th style="text-align:left;">Father Name</th>
+            <th>Gen</th>
+            <th style="text-align:left;">Category</th>
+            <th style="text-align:left;">State</th>
+            <th style="text-align:left;">College</th>
+            <th style="text-align:left;">Degree</th>
+            <th style="text-align:left;">Department</th>
+            <th>Adm. Sess.</th>
+            <th>Comp. Sess.</th>
+            <th>Comp. Date</th>
+          </tr>
+        </thead>
+        <tbody id="stuModalBody"><tr><td colspan="14" style="text-align:center;">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const DEFAULT_NIRF_SESSION = "{{ default_session }}";
+let ACTIVE_NIRF_TAB = 'university';
+let MODAL_STUDENTS_CACHE = [];
+
+function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
+function escAttr(s) { return String(s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;'); }
+
+function makeDrillLink(val, overrides, title, cls) {
+  const n = Number(val || 0);
+  if (n <= 0) return '0';
+  const payload = escAttr(JSON.stringify(overrides));
+  const ttl = escAttr(title);
+  return `<button type="button" class="drill-link ${cls || ''}" title="Click to view ${n} student(s) details" onclick="openStuDrilldown(JSON.parse(this.dataset.f), this.dataset.t)" data-f="${payload}" data-t="${ttl}">${fmtNum(n)}</button>`;
+}
+
+function openStuDrilldown(overrides, title) {
+  const qs = getNirfParams();
+  Object.keys(overrides || {}).forEach(k => {
+    if (overrides[k] !== undefined && overrides[k] !== null) qs.set(k, String(overrides[k]));
+  });
+  const modal = document.getElementById('stuDrillModal');
+  document.getElementById('stuModalTitle').textContent = 'Degree Completed Students — ' + (title || 'Details');
+  document.getElementById('stuModalCount').textContent = 'Loading...';
+  document.getElementById('stuModalSearch').value = '';
+  document.getElementById('stuModalBody').innerHTML = '<tr><td colspan="14" style="text-align:center; padding:18px;">Loading student list...</td></tr>';
+
+  const qsPdf = new URLSearchParams(qs); qsPdf.set('report', 'students'); qsPdf.set('format', 'pdf');
+  const qsXls = new URLSearchParams(qs); qsXls.set('report', 'students'); qsXls.set('format', 'excel');
+  document.getElementById('stuModalPdf').href = '/examination/api/nirf_export?' + qsPdf.toString();
+  document.getElementById('stuModalXls').href = '/examination/api/nirf_export?' + qsXls.toString();
+
+  modal.classList.add('open');
+  fetch('/examination/api/nirf_students?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      MODAL_STUDENTS_CACHE = d.students || [];
+      renderModalStudents(MODAL_STUDENTS_CACHE);
+    })
+    .catch(() => {
+      document.getElementById('stuModalBody').innerHTML = '<tr><td colspan="14" style="text-align:center; color:#b91c1c;">Failed to load student details.</td></tr>';
+    });
+}
+
+function renderModalStudents(rows) {
+  document.getElementById('stuModalCount').textContent = fmtNum(rows.length) + ' Student(s)';
+  const tb = document.getElementById('stuModalBody');
+  tb.innerHTML = rows.length ? rows.map((r, i) => `
+    <tr>
+      <td style="text-align:center;">${i + 1}</td>
+      <td style="white-space:nowrap;">${r.admission_no || '-'}</td>
+      <td style="white-space:nowrap;">${r.enrollment_no || '-'}</td>
+      <td style="font-weight:bold;">${r.student_name}</td>
+      <td>${r.father_name}</td>
+      <td style="text-align:center;">${r.gender || '-'}</td>
+      <td>${r.category}</td>
+      <td>${r.state_name}</td>
+      <td>${r.college_name}</td>
+      <td>${r.degree_name}</td>
+      <td>${r.dept_name}</td>
+      <td style="text-align:center;">${r.adm_session}</td>
+      <td style="text-align:center;">${r.comp_session}</td>
+      <td style="text-align:center; white-space:nowrap;">${r.comp_date || '-'}</td>
+    </tr>
+  `).join('') : '<tr><td colspan="14" style="text-align:center;">No matching students found.</td></tr>';
+}
+
+function filterModalStudents() {
+  const q = document.getElementById('stuModalSearch').value.trim().toLowerCase();
+  if (!q) return renderModalStudents(MODAL_STUDENTS_CACHE);
+  const filtered = MODAL_STUDENTS_CACHE.filter(r =>
+    (r.student_name || '').toLowerCase().includes(q) ||
+    (r.admission_no || '').toLowerCase().includes(q) ||
+    (r.enrollment_no || '').toLowerCase().includes(q) ||
+    (r.father_name || '').toLowerCase().includes(q) ||
+    (r.dept_name || '').toLowerCase().includes(q)
+  );
+  renderModalStudents(filtered);
+}
+
+function closeStuModal() {
+  document.getElementById('stuDrillModal').classList.remove('open');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeStuModal(); });
+
+function getNirfParams() {
+  return new URLSearchParams({
+    session_id: document.getElementById('nSession').value,
+    level: document.getElementById('nLevel').value,
+    college_id: document.getElementById('nCollege').value,
+    degree_id: document.getElementById('nDegree').value,
+    dept_id: document.getElementById('nDept').value,
+    q: document.getElementById('nSearch').value.trim()
+  });
+}
+
+function updateNirfExportLinks() {
+  const qs = getNirfParams();
+  qs.set('report', ACTIVE_NIRF_TAB);
+  const qsPdf = new URLSearchParams(qs); qsPdf.set('format', 'pdf');
+  const qsXls = new URLSearchParams(qs); qsXls.set('format', 'excel');
+  document.getElementById('btnNirfPdf').href = '/examination/api/nirf_export?' + qsPdf.toString();
+  document.getElementById('btnNirfXls').href = '/examination/api/nirf_export?' + qsXls.toString();
+}
+
+function switchNirfTab(tabName) {
+  ACTIVE_NIRF_TAB = tabName;
+  document.querySelectorAll('.exam-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+  document.querySelectorAll('.exam-tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane_' + tabName));
+  updateNirfExportLinks();
+}
+
+function cascadeNirfFilters(resetDegree) {
+  const collegeId = document.getElementById('nCollege').value;
+  const lvl = document.getElementById('nLevel').value;
+  const stream = (lvl === 'UG') ? 'UG' : ((lvl === 'PG' || lvl === 'Ph.D') ? 'PG' : '');
+  const degEl = document.getElementById('nDegree');
+  const deptEl = document.getElementById('nDept');
+  const degreeId = resetDegree ? '0' : degEl.value;
+  const qs = new URLSearchParams({ college_id: collegeId, degree_id: degreeId, stream: stream });
+  return fetch('/examination/api/dashboard_cascade?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      if (resetDegree) {
+        const curDeg = degEl.value;
+        degEl.innerHTML = '<option value="0">-- All Degrees --</option>' +
+          (d.degrees || []).map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+        if ((d.degrees || []).some(x => String(x.id) === String(curDeg))) degEl.value = curDeg;
+      }
+      const curDept = deptEl.value;
+      deptEl.innerHTML = '<option value="0">-- All Departments --</option>' +
+        (d.departments || []).map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+      if ((d.departments || []).some(x => String(x.id) === String(curDept))) deptEl.value = curDept;
+      updateNirfExportLinks();
+    });
+}
+
+function lvlBadge(l) {
+  if (l === 'Ph.D') return '<span class="badge-phd">Ph.D</span>';
+  if (l === 'PG') return '<span class="badge-pg">PG</span>';
+  return '<span class="badge-ug">' + l + '</span>';
+}
+
+function loadNirfDash() {
+  const st = document.getElementById('dashStatus');
+  st.textContent = 'Loading...';
+  updateNirfExportLinks();
+  fetch('/examination/api/nirf_stats?' + getNirfParams().toString())
+    .then(r => r.json())
+    .then(d => {
+      st.textContent = 'Updated';
+      const k = d.kpi || {};
+      document.getElementById('kCompTot').textContent = fmtNum(k.total_comp);
+      document.getElementById('kCompSplit').textContent = 'UG: ' + fmtNum(k.comp_ug) + ' | PG: ' + fmtNum(k.comp_pg) + ' | Ph.D: ' + fmtNum(k.comp_phd);
+      document.getElementById('kActTot').textContent = fmtNum(k.active_total);
+      document.getElementById('kIntakeSub').textContent = 'Intake: ' + fmtNum(k.active_intake) + ' seats';
+      document.getElementById('kFemPct').textContent = (k.active_female_pct || 0) + '%';
+      document.getElementById('kFemSub').textContent = 'Graduated Fem: ' + (k.comp_female_pct || 0) + '% (' + fmtNum(k.comp_female) + ')';
+      document.getElementById('kGeoPct').textContent = (k.outside_pct || 0) + '%';
+      document.getElementById('kGeoSub').textContent = 'Out-State: ' + fmtNum(k.outside_state) + ' | Foreign: ' + fmtNum(k.outside_country);
+      document.getElementById('kSocPct').textContent = (k.soc_incl_pct || 0) + '%';
+      document.getElementById('kPwdSub').textContent = fmtNum(k.soc_incl_cnt) + ' incl. | PwD: ' + fmtNum(k.pwd_cnt);
+      document.getElementById('kPhd').textContent = fmtNum(k.comp_phd) + ' / ' + fmtNum(k.active_phd);
+      document.getElementById('kPhdSub').textContent = 'Awarded / Active Scholars';
+
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+
+      Highcharts.chart('chSessGrad', {
+        chart: { type: 'column' }, title: { text: '' },
+        xAxis: { categories: (d.sess_trend || {}).categories || [] },
+        yAxis: { title: { text: 'Graduated Students' }, min: 0 },
+        plotOptions: { column: { stacking: 'normal' } },
+        series: [
+          { name: 'UG', data: (d.sess_trend || {}).ug || [], color: '#2563eb' },
+          { name: 'PG', data: (d.sess_trend || {}).pg || [], color: '#7c3aed' },
+          { name: 'Ph.D', data: (d.sess_trend || {}).phd || [], color: '#16a34a' }
+        ]
+      });
+
+      Highcharts.chart('chColGrad', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.college_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Degree Completed' }, min: 0 },
+        plotOptions: { series: { stacking: 'normal' } },
+        series: [
+          { name: 'UG', data: (d.college_chart || {}).ug || [], color: '#2563eb' },
+          { name: 'PG', data: (d.college_chart || {}).pg || [], color: '#7c3aed' },
+          { name: 'Ph.D', data: (d.college_chart || {}).phd || [], color: '#16a34a' }
+        ]
+      });
+
+      Highcharts.chart('chDeptGrad', {
+        chart: { type: 'bar' }, title: { text: '' },
+        xAxis: { categories: (d.dept_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Degree Completed' }, min: 0 },
+        plotOptions: { series: { stacking: 'normal' } },
+        series: [
+          { name: 'PG', data: (d.dept_chart || {}).pg || [], color: '#0d9488' },
+          { name: 'Ph.D', data: (d.dept_chart || {}).phd || [], color: '#d97706' }
+        ]
+      });
+
+      Highcharts.chart('chGeo', {
+        chart: { type: 'pie' }, title: { text: '' },
+        plotOptions: { pie: { innerSize: '52%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } },
+        series: [{ name: 'Students', data: d.geo_pie || [] }]
+      });
+
+      Highcharts.chart('chCat', {
+        chart: { type: 'column' }, title: { text: '' },
+        xAxis: { type: 'category', labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Students' }, min: 0 }, legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Students', colorByPoint: true, data: d.cat_bar || [] }]
+      });
+
+      Highcharts.chart('chIntake', {
+        chart: { type: 'column' }, title: { text: '' },
+        xAxis: { categories: (d.intake_vs_grad || {}).categories || [] },
+        yAxis: { title: { text: 'Students / Seats' }, min: 0 },
+        series: [
+          { name: 'Sanctioned Intake', data: (d.intake_vs_grad || {}).intake || [], color: '#94a3b8' },
+          { name: 'Active Enrolled', data: (d.intake_vs_grad || {}).active || [], color: '#2563eb' },
+          { name: 'Degree Completed', data: (d.intake_vs_grad || {}).completed || [], color: '#16a34a' }
+        ]
+      });
+
+      // Tab 1: University NIRF Matrix (with clickable Degree Completed student drilldown links)
+      const uRows = d.univ_matrix || [];
+      document.getElementById('tbUniv').innerHTML = uRows.length ? uRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td>${lvlBadge(r.prog_level)}</td>
+          <td style="text-align:right;">${fmtNum(r.intake)}</td>
+          <td style="text-align:right; font-weight:bold;">${fmtNum(r.active_total)}</td>
+          <td style="text-align:right;">${fmtNum(r.active_male)}</td>
+          <td style="text-align:right;">${fmtNum(r.active_female)}</td>
+          <td style="text-align:right; color:#be185d; font-weight:bold;">${r.active_female_pct}%</td>
+          <td style="text-align:right;">${fmtNum(r.within_state)}</td>
+          <td style="text-align:right; color:#0f766e;">${fmtNum(r.outside_state)}</td>
+          <td style="text-align:right; color:#b45309;">${fmtNum(r.outside_country)}</td>
+          <td style="text-align:right;">${fmtNum(r.sc)}</td>
+          <td style="text-align:right;">${fmtNum(r.st)}</td>
+          <td style="text-align:right;">${fmtNum(r.obc)}</td>
+          <td style="text-align:right;">${fmtNum(r.ews)}</td>
+          <td style="text-align:right;">${fmtNum(r.pwd)}</td>
+          <td style="text-align:right;">${makeDrillLink(r.comp_total, {level: r.prog_level}, 'University — ' + r.prog_level + ' Degree Completed', 'green')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.comp_male, {level: r.prog_level, gender: 'M'}, r.prog_level + ' Male Graduated')} / ${makeDrillLink(r.comp_female, {level: r.prog_level, gender: 'F'}, r.prog_level + ' Female Graduated')}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="17" style="text-align:center;">No records found.</td></tr>';
+
+      // Tab 2: College-wise (with clickable Completed / UG / PG / Ph.D / Male / Female student links)
+      const cRows = d.college_table || [];
+      document.getElementById('cCol').textContent = cRows.length;
+      document.getElementById('tbCol').innerHTML = cRows.length ? cRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td>${r.college_name}</td>
+          <td style="text-align:right;">${makeDrillLink(r.total_comp, {college_id: r.college_id}, r.college_name + ' (All Completed)', 'green')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.ug_comp, {college_id: r.college_id, level: 'UG'}, r.college_name + ' — UG')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.pg_comp, {college_id: r.college_id, level: 'PG'}, r.college_name + ' — PG')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.phd_comp, {college_id: r.college_id, level: 'Ph.D'}, r.college_name + ' — Ph.D')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.male, {college_id: r.college_id, gender: 'M'}, r.college_name + ' — Male')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.female, {college_id: r.college_id, gender: 'F'}, r.college_name + ' — Female')}</td>
+          <td style="text-align:right; color:#be185d;">${r.female_pct}%</td>
+          <td style="text-align:right;">${fmtNum(r.outside_state)}</td>
+          <td style="text-align:right;">${fmtNum(r.outside_country)}</td>
+          <td style="text-align:right;">${fmtNum(r.sc_st)}</td>
+          <td style="text-align:right;">${fmtNum(r.obc)}</td>
+          <td style="text-align:right;">${fmtNum(r.ews)}</td>
+          <td style="text-align:right; font-weight:bold;">${fmtNum(r.active_enrolled)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="15" style="text-align:center;">No college records found.</td></tr>';
+
+      // Tab 3: Department-wise (with clickable Completed / UG / PG / Ph.D / Male / Female student links)
+      const dRows = d.dept_table || [];
+      document.getElementById('cDept').textContent = dRows.length;
+      document.getElementById('tbDept').innerHTML = dRows.length ? dRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td>${r.college_name}</td>
+          <td>${r.dept_name}</td>
+          <td style="text-align:right;">${makeDrillLink(r.total_comp, {college_id: r.college_id, dept_id: r.dept_id}, r.college_name + ' | ' + r.dept_name, 'green')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.ug_comp, {college_id: r.college_id, dept_id: r.dept_id, level: 'UG'}, r.dept_name + ' — UG')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.pg_comp, {college_id: r.college_id, dept_id: r.dept_id, level: 'PG'}, r.dept_name + ' — PG')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.phd_comp, {college_id: r.college_id, dept_id: r.dept_id, level: 'Ph.D'}, r.dept_name + ' — Ph.D')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.male, {college_id: r.college_id, dept_id: r.dept_id, gender: 'M'}, r.dept_name + ' — Male')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.female, {college_id: r.college_id, dept_id: r.dept_id, gender: 'F'}, r.dept_name + ' — Female')}</td>
+          <td style="text-align:right; color:#be185d;">${r.female_pct}%</td>
+          <td style="text-align:right;">${fmtNum(r.outside_state)}</td>
+          <td style="text-align:right;">${fmtNum(r.outside_country)}</td>
+          <td style="text-align:right;">${fmtNum(r.sc_st)}</td>
+          <td style="text-align:right;">${fmtNum(r.obc)}</td>
+          <td style="text-align:right;">${fmtNum(r.ews)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="15" style="text-align:center;">No department records found.</td></tr>';
+
+      // Tab 4: Degree-wise (with clickable Completed / Male / Female student links)
+      const dgRows = d.degree_table || [];
+      document.getElementById('cDeg').textContent = dgRows.length;
+      document.getElementById('tbDeg').innerHTML = dgRows.length ? dgRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="text-align:center;">${lvlBadge(r.prog_level)}</td>
+          <td>${r.degree_name}</td>
+          <td style="text-align:right;">${makeDrillLink(r.total_comp, {degree_id: r.degree_id}, r.degree_name + ' (All Completed)', 'green')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.male, {degree_id: r.degree_id, gender: 'M'}, r.degree_name + ' — Male')}</td>
+          <td style="text-align:right;">${makeDrillLink(r.female, {degree_id: r.degree_id, gender: 'F'}, r.degree_name + ' — Female')}</td>
+          <td style="text-align:right; color:#be185d;">${r.female_pct}%</td>
+          <td style="text-align:right;">${fmtNum(r.outside_state)}</td>
+          <td style="text-align:right;">${fmtNum(r.outside_country)}</td>
+          <td style="text-align:right;">${fmtNum(r.sc_st)}</td>
+          <td style="text-align:right;">${fmtNum(r.obc)}</td>
+          <td style="text-align:right;">${fmtNum(r.ews)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="12" style="text-align:center;">No degree records found.</td></tr>';
+
+      // Tab 5: Student Names Directory
+      const sRows = d.students_list || [];
+      const totStu = d.students_total_count || sRows.length;
+      document.getElementById('cStu').textContent = fmtNum(totStu);
+      document.getElementById('stuNoteText').textContent =
+        'Displaying ' + fmtNum(sRows.length) + ' of ' + fmtNum(totStu) + ' degree completed student(s).';
+      document.getElementById('tbStu').innerHTML = sRows.length ? sRows.map((r, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td style="white-space:nowrap;">${r.admission_no || '-'}</td>
+          <td style="white-space:nowrap;">${r.enrollment_no || '-'}</td>
+          <td style="font-weight:bold;">${r.student_name}</td>
+          <td>${r.father_name}</td>
+          <td style="text-align:center;">${r.gender || '-'}</td>
+          <td>${r.category}</td>
+          <td>${r.state_name}</td>
+          <td>${r.college_name}</td>
+          <td>${r.degree_name}</td>
+          <td>${r.dept_name}</td>
+          <td style="text-align:center;">${r.adm_session}</td>
+          <td style="text-align:center;">${r.comp_session}</td>
+          <td style="text-align:center; white-space:nowrap;">${r.comp_date || '-'}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="14" style="text-align:center;">No degree completed students found for selected filters.</td></tr>';
+    })
+    .catch(() => { st.textContent = 'Error loading data'; });
+}
+
+function resetNirfDash() {
+  document.getElementById('nSession').value = DEFAULT_NIRF_SESSION;
+  document.getElementById('nLevel').value = '';
+  document.getElementById('nCollege').value = '0';
+  document.getElementById('nDegree').value = '0';
+  document.getElementById('nDept').value = '0';
+  document.getElementById('nSearch').value = '';
+  cascadeNirfFilters(true).then(loadNirfDash);
+}
+
+document.addEventListener('DOMContentLoaded', loadNirfDash);
+</script>
+{% endblock %}

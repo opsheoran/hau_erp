@@ -2672,3 +2672,198 @@ def leave_workflow():
 
     approvers = LeaveConfigModel.get_approvers()
     return render_template('leave/leave_workflow.html', approvers=approvers)
+
+
+# ==============================================================================
+# LEAVE MANAGEMENT MODULE ANALYTICS DASHBOARD (Module 75)
+# ==============================================================================
+
+@leave_bp.route('/module_dashboard')
+def module_dashboard():
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
+    session['current_module_id'] = '75'
+    session['ui_mode'] = 'standard'
+    years = DB.fetch_all("""
+        SELECT DISTINCT YEAR(reqdate) AS yr
+        FROM SAL_Leave_Request_Mst
+        WHERE reqdate IS NOT NULL AND YEAR(reqdate) >= 2018
+        ORDER BY yr DESC
+    """)
+    leave_types = DB.fetch_all("""
+        SELECT pk_leaveid AS id, LTRIM(RTRIM(leavetype)) AS name
+        FROM SAL_Leavetype_Mst
+        ORDER BY leavetype
+    """)
+    default_year = int(years[0]['yr']) if years else datetime.now().year
+    # If latest year has very few rows vs previous year, still default to latest active year
+    return render_template(
+        'leave/module_dashboard.html',
+        years=[int(y['yr']) for y in years],
+        leave_types=leave_types,
+        default_year=default_year,
+    )
+
+
+@leave_bp.route('/api/dashboard_stats')
+def api_leave_dashboard_stats():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+    from app.cache import data_cache
+    from app.security import safe_int, safe_str
+
+    year = safe_int(request.args.get('year'), 0)
+    leave_type_id = safe_int(request.args.get('leave_type_id'), 0)
+    status = safe_str(request.args.get('status'), 4).upper()
+
+    cache_key = ('leave_dash_v1', year, leave_type_id, status)
+    cached, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached)
+
+    where = ["r.reqdate IS NOT NULL"]
+    params = []
+    if year:
+        where.append("YEAR(r.reqdate) = ?")
+        params.append(year)
+    if leave_type_id:
+        where.append("r.fk_leaveid = ?")
+        params.append(leave_type_id)
+    if status in ('A', 'S', 'R'):
+        where.append("r.leavestatus = ?")
+        params.append(status)
+    w_sql = " AND ".join(where)
+
+    # 1. KPI summary
+    kpi_row = DB.fetch_one(f"""
+        SELECT
+            COUNT(*) AS total_req,
+            COUNT(DISTINCT r.fk_reqempid) AS unique_emp,
+            SUM(CASE WHEN r.leavestatus = 'A' AND ISNULL(r.iscancelled,'N') <> 'Y' THEN 1 ELSE 0 END) AS approved_cnt,
+            SUM(CASE WHEN r.leavestatus = 'S' AND ISNULL(r.iscancelled,'N') <> 'Y' THEN 1 ELSE 0 END) AS pending_cnt,
+            SUM(CASE WHEN r.leavestatus = 'R' THEN 1 ELSE 0 END) AS rejected_cnt,
+            SUM(CASE WHEN ISNULL(r.iscancelled,'N') = 'Y' THEN 1 ELSE 0 END) AS cancelled_cnt,
+            SUM(ISNULL(r.totalleavedays, 0)) AS total_days
+        FROM SAL_Leave_Request_Mst r
+        WHERE {w_sql}
+    """, params) or {}
+
+    adj_cnt = DB.fetch_scalar(
+        "SELECT COUNT(*) FROM SAL_LeaveAdjustmentRequest_Mst" + (" WHERE YEAR(adjreqdate) = ?" if year else ""),
+        [year] if year else None,
+    ) or 0
+    enc_row = DB.fetch_one(
+        "SELECT COUNT(*) AS cnt, ISNULL(SUM(encashedleaves), 0) AS days FROM SAL_Leave_Encashment_Trn" + (" WHERE fk_yearid = ?" if year else ""),
+        [year] if year else None,
+    ) or {}
+
+    # 2. Monthly trend (1-12 for selected year or across all years)
+    m_rows = DB.fetch_all(f"""
+        SELECT MONTH(r.reqdate) AS m, COUNT(*) AS cnt, SUM(ISNULL(r.totalleavedays, 0)) AS days
+        FROM SAL_Leave_Request_Mst r
+        WHERE {w_sql}
+        GROUP BY MONTH(r.reqdate)
+        ORDER BY m
+    """, params)
+    m_map = {int(r['m']): (int(r['cnt'] or 0), round(float(r['days'] or 0), 1)) for r in m_rows}
+    m_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+    # 3. Year-over-year volume (last 8 years)
+    yr_rows = DB.fetch_all("""
+        SELECT TOP 8 YEAR(reqdate) AS yr, COUNT(*) AS cnt, SUM(ISNULL(totalleavedays, 0)) AS days
+        FROM SAL_Leave_Request_Mst
+        WHERE reqdate IS NOT NULL AND YEAR(reqdate) >= 2018
+        GROUP BY YEAR(reqdate)
+        ORDER BY yr DESC
+    """)
+    yr_rows = list(reversed(yr_rows))
+
+    # 4. Leave Type breakdown (Top 10)
+    lt_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            LTRIM(RTRIM(ISNULL(l.leavetype, 'Other'))) AS name,
+            COUNT(*) AS cnt,
+            SUM(ISNULL(r.totalleavedays, 0)) AS days
+        FROM SAL_Leave_Request_Mst r
+        LEFT JOIN SAL_Leavetype_Mst l ON r.fk_leaveid = l.pk_leaveid
+        WHERE {w_sql}
+        GROUP BY l.pk_leaveid, l.leavetype
+        ORDER BY cnt DESC
+    """, params)
+
+    # 5. Top Departments by Leave Requests & Days
+    dept_rows = DB.fetch_all(f"""
+        SELECT TOP 12
+            LTRIM(RTRIM(ISNULL(d.description, 'Unassigned'))) AS dept_name,
+            COUNT(*) AS req_cnt,
+            COUNT(DISTINCT r.fk_reqempid) AS emp_cnt,
+            SUM(CASE WHEN r.leavestatus = 'A' THEN 1 ELSE 0 END) AS approved_cnt,
+            SUM(CASE WHEN r.leavestatus = 'S' THEN 1 ELSE 0 END) AS pending_cnt,
+            SUM(ISNULL(r.totalleavedays, 0)) AS total_days
+        FROM SAL_Leave_Request_Mst r
+        LEFT JOIN SAL_Employee_Mst e ON r.fk_reqempid = e.pk_empid
+        LEFT JOIN Department_Mst d ON e.fk_deptid = d.pk_deptid
+        WHERE {w_sql}
+        GROUP BY d.pk_deptid, d.description
+        ORDER BY req_cnt DESC
+    """, params)
+
+    total_req = int(kpi_row.get('total_req') or 0)
+    approved_cnt = int(kpi_row.get('approved_cnt') or 0)
+    pending_cnt = int(kpi_row.get('pending_cnt') or 0)
+    rejected_cnt = int(kpi_row.get('rejected_cnt') or 0)
+    cancelled_cnt = int(kpi_row.get('cancelled_cnt') or 0)
+    app_rate = round((approved_cnt / total_req) * 100, 1) if total_req > 0 else 0.0
+
+    payload = {
+        'kpi': {
+            'total_req': total_req,
+            'unique_emp': int(kpi_row.get('unique_emp') or 0),
+            'approved_cnt': approved_cnt,
+            'approval_rate': app_rate,
+            'pending_cnt': pending_cnt,
+            'rejected_cnt': rejected_cnt,
+            'total_days': round(float(kpi_row.get('total_days') or 0), 1),
+            'adj_cnt': int(adj_cnt),
+            'enc_cnt': int(enc_row.get('cnt') or 0),
+            'enc_days': round(float(enc_row.get('days') or 0), 1),
+        },
+        'monthly': {
+            'categories': m_names,
+            'requests': [m_map.get(i, (0, 0))[0] for i in range(1, 13)],
+            'days': [m_map.get(i, (0, 0))[1] for i in range(1, 13)],
+        },
+        'yearly': {
+            'categories': [str(r['yr']) for r in yr_rows],
+            'requests': [int(r['cnt'] or 0) for r in yr_rows],
+        },
+        'status_pie': [
+            {'name': 'Approved', 'y': approved_cnt, 'color': '#16a34a'},
+            {'name': 'Pending', 'y': pending_cnt, 'color': '#d97706'},
+            {'name': 'Rejected', 'y': rejected_cnt, 'color': '#dc2626'},
+            {'name': 'Cancelled', 'y': cancelled_cnt, 'color': '#64748b'},
+        ],
+        'leave_types': {
+            'categories': [r['name'] for r in lt_rows],
+            'requests': [int(r['cnt'] or 0) for r in lt_rows],
+            'days': [round(float(r['days'] or 0), 1) for r in lt_rows],
+        },
+        'dept_chart': {
+            'categories': [r['dept_name'] for r in dept_rows[:10]],
+            'requests': [int(r['req_cnt'] or 0) for r in dept_rows[:10]],
+            'days': [round(float(r['total_days'] or 0), 1) for r in dept_rows[:10]],
+        },
+        'dept_table': [
+            {
+                'dept_name': r['dept_name'],
+                'employees': int(r['emp_cnt'] or 0),
+                'requests': int(r['req_cnt'] or 0),
+                'approved': int(r['approved_cnt'] or 0),
+                'pending': int(r['pending_cnt'] or 0),
+                'days': round(float(r['total_days'] or 0), 1),
+            }
+            for r in dept_rows
+        ],
+    }
+    data_cache.set(cache_key, payload, ttl=120)
+    return jsonify(payload)

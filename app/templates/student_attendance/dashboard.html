@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+  .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .mod-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
+  .mod-field label { font-weight: bold; color: #333; white-space: nowrap; }
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1150px) { .mod-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .mod-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 10px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+  .mod-kpi-val { font-size: 17px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .mod-chart-body { padding: 8px 10px; min-height: 300px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mod-dash-wrap">
+  <div class="mod-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>Student Attendance Dashboard — Lecture Marking &amp; Attendance Analytics</span>
+      <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+    </div>
+    <div class="mod-filter-body">
+      <div class="mod-field">
+        <label for="fSession">Academic Session :</label>
+        <select id="fSession" class="dropdown w-150">
+          <option value="0">-- All Sessions --</option>
+          {% for s in sessions %}
+          <option value="{{ s.id }}" {% if s.id == default_session %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fCollege">College :</label>
+        <select id="fCollege" class="dropdown w-200">
+          <option value="0">-- All Colleges --</option>
+          {% for c in colleges %}
+          <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mod-field">
+        <label for="fDegree">Degree :</label>
+        <select id="fDegree" class="dropdown w-200">
+          <option value="0">-- All Degrees --</option>
+          {% for d in degrees %}
+          <option value="{{ d.id }}">{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="button" class="button-common" onclick="loadAttDash()">VIEW</button>
+      <button type="button" class="button-common" onclick="resetAttDash()">RESET</button>
+    </div>
+  </div>
+
+  <div class="mod-kpi-row">
+    <div class="mod-kpi-card">
+      <div class="mod-kpi-lbl">Lectures Marked</div>
+      <div class="mod-kpi-val" id="kLec">-</div>
+      <div class="mod-kpi-sub" id="kCourseSub">Courses covered</div>
+    </div>
+    <div class="mod-kpi-card green">
+      <div class="mod-kpi-lbl">Attendance Rate</div>
+      <div class="mod-kpi-val" id="kRate">-</div>
+      <div class="mod-kpi-sub" id="kMarksSub">Student entries</div>
+    </div>
+    <div class="mod-kpi-card teal">
+      <div class="mod-kpi-lbl">Active Faculty</div>
+      <div class="mod-kpi-val" id="kTeach">-</div>
+      <div class="mod-kpi-sub">Marked attendance</div>
+    </div>
+    <div class="mod-kpi-card indigo">
+      <div class="mod-kpi-lbl">Theory / Practical</div>
+      <div class="mod-kpi-val" id="kTP">-</div>
+      <div class="mod-kpi-sub">Session split</div>
+    </div>
+    <div class="mod-kpi-card amber">
+      <div class="mod-kpi-lbl">Locked Sessions</div>
+      <div class="mod-kpi-val" id="kLock">-</div>
+      <div class="mod-kpi-sub" id="kLockPct">Lock compliance</div>
+    </div>
+    <div class="mod-kpi-card rose">
+      <div class="mod-kpi-lbl">Benefits / Suspends</div>
+      <div class="mod-kpi-val" id="kBen">-</div>
+      <div class="mod-kpi-sub" id="kSuspSub">Suspended days</div>
+    </div>
+  </div>
+
+  <div class="mod-charts-grid">
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Session-wise Attendance Marking Growth</span></div>
+      <div class="mod-chart-body"><div id="chSess" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Student Attendance Share (Present vs Absent vs Benefit)</span></div>
+      <div class="mod-chart-body"><div id="chPres" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>College-wise Lectures Marked (Top 10)</span></div>
+      <div class="mod-chart-body"><div id="chCol" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Monthly Lecture Marking Distribution</span></div>
+      <div class="mod-chart-body"><div id="chMonth" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Degree-wise Attendance Sessions (Top 10)</span></div>
+      <div class="mod-chart-body"><div id="chDeg" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Session Mode &amp; Lock Status Overview</span></div>
+      <div class="mod-chart-body"><div id="chMode" style="height:295px;"></div></div>
+    </div>
+  </div>
+
+  <div class="mod-chart-card">
+    <div class="mod-chart-head"><span>College-wise Attendance Summary</span></div>
+    <div style="padding:10px; overflow-x:auto;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:5%;">S.No.</th>
+            <th style="text-align:left;">College</th>
+            <th style="text-align:right;">Lectures</th>
+            <th style="text-align:right;">Courses</th>
+            <th style="text-align:right;">Teachers</th>
+            <th style="text-align:right;">Theory</th>
+            <th style="text-align:right;">Practical</th>
+            <th style="text-align:right;">Locked %</th>
+          </tr>
+        </thead>
+        <tbody id="attTableBody">
+          <tr><td colspan="8" style="text-align:center;">Loading attendance statistics...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const DEFAULT_ATT_SESSION = "{{ default_session }}";
+function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
+
+function loadAttDash() {
+  const st = document.getElementById('dashStatus');
+  st.textContent = 'Loading...';
+  const qs = new URLSearchParams({
+    session_id: document.getElementById('fSession').value,
+    college_id: document.getElementById('fCollege').value,
+    degree_id: document.getElementById('fDegree').value
+  });
+  fetch('/attendance/api/dashboard_stats?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      st.textContent = 'Updated';
+      const k = d.kpi || {};
+      document.getElementById('kLec').textContent = fmtNum(k.total_lectures);
+      document.getElementById('kCourseSub').textContent = fmtNum(k.courses_cnt) + ' courses';
+      document.getElementById('kRate').textContent = (k.present_pct || 0) + '%';
+      document.getElementById('kMarksSub').textContent = fmtNum(k.total_marks) + ' student marks';
+      document.getElementById('kTeach').textContent = fmtNum(k.teachers_cnt);
+      document.getElementById('kTP').textContent = fmtNum(k.theory_cnt) + ' / ' + fmtNum(k.practical_cnt);
+      document.getElementById('kLock').textContent = fmtNum(k.locked_cnt);
+      document.getElementById('kLockPct').textContent = (k.lock_pct || 0) + '% locked';
+      document.getElementById('kBen').textContent = fmtNum(k.ben_cnt);
+      document.getElementById('kSuspSub').textContent = fmtNum(k.susp_cnt) + ' suspend records';
+
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+
+      Highcharts.chart('chSess', {
+        chart: { type: 'areaspline' },
+        title: { text: '' },
+        xAxis: { categories: (d.session_trend || {}).categories || [] },
+        yAxis: { title: { text: 'Lectures' }, min: 0 },
+        series: [{ name: 'Lectures', data: (d.session_trend || {}).lectures || [], color: '#2563eb', fillOpacity: 0.18 }]
+      });
+
+      Highcharts.chart('chPres', {
+        chart: { type: 'pie' },
+        title: { text: '' },
+        plotOptions: { pie: { innerSize: '55%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } },
+        series: [{ name: 'Entries', data: d.presence_pie || [] }]
+      });
+
+      Highcharts.chart('chCol', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.college_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Lectures' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Lectures', data: (d.college_chart || {}).lectures || [], color: '#0d9488' }]
+      });
+
+      Highcharts.chart('chMonth', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { categories: (d.monthly || {}).categories || [] },
+        yAxis: { title: { text: 'Lectures' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Lectures', data: (d.monthly || {}).lectures || [], color: '#4f46e5' }]
+      });
+
+      Highcharts.chart('chDeg', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { categories: (d.degree_chart || {}).categories || [], labels: { style: { fontSize: '10px' } } },
+        yAxis: { title: { text: 'Lectures' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Lectures', data: (d.degree_chart || {}).lectures || [], color: '#d97706' }]
+      });
+
+      Highcharts.chart('chMode', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { type: 'category' },
+        yAxis: { title: { text: 'Sessions' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Sessions', colorByPoint: true, data: d.mode_lock || [] }]
+      });
+
+      const tb = document.getElementById('attTableBody');
+      const rows = d.college_table || [];
+      if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="8" style="text-align:center;">No attendance records found.</td></tr>';
+      } else {
+        tb.innerHTML = rows.map((r, i) => `
+          <tr>
+            <td style="text-align:center;">${i + 1}</td>
+            <td>${r.college_name}</td>
+            <td style="text-align:right; font-weight:bold;">${fmtNum(r.lectures)}</td>
+            <td style="text-align:right;">${fmtNum(r.courses)}</td>
+            <td style="text-align:right;">${fmtNum(r.teachers)}</td>
+            <td style="text-align:right;">${fmtNum(r.theory)}</td>
+            <td style="text-align:right;">${fmtNum(r.practical)}</td>
+            <td style="text-align:right; font-weight:bold; color:#166534;">${r.lock_pct}%</td>
+          </tr>
+        `).join('');
+      }
+    })
+    .catch(() => { st.textContent = 'Error loading data'; });
+}
+
+function resetAttDash() {
+  document.getElementById('fSession').value = DEFAULT_ATT_SESSION;
+  document.getElementById('fCollege').value = '0';
+  document.getElementById('fDegree').value = '0';
+  loadAttDash();
+}
+
+document.addEventListener('DOMContentLoaded', loadAttDash);
+</script>
+{% endblock %}

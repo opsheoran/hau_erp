@@ -1,27 +1,28 @@
 {% extends "base.html" %}
+{% block title %}{{ heading }} - Examination - CCS HAU ERP{% endblock %}
 {% block content %}
 <div class="hau-card">
     <div class="tableheading">
         <span class="mainheadingborderbottom">{{ heading }}</span>
     </div>
-    <div style="padding:15px;">
-        <form method="POST">
+    <div style="padding:12px 15px;">
+        <form method="POST" action="{{ url_for(route_ep) }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <table class="form-table" width="100%">
                 <tr>
-                    <td class="vtext" width="18%">College</td><td class="colon">:</td>
-                    <td width="32%">
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%">
                         <select name="college_id" class="dropdown w-250" required>
-                            <option value="">-- Select College --</option>
+                            <option value="">-- Select College--</option>
                             {% for c in colleges %}
                             <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                             {% endfor %}
                         </select><span class="required">*</span>
                     </td>
-                    <td class="vtext" width="18%">{{ session_label }}</td><td class="colon">:</td>
+                    <td class="vtext" width="16%">{{ session_label }}</td><td class="colon">:</td>
                     <td>
                         <select name="session_id" class="dropdown w-250" required>
-                            <option value="">-- Select {{ session_label }} --</option>
+                            <option value="">--Select {{ session_label }}--</option>
                             {% for s in sessions %}
                             <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                             {% endfor %}
@@ -32,66 +33,221 @@
                     <td class="vtext">Semester</td><td class="colon">:</td>
                     <td>
                         <select name="sem_type" class="dropdown w-200" required>
-                            <option value="">-- Select Semester --</option>
+                            <option value="">--Select Semester--</option>
                             <option value="1" {% if filters.sem_type == '1' %}selected{% endif %}>Odd Semester</option>
                             <option value="2" {% if filters.sem_type == '2' %}selected{% endif %}>Even Semester</option>
                         </select><span class="required">*</span>
                     </td>
                     {% if show_grace %}
                     <td class="vtext">Is Grace?</td><td class="colon">:</td>
-                    <td><label><input type="checkbox" name="is_grace" value="1" {% if filters.is_grace %}checked{% endif %}> YES</label></td>
+                    <td>
+                        <label style="color:#c0392b; font-weight:bold; cursor:pointer;">
+                            <input type="checkbox" name="is_grace" value="1" {% if filters.is_grace %}checked{% endif %}> YES
+                        </label>
+                    </td>
                     {% else %}
                     <td colspan="3"></td>
                     {% endif %}
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4" style="padding-top:12px;">
+                    <td colspan="4" style="padding-top:10px;">
                         <button type="submit" name="action" value="VIEW" class="button-common">VIEW</button>
-                        <button type="submit" name="action" value="PDF" formtarget="_blank" class="button-common">VIEW PDF</button>
-                        <button type="submit" name="action" value="EXCEL" class="button-common">EXPORT EXCEL</button>
-                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; padding:2px 10px;">RESET</a>
+                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:6px;">RESET</a>
+                        <button type="submit" name="action" value="PDF" formtarget="_blank" class="button-common" style="margin-left:10px;">VIEW PDF</button>
+                        <button type="submit" name="action" value="EXCEL" class="button-common" style="margin-left:4px;">EXPORT EXCEL</button>
                     </td>
                 </tr>
             </table>
         </form>
 
-        <div style="margin:12px 0; padding:8px 12px; background:#f9f9f9; border:1px solid #ddd; font-size:11px;">
-            <strong>Status Legend:</strong>
-            <span style="background:#fff3cd; padding:2px 8px; margin-left:8px; border:1px solid #e0c46c;">Pending HOD Approval - Yellow</span>
-            <span style="background:#cfe2ff; padding:2px 8px; margin-left:8px; border:1px solid #8eb5f0;">Pending Internal Submit - Blue</span>
-            <span style="background:#d4edda; padding:2px 8px; margin-left:8px; border:1px solid #85c795;">All Approval Complete - Green</span>
+        {% macro legend_bar() %}
+        <div style="margin:10px 0; font-size:11px; color:#c0392b; font-weight:bold;">
+            Instruction :
+            Pending HOD Approval - <span style="display:inline-block; width:18px; height:12px; background:#FFFF00; border:1px solid #888; vertical-align:middle;"></span>,
+            Pending Internal Submit - <span style="display:inline-block; width:18px; height:12px; background:#74C5EA; border:1px solid #888; vertical-align:middle;"></span>,
+            All Approval Complete - <span style="display:inline-block; width:18px; height:12px; background:#A4F90E; border:1px solid #888; vertical-align:middle;"></span>
+        </div>
+        {% endmacro %}
+
+        {% if mode == 'UG' %}{{ legend_bar() }}{% endif %}
+
+        <div class="tablesubheading" style="margin-top:12px;">
+            <span class="subheadingborderbottom">Marks Entry Status Detail{% if rows %} ({{ rows|length }}){% endif %}</span>
         </div>
 
-        <div class="tablesubheading"><span class="subheadingborderbottom">Marks Entry Status Detail ({{ rows|length }})</span></div>
-        <table class="table-grid-view">
-            <thead>
-                <tr class="header-style">
-                    <th>S.No.</th><th>Degree</th><th>Semester</th><th>Course Code</th><th>Course Name</th>
-                    <th>Total Students</th><th>Marks Entered</th><th>HOD Appr.</th><th>DeanPGS Appr.</th><th>COE Appr.</th><th>Registrar Appr.</th><th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for r in rows %}
-                <tr style="background:{{ r.status_color }};">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ r.degreename }}</td>
-                    <td align="center">{{ r.semester_roman }}</td>
-                    <td>{{ r.coursecode }}</td>
-                    <td>{{ r.coursename }}</td>
-                    <td align="center">{{ r.total_students }}</td>
-                    <td align="center">{{ r.marks_entered }}</td>
-                    <td align="center">{{ 'Yes' if r.hod_approved else 'Pending' }}</td>
-                    <td align="center">{{ 'Yes' if r.deanpgs_approved else '-' }}</td>
-                    <td align="center">{{ 'Yes' if r.coe_approved else 'Pending' }}</td>
-                    <td align="center">{{ 'Yes' if r.reg_approved else 'Pending' }}</td>
-                    <td align="center"><b>{{ r.status_text }}</b></td>
-                </tr>
-                {% else %}
-                <tr><td colspan="12" align="center" style="padding:10px;">Select College, Session & Semester and click VIEW.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        {% if mode != 'UG' %}{{ legend_bar() }}{% endif %}
+
+        <div style="max-height:520px; overflow-y:auto; border:1px solid #d4d4d4;">
+            {% if mode == 'PG' %}
+            <table class="table-grid-view" style="margin-top:0;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:55px; text-align:center;">Select</th>
+                        <th style="width:45px; text-align:center;">S.No.</th>
+                        <th>Course Code(Credit Hours)</th>
+                        <th>Degree</th>
+                        <th style="width:65px; text-align:center;">Semester</th>
+                        <th style="width:75px; text-align:center;">Student Count</th>
+                        <th style="width:75px; text-align:center;">Marks Save</th>
+                        <th style="width:85px; text-align:center;">Marks Submitted</th>
+                        <th style="width:80px; text-align:center;">HOD Approval</th>
+                        <th style="width:95px; text-align:center;">DeanPGS Approval</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr style="background:{{ r.status_color }};">
+                        <td align="center">
+                            <a href="javascript:void(0);"
+                               onclick="togglePgStudents(this, '{{ loop.index }}', '{{ filters.college_id }}', '{{ filters.session_id }}', '{{ r.degree_id }}', '{{ r.semester_id }}', '{{ r.course_id }}')"
+                               style="color:#1b3a5c; text-decoration:underline; font-weight:bold;">Select</a>
+                        </td>
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ r.course_disp }}</td>
+                        <td>{{ r.degreename }}</td>
+                        <td align="center">{{ r.semester_roman }}</td>
+                        <td align="center">{{ r.stu_cnt }}</td>
+                        <td align="center">{{ r.marks_save }}</td>
+                        <td align="center">{{ r.marks_sub }}</td>
+                        <td align="center">{{ r.hod_app }}</td>
+                        <td align="center">{{ r.deanpgs_app }}</td>
+                    </tr>
+                    <tr id="pgStuRow_{{ loop.index }}" style="display:none; background:#f8fbff;">
+                        <td colspan="10" id="pgStuCell_{{ loop.index }}" style="padding:8px 16px;"></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" align="center" style="padding:10px; color:#666;">Select College, Session &amp; Semester and click VIEW.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% elif mode == 'SUPPLY' %}
+            <table class="table-grid-view" style="margin-top:0;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:45px; text-align:center;">S.No.</th>
+                        <th>Course Code(Credit Hours)</th>
+                        <th>Degree</th>
+                        <th style="width:60px; text-align:center;">Semester</th>
+                        <th style="width:65px; text-align:center;">Student Count</th>
+                        <th style="width:65px; text-align:center;">Internal Save</th>
+                        <th style="width:72px; text-align:center;">Internal Submitted</th>
+                        <th style="width:65px; text-align:center;">External Save</th>
+                        <th style="width:72px; text-align:center;">External Submitted</th>
+                        <th style="width:68px; text-align:center;">HOD Approval</th>
+                        <th style="width:75px; text-align:center;">COE Approval Internal</th>
+                        <th style="width:75px; text-align:center;">COE Approval External</th>
+                        <th style="width:72px; text-align:center;">Registrar Approval</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr style="background:{{ r.status_color }};">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ r.course_disp }}</td>
+                        <td>{{ r.degreename }}</td>
+                        <td align="center">{{ r.semester_roman }}</td>
+                        <td align="center">{{ r.stu_cnt }}</td>
+                        <td align="center">{{ r.int_save }}</td>
+                        <td align="center">{{ r.int_sub }}</td>
+                        <td align="center">{{ r.ext_save }}</td>
+                        <td align="center">{{ r.ext_sub }}</td>
+                        <td align="center">{{ r.hod_app }}</td>
+                        <td align="center">{{ r.coe_int }}</td>
+                        <td align="center">{{ r.coe_ext }}</td>
+                        <td align="center">{{ r.reg_app }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="13" align="center" style="padding:10px; color:#666;">Select College, Current Session &amp; Semester and click VIEW.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% else %}
+            <table class="table-grid-view" style="margin-top:0;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:45px; text-align:center;">S.No.</th>
+                        <th>Course Code(Credit Hours)</th>
+                        <th>Degree</th>
+                        <th style="width:60px; text-align:center;">Semester</th>
+                        <th style="width:65px; text-align:center;">Student Count</th>
+                        <th style="width:65px; text-align:center;">Internal Save</th>
+                        <th style="width:72px; text-align:center;">Internal Submitted</th>
+                        <th style="width:68px; text-align:center;">HOD Approval</th>
+                        <th style="width:75px; text-align:center;">COE Approval Internal</th>
+                        <th style="width:65px; text-align:center;">External Save</th>
+                        <th style="width:72px; text-align:center;">External Submitted</th>
+                        <th style="width:75px; text-align:center;">COE Approval External</th>
+                        <th style="width:72px; text-align:center;">Registrar Approval</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr style="background:{{ r.status_color }};">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>{{ r.course_disp }}</td>
+                        <td>{{ r.degreename }}</td>
+                        <td align="center">{{ r.semester_roman }}</td>
+                        <td align="center">{{ r.stu_cnt }}</td>
+                        <td align="center">{{ r.int_save }}</td>
+                        <td align="center">{{ r.int_sub }}</td>
+                        <td align="center">{{ r.hod_app }}</td>
+                        <td align="center">{{ r.coe_int }}</td>
+                        <td align="center">{{ r.ext_save }}</td>
+                        <td align="center">{{ r.ext_sub }}</td>
+                        <td align="center">{{ r.coe_ext }}</td>
+                        <td align="center">{{ r.reg_app }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="13" align="center" style="padding:10px; color:#666;">Select College, Academic Session &amp; Semester and click VIEW.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+        </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{% if mode == 'PG' %}
+<script>
+const URL_PG_STU = "{{ url_for('examination.api_marks_entry_status_pg_students') }}";
+async function togglePgStudents(link, idx, cid, sid, did, semid, crid) {
+    const row = document.getElementById('pgStuRow_' + idx);
+    const cell = document.getElementById('pgStuCell_' + idx);
+    if (!row || !cell) return;
+    if (row.style.display !== 'none') {
+        row.style.display = 'none';
+        return;
+    }
+    row.style.display = 'table-row';
+    if (cell.dataset.loaded === '1') return;
+    cell.textContent = 'Loading student status...';
+    try {
+        const res = await fetch(`${URL_PG_STU}?college_id=${cid}&session_id=${sid}&degree_id=${did}&semester_id=${semid}&course_id=${crid}`);
+        const data = await res.json();
+        if (!data || !data.length) {
+            cell.textContent = 'No students found.';
+            return;
+        }
+        let html = '<table class="table-grid-view" style="margin:0; font-size:11px;"><thead><tr class="header-style">'
+            + '<th>S.No.</th><th>Admission No</th><th>Student Name</th><th>Marks Save</th><th>Submitted</th><th>HOD</th><th>DeanPGS</th></tr></thead><tbody>';
+        data.forEach((s, i) => {
+            html += `<tr class="${i % 2 ? 'item-style-alt' : 'item-style'}">`
+                + `<td align="center">${i + 1}</td><td>${s.enrollmentno}</td><td>${s.fullname}</td>`
+                + `<td align="center">${s.saved}</td><td align="center">${s.submitted}</td>`
+                + `<td align="center">${s.hod}</td><td align="center">${s.deanpgs}</td></tr>`;
+        });
+        html += '</tbody></table>';
+        cell.innerHTML = html;
+        cell.dataset.loaded = '1';
+    } catch (e) {
+        cell.textContent = 'Failed to load student details.';
+    }
+}
+</script>
+{% endif %}
 {% endblock %}

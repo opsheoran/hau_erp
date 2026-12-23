@@ -1793,3 +1793,168 @@ def login_image_management():
 # Register extended UMM Module 30 routes (Database Backup, Password Policies, Scheme Master,
 # User Location Scheme Map, Financial Year Master, Change Financial Year, Login Log Export)
 from app.blueprints import umm_ext  # noqa: E402, F401
+
+
+# ==============================================================================
+# USER MANAGEMENT ANALYTICS DASHBOARD (Module 30)
+# ==============================================================================
+
+@umm_bp.route('/')
+@umm_bp.route('/dashboard')
+def dashboard():
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
+    session['current_module_id'] = '30'
+    session['ui_mode'] = 'standard'
+    roles = DB.fetch_all("SELECT pk_roleId AS id, LTRIM(RTRIM(rolename)) AS name FROM UM_Role_Mst ORDER BY rolename")
+    return render_template('umm/dashboard.html', roles=roles)
+
+
+@umm_bp.route('/api/dashboard_stats')
+def api_umm_dashboard_stats():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+    from app.cache import data_cache
+    role_id = safe_int(request.args.get('role_id'), 0)
+    active_f = safe_str(request.args.get('active'), 4)
+
+    cache_key = ('umm_dash_v1', role_id, active_f)
+    cached, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached)
+
+    u_where = ["1=1"]
+    u_params = []
+    if role_id:
+        u_where.append("u.fk_roleId = ?")
+        u_params.append(role_id)
+    if active_f in ('1', '0'):
+        u_where.append("ISNULL(u.active, 0) = ?")
+        u_params.append(int(active_f))
+    uw_sql = " AND ".join(u_where)
+
+    u_kpi = DB.fetch_one(f"""
+        SELECT
+            COUNT(*) AS total_users,
+            SUM(CASE WHEN ISNULL(u.active, 0) = 1 THEN 1 ELSE 0 END) AS active_users,
+            SUM(CASE WHEN ISNULL(u.active, 0) = 0 THEN 1 ELSE 0 END) AS inactive_users
+        FROM UM_Users_Mst u
+        WHERE {uw_sql}
+    """, u_params) or {}
+
+    roles_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM UM_Role_Mst") or 0
+    mods_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM UM_Module_Mst") or 0
+    pages_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM UM_WebPage_Mst WHERE ISNULL(activestatus, 1) = 1") or 0
+    rights_cnt = DB.fetch_scalar("""
+        SELECT SUM(p.rows) FROM sys.partitions p
+        INNER JOIN sys.tables t ON p.object_id = t.object_id
+        WHERE t.name = 'UM_UserPageRights' AND p.index_id IN (0, 1)
+    """) or 0
+    login_total = DB.fetch_scalar("""
+        SELECT SUM(p.rows) FROM sys.partitions p
+        INNER JOIN sys.tables t ON p.object_id = t.object_id
+        WHERE t.name = 'UM_UserLoginLog' AND p.index_id IN (0, 1)
+    """) or 0
+
+    # 1. Users by Role
+    role_rows = DB.fetch_all(f"""
+        SELECT LTRIM(RTRIM(ISNULL(r.rolename, 'Unassigned'))) AS name, COUNT(*) AS cnt
+        FROM UM_Users_Mst u
+        LEFT JOIN UM_Role_Mst r ON u.fk_roleId = r.pk_roleId
+        WHERE {uw_sql}
+        GROUP BY r.rolename
+        ORDER BY cnt DESC
+    """, u_params)
+
+    # 2. Module Access Summary (Users & Pages per Module)
+    mod_rows = DB.fetch_all("""
+        SELECT TOP 15
+            m.pk_moduleId,
+            LTRIM(RTRIM(m.modulename)) AS module_name,
+            ISNULL(uc.user_cnt, 0) AS users,
+            ISNULL(pc.page_cnt, 0) AS pages
+        FROM UM_Module_Mst m
+        LEFT JOIN (
+            SELECT fk_moduleId, COUNT(DISTINCT fk_userId) AS user_cnt
+            FROM UM_UserModuleDetails GROUP BY fk_moduleId
+        ) uc ON m.pk_moduleId = uc.fk_moduleId
+        LEFT JOIN (
+            SELECT fk_moduleId, COUNT(*) AS page_cnt
+            FROM UM_WebPage_Mst WHERE ISNULL(activestatus, 1) = 1 GROUP BY fk_moduleId
+        ) pc ON m.pk_moduleId = pc.fk_moduleId
+        WHERE ISNULL(uc.user_cnt, 0) > 0 OR ISNULL(pc.page_cnt, 0) > 0
+        ORDER BY users DESC, pages DESC
+    """)
+
+    # 3. Top Locations by Default Users
+    loc_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            LTRIM(RTRIM(ISNULL(l.locname, ISNULL(u.fk_defaultlocation, 'Unassigned')))) AS loc_name,
+            COUNT(*) AS cnt
+        FROM UM_Users_Mst u
+        LEFT JOIN Location_Mst l ON u.fk_defaultlocation = l.pk_locid
+        WHERE {uw_sql}
+        GROUP BY l.locname, u.fk_defaultlocation
+        ORDER BY cnt DESC
+    """, u_params)
+
+    # 4. Recent 14-day Login Activity (fast indexed scan on last 50k rows)
+    log_rows = DB.fetch_all("""
+        SELECT TOP 14 CONVERT(varchar(10), logintime, 120) AS dt, COUNT(*) AS cnt
+        FROM (SELECT TOP 50000 logintime FROM UM_UserLoginLog ORDER BY pk_ulogid DESC) x
+        WHERE logintime IS NOT NULL
+        GROUP BY CONVERT(varchar(10), logintime, 120)
+        ORDER BY dt DESC
+    """)
+    log_rows = list(reversed(log_rows))
+
+    # 5. Top Web Pages by Module (Top 10)
+    page_mods = sorted(mod_rows, key=lambda x: int(x['pages'] or 0), reverse=True)[:10]
+
+    payload = {
+        'kpi': {
+            'total_users': int(u_kpi.get('total_users') or 0),
+            'active_users': int(u_kpi.get('active_users') or 0),
+            'inactive_users': int(u_kpi.get('inactive_users') or 0),
+            'roles_cnt': int(roles_cnt),
+            'mods_cnt': int(mods_cnt),
+            'pages_cnt': int(pages_cnt),
+            'rights_cnt': int(rights_cnt),
+            'login_total': int(login_total),
+        },
+        'roles': {
+            'categories': [r['name'] for r in role_rows],
+            'counts': [int(r['cnt'] or 0) for r in role_rows],
+        },
+        'status_pie': [
+            {'name': 'Active Users', 'y': int(u_kpi.get('active_users') or 0), 'color': '#16a34a'},
+            {'name': 'Inactive Users', 'y': int(u_kpi.get('inactive_users') or 0), 'color': '#dc2626'},
+        ],
+        'mod_users': {
+            'categories': [r['module_name'] for r in mod_rows[:12]],
+            'users': [int(r['users'] or 0) for r in mod_rows[:12]],
+        },
+        'mod_pages': {
+            'categories': [r['module_name'] for r in page_mods],
+            'pages': [int(r['pages'] or 0) for r in page_mods],
+        },
+        'locations': {
+            'categories': [r['loc_name'] for r in loc_rows],
+            'counts': [int(r['cnt'] or 0) for r in loc_rows],
+        },
+        'login_trend': {
+            'categories': [r['dt'] for r in log_rows],
+            'counts': [int(r['cnt'] or 0) for r in log_rows],
+        },
+        'mod_table': [
+            {
+                'id': int(r['pk_moduleId']),
+                'name': r['module_name'],
+                'users': int(r['users'] or 0),
+                'pages': int(r['pages'] or 0),
+            }
+            for r in mod_rows
+        ],
+    }
+    data_cache.set(cache_key, payload, ttl=120)
+    return jsonify(payload)

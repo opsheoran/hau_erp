@@ -347,7 +347,8 @@ def sms_and_mail():
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
         'semesters': InfrastructureModel.get_all_semesters(),
-        'branches': AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id']) if (filters['college_id'] and filters['degree_id']) else []
+        'branches': AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id']) if (filters['college_id'] and filters['degree_id']) else [],
+        'years': AcademicsModel.get_degree_years(),
     }
 
     return render_template('academics/sms_and_mail.html', 
@@ -626,21 +627,83 @@ def registration_cancel():
 @academics_mgmt_bp.route('/student_semester_change', methods=['GET', 'POST'])
 @permission_required('Student Semester Change')
 def student_semester_change():
+    if request.method == 'POST':
+        action = (request.form.get('action') or '').strip().upper()
+        student_ids = request.form.getlist('student_ids')
+        to_sem = request.form.get('to_semester_id', type=int)
+        to_sess = request.form.get('to_session_id', type=int)
+        deg_id = request.form.get('degree_id', type=int)
+        if not student_ids:
+            flash('Please select at least one student.', 'warning')
+        elif action == 'SAVE' and to_sem and to_sess:
+            cy = DB.fetch_one("SELECT TOP 1 pk_degreecycleid FROM SMS_DegreeCycle_Mst WHERE fk_degreeid = ? AND fk_semesterid = ?", [deg_id, to_sem])
+            cy_id = cy['pk_degreecycleid'] if cy else None
+            for sid in student_ids:
+                if cy_id:
+                    DB.execute("UPDATE SMS_Student_Mst SET fk_curr_session = ?, fk_degreecycleidcurrent = ? WHERE pk_sid = ?", [to_sess, cy_id, sid])
+                else:
+                    DB.execute("UPDATE SMS_Student_Mst SET fk_curr_session = ? WHERE pk_sid = ?", [to_sess, sid])
+            flash(f'Updated semester/session for {len(student_ids)} student(s).', 'success')
+        elif action == 'UNPROCESS':
+            for sid in student_ids:
+                DB.execute("UPDATE SMS_Student_Mst SET isSubmit = 0, isEnrollmentLocked = 0 WHERE pk_sid = ?", [sid])
+            flash(f'Unprocessed {len(student_ids)} student(s).', 'success')
+        else:
+            flash('Please select To Semester and To Session.', 'warning')
+        return redirect(url_for('academics_mgmt.student_semester_change',
+                                college_id=request.form.get('college_id') or '',
+                                session_id=request.form.get('session_id') or '',
+                                degree_id=request.form.get('degree_id') or '',
+                                semester_id=request.form.get('semester_id') or '',
+                                branch_id=request.form.get('branch_id') or '',
+                                view='1'))
+
+    filters = {
+        'college_id': request.args.get('college_id', type=int),
+        'session_id': request.args.get('session_id', type=int),
+        'degree_id': request.args.get('degree_id', type=int),
+        'semester_id': request.args.get('semester_id', type=int),
+        'branch_id': request.args.get('branch_id', type=int),
+        'view': request.args.get('view', ''),
+    }
+    students = []
+    if filters['view'] == '1' and all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']]):
+        sql_s = """
+            SELECT S.pk_sid, S.fullname, S.enrollmentno, S.AdmissionNo, SEM.semester_roman
+            FROM SMS_Student_Mst S
+            LEFT JOIN SMS_DegreeCycle_Mst DC ON S.fk_degreecycleidcurrent = DC.pk_degreecycleid
+            LEFT JOIN SMS_Semester_Mst SEM ON DC.fk_semesterid = SEM.pk_semesterid
+            WHERE S.fk_collegeid = ? AND S.fk_curr_session = ? AND S.fk_degreeid = ?
+              AND DC.fk_semesterid = ? AND ISNULL(S.IsRegCancel, 0) = 0
+        """
+        p_s = [filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']]
+        if filters['branch_id']:
+            sql_s += " AND S.fk_branchid = ?"
+            p_s.append(filters['branch_id'])
+        sql_s += " ORDER BY S.fullname"
+        students = DB.fetch_all(sql_s, p_s)
+
     page = request.args.get('page', 1, type=int)
     per_page = 10
     items, total = MiscAcademicsModel.get_semester_changes_paginated(page=page, per_page=per_page)
-    
     pagination = {
-        'page': page,
-        'per_page': per_page,
-        'total': total,
+        'page': page, 'per_page': per_page, 'total': total,
         'total_pages': math.ceil(total / per_page) if total else 1,
         'has_prev': page > 1,
         'has_next': page < (math.ceil(total / per_page) if total else 1)
     }
     page_range = get_pagination_range(page, pagination['total_pages'])
-
-    return render_template('academics/student_semester_change.html', items=clean_json_data(items), pagination=pagination, page_range=page_range)
+    lookups = {
+        'colleges': AcademicsModel.get_colleges_simple(),
+        'sessions': InfrastructureModel.get_sessions(),
+        'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
+        'semesters': InfrastructureModel.get_all_semesters(),
+        'branches': AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id']) if (filters['college_id'] and filters['degree_id']) else [],
+    }
+    return render_template('academics/student_semester_change.html',
+                           lookups=lookups, filters=filters,
+                           students=clean_json_data(students),
+                           items=clean_json_data(items), pagination=pagination, page_range=page_range)
 
 @academics_mgmt_bp.route('/extension_management', methods=['GET'])
 @permission_required('Extension Management')
@@ -775,43 +838,39 @@ def rechecking_approval_hod_pg():
 @permission_required('Rechecking Approval By Advisor[UG]')
 def rechecking_approval_advisor_ug():
     filters = {
-        'college_id': request.args.get('college_id', type=int),
         'session_id': request.args.get('session_id', type=int),
-        'degree_id': request.args.get('degree_id', type=int),
+        'view': request.args.get('view', ''),
         'role': 'Advisor',
         'programme': 'UG'
     }
-    items = []
-    if all([filters['college_id'], filters['session_id'], filters['degree_id']]):
-        items = RecheckingModel.get_rechecking_requests(filters)
-    
-    lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
-        'sessions': InfrastructureModel.get_sessions(),
-        'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else []
-    }
-    return render_template('academics/rechecking_approval.html', title='Rechecking Approval By Advisor[UG]', items=clean_json_data(items), lookups=lookups, filters=filters)
+    pending, processed = [], []
+    if filters['view'] == '1' and filters['session_id']:
+        pending = RecheckingModel.get_rechecking_requests(filters, processed=False)
+        processed = RecheckingModel.get_rechecking_requests(filters, processed=True)
+    lookups = {'sessions': InfrastructureModel.get_sessions()}
+    return render_template('academics/rechecking_approval.html',
+                           title='Rechecking Course By Advisor', is_dean=False,
+                           pending=clean_json_data(pending), processed=clean_json_data(processed),
+                           lookups=lookups, filters=filters)
 
 @academics_mgmt_bp.route('/rechecking_approval_dean_ug', methods=['GET'])
 @permission_required('Rechecking Approval By Dean[UG]')
 def rechecking_approval_dean_ug():
     filters = {
-        'college_id': request.args.get('college_id', type=int),
         'session_id': request.args.get('session_id', type=int),
-        'degree_id': request.args.get('degree_id', type=int),
+        'view': request.args.get('view', ''),
         'role': 'Dean',
         'programme': 'UG'
     }
-    items = []
-    if all([filters['college_id'], filters['session_id'], filters['degree_id']]):
-        items = RecheckingModel.get_rechecking_requests(filters)
-    
-    lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
-        'sessions': InfrastructureModel.get_sessions(),
-        'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else []
-    }
-    return render_template('academics/rechecking_approval.html', title='Rechecking Approval By Dean[UG]', items=clean_json_data(items), lookups=lookups, filters=filters)
+    pending, processed = [], []
+    if filters['view'] == '1' and filters['session_id']:
+        pending = RecheckingModel.get_rechecking_requests(filters, processed=False)
+        processed = RecheckingModel.get_rechecking_requests(filters, processed=True)
+    lookups = {'sessions': InfrastructureModel.get_sessions()}
+    return render_template('academics/rechecking_approval.html',
+                           title='Rechecking Course By DEAN', is_dean=True,
+                           pending=clean_json_data(pending), processed=clean_json_data(processed),
+                           lookups=lookups, filters=filters)
 
 @academics_mgmt_bp.route('/advisor_allocation_ug', methods=['GET', 'POST'])
 @permission_required('Advisor Allocation(For UG)')
@@ -877,18 +936,37 @@ def advisor_allocation_ug():
 @permission_required('Revised Result')
 def revised_result():
     filters = {
-        'college_id': request.args.get('college_id', type=int),
         'session_id': request.args.get('session_id', type=int),
-        'degree_id': request.args.get('degree_id', type=int),
-        'is_pg': request.args.get('programme') == 'PG'
+        'enrollment_no': (request.args.get('enrollment_no') or '').strip(),
+        'show': request.args.get('show', ''),
     }
+    student = None
     items = []
-    if all([filters['college_id'], filters['session_id'], filters['degree_id']]):
-        items = RevisedResultModel.get_revised_results(filters)
-    
-    lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
-        'sessions': InfrastructureModel.get_sessions(),
-        'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else []
-    }
-    return render_template('academics/revised_result.html', items=clean_json_data(items), lookups=lookups, filters=filters)
+    if filters['show'] == '1' and filters['session_id'] and filters['enrollment_no']:
+        en = filters['enrollment_no']
+        student = DB.fetch_one("""
+            SELECT TOP 1 S.pk_sid, S.fullname, S.enrollmentno, S.AdmissionNo, D.degreename
+            FROM SMS_Student_Mst S
+            LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
+            WHERE UPPER(LTRIM(RTRIM(ISNULL(S.enrollmentno, '')))) = UPPER(?)
+               OR UPPER(LTRIM(RTRIM(ISNULL(S.AdmissionNo, '')))) = UPPER(?)
+        """, [en, en])
+        if student:
+            items = DB.fetch_all("""
+                SELECT DISTINCT C.coursecode, C.coursename, ISNULL(SEM.semester_roman, '') AS semester_roman,
+                       R.marks_obt,
+                       CASE WHEN ISNULL(R.IsApprovedByCOE, 0) = 1 THEN 'Approved'
+                            WHEN ISNULL(R.islocked, 0) = 1 THEN 'Locked'
+                            ELSE 'Pending' END AS status
+                FROM SMS_StuCourseAllocation A
+                INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
+                LEFT JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
+                LEFT JOIN SMS_Semester_Mst SEM ON DC.fk_semesterid = SEM.pk_semesterid
+                LEFT JOIN sms_stuexammarks_dtl_revised R ON R.fk_stucourseallocid = A.Pk_stucourseallocid
+                WHERE A.fk_sturegid = ? AND A.fk_dgacasessionid = ?
+                ORDER BY C.coursecode
+            """, [student['pk_sid'], filters['session_id']])
+    lookups = {'sessions': InfrastructureModel.get_sessions()}
+    return render_template('academics/revised_result.html',
+                           student=clean_json_data(student), items=clean_json_data(items),
+                           lookups=lookups, filters=filters)

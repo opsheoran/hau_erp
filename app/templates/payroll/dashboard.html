@@ -1,0 +1,468 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .hrms-dash-wrap {
+    padding: 4px 2px 18px 2px;
+    font-family: Verdana, Arial, Helvetica, sans-serif;
+  }
+  .hrms-filter-card {
+    background: #ffffff;
+    border: 1px solid #d5dde5;
+    border-radius: 5px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  }
+  .hrms-filter-body {
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .hrms-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .hrms-field label {
+    font-weight: bold;
+    color: #333;
+    white-space: nowrap;
+  }
+  .hrms-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 1150px) { .hrms-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .hrms-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .hrms-kpi-card {
+    background: #ffffff;
+    border: 1px solid #d5dde5;
+    border-left: 4px solid #3c8dbc;
+    border-radius: 4px;
+    padding: 10px 12px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  }
+  .hrms-kpi-card.indigo { border-left-color: #4f46e5; }
+  .hrms-kpi-card.amber  { border-left-color: #d97706; }
+  .hrms-kpi-card.teal   { border-left-color: #0d9488; }
+  .hrms-kpi-card.rose   { border-left-color: #e11d48; }
+  .hrms-kpi-card.slate  { border-left-color: #475569; }
+  .hrms-kpi-lbl {
+    font-size: 10px;
+    color: #5a6570;
+    font-weight: bold;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .hrms-kpi-val {
+    font-size: 17px;
+    font-weight: bold;
+    color: #1b3a5c;
+    line-height: 1.2;
+  }
+  .hrms-kpi-sub {
+    font-size: 10px;
+    color: #555;
+    margin-top: 3px;
+  }
+  .hrms-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 980px) { .hrms-charts-grid { grid-template-columns: 1fr; } }
+  .hrms-chart-card {
+    border: 1px solid #cfd8df;
+    border-radius: 5px;
+    background: #ffffff;
+    overflow: hidden;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  }
+  .hrms-chart-head {
+    background: #dce8f5;
+    color: #1b3a5c;
+    border-bottom: 1px solid #b8cde3;
+    font-weight: bold;
+    font-size: 11px;
+    padding: 7px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .hrms-chart-body {
+    padding: 8px 10px;
+    min-height: 310px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="hrms-dash-wrap">
+  <div class="hrms-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>HRMS &amp; Payroll Dashboard — Salary Analytics &amp; Statistics</span>
+      <span id="hrmsDashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+    </div>
+    <div class="hrms-filter-body">
+      <div class="hrms-field">
+        <label for="fYear">Year :</label>
+        <select id="fYear" class="dropdown w-100">
+          {% for yr in years %}
+          <option value="{{ yr }}" {% if yr == default_year %}selected{% endif %}>{{ yr }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="hrms-field">
+        <label for="fMonth">Month :</label>
+        <select id="fMonth" class="dropdown w-150">
+          {% for m in months %}
+          <option value="{{ m.id }}" {% if m.id == default_month %}selected{% endif %}>{{ m.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="hrms-field">
+        <label for="fCtrl">Controlling Office :</label>
+        <select id="fCtrl" class="dropdown w-220">
+          <option value="">-- All Controlling Offices --</option>
+          {% for co in controlling_offices %}
+          <option value="{{ co.id }}">{{ co.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="hrms-field">
+        <label for="fFund">Fund Type :</label>
+        <select id="fFund" class="dropdown w-150">
+          <option value="">-- All Fund Types --</option>
+          {% for f in fund_types %}
+          <option value="{{ f.id }}">{{ f.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="hrms-field">
+        <button type="button" class="button-common" onclick="loadHrmsDashboard()">VIEW</button>
+        <button type="button" class="button-common button-secondary" onclick="resetHrmsDashboard()">RESET</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6 Live Payroll KPI Cards -->
+  <div class="hrms-kpi-row">
+    <div class="hrms-kpi-card">
+      <div class="hrms-kpi-lbl">Employees Paid</div>
+      <div class="hrms-kpi-val" id="kpiEmp">-</div>
+      <div class="hrms-kpi-sub" id="kpiEmpSub">Selected Month</div>
+    </div>
+    <div class="hrms-kpi-card indigo">
+      <div class="hrms-kpi-lbl">Gross Payroll</div>
+      <div class="hrms-kpi-val" id="kpiGross">-</div>
+      <div class="hrms-kpi-sub" id="kpiGrossSub">Total Earnings</div>
+    </div>
+    <div class="hrms-kpi-card amber">
+      <div class="hrms-kpi-lbl">Total Deductions</div>
+      <div class="hrms-kpi-val" id="kpiDed">-</div>
+      <div class="hrms-kpi-sub" id="kpiDedSub">% of Gross</div>
+    </div>
+    <div class="hrms-kpi-card teal">
+      <div class="hrms-kpi-lbl">Net Pay Disbursed</div>
+      <div class="hrms-kpi-val" id="kpiNet">-</div>
+      <div class="hrms-kpi-sub" id="kpiNetSub">Avg Net / Employee</div>
+    </div>
+    <div class="hrms-kpi-card rose">
+      <div class="hrms-kpi-lbl">Income Tax (TDS)</div>
+      <div class="hrms-kpi-val" id="kpiIT">-</div>
+      <div class="hrms-kpi-sub" id="kpiITSub">Monthly Tax Deducted</div>
+    </div>
+    <div class="hrms-kpi-card slate">
+      <div class="hrms-kpi-lbl">Loan Recoveries</div>
+      <div class="hrms-kpi-val" id="kpiLoan">-</div>
+      <div class="hrms-kpi-sub" id="kpiLoanSub">Advances &amp; Loans</div>
+    </div>
+  </div>
+
+  <!-- 6 Interactive Highcharts Graphs -->
+  <div class="hrms-charts-grid">
+    <div class="hrms-chart-card">
+      <div class="hrms-chart-head">
+        <span>12-Month Payroll Trend (₹ in Lakhs)</span>
+      </div>
+      <div class="hrms-chart-body" id="chartPayrollTrend"></div>
+    </div>
+
+    <div class="hrms-chart-card">
+      <div class="hrms-chart-head">
+        <span>Controlling Office-wise Payroll (Top 10, ₹ in Lakhs)</span>
+      </div>
+      <div class="hrms-chart-body" id="chartOfficePayroll"></div>
+    </div>
+
+    <div class="hrms-chart-card">
+      <div class="hrms-chart-head">
+        <span>Earnings Head Breakdown (₹ in Lakhs)</span>
+      </div>
+      <div class="hrms-chart-body" id="chartEarnings"></div>
+    </div>
+
+    <div class="hrms-chart-card">
+      <div class="hrms-chart-head">
+        <span>Deductions &amp; Recovery Breakdown (₹ in Lakhs)</span>
+      </div>
+      <div class="hrms-chart-body" id="chartDeductions"></div>
+    </div>
+
+    <div class="hrms-chart-card">
+      <div class="hrms-chart-head">
+        <span>Fund Type-wise Payroll Share (₹ in Lakhs)</span>
+      </div>
+      <div class="hrms-chart-body" id="chartFundWise"></div>
+    </div>
+
+    <div class="hrms-chart-card">
+      <div class="hrms-chart-head">
+        <span>Teaching vs Non-Teaching Payroll Split (₹ in Lakhs)</span>
+      </div>
+      <div class="hrms-chart-body" id="chartCadreSplit"></div>
+    </div>
+  </div>
+
+  <!-- Controlling Office-wise Payroll Breakdown Table -->
+  <div class="hau-card" style="padding:10px 12px;">
+    <div class="tablesubheading">Controlling Office-wise Monthly Payroll Summary (Top 12)</div>
+    <table class="table-grid-view" id="tblHrmsOfficeSummary">
+      <thead>
+        <tr class="header-style">
+          <th width="6%">S.No.</th>
+          <th>Controlling Office</th>
+          <th width="10%">Staff Paid</th>
+          <th width="15%">Gross Pay (₹)</th>
+          <th width="15%">Deductions (₹)</th>
+          <th width="14%">Income Tax (₹)</th>
+          <th width="16%">Net Pay (₹)</th>
+        </tr>
+      </thead>
+      <tbody id="hrmsOfficeBody">
+        <tr><td colspan="7" align="center" style="padding:12px; color:#666;">Loading payroll analytics...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const DEFAULT_YR = "{{ default_year }}";
+const DEFAULT_MO = "{{ default_month }}";
+
+function _fmtInt(n) {
+  return Math.round(Number(n || 0)).toLocaleString('en-IN');
+}
+
+function _fmtRs(n) {
+  return Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function _fmtShortRs(n) {
+  const v = Number(n || 0);
+  if (v >= 10000000) return '₹' + (v / 10000000).toFixed(2) + ' Cr';
+  if (v >= 100000) return '₹' + (v / 100000).toFixed(2) + ' L';
+  return '₹' + _fmtInt(v);
+}
+
+function renderOfficeTable(rows) {
+  const tbody = document.getElementById('hrmsOfficeBody');
+  tbody.replaceChildren();
+  if (!rows || !rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 7;
+    td.align = 'center';
+    td.style.padding = '12px';
+    td.textContent = 'No salary records found for the selected criteria.';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  rows.forEach(function(r, idx) {
+    const tr = document.createElement('tr');
+    tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+    const cells = [
+      { v: String(idx + 1), a: 'center' },
+      { v: r.office, a: 'left', bold: true },
+      { v: _fmtInt(r.emp_cnt), a: 'right' },
+      { v: _fmtRs(r.gross), a: 'right' },
+      { v: _fmtRs(r.ded), a: 'right' },
+      { v: _fmtRs(r.it_amt), a: 'right' },
+      { v: _fmtRs(r.net), a: 'right', bold: true }
+    ];
+    cells.forEach(function(c) {
+      const td = document.createElement('td');
+      td.align = c.a;
+      if (c.bold) td.style.fontWeight = 'bold';
+      td.textContent = c.v;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+function renderHrmsCharts(data) {
+  const k = data.kpi || {};
+  document.getElementById('kpiEmp').textContent = _fmtInt(k.emp_cnt);
+  document.getElementById('kpiEmpSub').textContent = 'Processed Salary Bills';
+  document.getElementById('kpiGross').textContent = _fmtShortRs(k.gross);
+  document.getElementById('kpiGrossSub').textContent = '₹' + _fmtInt(k.gross);
+  document.getElementById('kpiDed').textContent = _fmtShortRs(k.ded);
+  document.getElementById('kpiDedSub').textContent = k.gross ? ((k.ded * 100) / k.gross).toFixed(1) + '% of Gross' : '0.0%';
+  document.getElementById('kpiNet').textContent = _fmtShortRs(k.net);
+  document.getElementById('kpiNetSub').textContent = 'Avg: ₹' + _fmtInt(k.avg_net) + ' / emp';
+  document.getElementById('kpiIT').textContent = _fmtShortRs(k.it_amt);
+  document.getElementById('kpiITSub').textContent = '₹' + _fmtInt(k.it_amt);
+  document.getElementById('kpiLoan').textContent = _fmtShortRs(k.loan_amt);
+  document.getElementById('kpiLoanSub').textContent = 'Insurance: ' + _fmtShortRs(k.ins_amt);
+
+  renderOfficeTable(data.office_wise || []);
+  if (typeof Highcharts === 'undefined') return;
+  const commonCredits = { enabled: false };
+
+  // 1. 12-Month Payroll Trend
+  const tr = data.trend || [];
+  Highcharts.chart('chartPayrollTrend', {
+    chart: { type: 'areaspline', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    xAxis: { categories: tr.map(x => x.label), labels: { style: { fontSize: '9.5px' } } },
+    yAxis: { min: 0, title: { text: '₹ in Lakhs' } },
+    tooltip: { shared: true, valueSuffix: ' L' },
+    plotOptions: { areaspline: { fillOpacity: 0.14 } },
+    series: [
+      { name: 'Gross Pay', data: tr.map(x => x.gross_lakh), color: '#2563eb' },
+      { name: 'Net Pay', data: tr.map(x => x.net_lakh), color: '#0d9488' },
+      { name: 'Deductions', data: tr.map(x => x.ded_lakh), color: '#e11d48' }
+    ]
+  });
+
+  // 2. Controlling Office-wise Payroll (Top 10)
+  const off = (data.office_wise || []).slice(0, 10);
+  Highcharts.chart('chartOfficePayroll', {
+    chart: { type: 'bar', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    xAxis: { categories: off.map(x => x.office), labels: { style: { fontSize: '9.5px' } } },
+    yAxis: { min: 0, title: { text: '₹ in Lakhs' } },
+    tooltip: { shared: true, valueSuffix: ' L' },
+    plotOptions: { series: { stacking: 'normal' } },
+    series: [
+      { name: 'Net Pay', data: off.map(x => x.net_lakh), color: '#0d9488' },
+      { name: 'Deductions', data: off.map(x => x.ded_lakh), color: '#f59e0b' }
+    ]
+  });
+
+  // 3. Earnings Head Composition Donut
+  const eColors = ['#2563eb', '#0d9488', '#d97706', '#7c3aed', '#e11d48', '#0284c7', '#64748b', '#16a34a'];
+  const earns = (data.earnings || []).map((e, i) => ({
+    name: e.head, y: e.amt_lakh, color: eColors[i % eColors.length]
+  }));
+  Highcharts.chart('chartEarnings', {
+    chart: { type: 'pie', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    tooltip: { pointFormat: '<b>₹{point.y:.2f} L</b> ({point.percentage:.1f}%)' },
+    plotOptions: {
+      pie: {
+        innerSize: '46%',
+        dataLabels: { enabled: true, format: '<b>{point.name}</b>: ₹{point.y:.1f}L', style: { fontSize: '9.5px' } }
+      }
+    },
+    series: [{ name: 'Earnings', data: earns }]
+  });
+
+  // 4. Deductions & Recoveries Column
+  const deds = data.deductions || [];
+  const dColors = ['#e11d48', '#2563eb', '#7c3aed', '#d97706', '#0d9488', '#3c8dbc', '#64748b', '#0284c7'];
+  Highcharts.chart('chartDeductions', {
+    chart: { type: 'column', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    legend: { enabled: false },
+    xAxis: { categories: deds.map(x => x.head), labels: { style: { fontSize: '9.5px' } } },
+    yAxis: { min: 0, title: { text: '₹ in Lakhs' } },
+    tooltip: { valuePrefix: '₹', valueSuffix: ' L' },
+    plotOptions: { column: { colorByPoint: true, colors: dColors, dataLabels: { enabled: true, format: '₹{y:.1f}L', style: { fontSize: '9.5px' } } } },
+    series: [{ name: 'Amount', data: deds.map(x => x.amt_lakh) }]
+  });
+
+  // 5. Fund Type-wise Payroll Share
+  const fColors = ['#3c8dbc', '#f59e0b', '#0d9488', '#7c3aed', '#e11d48'];
+  const funds = (data.fund_wise || []).map((f, i) => ({
+    name: f.fund + ' (' + f.emp_cnt + ')', y: f.gross_lakh, color: fColors[i % fColors.length]
+  }));
+  Highcharts.chart('chartFundWise', {
+    chart: { type: 'pie', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    tooltip: { pointFormat: '<b>₹{point.y:.2f} L</b> ({point.percentage:.1f}%)' },
+    plotOptions: {
+      pie: {
+        dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%', style: { fontSize: '10px' } }
+      }
+    },
+    series: [{ name: 'Gross Pay', data: funds }]
+  });
+
+  // 6. Teaching vs Non-Teaching Payroll Split
+  const cad = data.cadre_split || [];
+  Highcharts.chart('chartCadreSplit', {
+    chart: { type: 'column', height: 310, style: { fontFamily: 'Verdana, Arial, sans-serif' } },
+    title: { text: null },
+    credits: commonCredits,
+    xAxis: { categories: cad.map(x => x.grp + ' (' + x.emp_cnt + ')') },
+    yAxis: { min: 0, title: { text: '₹ in Lakhs' } },
+    tooltip: { shared: true, valuePrefix: '₹', valueSuffix: ' L' },
+    plotOptions: { column: { dataLabels: { enabled: true, format: '₹{y:.1f}L', style: { fontSize: '9.5px' } } } },
+    series: [
+      { name: 'Gross Pay', data: cad.map(x => x.gross_lakh), color: '#2563eb' },
+      { name: 'Net Pay', data: cad.map(x => x.net_lakh), color: '#0d9488' },
+      { name: 'Deductions', data: cad.map(x => x.ded_lakh), color: '#e11d48' }
+    ]
+  });
+}
+
+async function loadHrmsDashboard() {
+  const st = document.getElementById('hrmsDashStatus');
+  st.textContent = 'Loading...';
+  const params = new URLSearchParams({
+    year: document.getElementById('fYear').value || '',
+    month: document.getElementById('fMonth').value || '',
+    ctrl_id: document.getElementById('fCtrl').value || '',
+    fund_id: document.getElementById('fFund').value || ''
+  });
+  try {
+    const res = await fetch('/payroll/api/dashboard_stats?' + params.toString());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    renderHrmsCharts(data);
+    st.textContent = 'Loaded (' + _fmtInt(data.kpi.emp_cnt) + ' employees)';
+  } catch (e) {
+    st.textContent = 'Failed to load payroll statistics';
+  }
+}
+
+function resetHrmsDashboard() {
+  document.getElementById('fYear').value = DEFAULT_YR;
+  document.getElementById('fMonth').value = DEFAULT_MO;
+  document.getElementById('fCtrl').value = '';
+  document.getElementById('fFund').value = '';
+  loadHrmsDashboard();
+}
+
+document.addEventListener('DOMContentLoaded', loadHrmsDashboard);
+</script>
+{% endblock %}

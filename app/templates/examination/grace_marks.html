@@ -1,18 +1,19 @@
 {% extends "base.html" %}
+{% block title %}{{ heading }} - Examination - CCS HAU ERP{% endblock %}
 {% block content %}
 <div class="hau-card">
     <div class="tableheading">
         <span class="mainheadingborderbottom">{{ heading }}</span>
     </div>
-    <div style="padding:15px;">
-        <form method="POST" id="graceForm">
+    <div style="padding:12px 15px;">
+        <form method="POST" id="graceForm" action="{{ url_for(route_ep) }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <table class="form-table" width="100%">
                 <tr>
                     <td class="vtext" width="16%">College</td><td class="colon">:</td>
-                    <td width="33%">
+                    <td width="34%">
                         <select name="college_id" id="ddlCollege" class="dropdown w-250" required onchange="loadGraceDegrees()">
-                            <option value="">-- Select College --</option>
+                            <option value="">-- Select College--</option>
                             {% for c in colleges %}
                             <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                             {% endfor %}
@@ -21,7 +22,7 @@
                     <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
                     <td>
                         <select name="session_id" id="ddlSession" class="dropdown w-250" required>
-                            <option value="">-- Select Academic Session --</option>
+                            <option value="">--Select Academic Session--</option>
                             {% for s in sessions %}
                             <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                             {% endfor %}
@@ -31,8 +32,8 @@
                 <tr>
                     <td class="vtext">Degree</td><td class="colon">:</td>
                     <td>
-                        <select name="degree_id" id="ddlDegree" class="dropdown w-250" required>
-                            <option value="">-- Select Degree --</option>
+                        <select name="degree_id" id="ddlDegree" class="dropdown w-250" required onchange="loadGraceSemesters()">
+                            <option value="">--Select Degree--</option>
                             {% for d in degrees %}
                             <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
                             {% endfor %}
@@ -41,111 +42,194 @@
                     <td class="vtext">Class</td><td class="colon">:</td>
                     <td>
                         <select name="semester_id" id="ddlSemester" class="dropdown w-200" required>
-                            <option value="">-- Select Class --</option>
+                            <option value="">-- Select Class--</option>
                             {% for sm in semesters %}
                             <option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>
                             {% endfor %}
                         </select><span class="required">*</span>
                     </td>
                 </tr>
-                {% if not is_supply %}
                 <tr>
-                    <td class="vtext">Exam Type</td><td class="colon">:</td>
-                    <td colspan="4">
+                    <td colspan="2"></td>
+                    <td style="padding-top:8px;">
+                        <button type="submit" name="action" value="GET" class="button-common">Get Student</button>
+                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:6px;">Reset</a>
+                    </td>
+                    <td colspan="3" style="padding-top:8px;">
+                        {% if not is_supply %}
                         <label style="margin-right:15px;"><input type="radio" name="exam_mode" value="REGULAR" {% if filters.exam_mode == 'REGULAR' %}checked{% endif %}> Regular/Back</label>
                         <label style="margin-right:15px;"><input type="radio" name="exam_mode" value="REVAL" {% if filters.exam_mode == 'REVAL' %}checked{% endif %}> Re_Evaluation</label>
                         <label><input type="radio" name="exam_mode" value="REVISED" {% if filters.exam_mode == 'REVISED' %}checked{% endif %}> Revised</label>
-                    </td>
-                </tr>
-                {% endif %}
-                <tr>
-                    <td colspan="2"></td>
-                    <td colspan="4" style="padding-top:12px;">
-                        <button type="submit" name="action" value="GET" class="button-common">Get Student</button>
-                        <a href="{{ url_for(route_ep) }}" class="button-common" style="text-decoration:none; display:inline-block; padding:2px 10px;">Reset</a>
-                        <button type="submit" name="action" value="UPDATE_GRACE" class="button-common" onclick="return confirm('Apply grace marks to selected rows?');">Okay! Update</button>
-                        <button type="submit" name="action" value="PRINT" formtarget="_blank" class="button-common">Print</button>
+                        {% endif %}
                     </td>
                 </tr>
             </table>
 
-            <div style="margin-top:20px;">
-                <div class="tablesubheading"><span class="subheadingborderbottom">List of Fail Students Upto 3 ({{ fail_upto3|length }})</span></div>
-                <table class="table-grid-view">
-                    <thead>
-                        <tr class="header-style">
-                            <th>S.No.</th><th>Enrollment No.</th><th>Student Name</th><th>Course</th>
-                            <th>ITh</th><th>ETh</th><th>IPr</th><th>EPr</th><th>Total</th>
-                            <th>Fail Courses</th><th>Grace Th</th><th>Grace Pr</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for r in fail_upto3 %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td align="center">{{ loop.index }}<input type="hidden" name="grace_alloc_id[]" value="{{ r.alloc_id }}"></td>
-                            <td>{{ r.enrollmentno }}</td>
-                            <td>{{ r.fullname }}</td>
-                            <td>{{ r.coursecode }} - {{ r.coursename }}</td>
-                            <td align="center">{{ r.ith }}</td>
-                            <td align="center">{{ r.eth }}</td>
-                            <td align="center">{{ r.ipr }}</td>
-                            <td align="center">{{ r.epr }}</td>
-                            <td align="center">{{ r.total_marks }}</td>
-                            <td align="center">{{ r.fail_count }}</td>
-                            <td align="center"><input type="text" name="grace_th_{{ r.alloc_id }}" class="textbox" style="width:55px;" value="{{ r.grace_th }}"></td>
-                            <td align="center"><input type="text" name="grace_pr_{{ r.alloc_id }}" class="textbox" style="width:55px;" value="{{ r.grace_pr }}"></td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="12" align="center" style="padding:10px;">Select filters and click Get Student to view eligible fail students (up to 3 courses).</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <!-- Grid 1: List of Fail Students (exact live order & 6 columns) -->
+            <div style="margin-top:16px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Fail Students</span></div>
+                <div style="max-height:280px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" style="margin-top:0;">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:55px; text-align:center;">S.No.</th>
+                                <th style="width:140px;">Admn No.</th>
+                                <th>Student Name</th>
+                                <th style="width:110px; text-align:center;">Roll No.</th>
+                                <th style="width:150px; text-align:center;">Courses Registered</th>
+                                <th>Courses</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in fail_students %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td>{{ s.enrollmentno }}</td>
+                                <td>{{ s.fullname }}</td>
+                                <td align="center">{{ s.roll_no }}</td>
+                                <td align="center">{{ s.courses_registered }}</td>
+                                <td>{{ s.fail_codes }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="6" align="center" style="padding:10px; color:#666;">No records loaded.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if fail_students %}
+                <div style="margin-top:8px;">
+                    <button type="submit" name="action" value="REFINE" class="button-common">Refine</button>
+                    <button type="submit" name="action" value="PRINT_FAIL" formtarget="_blank" class="button-common" style="margin-left:6px;">Print</button>
+                </div>
+                {% endif %}
             </div>
 
-            <div style="margin-top:20px;">
-                <div class="tablesubheading"><span class="subheadingborderbottom">List of Fail Students ({{ fail_all|length }})</span></div>
-                <table class="table-grid-view">
-                    <thead>
-                        <tr class="header-style">
-                            <th>S.No.</th><th>Enrollment No.</th><th>Student Name</th><th>Course</th>
-                            <th>Total Marks</th><th>Fail Courses</th><th>Grace Applied</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for r in fail_all %}
-                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td align="center">{{ loop.index }}</td>
-                            <td>{{ r.enrollmentno }}</td>
-                            <td>{{ r.fullname }}</td>
-                            <td>{{ r.coursecode }} - {{ r.coursename }}</td>
-                            <td align="center">{{ r.total_marks }}</td>
-                            <td align="center">{{ r.fail_count }}</td>
-                            <td align="center">{{ 'Yes' if r.isgrace else 'No' }}</td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="7" align="center" style="padding:10px;">No records loaded.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <!-- Grid 2: List of Fail Students Upto 3 -->
+            <div style="margin-top:18px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">List of Fail Students Upto 3</span></div>
+                <div style="max-height:260px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" style="margin-top:0;">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:55px; text-align:center;">S.No.</th>
+                                <th style="width:140px;">Admn No.</th>
+                                <th>Student Name</th>
+                                <th style="width:110px; text-align:center;">Roll No.</th>
+                                <th style="width:150px; text-align:center;">Courses Registered</th>
+                                <th>Courses</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in fail_upto3 %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td>{{ s.enrollmentno }}</td>
+                                <td>{{ s.fullname }}</td>
+                                <td align="center">{{ s.roll_no }}</td>
+                                <td align="center">{{ s.courses_registered }}</td>
+                                <td>{{ s.fail_codes }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="6" align="center" style="padding:10px; color:#666;">{% if step_level >= 2 %}No fail students upto 3 courses.{% else %}Click Refine above to filter fail students upto 3 courses.{% endif %}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if fail_upto3 %}
+                <div style="margin-top:8px;">
+                    <button type="submit" name="action" value="APPLY_GRACE" class="button-common">Apply Grace</button>
+                    <button type="submit" name="action" value="PRINT_UPTO3" formtarget="_blank" class="button-common" style="margin-left:6px;">Print</button>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Grid 3: Eligible Grace Preview (Div4) -->
+            {% if grace_preview %}
+            <div id="Div4" style="margin-top:18px;">
+                <div class="tablesubheading"><span class="subheadingborderbottom">Grace Eligible Students (Max 5 Marks)</span></div>
+                <div style="max-height:260px; overflow-y:auto; border:1px solid #d4d4d4;">
+                    <table class="table-grid-view" style="margin-top:0;">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:50px; text-align:center;">S.No.</th>
+                                <th>Admn No.</th>
+                                <th>Student Name</th>
+                                <th style="text-align:center;">Roll No.</th>
+                                <th>Course</th>
+                                <th style="text-align:center;">ITh</th>
+                                <th style="text-align:center;">ETh</th>
+                                <th style="text-align:center;">IPr</th>
+                                <th style="text-align:center;">Total / Max</th>
+                                <th style="text-align:center;">Grace ETh</th>
+                                <th style="text-align:center;">Grace IPr</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for g in grace_preview %}
+                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                <td align="center">{{ loop.index }}<input type="hidden" name="grace_alloc_id[]" value="{{ g.alloc_id }}"></td>
+                                <td>{{ g.enrollmentno }}</td>
+                                <td>{{ g.fullname }}</td>
+                                <td align="center">{{ g.roll_no }}</td>
+                                <td>{{ g.coursecode }}</td>
+                                <td align="center">{{ g.ith }}</td>
+                                <td align="center">{{ g.eth }}</td>
+                                <td align="center">{{ g.ipr }}</td>
+                                <td align="center">{{ g.tot_obt }} / {{ g.tot_max }}</td>
+                                <td align="center"><input type="text" name="grace_eth_{{ g.alloc_id }}" class="textbox" style="width:50px; text-align:center;" value="{{ g.grace_eth }}"></td>
+                                <td align="center"><input type="text" name="grace_ipr_{{ g.alloc_id }}" class="textbox" style="width:50px; text-align:center;" value="{{ g.grace_ipr }}"></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+
+            <div style="margin-top:14px;">
+                <button type="submit" name="action" value="UPDATE_GRACE" class="button-common" onclick="return confirm('Apply grace marks to listed students?');">Okay! Update</button>
+                <button type="submit" name="action" value="PRINT" formtarget="_blank" class="button-common" style="margin-left:6px;">Print</button>
             </div>
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
 <script>
+const URL_UG_DEGREES = "{{ url_for('examination.get_ug_degrees_for_supply') }}";
+const URL_SEM_BASE = "{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}";
+
 async function loadGraceDegrees() {
     const cid = document.getElementById('ddlCollege').value;
-    const sel = document.getElementById('ddlDegree');
-    sel.textContent = '';
-    const d0 = document.createElement('option');
-    d0.value = ''; d0.textContent = '-- Select Degree --';
-    sel.appendChild(d0);
+    const degSel = document.getElementById('ddlDegree');
+    const semSel = document.getElementById('ddlSemester');
+    degSel.innerHTML = '<option value="">--Select Degree--</option>';
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
     if (!cid) return;
-    const res = await fetch(`{{ url_for('examination.api_ext_degrees') }}?college_id=${encodeURIComponent(cid)}`);
+    const res = await fetch(`${URL_UG_DEGREES}?college_id=${encodeURIComponent(cid)}`);
     const data = await res.json();
     data.forEach(item => {
         const opt = document.createElement('option');
-        opt.value = item.id; opt.textContent = item.name;
-        sel.appendChild(opt);
+        opt.value = item.id;
+        opt.textContent = item.name;
+        degSel.appendChild(opt);
+    });
+}
+
+async function loadGraceSemesters() {
+    const did = document.getElementById('ddlDegree').value;
+    const semSel = document.getElementById('ddlSemester');
+    semSel.innerHTML = '<option value="">-- Select Class--</option>';
+    if (!did) return;
+    const url = URL_SEM_BASE.replace(/\/0$/, '/' + encodeURIComponent(did));
+    const res = await fetch(url);
+    const data = await res.json();
+    data.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.id;
+        opt.textContent = item.name;
+        semSel.appendChild(opt);
     });
 }
 </script>

@@ -1,221 +1,372 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="hau-card ajax-card">
+<style>
+    .chk-locked-wrap { background-color: PowderBlue; display: inline-block; padding: 1px 3px; border-radius: 2px; }
+    .adm-no-locked { font-weight: bold; color: #1b6d1b; }
+    .adm-no-saved { font-weight: bold; color: #c97a00; }
+    .adm-no-pending { font-weight: bold; color: #c00; }
+</style>
+
+<div class="hau-card">
     <div class="tableheading"><span class="mainheadingborderbottom">Admission No. Generation</span></div>
-    
-    <div style="padding: 10px;">
-        <form method="GET" id="filterForm">
+
+    <div style="padding: 10px 14px;">
+        <!-- Exact Live SMS_EnrollmentGenerator.aspx Filter Form -->
+        <form method="GET" id="filterForm" onsubmit="return validateGenerate();">
+            <input type="hidden" name="generate" value="1">
             <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
                 <tbody>
                     <tr>
                         <td class="vtext" width="15%">College</td>
                         <td class="colon">:</td>
-                        <td colspan="4" class="required">
-                            <select name="college_id" id="ddlCollege" class="textbox w-200 w-300" required onchange="ajaxLoadDegrees(this.value)">
+                        <td width="35%">
+                            <select name="college_id" id="ddlCollege" class="dropdown w-250" required onchange="onCollegeOrSessionChange()">
                                 <option value="">-- Select College--</option>
                                 {% for c in lookups.colleges %}
-                                <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                                <option value="{{ c.id }}" {% if filters.college_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                                 {% endfor %}
-                            </select> *
+                            </select> <span class="required">*</span>
                         </td>
-                    </tr>
-                    <tr>
-                        <td class="vtext">For Session</td>
+                        <td class="vtext" width="15%">For Session</td>
                         <td class="colon">:</td>
-                        <td class="required">
-                            <select name="session_id" id="ddlSession" class="textbox w-200 w-200" required >
+                        <td>
+                            <select name="session_id" id="ddlSession" class="dropdown w-200" required onchange="onCollegeOrSessionChange()">
                                 <option value="">-- Select Session--</option>
                                 {% for s in lookups.sessions %}
-                                <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                                <option value="{{ s.id }}" {% if filters.session_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                                 {% endfor %}
-                            </select> *
-                        </td>
-                        <td class="vtext" width="15%">Degree</td>
-                        <td class="colon">:</td>
-                        <td class="required">
-                            <select name="degree_id" id="ddlDegree" class="textbox w-200 w-250" required onchange="ajaxLoadBranches(this.value)">
-                                <option value="">--Select Degree--</option>
-                                {% for d in lookups.degrees %}
-                                <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
-                                {% endfor %}
-                            </select> *
+                            </select> <span class="required">*</span>
                         </td>
                     </tr>
                     <tr>
+                        <td class="vtext">Degree</td>
+                        <td class="colon">:</td>
+                        <td>
+                            <select name="degree_id" id="ddlDegree" class="dropdown w-250" required onchange="onDegreeChange()">
+                                <option value="">-- Select Degree--</option>
+                                {% for d in lookups.degrees %}
+                                <option value="{{ d.id }}" {% if filters.degree_id == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                                {% endfor %}
+                            </select> <span class="required">*</span>
+                        </td>
                         <td class="vtext">Specialization</td>
                         <td class="colon">:</td>
                         <td>
-                            <select name="branch_id" id="ddlBranch" class="textbox w-200 w-200">
-                                <option value="0">--Select Specialization--</option>
+                            <select name="branch_id" id="ddlBranch" class="dropdown w-250" disabled>
+                                <option value="">-- Select Specialization --</option>
                                 {% for b in lookups.branches %}
-                                <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                                <option value="{{ b.id }}" {% if filters.branch_id == b.id|string %}selected{% endif %}>{{ b.name }}</option>
                                 {% endfor %}
                             </select>
                         </td>
+                    </tr>
+                    <tr>
                         <td class="vtext">Separator</td>
                         <td class="colon">:</td>
                         <td>
-                            <input type="text" id="txt_separator" class="textbox w-100" maxlength="25" value="{{ config.separator if config else '' }}">
+                            <select name="separator" id="ddlSeparator" class="dropdown w-150" onchange="onSeparatorChange()">
+                                <option value="__NONE__">-- Select Separator --</option>
+                                {% for sep in lookups.separators %}
+                                <option value="{{ sep }}" {% if filters.separator is not none and filters.separator == sep %}selected{% endif %}>{{ sep }}</option>
+                                {% endfor %}
+                            </select>
                         </td>
-                    </tr>
-                    <tr>
                         <td class="vtext">Prefix</td>
                         <td class="colon">:</td>
                         <td>
-                            <input type="text" id="txt_prefix" class="textbox w-150" maxlength="25" value="{{ config.prefix if config else '' }}">
-                        </td>
-                        <td class="vtext">Suffix</td>
-                        <td class="colon">:</td>
-                        <td>
-                            <input type="text" id="txt_suffix" class="textbox w-150" maxlength="25" value="{{ config.suffix if config else '' }}">
+                            <input type="text" id="txt_prefix" class="textbox w-150" maxlength="25" value="{{ config.prefix if config else '' }}" disabled>
+                            <span class="required">*</span>
                         </td>
                     </tr>
-                    <tr><td colspan="6" height="15"></td></tr>
                     <tr>
-                        <td></td>
-                        <td colspan="5">
-                            <input type="submit" value="GET STUDENTS" class="button-common" style="width:130px;">
-                            <input type="button" value="GENERATE" class="button-common" style="width:120px; margin-left:5px;" onclick="generateSuggestedNumbers()">
-                            <input type="button" value="UNPROCESS" class="button-common" style="width:120px; margin-left:5px;" onclick="confirmUnprocess()">
+                        <td class="vtext">Suffix</td>
+                        <td class="colon">:</td>
+                        <td colspan="4">
+                            <input type="text" id="txt_suffix" class="textbox w-150" maxlength="25" value="{{ config.suffix if config else '' }}" disabled>
+                            <span class="required">*</span>
+                        </td>
+                    </tr>
+                    <tr><td colspan="6" height="10"></td></tr>
+                    <tr>
+                        <td colspan="2"></td>
+                        <td colspan="4">
+                            <input type="submit" value="GENERATE" class="button-common">
+                            <input type="button" value="UNPROCESS" class="button-common" style="margin-left:6px;" onclick="submitUnprocess()">
                         </td>
                     </tr>
                 </tbody>
             </table>
         </form>
 
-        <br>
-        <div style="margin-bottom:10px; font-size:10px;">
-            <b style="color:red">[Not yet Generated and saved]</b>
-            <b style="color:orange; margin-left:15px;">[Generated and Saved]</b>
-            <b style="color:green; margin-left:15px;">[Generated saved and Locked]</b>
+        <!-- Exact Live Status Legend Checkboxes -->
+        <div style="margin: 12px 0 10px 0; font-size: 11px;">
+            <label style="color:#cc0000; font-weight:bold; margin-right:16px; cursor:default;">
+                <input type="checkbox" onclick="return false;"> [Not yet Generated and saved]
+            </label>
+            <label style="color:#c97a00; font-weight:bold; margin-right:16px; cursor:default;">
+                <input type="checkbox" checked onclick="return false;"> [Generated and Saved]
+            </label>
+            <label style="color:#1b6d1b; font-weight:bold; cursor:default;">
+                <input type="checkbox" checked disabled> [Generated saved and Locked]
+            </label>
+            {% if filters.generate == '1' %}
+            <span style="float:right; font-weight:bold; color:#333;">Total: {{ students|length }}</span>
+            {% endif %}
         </div>
 
+        <!-- Hidden Unprocess Form -->
+        <form method="POST" id="unprocessForm" style="display:none;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="UNPROCESS">
+            <input type="hidden" name="college_id" id="up_college">
+            <input type="hidden" name="session_id" id="up_session">
+            <input type="hidden" name="degree_id" id="up_degree">
+            <input type="hidden" name="branch_id" id="up_branch">
+            <input type="hidden" name="separator" id="up_sep">
+        </form>
+
+        <!-- Grid (Only displayed after clicking GENERATE — exact live behavior) -->
+        {% if filters.generate == '1' %}
         <form method="POST" id="generateForm">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="action" value="SAVE">
-            <div style="width: 100%; overflow: auto; border:1px solid #D4D4D4;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" id="genAction" value="SAVE">
+            <input type="hidden" name="college_id" value="{{ filters.college_id }}">
+            <input type="hidden" name="session_id" value="{{ filters.session_id }}">
+            <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
+            <input type="hidden" name="branch_id" value="{{ filters.branch_id }}">
+            <input type="hidden" name="separator" value="{{ filters.separator if filters.separator is not none else '' }}">
+
+            <div style="width: 100%; max-height: 460px; overflow: auto; border:1px solid #D4D4D4;">
                 <table class="table-grid-view" width="100%" id="gvStudentDtl">
                     <thead>
                         <tr class="header-style">
-                            <th width="5%">S.No.</th>
-                            <th>Student Name</th>
-                            <th>Current Admission No.</th>
-                            <th>Suggested Admission No.</th>
-                            <th width="10%">Status</th>
+                            <th width="6%">S.No.</th>
+                            <th width="8%">
+                                <label style="cursor:pointer; font-weight:bold;">
+                                    <input type="checkbox" id="chkAll" onclick="toggleAllRows(this)"> ALL
+                                </label>
+                            </th>
+                            <th width="34%">Student Name</th>
+                            <th width="30%">Father's Name</th>
+                            <th width="22%">Admission No.</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for s in students %}
                         <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                             <td align="center">{{ loop.index }}</td>
-                            <td align="left">{{ s.fullname }} [{{ s.enrollmentno }}]</td>
-                            <td align="center">{{ s.AdmissionNo or 'N/A' }}</td>
                             <td align="center">
-                                <input type="hidden" name="student_ids" value="{{ s.pk_sid }}">
-                                <input type="text" name="new_nos[]" class="textbox w-150 suggested-no" value="" placeholder="Press GENERATE">
-                            </td>
-                            <td align="center">
-                                {% if s.AdmissionNo %}
-                                <span style="color:orange; font-weight:bold;">Saved</span>
+                                {% if s.is_locked %}
+                                <span class="chk-locked-wrap">
+                                    <input type="checkbox" checked disabled>
+                                </span>
+                                {% elif s.is_saved %}
+                                <input type="checkbox" class="row-chk" name="selected_ids" value="{{ s.pk_sid }}" checked>
                                 {% else %}
-                                <span style="color:red; font-weight:bold;">Pending</span>
+                                <input type="checkbox" class="row-chk" name="selected_ids" value="{{ s.pk_sid }}">
+                                {% endif %}
+                            </td>
+                            <td align="left">{{ s.fullname }}</td>
+                            <td align="left">{{ s.fname }}</td>
+                            <td align="center">
+                                {% if s.is_locked %}
+                                <span class="adm-no-locked">{{ s.display_no }}</span>
+                                {% else %}
+                                <input type="text"
+                                       name="adm_no_{{ s.pk_sid }}"
+                                       class="textbox w-150 {{ 'adm-no-saved' if s.is_saved else 'adm-no-pending' }}"
+                                       value="{{ s.display_no }}"
+                                       style="text-align:center;">
                                 {% endif %}
                             </td>
                         </tr>
                         {% else %}
-                        <tr class="item-style"><td colspan="5" align="center" style="padding:20px; color:#999;">Select College, Session and Degree to list students.</td></tr>
+                        <tr class="item-style">
+                            <td colspan="5" align="center" style="padding:14px; color:#777;">No students found for the selected criteria.</td>
+                        </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-            
+
             {% if students %}
-            <div style="text-align:center; margin-top:20px;">
-                <input type="submit" value="SAVE GENERATED NUMBERS" class="button-common" style="width:200px;">
-            </div>
+            <!-- Exact Live Bottom Controls: Report Format + VIEW / SAVE / SAVE & LOCK / RESET / SENDMAIL -->
+            <table class="form-table" width="100%" style="margin-top:10px;">
+                <tr>
+                    <td class="vtext" width="15%">Report Format</td>
+                    <td class="colon">:</td>
+                    <td style="font-size:11px;">
+                        <label style="margin-right:12px; cursor:pointer;"><input type="radio" name="rpt_format" value="word"> Word Format</label>
+                        <label style="margin-right:12px; cursor:pointer;"><input type="radio" name="rpt_format" value="excel"> Excel Format</label>
+                        <label style="cursor:pointer;"><input type="radio" name="rpt_format" value="pdf" checked> PDF Format</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td style="padding-top:8px;">
+                        <input type="button" value="VIEW" class="button-common" onclick="submitGenAction('VIEW')">
+                        <input type="button" value="SAVE" class="button-common" style="margin-left:6px;" onclick="submitGenAction('SAVE')">
+                        <input type="button" value="SAVE &amp; LOCK" class="button-common" style="margin-left:6px;" onclick="submitGenAction('SAVE_LOCK')">
+                        <input type="button" value="RESET" class="button-common" style="margin-left:6px;" onclick="resetAdmGen()">
+                        <input type="button" value="SENDMAIL" class="button-common" style="margin-left:6px; opacity:0.6;" disabled>
+                    </td>
+                </tr>
+            </table>
             {% endif %}
         </form>
+        {% endif %}
     </div>
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
-const nextSerial = {{ next_serial or 1 }};
-const config = {{ config|tojson if config else 'null' }};
+let _admConfigs = [];
 
-
-function setSelectDefault(sel, val, txt) {
+function _setOpts(sel, items, placeholder, phVal) {
     sel.replaceChildren();
-    const o = document.createElement('option');
-    o.value = val;
-    o.textContent = txt;
-    sel.appendChild(o);
-}
-
-// Silent Dropdown Cascading
-function ajaxLoadDegrees(collegeId) {
-    const degSelect = document.querySelector('select[name="degree_id"]');
-    if(!degSelect) return;
-    setSelectDefault(degSelect, '0', '--Select Degree--');
-    if(!collegeId || collegeId === '0') return;
-
-    fetch(`/academics/api/college/${encodeURIComponent(collegeId)}/degrees`)
-        .then(res => res.json())
-        .then(data => {
-            data.forEach(d => {
-                const opt = document.createElement('option');
-                opt.value = d.id;
-                opt.textContent = d.name;
-                degSelect.appendChild(opt);
-            });
-        }).catch(err => console.error(err));
-}
-
-function ajaxLoadBranches(degreeId) {
-    const brSelect = document.querySelector('select[name="branch_id"]');
-    if(!brSelect) return;
-    setSelectDefault(brSelect, '0', '--Select Specialization--');
-    if(!degreeId || degreeId === '0') return;
-
-    fetch(`/academics/api/degree/${encodeURIComponent(degreeId)}/branches`)
-        .then(res => res.json())
-        .then(data => {
-            data.forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b.id;
-                opt.textContent = b.name;
-                brSelect.appendChild(opt);
-            });
-        }).catch(err => console.error(err));
-}
-
-
-function generateSuggestedNumbers() {
-    const prefix    = document.getElementById('txt_prefix').value;
-    const separator = document.getElementById('txt_separator').value;
-    const suffix    = document.getElementById('txt_suffix').value;
-
-    const rows = document.querySelectorAll('.suggested-no');
-    if (rows.length === 0) {
-        alert("No students listed. Select filters and reload first.");
-        return;
-    }
-
-    let serial = nextSerial;
-
-    rows.forEach(input => {
-        const currentNoCell = input.closest('tr').cells[2].innerText.trim();
-        if (currentNoCell === 'N/A') {
-            const serialStr = serial.toString().padStart(3, '0');
-            input.value = `${prefix}${separator}${serialStr}${suffix}`;
-            serial++;
-        }
+    sel.appendChild(new Option(placeholder, phVal !== undefined ? phVal : ''));
+    (items || []).forEach(function(it) {
+        sel.appendChild(new Option(it.name || it.label || '', it.id !== undefined ? it.id : it.value));
     });
 }
 
-function confirmUnprocess() {
-    if (confirm("Are you sure you want to unprocess? This will clear suggested (unsaved) numbers.")) {
-        document.querySelectorAll('.suggested-no').forEach(input => input.value = '');
+async function onCollegeOrSessionChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const sid = document.getElementById('ddlSession').value;
+    const degSel = document.getElementById('ddlDegree');
+    const brSel = document.getElementById('ddlBranch');
+    const sepSel = document.getElementById('ddlSeparator');
+    _setOpts(degSel, [], '-- Select Degree--', '');
+    _setOpts(brSel, [], '-- Select Specialization --', '');
+    brSel.disabled = true;
+    _setOpts(sepSel, [], '-- Select Separator --', '__NONE__');
+    document.getElementById('txt_prefix').value = '';
+    document.getElementById('txt_suffix').value = '';
+    _admConfigs = [];
+    if (!cid || !sid) return;
+    try {
+        const res = await fetch(`/academics/api/seat_report/degrees?college_id=${encodeURIComponent(cid)}&session_id=${encodeURIComponent(sid)}`);
+        const rows = res.ok ? await res.json() : [];
+        _setOpts(degSel, rows, '--Select Degree--', '');
+    } catch (e) {}
+}
+
+async function onDegreeChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const sid = document.getElementById('ddlSession').value;
+    const did = document.getElementById('ddlDegree').value;
+    const brSel = document.getElementById('ddlBranch');
+    const sepSel = document.getElementById('ddlSeparator');
+    _setOpts(brSel, [], '--Select Specialization--', '');
+    brSel.disabled = true;
+    _setOpts(sepSel, [], '--Select Separator--', '__NONE__');
+    document.getElementById('txt_prefix').value = '';
+    document.getElementById('txt_suffix').value = '';
+    _admConfigs = [];
+    if (!cid || !sid || !did) return;
+
+    const [brs, cfg] = await Promise.all([
+        fetch(`/academics/api/college/${encodeURIComponent(cid)}/degree/${encodeURIComponent(did)}/branches`)
+            .then(r => r.ok ? r.json() : []).catch(() => []),
+        fetch(`/academics/api/admission/get_config?college_id=${encodeURIComponent(cid)}&degree_id=${encodeURIComponent(did)}&session_id=${encodeURIComponent(sid)}`)
+            .then(r => r.ok ? r.json() : null).catch(() => null),
+    ]);
+
+    if (Array.isArray(brs) && brs.length > 0) {
+        _setOpts(brSel, brs, '--Select Specialization--', '');
     }
+    // Live keeps Specialization disabled on Admission No. Generation
+    brSel.disabled = true;
+
+    if (cfg && cfg.found) {
+        _admConfigs = cfg.configs || [];
+        const seps = Array.isArray(cfg.separators) ? cfg.separators : [cfg.separator || ''];
+        sepSel.replaceChildren();
+        sepSel.appendChild(new Option('--Select Separator--', '__NONE__'));
+        seps.forEach(function(sv) {
+            sepSel.appendChild(new Option(sv, sv));
+        });
+        document.getElementById('txt_prefix').value = cfg.prefix || '';
+        document.getElementById('txt_suffix').value = cfg.suffix || '';
+    }
+}
+
+function onSeparatorChange() {
+    const sv = document.getElementById('ddlSeparator').value;
+    if (sv === '__NONE__' || !_admConfigs.length) return;
+    const m = _admConfigs.find(c => (c.separator || '') === sv) || _admConfigs[0];
+    if (m) {
+        document.getElementById('txt_prefix').value = m.prefix || '';
+        document.getElementById('txt_suffix').value = m.suffix || '';
+    }
+}
+
+function validateGenerate() {
+    const cid = document.getElementById('ddlCollege').value;
+    const sid = document.getElementById('ddlSession').value;
+    const did = document.getElementById('ddlDegree').value;
+    const sepSel = document.getElementById('ddlSeparator');
+    if (!cid || !sid || !did) {
+        alert('Please select College, For Session and Degree.');
+        return false;
+    }
+    if (sepSel.value === '__NONE__') {
+        if (sepSel.options.length > 1) {
+            sepSel.selectedIndex = 1;
+        } else {
+            alert('No admission number configuration found for this selection.');
+            return false;
+        }
+    }
+    return true;
+}
+
+function toggleAllRows(master) {
+    document.querySelectorAll('.row-chk').forEach(function(cb) {
+        if (!cb.disabled) cb.checked = master.checked;
+    });
+}
+
+function submitGenAction(act) {
+    const form = document.getElementById('generateForm');
+    if (!form) return;
+    if (act === 'SAVE_LOCK' && !confirm('Are you sure you want to SAVE & LOCK selected Admission Numbers? Locked numbers cannot be edited.')) {
+        return;
+    }
+    document.getElementById('genAction').value = act;
+    if (act === 'VIEW') {
+        const fmt = form.querySelector('input[name="rpt_format"]:checked')?.value || 'pdf';
+        form.target = (fmt === 'pdf') ? '_blank' : '_self';
+    } else {
+        form.target = '_self';
+    }
+    form.submit();
+    form.target = '_self';
+}
+
+function submitUnprocess() {
+    const cid = document.getElementById('ddlCollege').value;
+    const sid = document.getElementById('ddlSession').value;
+    const did = document.getElementById('ddlDegree').value;
+    if (!cid || !sid || !did) {
+        alert('Please select College, For Session and Degree first.');
+        return;
+    }
+    if (!confirm('Are you sure you want to UNPROCESS admission numbers for the selected College, Session and Degree?')) {
+        return;
+    }
+    document.getElementById('up_college').value = cid;
+    document.getElementById('up_session').value = sid;
+    document.getElementById('up_degree').value = did;
+    document.getElementById('up_branch').value = document.getElementById('ddlBranch').value || '';
+    const sv = document.getElementById('ddlSeparator').value;
+    document.getElementById('up_sep').value = (sv === '__NONE__') ? '' : sv;
+    document.getElementById('unprocessForm').submit();
+}
+
+function resetAdmGen() {
+    window.location.href = "{{ url_for('academics.admission_no_generation') }}";
 }
 </script>
 {% endblock %}

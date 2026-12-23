@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}DMC &amp; Notification Report - Examination - CCS HAU ERP{% endblock %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">DMC &amp; Notification Report</span>
+    </div>
+    <div style="padding:12px 15px;">
+        <form method="POST" action="{{ url_for('examination.dmc_notification_report') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">College</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="college_id" id="ddlCollege" class="dropdown w-250" required onchange="onDmcCollegeChange()">
+                            <option value="">-- Select College--</option>
+                            {% for c in colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Current Session</td><td class="colon">:</td>
+                    <td>
+                        <select name="session_id" id="ddlSession" class="dropdown w-250" required>
+                            <option value="">--Select Current Session--</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" id="ddlDegree" class="dropdown w-250" required onchange="onDmcDegreeChange()">
+                            <option value="">--Select Degree--</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext">Class</td><td class="colon">:</td>
+                    <td>
+                        <select name="semester_id" id="ddlSemester" class="dropdown w-200">
+                            <option value="">--Select Class--</option>
+                            {% for sm in semesters %}
+                            <option value="{{ sm.id }}" {% if filters.semester_id|string == sm.id|string %}selected{% endif %}>{{ sm.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Type</td><td class="colon">:</td>
+                    <td colspan="4">
+                        {% for rt in ['DMC', 'Result Notification', 'Notify Students', 'DMC Supplementary'] %}
+                        <label style="margin-right:14px;"><input type="radio" name="report_type" value="{{ rt }}" {% if filters.report_type == rt %}checked{% endif %}> {{ rt }}</label>
+                        {% endfor %}
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="submit" name="action" value="VIEW" class="button-common">VIEW</button>
+                        <a href="{{ url_for('examination.dmc_notification_report') }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:6px;">RESET</a>
+                        <button type="submit" name="action" value="PRINT" formtarget="_blank" class="button-common" style="margin-left:6px;" {% if not rows %}disabled{% endif %}>PRINT</button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <div style="margin-top:16px;">
+            <div class="tablesubheading"><span class="subheadingborderbottom">Report List{% if rows %} ({{ rows|length }}){% endif %}</span></div>
+            <div style="max-height:460px; overflow-y:auto; border:1px solid #d4d4d4;">
+                <table class="table-grid-view" style="margin-top:0;">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:50px; text-align:center;">S.No.</th>
+                            {% if rows %}
+                                {% for col in rows[0].keys() %}
+                                <th>{{ col }}</th>
+                                {% endfor %}
+                            {% else %}
+                                <th>Enrollment No.</th><th>Student Name</th><th>Semester</th><th>Report Type</th><th>Sno. of DMC</th><th>Report Generation Date</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            {% for v in r.values() %}
+                            <td>{{ v }}</td>
+                            {% endfor %}
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" align="center" style="padding:10px; color:#666;">Select filters and Report Type, then click VIEW.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const URL_ALL_DEGREES = "{{ url_for('examination.get_all_degrees_for_college') }}";
+const URL_SEM_BASE = "{{ url_for('examination.get_semesters_for_degree', degree_id=0) }}";
+
+async function onDmcCollegeChange() {
+    const cid = document.getElementById('ddlCollege').value;
+    const degSel = document.getElementById('ddlDegree');
+    const semSel = document.getElementById('ddlSemester');
+    degSel.innerHTML = '<option value="">--Select Degree--</option>';
+    semSel.innerHTML = '<option value="">--Select Class--</option>';
+    if (!cid) return;
+    const res = await fetch(`${URL_ALL_DEGREES}?college_id=${encodeURIComponent(cid)}`);
+    const data = await res.json();
+    data.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id; opt.textContent = d.name;
+        degSel.appendChild(opt);
+    });
+}
+
+async function onDmcDegreeChange() {
+    const did = document.getElementById('ddlDegree').value;
+    const semSel = document.getElementById('ddlSemester');
+    semSel.innerHTML = '<option value="">--Select Class--</option>';
+    if (!did) return;
+    const url = URL_SEM_BASE.replace(/\/0$/, '/' + encodeURIComponent(did));
+    const res = await fetch(url);
+    const data = await res.json();
+    data.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id; opt.textContent = s.name;
+        semSel.appendChild(opt);
+    });
+}
+</script>
+{% endblock %}

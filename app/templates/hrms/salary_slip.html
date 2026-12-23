@@ -1,102 +1,98 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="portal-page">
-    <div class="portal-card">
-        <div class="tableheading">Download Salary Slip</div>
+    <div class="portal-card" style="min-height: 420px;">
+        <div class="tablesubheading" style="margin:0; border-radius:4px 4px 0 0;">Download Salary Slip</div>
         <div class="portal-body">
-            {% if emp %}
-            <div class="portal-emp-banner">
-                <table>
-                    <tr>
-                        <td class="vtext" width="16%">Employee Name</td><td width="2%">:</td><td width="32%"><b>{{ emp.empname }}</b></td>
-                        <td class="vtext" width="16%">Employee Code</td><td width="2%">:</td><td width="32%"><b>{{ emp.empcode }}</b></td>
-                    </tr>
-                    <tr>
-                        <td class="vtext">Designation</td><td>:</td><td>{{ emp.designation or '-' }}</td>
-                        <td class="vtext">Department</td><td>:</td><td>{{ emp.dept_name or '-' }}</td>
-                    </tr>
-                </table>
-            </div>
-            {% endif %}
-
-            <form method="POST" action="{{ url_for('hrms.salary_slip') }}" target="_blank" id="salarySlipForm">
+            <!-- Exact Live UNI_EmpPaySlip.aspx Single-Column Form (No Employee Banner, No Grid) -->
+            <form method="POST" action="{{ url_for('hrms.salary_slip') }}" id="salarySlipForm" onsubmit="return onViewSalarySlip(event);">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                <table class="portal-form-table">
+                <table class="portal-form-table" style="width:auto; min-width:420px;">
                     <tr>
-                        <td class="vtext">Report Type</td>
-                        <td class="colon">:</td>
+                        <td class="vtext" style="text-align:left !important; width:130px; padding-left:4px;">Report Type</td>
+                        <td class="colon" style="width:14px;">:</td>
                         <td>
-                            <select name="report_type" id="ddlReportType" class="dropdown w-200">
+                            <select name="report_type" id="ddlReportType" class="dropdown w-220">
                                 <option value="R" {% if report_type != 'S' %}selected{% endif %}>Regular Salary</option>
                                 <option value="S" {% if report_type == 'S' %}selected{% endif %}>Stop Salary</option>
                             </select>
                         </td>
-                        <td class="vtext">Month <span class="required">*</span></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext" style="text-align:left !important; padding-left:4px;">Month</td>
                         <td class="colon">:</td>
                         <td>
-                            <select name="month" id="ddlMonth" class="dropdown w-200" required>
+                            <select name="month" id="ddlMonth" class="dropdown w-220">
                                 <option value="">-- Select Month --</option>
                                 {% for m in months %}
-                                <option value="{{ m.id }}" {% if m.id == latest_month %}selected{% endif %}>{{ m.name }}</option>
+                                <option value="{{ m.id }}">{{ m.name }}</option>
                                 {% endfor %}
-                            </select>
+                            </select> <span class="required">*</span>
                         </td>
                     </tr>
                     <tr>
-                        <td class="vtext">Year <span class="required">*</span></td>
+                        <td class="vtext" style="text-align:left !important; padding-left:4px;">Year</td>
                         <td class="colon">:</td>
-                        <td colspan="4">
-                            <select name="year" id="ddlYear" class="dropdown w-150" required>
+                        <td>
+                            <select name="year" id="ddlYear" class="dropdown w-220">
                                 <option value="">-- Select Year --</option>
                                 {% for yr in years %}
-                                <option value="{{ yr }}" {% if yr == latest_year %}selected{% endif %}>{{ yr }}</option>
+                                <option value="{{ yr }}">{{ yr }}</option>
                                 {% endfor %}
-                            </select>
+                            </select> <span class="required">*</span>
                         </td>
                     </tr>
                     <tr>
-                        <td colspan="6" class="text-center pt-2">
-                            <button type="submit" class="button-common portal-btn-green">VIEW</button>
-                            <a href="{{ url_for('hrms.salary_slip') }}" class="button-common" style="background:#eee; color:#333; border:1px solid #ccc; margin-left:8px; text-decoration:none;">RESET</a>
+                        <td colspan="3" style="padding-top:10px; padding-left:4px;">
+                            <button type="submit" id="btnView" class="button-common">VIEW</button>
+                            <button type="button" id="btnReset" class="button-common button-secondary" style="margin-left:6px;" onclick="resetSalarySlipForm()">RESET</button>
                         </td>
                     </tr>
                 </table>
             </form>
-
-            <div class="tablesubheading">Processed Monthly Salary Slips</div>
-            <div class="portal-table-wrap">
-                <table class="table-grid-view">
-                    <thead>
-                        <tr class="header-style">
-                            <th>S.No.</th>
-                            <th>Month</th>
-                            <th>Year</th>
-                            <th>Gross Pay (Rs.)</th>
-                            <th>Total Deductions (Rs.)</th>
-                            <th>Net Pay (Rs.)</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for s in available %}
-                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
-                            <td align="center">{{ loop.index }}</td>
-                            <td><b>{{ s.month_name }}</b></td>
-                            <td align="center">{{ s.year_id }}</td>
-                            <td align="right">{{ "{:,.2f}".format(s.gross_pay|float) }}</td>
-                            <td align="right">{{ "{:,.2f}".format(s.total_deductions|float) }}</td>
-                            <td align="right" style="color:#2d5a27; font-weight:bold;">{{ "{:,.2f}".format(s.net_pay|float) }}</td>
-                            <td align="center">
-                                <a href="{{ url_for('hrms.download_salary_slip', month=s.month_id, year=s.year_id) }}" target="_blank" class="button-common" style="padding:2px 10px; font-size:10px; text-decoration:none;">VIEW / PDF</a>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="7" class="portal-empty">No processed salary slips available yet.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function onViewSalarySlip(ev) {
+    ev.preventDefault();
+    const reportType = document.getElementById('ddlReportType').value || 'R';
+    const month = document.getElementById('ddlMonth').value;
+    const year = document.getElementById('ddlYear').value;
+
+    if (!month) {
+        alert('Please Select Month!');
+        document.getElementById('ddlMonth').focus();
+        return false;
+    }
+    if (!year) {
+        alert('Please Select Year!');
+        document.getElementById('ddlYear').focus();
+        return false;
+    }
+
+    try {
+        const qs = new URLSearchParams({ month: month, year: year, report_type: reportType });
+        const res = await fetch('/hrms/api/salary_slip_check?' + qs.toString());
+        const data = res.ok ? await res.json() : { found: false, message: 'No Record Found!' };
+        if (data && data.found && data.url) {
+            window.open(data.url, '_blank');
+        } else {
+            alert((data && data.message) || 'No Record Found!');
+        }
+    } catch (e) {
+        alert('No Record Found!');
+    }
+    return false;
+}
+
+function resetSalarySlipForm() {
+    document.getElementById('ddlReportType').value = 'R';
+    document.getElementById('ddlMonth').value = '';
+    document.getElementById('ddlYear').value = '';
+}
+</script>
 {% endblock %}

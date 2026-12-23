@@ -122,12 +122,202 @@ def _export_excel(filename, headers, rows):
 def dashboard():
     m = request.args.get('month', '')
     y = request.args.get('year', '')
+    # Auto-default to latest processed pension month/year if none passed
+    if not m or not y:
+        latest = DB.fetch_one("""
+            SELECT TOP 1 fk_monthId, fk_yearId
+            FROM PEN_Pension_Mst
+            ORDER BY fk_yearId DESC, fk_monthId DESC
+        """)
+        if latest:
+            m = m or str(latest['fk_monthId'])
+            y = y or str(latest['fk_yearId'])
     summary = PensionModel.get_dashboard_summary(m, y)
     return render_template(
         'pension/dashboard.html',
         summary=summary, months=MONTHS, years=list(range(2027, 2005, -1)),
         fy=PensionModel.get_active_fin_year(session.get('user_id')),
     )
+
+
+@pension_bp.route('/api/dashboard_stats')
+def api_pension_dashboard_stats():
+    from app.cache import data_cache
+    m = safe_int(request.args.get('month'), 0)
+    y = safe_int(request.args.get('year'), 0)
+    ptype = safe_str(request.args.get('ptype'), 4).upper()
+
+    cache_key = ('pension_dash_v1', m, y, ptype)
+    cached, hit = data_cache.get(cache_key)
+    if hit:
+        return jsonify(cached)
+
+    # Default to latest processed period if m/y omitted
+    if not m or not y:
+        latest = DB.fetch_one("SELECT TOP 1 fk_monthId, fk_yearId FROM PEN_Pension_Mst ORDER BY fk_yearId DESC, fk_monthId DESC")
+        if latest:
+            m = m or int(latest['fk_monthId'])
+            y = y or int(latest['fk_yearId'])
+
+    p_where = ["1=1"]
+    p_params = []
+    if m:
+        p_where.append("p.fk_monthId = ?")
+        p_params.append(m)
+    if y:
+        p_where.append("p.fk_yearId = ?")
+        p_params.append(y)
+    if ptype in ('M', 'F'):
+        p_where.append("p.pensiontype = ?")
+        p_params.append(ptype)
+    pw_sql = " AND ".join(p_where)
+
+    kpi_p = DB.fetch_one(f"""
+        SELECT
+            COUNT(*) AS processed_cnt,
+            ISNULL(SUM(p.Gross), 0) AS total_gross,
+            ISNULL(SUM(p.TotalDeductions), 0) AS total_ded,
+            ISNULL(SUM(p.NetPay), 0) AS total_net,
+            ISNULL(AVG(p.NetPay), 0) AS avg_net
+        FROM PEN_Pension_Mst p
+        WHERE {pw_sql}
+    """, p_params) or {}
+
+    emp_agg = DB.fetch_one("""
+        SELECT
+            COUNT(*) AS total_pensioners,
+            SUM(CASE WHEN pensiontype = 'M' THEN 1 ELSE 0 END) AS main_cnt,
+            SUM(CASE WHEN pensiontype = 'F' THEN 1 ELSE 0 END) AS family_cnt,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(gender,'')))) IN ('M','MALE') THEN 1 ELSE 0 END) AS male_cnt,
+            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(gender,'')))) IN ('F','FEMALE') THEN 1 ELSE 0 END) AS female_cnt
+        FROM PEN_Employee_Mst
+    """) or {}
+    req_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM Pen_Pension_Request_Mst") or 0
+
+    # 1. Period trend
+    period_rows = DB.fetch_all("""
+        SELECT TOP 12
+            fk_yearId, fk_monthId, COUNT(*) AS cnt,
+            ISNULL(SUM(Gross), 0) AS gross,
+            ISNULL(SUM(NetPay), 0) AS net
+        FROM PEN_Pension_Mst
+        GROUP BY fk_yearId, fk_monthId
+        ORDER BY fk_yearId DESC, fk_monthId DESC
+    """)
+    period_rows = list(reversed(period_rows))
+    m_abbr = {1:'Jan',2:'Feb',3:'Mar',4:'Apr',5:'May',6:'Jun',7:'Jul',8:'Aug',9:'Sep',10:'Oct',11:'Nov',12:'Dec'}
+
+    # 2. Top Pension Heads
+    head_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            LTRIM(RTRIM(ISNULL(h.description, CAST(d.fk_headid AS varchar)))) AS head_name,
+            ISNULL(SUM(d.paid_amount), 0) AS amt
+        FROM PEN_PensionHead_Details d
+        INNER JOIN PEN_Pension_Mst p ON d.fk_penid = p.pk_penid
+        LEFT JOIN PEN_Head_Mst h ON d.fk_headid = h.pk_headid
+        WHERE {pw_sql}
+        GROUP BY d.fk_headid, h.description
+        ORDER BY amt DESC
+    """, p_params)
+
+    # 3. Bank-wise Pensioner & Outlay Distribution
+    bank_rows = DB.fetch_all(f"""
+        SELECT TOP 10
+            LTRIM(RTRIM(ISNULL(b.bankname, 'Other Bank'))) AS bank_name,
+            COUNT(*) AS cnt,
+            ISNULL(SUM(p.Gross), 0) AS gross,
+            ISNULL(SUM(p.NetPay), 0) AS net
+        FROM PEN_Pension_Mst p
+        LEFT JOIN PEN_Bank_Mst b ON p.fk_bankid = b.pk_bankid
+        WHERE {pw_sql}
+        GROUP BY b.bankname
+        ORDER BY net DESC
+    """, p_params)
+
+    # 4. Controlling Office-wise Pensioners
+    co_rows = DB.fetch_all("""
+        SELECT TOP 10
+            LTRIM(RTRIM(ISNULL(c.description, 'Unassigned'))) AS co_name,
+            COUNT(*) AS cnt
+        FROM PEN_Employee_Mst e
+        LEFT JOIN SAL_ControllingOffice_Mst c ON e.fk_Controllid = c.pk_Controllid
+        GROUP BY c.pk_Controllid, c.description
+        ORDER BY cnt DESC
+    """)
+
+    # 5. Pensioner Net Pay Slabs
+    slab_rows = DB.fetch_all(f"""
+        SELECT slab, COUNT(*) AS cnt FROM (
+            SELECT CASE
+                WHEN ISNULL(p.NetPay,0) < 15000 THEN 'Below 15k'
+                WHEN p.NetPay < 30000 THEN '15k - 30k'
+                WHEN p.NetPay < 50000 THEN '30k - 50k'
+                WHEN p.NetPay < 75000 THEN '50k - 75k'
+                ELSE '75k+'
+            END AS slab,
+            CASE
+                WHEN ISNULL(p.NetPay,0) < 15000 THEN 1
+                WHEN p.NetPay < 30000 THEN 2
+                WHEN p.NetPay < 50000 THEN 3
+                WHEN p.NetPay < 75000 THEN 4
+                ELSE 5
+            END AS ord
+            FROM PEN_Pension_Mst p WHERE {pw_sql}
+        ) t GROUP BY slab, ord ORDER BY ord
+    """, p_params)
+
+    payload = {
+        'period_label': f"{m_abbr.get(m, m)} {y}",
+        'kpi': {
+            'total_pensioners': int(emp_agg.get('total_pensioners') or 0),
+            'main_cnt': int(emp_agg.get('main_cnt') or 0),
+            'family_cnt': int(emp_agg.get('family_cnt') or 0),
+            'processed_cnt': int(kpi_p.get('processed_cnt') or 0),
+            'total_gross': round(float(kpi_p.get('total_gross') or 0), 2),
+            'total_ded': round(float(kpi_p.get('total_ded') or 0), 2),
+            'total_net': round(float(kpi_p.get('total_net') or 0), 2),
+            'avg_net': round(float(kpi_p.get('avg_net') or 0), 2),
+            'req_cnt': int(req_cnt),
+        },
+        'period_trend': {
+            'categories': [f"{m_abbr.get(int(r['fk_monthId']), r['fk_monthId'])} {r['fk_yearId']}" for r in period_rows],
+            'gross_lac': [round(float(r['gross'] or 0) / 100000.0, 2) for r in period_rows],
+            'net_lac': [round(float(r['net'] or 0) / 100000.0, 2) for r in period_rows],
+            'counts': [int(r['cnt'] or 0) for r in period_rows],
+        },
+        'ptype_pie': [
+            {'name': 'Main Pensioners', 'y': int(emp_agg.get('main_cnt') or 0), 'color': '#2563eb'},
+            {'name': 'Family Pensioners', 'y': int(emp_agg.get('family_cnt') or 0), 'color': '#0d9488'},
+        ],
+        'heads': {
+            'categories': [r['head_name'] for r in head_rows],
+            'amounts_lac': [round(float(r['amt'] or 0) / 100000.0, 2) for r in head_rows],
+        },
+        'banks': {
+            'categories': [r['bank_name'] for r in bank_rows],
+            'net_lac': [round(float(r['net'] or 0) / 100000.0, 2) for r in bank_rows],
+            'counts': [int(r['cnt'] or 0) for r in bank_rows],
+        },
+        'co_chart': {
+            'categories': [r['co_name'] for r in co_rows],
+            'counts': [int(r['cnt'] or 0) for r in co_rows],
+        },
+        'slabs': {
+            'categories': [r['slab'] for r in slab_rows],
+            'counts': [int(r['cnt'] or 0) for r in slab_rows],
+        },
+        'bank_table': [
+            {
+                'bank_name': r['bank_name'],
+                'count': int(r['cnt'] or 0),
+                'gross': round(float(r['gross'] or 0), 2),
+                'net': round(float(r['net'] or 0), 2),
+            }
+            for r in bank_rows
+        ],
+    }
+    data_cache.set(cache_key, payload, ttl=120)
+    return jsonify(payload)
 
 
 @pension_bp.route('/master/<slug>', methods=['GET', 'POST'])

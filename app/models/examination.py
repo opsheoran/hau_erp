@@ -3,19 +3,35 @@ from app.db import DB
 class ExaminationModel:
     @staticmethod
     def get_exams():
-        query = "SELECT * FROM SMS_Exam_Mst ORDER BY examorder"
+        query = "SELECT * FROM SMS_Exam_Mst ORDER BY LTRIM(RTRIM(exam)) ASC"
         return DB.fetch_all(query)
 
     @staticmethod
     def save_exam(data):
-        exam = data.get('exam')
-        short = data.get('short')
-        order = data.get('order') or 0
+        exam = (data.get('exam') or '').strip()
+        short = (data.get('short') or '').strip() or None
+        order_raw = (data.get('order') or '').strip()
+        if not exam:
+            raise ValueError("Exam Name is required.")
+        if len(exam) > 50:
+            raise ValueError("Exam Name cannot exceed 50 characters.")
+        if short and len(short) > 49:
+            raise ValueError("Exam Short Desc. cannot exceed 49 characters.")
+        if not order_raw or not order_raw.isdigit() or int(order_raw) < 1 or int(order_raw) > 99:
+            raise ValueError("Exam Order must be a valid number (1 to 99).")
+        order = int(order_raw)
         is_th = 1 if data.get('is_th') else 0
         is_pr = 1 if data.get('is_pr') else 0
         is_int = 1 if data.get('is_int') else 0
         is_main = 1 if data.get('is_main') else 0
-        pk_id = data.get('pk_id')
+        pk_id = (data.get('pk_id') or '').strip()
+
+        dup = DB.fetch_one(
+            "SELECT pk_examid FROM SMS_Exam_Mst WHERE LOWER(LTRIM(RTRIM(exam))) = LOWER(?) AND pk_examid <> ?",
+            [exam, int(pk_id) if pk_id.isdigit() else 0]
+        )
+        if dup:
+            raise ValueError(f"Duplicate record: Exam '{exam}' already exists!")
 
         if pk_id:
             query = """
@@ -23,7 +39,7 @@ class ExaminationModel:
                 SET exam=?, examshort=?, examorder=?, istheory=?, ispractical=?, isinternal=?, isMainExam=?
                 WHERE pk_examid=?
             """
-            return DB.execute(query, [exam, short, order, is_th, is_pr, is_int, is_main, pk_id])
+            return DB.execute(query, [exam, short, order, is_th, is_pr, is_int, is_main, int(pk_id)])
         else:
             query = """
                 INSERT INTO SMS_Exam_Mst (exam, examshort, examorder, istheory, ispractical, isinternal, isMainExam)
@@ -87,6 +103,12 @@ class ExaminationModel:
 
     @staticmethod
     def delete_degree_exam(pk_id):
+        used_w = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_DgExamWeightage WHERE fk_dgexammapid = ?", [pk_id]) or 0
+        if used_w > 0:
+            raise ValueError("Cannot delete: this Degree-Exam mapping is used in Degree Exam Wise Weightage.")
+        used_m = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_StuExamMarks_Dtl WHERE fk_dgexammapid = ?", [pk_id]) or 0
+        if used_m > 0:
+            raise ValueError("Cannot delete: student marks already exist for this Degree-Exam mapping.")
         return DB.execute("DELETE FROM SMS_DgExam_Mst WHERE pk_dgexammapid=?", [pk_id])
 
     @staticmethod
@@ -180,6 +202,12 @@ class ExaminationModel:
 
     @staticmethod
     def delete_exam_config(pk_id):
+        used_ca = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_StuCourseAllocation WHERE fk_exconfigid = ?", [pk_id]) or 0
+        if used_ca > 0:
+            raise ValueError("Cannot delete: this Exam Config is referenced in student course allocations.")
+        used_r = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_ResultDMCNotification_Mst WHERE fk_exconfigid = ?", [pk_id]) or 0
+        if used_r > 0:
+            raise ValueError("Cannot delete: this Exam Config is referenced in Result DMC notifications.")
         DB.execute("DELETE FROM sms_examconfig_dtl WHERE fk_exconfigid=?", [pk_id])
         return DB.execute("DELETE FROM SMS_ExamConfig_Mst WHERE pk_exconfigid=?", [pk_id])
 
@@ -252,25 +280,33 @@ class ExaminationModel:
             row = DB.fetch_one("SELECT IDENT_CURRENT('SMS_DgExamWeightage') as id")
             weight_id = row['id']
             
-        # Course details
+        # Course details (iterate over hidden course_ids[] so disabled theory/practical inputs are preserved)
         if is_course_based:
-            course_keys = [k for k in data.keys() if k.startswith('max_th_')]
-            for k in course_keys:
-                course_id = k.replace('max_th_', '')
-                sem_id = data.get(f'sem_{course_id}')
-                
-                max_th = data.get(f'max_th_{course_id}') or 0
-                min_th = data.get(f'min_th_{course_id}') or 0
-                max_pr = data.get(f'max_pr_{course_id}') or 0
-                min_pr = data.get(f'min_pr_{course_id}') or 0
-                
+            if hasattr(data, 'getlist'):
+                course_ids = data.getlist('course_ids[]')
+            else:
+                course_ids = data.get('course_ids[]') or []
+            if not course_ids:
+                course_ids = [k.replace('sem_', '') for k in data.keys() if k.startswith('sem_')]
+            for course_id in course_ids:
+                sem_id = data.get(f'sem_{course_id}') or None
+                max_th = float(data.get(f'max_th_{course_id}') or 0)
+                max_pr = float(data.get(f'max_pr_{course_id}') or 0)
+                min_th = float(data.get(f'min_th_{course_id}') or 0)
+                min_pr = float(data.get(f'min_pr_{course_id}') or 0)
+
                 DB.execute("""
-                    INSERT INTO SMS_DgExamWei_WithCourse 
+                    INSERT INTO SMS_DgExamWei_WithCourse
                     (fk_dgexamweid, fk_courseid, fk_dgexammapid, fk_semesterid, maxmarks_th, minmarks_th, maxmarks_pr, minmarks_pr)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, [weight_id, course_id, dgexammapid, sem_id, max_th, min_th, max_pr, min_pr])
+                """, [weight_id, int(course_id), int(dgexammapid), sem_id, max_th, min_th, max_pr, min_pr])
 
         return True
+
+    @staticmethod
+    def delete_weightage(pk_id):
+        DB.execute("DELETE FROM SMS_DgExamWei_WithCourse WHERE fk_dgexamweid = ?", [pk_id])
+        return DB.execute("DELETE FROM SMS_DgExamWeightage WHERE pk_dgexamweid = ?", [pk_id])
 
     @staticmethod
     def delete_weightage(pk_id):
@@ -523,4 +559,7 @@ class ExaminationModel:
 
     @staticmethod
     def delete_exam(pk_id):
+        used = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_DgExam_Mst WHERE fk_examid = ?", [pk_id]) or 0
+        if used > 0:
+            raise ValueError("Cannot delete: this Exam is mapped in Degree Exam Master.")
         return DB.execute("DELETE FROM SMS_Exam_Mst WHERE pk_examid=?", [pk_id])

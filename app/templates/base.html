@@ -147,27 +147,28 @@
         .table-grid-view { 
             width: 100%; 
             border-collapse: collapse; 
-            border: 1px solid #e0e0e0;
+            border: 1px solid #d0d0d0;
             background-color: #ffffff;
             font-size: 11px;
         }
         .header-style th, .header-style td { 
-            background: #2d5a27; 
-            border: 1px solid #e0e0e0; 
-            padding: 6px 10px; 
+            background: linear-gradient(to bottom, #f6f6f6 0%, #e9e9e9 100%);
+            background-color: #efefef; 
+            border: 1px solid #d0d0d0; 
+            padding: 6px 6px; 
             text-align: center; 
             font-weight: bold; 
-            color: #ffffff; 
-            text-transform: uppercase;
+            color: #333333; 
+            text-transform: none;
         }
         .item-style td, .item-style-alt td { 
-            border: 1px solid #e0e0e0; 
-            padding: 6px 10px; 
+            border: 1px solid #dcdcdc; 
+            padding: 5px 6px; 
             color: #333333;
         }
         .item-style { background: #ffffff; }
-        .item-style-alt { background: #f9f9f9; }
-        .table-grid-view tr:hover td { background-color: #f1f8ff; }
+        .item-style-alt { background: #fafafa; }
+        .table-grid-view tr:hover td { background-color: #f2f7fc; }
 
         .form-table { 
             width: 100%; 
@@ -630,6 +631,9 @@
                     window.showToast({{ message|tojson }}, {{ category|tojson }});
                 {% endfor %}
             {% endif %}
+        </script>
+        <script type="application/json" id="ajax-flashes">{{ messages|tojson if messages else '[]' }}</script>
+        <script>
         {% endwith %}
 
         (function() {
@@ -727,8 +731,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const form = e.target;
         const card = form.closest('.ajax-card');
         
-        // Skip if not opted-in or if it's explicitly marked to bypass AJAX (e.g., export/print buttons)
-        if (!card || form.classList.contains('no-ajax')) return; 
+        // Skip if not opted-in or if it's explicitly marked to bypass AJAX (e.g., export/print buttons or target="_blank")
+        if (!card || form.classList.contains('no-ajax') || form.getAttribute('target') === '_blank') return; 
 
         let submitter = null;
         const buttons = form.querySelectorAll('input[type="submit"], button[type="submit"]');
@@ -814,13 +818,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
             
-            // Execute flash toasts from the response
-            const scripts = doc.querySelectorAll('script');
-            scripts.forEach(s => {
-                if (s.innerText.includes('window.showToast')) {
-                    try { eval(s.innerText); } catch(err){}
-                }
-            });
+            // Execute flash toasts from the response cleanly via JSON payload
+            const flashNode = doc.getElementById('ajax-flashes');
+            if (flashNode) {
+                try {
+                    const flashes = JSON.parse(flashNode.textContent || '[]');
+                    if (Array.isArray(flashes)) {
+                        flashes.forEach(item => {
+                            if (Array.isArray(item) && item.length >= 2) {
+                                window.showToast(item[1], item[0]);
+                            }
+                        });
+                    }
+                } catch (err) {}
+            }
             
             // Update URL bar if it was a GET or a redirect
             if (res.url && res.url !== window.location.href && !res.url.includes('api/')) {

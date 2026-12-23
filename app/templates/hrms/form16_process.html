@@ -99,9 +99,9 @@
                             <td align="center">{{ e.empcode }}</td>
                             <td>{{ e.empname }}</td>
                             <td>{{ e.designation }}</td>
-                            <td align="center">
-                                <a href="{{ url_for('hrms.form16_generation', emp_id=e.pk_empid, fin_year=selected_fin_id) }}" class="btn btn-xs btn-primary">EDIT</a>
-                                <a href="{{ url_for('hrms.download_form16_pdf', emp_id=e.pk_empid, fin_id=selected_fin_id) }}" class="btn btn-xs btn-danger">PREVIEW PDF</a>
+                            <td align="center" style="white-space:nowrap;">
+                                <a href="{{ url_for('hrms.form16_generation', emp_id=e.pk_empid, fin_year=selected_fin_id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit"></a>
+                                <a href="{{ url_for('hrms.download_form16_pdf', emp_id=e.pk_empid, fin_id=selected_fin_id) }}" target="_blank" title="Preview PDF" style="margin-left:6px;"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="Preview PDF"></a>
                             </td>
                         </tr>
                         {% endfor %}

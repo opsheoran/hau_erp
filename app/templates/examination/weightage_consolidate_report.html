@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Weightage Consolidate Report - Examination - CCS HAU ERP{% endblock %}
+{% block content %}
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Weightage Consolidate Report</span>
+    </div>
+    <div style="padding:12px 15px;">
+        <form method="POST" action="{{ url_for('examination.weightage_consolidate_report') }}" target="_blank">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <table class="form-table" width="100%">
+                <tr>
+                    <td class="vtext" width="16%">Academic Session</td><td class="colon">:</td>
+                    <td width="34%">
+                        <select name="session_id" class="dropdown w-250" required>
+                            <option value="">--Select Academic Session--</option>
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Degree</td><td class="colon">:</td>
+                    <td>
+                        <select name="degree_id" class="dropdown w-250" required>
+                            <option value="">-- Select Degree --</option>
+                            {% for d in degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Semester</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="sem_type" class="dropdown w-200" required>
+                            <option value="">Select</option>
+                            <option value="1" {% if filters.sem_type == '1' %}selected{% endif %}>Odd Semester</option>
+                            <option value="2" {% if filters.sem_type == '2' %}selected{% endif %}>Even Semester</option>
+                        </select><span class="required">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Report Format</td><td class="colon">:</td>
+                    <td colspan="4">
+                        <label style="margin-right:12px;"><input type="radio" name="report_format" value="WORD" {% if filters.report_format == 'WORD' %}checked{% endif %}> Word Format</label>
+                        <label style="margin-right:12px;"><input type="radio" name="report_format" value="EXCEL" {% if filters.report_format == 'EXCEL' %}checked{% endif %}> Excel Format</label>
+                        <label><input type="radio" name="report_format" value="PDF" {% if filters.report_format == 'PDF' or not filters.report_format %}checked{% endif %}> PDF Format</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding-top:10px;">
+                        <button type="submit" name="action" value="VIEW" class="button-common">VIEW</button>
+                        <a href="{{ url_for('examination.weightage_consolidate_report') }}" class="button-common" style="text-decoration:none; display:inline-block; margin-left:6px;">RESET</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+{% endblock %}

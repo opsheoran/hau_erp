@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 10px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+  .mod-kpi-val { font-size: 17px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; }
+  .mod-chart-body { padding: 8px 10px; min-height: 295px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mod-dash-wrap">
+  <div class="tableheading" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+    <span>{{ title }}</span>
+    <span style="font-size:10.5px; color:#1b3a5c; font-weight:normal;">Live ERP Analytics</span>
+  </div>
+
+  <div class="mod-kpi-row">
+    {% for k in kpis %}
+    <div class="mod-kpi-card {{ k.color or '' }}">
+      <div class="mod-kpi-lbl">{{ k.label }}</div>
+      <div class="mod-kpi-val">{{ k.value }}</div>
+      <div class="mod-kpi-sub">{{ k.sub }}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="mod-charts-grid">
+    {% for c in charts %}
+    <div class="mod-chart-card">
+      <div class="mod-chart-head">{{ c.title }}</div>
+      <div class="mod-chart-body"><div id="modChart_{{ loop.index }}" style="height:290px;"></div></div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if table_rows %}
+  <div class="mod-chart-card" style="margin-bottom:14px;">
+    <div class="mod-chart-head">{{ table_title }}</div>
+    <div style="padding:10px; overflow-x:auto;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:6%;">S.No.</th>
+            {% for h in table_headers %}
+            <th style="text-align:{{ h.align or 'left' }};">{{ h.label }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in table_rows %}
+          <tr>
+            <td style="text-align:center;">{{ loop.index }}</td>
+            {% for cell in row %}
+            <td style="text-align:{{ table_headers[loop.index0].align or 'left' }};">{{ cell }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const MOD_CHARTS = {{ charts | tojson }};
+document.addEventListener('DOMContentLoaded', function() {
+  if (typeof Highcharts === 'undefined') return;
+  Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+  MOD_CHARTS.forEach(function(cfg, idx) {
+    const el = 'modChart_' + (idx + 1);
+    const opts = {
+      chart: { type: cfg.type || 'column' },
+      title: { text: '' },
+      legend: { enabled: !!cfg.show_legend },
+      series: cfg.series || []
+    };
+    if (cfg.type === 'pie') {
+      opts.plotOptions = { pie: { innerSize: '52%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } };
+    } else {
+      opts.xAxis = cfg.categories ? { categories: cfg.categories, labels: { style: { fontSize: '10px' } } } : { type: 'category' };
+      opts.yAxis = { title: { text: cfg.y_title || 'Count' }, min: 0 };
+      opts.plotOptions = {
+        column: { borderRadius: 3, dataLabels: { enabled: true } },
+        bar: { dataLabels: { enabled: true } }
+      };
+    }
+    Highcharts.chart(el, opts);
+  });
+});
+</script>
+{% endblock %}

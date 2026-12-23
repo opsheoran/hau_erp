@@ -456,7 +456,7 @@ class _CrystalSalarySlipFlowable(Flowable):
         it_val = float(mst.get('IT') or 0)
         if it_val > 0 and not any('income tax' in str(d.get('HeadName') or '').lower() for d in deds):
             deds.insert(0, {'HeadName': 'Income Tax', 'Amount': it_val, '_is_it': True})
-        loans = slip.get('loans') or []
+        loans = slip.get('loans') or mst.get('loans') or []
         self._earns = earns
         self._deds = deds
         self._loans = loans
@@ -598,7 +598,7 @@ class _CrystalSalarySlipFlowable(Flowable):
             c.setFont(FONT_ARIAL, 10.2)
             c.drawRightString(348, yy, f"{float(d.get('Amount') or 0):.2f}")
 
-        # Loan Details (3rd column, exact live underlines)
+        # Loan Details (3rd column, exact live underlines: Loan | Ins.Amt, balance right-aligned in data row)
         c.setFont(FONT_ARIAL, 10.2)
         c.drawString(378, y_body_top, 'Loan Details :')
         c.setLineWidth(0.5)
@@ -606,7 +606,6 @@ class _CrystalSalarySlipFlowable(Flowable):
         y_lh = y_body_top - 13.0
         c.drawString(378, y_lh, 'Loan')
         c.drawRightString(492, y_lh, 'Ins.Amt')
-        c.drawRightString(w - 16, y_lh, 'Balance')
         c.line(378, y_lh - 1.5, w - 16, y_lh - 1.5)
 
         for idx, ln in enumerate(self._loans):

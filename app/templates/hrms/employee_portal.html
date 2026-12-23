@@ -20,43 +20,45 @@
         .portal-shortcut-grid { grid-template-columns: repeat(2, 1fr); }
     }
     .shortcut-tile {
-        border: 1px solid #d7e2d7;
-        padding: 14px 10px;
-        background: #fbfdfb;
-        transition: all 0.2s;
-        display: flex;
+        border: none;
+        padding: 12px 8px;
+        background: transparent;
+        display: inline-flex;
         flex-direction: column;
         align-items: center;
         text-align: center;
-        border-radius: 5px;
+        border-radius: 0;
         text-decoration: none !important;
-        min-height: 102px;
+        min-height: 118px;
         justify-content: center;
     }
-    .shortcut-tile:hover {
-        border-color: #2d5a27;
-        background: #eef6ee;
-        transform: translateY(-1px);
-        box-shadow: 0 3px 8px rgba(0,0,0,0.08);
+    .shortcut-tile:hover, .shortcut-tile:focus {
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        outline: none;
     }
-    .shortcut-icon {
-        width: 44px;
-        height: 44px;
+    .shortcut-icon-img {
+        width: 84px;
+        height: 84px;
         border-radius: 50%;
-        background: #e7f3e7;
-        color: #2d5a27;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 19px;
-        margin-bottom: 8px;
-        border: 1px solid #c5dec2;
+        margin-bottom: 10px;
+        filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.12));
+        transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), filter 0.3s ease;
+    }
+    .shortcut-icon-img:hover {
+        transform: rotate(360deg);
+        filter: drop-shadow(0 8px 16px rgba(30, 64, 175, 0.26));
     }
     .shortcut-title {
         font-weight: bold;
         color: #222;
-        font-size: 11px;
+        font-size: 11.5px;
         line-height: 1.3;
+        transition: color 0.25s;
+    }
+    .shortcut-tile:hover .shortcut-title {
+        color: #24618a;
     }
     .notice-box {
         border: 1px solid #cfd8dc;
@@ -66,8 +68,9 @@
         background: #fff;
     }
     .notice-box-head {
-        background: #2d5a27;
-        color: #fff;
+        background: #dce8f5;
+        color: #1b3a5c;
+        border-bottom: 1px solid #b8cde3;
         padding: 6px 10px;
         font-weight: bold;
         font-size: 11px;
@@ -87,8 +90,9 @@
         background: #fff;
     }
     .notif-bar-head {
-        background: #2d5a27;
-        color: #fff;
+        background: #dce8f5;
+        color: #1b3a5c;
+        border-bottom: 1px solid #b8cde3;
         padding: 6px 12px;
         font-weight: bold;
         font-size: 11px;
@@ -134,42 +138,42 @@
                 <div class="portal-shortcut-grid">
                     {% if 'My Profile' in allowed_names or not allowed_names %}
                     <a href="{{ url_for('hrms.employee_portal') }}" class="shortcut-tile">
-                        <span class="shortcut-icon"><i class="fa fa-user"></i></span>
+                        <img src="{{ url_for('static', filename='images/portal/my_profile.svg') }}" alt="My Profile" class="shortcut-icon-img">
                         <span class="shortcut-title">My Profile</span>
                     </a>
                     {% endif %}
 
                     {% if 'Download Document' in allowed_names %}
                     <a href="{{ url_for('hrms.download_document') }}" class="shortcut-tile">
-                        <span class="shortcut-icon"><i class="fa fa-folder-open"></i></span>
+                        <img src="{{ url_for('static', filename='images/portal/download_document.svg') }}" alt="Download Document" class="shortcut-icon-img">
                         <span class="shortcut-title">Download Document</span>
                     </a>
                     {% endif %}
 
                     {% if 'Leave Request' in allowed_names %}
                     <a href="{{ url_for('leave.leave_request') }}" class="shortcut-tile">
-                        <span class="shortcut-icon"><i class="fa fa-calendar-check"></i></span>
+                        <img src="{{ url_for('static', filename='images/portal/leave_request.svg') }}" alt="Leave Request" class="shortcut-icon-img">
                         <span class="shortcut-title">Leave Request</span>
                     </a>
                     {% endif %}
 
                     {% if 'Manage Course Plan' in allowed_names %}
                     <a href="{{ url_for('hrms.lms_course_plan') }}" class="shortcut-tile">
-                        <span class="shortcut-icon"><i class="fa fa-book-open"></i></span>
+                        <img src="{{ url_for('static', filename='images/portal/manage_course_plan.svg') }}" alt="Manage Course Plan" class="shortcut-icon-img">
                         <span class="shortcut-title">Manage Course Plan</span>
                     </a>
                     {% endif %}
 
                     {% if 'Manage Course Weekly Contents' in allowed_names %}
                     <a href="{{ url_for('hrms.lms_weekly_contents') }}" class="shortcut-tile">
-                        <span class="shortcut-icon"><i class="fa fa-upload"></i></span>
+                        <img src="{{ url_for('static', filename='images/portal/upload_course_content.svg') }}" alt="Upload Course Content" class="shortcut-icon-img">
                         <span class="shortcut-title">Upload Course Content</span>
                     </a>
                     {% endif %}
 
                     {% if 'Download Salary Slip' in allowed_names %}
                     <a href="{{ url_for('hrms.salary_slip') }}" class="shortcut-tile">
-                        <span class="shortcut-icon"><i class="fa fa-file-invoice-dollar"></i></span>
+                        <img src="{{ url_for('static', filename='images/portal/download_salary_slip.svg') }}" alt="Download Salary Slip" class="shortcut-icon-img">
                         <span class="shortcut-title">Download Salary Slip</span>
                     </a>
                     {% endif %}

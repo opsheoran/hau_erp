@@ -1,50 +1,248 @@
 {% extends "base.html" %}
-{% block content %}
-<style>
-  .pf-kpi-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px; margin-bottom:10px; }
-  .pf-kpi { background:#fff; border:1px solid #d4d4d4; border-left:4px solid #2d5a27; padding:8px 10px; border-radius:4px; }
-  .pf-kpi .lbl { font-size:10px; color:#555; text-transform:uppercase; }
-  .pf-kpi .val { font-size:16px; font-weight:700; color:#2d5a27; margin-top:2px; }
-  .pf-kpi .sub { font-size:10px; color:#666; }
-</style>
 
-<table class="form-table" style="width:100%; margin-bottom:8px;">
-  <tr><td class="tableheading" colspan="6">Provident Fund (GPF / CPF / NPS) Dashboard — FY {{ fy.name }}</td></tr>
-  <tr>
-    <td class="vtext" style="width:16%;">Financial Year</td><td class="colon">:</td>
-    <td>
-      <form method="get" style="display:inline-flex; gap:6px; align-items:center;">
-        <select name="fin_id" class="textbox w-200" onchange="this.form.submit()">
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
+<style>
+  .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+  .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .mod-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; }
+  .mod-field label { font-weight: bold; color: #333; white-space: nowrap; }
+  .mod-kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1150px) { .mod-kpi-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .mod-kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .mod-kpi-card { background: #fff; border: 1px solid #d5dde5; border-left: 4px solid #2563eb; border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .mod-kpi-card.teal   { border-left-color: #0d9488; }
+  .mod-kpi-card.green  { border-left-color: #16a34a; }
+  .mod-kpi-card.indigo { border-left-color: #4f46e5; }
+  .mod-kpi-card.amber  { border-left-color: #d97706; }
+  .mod-kpi-card.rose   { border-left-color: #e11d48; }
+  .mod-kpi-lbl { font-size: 10px; color: #5a6570; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+  .mod-kpi-val { font-size: 16px; font-weight: bold; color: #1b3a5c; line-height: 1.2; }
+  .mod-kpi-sub { font-size: 10px; color: #555; margin-top: 3px; }
+  .mod-charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 980px) { .mod-charts-grid { grid-template-columns: 1fr; } }
+  .mod-chart-card { border: 1px solid #cfd8df; border-radius: 5px; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+  .mod-chart-head { background: #dce8f5; color: #1b3a5c; border-bottom: 1px solid #b8cde3; font-weight: bold; font-size: 11px; padding: 7px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .mod-chart-body { padding: 8px 10px; min-height: 300px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mod-dash-wrap">
+  <div class="mod-filter-card">
+    <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
+      <span>Provident Fund (GPF / CPF / NPS) Dashboard — Corpus &amp; Interest Analytics</span>
+      <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
+    </div>
+    <div class="mod-filter-body">
+      <div class="mod-field">
+        <label for="fFin">Financial Year :</label>
+        <select id="fFin" class="dropdown w-200">
           {% for f in fin_years %}
           <option value="{{ f.id }}" {% if summary.fin_id == f.id %}selected{% endif %}>{{ f.name }}</option>
           {% endfor %}
         </select>
-        <button type="submit" class="button-common">REFRESH</button>
-      </form>
-    </td>
-  </tr>
-</table>
+      </div>
+      <div class="mod-field">
+        <label for="fPfType">PF Type :</label>
+        <select id="fPfType" class="dropdown w-150">
+          <option value="">-- All Types --</option>
+          <option value="G">GPF</option>
+          <option value="C">CPF / EPF</option>
+          <option value="N">NPS</option>
+        </select>
+      </div>
+      <button type="button" class="button-common" onclick="loadPfDash()">VIEW</button>
+    </div>
+  </div>
 
-<div class="pf-kpi-grid">
-  <div class="pf-kpi"><div class="lbl">Total PF Subscribers</div><div class="val">{{ summary.total_subscribers }}</div><div class="sub">GPF: {{ summary.gpf_cnt }} | CPF: {{ summary.cpf_cnt }} | NPS: {{ summary.nps_cnt }}</div></div>
-  <div class="pf-kpi"><div class="lbl">Processed Accounts (FY)</div><div class="val">{{ summary.processed_cnt }}</div><div class="sub">Closing Bal: ₹ {{ "{:,.2f}".format(summary.sum_close) }}</div></div>
-  <div class="pf-kpi"><div class="lbl">Total Interest Accrued</div><div class="val">₹ {{ "{:,.2f}".format(summary.sum_int) }}</div><div class="sub">Opening: ₹ {{ "{:,.2f}".format(summary.sum_open) }}</div></div>
-  <div class="pf-kpi"><div class="lbl">Vouchers / Final / Transfers</div><div class="val">{{ summary.vouchers_cnt }}</div><div class="sub">Final: {{ summary.final_payments_cnt }} | Transfers: {{ summary.transfers_cnt }}</div></div>
+  <div class="mod-kpi-row">
+    <div class="mod-kpi-card">
+      <div class="mod-kpi-lbl">Total Subscribers</div>
+      <div class="mod-kpi-val" id="kSubs">-</div>
+      <div class="mod-kpi-sub" id="kSubsSub">GPF / CPF / NPS</div>
+    </div>
+    <div class="mod-kpi-card teal">
+      <div class="mod-kpi-lbl">Processed Accounts</div>
+      <div class="mod-kpi-val" id="kProc">-</div>
+      <div class="mod-kpi-sub" id="kRetSub">Retired in FY</div>
+    </div>
+    <div class="mod-kpi-card green">
+      <div class="mod-kpi-lbl">Closing Corpus</div>
+      <div class="mod-kpi-val" id="kClose">-</div>
+      <div class="mod-kpi-sub" id="kOpenSub">Opening balance</div>
+    </div>
+    <div class="mod-kpi-card indigo">
+      <div class="mod-kpi-lbl">Interest Accrued</div>
+      <div class="mod-kpi-val" id="kInt">-</div>
+      <div class="mod-kpi-sub">Selected financial year</div>
+    </div>
+    <div class="mod-kpi-card amber">
+      <div class="mod-kpi-lbl">Final Payments</div>
+      <div class="mod-kpi-val" id="kFinal">-</div>
+      <div class="mod-kpi-sub" id="kFinalAmt">Total settled</div>
+    </div>
+    <div class="mod-kpi-card rose">
+      <div class="mod-kpi-lbl">Vouchers / Transfers</div>
+      <div class="mod-kpi-val" id="kVouch">-</div>
+      <div class="mod-kpi-sub" id="kTransSub">Account transfers</div>
+    </div>
+  </div>
+
+  <div class="mod-charts-grid">
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>FY-wise Provident Fund Corpus Growth (&#8377; Crores)</span></div>
+      <div class="mod-chart-body"><div id="chCorpus" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Subscribers by PF Scheme (GPF / CPF / NPS)</span></div>
+      <div class="mod-chart-body"><div id="chSubPie" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Monthly Subscriptions vs Withdrawals (&#8377; Lakhs)</span></div>
+      <div class="mod-chart-body"><div id="chMonthly" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>Closing Balance Slab Distribution (Accounts)</span></div>
+      <div class="mod-chart-body"><div id="chSlabs" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>GPF Interest Rate History (%)</span></div>
+      <div class="mod-chart-body"><div id="chRates" style="height:295px;"></div></div>
+    </div>
+    <div class="mod-chart-card">
+      <div class="mod-chart-head"><span>PF Operations Overview (Vouchers, Final Settlements &amp; Transfers)</span></div>
+      <div class="mod-chart-body"><div id="chOps" style="height:295px;"></div></div>
+    </div>
+  </div>
+
+  <div class="mod-chart-card">
+    <div class="mod-chart-head"><span>Latest PF Interest Rate Percentages</span></div>
+    <div style="padding:10px; overflow-x:auto;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead>
+          <tr><th>S.No.</th><th>Financial Year</th><th>PF Type</th><th>Order No.</th><th>Rate Percentage (%)</th><th>Effective Date</th></tr>
+        </thead>
+        <tbody>
+          {% for r in summary.latest_rates %}
+          <tr>
+            <td style="text-align:center;">{{ loop.index }}</td>
+            <td>{{ r.fin_year }}</td>
+            <td>{{ r.pf_type_lbl }}</td>
+            <td style="text-align:center;">{{ r.order_no }}</td>
+            <td style="text-align:right; font-weight:bold;">{{ "%.2f"|format(r.rate_pct) }}%</td>
+            <td style="text-align:center;">{{ r.eff_date }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="text-align:center;">No PF interest rates configured yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
+{% endblock %}
 
-<table class="form-table" style="width:100%;">
-  <tr><td class="tablesubheading">Latest PF Interest Rate Percentages</td></tr>
-  <tr><td style="padding:0;">
-    <table class="table-grid-view" style="width:100%;">
-      <thead><tr><th>S.No.</th><th>Financial Year</th><th>PF Type</th><th>Order No.</th><th>Rate Percentage (%)</th><th>Effective Date</th></tr></thead>
-      <tbody>
-        {% for r in summary.latest_rates %}
-        <tr><td class="text-center">{{ loop.index }}</td><td>{{ r.fin_year }}</td><td>{{ r.pf_type_lbl }}</td><td class="text-center">{{ r.order_no }}</td><td class="text-right">{{ "%.2f"|format(r.rate_pct) }}%</td><td class="text-center">{{ r.eff_date }}</td></tr>
-        {% else %}
-        <tr><td colspan="6" class="text-center">No PF interest rates configured yet.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </td></tr>
-</table>
+{% block extra_js %}
+<script>
+function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
+function fmtCr(v) {
+  const n = Number(v || 0);
+  if (n >= 10000000) return '\u20B9' + (n / 10000000).toFixed(2) + ' Cr';
+  if (n >= 100000) return '\u20B9' + (n / 100000).toFixed(2) + ' L';
+  return '\u20B9' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
+
+function loadPfDash() {
+  const st = document.getElementById('dashStatus');
+  st.textContent = 'Loading...';
+  const qs = new URLSearchParams({
+    fin_id: document.getElementById('fFin').value,
+    pf_type: document.getElementById('fPfType').value
+  });
+  fetch('/pf/api/dashboard_stats?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      st.textContent = 'Updated';
+      const k = d.kpi || {};
+      document.getElementById('kSubs').textContent = fmtNum(k.total_subs);
+      document.getElementById('kSubsSub').textContent = 'GPF: ' + fmtNum(k.gpf_cnt) + ' | CPF: ' + fmtNum(k.cpf_cnt) + ' | NPS: ' + fmtNum(k.nps_cnt);
+      document.getElementById('kProc').textContent = fmtNum(k.processed_cnt);
+      document.getElementById('kRetSub').textContent = fmtNum(k.retired_cnt) + ' retired accounts';
+      document.getElementById('kClose').textContent = fmtCr(k.sum_close);
+      document.getElementById('kOpenSub').textContent = 'Opening: ' + fmtCr(k.sum_open);
+      document.getElementById('kInt').textContent = fmtCr(k.sum_int);
+      document.getElementById('kFinal').textContent = fmtNum(k.final_cnt);
+      document.getElementById('kFinalAmt').textContent = 'Settled: ' + fmtCr(k.final_amt);
+      document.getElementById('kVouch').textContent = fmtNum(k.vouchers_cnt);
+      document.getElementById('kTransSub').textContent = fmtNum(k.transfer_cnt) + ' account transfers';
+
+      Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
+
+      Highcharts.chart('chCorpus', {
+        chart: { type: 'areaspline' },
+        title: { text: '' },
+        xAxis: { categories: (d.fy_trend || {}).categories || [] },
+        yAxis: { title: { text: 'Amount (\u20B9 Crores)' }, min: 0 },
+        series: [
+          { name: 'Closing Corpus (\u20B9 Cr)', data: (d.fy_trend || {}).closing_cr || [], color: '#16a34a', fillOpacity: 0.18 },
+          { name: 'Interest (\u20B9 Cr)', data: (d.fy_trend || {}).interest_cr || [], color: '#2563eb', fillOpacity: 0.12 }
+        ]
+      });
+
+      Highcharts.chart('chSubPie', {
+        chart: { type: 'pie' },
+        title: { text: '' },
+        plotOptions: { pie: { innerSize: '55%', dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.percentage:.1f}%' } } },
+        series: [{ name: 'Subscribers', data: d.sub_pie || [] }]
+      });
+
+      Highcharts.chart('chMonthly', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { categories: (d.monthly_flow || {}).categories || [] },
+        yAxis: { title: { text: 'Amount (\u20B9 Lakhs)' }, min: 0 },
+        series: [
+          { name: 'Subscriptions (\u20B9 L)', data: (d.monthly_flow || {}).subs_lac || [], color: '#0d9488' },
+          { name: 'Withdrawals (\u20B9 L)', data: (d.monthly_flow || {}).wd_lac || [], color: '#e11d48' }
+        ]
+      });
+
+      Highcharts.chart('chSlabs', {
+        chart: { type: 'column' },
+        title: { text: '' },
+        xAxis: { categories: (d.slabs || {}).categories || [] },
+        yAxis: { title: { text: 'Accounts' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { column: { borderRadius: 3, dataLabels: { enabled: true } } },
+        series: [{ name: 'Accounts', data: (d.slabs || {}).counts || [], color: '#4f46e5' }]
+      });
+
+      Highcharts.chart('chRates', {
+        chart: { type: 'spline' },
+        title: { text: '' },
+        xAxis: { categories: (d.rate_chart || {}).categories || [] },
+        yAxis: { title: { text: 'Interest Rate (%)' } },
+        legend: { enabled: false },
+        plotOptions: { spline: { dataLabels: { enabled: true, format: '{y:.2f}%' } } },
+        series: [{ name: 'Rate (%)', data: (d.rate_chart || {}).rates || [], color: '#d97706' }]
+      });
+
+      Highcharts.chart('chOps', {
+        chart: { type: 'bar' },
+        title: { text: '' },
+        xAxis: { type: 'category' },
+        yAxis: { title: { text: 'Count' }, min: 0 },
+        legend: { enabled: false },
+        plotOptions: { bar: { dataLabels: { enabled: true } } },
+        series: [{ name: 'Records', colorByPoint: true, data: d.ops_bar || [] }]
+      });
+    })
+    .catch(() => { st.textContent = 'Error loading data'; });
+}
+
+document.addEventListener('DOMContentLoaded', loadPfDash);
+</script>
 {% endblock %}
