@@ -63,7 +63,11 @@ class StudentAttendanceModel:
     def get_semesters(degree_id=None):
         if degree_id:
             rows = DB.fetch_all("""
-                SELECT DISTINCT SM.pk_semesterid AS id, SM.semester_roman AS name, SM.semesterorder
+                SELECT DISTINCT SM.pk_semesterid AS id,
+                       LTRIM(RTRIM(SM.semester_roman)) AS name,
+                       LTRIM(RTRIM(ISNULL(SM.semester_char, SM.semester_roman))) AS char_name,
+                       SM.semesterorder,
+                       SM.fk_degreeyearid AS year_id
                 FROM SMS_DegreeCycle_Mst DC
                 INNER JOIN SMS_Semester_Mst SM ON DC.fk_semesterid = SM.pk_semesterid
                 WHERE DC.fk_degreeid = ?
@@ -72,7 +76,11 @@ class StudentAttendanceModel:
             if rows:
                 return rows
         return DB.fetch_all("""
-            SELECT pk_semesterid AS id, semester_roman AS name, semesterorder
+            SELECT pk_semesterid AS id,
+                   LTRIM(RTRIM(semester_roman)) AS name,
+                   LTRIM(RTRIM(ISNULL(semester_char, semester_roman))) AS char_name,
+                   semesterorder,
+                   fk_degreeyearid AS year_id
             FROM SMS_Semester_Mst
             ORDER BY semesterorder
         """)
@@ -933,14 +941,127 @@ class StudentAttendanceModel:
     # 20-21. TIME TABLE (Fms_Roster_mst + FMS_RosterDay_dtl)
     # ------------------------------------------------------------------
     DAYS_MAP = {1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday'}
+    _MON_SHORT = {1: 'Jan', 2: 'Feb', 3: 'Mar', 4: 'Apr', 5: 'May', 6: 'Jun',
+                  7: 'Jul', 8: 'Aug', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dec'}
+
+    @staticmethod
+    def get_exam_configs(degree_id=None, session_id=None):
+        sql = """
+            SELECT TOP 100 pk_exconfigid AS id, fk_monthid_from, fk_yearid_From,
+                   fk_monthid_to, fk_yearid_To, fk_degreeid, fk_sessionid
+            FROM SMS_ExamConfig_Mst
+            WHERE ISNULL(isactive, 1) = 1
+        """
+        params = []
+        if degree_id:
+            sql += " AND fk_degreeid = ?"
+            params.append(degree_id)
+        if session_id:
+            sql += " AND fk_sessionid = ?"
+            params.append(session_id)
+        sql += " ORDER BY pk_exconfigid DESC"
+        rows = DB.fetch_all(sql, params)
+        out = []
+        for r in rows:
+            mf = StudentAttendanceModel._MON_SHORT.get(safe_int(r.get('fk_monthid_from'), 0), str(r.get('fk_monthid_from') or ''))
+            mt = StudentAttendanceModel._MON_SHORT.get(safe_int(r.get('fk_monthid_to'), 0), str(r.get('fk_monthid_to') or ''))
+            yf = r.get('fk_yearid_From') or ''
+            yt = r.get('fk_yearid_To') or ''
+            out.append({'id': r['id'], 'name': f"{mf} {yf} - {mt} {yt}".strip()})
+        return out
+
+    @staticmethod
+    def get_roster_list_paginated(loc_id=None, page=1, per_page=10):
+        offset = max(0, (page - 1) * per_page)
+        where = "1=1"
+        params = []
+        if loc_id:
+            cnt_loc = DB.fetch_scalar("""
+                SELECT COUNT(*)
+                FROM Fms_Roster_mst M
+                INNER JOIN SMS_College_Mst C ON M.fk_collegeid = C.pk_collegeid
+                WHERE C.fk_locid = ?
+            """, [loc_id]) or 0
+            if cnt_loc > 0:
+                where = "C.fk_locid = ?"
+                params = [loc_id]
+        total = DB.fetch_scalar(f"""
+            SELECT COUNT(*)
+            FROM Fms_Roster_mst M
+            LEFT JOIN SMS_College_Mst C ON M.fk_collegeid = C.pk_collegeid
+            WHERE {where}
+        """, params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT M.Pk_RosterId AS id,
+                   M.fk_collegeid AS college_id,
+                   M.fk_sessionid AS session_id,
+                   M.fk_degreeid AS degree_id,
+                   M.fk_semesterid AS semester_id,
+                   M.fk_branchid AS branch_id,
+                   M.fk_exconfigid AS exconfig_id,
+                   SM.fk_degreeyearid AS year_id,
+                   LTRIM(RTRIM(ISNULL(S.sessionname, ''))) AS session_name,
+                   LTRIM(RTRIM(ISNULL(C.collegename, ''))) AS college_name,
+                   LTRIM(RTRIM(ISNULL(D.degreename, ''))) AS degree_name,
+                   LTRIM(RTRIM(ISNULL(SM.semester_char, SM.semester_roman))) AS class_name,
+                   ISNULL((SELECT TOP 1 CONVERT(VARCHAR(10), R.AppliedFrom, 103)
+                           FROM FMS_RosterDay_dtl R
+                           WHERE R.fk_RosterId = M.Pk_RosterId AND R.AppliedFrom IS NOT NULL), '') AS applied_from,
+                   (SELECT COUNT(*) FROM FMS_RosterDay_dtl R WHERE R.fk_RosterId = M.Pk_RosterId) AS slot_count
+            FROM Fms_Roster_mst M
+            LEFT JOIN SMS_AcademicSession_Mst S ON M.fk_sessionid = S.pk_sessionid
+            LEFT JOIN SMS_College_Mst C ON M.fk_collegeid = C.pk_collegeid
+            LEFT JOIN SMS_Degree_Mst D ON M.fk_degreeid = D.pk_degreeid
+            LEFT JOIN SMS_Semester_Mst SM ON M.fk_semesterid = SM.pk_semesterid
+            WHERE {where}
+            ORDER BY S.sessionorder DESC, C.collegename, D.degreename, SM.semesterorder
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def get_roster_by_id(roster_id):
+        return DB.fetch_one("""
+            SELECT M.Pk_RosterId AS id,
+                   M.fk_collegeid AS college_id,
+                   M.fk_sessionid AS session_id,
+                   M.fk_degreeid AS degree_id,
+                   M.fk_semesterid AS semester_id,
+                   M.fk_branchid AS branch_id,
+                   M.fk_exconfigid AS exconfig_id,
+                   SM.fk_degreeyearid AS year_id,
+                   LTRIM(RTRIM(ISNULL(S.sessionname, ''))) AS session_name,
+                   LTRIM(RTRIM(ISNULL(C.collegename, ''))) AS college_name,
+                   LTRIM(RTRIM(ISNULL(D.degreename, ''))) AS degree_name,
+                   LTRIM(RTRIM(ISNULL(SM.semester_char, SM.semester_roman))) AS class_name,
+                   ISNULL((SELECT TOP 1 CONVERT(VARCHAR(10), R.AppliedFrom, 103)
+                           FROM FMS_RosterDay_dtl R
+                           WHERE R.fk_RosterId = M.Pk_RosterId AND R.AppliedFrom IS NOT NULL), '') AS applied_from
+            FROM Fms_Roster_mst M
+            LEFT JOIN SMS_AcademicSession_Mst S ON M.fk_sessionid = S.pk_sessionid
+            LEFT JOIN SMS_College_Mst C ON M.fk_collegeid = C.pk_collegeid
+            LEFT JOIN SMS_Degree_Mst D ON M.fk_degreeid = D.pk_degreeid
+            LEFT JOIN SMS_Semester_Mst SM ON M.fk_semesterid = SM.pk_semesterid
+            WHERE M.Pk_RosterId = ?
+        """, [safe_int(roster_id, 0)])
+
+    @staticmethod
+    def delete_roster(roster_id):
+        rid = safe_int(roster_id, 0)
+        if not rid:
+            return False
+        DB.execute("DELETE FROM FMS_RosterDay_dtl WHERE fk_RosterId = ?", [rid])
+        return DB.execute("DELETE FROM Fms_Roster_mst WHERE Pk_RosterId = ?", [rid])
 
     @staticmethod
     def get_timetable_rows(filters):
+        roster_id = safe_int(filters.get('roster_id'), 0)
         session_id = safe_int(filters.get('session_id'), 0)
         college_id = safe_int(filters.get('college_id'), 0)
         degree_id = safe_int(filters.get('degree_id'), 0)
         semester_id = safe_int(filters.get('semester_id'), 0)
         branch_id = safe_int(filters.get('branch_id'), 0)
+        exconfig_id = safe_int(filters.get('exconfig_id'), 0)
         day_id = safe_int(filters.get('day_id'), 0)
         sem_type = safe_str(filters.get('sem_type'), 10).lower()
         teacher = safe_str(filters.get('teacher'), 80)
@@ -956,7 +1077,7 @@ class StudentAttendanceModel:
                    ISNULL(D.roomno, '') AS room_no,
                    ISNULL(D.Lecture_No, 1) AS lecture_no,
                    CONVERT(VARCHAR(10), D.AppliedFrom, 103) AS applied_from,
-                   COL.collegename, DG.degreename, SM.semester_roman
+                   COL.collegename, DG.degreename, LTRIM(RTRIM(SM.semester_roman)) AS semester_roman
             FROM FMS_RosterDay_dtl D
             INNER JOIN Fms_Roster_mst M ON D.fk_RosterId = M.Pk_RosterId
             INNER JOIN SMS_Course_Mst C ON D.fk_courseid = C.pk_courseid
@@ -967,6 +1088,9 @@ class StudentAttendanceModel:
             WHERE 1=1
         """
         params = []
+        if roster_id:
+            sql += " AND M.Pk_RosterId = ?"
+            params.append(roster_id)
         if session_id:
             sql += " AND M.fk_sessionid = ?"
             params.append(session_id)
@@ -982,6 +1106,9 @@ class StudentAttendanceModel:
         if branch_id:
             sql += " AND M.fk_branchid = ?"
             params.append(branch_id)
+        if exconfig_id:
+            sql += " AND M.fk_exconfigid = ?"
+            params.append(exconfig_id)
         if day_id:
             sql += " AND D.fk_dayid = ?"
             params.append(day_id)

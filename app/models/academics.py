@@ -9888,60 +9888,52 @@ class CourseAllocationModel:
 
     @staticmethod
     def get_courses_for_allocation(filters):
-        # Fetch courses offered for the specific criteria.
-        # Logic: 
-        # 1. HOD Offerings (Semesterwise By HOD)
-        # 2. Syllabus Mappings (Course_Mst_Dtl) for this degree/semester
-        # 3. Teaching Allocations (TCourseAlloc)
-        # We exclude courses with 'to be deleted' or 'old' in name if they are redundant.
-        
+        # Fast UNION over Syllabus, HOD Offerings, and Teacher Course Allocation (all scoped to degree + semester)
+        degree_id = filters.get('degree_id')
+        semester_id = filters.get('semester_id')
+        session_id = filters.get('session_id')
+        college_id = filters.get('college_id')
+        if not (degree_id and semester_id):
+            return []
+
         sql = """
-            SELECT DISTINCT 
-                C.pk_courseid as id, 
-                C.coursename as name, 
-                C.coursecode as code,
-                ISNULL(S.sessionname, S2.sessionname) as session_name
+            SELECT C.pk_courseid AS id,
+                   LTRIM(RTRIM(C.coursename)) AS name,
+                   LTRIM(RTRIM(C.coursecode)) AS code,
+                   ISNULL(MAX(X.session_name), '') AS session_name
             FROM SMS_Course_Mst C
-            LEFT JOIN SMS_Course_Mst_Dtl CD ON C.pk_courseid = CD.fk_courseid
-            LEFT JOIN SMS_AcademicSession_Mst S ON CD.fk_sessionid_from = S.pk_sessionid
-            
-            -- Join with HOD Offerings
-            LEFT JOIN SMS_CourseAllocationSemesterwiseByHOD_Dtl HD ON C.pk_courseid = HD.fk_courseid
-            LEFT JOIN SMS_CourseAllocationSemesterwiseByHOD HM ON HD.fk_courseallocid = HM.Pk_courseallocid
-            LEFT JOIN SMS_AcademicSession_Mst S2 ON HM.fk_dgacasessionid = S2.pk_sessionid
-
-            -- Join with TCourseAlloc (for skill/elective courses like Vermicompost)
-            LEFT JOIN SMS_TCourseAlloc_Dtl TD ON C.pk_courseid = TD.fk_courseid
-            LEFT JOIN SMS_TCourseAlloc_Mst TM ON TD.fk_tcourseallocid = TM.pk_tcourseallocid
-
-            WHERE C.isobsolete = 0
-              AND (
-                -- Case 1: Mapped in syllabus for this degree/sem and is active
-                (CD.fk_degreeid = ? AND CD.fk_semesterid = ? AND CD.isactive = 1)
-                OR
+            INNER JOIN (
+                -- Case 1: Mapped in syllabus for this degree/sem and active
+                SELECT CD.fk_courseid, LTRIM(RTRIM(ISNULL(S.sessionname, ''))) AS session_name
+                FROM SMS_Course_Mst_Dtl CD
+                LEFT JOIN SMS_AcademicSession_Mst S ON CD.fk_sessionid_from = S.pk_sessionid
+                WHERE CD.fk_degreeid = ? AND CD.fk_semesterid = ? AND ISNULL(CD.isactive, 1) = 1
+                UNION
                 -- Case 2: Explicitly offered by HOD for this session/degree/sem
-                (HM.degreeid = ? AND HM.fk_semesterid = ? AND HM.fk_dgacasessionid = ? AND HD.courseActive = 1)
-                OR
-                -- Case 3: Offered in teaching allocation for this session/degree (handles multi-sem skills)
-                (TM.fk_degreeid = ? AND TM.fk_sessionid = ? AND TM.fk_collegeid = ?)
-              )
-              -- Exclude 'to be deleted' and redundant 'old' courses if they are not in the primary syllabus
-              AND (C.coursename NOT LIKE '%to be deleted%' AND C.coursename NOT LIKE '%to be delete%')
-              AND NOT (C.coursecode = 'Biochem 101 Old' AND CD.fk_courseid IS NULL)
+                SELECT HD.fk_courseid, LTRIM(RTRIM(ISNULL(S2.sessionname, ''))) AS session_name
+                FROM SMS_CourseAllocationSemesterwiseByHOD_Dtl HD
+                INNER JOIN SMS_CourseAllocationSemesterwiseByHOD HM ON HD.fk_courseallocid = HM.Pk_courseallocid
+                LEFT JOIN SMS_AcademicSession_Mst S2 ON HM.fk_dgacasessionid = S2.pk_sessionid
+                WHERE HM.degreeid = ? AND HM.fk_semesterid = ? AND HM.fk_dgacasessionid = ? AND ISNULL(HD.courseActive, 1) = 1
+                UNION
+                -- Case 3: Offered in teacher course assignment for this college/session/degree/sem
+                SELECT TD.fk_courseid, LTRIM(RTRIM(ISNULL(S3.sessionname, ''))) AS session_name
+                FROM SMS_TCourseAlloc_Dtl TD
+                INNER JOIN SMS_TCourseAlloc_Mst TM ON TD.fk_tcourseallocid = TM.pk_tcourseallocid
+                LEFT JOIN SMS_AcademicSession_Mst S3 ON TM.fk_sessionid = S3.pk_sessionid
+                WHERE TM.fk_degreeid = ? AND TM.fk_semesterid = ? AND TM.fk_sessionid = ? AND TM.fk_collegeid = ?
+            ) X ON C.pk_courseid = X.fk_courseid
+            WHERE ISNULL(C.isobsolete, 0) = 0
+              AND C.coursename NOT LIKE '%to be deleted%'
+              AND C.coursename NOT LIKE '%to be delete%'
+            GROUP BY C.pk_courseid, C.coursename, C.coursecode
+            ORDER BY C.coursename
         """
-        # params: CD.degree, CD.sem, HM.degree, HM.sem, HM.session, TM.degree, TM.session, TM.college
         params = [
-            filters.get('degree_id'), filters.get('semester_id'),
-            filters.get('degree_id'), filters.get('semester_id'), filters.get('session_id'),
-            filters.get('degree_id'), filters.get('session_id'), filters.get('college_id')
+            degree_id, semester_id,
+            degree_id, semester_id, session_id,
+            degree_id, semester_id, session_id, college_id,
         ]
-        
-        # If exconfig is provided, we can further narrow down or prioritize
-        if filters.get('exconfig_id') and str(filters['exconfig_id']) not in ('0', 'None'):
-            # Some systems use exconfig to offer specific optional courses
-            pass
-
-        sql += " ORDER BY C.coursename"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -10077,51 +10069,76 @@ class CourseAllocationModel:
 
     @staticmethod
     def get_allocated_students(filters):
-        # Mandatory filters for grid
-        if not filters.get('degree_id') or not filters.get('semester_id'):
+        # Match Live gvStuSel: load immediately after GET STUDENT (even if Exam Config is not yet chosen),
+        # scoped to College + Session + Degree + Semester (+ optional Branch & Exam Config).
+        college_id = filters.get('college_id')
+        session_id = filters.get('session_id')
+        degree_id = filters.get('degree_id')
+        semester_id = filters.get('semester_id')
+        if not (college_id and session_id and degree_id and semester_id):
             return []
 
-        # Convert to None if empty or 0 to help SQL handling
         exconfig_id = filters.get('exconfig_id')
-        if not exconfig_id or str(exconfig_id) == '0' or str(exconfig_id) == 'None':
+        if not exconfig_id or str(exconfig_id) in ('0', 'None', ''):
             exconfig_id = None
-        
-        # We only show allocations if an Exam Config is selected, matching live behavior
-        if not exconfig_id:
-            return []
 
-        sql = """
-            SELECT DISTINCT S.pk_sid as id, S.fullname as name, S.enrollmentno as admission_no,
-                   (SELECT STUFF((SELECT ' | ' + C.coursecode 
-                                  FROM SMS_StuCourseAllocation A2
-                                  INNER JOIN SMS_Course_Mst C ON A2.fk_courseid = C.pk_courseid
-                                  WHERE A2.fk_sturegid = S.pk_sid 
-                                    AND A2.fk_exconfigid = ?
-                                  FOR XML PATH('')), 1, 3, '')) as courses
-            FROM SMS_StuCourseAllocation A
-            INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
-            WHERE A.fk_exconfigid = ?
+        if exconfig_id:
+            course_sub_where = "A2.fk_sturegid = S.pk_sid AND A2.fk_exconfigid = ? AND DC2.fk_semesterid = ?"
+            sub_params = [exconfig_id, semester_id]
+        else:
+            course_sub_where = "A2.fk_sturegid = S.pk_sid AND A2.fk_dgacasessionid = ? AND DC2.fk_semesterid = ?"
+            sub_params = [session_id, semester_id]
+
+        sql = f"""
+            SELECT DISTINCT S.pk_sid AS id,
+                   LTRIM(RTRIM(S.fullname)) AS name,
+                   COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), '')) AS admission_no,
+                   ISNULL((
+                       SELECT STUFF((
+                           SELECT ' | ' + LTRIM(RTRIM(C.coursecode))
+                           FROM SMS_StuCourseAllocation A2
+                           INNER JOIN SMS_Course_Mst C ON A2.fk_courseid = C.pk_courseid
+                           INNER JOIN SMS_DegreeCycle_Mst DC2 ON A2.fk_degreecycleid = DC2.pk_degreecycleid
+                           WHERE {course_sub_where}
+                           ORDER BY A2.Pk_stucourseallocid
+                           FOR XML PATH(''), TYPE
+                       ).value('.', 'NVARCHAR(MAX)'), 1, 3, '')
+                   ), '') AS courses
+            FROM SMS_Student_Mst S
+            INNER JOIN SMS_DegreeCycle_Mst DC ON S.fk_degreecycleidcurrent = DC.pk_degreecycleid
+            WHERE S.fk_collegeid = ?
+              AND S.fk_degreeid = ?
+              AND S.fk_curr_session = ?
+              AND DC.fk_semesterid = ?
+              AND ISNULL(S.IsRegCancel, 0) = 0
+              AND ISNULL(S.isdgcompleted, 0) = 0
         """
-        params = [exconfig_id, exconfig_id]
-        
-        if filters.get('college_id'):
-            sql += " AND S.fk_collegeid = ?"
-            params.append(filters['college_id'])
-        if filters.get('degree_id'):
-            sql += " AND S.fk_degreeid = ?"
-            params.append(filters['degree_id'])
-        if filters.get('branch_id') and str(filters['branch_id']) != '0':
+        params = sub_params + [college_id, degree_id, session_id, semester_id]
+
+        if filters.get('branch_id') and str(filters['branch_id']) not in ('0', '', 'None'):
             sql += " AND S.fk_branchid = ?"
             params.append(filters['branch_id'])
-            
-        sql += " ORDER BY S.fullname"
+
+        sql += " ORDER BY name"
         return DB.fetch_all(sql, params)
 
     @staticmethod
-    def deallocate_student_courses(sid, exconfig_id, user_id):
-        # Delete allocations for this student only in the specific exconfig context
-        if not exconfig_id: return False
-        return DB.execute("DELETE FROM SMS_StuCourseAllocation WHERE fk_sturegid = ? AND fk_exconfigid = ?", [sid, exconfig_id])
+    def deallocate_student_courses(sid, exconfig_id, user_id, session_id=None, semester_id=None):
+        if exconfig_id and str(exconfig_id) not in ('0', 'None', ''):
+            return DB.execute(
+                "DELETE FROM SMS_StuCourseAllocation WHERE fk_sturegid = ? AND fk_exconfigid = ?",
+                [sid, exconfig_id],
+            )
+        if session_id and semester_id:
+            return DB.execute(
+                """
+                DELETE A FROM SMS_StuCourseAllocation A
+                INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
+                WHERE A.fk_sturegid = ? AND A.fk_dgacasessionid = ? AND DC.fk_semesterid = ?
+                """,
+                [sid, session_id, semester_id],
+            )
+        return False
 
 class AddWithModel:
     @staticmethod

@@ -181,6 +181,14 @@ def api_batches():
     ))
 
 
+@attendance_bp.route('/api/exam_configs')
+def api_exam_configs():
+    return jsonify(StudentAttendanceModel.get_exam_configs(
+        safe_int(request.args.get('degree_id'), 0) or None,
+        safe_int(request.args.get('session_id'), 0) or None,
+    ))
+
+
 # ------------------------------------------------------------------
 # 1. ATTENDANCE CONFIGURATION
 # ------------------------------------------------------------------
@@ -564,22 +572,84 @@ def report_coursewise():
 # ------------------------------------------------------------------
 @attendance_bp.route('/timetable', methods=['GET', 'POST'])
 def timetable():
+    if request.method == 'POST' and (request.form.get('action') or '').strip().upper() == 'DELETE':
+        if StudentAttendanceModel.delete_roster(request.form.get('id')):
+            flash('Time Table roster deleted successfully.', 'success')
+        else:
+            flash('Unable to delete Time Table roster.', 'danger')
+        return redirect(url_for('attendance.timetable'))
+
+    edit_id = safe_int(request.args.get('edit_id'), 0)
+    edit_roster = StudentAttendanceModel.get_roster_by_id(edit_id) if edit_id else None
+
     filters = {
-        'college_id': request.values.get('college_id', ''),
-        'session_id': request.values.get('session_id', ''),
-        'degree_id': request.values.get('degree_id', ''),
-        'branch_id': request.values.get('branch_id', ''),
-        'semester_id': request.values.get('semester_id', ''),
-        'year_id': request.values.get('year_id', ''),
-        'applied_from': request.values.get('applied_from', datetime.now().strftime('%d/%m/%Y')),
+        'roster_id': str(edit_id) if edit_id else '',
+        'college_id': request.values.get('college_id', str(edit_roster['college_id']) if edit_roster and edit_roster.get('college_id') else ''),
+        'session_id': request.values.get('session_id', str(edit_roster['session_id']) if edit_roster and edit_roster.get('session_id') else ''),
+        'degree_id': request.values.get('degree_id', str(edit_roster['degree_id']) if edit_roster and edit_roster.get('degree_id') else ''),
+        'branch_id': request.values.get('branch_id', str(edit_roster['branch_id']) if edit_roster and edit_roster.get('branch_id') else ''),
+        'semester_id': request.values.get('semester_id', str(edit_roster['semester_id']) if edit_roster and edit_roster.get('semester_id') else ''),
+        'year_id': request.values.get('year_id', str(edit_roster['year_id']) if edit_roster and edit_roster.get('year_id') else ''),
+        'exconfig_id': request.values.get('exconfig_id', str(edit_roster['exconfig_id']) if edit_roster and edit_roster.get('exconfig_id') else ''),
+        'applied_from': request.values.get('applied_from', (edit_roster.get('applied_from') or '') if edit_roster else datetime.now().strftime('%d/%m/%Y')),
         'max_lectures': request.values.get('max_lectures', '6'),
-        'fetch': request.values.get('fetch', ''),
+        'fetch': '1' if edit_id else request.values.get('fetch', ''),
     }
     rows = StudentAttendanceModel.get_timetable_rows(filters) if (filters['fetch'] == '1' or request.method == 'POST') else []
+
+    page = max(1, safe_int(request.args.get('page'), 1))
+    per_page = 10
+    rosters, total = StudentAttendanceModel.get_roster_list_paginated(
+        loc_id=session.get('selected_loc'), page=page, per_page=per_page
+    )
+    total_pages = max(1, math.ceil(total / per_page))
+    pagination = {
+        'page': page, 'per_page': per_page, 'total': total, 'total_pages': total_pages,
+        'has_prev': page > 1, 'has_next': page < total_pages,
+    }
+
+    lookups = _base_lookups(filters)
+    lookups['exam_configs'] = StudentAttendanceModel.get_exam_configs(
+        safe_int(filters['degree_id'], 0) or None,
+        safe_int(filters['session_id'], 0) or None,
+    )
     tabs, bc = _attendance_tabs('Time Table')
     return render_template('student_attendance/timetable.html',
-                           filters=filters, lookups=_base_lookups(filters), rows=rows,
+                           filters=filters, lookups=lookups, rows=rows,
+                           rosters=rosters, edit_roster=edit_roster,
+                           pagination=pagination, page_range=get_pagination_range(page, total_pages),
                            attendance_tabs=tabs, attendance_breadcrumb=bc)
+
+
+@attendance_bp.route('/timetable/download/<int:roster_id>')
+def timetable_download(roster_id):
+    roster = StudentAttendanceModel.get_roster_by_id(roster_id)
+    rows = StudentAttendanceModel.get_timetable_rows({'roster_id': roster_id})
+    tt_headers = ['S.No.', 'Day', 'Time', 'Course', 'Type', 'Teacher', 'Room', 'Applied From']
+    tt_rows = [
+        [i + 1, r['day_name'], f"{r['start_time']}-{r['end_time']}", f"{r['coursecode']} - {r['coursename']}",
+         r['lecture_type'], r['teacher_name'], r['room_no'], r['applied_from']]
+        for i, r in enumerate(rows)
+    ]
+    subtitle = (
+        f"{roster['college_name']} | {roster['degree_name']} ({roster['class_name']}) — {roster['session_name']}"
+        if roster else f"Time Table Roster #{roster_id}"
+    )
+    buf = generate_crystal_pdf(
+        title='CLASS TIME TABLE',
+        subtitle=subtitle,
+        filters_meta={
+            'Session': roster['session_name'] if roster else '',
+            'Applied From': roster['applied_from'] if roster else '',
+            'Slots': len(rows),
+        },
+        headers=tt_headers, rows=tt_rows, landscape_mode=True,
+        signature_labels=['Time Table Incharge', 'Dean of College'],
+    )
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="timetable_roster_{roster_id}.pdf"'
+    return resp
 
 
 @attendance_bp.route('/timetable_report')
@@ -611,9 +681,14 @@ def timetable_report():
         resp.headers['Content-Type'] = 'application/pdf'
         resp.headers['Content-Disposition'] = 'inline; filename="timetable_daywise.pdf"'
         return resp
+    lookups = _base_lookups(filters)
+    # Live Time Table Day Wise Report lists ALL university colleges & degrees
+    lookups['colleges'] = StudentAttendanceModel.get_colleges(None)
+    if not safe_int(filters['college_id'], 0):
+        lookups['degrees'] = StudentAttendanceModel.get_degrees(None)
     tabs, bc = _attendance_tabs('Time Table Day Wise Report')
     return render_template('student_attendance/timetable_report.html',
-                           filters=filters, lookups=_base_lookups(filters),
+                           filters=filters, lookups=lookups,
                            days=StudentAttendanceModel.DAYS_MAP, rows=rows,
                            attendance_tabs=tabs, attendance_breadcrumb=bc)
 

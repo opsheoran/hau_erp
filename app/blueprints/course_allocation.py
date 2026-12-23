@@ -81,12 +81,15 @@ def course_allocation_ug_regular():
             return redirect(url_for('course_allocation.course_allocation_ug_regular', **filters))
             
         elif action == 'DEALLOCATE':
-            # Logic for deallocation (unprocess)
             sid = request.form.get('deallocate_sid')
             exconfig_id = request.form.get('exconfig_id')
-            if sid and exconfig_id:
+            session_id = request.form.get('session_id')
+            semester_id = request.form.get('semester_id')
+            if sid:
                 user_id = session.get('user_id')
-                if CourseAllocationModel.deallocate_student_courses(sid, exconfig_id, user_id):
+                if CourseAllocationModel.deallocate_student_courses(
+                    sid, exconfig_id, user_id, session_id=session_id, semester_id=semester_id
+                ):
                     flash('Student courses deallocated successfully.', 'success')
                 else:
                     flash('Error deallocating courses.', 'danger')
@@ -101,21 +104,21 @@ def course_allocation_ug_regular():
                 'exconfig_id': request.form.get('exconfig_id'),
                 'fetch': request.form.get('fetch') or '1',
             }
-            return redirect(url_for('course_allocation.course_allocation_ug_regular', **redirect_filters))
+            return redirect(url_for('course_allocation.course_allocation_ug_regular', **{k: v for k, v in redirect_filters.items() if v}))
 
     filters = {
-        'college_id': request.values.get('college_id'),
-        'session_id': request.values.get('session_id'),
-        'degree_id': request.values.get('degree_id'),
-        'branch_id': request.values.get('branch_id'),
-        'semester_id': request.values.get('semester_id'),
-        'year': request.values.get('year'),
-        'exconfig_id': request.values.get('exconfig_id'),
-        'fetch': request.values.get('fetch')
+        'college_id': request.values.get('college_id') or '',
+        'session_id': request.values.get('session_id') or '',
+        'degree_id': request.values.get('degree_id') or '',
+        'branch_id': request.values.get('branch_id') or '',
+        'semester_id': request.values.get('semester_id') or '',
+        'year': request.values.get('year') or '',
+        'exconfig_id': request.values.get('exconfig_id') or '',
+        'fetch': request.values.get('fetch') or '',
     }
 
-    # Match live behavior: Year is derived from selected Class(Semester)
-    if filters.get('semester_id'):
+    # Match live behavior: Year is derived from selected Class (Semester)
+    if filters.get('semester_id') and str(filters['semester_id']) not in ('0', ''):
         year_row = DB.fetch_one("SELECT fk_degreeyearid FROM SMS_Semester_Mst WHERE pk_semesterid = ?", [filters['semester_id']])
         if year_row and year_row.get('fk_degreeyearid'):
             filters['year'] = str(year_row['fk_degreeyearid'])
@@ -123,34 +126,35 @@ def course_allocation_ug_regular():
     students = []
     courses = []
     allocated_students = []
-    
-    # Load students and courses only if mandatory filters are present
-    if all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']]):
-        # Get pending students (not yet fully allocated or all eligible?)
-        # Live site "GET STUDENT" button fetches list.
-        # Check fetch in values (supports POST persistence)
-        if request.values.get('fetch') == '1':
-            students = CourseAllocationModel.get_students_for_allocation(filters)
-            courses = CourseAllocationModel.get_courses_for_allocation(filters)
-        
-        # Always fetch already allocated list
+
+    if filters.get('fetch') == '1' and all([
+        filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id']
+    ]):
+        students = CourseAllocationModel.get_students_for_allocation(filters)
+        courses = CourseAllocationModel.get_courses_for_allocation(filters)
         allocated_students = CourseAllocationModel.get_allocated_students(filters)
 
-    loc_id = session.get('selected_loc')
-    if loc_id:
-        colleges = DB.fetch_all(
-            "SELECT pk_collegeid as id, collegename + ' (' + ISNULL(collegecode, '') + ')' as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename",
-            [loc_id],
-        )
-    else:
-        colleges = DB.fetch_all("SELECT pk_collegeid as id, collegename + ' (' + ISNULL(collegecode, '') + ')' as name FROM SMS_College_Mst ORDER BY collegename")
+    colleges = _get_colleges_for_user()
 
-    all_semesters = InfrastructureModel.get_all_semesters()
-    semesters = [s for s in all_semesters if s.get('semesterorder', 0) <= 8]
+    if filters.get('degree_id') and str(filters['degree_id']) not in ('0', ''):
+        semesters = DB.fetch_all("""
+            SELECT DISTINCT SM.pk_semesterid AS id, LTRIM(RTRIM(SM.semester_roman)) AS name,
+                   SM.semesterorder, SM.fk_degreeyearid AS year_id
+            FROM SMS_DegreeCycle_Mst DC
+            INNER JOIN SMS_Semester_Mst SM ON DC.fk_semesterid = SM.pk_semesterid
+            WHERE DC.fk_degreeid = ?
+            ORDER BY SM.semesterorder
+        """, [filters['degree_id']])
+    else:
+        semesters = DB.fetch_all("""
+            SELECT pk_semesterid AS id, LTRIM(RTRIM(semester_roman)) AS name,
+                   semesterorder, fk_degreeyearid AS year_id
+            FROM SMS_Semester_Mst
+            WHERE semesterorder <= 8
+            ORDER BY semesterorder
+        """)
 
     years = AcademicsModel.get_degree_years()
-    if filters.get('year'):
-        years = [y for y in years if str(y.get('pk_degreeyearid')) == str(filters['year'])]
 
     lookups = {
         'colleges': colleges,

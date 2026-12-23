@@ -55,7 +55,7 @@
                     </td>
                 </tr>
                 {% endif %}
-                {% if not is_pg %}
+                {% if is_back %}
                 <tr>
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
@@ -67,7 +67,10 @@
                             {% endfor %}
                         </select>
                     </td>
-                    {% if not is_back %}
+                    <td colspan="3"></td>
+                </tr>
+                {% elif not is_pg %}
+                <tr>
                     <td class="vtext">Activity</td>
                     <td class="colon">:</td>
                     <td>
@@ -78,7 +81,7 @@
                             {% endfor %}
                         </select>
                     </td>
-                    {% else %}<td colspan="3"></td>{% endif %}
+                    <td colspan="3"></td>
                 </tr>
                 {% endif %}
                 <tr>
@@ -109,14 +112,15 @@
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('markAttDate'); if(el && el._flatpickr) el._flatpickr.open();">
                         <span class="required-star">*</span>
                     </td>
-                    <td class="vtext">Mark as Lecture</td>
+                    <td class="vtext">Mark as</td>
                     <td class="colon">:</td>
                     <td>
                         <select name="lecture_no" class="textbox w-100">
                             <option value="1" {% if filters.lecture_no == '1' %}selected{% endif %}>1</option>
+                            {% if is_pg %}
                             <option value="2" {% if filters.lecture_no == '2' %}selected{% endif %}>2</option>
-                            <option value="3" {% if filters.lecture_no == '3' %}selected{% endif %}>3</option>
-                        </select>
+                            {% endif %}
+                        </select> Lecture
                         {% if not is_pg %}
                         &nbsp; Batch:
                         <select name="batch_id" id="ddlBatch" class="textbox w-150">
@@ -124,7 +128,7 @@
                             {% for b in lookups.batches %}
                             <option value="{{ b.id }}" {% if filters.batch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
                             {% endfor %}
-                        </select>
+                        </select>{% if not is_back %} <span class="required-star">*</span>{% endif %}
                         {% endif %}
                     </td>
                 </tr>

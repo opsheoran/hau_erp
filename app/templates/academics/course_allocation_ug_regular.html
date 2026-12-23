@@ -2,340 +2,452 @@
 
 {% block content %}
 <style>
-    .DivStyleWithScroll {
-        height: 200px;
-        overflow-y: scroll;
-        border: 1px solid #ccc;
-        padding: 5px;
-        background-color: #fff;
+    .alloc-scroll-box {
+        height: 220px;
+        overflow-y: auto;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        padding: 6px 8px;
+        background-color: #ffffff;
     }
-    .chkboxlist {
+    .alloc-grid-scroll {
+        max-height: 480px;
+        overflow-y: auto;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        background-color: #ffffff;
+    }
+    .alloc-chk-list {
         width: 100%;
         border-collapse: collapse;
     }
-    .chkboxlist td {
-        padding: 2px;
-    }
-    .chkboxlist label {
-        margin-left: 5px;
+    .alloc-chk-list td {
+        padding: 3px 4px;
+        border-bottom: 1px solid #f1f5f9;
         font-family: Verdana, sans-serif;
         font-size: 11px;
     }
-    .chkbox {
-        font-family: Verdana;
+    .alloc-chk-list tr:hover td {
+        background-color: #f8fafc;
+    }
+    .alloc-chk-list label {
+        margin-left: 6px;
+        cursor: pointer;
+        font-weight: normal;
+    }
+    .alloc-all-bar {
+        padding: 4px 6px;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-bottom: none;
+        border-radius: 4px 4px 0 0;
+        font-family: Verdana, sans-serif;
         font-size: 11px;
         font-weight: bold;
     }
+    .alloc-all-bar + .alloc-scroll-box {
+        border-radius: 0 0 4px 4px;
+    }
 </style>
 
-<form method="POST" action="{{ url_for('course_allocation.course_allocation_ug_regular') }}" id="aspnetForm">
-    <input type="hidden" name="action" id="actionField" value="">
-    <input type="hidden" name="fetch" id="fetchField" value="{{ filters.fetch or '' }}">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    
-    <table width="100%">
-        <tbody>
-            <tr>
-                <td class="tableheading" colspan="2"><span class="mainheadingborderbottom">Student Course Allocation For UG(regular)</span></td>
-            </tr>
-            <tr>
-                <td colspan="2">
-                    <table width="100%">
+{% set is_loaded = (filters.fetch == '1') %}
+
+<div class="hau-card">
+    <div class="tableheading">
+        <span class="mainheadingborderbottom">Student Course Allocation For UG(regular)</span>
+    </div>
+
+    <div style="padding: 10px;">
+        <!-- FILTER FORM (GET) -->
+        <form method="GET" action="{{ url_for('course_allocation.course_allocation_ug_regular') }}" id="filterForm">
+            <input type="hidden" name="fetch" id="fetchField" value="1">
+            <input type="hidden" name="year" id="yearHidden" value="{{ filters.year or '' }}">
+            {% if is_loaded %}
+            <input type="hidden" name="college_id" value="{{ filters.college_id }}">
+            <input type="hidden" name="session_id" value="{{ filters.session_id }}">
+            <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
+            <input type="hidden" name="semester_id" value="{{ filters.semester_id }}">
+            <input type="hidden" name="branch_id" value="{{ filters.branch_id }}">
+            {% endif %}
+
+            <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                    <td class="vtext" width="16%">College</td>
+                    <td class="colon">:</td>
+                    <td class="required" colspan="4">
+                        <select {% if not is_loaded %}name="college_id"{% endif %} id="ddlCollege" class="textbox w-300" onchange="onCollegeChange()" {% if is_loaded %}disabled style="background:#f1f5f9;"{% endif %}>
+                            <option value="">-- Select College --</option>
+                            {% for c in lookups.colleges %}
+                            <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Academic Session</td>
+                    <td class="colon">:</td>
+                    <td class="required" colspan="4">
+                        <select {% if not is_loaded %}name="session_id"{% endif %} id="ddlSession" class="textbox w-200" onchange="onSessionChange()" {% if is_loaded %}disabled style="background:#f1f5f9;"{% endif %}>
+                            <option value="">-- Select Session --</option>
+                            {% for s in lookups.sessions %}
+                            <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Degree</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select {% if not is_loaded %}name="degree_id"{% endif %} id="ddlDegree" class="textbox w-250" onchange="onDegreeChange()" {% if is_loaded %}disabled style="background:#f1f5f9;"{% endif %}>
+                            <option value="">--Select Degree--</option>
+                            {% for d in lookups.degrees %}
+                            <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                    <td class="vtext" width="16%">Class</td>
+                    <td class="colon">:</td>
+                    <td class="required" width="34%">
+                        <select {% if not is_loaded %}name="semester_id"{% endif %} id="ddlSemester" class="textbox w-200" onchange="onSemesterChange()" {% if is_loaded %}disabled style="background:#f1f5f9;"{% endif %}>
+                            <option value="">--Select Class--</option>
+                            {% for s in lookups.semesters %}
+                            <option value="{{ s.id }}" data-year="{{ s.year_id or '' }}" {% if filters.semester_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select> <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Specialization</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select {% if not is_loaded %}name="branch_id"{% endif %} id="ddlBranch" class="textbox w-250" {% if is_loaded %}disabled style="background:#f1f5f9;"{% endif %}>
+                            <option value="">--Select Specialization--</option>
+                            {% for b in lookups.branches %}
+                            <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span style="color:#c0392b; font-size:11px;">*(mandatory for PG/PHd)</span>
+                    </td>
+                    <td class="vtext">Year</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select id="ddlYear" class="textbox w-200" disabled style="background:#f1f5f9;">
+                            <option value="">--Select Year--</option>
+                            {% for y in lookups.years %}
+                            <option value="{{ y.pk_degreeyearid }}" {% if filters.year|string == y.pk_degreeyearid|string %}selected{% endif %}>{{ y.degreeyear_char }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2"></td>
+                    <td colspan="4" style="padding: 8px 0;">
+                        <input type="button" value="GET STUDENT" id="btnGetStudents" onclick="getStudents()" class="button-common">
+                        <a href="{{ url_for('course_allocation.course_allocation_ug_regular') }}" class="button-common" style="margin-left:8px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Exam Config</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <select name="exconfig_id" id="ddlconfig" class="textbox" style="width:480px; max-width:100%;{% if not is_loaded %} background:#f1f5f9;{% endif %}"
+                                onchange="onExamConfigChange()" {% if not is_loaded %}disabled{% endif %}>
+                            <option value="">-- Select Exam Config. --</option>
+                            {% for ec in lookups.exam_configs %}
+                            <option value="{{ ec.id }}" {% if filters.exconfig_id|string == ec.id|string %}selected{% endif %}>{{ ec.display_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+            </table>
+        </form>
+
+        <!-- ALLOCATION SAVE FORM (POST) -->
+        <form method="POST" action="{{ url_for('course_allocation.course_allocation_ug_regular') }}" id="saveForm" style="margin-top: 16px;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="SAVE">
+            <input type="hidden" name="fetch" value="1">
+            <input type="hidden" name="college_id" value="{{ filters.college_id }}">
+            <input type="hidden" name="session_id" value="{{ filters.session_id }}">
+            <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
+            <input type="hidden" name="semester_id" value="{{ filters.semester_id }}">
+            <input type="hidden" name="branch_id" value="{{ filters.branch_id }}">
+            <input type="hidden" name="year" value="{{ filters.year }}">
+            <input type="hidden" name="exconfig_id" id="saveExconfigId" value="{{ filters.exconfig_id }}">
+
+            <!-- 1. LIST OF COURSES -->
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">List of Courses{% if is_loaded %} ({{ courses|length }}){% endif %}</span>
+            </div>
+            <div style="margin-top: 6px; margin-bottom: 14px;">
+                <div class="alloc-all-bar">
+                    <input type="checkbox" id="chkAllcorecourse" {% if courses %}checked{% endif %} onclick="toggleCheckboxes(this, 'chkCoreCourses')">
+                    <label for="chkAllcorecourse" style="cursor:pointer;">ALL</label>
+                </div>
+                <div class="alloc-scroll-box">
+                    <table id="chkCoreCourses" class="alloc-chk-list">
                         <tbody>
-                            <tr>
-                                <td class="vtext" id="lblCollege">College</td>
-                                <td class="colon">:</td>
-                                <td class="required" colspan="4">
-                                    <select name="college_id" id="ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_D_ddlCollege" class="textbox w-350" onchange="ajaxLoadDegrees(this.value)">
-                                        <option value="">-- Select College --</option>
-                                        {% for c in lookups.colleges %}
-                                        <option value="{{ c.id }}" {% if filters.college_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
-                                        {% endfor %}
-                                    </select> *
-                                </td>
-                            </tr>
-                            <tr>
-                                <td class="vtext" id="lblSession">Academic Session</td>
-                                <td class="colon">:</td>
-                                <td class="required">
-                                    <select name="session_id" id="ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_D_ddlSession" class="textbox w-200" >
-                                        <option value="">-- Select Session --</option>
-                                        {% for s in lookups.sessions %}
-                                        <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
-                                        {% endfor %}
-                                    </select> *
-                                </td>
-                            </tr>
-                            <tr>
-                                <td class="vtext" id="lblDegree">Degree</td>
-                                <td class="colon">:</td>
-                                <td class="required">
-                                    <select name="degree_id" id="ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_D_ddlDegree" class="textbox w-200" onchange="ajaxLoadBranches(this.value)">
-                                        <option value="">-- Select Degree --</option>
-                                        {% for d in lookups.degrees %}
-                                        <option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
-                                        {% endfor %}
-                                    </select> *
-                                </td>
-                                <td class="vtext" id="lblSemester">Class</td>
-                                <td class="colon">:</td>
-                                <td class="required">
-                                    <select name="semester_id" id="ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_D_ddlSemester" class="textbox w-200" >
-                                        <option value="">-- Select Class --</option>
-                                        {% for s in lookups.semesters %}
-                                        <option value="{{ s.id }}" {% if filters.semester_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
-                                        {% endfor %}
-                                    </select> *
-                                </td>
-                            </tr>
-                            <tr>
-                                <td class="vtext">Specialization</td>
-                                <td class="colon">:</td>
-                                <td class="required">
-                                    <select name="branch_id" id="ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_ddlBranch" class="textbox w-250" >
-                                        <option value="">-- Select Specialization --</option>
-                                        {% for b in lookups.branches %}
-                                        <option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>
-                                        {% endfor %}
-                                    </select> *(mandatory for PG/PHd)
-                                </td>
-                                <td class="vtext">Year</td>
-                                <td class="colon">:</td>
-                                <td>
-                                    <input type="hidden" name="year" value="{{ filters.year or '' }}">
-                                    <select id="ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_ddlYear" class="textbox w-200" disabled="disabled">
-                                        {% if lookups.years %}
-                                            {% for y in lookups.years %}
-                                            <option value="{{ y.pk_degreeyearid }}" {% if filters.year|string == y.pk_degreeyearid|string %}selected{% endif %}>{{ y.degreeyear_char }}</option>
-                                            {% endfor %}
-                                        {% else %}
-                                            <option value="{{ filters.year or '' }}">{{ filters.year or '' }}</option>
-                                        {% endif %}
-                                    </select>
-                                </td>
-                            </tr>
-                            <tr id="td_certificate_Batch" style="display:none;">
-                                <td class="vtext">Certificate Batch</td>
-                                <td class="colon">:</td>
-                                <td>
-                                    <select id="ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_ddlcertbatch" class="textbox w-200">
-                                        <option value="">-- Select Certificate Batch --</option>
-                                    </select>
-                                </td>
-                            </tr>
+                            {% if courses %}
+                                {% for c in courses %}
+                                <tr>
+                                    <td>
+                                        <input type="checkbox" name="course_ids" value="{{ c.id }}" id="crs_{{ loop.index0 }}" checked>
+                                        <label for="crs_{{ loop.index0 }}">{{ c.name }} / {{ c.code }}{% if c.session_name %} [{{ c.session_name }}]{% endif %}</label>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            {% elif is_loaded %}
+                                <tr><td style="color:#b71c1c; padding:12px; text-align:center;">No courses found for the selected criteria.</td></tr>
+                            {% else %}
+                                <tr><td style="color:#64748b; padding:12px; text-align:center;">Select College, Session, Degree, Class and click GET STUDENT to load courses.</td></tr>
+                            {% endif %}
                         </tbody>
                     </table>
-                </td>
-            </tr>
-            <tr>
-                <td colspan="2">
-                    <table width="100%">
-                        <tbody>
-                            <tr>
-                                <td width="16%"></td>
-                                <td>
-                                    <input type="button" value="GET STUDENT" id="ctl00_ContentPlaceHolder1_btnGetStudents" onclick="getStudents()" class="button-common">
-                                    <input type="button" value="RESET" onclick="window.location.href='{{ url_for('course_allocation.course_allocation_ug_regular') }}'" class="button-common">
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </td>
-            </tr>
-                                        <tr>
-                                            <td class="vtext" width="16%">Exam Config&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:</td>
-                                            <td>
-                                                <select name="exconfig_id" id="ctl00_ContentPlaceHolder1_ddlconfig" class="dropdownverylong textbox" onchange="this.form.submit()" 
-                                                    {% if not filters.fetch == '1' and not filters.exconfig_id %}disabled="disabled" style="background-color: #e1e1e1;"{% endif %}>
-                                                    <option value="">-- Select Exam Config.--</option>
-                                                    {% for ec in lookups.exam_configs %}
-                                                    <option value="{{ ec.id }}" {% if filters.exconfig_id|string == ec.id|string %}selected{% endif %}>{{ ec.display_name }}</option>
-                                                    {% endfor %}
-                                                </select>
-                                            </td>
-                                        </tr>
-                        <!-- 1. LIST OF COURSES -->
-            <tr>
-                <td class="tablesubheading" colspan="2"><span class="subheadingborderbottom">List of Courses</span></td>
-            </tr>
-            <tr>
-                <td colspan="2">
-                    <span class="chkbox">
-                        <input type="checkbox" id="ctl00_ContentPlaceHolder1_chkAllcorecourse" {% if courses %}checked="checked"{% endif %} onclick="toggleCheckboxes('ctl00_ContentPlaceHolder1_chkAllcorecourse', 'ctl00_ContentPlaceHolder1_chkCoreCourses')">
-                        <label for="ctl00_ContentPlaceHolder1_chkAllcorecourse">ALL</label>
-                    </span>
-                    <div id="ctl00_ContentPlaceHolder1_divcorecourse" class="DivStyleWithScroll">
-                        <table id="ctl00_ContentPlaceHolder1_chkCoreCourses" class="chkboxlist">
-                            <tbody>
-                                {% if courses %}
-                                    {% for c in courses %}
-                                    <tr>
-                                        <td>
-                                            <span>
-                                                <input type="checkbox" name="course_ids" value="{{ c.id }}" id="ctl00_ContentPlaceHolder1_chkCoreCourses_{{ loop.index0 }}" checked="checked">
-                                                <label for="ctl00_ContentPlaceHolder1_chkCoreCourses_{{ loop.index0 }}">{{ c.name }} / {{ c.code }} [{{ c.session_name or '' }}]</label>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                {% else %}
-                                    <tr><td style="color:#999; padding:10px;">No courses found for the selected criteria.</td></tr>
-                                {% endif %}
-                            </tbody>
-                        </table>
-                    </div>
-                </td>
-            </tr>
+                </div>
+            </div>
 
             <!-- 2. LIST OF STUDENTS -->
-            <tr>
-                <td colspan="2" class="tablesubheading"><span class="subheadingborderbottom">List of Students</span></td>
-            </tr>
-            <tr>
-                <td colspan="2">
-                    <span class="chkbox">
-                        <input type="checkbox" id="ctl00_ContentPlaceHolder1_chkAllstu" {% if students %}checked="checked"{% endif %} onclick="toggleCheckboxes('ctl00_ContentPlaceHolder1_chkAllstu', 'ctl00_ContentPlaceHolder1_chkStudents')">
-                        <label for="ctl00_ContentPlaceHolder1_chkAllstu">ALL</label>
-                    </span>
-                    <div id="ctl00_ContentPlaceHolder1_divStudent" class="DivStyleWithScroll">
-                        <table id="ctl00_ContentPlaceHolder1_chkStudents" class="chkboxlist">
-                            <tbody>
-                                {% if students %}
-                                    {% for s in students %}
-                                    <tr>
-                                        <td>
-                                            <span>
-                                                <input type="checkbox" name="student_ids" value="{{ s.id }}" id="ctl00_ContentPlaceHolder1_chkStudents_{{ loop.index0 }}" checked="checked">
-                                                <label for="ctl00_ContentPlaceHolder1_chkStudents_{{ loop.index0 }}">{{ s.name }} [{{ s.admission_no }}]</label>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                {% else %}
-                                    <tr><td style="color:#999; padding:10px;">No students found for the selected criteria.</td></tr>
-                                {% endif %}
-                            </tbody>
-                        </table>
-                    </div>
-                </td>
-            </tr>
-            <tr>
-                <td>&nbsp;</td>
-                <td align="center">
-                    <input type="button" value="SAVE" id="ctl00_ContentPlaceHolder1_btnSave" onclick="saveAllocation()" class="button-common" style="margin-right: 5px;">
-                </td>
-            </tr>
-
-            <tr><td colspan="2">&nbsp;</td></tr>
-
-            <!-- 3. LIST OF STUDENTS COURSE ALLOCATED -->
-            <tr>
-                <td colspan="2" class="tablesubheading"><span class="subheadingborderbottom">List of Students Course Allocated</span></td>
-            </tr>
-            <tr>
-                <td class="vtext" colspan="2">
-                    <div id="Div3" class="DivStyleWithScroll" style="width: 100%; height: 500px">
-                        <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" id="ctl00_ContentPlaceHolder1_gvStuSel" style="width:99%;border:1px solid #D4D4D4;border-collapse:collapse;">
-                            <tbody>
-                                <tr class="header-style">
-                                    <th scope="col" style="width:10%;">S.No.</th>
-                                    <th scope="col" style="width:15%;">Student Name</th>
-                                    <th scope="col" style="width:15%;">Course Name</th>
-                                    <th align="center" scope="col" style="width:20%;">UNPROCESS</th>
+            <div class="tablesubheading">
+                <span class="subheadingborderbottom">List of Students{% if is_loaded %} ({{ students|length }}){% endif %}</span>
+            </div>
+            <div style="margin-top: 6px; margin-bottom: 12px;">
+                <div class="alloc-all-bar">
+                    <input type="checkbox" id="chkAllstu" {% if students %}checked{% endif %} onclick="toggleCheckboxes(this, 'chkStudents')">
+                    <label for="chkAllstu" style="cursor:pointer;">ALL</label>
+                </div>
+                <div class="alloc-scroll-box">
+                    <table id="chkStudents" class="alloc-chk-list">
+                        <tbody>
+                            {% if students %}
+                                {% for s in students %}
+                                <tr>
+                                    <td>
+                                        <input type="checkbox" name="student_ids" value="{{ s.id }}" id="stu_{{ loop.index0 }}" checked>
+                                        <label for="stu_{{ loop.index0 }}">{{ s.name }} [{{ s.admission_no }}]</label>
+                                    </td>
                                 </tr>
-                                {% if allocated_students %}
-                                    {% for s in allocated_students %}
-                                    <tr class="item-style" style="background-color:{{ 'White' if loop.index % 2 != 0 else '#FAFAFA' }};">
-                                        <td align="center" style="width:10%;">{{ loop.index }}</td>
-                                        <td align="center" style="width:15%;">
-                                            <a href="{{ url_for('academics.student_alert', sid=s.id) }}" onclick="window.open(this.href,'StudentAlert','width=1000,height=650,scrollbars=yes,resizable=yes'); return false;" style="color:Black;text-decoration:underline;">{{ s.name }} [{{ s.admission_no }}]</a>
-                                        </td>
-                                        <td align="center" style="width:15%;">
-                                            <span id="ctl00_ContentPlaceHolder1_gvStuSel_ctl0{{ loop.index + 1 }}_lblcoursename">{{ s.courses or 'Course Not Allotted' }}</span>
-                                        </td>
-                                        <td align="center" style="width:20%;">
-                                            {% if s.courses %}
-                                            <a href="javascript:void(0);" id="ctl00_ContentPlaceHolder1_gvStuSel_ctl0{{ loop.index + 1 }}_alertlinkcourse" onclick="deallocateStudent({{ s.id }})" style="color:Blue;text-decoration:underline;">Unprocess</a>
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                {% else %}
-                                    <tr class="item-style">
-                                        <td colspan="4" align="center" style="padding:20px; color:#999;">No allocations found for the selected Exam Config.</td>
-                                    </tr>
-                                {% endif %}
-                            </tbody>
-                        </table>
-                    </div>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</form>
+                                {% endfor %}
+                            {% elif is_loaded %}
+                                <tr><td style="color:#b71c1c; padding:12px; text-align:center;">No Record Found!</td></tr>
+                            {% else %}
+                                <tr><td style="color:#64748b; padding:12px; text-align:center;">Select filters and click GET STUDENT to load eligible students.</td></tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
 
-<!-- Hidden form for deallocation -->
+            <div style="text-align: center; margin: 12px 0 18px 0;">
+                <input type="button" value="SAVE" id="btnSave" onclick="saveAllocation()" class="button-common" {% if not (is_loaded and students and courses) %}disabled style="opacity:0.55; cursor:not-allowed;"{% endif %}>
+            </div>
+        </form>
+
+        <!-- 3. LIST OF STUDENTS COURSE ALLOCATED -->
+        <div class="tablesubheading">
+            <span class="subheadingborderbottom">List of Students Course Allocated{% if is_loaded %} ({{ allocated_students|length }}){% endif %}</span>
+        </div>
+        <div class="alloc-grid-scroll" style="margin-top: 6px;">
+            <table class="table-grid-view" width="100%" cellspacing="0" cellpadding="0">
+                <thead>
+                    <tr class="header-style">
+                        <th width="6%">S.No.</th>
+                        <th width="24%">Student Name</th>
+                        <th width="58%">Course Name</th>
+                        <th width="12%">UNPROCESS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if allocated_students %}
+                        {% for s in allocated_students %}
+                        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="left">
+                                <a href="{{ url_for('academics.student_alert', sid=s.id) }}"
+                                   onclick="window.open(this.href,'StudentAlert','width=1000,height=650,scrollbars=yes,resizable=yes'); return false;"
+                                   style="color:#1b3a5c; text-decoration:underline; font-weight:bold;">
+                                    {{ s.name }} [{{ s.admission_no }}]
+                                </a>
+                            </td>
+                            <td align="left" style="line-height:1.45;">
+                                {% if s.courses %}
+                                    {{ s.courses }}
+                                {% else %}
+                                    <span style="color:#94a3b8; font-style:italic;">Course Not Allotted</span>
+                                {% endif %}
+                            </td>
+                            <td align="center">
+                                {% if s.courses %}
+                                <a href="javascript:void(0);" onclick="deallocateStudent({{ s.id }})" style="color:#2563eb; text-decoration:underline;">Unprocess</a>
+                                {% else %}
+                                <span style="color:#cbd5e1;">-</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% elif is_loaded %}
+                        <tr><td colspan="4" align="center" style="padding:18px; color:#64748b;">No student allocations found for the selected criteria.</td></tr>
+                    {% else %}
+                        <tr><td colspan="4" align="center" style="padding:18px; color:#64748b;">Allocated student records will appear here after clicking GET STUDENT.</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Hidden form for deallocation (Unprocess) -->
 <form id="deallocateForm" method="POST" action="{{ url_for('course_allocation.course_allocation_ug_regular') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="DEALLOCATE">
     <input type="hidden" name="deallocate_sid" id="deallocate_sid">
-    <input type="hidden" name="exconfig_id" value="{{ filters.exconfig_id or '' }}">
-    <input type="hidden" name="college_id" value="{{ filters.college_id or '' }}">
-    <input type="hidden" name="session_id" value="{{ filters.session_id or '' }}">
-    <input type="hidden" name="degree_id" value="{{ filters.degree_id or '' }}">
-    <input type="hidden" name="branch_id" value="{{ filters.branch_id or '' }}">
-    <input type="hidden" name="semester_id" value="{{ filters.semester_id or '' }}">
-    <input type="hidden" name="year" value="{{ filters.year or '' }}">
-    <input type="hidden" name="fetch" value="{{ filters.fetch or '1' }}">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="exconfig_id" id="deallocExconfigId" value="{{ filters.exconfig_id }}">
+    <input type="hidden" name="college_id" value="{{ filters.college_id }}">
+    <input type="hidden" name="session_id" value="{{ filters.session_id }}">
+    <input type="hidden" name="degree_id" value="{{ filters.degree_id }}">
+    <input type="hidden" name="branch_id" value="{{ filters.branch_id }}">
+    <input type="hidden" name="semester_id" value="{{ filters.semester_id }}">
+    <input type="hidden" name="year" value="{{ filters.year }}">
+    <input type="hidden" name="fetch" value="1">
 </form>
 
 <script>
-    function getStudents() {
-        if (!document.getElementById('ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_D_ddlCollege').value || 
-            !document.getElementById('ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_D_ddlSession').value || 
-            !document.getElementById('ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_D_ddlDegree').value || 
-            !document.getElementById('ctl00_ContentPlaceHolder1_SMSUC_StuCourseAllocForUG1_D_ddlSemester').value) {
-            alert('Please select College, Session, Degree and Class first.');
-            return;
-        }
-        document.getElementById('fetchField').value = '1';
-        document.getElementById('aspnetForm').submit();
+function _setOpts(ddl, items, placeholder, extraFn) {
+    if (!ddl) return;
+    ddl.textContent = '';
+    var d0 = document.createElement('option');
+    d0.value = '';
+    d0.textContent = placeholder;
+    ddl.appendChild(d0);
+    (items || []).forEach(function(it) {
+        var o = document.createElement('option');
+        o.value = it.id || it.pk_exconfigid || it.pk_semesterid || it.pk_degreeyearid || '';
+        o.textContent = it.name || it.display_name || it.semester_roman || it.degreeyear_char || '';
+        if (extraFn) extraFn(o, it);
+        ddl.appendChild(o);
+    });
+}
+
+function onCollegeChange() {
+    var cid = document.getElementById('ddlCollege').value;
+    _setOpts(document.getElementById('ddlDegree'), [], '--Select Degree--');
+    _setOpts(document.getElementById('ddlBranch'), [], '--Select Specialization--');
+    if (!cid || cid === '0') return;
+    fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degrees')
+        .then(function(r) { return r.json(); })
+        .then(function(data) { _setOpts(document.getElementById('ddlDegree'), data, '--Select Degree--'); })
+        .catch(function(e) { console.error(e); });
+}
+
+function onSessionChange() {
+    var cid = document.getElementById('ddlCollege').value;
+    var deg = document.getElementById('ddlDegree');
+    if (cid && deg && deg.options.length <= 1) {
+        onCollegeChange();
     }
+}
 
-    function saveAllocation() {
-        const studentCheckboxes = document.querySelectorAll('input[name="student_ids"]:checked');
-        const courseCheckboxes = document.querySelectorAll('input[name="course_ids"]:checked');
-        
-        if (studentCheckboxes.length === 0 || courseCheckboxes.length === 0) {
-            alert('Please select at least one student and one course.');
-            return;
-        }
-        
-        if (!document.getElementById('ctl00_ContentPlaceHolder1_ddlconfig').value) {
-            alert('Please select Exam Config.');
-            return;
-        }
-
-        document.getElementById('actionField').value = 'SAVE';
-        document.getElementById('aspnetForm').submit();
-    }
-
-    function toggleCheckboxes(masterId, containerId) {
-        const master = document.getElementById(masterId);
-        const container = document.getElementById(containerId);
-        const checkboxes = container.getElementsByTagName('input');
-        for (let i = 0; i < checkboxes.length; i++) {
-            if (checkboxes[i].type === 'checkbox') {
-                checkboxes[i].checked = master.checked;
+function onDegreeChange() {
+    var cid = document.getElementById('ddlCollege').value;
+    var did = document.getElementById('ddlDegree').value;
+    _setOpts(document.getElementById('ddlBranch'), [], '--Select Specialization--');
+    if (!did || did === '0') return;
+    fetch('/academics/api/get_degree_semesters/' + encodeURIComponent(did))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data && data.length) {
+                _setOpts(document.getElementById('ddlSemester'), data, '--Select Class--');
             }
-        }
+        })
+        .catch(function(e) { console.error(e); });
+    if (cid && cid !== '0') {
+        fetch('/academics/api/college/' + encodeURIComponent(cid) + '/degree/' + encodeURIComponent(did) + '/specializations')
+            .then(function(r) { return r.json(); })
+            .then(function(data) { _setOpts(document.getElementById('ddlBranch'), data, '--Select Specialization--'); })
+            .catch(function(e) { console.error(e); });
     }
+}
 
-    function deallocateStudent(sid) {
-        if(confirm('Are you sure you want to unprocess this student?')) {
-            document.getElementById('deallocate_sid').value = sid;
-            document.getElementById('deallocateForm').submit();
-        }
+function onSemesterChange() {
+    var sel = document.getElementById('ddlSemester');
+    var sem = sel ? sel.value : '';
+    var yddl = document.getElementById('ddlYear');
+    var yh = document.getElementById('yearHidden');
+    if (!sem || sem === '0') {
+        if (yddl) yddl.value = '';
+        if (yh) yh.value = '';
+        return;
     }
+    var opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset && opt.dataset.year) {
+        if (yddl) yddl.value = opt.dataset.year;
+        if (yh) yh.value = opt.dataset.year;
+        return;
+    }
+    fetch('/academics/api/get_semester_year/' + encodeURIComponent(sem))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d && d.pk_degreeyearid) {
+                if (yddl) yddl.value = d.pk_degreeyearid;
+                if (yh) yh.value = d.pk_degreeyearid;
+            }
+        })
+        .catch(function(e) { console.error(e); });
+}
+
+function onExamConfigChange() {
+    var ec = document.getElementById('ddlconfig').value;
+    var saveEc = document.getElementById('saveExconfigId');
+    var deallocEc = document.getElementById('deallocExconfigId');
+    if (saveEc) saveEc.value = ec;
+    if (deallocEc) deallocEc.value = ec;
+    document.getElementById('filterForm').submit();
+}
+
+function getStudents() {
+    var cid = document.getElementById('ddlCollege').value;
+    var sid = document.getElementById('ddlSession').value;
+    var did = document.getElementById('ddlDegree').value;
+    var sem = document.getElementById('ddlSemester').value;
+    if (!cid || cid === '0' || !sid || sid === '0' || !did || did === '0' || !sem || sem === '0') {
+        alert('Please select College, Academic Session, Degree and Class first.');
+        return;
+    }
+    document.getElementById('fetchField').value = '1';
+    document.getElementById('filterForm').submit();
+}
+
+function saveAllocation() {
+    var stuChecked = document.querySelectorAll('#chkStudents input[name="student_ids"]:checked');
+    var crsChecked = document.querySelectorAll('#chkCoreCourses input[name="course_ids"]:checked');
+    if (stuChecked.length === 0 || crsChecked.length === 0) {
+        alert('Please select at least one student and one course.');
+        return;
+    }
+    var ec = document.getElementById('ddlconfig').value;
+    if (!ec || ec === '0') {
+        alert('Please select Exam Config.');
+        return;
+    }
+    document.getElementById('saveExconfigId').value = ec;
+    document.getElementById('saveForm').submit();
+}
+
+function toggleCheckboxes(masterCb, containerId) {
+    var container = document.getElementById(containerId);
+    if (!container) return;
+    container.querySelectorAll('input[type="checkbox"]').forEach(function(cb) {
+        cb.checked = masterCb.checked;
+    });
+}
+
+function deallocateStudent(sid) {
+    if (confirm('Are you sure you want to unprocess this student?')) {
+        var ec = document.getElementById('ddlconfig').value;
+        document.getElementById('deallocExconfigId').value = ec;
+        document.getElementById('deallocate_sid').value = sid;
+        document.getElementById('deallocateForm').submit();
+    }
+}
 </script>
 {% endblock %}

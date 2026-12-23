@@ -24,18 +24,18 @@
                 </tr>
                 <tr>
                     <td class="vtext">Degree</td><td class="colon">:</td>
-                    <td>
-                        <select name="degree_id" id="ddlDegree" class="textbox w-250" onchange="attLoadSemesters(this.value); attLoadDepts(this.value); attLoadCourses(); attLoadBatches();">
+                    <td {% if mode in ('consolidated', 'status', 'monthly_back', 'benefits', 'min_pct', 'sms', 'coursewise') %}class="required"{% endif %}>
+                        <select name="degree_id" id="ddlDegree" class="textbox w-250" {% if mode in ('consolidated', 'status', 'monthly_back', 'benefits', 'min_pct', 'sms', 'coursewise') %}required{% endif %} onchange="attLoadSemesters(this.value); attLoadDepts(this.value); attLoadCourses(); attLoadBatches();">
                             <option value="">-- Select Degree --</option>
                             {% for d in lookups.degrees %}<option value="{{ d.id }}" {% if filters.degree_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
-                        </select>
+                        </select>{% if mode in ('consolidated', 'status', 'monthly_back', 'benefits', 'min_pct', 'sms', 'coursewise') %} <span class="required-star">*</span>{% endif %}
                     </td>
                     <td class="vtext">Class</td><td class="colon">:</td>
-                    <td>
-                        <select name="semester_id" id="ddlSem" class="textbox w-200" onchange="attLoadCourses(); attLoadBatches();">
+                    <td {% if mode in ('consolidated', 'status', 'monthly_back', 'benefits', 'min_pct', 'sms', 'coursewise') %}class="required"{% endif %}>
+                        <select name="semester_id" id="ddlSem" class="textbox w-200" {% if mode in ('consolidated', 'status', 'monthly_back', 'benefits', 'min_pct', 'sms', 'coursewise') %}required{% endif %} onchange="attLoadCourses(); attLoadBatches();">
                             <option value="">-- Select Class --</option>
                             {% for sem in lookups.semesters %}<option value="{{ sem.id }}" {% if filters.semester_id|string == sem.id|string %}selected{% endif %}>{{ sem.name }}</option>{% endfor %}
-                        </select>
+                        </select>{% if mode in ('consolidated', 'status', 'monthly_back', 'benefits', 'min_pct', 'sms', 'coursewise') %} <span class="required-star">*</span>{% endif %}
                     </td>
                 </tr>
                 <tr>
@@ -46,10 +46,10 @@
                             {% for b in lookups.departments %}<option value="{{ b.id }}" {% if filters.branch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
                         </select>
                     </td>
-                    {% if mode not in ('benefits', 'sms') %}
+                    {% if mode not in ('benefits', 'sms', 'monthly_cons_back') %}
                     <td class="vtext">Batch</td><td class="colon">:</td>
                     <td>
-                        <select name="batch_id" id="ddlBatch" class="textbox w-200">
+                        <select name="batch_id" id="ddlBatch" class="textbox w-200" {% if mode == 'monthly_back' %}disabled{% endif %}>
                             <option value="">-- Select Batch --</option>
                             {% for b in lookups.batches %}<option value="{{ b.id }}" {% if filters.batch_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
                         </select>
@@ -59,19 +59,19 @@
                 {% if mode in ('status', 'monthly', 'monthly_back', 'monthly_cons', 'monthly_cons_back') %}
                 <tr>
                     <td class="vtext">Course</td><td class="colon">:</td>
-                    <td>
-                        <select name="course_id" id="ddlCourse" class="textbox w-250">
+                    <td class="required">
+                        <select name="course_id" id="ddlCourse" class="textbox w-250" {% if mode in ('status', 'monthly', 'monthly_back') %}required{% endif %}>
                             <option value="">-- Select Course --</option>
                             {% for c in lookups.courses %}<option value="{{ c.id }}" {% if filters.course_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-                        </select>
+                        </select> <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Theory/Practical</td><td class="colon">:</td>
-                    <td>
-                        <select name="theory_practical" id="ddlTP" class="textbox w-200" onchange="attLoadBatches()">
+                    <td class="required">
+                        <select name="theory_practical" id="ddlTP" class="textbox w-200" {% if mode in ('status', 'monthly', 'monthly_back') %}required{% endif %} onchange="attLoadBatches()">
                             <option value="">-- All --</option>
                             <option value="T" {% if filters.theory_practical == 'T' %}selected{% endif %}>Theory</option>
                             <option value="P" {% if filters.theory_practical == 'P' %}selected{% endif %}>Practical</option>
-                        </select>
+                        </select> <span class="required-star">*</span>
                     </td>
                 </tr>
                 {% endif %}
@@ -106,12 +106,12 @@
                 {% elif mode == 'min_pct' %}
                 <tr>
                     <td class="vtext">Percentage</td><td class="colon">:</td>
-                    <td colspan="4">
-                        <select name="percentage" class="textbox w-200">
+                    <td colspan="4" class="required">
+                        <select name="percentage" class="textbox w-200" required>
                             <option value="33" {% if filters.percentage == '33' %}selected{% endif %}>Below 33%</option>
                             <option value="50" {% if filters.percentage == '50' %}selected{% endif %}>Below 50%</option>
                             <option value="75" {% if filters.percentage == '75' %}selected{% endif %}>Below 75%</option>
-                        </select>
+                        </select> <span class="required-star">*</span>
                     </td>
                 </tr>
                 {% elif mode in ('sms', 'coursewise') %}
@@ -132,7 +132,7 @@
                     <td colspan="2"></td>
                     <td colspan="4" style="padding-top:10px;">
                         <input type="submit" value="{{ 'VIEW' if mode in ('status','benefits') else 'GET STUDENT' }}" class="button-common">
-                        <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">VIEW REPORT (PDF)</button>
+                        <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">{{ 'PRINT / PDF' if mode == 'status' else 'VIEW REPORT (PDF)' }}</button>
                         <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
                         <a href="{{ request.path }}" class="button-common" style="margin-left:6px;">RESET</a>
                     </td>
