@@ -768,6 +768,174 @@ def get_page_url(page_name):
             if norm_page in pe_reports:
                 return url_for('pre_exam.report_page', slug=pe_reports[norm_page])
 
+        elif curr_mod == '59': # Research Management
+            rsm_masters = {
+                'Research Center Master': 'research_center',
+                'Financer Category Master': 'financer_category',
+                'Financer Master': 'financer_master',
+                'Publication Master': 'publication_master',
+                'Research Category Master': 'research_category',
+                'Research Sector Master': 'research_sector',
+                'Research Agency Master': 'research_agency',
+                'Role Master': 'role_master',
+                'Member Master': 'member_master',
+                'Committee Master': 'committee_master',
+            }
+            if norm_page in rsm_masters:
+                return url_for('research.master_page', slug=rsm_masters[norm_page])
+            rsm_subs = {
+                'Research Project Proposal Details': 'proposal_details',
+                'Meeting Detail': 'meeting_detail',
+                'Submission to DR': 'submission_to_dr',
+                'Research Approval': 'research_approval',
+                'Technical Program Meeting': 'tp_meeting',
+                'Submission of HOD Report': 'hod_report',
+                'Technical Program Work': 'tp_work',
+                'Technical/Research Programme Wise PG Students List': 'pg_students_list',
+                'Department wise Scheme Detail': 'dept_scheme_detail',
+                'Intimation To Committee Members': 'intimation_members',
+                'Objective Experiment-wise Result Achieved': 'obj_exp_result',
+                'Research Scheme Budget Detail': 'scheme_budget_detail',
+            }
+            if norm_page in rsm_subs:
+                return url_for('research.submission_page', slug=rsm_subs[norm_page])
+            rsm_prog = {
+                'Research component or SOE head': 'soe_head',
+                'Half yearly Research Progress Detail': 'half_yearly',
+                'Yearly Research Progress Detail': 'yearly',
+                'Final Research Submission Detail': 'final_submission',
+                'Utilization Certificate Detail': 'utilization_cert',
+            }
+            if norm_page in rsm_prog:
+                return url_for('research.progress_page', slug=rsm_prog[norm_page])
+            rsm_ipr = {
+                'Publication Management': 'publication_mgmt',
+                'Patent Management': 'patent_mgmt',
+                'Technology Management': 'tech_mgmt',
+                'Technology Issuance Management': 'tech_issuance',
+            }
+            if norm_page in rsm_ipr:
+                return url_for('research.ipr_page', slug=rsm_ipr[norm_page])
+            rsm_reports = {
+                'Monthly Progress Research Report': 'mpr_report',
+                'TP Performa Report': 'tp_performa',
+                'Annual Performa Report': 'annual_performa',
+                'District wise Target Achievements': 'district_target',
+                'Annual Progress Report': 'annual_progress',
+                'Project Completion Report': 'project_completion',
+                'Cost Detail Report': 'cost_detail_report',
+                'Publication Report': 'publication_report',
+                'Scheme-wise Staff Details': 'scheme_staff_details',
+                'Research Observation & Action Report': 'observation_action_report',
+                'Technical Program Details': 'tp_details',
+                'Technical Program Details HOD-wise': 'tp_details_hod',
+                'Technical Program Details User-wise': 'tp_details_user',
+                'HOD Report Download': 'hod_report_download',
+            }
+            if norm_page in rsm_reports:
+                return url_for('research.report_page', slug=rsm_reports[norm_page])
+
+        elif curr_mod == '73': # Tax Management
+            tax_masters = {
+                'Tax Deductor Master': 'tax_deductor',
+                'Tax Configuration': 'tax_config',
+                'Tax Deduction Slab': 'tax_slab',
+                'Professional Tax Slab': 'prof_tax_slab',
+                'Sections Master': 'sections_master',
+                'Sub-Sections Master': 'subsections_master',
+            }
+            if norm_page in tax_masters:
+                return url_for('tax.master_page', slug=tax_masters[norm_page])
+            tax_txns = {
+                'Employee ChapVI Doc Status': 'chap_vi_doc',
+                'Employee Monthly Rent Details': 'monthly_rent',
+                'Employee Other Income Loss': 'other_income_loss',
+                'Employee Pre. Tax Details': 'pre_tax_details',
+                'Income Tax Process': 'it_process',
+                'Manual/Adjustment Income Tax': 'manual_it',
+                'Income Tax Computation': 'it_computation',
+                'Monthly Tax Challan': 'monthly_challan',
+            }
+            if norm_page in tax_txns:
+                return url_for('tax.txn_page', slug=tax_txns[norm_page])
+            if norm_page == 'Form 16 Generation':
+                return url_for('tax.form16_report')
+
+        elif curr_mod == '85': # RTI Module
+            rti_masters = {
+                'Information Mode': 'info_mode',
+                'RTI Configuration': 'rti_config',
+                'Subject Master': 'subject_master',
+                'Application Type': 'application_type',
+                'Applicant Identity': 'applicant_identity',
+                'SPIO Master': 'spio_master',
+                'Self Reply Master': 'self_reply_master',
+            }
+            if norm_page in rti_masters:
+                return url_for('rti.master_page', slug=rti_masters[norm_page])
+            rti_txns = {
+                'RTI Application': 'rti_application',
+                'RTI Appeals': 'rti_appeals',
+                'RTI Received for Reply': 'received_for_reply',
+                'Legal Cell': 'legal_cell',
+                'RTI Reply Page ASPIO': 'asgio_reply',
+                'RTI Self Reply Application': 'self_reply_app',
+            }
+            if norm_page in rti_txns:
+                return url_for('rti.txn_page', slug=rti_txns[norm_page])
+            rti_reports = {
+                'RTI Applicant Report': 'applicant_report',
+                'RTI Status Report': 'status_report',
+                'RTI Application Received': 'app_received',
+                'RTI Response': 'response_report',
+                'RTI Monitoring Report': 'monitoring_report',
+                'RTI Quarterly Report': 'quarterly_report',
+                'RTI Annual Report': 'annual_report',
+                'RTI Detail Report': 'detail_report',
+                'RTI ASPIO Detail Report': 'asgio_detail_report',
+            }
+            if norm_page in rti_reports:
+                return url_for('rti.report_page', slug=rti_reports[norm_page])
+
+        elif curr_mod == '88': # Agriculture Farm Management
+            afm_masters = {
+                'Seed Catagory Master': 'seed_category',
+                'Crop Master': 'crop_master',
+                'Customer Type Master': 'customer_type',
+                'Seed Master': 'seed_master',
+                'Seeds Rate Fixing Details': 'rate_fixing',
+                'Farm Expense Head Master': 'expense_head',
+                'Class Type Master': 'class_type',
+                'Farm Details': 'farm_details',
+            }
+            if norm_page in afm_masters:
+                return url_for('farm.master_page', slug=afm_masters[norm_page])
+            afm_fuel = {'Inward Fuel': 'inward_fuel', 'Fuel Issue': 'fuel_issue'}
+            if norm_page in afm_fuel:
+                return url_for('farm.fuel_page', slug=afm_fuel[norm_page])
+            afm_txns = {
+                'Inward Seed': 'inward_seed',
+                'Seed Issue Detail': 'seed_issue',
+                'Seed Issue Stock Entry': 'seed_issue_stock',
+                'Seed Result': 'seed_result',
+                'Farm Expense Detail': 'farm_expense',
+                'Crop Convertion Detail': 'crop_conversion',
+                'Seed Issue For Packing': 'seed_packing',
+                'Seed Sowing Details': 'seed_sowing',
+                'Seed Harvesting Details': 'seed_harvesting',
+            }
+            if norm_page in afm_txns:
+                return url_for('farm.txn_page', slug=afm_txns[norm_page])
+            afm_reports = {
+                'Seed Details Report': 'seed_report',
+                'Farm Expense Detail Report': 'expense_report',
+                'Fuel Details Report': 'fuel_report',
+                'Crop Summary': 'crop_summary',
+                'Crop Yield Assessment Report': 'crop_yield',
+            }
+            if norm_page in afm_reports:
+                return url_for('farm.report_page', slug=afm_reports[norm_page])
+
         elif curr_mod == '13': # HRMS / Payroll
             mapping = {
                 'Bank Master': 'payroll.bank_master',

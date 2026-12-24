@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+  <div style="padding:10px;">
+    <form method="GET">
+      <input type="hidden" name="view" value="1">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="16%">DDO</td><td class="colon">:</td>
+          <td class="required" width="34%"><select name="ddo_id" class="textbox w-250"><option value="">-- All DDOs --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+          <td class="vtext" width="16%">Financial Year</td><td class="colon">:</td>
+          <td class="required" width="34%"><select name="year" class="textbox w-200">{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>FY {{ y }}-{{ y+1 }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Code / Name</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-250" placeholder="Leave blank for all employees"></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="SHOW" class="button-common">
+            <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">PRINT FORM 16 SUMMARY (PDF)</button>
+            <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
+            <a href="{{ request.path }}" class="button-common" style="margin-left:6px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {% if viewed %}
+    <div style="margin-top:16px; overflow-x:auto;">
+      <div class="tablesubheading"><span class="subheadingborderbottom">Form 16 Summary — FY {{ filters.year }}-{{ filters.year|int + 1 }} ({{ rows|length }} Employees)</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead>
+          <tr class="header-style">
+            <th width="5%">S.No.</th><th width="11%">Emp Code</th><th>Employee Name</th>
+            <th>Department</th><th>Designation</th><th width="11%">PAN</th>
+            <th width="6%">Months</th><th width="11%">Total Tax Paid</th><th width="7%">Print</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td><td><b>{{ r.emp_code }}</b></td><td align="left">{{ r.emp_name }}</td>
+            <td align="left">{{ r.dept_name }}</td><td align="left">{{ r.desg_name }}</td><td>{{ r.pan_no }}</td>
+            <td>{{ r.months_cnt }}</td><td align="right" style="font-weight:bold;">{{ '{:,.2f}'.format(r.total_tax or 0) }}</td>
+            <td><a href="{{ url_for('tax.form16_report', year=filters.year, emp_code=r.emp_code, export='pdf') }}" target="_blank" title="Print Form 16 PDF" style="text-decoration:none; font-size:14px;">&#128424;</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9" align="center" style="padding:14px;">No tax records found for FY {{ filters.year }}-{{ filters.year|int + 1 }}.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

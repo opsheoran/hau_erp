@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+  <div style="padding:10px;">
+    <form method="GET">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="16%">DDO</td><td class="colon">:</td>
+          <td width="34%"><select name="ddo_id" class="textbox w-250"><option value="">-- All DDOs --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Employee Code / Name</td><td class="colon">:</td>
+          <td width="34%"><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200" placeholder="Emp Code or Name"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month</td><td class="colon">:</td>
+          <td><select name="month" class="textbox w-150"><option value="">-- All Months --</option>{% for m_num, m_name in months %}<option value="{{ m_num }}" {% if filters.get('month')==m_num|string %}selected{% endif %}>{{ m_name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Year / Fin Year</td><td class="colon">:</td>
+          <td>
+            <select name="year" class="textbox w-100"><option value="">-- Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+            <select name="fin_id" class="textbox w-150" style="margin-left:5px;"><option value="">-- Fin Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.get('fin_id')==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="VIEW" class="button-common">
+            <a href="{{ request.path }}" class="button-common" style="margin-left:6px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    <div style="margin-top:16px; overflow-x:auto;">
+      <div class="tablesubheading"><span class="subheadingborderbottom">{{ heading }} ({{ pagination.total }} Records)</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style">{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            <td><b>{{ r.col1 }}</b></td><td align="left">{{ r.col2 }}</td>
+            <td align="left">{{ r.col3 }}</td><td>{{ r.col4 }}</td>
+            <td align="right">{{ r.col5 }}</td><td align="right">{{ r.col6 }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" align="center" style="padding:14px;">No records found for selected filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

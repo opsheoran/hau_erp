@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">Roll Number Generation</div>
+
+  <form method="GET" id="rollFilterForm" autocomplete="off">
+    <input type="hidden" name="viewed" value="1">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:16%;">College</td><td class="colon">:</td>
+        <td colspan="4">
+          <select name="college_id" id="r_college" class="textbox w-400" required onchange="onRollCollegeChange()">
+            <option value="">--Select College--</option>
+            {% for c in colleges %}
+              <option value="{{ c.id }}" {{ 'selected' if filters.get('college_id')==c.id|string }}>{{ c.name }}</option>
+            {% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Academic Session</td><td class="colon">:</td>
+        <td colspan="4">
+          <select name="session_id" id="r_session" class="textbox w-250" required onchange="onRollExamConfigDeps()">
+            <option value="">Select Academic Session</option>
+            {% for s in sessions %}
+              <option value="{{ s.id }}" {{ 'selected' if filters.get('session_id')==s.id|string }}>{{ s.name }}</option>
+            {% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Degree</td><td class="colon">:</td>
+        <td style="width:32%;">
+          <select name="degree_id" id="r_degree" class="textbox w-250" required onchange="onRollDegreeChange()">
+            <option value="">-- Select Degree --</option>
+            {% for d in degrees %}
+              <option value="{{ d.id }}" {{ 'selected' if filters.get('degree_id')==d.id|string }}>{{ d.name }}</option>
+            {% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:14%;">Class</td><td class="colon">:</td>
+        <td>
+          <select name="sem_id" id="r_sem" class="textbox w-200" required onchange="onRollSemChange()">
+            <option value="">-- Select Class --</option>
+            {% for sm in semesters %}
+              <option value="{{ sm.id }}" data-year="{{ sm.year_id or '' }}" {{ 'selected' if filters.get('sem_id')==sm.id|string }}>{{ sm.name }}</option>
+            {% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Exam Config.</td><td class="colon">:</td>
+        <td>
+          <select name="exconfig_id" id="r_exconfig" class="textbox w-300" required onchange="onRollExamConfigChange()">
+            <option value="">-- Select ExamConfig. --</option>
+            {% for ec in exam_configs %}
+              <option value="{{ ec.id }}" {{ 'selected' if filters.get('exconfig_id')==ec.id|string }}>{{ ec.name }}</option>
+            {% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Year</td><td class="colon">:</td>
+        <td>
+          <select id="r_year_disp" class="textbox w-200" disabled>
+            <option value="">-- Select Year --</option>
+            {% for y in degree_years %}
+              <option value="{{ y.id }}" {{ 'selected' if (roll_meta.year_id|string)==(y.id|string) or (filters.get('year_id')==y.id|string) }}>{{ y.name }}</option>
+            {% endfor %}
+          </select>
+          <input type="hidden" name="year_id" id="r_year_hid" value="{{ roll_meta.year_id or filters.get('year_id','') }}">
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Prefix</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="prefix" id="r_prefix" class="textbox w-200"
+                 value="{{ filters.get('prefix') or roll_meta.prefix or '' }}"
+                 {% if roll_meta.exists %}readonly style="background:#f3f4f6;color:#333;"{% endif %} required>
+          <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Pattern</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="pattern" id="r_pattern" class="textbox w-200" maxlength="6"
+                 value="{{ filters.get('pattern') if filters.get('pattern') not in (None, '') else (roll_meta.pattern if roll_meta.exists or roll_meta.prefix else '') }}"
+                 oninput="this.value=this.value.replace(/[^0-9]/g,'')"
+                 {% if roll_meta.exists %}readonly style="background:#f3f4f6;color:#333;"{% endif %} required>
+          <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">IsExtned</td><td class="colon">:</td>
+        <td colspan="4">
+          <input type="checkbox" name="is_extend" id="r_extend" value="1" {{ 'checked' if filters.get('is_extend') in ('1','on','true') }}>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common">VIEW</button>
+          <a href="{{ url_for('pre_exam.sitting_page', slug='roll_generation') }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {% if viewed %}
+    {% if rows %}
+    <form method="POST" id="rollSaveForm" style="margin-top:14px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" id="rollPostAction" value="SAVE">
+      <input type="hidden" name="college_id" value="{{ filters.get('college_id','') }}">
+      <input type="hidden" name="session_id" value="{{ filters.get('session_id','') }}">
+      <input type="hidden" name="degree_id" value="{{ filters.get('degree_id','') }}">
+      <input type="hidden" name="sem_id" value="{{ filters.get('sem_id','') }}">
+      <input type="hidden" name="exconfig_id" value="{{ filters.get('exconfig_id','') }}">
+      <input type="hidden" name="year_id" value="{{ roll_meta.year_id or filters.get('year_id','') }}">
+      <input type="hidden" name="prefix" value="{{ filters.get('prefix') or roll_meta.prefix or '' }}">
+      <input type="hidden" name="pattern" value="{{ filters.get('pattern') if filters.get('pattern') not in (None,'') else roll_meta.pattern }}">
+
+      <div style="overflow-x:auto;">
+        <table class="table-grid-view" id="GV_studentdtl" style="width:100%;">
+          <thead>
+            <tr>
+              <th style="width:6%;">Status</th>
+              <th style="width:7%;">S.No.</th>
+              <th style="width:32%;">Student Name</th>
+              <th style="width:25%;">Admission Number</th>
+              <th style="width:30%;">Roll Number</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+            <tr>
+              <td style="text-align:center;">
+                <input type="hidden" name="stu_id[]" value="{{ r.stu_id }}">
+                <input type="hidden" name="row_status[]" value="{{ r.status }}">
+                {% if r.status == 'G' %}
+                  <span style="display:inline-block;background-color:#008000;color:#fff;width:22px;height:20px;line-height:20px;font-weight:700;font-size:12px;text-align:center;">G</span>
+                {% else %}
+                  <span style="display:inline-block;background-color:#d97706;color:#fff;width:22px;height:20px;line-height:20px;font-weight:700;font-size:12px;text-align:center;">N</span>
+                {% endif %}
+              </td>
+              <td style="text-align:center;">{{ loop.index }}</td>
+              <td>{{ r.student_name }}</td>
+              <td>{{ r.adm_no }}</td>
+              <td>
+                <input type="text" name="roll_no[]" class="textbox" value="{{ r.roll_no }}"
+                       style="width:160px;color:#cc0000;font-weight:600;{{ 'background:#f3f4f6;' if r.status=='G' else '' }}"
+                       {% if r.status == 'G' %}readonly{% endif %}>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div style="text-align:right;margin-top:10px;">
+        <button type="submit" class="button-common" onclick="document.getElementById('rollPostAction').value='SAVE'">SAVE</button>
+        <button type="submit" class="button-common" onclick="document.getElementById('rollPostAction').value='DELETE'; return confirm('Are you sure you want to delete all generated roll numbers for this Exam Config?');">Delete</button>
+      </div>
+    </form>
+    {% else %}
+      <div style="margin-top:12px;padding:10px 14px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:4px;font-weight:600;">
+        No Records Found!!
+      </div>
+    {% endif %}
+  {% endif %}
+</div>
+
+<script>
+async function onRollCollegeChange() {
+  const cid = document.getElementById('r_college').value;
+  const dSel = document.getElementById('r_degree');
+  const sSel = document.getElementById('r_sem');
+  const ecSel = document.getElementById('r_exconfig');
+  dSel.innerHTML = '<option value="">-- Select Degree --</option>';
+  sSel.innerHTML = '<option value="">-- Select Class --</option>';
+  ecSel.innerHTML = '<option value="">-- Select ExamConfig. --</option>';
+  clearRollMeta();
+  if (!cid) return;
+  const rows = await (await fetch('/pre_exam/api/degrees?college_id=' + encodeURIComponent(cid))).json();
+  rows.forEach(d => {
+    const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; dSel.appendChild(o);
+  });
+}
+
+async function onRollDegreeChange() {
+  const did = document.getElementById('r_degree').value;
+  const sSel = document.getElementById('r_sem');
+  const ecSel = document.getElementById('r_exconfig');
+  sSel.innerHTML = '<option value="">-- Select Class --</option>';
+  ecSel.innerHTML = '<option value="">-- Select ExamConfig. --</option>';
+  clearRollMeta();
+  if (!did) return;
+  const rows = await (await fetch('/pre_exam/api/semesters?degree_id=' + encodeURIComponent(did))).json();
+  rows.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s.id; o.textContent = s.name; o.dataset.year = s.year_id || '';
+    sSel.appendChild(o);
+  });
+}
+
+async function onRollSemChange() {
+  const sSel = document.getElementById('r_sem');
+  const opt = sSel.options[sSel.selectedIndex];
+  const yrId = opt ? (opt.dataset.year || '') : '';
+  document.getElementById('r_year_disp').value = yrId;
+  document.getElementById('r_year_hid').value = yrId;
+  await onRollExamConfigDeps();
+}
+
+async function onRollExamConfigDeps() {
+  const sid = document.getElementById('r_session').value;
+  const did = document.getElementById('r_degree').value;
+  const smid = document.getElementById('r_sem').value;
+  const ecSel = document.getElementById('r_exconfig');
+  ecSel.innerHTML = '<option value="">-- Select ExamConfig. --</option>';
+  clearRollMeta(true);
+  if (!(sid && did && smid)) return;
+  const rows = await (await fetch(`/pre_exam/api/exam_configs?session_id=${sid}&degree_id=${did}&sem_id=${smid}`)).json();
+  rows.forEach(ec => {
+    const o = document.createElement('option'); o.value = ec.id; o.textContent = ec.name; ecSel.appendChild(o);
+  });
+  if (rows.length === 1) {
+    ecSel.value = rows[0].id;
+    await onRollExamConfigChange();
+  }
+}
+
+async function onRollExamConfigChange() {
+  const cid = document.getElementById('r_college').value;
+  const sid = document.getElementById('r_session').value;
+  const did = document.getElementById('r_degree').value;
+  const smid = document.getElementById('r_sem').value;
+  const ecid = document.getElementById('r_exconfig').value;
+  if (!ecid) { clearRollMeta(true); return; }
+  const d = await (await fetch(`/pre_exam/api/roll_meta?college_id=${cid}&session_id=${sid}&degree_id=${did}&sem_id=${smid}&exconfig_id=${ecid}`)).json();
+  if (d.year_id) {
+    document.getElementById('r_year_disp').value = d.year_id;
+    document.getElementById('r_year_hid').value = d.year_id;
+  }
+  const pInp = document.getElementById('r_prefix');
+  const patInp = document.getElementById('r_pattern');
+  pInp.value = d.prefix || '';
+  patInp.value = (d.exists || d.prefix) ? String(d.pattern != null ? d.pattern : 0) : '';
+  pInp.readOnly = !!d.exists;
+  patInp.readOnly = !!d.exists;
+  pInp.style.background = d.exists ? '#f3f4f6' : '';
+  patInp.style.background = d.exists ? '#f3f4f6' : '';
+}
+
+function clearRollMeta(keepYear) {
+  if (!keepYear) {
+    document.getElementById('r_year_disp').value = '';
+    document.getElementById('r_year_hid').value = '';
+  }
+  const pInp = document.getElementById('r_prefix');
+  const patInp = document.getElementById('r_pattern');
+  pInp.value = ''; patInp.value = '';
+  pInp.readOnly = false; patInp.readOnly = false;
+  pInp.style.background = ''; patInp.style.background = '';
+}
+</script>
+{% endblock %}

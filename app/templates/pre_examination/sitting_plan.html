@@ -8,46 +8,54 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="pk_id" id="pk_id" value="">
     <tr>
-      <td class="vtext" style="width:16%;">Slot Name <span class="required">*</span></td><td class="colon">:</td>
-      <td style="width:32%;"><input type="text" name="slot_name" id="slot_name" class="textbox w-200" maxlength="20" required></td>
-      <td class="vtext" style="width:16%;">IsActive</td><td class="colon">:</td>
-      <td><input type="checkbox" name="is_active" id="is_active" value="1" checked></td>
+      <td class="vtext" style="width:15%;">Slot Name</td><td class="colon">:</td>
+      <td colspan="4"><input type="text" name="slot_name" id="slot_name" class="textbox w-250" maxlength="50" required> <span class="required-star">*</span></td>
     </tr>
     <tr>
-      <td class="vtext">Start Time <span class="required">*</span></td><td class="colon">:</td>
-      <td>
-        <select name="start_hr" id="start_hr" class="textbox" style="width:95px;" required><option value="">--Hour--</option>{% for h in hours %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select>
-        <select name="start_min" id="start_min" class="textbox" style="width:95px;" required><option value="">--Minute--</option>{% for m in minutes %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+      <td class="vtext" style="width:15%;">Start Time</td><td class="colon">:</td>
+      <td style="width:33%;">
+        <select name="start_hr" id="start_hr" class="textbox" style="width:115px;" required><option value="">--Select Hour--</option>{% for h in hours %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select>
+        :
+        <select name="start_min" id="start_min" class="textbox" style="width:120px;" required><option value="">--Select Minute--</option>{% for m in minutes %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+        <span class="required-star">*</span>
       </td>
-      <td class="vtext">End Time <span class="required">*</span></td><td class="colon">:</td>
+      <td class="vtext" style="width:15%;">End Time</td><td class="colon">:</td>
       <td>
-        <select name="end_hr" id="end_hr" class="textbox" style="width:95px;" required><option value="">--Hour--</option>{% for h in hours %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select>
-        <select name="end_min" id="end_min" class="textbox" style="width:95px;" required><option value="">--Minute--</option>{% for m in minutes %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+        <select name="end_hr" id="end_hr" class="textbox" style="width:115px;" required><option value="">--Select Hour--</option>{% for h in hours %}<option value="{{ h }}">{{ h }}</option>{% endfor %}</select>
+        :
+        <select name="end_min" id="end_min" class="textbox" style="width:120px;" required><option value="">--Select Minute--</option>{% for m in minutes %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+        <span class="required-star">*</span>
       </td>
     </tr>
-    <tr><td colspan="6" style="padding:8px 0 8px 18%;">
+    <tr>
+      <td class="vtext">IsActive</td><td class="colon">:</td>
+      <td colspan="4"><input type="checkbox" name="is_active" id="is_active" value="1" checked></td>
+    </tr>
+    <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;">
       <button type="submit" class="button-common" id="btnSave">Add</button>
-      <button type="button" class="button-common" onclick="document.getElementById('slotForm').reset(); document.getElementById('pk_id').value=''; document.getElementById('btnSave').textContent='Add';">Reset</button>
+      <button type="button" class="button-common" onclick="resetSlotForm()">Reset</button>
     </td></tr>
   </form>
 </table>
-<table class="form-table" style="width:100%; margin-top:8px;">
-  <tr><td class="tablesubheading">Slot List ({{ rows|length }} records)</td></tr>
+<table class="form-table" style="width:100%; margin-top:10px;">
+  <tr><td class="tableheading">Slot List</td></tr>
   <tr><td style="padding:0;">
-    <table class="table-grid-view" style="width:100%;">
-      <thead><tr><th>S.No.</th><th>Sloat Name</th><th>Start Timing</th><th>End Timing</th><th>Status</th><th>EDIT</th><th>DELETE</th></tr></thead>
-      <tbody>
-        {% for r in rows %}
-        <tr>
-          <td class="text-center">{{ loop.index }}</td><td>{{ r.slot_name }}</td>
-          <td class="text-center">{{ r.start_time }}</td><td class="text-center">{{ r.end_time }}</td>
-          <td class="text-center">{{ 'Active' if r.is_active else 'Inactive' }}</td>
-          <td class="text-center"><a href="javascript:void(0)" onclick='editSlot({{ r|tojson }})'><img src="{{ url_for("static", filename="images/Edit.gif") }}" alt="Edit"></a></td>
-          <td class="text-center"><form method="post" style="display:inline;" onsubmit="return confirm('Delete this slot?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><button type="submit" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for("static", filename="images/Delete.gif") }}" alt="Delete"></button></form></td>
-        </tr>
-        {% else %}<tr><td colspan="7" class="text-center">No slots defined.</td></tr>{% endfor %}
-      </tbody>
-    </table>
+    <div style="max-height:260px;overflow-y:auto;border:1px solid #d4d4d4;">
+      <table class="table-grid-view" style="width:100%;margin:0;">
+        <thead><tr><th style="width:6%;">S.No.</th><th>Sloat Name</th><th style="width:15%;">Start Timing</th><th style="width:15%;">End Timing</th><th style="width:14%;">Status</th><th style="width:7%;">EDIT</th><th style="width:7%;">DELETE</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr id="slotRow_{{ r.id }}">
+            <td class="text-center">{{ loop.index }}</td><td>{{ r.slot_name }}</td>
+            <td class="text-center">{{ r.start_time }}</td><td class="text-center">{{ r.end_time }}</td>
+            <td class="text-center">{{ r.status_lbl }}</td>
+            <td class="text-center"><a href="javascript:void(0)" onclick='editSlot({{ r|tojson }})'><img src="{{ url_for("static", filename="images/Edit.gif") }}" alt="Edit"></a></td>
+            <td class="text-center"><form method="post" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><button type="submit" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for("static", filename="images/Delete.gif") }}" alt="Delete"></button></form></td>
+          </tr>
+          {% else %}<tr><td colspan="7" class="text-center">No slots defined.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
   </td></tr>
 </table>
 
@@ -319,6 +327,16 @@ function editSlot(r){
   if(r.end_time){ const p=r.end_time.split(':'); document.getElementById('end_hr').value=p[0]; document.getElementById('end_min').value=p[1]; }
   document.getElementById('is_active').checked=!!r.is_active;
   document.getElementById('btnSave').textContent='Update';
+  document.querySelectorAll('tr[id^="slotRow_"]').forEach(tr => tr.style.backgroundColor = '');
+  const ar = document.getElementById('slotRow_' + r.id);
+  if (ar) ar.style.backgroundColor = '#E4EAFF';
+}
+function resetSlotForm(){
+  document.getElementById('slotForm').reset();
+  document.getElementById('pk_id').value='';
+  document.getElementById('is_active').checked=true;
+  document.getElementById('btnSave').textContent='Add';
+  document.querySelectorAll('tr[id^="slotRow_"]').forEach(tr => tr.style.backgroundColor = '');
 }
 function editCenter(r){
   document.getElementById('pk_id').value=r.id;

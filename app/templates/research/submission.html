@@ -1,0 +1,1274 @@
+{% extends "base.html" %}
+{% block content %}
+{% if slug in ('tp_work', 'hod_report', 'dept_scheme_detail') %}
+<link rel="stylesheet" href="{{ url_for('static', filename='hau_richtext.css') }}">
+<script src="{{ url_for('static', filename='hau_richtext.js') }}"></script>
+{% endif %}
+<div class="hau-card">
+  <div class="tableheading">{{ heading }}</div>
+
+  {# ================= 1. RESEARCH PROJECT PROPOSAL DETAILS (3-TAB LIVE FORM) ================= #}
+  {% if slug == 'proposal_details' %}
+  <table class="tabbing-table" style="margin-bottom:10px;">
+    <tr>
+      <td class="tabbing-td"><a href="javascript:void(0)" id="tab_p1" class="tabgs" onclick="switchPropTab(1)">Research Proposal Details</a></td>
+      <td class="tabbing-td"><a href="javascript:void(0)" id="tab_p2" class="tabg" onclick="switchPropTab(2)">Research Member &amp; Role Details</a></td>
+      <td class="tabbing-td"><a href="javascript:void(0)" id="tab_p3" class="tabg" onclick="switchPropTab(3)">Objective Details</a></td>
+    </tr>
+  </table>
+  <form method="POST" id="subForm" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" id="subAction" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+
+    <div id="propTab1">
+      <table class="form-table">
+        <tr>
+          <td class="vtext" style="width:20%;">Category</td><td class="colon">:</td>
+          <td style="width:28%;">
+            <select name="prop_cat" id="p_cat" class="textbox w-220" required onchange="toggleSchemeSel(this.value)">
+              <option value="">Select Category</option>
+              <option value="P" selected>Research Project</option>
+              <option value="T">Technical Programme</option>
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext" style="width:20%;">Project Sr. No.</td><td class="colon">:</td>
+          <td><input type="text" name="sr_no" id="p_srno" class="textbox w-220" maxlength="50"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme Name</td><td class="colon">:</td>
+          <td>
+            <select id="p_scheme_sel" class="textbox w-200">
+              <option value="">-- Select Scheme --</option>
+              {% for s in schemes %}<option value="{{ s.id }}" data-code="{{ s.code }}">{{ s.name }}</option>{% endfor %}
+            </select>
+            <button type="button" class="button-common" style="padding:1px 7px;" onclick="addSchemeItem()">+</button>
+            <button type="button" class="button-common" style="padding:1px 7px;" onclick="remSchemeItem()">-</button>
+          </td>
+          <td class="vtext">Selected Scheme(s)</td><td class="colon">:</td>
+          <td>
+            <textarea name="scheme_names" id="p_scheme_names" class="textbox w-220" rows="2" readonly placeholder="Click + to Add, - to Remove"></textarea>
+            <input type="hidden" name="scheme_codes" id="p_scheme_codes">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Project Title</td><td class="colon">:</td>
+          <td><input type="text" name="research_title" id="p_title" class="textbox w-220" maxlength="250" required> <span class="required-star">*</span></td>
+          <td class="vtext">Researcher Name</td><td class="colon">:</td>
+          <td><input type="text" name="researcher_name" id="p_res" class="textbox w-220" maxlength="50" required> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Research Category</td><td class="colon">:</td>
+          <td>
+            <select name="rc_id" id="p_rc" class="textbox w-220" required>
+              <option value="">-- Select Research Category --</option>
+              {% for c in research_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext">Committee</td><td class="colon">:</td>
+          <td>
+            <select name="committee_id" id="p_comm" class="textbox w-220" required>
+              <option value="">-- Select Committee --</option>
+              {% for c in committees %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Implementation Department</td><td class="colon">:</td>
+          <td>
+            <select name="impl_dept" id="p_idept" class="textbox w-220" required>
+              <option value="">-- Select Implementation Department --</option>
+              {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext">Implementation Agency</td><td class="colon">:</td>
+          <td>
+            <select name="agency_id" id="p_ag" class="textbox w-220">
+              <option value="">-- Select Implementation Agency --</option>
+              {% for a in agencies %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">ICAR Code No.</td><td class="colon">:</td>
+          <td><input type="text" name="icar_code" id="p_icar" class="textbox w-220" maxlength="20" disabled></td>
+          <td class="vtext">Research Duration</td><td class="colon">:</td>
+          <td><input type="text" name="duration" id="p_dur" class="textbox w-220" maxlength="30"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Research Starting Date</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="start_date" id="p_sdate" class="textbox w-180 flatpickr-input" maxlength="10" placeholder="dd/mm/yyyy" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('p_sdate').focus()">
+            <span class="required-star">*</span>
+          </td>
+          <td class="vtext">Research Completion Date</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="comp_date" id="p_cdate" class="textbox w-180 flatpickr-input" maxlength="10" placeholder="dd/mm/yyyy">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('p_cdate').focus()">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Season</td><td class="colon">:</td>
+          <td>
+            <select name="season" id="p_season" class="textbox w-220">
+              <option value="">Select Season</option>
+              {% for s in seasons %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Research Location Name</td><td class="colon">:</td>
+          <td>
+            <select name="center_id" id="p_rcenter" class="textbox w-220">
+              <option value="">-- Select Location --</option>
+              {% for r in research_centers %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Division Section/Name</td><td class="colon">:</td>
+          <td><input type="text" name="division" id="p_div" class="textbox w-220" maxlength="50"></td>
+          <td class="vtext">Total Budget Outlay(Rs.)</td><td class="colon">:</td>
+          <td><input type="text" name="total_budget" id="p_bud" class="textbox w-220" maxlength="12" oninput="this.value=this.value.replace(/[^0-9.]/g,'')"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Project Location</td><td class="colon">:</td>
+          <td>
+            <select name="proj_loc" id="p_loc" class="textbox w-220" onchange="loadSectorsByDept(this.value, 'p_rs')">
+              <option value="">-- Select Department --</option>
+              {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext">Research Sector</td><td class="colon">:</td>
+          <td>
+            <select name="rs_id" id="p_rs" class="textbox w-220">
+              <option value="">-- Select Research Sector --</option>
+              {% for s in research_sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Experimentation involves Laboratory animals?</td><td class="colon">:</td>
+          <td>
+            <label style="margin-right:14px;"><input type="radio" name="lab_animals" value="NO" checked> NO</label>
+            <label><input type="radio" name="lab_animals" value="YES"> YES</label>
+          </td>
+          <td class="vtext">Treatments Details</td><td class="colon">:</td>
+          <td><textarea name="treatments" id="p_treat" class="textbox w-220" rows="2" maxlength="1500"></textarea></td>
+        </tr>
+        <tr>
+          <td class="vtext">District</td><td class="colon">:</td>
+          <td>
+            <select id="p_dist_sel" class="textbox w-180">
+              <option value="">-- Select District --</option>
+              {% for d in districts %}<option value="{{ d.name }}">{{ d.name }}</option>{% endfor %}
+            </select>
+            <button type="button" class="button-common" style="padding:1px 7px;" onclick="addDistItem()">+</button>
+            <button type="button" class="button-common" style="padding:1px 7px;" onclick="remDistItem()">-</button>
+            <div style="margin-top:4px;">
+              <textarea name="districts_txt" id="p_dist_txt" class="textbox w-220" rows="2" readonly placeholder="Click on + to Add, - to Remove" maxlength="250"></textarea>
+            </div>
+          </td>
+          <td class="vtext">Research Description</td><td class="colon">:</td>
+          <td><textarea name="description" id="p_desc" class="textbox w-220" rows="3"></textarea></td>
+        </tr>
+        <tr>
+          <td class="vtext">Proposed funding Agencies</td><td class="colon">:</td>
+          <td><textarea name="proposed_funding" id="p_prop" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+          <td class="vtext">Upload Files</td><td class="colon">:</td>
+          <td>
+            <div style="font-size:11px;margin-bottom:3px;">Animal Ethics: <input type="file" name="file_aeac" accept=".pdf,.doc,.docx"></div>
+            <div style="font-size:11px;margin-bottom:3px;">Member &amp; Cost: <input type="file" name="file_mom" accept=".pdf,.doc,.docx"></div>
+            <div style="font-size:11px;">Object Details: <input type="file" name="file_obj" accept=".pdf,.doc,.docx"></div>
+            <div style="color:#b91c1c;font-size:11px;margin-top:3px;">Note:[Pdf and word File Only And Should Not Be More Than 2MB]</div>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <div id="propTab2" style="display:none;">
+      <div class="tablesubheading">Research Member &amp; Role Details:</div>
+      <div style="overflow-x:auto;">
+        <table class="table-grid-view" id="propEmpGrid">
+          <thead>
+            <tr>
+              <th>SNo.</th><th>Employee</th><th>Salary</th><th>Pay scale</th><th>Designation</th><th>Role</th><th>From Date</th><th>To Date</th><th>Remarks</th><th>Delete</th>
+            </tr>
+          </thead>
+          <tbody id="propEmpBody"></tbody>
+        </table>
+      </div>
+      <div style="text-align:right;margin:6px 0;"><button type="button" class="button-common" onclick="addPropEmpRow()">ADD Member</button></div>
+    </div>
+
+    <div id="propTab3" style="display:none;">
+      <div class="tablesubheading">Objective/Experiment Details</div>
+      <div style="overflow-x:auto;">
+        <table class="table-grid-view" id="propObjGrid">
+          <thead>
+            <tr>
+              <th>SNo.</th><th>Year</th><th>Season</th><th>Objective/Experiments Details</th><th>Remarks</th><th>Publication</th><th>Delete</th>
+            </tr>
+          </thead>
+          <tbody id="propObjBody"></tbody>
+        </table>
+      </div>
+      <div style="text-align:right;margin:6px 0;"><button type="button" class="button-common" onclick="addPropObjRow()">Add Objective</button></div>
+    </div>
+
+    <div style="text-align:center;margin:10px 0;">
+      <button type="submit" class="button-common" onclick="document.getElementById('subAction').value='SAVE'">SAVE</button>
+      <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value=''">RESET</button>
+      <button type="submit" class="button-common" onclick="document.getElementById('subAction').value='SUBMIT'">SUBMIT</button>
+    </div>
+  </form>
+
+  {# ================= 2. MEETING DETAIL (LIVE BIT-BY-BIT PARITY) ================= #}
+  {% elif slug == 'meeting_detail' %}
+  <form method="POST" id="subForm" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" id="subAction" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Committee</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="committee_id" id="m_comm" class="textbox w-220" required>
+            <option value="">-- Select Committee --</option>
+            {% for c in committees %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td colspan="3"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Department/Section name</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" id="m_dept" class="textbox w-220" required onchange="loadMeetingDeptProposals(this.value)">
+            <option value="">-- Select Implementation Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Meeting title</td><td class="colon">:</td>
+        <td><input type="text" name="meeting_title" id="m_title" class="textbox w-220" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Meeting No.</td><td class="colon">:</td>
+        <td><input type="text" name="meeting_no" id="m_no" class="textbox w-220" maxlength="90" required> <span class="required-star">*</span></td>
+        <td class="vtext">Venue</td><td class="colon">:</td>
+        <td><input type="text" name="venue" id="m_venue" class="textbox w-220" maxlength="90"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Meeting Convener</td><td class="colon">:</td>
+        <td><input type="text" name="convener" id="m_conv" class="textbox w-220" maxlength="90"></td>
+        <td class="vtext">Meeting Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="meeting_date" id="m_date" class="textbox w-150 flatpickr-input" value="{{ today_dmy }}" readonly>
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('m_date').focus()">
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Upload Research Files</td><td class="colon">:</td>
+        <td colspan="4">
+          <input type="file" name="research_file" id="m_res_file" accept=".pdf">
+          <span id="anchorPath" style="margin-left:10px;font-size:12px;"></span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="6" style="padding:2px 6px 6px 6px;">
+          <span style="color:#b91c1c;font-weight:700;font-size:12px;">Note:[Pdf File Only And Should Not Be More Than 2MB]</span>
+        </td>
+      </tr>
+      <tr id="gvMemberRow" style="display:none;">
+        <td colspan="6" style="padding:8px 0;">
+          <div style="max-height:280px;overflow-y:auto;border:1px solid #d4d4d4;">
+            <table class="table-grid-view" id="gvmember" style="margin:0;">
+              <thead>
+                <tr>
+                  <th style="width:5%;">S.No.</th>
+                  <th style="width:5%;"><input type="checkbox" id="m_chkAll" onclick="document.querySelectorAll('#gvMemberBody .mr-chk:not(:disabled)').forEach(c=>c.checked=this.checked)"></th>
+                  <th style="width:36%;">Research Title <span class="required-star">*</span></th>
+                  <th style="width:24%;">Researcher Name <span class="required-star">*</span></th>
+                  <th style="width:30%;">Comments</th>
+                </tr>
+              </thead>
+              <tbody id="gvMemberBody"></tbody>
+            </table>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Meeting Description</td><td class="colon">:</td>
+        <td colspan="4"><textarea name="description" id="m_desc" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td colspan="4"><textarea name="remarks" id="m_rem" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Meeting Status</td><td class="colon">:</td>
+        <td colspan="4">
+          <label style="margin-right:16px;"><input type="radio" name="meeting_status" id="m_st_A" value="A" checked onchange="toggleMeetingStatusCmt()"> Approve</label>
+          <label style="margin-right:16px;"><input type="radio" name="meeting_status" id="m_st_R" value="R" onchange="toggleMeetingStatusCmt()"> Reject</label>
+          <label><input type="radio" name="meeting_status" id="m_st_C" value="C" onchange="toggleMeetingStatusCmt()"> Approve with comment</label>
+          <div id="m_status_cmt_wrap" style="display:none;margin-top:6px;">
+            <input type="text" name="status_comment" id="m_status_cmt" class="textbox w-250" maxlength="250" placeholder="Enter Comments Here">
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Upload MOM</td><td class="colon">:</td>
+        <td colspan="4">
+          <input type="file" name="mom_file" id="m_mom_file" accept=".pdf">
+          <span id="HyperLink1" style="margin-left:10px;font-size:12px;"></span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="6" style="padding:2px 6px 6px 6px;">
+          <span style="color:#b91c1c;font-weight:700;font-size:12px;">Note:[Pdf File Only And Should Not Be More Than 2MB]</span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common" onclick="document.getElementById('subAction').value='SAVE'">SAVE</button>
+          <button type="submit" class="button-common" onclick="document.getElementById('subAction').value='SUBMIT'">SUBMIT</button>
+          <button type="button" class="button-common" onclick="resetMeetingForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 3. SUBMISSION TO DR ================= #}
+  {% elif slug == 'submission_to_dr' %}
+  <form method="POST" id="subForm" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" id="subAction" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Research Title</td><td class="colon">:</td>
+        <td style="width:32%;">
+          <select name="research_id" id="dr_rid" class="textbox w-250" required onchange="fillProjectMeta(this.value, 'dr_res', 'dr_chk')">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Researcher Name</td><td class="colon">:</td>
+        <td><input type="text" id="dr_res" class="textbox w-220" disabled></td>
+      </tr>
+      <tr>
+        <td class="vtext">Approved by Committe</td><td class="colon">:</td>
+        <td colspan="4"><input type="checkbox" id="dr_chk" disabled checked></td>
+      </tr>
+      <tr>
+        <td class="vtext">HOD Name</td><td class="colon">:</td>
+        <td><input type="text" name="hod_name" id="dr_hod" class="textbox w-220" maxlength="90" required> <span class="required-star">*</span></td>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="remarks" id="dr_rem" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Upload Files</td><td class="colon">:</td>
+        <td colspan="4">
+          <input type="file" name="dr_file" accept=".pdf">
+          <span id="drDocLink" style="margin-left:10px;font-size:12px;"></span>
+          <div style="color:#b91c1c;font-size:11px;margin-top:2px;">Note:[Pdf File Only And Should Not Be More Than 2MB]</div>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common" onclick="document.getElementById('subAction').value='SAVE'">SAVE</button>
+          <button type="submit" class="button-common" onclick="document.getElementById('subAction').value='SUBMIT'">SUBMIT TO DR</button>
+          <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').textContent='SAVE';">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 4. RESEARCH APPROVAL ================= #}
+  {% elif slug == 'research_approval' %}
+  <form method="POST" id="subForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Research Title</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="research_id" class="textbox w-250" required>
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:22%;">Approved by funding Agency</td><td class="colon">:</td>
+        <td>
+          <select name="app_fa" class="textbox w-180" required>
+            <option value="">-- Select --</option><option value="Y">YES</option><option value="N">NO</option>
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Approved for initiation</td><td class="colon">:</td>
+        <td>
+          <select name="app_in" class="textbox w-180" required>
+            <option value="">-- Select --</option><option value="Y">YES</option><option value="N">NO</option>
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Entry Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="entry_date" id="ap_date" class="textbox w-180 flatpickr-input" value="{{ today_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('ap_date').focus()">
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td colspan="4"><textarea name="remarks" class="textbox w-250" rows="2" maxlength="240"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common">SAVE</button>
+          <button type="reset" class="button-common">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 5. TECHNICAL PROGRAM MEETING (OBSERVATION / ACTION TAKEN TABS) ================= #}
+  {% elif slug == 'tp_meeting' %}
+  <form method="POST" id="subForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" id="tpAction" value="SAVE_OBS">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Committee</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="committee_id" id="tp_comm" class="textbox w-220" required onchange="loadProjectsByFilter('tp_dept','tp_comm','tp_rid')">
+            <option value="">-- Select Committee --</option>
+            {% for c in committees %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:20%;">Department/Section name</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" id="tp_dept" class="textbox w-220" onchange="loadProjectsByFilter('tp_dept','tp_comm','tp_rid')">
+            <option value="">-- Select Implementation Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Name</td><td class="colon">:</td>
+        <td>
+          <select name="research_id" id="tp_rid" class="textbox w-250" required>
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Year</td><td class="colon">:</td>
+        <td>
+          <select name="year_id" id="tp_yr" class="textbox w-180" required>
+            <option value="">-- Select Year --</option>
+            {% for y in acad_sessions %}<option value="{{ y.id }}">{{ y.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+          <button type="button" id="btnTpGet" class="button-common" style="display:none;margin-left:6px;" onclick="loadObservationsForAction()">GET DETAILS</button>
+        </td>
+      </tr>
+    </table>
+
+    <table class="tabbing-table" style="margin:10px 0;">
+      <tr>
+        <td class="tabbing-td"><a href="javascript:void(0)" id="tab_obs" class="tabgs" onclick="switchTpTab(1)">Observation</a></td>
+        <td class="tabbing-td"><a href="javascript:void(0)" id="tab_act" class="tabg" onclick="switchTpTab(2)">Action TAken</a></td>
+      </tr>
+    </table>
+
+    <div id="tpTabObs">
+      <div class="tablesubheading">List of Observations/Suggestions By DR</div>
+      <table class="table-grid-view">
+        <thead><tr><th style="width:8%;">S.No.</th><th>Observation/Suggestions</th><th style="width:8%;">Delete</th></tr></thead>
+        <tbody id="obsEntryBody"></tbody>
+      </table>
+      <div style="text-align:right;margin:6px 0;"><button type="button" class="button-common" onclick="addObsRow()">ADD MORE</button></div>
+      <div style="text-align:center;">
+        <button type="submit" class="button-common" onclick="document.getElementById('tpAction').value='SAVE_OBS'">SAVE</button>
+        <button type="reset" class="button-common">RESET</button>
+      </div>
+    </div>
+
+    <div id="tpTabAct" style="display:none;">
+      <div class="tablesubheading">List of Observations/Suggestions By HOD</div>
+      <table class="table-grid-view">
+        <thead><tr><th style="width:6%;">S.No.</th><th style="width:6%;"><input type="checkbox" onclick="document.querySelectorAll('.act-chk').forEach(c=>c.checked=this.checked)"> ALL</th><th>Observation/Suggestions</th><th>Action Taken</th></tr></thead>
+        <tbody id="actEntryBody"><tr><td colspan="4" style="text-align:center;color:#666;">Select Research Name and click GET DETAILS.</td></tr></tbody>
+      </table>
+      <div style="text-align:center;margin-top:8px;">
+        <button type="submit" class="button-common" onclick="document.getElementById('tpAction').value='SAVE_ACTION'">SAVE ACTION</button>
+        <button type="reset" class="button-common">RESET ACTION</button>
+      </div>
+    </div>
+  </form>
+
+  {# ================= 6. SUBMISSION OF HOD REPORT (11 RICH-TEXT SECTIONS) ================= #}
+  {% elif slug == 'hod_report' %}
+  <form method="POST" id="subForm" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Year</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="hod_year" id="h_yr" class="textbox w-220" required>
+            <option value="">-- Select Year --</option>
+            {% for y in fin_years %}<option value="{{ y.id }}">{{ y.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Season</td><td class="colon">:</td>
+        <td>
+          <select name="season" id="h_sea" class="textbox w-220" required>
+            <option value="">-- Select Season --</option>
+            {% for s in seasons %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Department</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" id="h_dept" class="textbox w-220" required onchange="loadDeptSections(this.value, 'h_sec', '')">
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Section</td><td class="colon">:</td>
+        <td>
+          <select name="section_id" id="h_sec" class="textbox w-220"><option value="">-- Select Section --</option></select>
+        </td>
+      </tr>
+      {% for fld, lbl in [
+        ('StaffPosition', 'Staff position (Provide scheme wise and post wise details)'),
+        ('achievements', 'Achievements'),
+        ('Emerging', 'Emerging / thrust areas'),
+        ('ActionTaken', 'ACTION TAKEN REPORT ON THE PROCEEDINGS OF TECHNICAL PROGRAMME MEETING'),
+        ('ResearchProjects', 'Research projects'),
+        ('ResearchProjectsCompleted', 'RESEARCH PROJECTS COMPLETED'),
+        ('ResearchProjectsSubmitted', 'RESEARCH PROJECTS SUBMITTED'),
+        ('SchemeSummary', 'Scheme-wise summary of experiments'),
+        ('ListEquipment', "List of equipment's"),
+        ('Recommendation', 'Recommendation generated for field application'),
+        ('Protection', 'Protection of IPR instruments')
+      ] %}
+      <tr>
+        <td class="vtext" style="vertical-align:top;">{{ lbl }}</td><td class="colon" style="vertical-align:top;">:</td>
+        <td colspan="4"><textarea name="{{ fld }}" id="h_{{ fld }}" class="textbox hau-richtext" data-height="220" style="width:98%;" rows="4"></textarea></td>
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="vtext">Upload File</td><td class="colon">:</td>
+        <td colspan="4"><input type="file" name="hod_file" accept=".pdf,.doc,.docx"></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').textContent='SAVE';">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 7. TECHNICAL PROGRAM WORK ================= #}
+  {% elif slug == 'tp_work' %}
+  <form method="POST" id="subForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <input type="hidden" name="investigator" id="tw_inv_inp">
+    <input type="hidden" name="collaborator" id="tw_col_inp">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Committee</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="committee_id" id="tw_comm" class="textbox w-220" required onchange="loadProjectsByFilter('','tw_comm','tw_rid')">
+            <option value="">-- Select Committee --</option>
+            {% for c in committees %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:20%;">Research Name</td><td class="colon">:</td>
+        <td>
+          <select name="research_id" id="tw_rid" class="textbox w-250" required onchange="loadTpWorkInvestigators(this.value)">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Process</td><td class="colon">:</td>
+        <td><input type="text" name="process" id="tw_proc" class="textbox w-220" required> <span class="required-star">*</span></td>
+        <td class="vtext">Experiment No</td><td class="colon">:</td>
+        <td><input type="text" name="exp_no" id="tw_exp" class="textbox w-220" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Name of the Investigator(s)</td><td class="colon">:</td>
+        <td><span id="lblInvs" style="font-weight:600;color:#1e3a5f;"></span></td>
+        <td class="vtext">Name of the Collaborator(s)</td><td class="colon">:</td>
+        <td><span id="lblCollabs" style="font-weight:600;color:#1e3a5f;"></span></td>
+      </tr>
+      <tr>
+        <td colspan="6"><div class="tablesubheading" style="margin:6px 0;">Technical Program Work</div>
+        <textarea name="details" id="tw_dtl" class="textbox hau-richtext" data-height="420" style="width:99%;" rows="10"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="6" style="text-align:center;padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').textContent='SAVE';">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 8. TECHNICAL/RESEARCH PROGRAMME WISE PG STUDENTS LIST ================= #}
+  {% elif slug == 'pg_students_list' %}
+  <form method="POST" id="subForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Department</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="dept_id" id="pg_dept" class="textbox w-250" required>
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Admission No.</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="adm_no" id="pg_adm" class="textbox w-180" required placeholder="e.g. 2022A01D">
+          <button type="button" class="button-common" style="padding:2px 8px;" title="Search Student" onclick="lookupPgStudent()">&#128269;</button>
+        </td>
+      </tr>
+      <tr id="pgStudentInfoRow" style="display:none;">
+        <td class="vtext">Student Name</td><td class="colon">:</td>
+        <td><span id="lblStudentName" style="font-weight:600;color:#1e3a5f;"></span></td>
+        <td class="vtext">Major Advisor Name</td><td class="colon">:</td>
+        <td><span id="lblMajorAdvisorName" style="font-weight:600;color:#1e3a5f;"></span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Title of Problem</td><td class="colon">:</td>
+        <td><textarea name="title_problem" id="pg_prob" class="textbox w-250" rows="2" required></textarea> <span class="required-star">*</span></td>
+        <td class="vtext">Is Active</td><td class="colon">:</td>
+        <td><input type="checkbox" name="is_active" id="pg_act" value="1"></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').textContent='SAVE';document.getElementById('pgStudentInfoRow').style.display='none';">RESET</button>
+          <a href="{{ url_for('research.submission_page', slug='pg_students_list', print=1) }}" target="_blank" class="button-common" style="text-decoration:none;">&#128424; PRINT</a>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 9. DEPARTMENT WISE SCHEME DETAIL (6 RICH-TEXT SECTIONS) ================= #}
+  {% elif slug == 'dept_scheme_detail' %}
+  <form method="POST" id="subForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Year</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="hod_year" id="ds_yr" class="textbox w-220" required>
+            <option value="">-- Select Year --</option>
+            {% for y in fin_years %}<option value="{{ y.id }}">{{ y.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Season</td><td class="colon">:</td>
+        <td>
+          <select name="season" id="ds_sea" class="textbox w-220" required>
+            <option value="">-- Select Season --</option>
+            {% for s in seasons %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Department</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" id="ds_dept" class="textbox w-220" required onchange="loadDeptSections(this.value, 'ds_sec', '')">
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Section</td><td class="colon">:</td>
+        <td><select name="section_id" id="ds_sec" class="textbox w-220"><option value="">-- Select Section --</option></select></td>
+      </tr>
+      <tr>
+        <td class="vtext">No. and Title of Research Scheme</td><td class="colon">:</td>
+        <td>
+          <select name="scheme_id" id="ds_sch" class="textbox w-250" required>
+            <option value="">-- Select Scheme --</option>
+            {% for s in schemes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Year of Start</td><td class="colon">:</td>
+        <td><input type="text" name="year_start" id="ds_ystart" class="textbox w-220" maxlength="200" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Location</td><td class="colon">:</td>
+        <td colspan="4"><input type="text" name="location_name" id="ds_loc" class="textbox w-250" maxlength="200" required> <span class="required-star">*</span></td>
+      </tr>
+      {% for fld, lbl in [
+        ('objectives', 'Objectives'),
+        ('modifyobjectives', 'Any need to modify the objectives as per need of the state'),
+        ('budget', 'Budget'),
+        ('researchfindings', 'Salient research findings of the scheme'),
+        ('justification', 'Justification for continuation of the scheme'),
+        ('constraints', 'Constraints, if any')
+      ] %}
+      <tr>
+        <td class="vtext" style="vertical-align:top;">{{ lbl }}</td><td class="colon" style="vertical-align:top;">:</td>
+        <td colspan="4"><textarea name="{{ fld }}" id="ds_{{ fld }}" class="textbox hau-richtext" data-height="220" style="width:98%;" rows="3"></textarea></td>
+      </tr>
+      {% endfor %}
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').textContent='SAVE';">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 10. INTIMATION TO COMMITTEE MEMBERS (SMS) ================= #}
+  {% elif slug == 'intimation_members' %}
+  <form method="POST" id="subForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Committe</td><td class="colon">:</td>
+        <td>
+          <select name="committee_id" id="sms_comm" class="textbox w-250" required>
+            <option value="">-- Select Committee --</option>
+            {% for c in committees %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+          <button type="button" class="button-common" style="margin-left:8px;" onclick="loadCommitteeSmsMembers()">GET MEMBERS</button>
+          <button type="button" class="button-common" onclick="resetSmsForm()">RESET</button>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Message</td><td class="colon">:</td>
+        <td><textarea name="sms_message" id="sms_msg" class="textbox" style="width:450px;" rows="3" maxlength="200" disabled placeholder="Click GET MEMBERS to enable message box (max 200 chars)"></textarea></td>
+      </tr>
+    </table>
+    <div id="smsMembersWrap" style="display:none;margin-top:10px;">
+      <div class="tablesubheading">List of Members</div>
+      <table class="table-grid-view">
+        <thead>
+          <tr><th style="width:6%;">S.No.</th><th>Member Name</th><th>Department</th><th>Designation</th><th>Phone No.</th><th style="width:8%;"><input type="checkbox" onclick="document.querySelectorAll('.sms-chk').forEach(c=>c.checked=this.checked)"> Select</th></tr>
+        </thead>
+        <tbody id="smsMembersBody"></tbody>
+      </table>
+      <div style="text-align:center;margin-top:10px;"><button type="submit" id="btnSendSms" class="button-common">SEND</button></div>
+    </div>
+  </form>
+
+  {# ================= 11. OBJECTIVE EXPERIMENT-WISE RESULT ACHIEVED ================= #}
+  {% elif slug == 'obj_exp_result' %}
+  <form method="POST" id="subForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Research Title</td><td class="colon">:</td>
+        <td>
+          <select name="research_id" id="obj_rid" class="textbox w-400" required onchange="loadObjectivesForResult(this.value)">
+            <option value="">--Select Research Title--</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+    </table>
+    <div class="tablesubheading" style="margin-top:10px;">Objective/Experiment Details</div>
+    <table class="table-grid-view">
+      <thead><tr><th style="width:6%;">S.No.</th><th>Objective / Experiment</th><th>Result Achieved</th><th>Remarks</th></tr></thead>
+      <tbody id="objResBody"><tr><td colspan="4" style="text-align:center;color:#666;">Select a Research Title to load objectives.</td></tr></tbody>
+    </table>
+    <div style="text-align:center;margin:10px 0;">
+      <button type="submit" class="button-common">SAVE</button>
+      <button type="reset" class="button-common">RESET</button>
+    </div>
+  </form>
+
+  {# ================= 12. RESEARCH SCHEME BUDGET DETAIL ================= #}
+  {% elif slug == 'scheme_budget_detail' %}
+  <form method="POST" id="subForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Implementation Department</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="dept_id" id="sb_dept" class="textbox w-220" required onchange="loadProjectsByFilter('sb_dept','','sb_rid')">
+            <option value="">-- Select Implementation Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:20%;">Project/Experiment Title</td><td class="colon">:</td>
+        <td>
+          <select name="research_id" id="sb_rid" class="textbox w-250" required>
+            <option value="">-Select Project/Experiment Title-</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Expected Research cost(In Crores)</td><td class="colon">:</td>
+        <td><input type="text" name="expected_cost" id="sb_ecost" class="textbox w-200" maxlength="9" oninput="this.value=this.value.replace(/[^0-9.]/g,'')" required> <span class="required-star">*</span></td>
+        <td class="vtext">Select Financer Category</td><td class="colon">:</td>
+        <td>
+          <select name="fc_id" id="sb_fc" class="textbox w-220" required onchange="loadFinancersByCat(this.value, 'sb_fin', '')">
+            <option value="">-- Select Financer Category --</option>
+            {% for c in fin_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Select Financer</td><td class="colon">:</td>
+        <td>
+          <select name="financer_id" id="sb_fin" class="textbox w-220" required><option value="">-- Select Financer Name --</option></select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="cost_remarks" id="sb_rem" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Select Scheme</td><td class="colon">:</td>
+        <td>
+          <select name="scheme_id" id="sb_sch" class="textbox w-250" required>
+            <option value="">-Select Scheme-</option>
+            {% for s in schemes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td colspan="3"><button type="button" class="button-common" onclick="loadBudgetDetails()">Get Detail</button></td>
+      </tr>
+    </table>
+    <div class="tablesubheading" style="margin-top:10px;">Cost Details</div>
+    <table class="table-grid-view">
+      <thead><tr><th style="width:6%;">SNo.</th><th style="width:24%;">Year *</th><th>Cost Type *</th><th style="width:20%;">Amount *</th><th style="width:8%;">Delete</th></tr></thead>
+      <tbody id="costDtlBody"></tbody>
+    </table>
+    <div style="text-align:right;margin:6px 0;"><button type="button" class="button-common" onclick="addCostRow()">ADD Cost Detail</button></div>
+    <div style="text-align:center;">
+      <button type="submit" class="button-common">SAVE</button>
+      <button type="reset" class="button-common">RESET</button>
+    </div>
+  </form>
+  {% endif %}
+
+  {# ================= BOTTOM LIVE DATA GRID ================= #}
+  {% if slug not in ('intimation_members',) %}
+  <div class="tablesubheading" style="margin-top:16px;">{{ grid_heading }} ({{ pagination.total }} Records)</div>
+  <div style="overflow-x:auto;">
+    <table class="table-grid-view">
+      <thead>
+        <tr>
+          {% for h in cols %}<th>{{ h }}</th>{% endfor %}
+          {% if slug in ('meeting_detail','submission_to_dr','hod_report','tp_work','pg_students_list','dept_scheme_detail') %}
+            <th style="width:6%;">Edit</th><th style="width:6%;">Delete</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr id="subRow_{{ r.id }}">
+          <td style="text-align:center;">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+          {% if slug == 'proposal_details' %}
+            <td>{{ r.rno }}</td><td>{{ r.title }}</td><td>{{ r.researcher }}</td><td>{{ r.rc_name }}</td><td>{{ r.dept_name }}</td><td>{{ r.start_dt }}</td><td style="text-align:right;">{{ r.budget or '0' }}</td>
+          {% elif slug == 'meeting_detail' %}
+            <td>{{ r.committee_name }}</td><td style="text-align:center;">{{ r.mdate }}</td><td>{{ r.mno }}</td><td>{{ r.status_lbl }}</td>
+          {% elif slug == 'submission_to_dr' %}
+            <td>{{ r.title }}</td><td>{{ r.researcher }}</td><td style="text-align:center;">{{ r.approved_lbl }}</td>
+          {% elif slug == 'research_approval' %}
+            <td>{{ r.title }}</td><td style="text-align:center;">{{ r.app_fa }}</td><td style="text-align:center;">{{ r.app_in }}</td><td style="text-align:center;">{{ r.edate }}</td><td>{{ r.remarks }}</td>
+          {% elif slug == 'tp_meeting' %}
+            <td>{{ r.title }}</td><td>{{ r.obs }}</td><td>{{ r.action_taken }}</td><td style="text-align:center;">{{ r.obs_dt }}</td>
+          {% elif slug == 'hod_report' %}
+            <td>{{ r.yr_lbl }}</td><td>{{ r.season_lbl }}</td><td>{{ r.dept_name }}</td><td>{{ r.sec_name }}</td><td style="text-align:center;">{% if r.filename %}<span style="color:#1d4ed8;">{{ r.filename }}</span>{% endif %}</td>
+          {% elif slug == 'tp_work' %}
+            <td>{{ r.title }}</td><td>{{ r.process }}</td><td>{{ r.exp_no }}</td><td>{{ r.investigator }}</td><td>{{ r.collaborator }}</td><td style="text-align:center;">{{ r.dt }}</td>
+          {% elif slug == 'pg_students_list' %}
+            <td>{{ r.adm_no }}</td><td style="text-align:center;">{{ r.active_lbl }}</td><td>{{ r.dept_name }}</td><td>{{ r.student_name }}</td><td>{{ r.advisor_name }}</td><td>{{ r.title_problem }}</td>
+          {% elif slug == 'dept_scheme_detail' %}
+            <td>{{ r.yr_lbl }}</td><td>{{ r.season_lbl }}</td><td>{{ r.dept_name }}</td><td>{{ r.sec_name }}</td><td>{{ r.year_start }}</td><td>{{ r.scheme_name }}</td><td>{{ r.location_name }}</td>
+          {% elif slug == 'obj_exp_result' %}
+            <td>{{ r.title }}</td><td>{{ r.objective }}</td><td>{{ r.result_achieved }}</td><td>{{ r.remarks }}</td>
+          {% elif slug == 'scheme_budget_detail' %}
+            <td>{{ r.title }}</td><td>{{ r.yr }}</td><td>{{ r.cost_type }}</td><td style="text-align:right;">{{ r.amount or '0' }}</td>
+          {% endif %}
+          {% if slug in ('meeting_detail','submission_to_dr','hod_report','tp_work','pg_students_list','dept_scheme_detail') %}
+            <td style="text-align:center;"><a href="javascript:void(0)" onclick='editSubRow({{ r|tojson }})' title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+            <td style="text-align:center;">
+              <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this record?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="DELETE">
+                <input type="hidden" name="pk_id" value="{{ r.id }}">
+                <button type="submit" style="background:none;border:none;cursor:pointer;padding:0;" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></button>
+              </form>
+            </td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="12" style="text-align:center;color:#666;padding:12px;">No records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+  {% endif %}
+</div>
+
+<script>
+const SLUG = {{ slug|tojson }};
+const FIN_YEARS = {{ (fin_years or [])|tojson }};
+const SEASONS = {{ (seasons or [])|tojson }};
+const ROLES = {{ (roles or [])|tojson }};
+const DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+
+function switchPropTab(n) {
+  [1, 2, 3].forEach(i => {
+    document.getElementById('propTab' + i).style.display = i === n ? 'block' : 'none';
+    document.getElementById('tab_p' + i).className = i === n ? 'tabgs' : 'tabg';
+  });
+}
+function toggleSchemeSel(v) {
+  const s = document.getElementById('p_scheme_sel');
+  if (s) s.disabled = (v !== 'T');
+}
+function addSchemeItem() {
+  const s = document.getElementById('p_scheme_sel'), ta = document.getElementById('p_scheme_names');
+  if (!s || !s.value) return;
+  const txt = s.options[s.selectedIndex].text;
+  const cur = ta.value ? ta.value.split('\n') : [];
+  if (!cur.includes(txt)) { cur.push(txt); ta.value = cur.join('\n'); }
+}
+function remSchemeItem() {
+  const ta = document.getElementById('p_scheme_names');
+  const cur = ta.value ? ta.value.split('\n') : [];
+  cur.pop(); ta.value = cur.join('\n');
+}
+function addDistItem() {
+  const s = document.getElementById('p_dist_sel'), ta = document.getElementById('p_dist_txt');
+  if (!s || !s.value) return;
+  const cur = ta.value ? ta.value.split(', ').filter(Boolean) : [];
+  if (!cur.includes(s.value)) { cur.push(s.value); ta.value = cur.join(', '); }
+}
+function remDistItem() {
+  const ta = document.getElementById('p_dist_txt');
+  const cur = ta.value ? ta.value.split(', ').filter(Boolean) : [];
+  cur.pop(); ta.value = cur.join(', ');
+}
+function addPropEmpRow() {
+  const tb = document.getElementById('propEmpBody'); if (!tb) return;
+  const idx = tb.children.length + 1;
+  let rOpts = '<option value="">-- Select Role Name --</option>';
+  ROLES.forEach(r => rOpts += `<option value="${r.id}">${r.name}</option>`);
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td style="text-align:center;">${idx}</td><td><input type="text" name="emp_name[]" class="textbox" style="width:140px;" placeholder="Member Name"></td><td><input type="text" class="textbox" style="width:70px;" disabled></td><td><input type="text" class="textbox" style="width:80px;" disabled></td><td><input type="text" class="textbox" style="width:100px;" disabled></td><td><select name="emp_role[]" class="textbox">${rOpts}</select></td><td><input type="text" name="emp_from[]" class="textbox" style="width:85px;" placeholder="dd/mm/yyyy"></td><td><input type="text" name="emp_to[]" class="textbox" style="width:85px;" placeholder="dd/mm/yyyy"></td><td><input type="text" name="emp_rem[]" class="textbox" style="width:120px;"></td><td style="text-align:center;"><a href="javascript:void(0)" onclick="if(this.closest('tbody').children.length>1)this.closest('tr').remove()"><img src="${DEL_ICON}" alt="Del"></a></td>`;
+  tb.appendChild(tr);
+}
+function addPropObjRow() {
+  const tb = document.getElementById('propObjBody'); if (!tb) return;
+  const idx = tb.children.length + 1;
+  let yOpts = '<option value="">-- Select Year --</option>';
+  FIN_YEARS.forEach(y => yOpts += `<option value="${y.id}">${y.name}</option>`);
+  let sOpts = '<option value="">Select Season</option>';
+  SEASONS.forEach(s => sOpts += `<option value="${s.id}">${s.name}</option>`);
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td style="text-align:center;">${idx}</td><td><select name="obj_yr[]" class="textbox">${yOpts}</select></td><td><select name="obj_sea[]" class="textbox">${sOpts}</select></td><td><textarea name="obj_txt[]" class="textbox" rows="2" style="width:220px;"></textarea></td><td><textarea name="obj_rem[]" class="textbox" rows="2" style="width:140px;"></textarea></td><td><textarea name="obj_pub[]" class="textbox" rows="2" style="width:140px;"></textarea></td><td style="text-align:center;"><a href="javascript:void(0)" onclick="if(this.closest('tbody').children.length>1)this.closest('tr').remove()"><img src="${DEL_ICON}" alt="Del"></a></td>`;
+  tb.appendChild(tr);
+}
+async function loadSectorsByDept(deptId, targetId) {
+  const sel = document.getElementById(targetId); if (!sel) return;
+  sel.innerHTML = '<option value="">-- Select Research Sector --</option>';
+  if (!deptId) return;
+  const data = await (await fetch('/research/api/sectors_by_dept?dept_id=' + encodeURIComponent(deptId))).json();
+  data.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
+}
+async function loadDeptSections(deptId, targetId, selectedVal) {
+  const sel = document.getElementById(targetId); if (!sel) return;
+  sel.innerHTML = '<option value="">-- Select Section --</option>';
+  if (!deptId) return;
+  const data = await (await fetch('/research/api/dept_sections?dept_id=' + encodeURIComponent(deptId))).json();
+  data.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; if (String(s.id)===String(selectedVal)) o.selected=true; sel.appendChild(o); });
+}
+async function loadFinancersByCat(fcId, targetId, selectedVal) {
+  const sel = document.getElementById(targetId); if (!sel) return;
+  sel.innerHTML = '<option value="">-- Select Financer Name --</option>';
+  if (!fcId) return;
+  const data = await (await fetch('/research/api/financers_by_cat?fc_id=' + encodeURIComponent(fcId))).json();
+  data.forEach(f => { const o = document.createElement('option'); o.value = f.id; o.textContent = f.name; if (String(f.id)===String(selectedVal)) o.selected=true; sel.appendChild(o); });
+}
+async function loadProjectsByFilter(deptElId, commElId, targetId) {
+  const did = deptElId ? (document.getElementById(deptElId) || {}).value || '' : '';
+  const cid = commElId ? (document.getElementById(commElId) || {}).value || '' : '';
+  const sel = document.getElementById(targetId); if (!sel) return;
+  sel.innerHTML = '<option value="">-- Select Research Title --</option>';
+  const data = await (await fetch(`/research/api/projects_by_filter?dept_id=${encodeURIComponent(did)}&committee_id=${encodeURIComponent(cid)}`)).json();
+  data.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); });
+}
+async function fillProjectMeta(rid, resInputId, chkId) {
+  if (!rid) return;
+  const d = await (await fetch('/research/api/project_info/' + rid)).json();
+  if (document.getElementById(resInputId)) document.getElementById(resInputId).value = d.researcher || '';
+  if (document.getElementById(chkId)) document.getElementById(chkId).checked = true;
+}
+async function loadTpWorkInvestigators(rid) {
+  if (!rid) return;
+  const d = await (await fetch('/research/api/project_info/' + rid)).json();
+  document.getElementById('lblInvs').textContent = d.investigators || '';
+  document.getElementById('lblCollabs').textContent = d.collaborators || '';
+  document.getElementById('tw_inv_inp').value = d.investigators || '';
+  document.getElementById('tw_col_inp').value = d.collaborators || '';
+}
+function switchTpTab(n) {
+  document.getElementById('tpTabObs').style.display = n === 1 ? 'block' : 'none';
+  document.getElementById('tpTabAct').style.display = n === 2 ? 'block' : 'none';
+  document.getElementById('tab_obs').className = n === 1 ? 'tabgs' : 'tabg';
+  document.getElementById('tab_act').className = n === 2 ? 'tabgs' : 'tabg';
+  document.getElementById('btnTpGet').style.display = n === 2 ? 'inline-block' : 'none';
+}
+function addObsRow() {
+  const tb = document.getElementById('obsEntryBody'); if (!tb) return;
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td style="text-align:center;">${tb.children.length+1}</td><td><input type="text" name="obs_item[]" class="textbox" style="width:98%;"></td><td style="text-align:center;"><a href="javascript:void(0)" onclick="if(this.closest('tbody').children.length>1)this.closest('tr').remove()"><img src="${DEL_ICON}" alt="Del"></a></td>`;
+  tb.appendChild(tr);
+}
+async function loadObservationsForAction() {
+  const cid = document.getElementById('tp_comm').value, rid = document.getElementById('tp_rid').value, yr = document.getElementById('tp_yr').value;
+  const rows = await (await fetch(`/research/api/observations?committee_id=${cid}&research_id=${rid}&year=${yr}`)).json();
+  const tb = document.getElementById('actEntryBody');
+  tb.innerHTML = rows.length ? '' : '<tr><td colspan="4" style="text-align:center;color:#666;">No observations found for this project.</td></tr>';
+  rows.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td style="text-align:center;">${i+1}<input type="hidden" name="oa_id[]" value="${r.id}"></td><td style="text-align:center;"><input type="checkbox" class="act-chk" checked></td><td><input type="text" class="textbox" style="width:98%;" value="${(r.obs||'').replace(/"/g,'&quot;')}" disabled></td><td><input type="text" name="oa_action[]" class="textbox" style="width:98%;" value="${(r.action_taken||'').replace(/"/g,'&quot;')}"></td>`;
+    tb.appendChild(tr);
+  });
+}
+async function lookupPgStudent() {
+  const adm = (document.getElementById('pg_adm') || {}).value || '';
+  if (!adm.trim()) { alert('Please enter Admission No.'); return; }
+  const d = await (await fetch('/research/api/pg_student_lookup?adm_no=' + encodeURIComponent(adm.trim()))).json();
+  const row = document.getElementById('pgStudentInfoRow');
+  if (d && d.student_name) {
+    document.getElementById('lblStudentName').textContent = d.student_name;
+    document.getElementById('lblMajorAdvisorName').textContent = d.advisor_name || '-';
+    row.style.display = 'table-row';
+  } else {
+    alert('No PG/PhD student found for Admission No. ' + adm);
+    row.style.display = 'none';
+  }
+}
+async function loadCommitteeSmsMembers() {
+  const cid = document.getElementById('sms_comm').value;
+  if (!cid) { alert('Please select Committee.'); return; }
+  const rows = await (await fetch('/research/api/committee_sms_members?committee_id=' + cid)).json();
+  document.getElementById('sms_msg').disabled = false;
+  document.getElementById('smsMembersWrap').style.display = 'block';
+  const tb = document.getElementById('smsMembersBody');
+  tb.innerHTML = rows.length ? '' : '<tr><td colspan="6" style="text-align:center;color:#666;">No active members found.</td></tr>';
+  rows.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td style="text-align:center;">${i+1}</td><td>${r.name}</td><td>${r.dept}</td><td>${r.desg}</td><td>${r.phone||''}</td><td style="text-align:center;"><input type="checkbox" class="sms-chk" name="sel_member[]" value="${r.id}"></td>`;
+    tb.appendChild(tr);
+  });
+}
+function resetSmsForm() {
+  document.getElementById('sms_comm').value = '';
+  document.getElementById('sms_msg').value = '';
+  document.getElementById('sms_msg').disabled = true;
+  document.getElementById('smsMembersWrap').style.display = 'none';
+}
+async function loadObjectivesForResult(rid) {
+  const tb = document.getElementById('objResBody'); if (!tb) return;
+  if (!rid) { tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#666;">Select a Research Title to load objectives.</td></tr>'; return; }
+  const d = await (await fetch('/research/api/project_info/' + rid)).json();
+  const objs = d.objectives || [];
+  tb.innerHTML = objs.length ? '' : '<tr><td colspan="4" style="text-align:center;color:#666;">No objectives found for this project.</td></tr>';
+  objs.forEach((o, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td style="text-align:center;">${i+1}<input type="hidden" name="act_id[]" value="${o.id}"></td><td>${o.objective}</td><td><textarea name="result_achieved[]" class="textbox" rows="2" style="width:96%;">${o.result_achieved||''}</textarea></td><td><textarea name="act_remarks[]" class="textbox" rows="2" style="width:96%;">${o.remarks||''}</textarea></td>`;
+    tb.appendChild(tr);
+  });
+}
+function addCostRow(c) {
+  const tb = document.getElementById('costDtlBody'); if (!tb) return;
+  const r = c || {};
+  let yOpts = '<option value="">-- Select Year --</option>';
+  FIN_YEARS.forEach(y => yOpts += `<option value="${y.id}" ${String(y.id)===String(r.yr||'')?'selected':''}>${y.name}</option>`);
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td style="text-align:center;">${tb.children.length+1}</td><td><select name="cost_year[]" class="textbox" style="width:96%;">${yOpts}</select></td><td><input type="text" name="cost_type[]" class="textbox" style="width:96%;" maxlength="50" value="${(r.cost_type||'').replace(/"/g,'&quot;')}"></td><td><input type="text" name="cost_amt[]" class="textbox" style="width:94%;" maxlength="11" value="${r.amount||''}" oninput="this.value=this.value.replace(/[^0-9.]/g,'')"></td><td style="text-align:center;"><a href="javascript:void(0)" onclick="if(this.closest('tbody').children.length>1)this.closest('tr').remove()"><img src="${DEL_ICON}" alt="Del"></a></td>`;
+  tb.appendChild(tr);
+}
+async function loadBudgetDetails() {
+  const rid = document.getElementById('sb_rid').value;
+  if (!rid) { alert('Please select Project/Experiment Title.'); return; }
+  const d = await (await fetch('/research/api/project_info/' + rid)).json();
+  document.getElementById('sb_ecost').value = d.expected_cost || '';
+  document.getElementById('sb_rem').value = d.cost_remarks || '';
+  if (d.fc_id) { document.getElementById('sb_fc').value = d.fc_id; await loadFinancersByCat(d.fc_id, 'sb_fin', d.fid || ''); }
+  if (d.scheme_id) document.getElementById('sb_sch').value = d.scheme_id;
+  const tb = document.getElementById('costDtlBody'); tb.innerHTML = '';
+  if (d.costs && d.costs.length) d.costs.forEach(c => addCostRow(c)); else addCostRow();
+}
+function toggleMeetingStatusCmt() {
+  const c = document.getElementById('m_st_C');
+  const w = document.getElementById('m_status_cmt_wrap');
+  if (w) w.style.display = (c && c.checked) ? 'block' : 'none';
+}
+function renderMeetingFiles(containerId, filesList) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (!filesList || !filesList.length) { el.innerHTML = ''; return; }
+  el.innerHTML = filesList.map(f =>
+    `<a href="/research/meeting/file/${f.id}" target="_blank" style="color:#1d4ed8;font-weight:600;text-decoration:underline;margin-right:10px;">&#128196; ${f.orig_name || f.stored_name}</a>`
+  ).join('');
+}
+function renderMeetingSubGrid(items, isEditMode) {
+  const row = document.getElementById('gvMemberRow');
+  const tb = document.getElementById('gvMemberBody');
+  if (!row || !tb) return;
+  row.style.display = 'table-row';
+  tb.innerHTML = '';
+  if (!items || !items.length) {
+    tb.innerHTML = `<tr><td style="text-align:center;">1</td><td style="text-align:center;"><input type="checkbox" class="mr-chk"></td><td><select class="textbox" style="width:98%;" disabled><option>-- Select Research Title --</option></select></td><td><input type="text" class="textbox" style="width:96%;" disabled></td><td><input type="text" class="textbox" style="width:96%;" maxlength="250"></td></tr>`;
+    return;
+  }
+  items.forEach((it, i) => {
+    const tr = document.createElement('tr');
+    const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+    tr.innerHTML = `
+      <td style="text-align:center;">${i + 1}
+        <input type="hidden" name="mr_dtlid[]" value="${it.dtl_id || 0}">
+        <input type="hidden" name="mr_resid[]" value="${it.res_id || it.id || 0}">
+      </td>
+      <td style="text-align:center;">
+        <input type="checkbox" class="mr-chk" name="mr_checked[]" value="${it.res_id || it.id || 0}" ${isEditMode ? 'checked disabled' : ''}>
+      </td>
+      <td><select class="textbox" style="width:98%;" disabled><option selected>${esc(it.title || it.name)}</option></select></td>
+      <td><input type="text" class="textbox" style="width:96%;" value="${esc(it.researcher)}" disabled></td>
+      <td><input type="text" name="mr_comment[]" class="textbox" style="width:96%;" maxlength="250" value="${esc(it.remarks || '')}"></td>
+    `;
+    tb.appendChild(tr);
+  });
+}
+async function loadMeetingDeptProposals(deptId) {
+  if (document.getElementById('pk_id').value) return;
+  if (!deptId) { document.getElementById('gvMemberRow').style.display = 'none'; return; }
+  const data = await (await fetch('/research/api/projects_by_filter?dept_id=' + encodeURIComponent(deptId))).json();
+  renderMeetingSubGrid(data.slice(0, 40), false);
+}
+function resetMeetingForm() {
+  document.getElementById('subForm').reset();
+  document.getElementById('pk_id').value = '';
+  document.getElementById('btnSave').textContent = 'SAVE';
+  document.getElementById('m_date').value = {{ today_dmy|tojson }};
+  document.getElementById('m_st_A').checked = true;
+  toggleMeetingStatusCmt();
+  renderMeetingFiles('anchorPath', []);
+  renderMeetingFiles('HyperLink1', []);
+  renderMeetingSubGrid([], false);
+  document.querySelectorAll('tr[id^="subRow_"]').forEach(tr => tr.style.backgroundColor = '');
+}
+async function editSubRow(r) {
+  if (document.getElementById('pk_id')) document.getElementById('pk_id').value = r.id || '';
+  if (document.getElementById('btnSave')) document.getElementById('btnSave').textContent = 'UPDATE';
+  document.querySelectorAll('tr[id^="subRow_"]').forEach(tr => tr.style.backgroundColor = '');
+  const activeTr = document.getElementById('subRow_' + r.id);
+  if (activeTr) activeTr.style.backgroundColor = '#E4EAFF';
+  if (SLUG === 'meeting_detail') {
+    document.getElementById('m_comm').value = r.committee_id || '';
+    document.getElementById('m_dept').value = r.dept_id || '';
+    document.getElementById('m_title').value = r.mtitle || '';
+    document.getElementById('m_no').value = r.mno || '';
+    document.getElementById('m_venue').value = r.venue || '';
+    document.getElementById('m_conv').value = r.convener || '';
+    document.getElementById('m_date').value = r.mdate || '';
+    document.getElementById('m_desc').value = r.mdesc || '';
+    document.getElementById('m_rem').value = r.remarks || '';
+    const st = (r.status_code || 'A').trim().toUpperCase();
+    if (st === 'R') document.getElementById('m_st_R').checked = true;
+    else if (st === 'C') document.getElementById('m_st_C').checked = true;
+    else document.getElementById('m_st_A').checked = true;
+    document.getElementById('m_status_cmt').value = r.status_comment || '';
+    toggleMeetingStatusCmt();
+    const dtl = await (await fetch('/research/api/meeting_detail/' + r.id)).json();
+    renderMeetingSubGrid(dtl.research_items || [], true);
+    renderMeetingFiles('anchorPath', dtl.research_files || []);
+    renderMeetingFiles('HyperLink1', dtl.mom_files || []);
+  } else if (SLUG === 'submission_to_dr') {
+    const drSel = document.getElementById('dr_rid');
+    const ridStr = String(r.research_id || '');
+    if (ridStr && !Array.from(drSel.options).some(o => String(o.value) === ridStr)) {
+      const opt = document.createElement('option');
+      opt.value = ridStr; opt.textContent = r.title || ('Research #' + ridStr);
+      drSel.appendChild(opt);
+    }
+    drSel.value = ridStr;
+    document.getElementById('dr_res').value = r.researcher || '';
+    document.getElementById('dr_chk').checked = true;
+    document.getElementById('dr_hod').value = r.hod || '';
+    document.getElementById('dr_rem').value = r.remarks || '';
+    const dLink = document.getElementById('drDocLink');
+    if (dLink) {
+      dLink.innerHTML = r.doc_name ? `<span style="color:#1d4ed8;font-weight:600;">&#128196; ${r.doc_name}</span>` : '';
+    }
+  } else if (SLUG === 'hod_report') {
+    document.getElementById('h_yr').value = r.hod_year || '';
+    document.getElementById('h_sea').value = r.season_id || '';
+    document.getElementById('h_dept').value = r.dept_id || '';
+    await loadDeptSections(r.dept_id || '', 'h_sec', r.sec_id || '');
+    ['StaffPosition','achievements','Emerging','ActionTaken','ResearchProjects','ResearchProjectsCompleted','ResearchProjectsSubmitted','SchemeSummary','ListEquipment','Recommendation','Protection'].forEach(f => {
+      if (window.HauRichText) HauRichText.setValue('h_' + f, r[f] || '');
+      else if (document.getElementById('h_' + f)) document.getElementById('h_' + f).value = r[f] || '';
+    });
+  } else if (SLUG === 'tp_work') {
+    document.getElementById('tw_comm').value = r.committee_id || '';
+    document.getElementById('tw_rid').value = r.research_id || '';
+    document.getElementById('tw_proc').value = r.process || '';
+    document.getElementById('tw_exp').value = r.exp_no || '';
+    document.getElementById('lblInvs').textContent = r.investigator || '';
+    document.getElementById('lblCollabs').textContent = r.collaborator || '';
+    if (window.HauRichText) HauRichText.setValue('tw_dtl', r.details || '');
+    else document.getElementById('tw_dtl').value = r.details || '';
+  } else if (SLUG === 'pg_students_list') {
+    document.getElementById('pg_dept').value = r.dept_id || '';
+    document.getElementById('pg_adm').value = r.adm_no || '';
+    document.getElementById('pg_prob').value = r.title_problem || '';
+    document.getElementById('pg_act').checked = !!r.is_active;
+    document.getElementById('lblStudentName').textContent = r.student_name || '';
+    document.getElementById('lblMajorAdvisorName').textContent = r.advisor_name || '';
+    document.getElementById('pgStudentInfoRow').style.display = 'table-row';
+  } else if (SLUG === 'dept_scheme_detail') {
+    document.getElementById('ds_yr').value = r.hod_year || '';
+    document.getElementById('ds_sea').value = r.season_id || '';
+    document.getElementById('ds_dept').value = r.dept_id || '';
+    await loadDeptSections(r.dept_id || '', 'ds_sec', r.sec_id || '');
+    document.getElementById('ds_sch').value = r.scheme_id || '';
+    document.getElementById('ds_ystart').value = r.year_start || '';
+    document.getElementById('ds_loc').value = r.location_name || '';
+    ['objectives','modifyobjectives','budget','researchfindings','justification','constraints'].forEach(f => {
+      if (window.HauRichText) HauRichText.setValue('ds_' + f, r[f] || '');
+      else if (document.getElementById('ds_' + f)) document.getElementById('ds_' + f).value = r[f] || '';
+    });
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (SLUG === 'proposal_details') { toggleSchemeSel('P'); addPropEmpRow(); addPropObjRow(); }
+  if (SLUG === 'tp_meeting') addObsRow();
+  if (SLUG === 'scheme_budget_detail') addCostRow();
+  if (window.flatpickr) {
+    document.querySelectorAll('.flatpickr-input').forEach(el => flatpickr(el, { dateFormat: 'd/m/Y', allowInput: true }));
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">{{ heading }}</div>
+
+  {# ================= 1. RESEARCH COMPONENT OR SOE HEAD ================= #}
+  {% if slug == 'soe_head' %}
+  <form method="GET">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Research Starting Date(From)</td><td class="colon">:</td>
+        <td style="width:26%;">
+          <input type="text" name="from_date" id="s_fdt" class="textbox w-180 flatpickr-input" maxlength="10" value="{{ filters.from_date or '' }}" placeholder="dd/mm/yyyy">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('s_fdt').focus()">
+        </td>
+        <td class="vtext" style="width:22%;">Research Starting Date(To)</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="to_date" id="s_tdt" class="textbox w-180 flatpickr-input" maxlength="10" value="{{ filters.to_date or '' }}" placeholder="dd/mm/yyyy">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('s_tdt').focus()">
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Title</td><td class="colon">:</td>
+        <td>
+          <select name="research_id" class="textbox w-220">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if filters.research_id==p.id|string }}>{{ p.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td class="vtext">Research Center</td><td class="colon">:</td>
+        <td>
+          <select name="center_id" class="textbox w-220">
+            <option value="">-- Select Research Center --</option>
+            {% for c in centers %}<option value="{{ c.id }}" {{ 'selected' if filters.center_id==c.id|string }}>{{ c.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common">SEARCH</button>
+          <a href="{{ url_for('research.progress_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 2. HALF YEARLY RESEARCH PROGRESS DETAIL ================= #}
+  {% elif slug == 'half_yearly' %}
+  <form method="POST" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Research Title</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="research_id" id="hy_rid" class="textbox w-220" required onchange="fillProgressProj(this.value)">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:20%;">DR Approval No.</td><td class="colon">:</td>
+        <td><input type="text" id="pr_rno" class="textbox w-220" maxlength="50" readonly> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Researcher Name</td><td class="colon">:</td>
+        <td><input type="text" id="pr_res" class="textbox w-220" maxlength="50" readonly> <span class="required-star">*</span></td>
+        <td class="vtext">Research Center Name</td><td class="colon">:</td>
+        <td>
+          <select id="pr_center" class="textbox w-220" disabled>
+            <option value="">-- Select Research Center Name --</option>
+            {% for c in centers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Starting Date</td><td class="colon">:</td>
+        <td><input type="text" id="pr_sdt" class="textbox w-180" readonly></td>
+        <td class="vtext">Research Completion Date</td><td class="colon">:</td>
+        <td><input type="text" id="pr_cdt" class="textbox w-180" readonly></td>
+      </tr>
+      <tr>
+        <td class="vtext">Year</td><td class="colon">:</td>
+        <td>
+          <select name="year" class="textbox w-200" required>
+            <option value="">-- Select Year --</option>
+            {% for y in years_list|reverse %}<option value="{{ y }}">{{ y }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Month</td><td class="colon">:</td>
+        <td>
+          <select name="month" class="textbox w-200" required>
+            <option value="">-- Select Month --</option>
+            {% for num, nm in months_list %}<option value="{{ num }}">{{ nm }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Report Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="report_date" id="hy_rdt" class="textbox w-180 flatpickr-input" value="{{ today_dmy }}" required>
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('hy_rdt').focus()">
+          <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Progress of Research</td><td class="colon">:</td>
+        <td><textarea name="progress_res" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Target(Physical)</td><td class="colon">:</td>
+        <td><textarea name="target_p" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+        <td class="vtext">Target(Financial)</td><td class="colon">:</td>
+        <td><textarea name="target_f" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Achieved(Physical)</td><td class="colon">:</td>
+        <td><textarea name="achieved_p" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+        <td class="vtext">Achieved(Financial)</td><td class="colon">:</td>
+        <td><textarea name="achieved_f" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Reason of Non Achievement</td><td class="colon">:</td>
+        <td colspan="4"><textarea name="reason_na" class="textbox w-250" rows="2" maxlength="250"></textarea></td>
+      </tr>
+    </table>
+
+    <div class="tablesubheading" style="margin-top:10px;">Beneficiary Detail</div>
+    <div style="overflow-x:auto;">
+      <table class="table-grid-view">
+        <thead>
+          <tr><th>S.No.</th><th>Name &amp; Father Name</th><th>Address</th><th>District</th><th>Gender</th><th>Type</th><th>Category</th><th>Phone/Mobile</th><th>Khasra No./Survey No.</th><th>DELETE</th></tr>
+        </thead>
+        <tbody id="benBody"></tbody>
+      </table>
+    </div>
+    <div style="text-align:right;margin:6px 0;"><button type="button" class="button-common" onclick="addBenRow()">ADD MORE</button></div>
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Upload Research Files</td><td class="colon">:</td>
+        <td><input type="file" name="progress_file" accept=".pdf"> <span style="color:#b91c1c;font-size:11px;">Note:[Pdf File Only And Should Not Be More Than 2MB]</span></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <button type="reset" class="button-common">RESET</button></td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 3. YEARLY RESEARCH PROGRESS DETAIL ================= #}
+  {% elif slug == 'yearly' %}
+  <form method="POST" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Research Title</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="research_id" class="textbox w-220" required onchange="fillProgressProj(this.value)">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:20%;">DR Approval No.</td><td class="colon">:</td>
+        <td><input type="text" id="pr_rno" class="textbox w-220" readonly> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Researcher Name</td><td class="colon">:</td>
+        <td><input type="text" id="pr_res" class="textbox w-220" readonly> <span class="required-star">*</span></td>
+        <td class="vtext">Research Center Name</td><td class="colon">:</td>
+        <td><select id="pr_center" class="textbox w-220" disabled><option value="">-- Select Research Center Name --</option>{% for c in centers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Starting Date</td><td class="colon">:</td>
+        <td><input type="text" id="pr_sdt" class="textbox w-180" readonly></td>
+        <td class="vtext">Research Completion Date</td><td class="colon">:</td>
+        <td><input type="text" id="pr_cdt" class="textbox w-180" readonly></td>
+      </tr>
+      <tr>
+        <td class="vtext">Report Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="report_date" id="yr_rdt" class="textbox w-180 flatpickr-input" value="{{ today_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('yr_rdt').focus()">
+        </td>
+        <td class="vtext">Year</td><td class="colon">:</td>
+        <td>
+          <select name="year" class="textbox w-200" required>
+            <option value="">-- Select Year --</option>
+            {% for y in years_list|reverse %}<option value="{{ y }}">{{ y }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Practical Utility</td><td class="colon">:</td>
+        <td><input type="text" name="practical" class="textbox w-220" maxlength="90" required> <span class="required-star">*</span></td>
+        <td class="vtext">Target</td><td class="colon">:</td>
+        <td><textarea name="target" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Physical Achievement</td><td class="colon">:</td>
+        <td><textarea name="achieved" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+        <td class="vtext">Annual Report Description</td><td class="colon">:</td>
+        <td><textarea name="annual_desc" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Reason of Non Achievement</td><td class="colon">:</td>
+        <td><textarea name="reason_na" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+        <td class="vtext">Growth Impact</td><td class="colon">:</td>
+        <td><textarea name="growth_impact" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Expenditure Incurred</td><td class="colon">:</td>
+        <td><textarea name="exp_incurred" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+        <td class="vtext">Expenditure committed</td><td class="colon">:</td>
+        <td><textarea name="exp_committed" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Actual Output</td><td class="colon">:</td>
+        <td><textarea name="actual_output" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+        <td class="vtext">Actual Outcome</td><td class="colon">:</td>
+        <td><textarea name="actual_outcome" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Project Status</td><td class="colon">:</td>
+        <td>
+          <select name="project_status" class="textbox w-220" required>
+            <option value="">-- Select Status --</option>
+            {% for st in statuses %}<option value="{{ st.id }}">{{ st.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="remarks" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+    </table>
+
+    <div class="tablesubheading" style="margin-top:10px;">District wise Target Achievement</div>
+    <table class="table-grid-view">
+      <thead><tr><th>SNo.</th><th>District</th><th>Physical(Target)</th><th>Physical(Achieved)</th><th>Financial(Target)</th><th>Financial(Achieved)</th><th>Delete</th></tr></thead>
+      <tbody id="yrDistBody"></tbody>
+    </table>
+    <div style="text-align:right;margin:6px 0;"><button type="button" class="button-common" onclick="addYrDistRow()">ADD MORE</button></div>
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Upload Annual Report</td><td class="colon">:</td>
+        <td><input type="file" name="annual_report" accept=".pdf"></td>
+        <td class="vtext" style="width:20%;">Upload Work Progress File</td><td class="colon">:</td>
+        <td><input type="file" name="work_progress" accept=".pdf"></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <button type="reset" class="button-common">RESET</button></td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 4. FINAL RESEARCH SUBMISSION DETAIL ================= #}
+  {% elif slug == 'final_submission' %}
+  <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Research Title</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="research_id" class="textbox w-220" required onchange="fillProgressProj(this.value)">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:20%;">DR Approval No.</td><td class="colon">:</td>
+        <td><input type="text" id="pr_rno" class="textbox w-220" readonly> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Researcher Name</td><td class="colon">:</td>
+        <td><input type="text" id="pr_res" class="textbox w-220" readonly> <span class="required-star">*</span></td>
+        <td class="vtext">Research Objective</td><td class="colon">:</td>
+        <td><textarea name="objective" class="textbox w-220" rows="2" maxlength="450" required></textarea> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Center Name</td><td class="colon">:</td>
+        <td><select id="pr_center" class="textbox w-220" disabled><option value="">-- Select Research Center Name --</option>{% for c in centers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+        <td class="vtext">Financer Name</td><td class="colon">:</td>
+        <td><select id="pr_fin" class="textbox w-220" disabled><option value="">-- Select Financer Name --</option>{% for f in financers %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Expected Start Date</td><td class="colon">:</td>
+        <td><input type="text" id="pr_sdt" class="textbox w-180" readonly></td>
+        <td class="vtext">Expected Completion Date</td><td class="colon">:</td>
+        <td><input type="text" id="pr_cdt" class="textbox w-180" readonly></td>
+      </tr>
+      <tr>
+        <td class="vtext">Actual Start Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="actual_start" id="fn_asd" class="textbox w-180 flatpickr-input" required placeholder="dd/mm/yyyy">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('fn_asd').focus()"> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Actual Completion Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="actual_comp" id="fn_acd" class="textbox w-180 flatpickr-input" required placeholder="dd/mm/yyyy">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('fn_acd').focus()"> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Recommendation</td><td class="colon">:</td>
+        <td><textarea name="recommendation" class="textbox w-220" rows="2" maxlength="450"></textarea></td>
+        <td class="vtext">Conclusions</td><td class="colon">:</td>
+        <td><textarea name="conclusions" class="textbox w-220" rows="2" maxlength="500"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <button type="reset" class="button-common">RESET</button></td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 5. UTILIZATION CERTIFICATE DETAIL ================= #}
+  {% elif slug == 'utilization_cert' %}
+  <form method="POST" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Research Title</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="research_id" class="textbox w-220" required onchange="fillProgressProj(this.value)">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:20%;">DR Approval No.</td><td class="colon">:</td>
+        <td><input type="text" id="pr_rno" class="textbox w-220" readonly> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Certificate No.</td><td class="colon">:</td>
+        <td><input type="text" name="cert_no" class="textbox w-220" value="{{ next_cert_no }}" readonly> <span class="required-star">*</span></td>
+        <td class="vtext">Certificate Title</td><td class="colon">:</td>
+        <td><input type="text" name="cert_title" class="textbox w-220" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Issue Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="issue_date" id="uc_idt" class="textbox w-180 flatpickr-input" value="{{ today_dmy }}" required>
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('uc_idt').focus()"> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Member Name</td><td class="colon">:</td>
+        <td>
+          <select name="member_id" class="textbox w-220" required>
+            <option value="">-- Select Member Name --</option>
+            {% for m in members %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Subject</td><td class="colon">:</td>
+        <td><textarea name="subject" class="textbox w-220" rows="2" maxlength="450"></textarea></td>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="remarks" class="textbox w-220" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Special Notes</td><td class="colon">:</td>
+        <td><textarea name="special_notes" class="textbox w-220" rows="2" maxlength="450"></textarea></td>
+        <td class="vtext">Upload Files</td><td class="colon">:</td>
+        <td><input type="file" name="uc_file" accept=".pdf"> <div style="color:#b91c1c;font-size:11px;">Note:[Pdf File Only And Should Not Be More Than 2MB]</div></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <button type="reset" class="button-common">RESET</button></td>
+      </tr>
+    </table>
+  </form>
+  {% endif %}
+
+  <div class="tablesubheading" style="margin-top:16px;">{{ grid_heading }} ({{ pagination.total }} Records)</div>
+  <div style="overflow-x:auto;">
+    <table class="table-grid-view">
+      <thead><tr>{% for h in cols %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td style="text-align:center;">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+          <td>{{ r.col1 }}</td><td>{{ r.col2 }}</td><td>{{ r.col3 }}</td><td>{{ r.col4 }}</td><td>{{ r.col5 }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;color:#666;padding:12px;">No records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+</div>
+
+<script>
+const SLUG = {{ slug|tojson }};
+const DISTRICTS = {{ (districts or [])|tojson }};
+const DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+
+async function fillProgressProj(rid) {
+  if (!rid) return;
+  const d = await (await fetch('/research/api/project_info/' + rid)).json();
+  if (document.getElementById('pr_rno')) document.getElementById('pr_rno').value = d.rno || '';
+  if (document.getElementById('pr_res')) document.getElementById('pr_res').value = d.researcher || '';
+  if (document.getElementById('pr_center')) document.getElementById('pr_center').value = d.center_id || '';
+  if (document.getElementById('pr_fin')) document.getElementById('pr_fin').value = d.fid || '';
+  if (document.getElementById('pr_sdt')) document.getElementById('pr_sdt').value = d.start_dt || '';
+  if (document.getElementById('pr_cdt')) document.getElementById('pr_cdt').value = d.comp_dt || '';
+}
+function addBenRow() {
+  const tb = document.getElementById('benBody'); if (!tb) return;
+  let dOpts = '<option value="0">Select</option>';
+  DISTRICTS.forEach(d => dOpts += `<option value="${d.id}">${d.name}</option>`);
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td style="text-align:center;">${tb.children.length+1}</td><td><input type="text" name="ben_name[]" class="textbox" style="width:120px;" maxlength="250"></td><td><input type="text" name="ben_addr[]" class="textbox" style="width:120px;" maxlength="250"></td><td><select name="ben_dist[]" class="textbox">${dOpts}</select></td><td><select name="ben_gen[]" class="textbox"><option value="">Select</option><option value="M">Male</option><option value="F">Female</option></select></td><td><select name="ben_type[]" class="textbox"><option value="">Select</option><option value="S">Small</option><option value="M">Marginal</option></select></td><td><select name="ben_cat[]" class="textbox"><option value="0">Select</option><option value="1">SC</option><option value="2">ST</option><option value="3">Other</option></select></td><td><input type="text" name="ben_phone[]" class="textbox" style="width:90px;" maxlength="12" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></td><td><input type="text" name="ben_survey[]" class="textbox" style="width:100px;" maxlength="100"></td><td style="text-align:center;"><a href="javascript:void(0)" onclick="if(this.closest('tbody').children.length>1)this.closest('tr').remove()"><img src="${DEL_ICON}" alt="Del"></a></td>`;
+  tb.appendChild(tr);
+}
+function addYrDistRow() {
+  const tb = document.getElementById('yrDistBody'); if (!tb) return;
+  let dOpts = '<option value="0">Select</option>';
+  DISTRICTS.forEach(d => dOpts += `<option value="${d.id}">${d.name}</option>`);
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td style="text-align:center;">${tb.children.length+1}</td><td><select name="yd_dist[]" class="textbox">${dOpts}</select></td><td><textarea name="yd_phyt[]" class="textbox" rows="2" maxlength="250"></textarea></td><td><textarea name="yd_phya[]" class="textbox" rows="2" maxlength="250"></textarea></td><td><textarea name="yd_fint[]" class="textbox" rows="2" maxlength="250"></textarea></td><td><textarea name="yd_fina[]" class="textbox" rows="2" maxlength="250"></textarea></td><td style="text-align:center;"><a href="javascript:void(0)" onclick="if(this.closest('tbody').children.length>1)this.closest('tr').remove()"><img src="${DEL_ICON}" alt="Del"></a></td>`;
+  tb.appendChild(tr);
+}
+document.addEventListener('DOMContentLoaded', () => {
+  if (SLUG === 'half_yearly') addBenRow();
+  if (SLUG === 'yearly') addYrDistRow();
+  if (window.flatpickr) {
+    document.querySelectorAll('.flatpickr-input').forEach(el => flatpickr(el, { dateFormat: 'd/m/Y', allowInput: true }));
+  }
+});
+</script>
+{% endblock %}

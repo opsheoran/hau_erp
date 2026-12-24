@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">Sitting Plan Configuration</div>
+
+  <form method="GET" id="spFilterForm" autocomplete="off">
+    <input type="hidden" name="viewed" value="1">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:16%;">Session</td><td class="colon">:</td>
+        <td style="width:32%;">
+          <select name="session_id" id="sp_session" class="textbox w-250" required onchange="onSpSessionOrSlotChange()">
+            <option value="">--Select Academic Session--</option>
+            {% for s in sessions %}<option value="{{ s.id }}" {{ 'selected' if filters.get('session_id')==s.id|string }}>{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:16%;">Slot</td><td class="colon">:</td>
+        <td>
+          <select name="slot_id" id="sp_slot" class="textbox w-250" required onchange="onSpSessionOrSlotChange()">
+            <option value="">-- Select Slot --</option>
+            {% for sl in slots %}<option value="{{ sl.id }}" {{ 'selected' if filters.get('slot_id')==sl.id|string }}>{{ sl.display_label }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Date of Exam</td><td class="colon">:</td>
+        <td>
+          <select name="exam_date" id="sp_date" class="textbox w-250" required>
+            <option value="">--Select Date --</option>
+            {% for dt in exam_dates %}<option value="{{ dt.iso_date }}" {{ 'selected' if filters.get('exam_date')==dt.iso_date }}>{{ dt.disp_date }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Exam Center</td><td class="colon">:</td>
+        <td>
+          <select name="center_id" id="sp_center" class="textbox w-250" required>
+            <option value="">-- Select Exam Center --</option>
+            {% for c in centers %}<option value="{{ c.id }}" {{ 'selected' if filters.get('center_id')==c.id|string }}>{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Theory/Practical</td><td class="colon">:</td>
+        <td colspan="4">
+          <select name="tp" id="sp_tp" class="textbox w-200" required>
+            <option value="">--Select--</option>
+            <option value="T" {{ 'selected' if filters.get('tp')=='T' }}>Theory</option>
+            <option value="P" {{ 'selected' if filters.get('tp')=='P' }}>Practical</option>
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common">Get</button>
+          <a href="{{ url_for('pre_exam.sitting_page', slug='sitting_config') }}" class="button-common" style="text-decoration:none;">Reset</a>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  <div class="tableheading" style="margin-top:14px;">Student Information</div>
+  {% if viewed %}
+  <div style="overflow-x:auto;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr><th style="width:6%;">S.No.</th><th>Degree</th><th style="width:10%;">Semester</th><th style="width:16%;">Course Code</th><th>Course Name</th><th style="width:14%;">Allocated Students</th></tr></thead>
+      <tbody>
+        {% for st in sp_data.student_info %}
+        <tr>
+          <td class="text-center">{{ loop.index }}</td><td>{{ st.degree_name }}</td><td class="text-center">{{ st.sem_name }}</td>
+          <td>{{ st.course_code }}</td><td>{{ st.course_name }}</td><td class="text-center">{{ st.alloc_cnt }}</td>
+        </tr>
+        {% else %}<tr><td colspan="6" class="text-center" style="color:#666;">No Student Allocated into this Exam Center !</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="tablesubheading" style="margin-top:14px;">Define Gap Limit</div>
+  {% if viewed %}
+  <form method="POST">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="session_id" value="{{ filters.get('session_id','') }}">
+    <input type="hidden" name="slot_id" value="{{ filters.get('slot_id','') }}">
+    <input type="hidden" name="exam_date" value="{{ filters.get('exam_date','') }}">
+    <input type="hidden" name="center_id" value="{{ filters.get('center_id','') }}">
+    <div style="overflow-x:auto;">
+      <table class="table-grid-view" style="width:100%;">
+        <thead><tr><th style="width:6%;">S.No.</th><th style="width:10%;">Hall No</th><th>Description</th><th style="width:10%;">Rows</th><th style="width:10%;">Columns</th><th style="width:10%;">Capacity</th><th style="width:12%;">Row Gap</th><th style="width:12%;">Col Gap</th></tr></thead>
+        <tbody>
+          {% for rm in sp_data.rooms_gap %}
+          <tr>
+            <td class="text-center">{{ loop.index }}<input type="hidden" name="room_id[]" value="{{ rm.room_id }}"></td>
+            <td class="text-center">{{ rm.hall_no }}</td><td>{{ rm.description }}</td>
+            <td class="text-center">{{ rm.num_rows }}</td><td class="text-center">{{ rm.num_cols }}</td>
+            <td class="text-center">{{ rm.capacity }}</td>
+            <td class="text-center"><input type="text" name="gap_row[]" class="textbox" style="width:60px;" value="{{ rm.gap_row }}" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></td>
+            <td class="text-center"><input type="text" name="gap_col[]" class="textbox" style="width:60px;" value="{{ rm.gap_col }}" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></td>
+          </tr>
+          {% else %}<tr><td colspan="8" class="text-center" style="color:#666;">No Examination Halls configured for this center/session.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if sp_data.rooms_gap %}
+    <div style="text-align:right;margin-top:8px;">
+      <button type="submit" class="button-common">Save</button>
+    </div>
+    {% endif %}
+  </form>
+  {% endif %}
+
+  <div class="tableheading" style="margin-top:14px;">Allocated List</div>
+  {% if viewed %}
+  <div style="overflow-x:auto;">
+    <table class="table-grid-view" style="width:100%;">
+      <thead><tr><th style="width:6%;">S.No.</th><th style="width:12%;">Exam Date</th><th>Exam Center</th><th>Hall</th><th>Slot</th><th style="width:10%;">Row Gap</th><th style="width:10%;">Col Gap</th><th style="width:12%;">Allocated Seats</th></tr></thead>
+      <tbody>
+        {% for al in sp_data.allocated_list %}
+        <tr>
+          <td class="text-center">{{ loop.index }}</td><td class="text-center">{{ al.exam_date }}</td>
+          <td>{{ al.center_name }}</td><td>{{ al.hall_name }}</td><td>{{ al.slot_name }}</td>
+          <td class="text-center">{{ al.gap_row }}</td><td class="text-center">{{ al.gap_col }}</td>
+          <td class="text-center">{{ al.alloc_students }}</td>
+        </tr>
+        {% else %}<tr><td colspan="8" class="text-center" style="color:#666;">No allocated halls found for selected filters.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+async function onSpSessionOrSlotChange() {
+  const sid = document.getElementById('sp_session').value;
+  const slid = document.getElementById('sp_slot').value;
+  const dtSel = document.getElementById('sp_date');
+  const cSel = document.getElementById('sp_center');
+  dtSel.innerHTML = '<option value="">--Select Date --</option>';
+  cSel.innerHTML = '<option value="">-- Select Exam Center --</option>';
+  if (!(sid && slid)) return;
+  const [dates, centers] = await Promise.all([
+    fetch(`/pre_exam/api/exam_dates?session_id=${sid}&slot_id=${slid}`).then(r => r.json()),
+    fetch(`/pre_exam/api/centers_by_session?session_id=${sid}`).then(r => r.json())
+  ]);
+  dates.forEach(d => {
+    const o = document.createElement('option'); o.value = d.iso_date; o.textContent = d.disp_date; dtSel.appendChild(o);
+  });
+  centers.forEach(c => {
+    const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; cSel.appendChild(o);
+  });
+}
+</script>
+{% endblock %}

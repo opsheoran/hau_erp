@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">Tax Management Dashboard</span></div>
+  <div style="padding:14px;">
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:18px;">
+      <div style="background:#f0f6fc; border:1px solid #cbd5e1; border-radius:6px; padding:12px; text-align:center;">
+        <div style="font-size:11px; color:#475569; font-weight:bold;">TOTAL IT ENTRIES</div>
+        <div style="font-size:20px; font-weight:bold; color:#1b3a5c; margin-top:4px;">{{ '{:,}'.format(stats.it_rows) }}</div>
+      </div>
+      <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:12px; text-align:center;">
+        <div style="font-size:11px; color:#166534; font-weight:bold;">CUMULATIVE IT DEDUCTED</div>
+        <div style="font-size:18px; font-weight:bold; color:#15803d; margin-top:4px;">&#8377; {{ '{:,.0f}'.format(stats.it_total) }}</div>
+      </div>
+      <div style="background:#fefce8; border:1px solid #fef08a; border-radius:6px; padding:12px; text-align:center;">
+        <div style="font-size:11px; color:#854d0e; font-weight:bold;">SECTIONS / TAX SLABS</div>
+        <div style="font-size:20px; font-weight:bold; color:#a16207; margin-top:4px;">{{ stats.sec_cnt }} / {{ stats.slab_cnt }}</div>
+      </div>
+      <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:12px; text-align:center;">
+        <div style="font-size:11px; color:#475569; font-weight:bold;">RENT / CHAP-VI / PRE-TAX</div>
+        <div style="font-size:18px; font-weight:bold; color:#1b3a5c; margin-top:4px;">{{ stats.rent_cnt }} / {{ stats.doc_cnt }} / {{ stats.pretax_cnt }}</div>
+      </div>
+    </div>
+
+    <div class="tablesubheading"><span class="subheadingborderbottom">Year-wise Income Tax Deduction Summary</span></div>
+    <table class="table-grid-view" width="100%">
+      <thead><tr class="header-style"><th width="8%">S.No.</th><th>Calendar Year</th><th>Employees Covered</th><th>Total Income Tax + Cess (&#8377;)</th></tr></thead>
+      <tbody>
+        {% for y in stats.by_year %}
+        <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+          <td>{{ loop.index }}</td><td><b>{{ y.yr }}</b></td><td>{{ '{:,}'.format(y.emps) }}</td>
+          <td align="right" style="font-weight:bold;">{{ '{:,.2f}'.format(y.total_it or 0) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" align="center" style="padding:14px;">No tax records available.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

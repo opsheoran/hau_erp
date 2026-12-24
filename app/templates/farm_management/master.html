@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+  <div style="padding:10px;">
+    <form method="POST" id="afmMstForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="pk_id" id="mst_id" value="">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        {% if slug in ('seed_category', 'customer_type') %}
+        <tr>
+          <td class="vtext" width="18%">{{ 'Seed Catagory' if slug=='seed_category' else 'Customer Type' }}</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="100" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Alias</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="alias" id="f_alias" class="textbox w-150" maxlength="10" required> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Display Order</td><td class="colon">:</td>
+          <td class="required" colspan="4"><input type="number" name="disp_ord" id="f_ord" value="1" class="textbox w-150" required> <span class="required-star">*</span></td>
+        </tr>
+        {% elif slug == 'seed_master' %}
+        <tr>
+          <td class="vtext" width="18%">Crop / Seed Name</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Seed Code / Variety</td><td class="colon">:</td>
+          <td width="32%"><input type="text" name="code" id="f_code" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Seed Catagory</td><td class="colon">:</td>
+          <td><select name="stype_id" id="f_st" class="textbox w-200"><option value="">-- Select --</option>{% for s in seed_types %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Crop</td><td class="colon">:</td>
+          <td><select name="crop_id" id="f_cr" class="textbox w-200"><option value="">-- Select Crop --</option>{% for c in crops %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Unit</td><td class="colon">:</td>
+          <td><select name="unit_id" id="f_un" class="textbox w-150"><option value="">-- Select Unit --</option>{% for u in units %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Opening Balance</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="op_bal" id="f_op" value="0" class="textbox w-150"></td>
+        </tr>
+        {% elif slug == 'farm_details' %}
+        <tr>
+          <td class="vtext" width="18%">Name of Farm / KVK / RRS</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Area (in acre)</td><td class="colon">:</td>
+          <td width="32%"><input type="number" step="0.01" name="area" id="f_area" value="0" class="textbox w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="remarks" id="f_rem" class="textbox w-250"></td>
+        </tr>
+        {% elif slug == 'expense_head' %}
+        <tr>
+          <td class="vtext" width="18%">Financial Year</td><td class="colon">:</td>
+          <td class="required" width="32%"><select name="fin_id" class="textbox w-200">{% for f in fin_years %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Head Name</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" required> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Amount (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="amount" id="f_amt" value="0" class="textbox w-150"></td>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td><input type="text" name="remarks" id="f_rem" class="textbox w-250"></td>
+        </tr>
+        {% elif slug == 'rate_fixing' %}
+        <tr>
+          <td class="vtext" width="18%">Item Name</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Meeting Date</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" id="rfDt" name="mdate" value="{{ today_dmy }}" class="textbox datepicker w-150"><img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rfDt'); if(el&&el._flatpickr) el._flatpickr.open();"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Quantity (Qtls)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="qty" value="0" class="textbox w-150"></td>
+          <td class="vtext">Approved Rate (Rs.)</td><td class="colon">:</td>
+          <td class="required"><input type="number" step="0.01" name="rate" value="0" class="textbox w-150" required> <span class="required-star">*</span></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="vtext" width="18%">{{ heading.replace(' Master','') }}</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="100" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Remarks</td><td class="colon">:</td>
+          <td width="32%"><input type="text" name="remarks" id="f_rem" class="textbox w-250" maxlength="250"></td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" id="btnSave" value="SAVE" class="button-common">
+            <input type="button" value="RESET" class="button-common" style="margin-left:6px;" onclick="resetAfm()">
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    <div style="margin-top:16px; overflow-x:auto;">
+      <div class="tablesubheading"><span class="subheadingborderbottom">{{ grid_heading }} ({{ pagination.total }})</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead>
+          <tr class="header-style">
+            <th width="5%">S.No.</th>
+            {% if slug in ('seed_category', 'customer_type') %}<th>Name</th><th width="14%">Alias</th><th width="14%">Display Order</th>
+            {% elif slug == 'seed_master' %}<th>Seed Name</th><th>Code</th><th>Category</th><th>Crop</th><th>Unit</th><th>Opening Bal</th><th>Closing Bal</th>
+            {% elif slug == 'farm_details' %}<th>Farm / KVK / RRS Name</th><th width="14%">Area (Acre)</th><th width="12%">Blocks</th><th>Remarks</th>
+            {% elif slug == 'expense_head' %}<th>Head Name</th><th>Fin Year</th><th>Amount</th><th>Remarks</th>
+            {% elif slug == 'rate_fixing' %}<th>Item Name</th><th>Meeting Date</th><th>Qty</th><th>Approved Rate</th><th>Packing</th>
+            {% else %}<th>Name</th><th>Remarks</th>{% endif %}
+            <th width="5%">EDIT</th><th width="5%">DELETE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            {% if slug in ('seed_category', 'customer_type') %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.alias }}</td><td>{{ r.disp_ord }}</td>
+            {% elif slug == 'seed_master' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.code }}</td><td>{{ r.stype_name }}</td><td>{{ r.crop_name }}</td><td>{{ r.unit_name }}</td><td>{{ r.op_bal }}</td><td>{{ r.cl_bal }}</td>
+            {% elif slug == 'farm_details' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.area }}</td><td>{{ r.blocks_cnt }}</td><td align="left">{{ r.remarks }}</td>
+            {% elif slug == 'expense_head' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.fy_name }}</td><td>{{ r.amount }}</td><td align="left">{{ r.remarks }}</td>
+            {% elif slug == 'rate_fixing' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.mdate }}</td><td>{{ r.qty }}</td><td>{{ r.rate }}</td><td>{{ r.pack_type }}</td>
+            {% else %}<td align="left"><b>{{ r.name }}</b></td><td align="left">{{ r.remarks }}</td>{% endif %}
+            <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" style="cursor:pointer;" data-item='{{ r|tojson }}' onclick="editAfm(JSON.parse(this.dataset.item))"></td>
+            <td>
+              <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this record?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}">
+                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="10" align="center" style="padding:14px;">No records found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    </div>
+  </div>
+</div>
+<script>
+function editAfm(r) {
+  var set = function(id, v) { var el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+  set('mst_id', r.id); set('f_name', r.name); set('f_alias', r.alias); set('f_ord', r.disp_ord);
+  set('f_code', r.code); set('f_st', r.stype_id); set('f_cr', r.crop_id); set('f_un', r.unit_id);
+  set('f_op', r.op_bal); set('f_area', r.area); set('f_amt', r.amount); set('f_rem', r.remarks);
+  document.getElementById('btnSave').value = 'UPDATE';
+  window.scrollTo(0, 0);
+}
+function resetAfm() {
+  document.getElementById('mst_id').value = '';
+  document.getElementById('afmMstForm').reset();
+  document.getElementById('btnSave').value = 'SAVE';
+}
+</script>
+{% endblock %}

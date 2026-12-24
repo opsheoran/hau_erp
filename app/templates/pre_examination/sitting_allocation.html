@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">Seat Allocation</div>
+
+  <form method="GET" id="saFilterForm" autocomplete="off">
+    <input type="hidden" name="viewed" value="1">
+    <input type="hidden" name="export" id="saExport" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:16%;">Session</td><td class="colon">:</td>
+        <td style="width:32%;">
+          <select name="session_id" id="sa_session" class="textbox w-250" required onchange="onSaSessionOrSlotChange()">
+            <option value="">--Select Academic Session--</option>
+            {% for s in sessions %}<option value="{{ s.id }}" {{ 'selected' if filters.get('session_id')==s.id|string }}>{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:16%;">Sloat</td><td class="colon">:</td>
+        <td>
+          <select name="slot_id" id="sa_slot" class="textbox w-250" required onchange="onSaSessionOrSlotChange()">
+            <option value="">-- Select Slot --</option>
+            {% for sl in slots %}<option value="{{ sl.id }}" {{ 'selected' if filters.get('slot_id')==sl.id|string }}>{{ sl.display_label }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Date of Exam</td><td class="colon">:</td>
+        <td>
+          <select name="exam_date" id="sa_date" class="textbox w-250" required>
+            <option value="">--Select Date --</option>
+            {% for dt in exam_dates %}<option value="{{ dt.iso_date }}" {{ 'selected' if filters.get('exam_date')==dt.iso_date }}>{{ dt.disp_date }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Exam Center</td><td class="colon">:</td>
+        <td>
+          <select name="center_id" id="sa_center" class="textbox w-250" required onchange="onSaCenterChange()">
+            <option value="">-- Select Exam Center --</option>
+            {% for c in centers %}<option value="{{ c.id }}" {{ 'selected' if filters.get('center_id')==c.id|string }}>{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Hall List</td><td class="colon">:</td>
+        <td>
+          <select name="room_id" id="sa_room" class="textbox w-250" required>
+            <option value="">-- Select Hall --</option>
+            {% for rm in rooms %}<option value="{{ rm.id }}" {{ 'selected' if filters.get('room_id')==rm.id|string }}>{{ rm.label }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Selection Order</td><td class="colon">:</td>
+        <td>
+          <select name="order" id="sa_order" class="textbox w-200">
+            <option value="N" {{ 'selected' if filters.get('order','N')=='N' }}>--Select--</option>
+            <option value="R" {{ 'selected' if filters.get('order')=='R' }}>Random</option>
+            <option value="U" {{ 'selected' if filters.get('order')=='U' }}>Reverse</option>
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common" onclick="document.getElementById('saExport').value=''">Generate</button>
+          <a href="{{ url_for('pre_exam.sitting_page', slug='sitting_allocation') }}" class="button-common" style="text-decoration:none;">Reset</a>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {% if viewed %}
+    {% if mat.seats %}
+    <div class="tablesubheading" style="margin-top:14px;">
+      Hall Seat Matrix — Hall {{ mat.room.hall_no }} [{{ mat.room.description }}] ({{ mat.rows_cnt }} Rows &times; {{ mat.cols_cnt }} Cols | {{ mat.seats|length }} Students Allocated)
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="table-grid-view" id="gvViewList" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:7%;">Row</th>
+            {% for c in range(1, mat.cols_cnt + 1) %}<th>Col {{ c }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for mr in mat.matrix %}
+          <tr>
+            <td class="text-center" style="font-weight:700;background:#f8fafc;">R{{ mr.row_no }}</td>
+            {% for cell in mr.cells %}
+            <td style="text-align:center;font-size:11px;padding:4px;">
+              {% if cell %}
+                <div style="font-weight:700;color:#1e3a8a;">{{ cell.roll_no }}</div>
+                <div style="color:#475569;font-size:10px;">{{ cell.course_code }}</div>
+              {% else %}
+                <span style="color:#cbd5e1;">—</span>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div style="text-align:right;margin-top:10px;">
+      <button type="button" class="button-common" onclick="document.getElementById('saExport').value='excel';document.getElementById('saFilterForm').submit();document.getElementById('saExport').value='';">Export To Excel</button>
+    </div>
+    {% else %}
+    <div style="margin-top:12px;padding:10px 14px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:4px;font-weight:600;">
+      No seats allocated yet for the selected Hall / Date / Slot.
+    </div>
+    {% endif %}
+  {% endif %}
+</div>
+
+<script>
+async function onSaSessionOrSlotChange() {
+  const sid = document.getElementById('sa_session').value;
+  const slid = document.getElementById('sa_slot').value;
+  const dtSel = document.getElementById('sa_date');
+  const cSel = document.getElementById('sa_center');
+  const rSel = document.getElementById('sa_room');
+  dtSel.innerHTML = '<option value="">--Select Date --</option>';
+  cSel.innerHTML = '<option value="">-- Select Exam Center --</option>';
+  rSel.innerHTML = '<option value="">-- Select Hall --</option>';
+  if (!(sid && slid)) return;
+  const [dates, centers] = await Promise.all([
+    fetch(`/pre_exam/api/exam_dates?session_id=${sid}&slot_id=${slid}`).then(r => r.json()),
+    fetch(`/pre_exam/api/centers_by_session?session_id=${sid}`).then(r => r.json())
+  ]);
+  dates.forEach(d => { const o = document.createElement('option'); o.value = d.iso_date; o.textContent = d.disp_date; dtSel.appendChild(o); });
+  centers.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; cSel.appendChild(o); });
+}
+
+async function onSaCenterChange() {
+  const cid = document.getElementById('sa_center').value;
+  const sid = document.getElementById('sa_session').value;
+  const rSel = document.getElementById('sa_room');
+  rSel.innerHTML = '<option value="">-- Select Hall Number --</option>';
+  if (!(cid && sid)) return;
+  const rooms = await (await fetch(`/pre_exam/api/rooms?center_id=${cid}&session_id=${sid}`)).json();
+  rooms.forEach(rm => { const o = document.createElement('option'); o.value = rm.id; o.textContent = rm.label; rSel.appendChild(o); });
+}
+</script>
+{% endblock %}

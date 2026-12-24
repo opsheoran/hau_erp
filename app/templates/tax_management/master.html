@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+  <div style="padding:10px;">
+    {% if slug == 'tax_config' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="20%">Standard Deduction (Rs.)</td><td class="colon">:</td>
+          <td width="30%"><input type="number" step="0.01" name="std_ded" value="{{ cfg.std_ded or 50000 }}" class="textbox w-150"></td>
+          <td class="vtext" width="20%">Max 80C Limit (Rs.)</td><td class="colon">:</td>
+          <td width="30%"><input type="number" step="0.01" name="max_80c" value="{{ cfg.max_80c or 150000 }}" class="textbox w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">HBL Interest Max Limit</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="hbl_limit" value="{{ cfg.hbl_limit or 200000 }}" class="textbox w-150"></td>
+          <td class="vtext">Senior Citizen Age</td><td class="colon">:</td>
+          <td><input type="number" name="senior_age" value="{{ cfg.senior_age or 60 }}" class="textbox w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Surcharge (%)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="surcharge_pct" value="{{ cfg.surcharge_pct or 0 }}" class="textbox w-150"></td>
+          <td class="vtext">Education Cess (%)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="cess_pct" value="{{ cfg.cess_pct or 4 }}" class="textbox w-150"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><input type="submit" value="UPDATE" class="button-common"></td></tr>
+      </table>
+    </form>
+    {% elif slug in ('sections_master', 'subsections_master') %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          {% if slug == 'sections_master' %}
+          <td class="vtext" width="18%">Section Code</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="code" class="textbox w-200" required> <span class="required-star">*</span></td>
+          {% else %}
+          <td class="vtext" width="18%">Parent Section</td><td class="colon">:</td>
+          <td class="required" width="32%"><select name="sec_id" class="textbox w-250" required><option value="">-- Select Section --</option>{% for s in sections %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+          {% endif %}
+          <td class="vtext" width="18%">Description</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="description" class="textbox w-250" required> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Max Limit (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="maxlimit" class="textbox w-150" value="0"></td>
+          {% if slug == 'sections_master' %}
+          <td class="vtext">Part Of</td><td class="colon">:</td>
+          <td><input type="text" name="partof" class="textbox w-150" placeholder="Chapter VI-A"></td>
+          {% else %}<td colspan="3"></td>{% endif %}
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><input type="submit" value="SAVE" class="button-common"></td></tr>
+      </table>
+    </form>
+    {% endif %}
+
+    {% if slug != 'tax_config' %}
+    <div style="margin-top:16px; overflow-x:auto;">
+      <div class="tablesubheading"><span class="subheadingborderbottom">List of {{ heading }} ({{ pagination.total }})</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style">{% for c in cols %}{% if c %}<th>{{ c }}</th>{% endif %}{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            {% if cols[1] %}<td align="left"><b>{{ r.col1 }}</b></td>{% endif %}
+            {% if cols[2] %}<td align="left">{{ r.col2 }}</td>{% endif %}
+            {% if cols[3] %}<td>{{ r.col3 }}</td>{% endif %}
+            {% if cols[4] %}<td>{{ r.col4 }}</td>{% endif %}
+            {% if cols[5] %}<td>{{ r.col5 }}</td>{% endif %}
+          </tr>
+          {% else %}
+          <tr><td colspan="6" align="center" style="padding:14px;">No records found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

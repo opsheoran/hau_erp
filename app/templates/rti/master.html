@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+  <div style="padding:10px;">
+    <form method="POST" id="rtiMstForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="pk_id" id="mst_id" value="">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        {% if slug == 'rti_config' %}
+        <tr>
+          <td class="vtext" width="18%">Effective Date</td><td class="colon">:</td>
+          <td class="required" width="32%">
+            <input type="text" id="rtiEffDt" name="eff_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rtiEffDt'); if(el&&el._flatpickr) el._flatpickr.open();">
+            <span class="required-star">*</span>
+          </td>
+          <td class="vtext" width="18%">RTI Stamp Fee (Rs.)</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="number" step="0.01" name="stamp_fee" id="f_fee" value="10" class="textbox w-150" required> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Enable Reminder (Days)</td><td class="colon">:</td>
+          <td><input type="number" name="rem_days" id="f_remd" value="5" class="textbox w-150"></td>
+          <td class="vtext">isActive ?</td><td class="colon">:</td>
+          <td><input type="checkbox" name="is_active" id="f_act" value="1" checked></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="vtext" width="18%">{{ 'Pertaining To' if slug=='subject_master' else heading.replace(' Master','') }}</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="200" required> <span class="required-star">*</span></td>
+          {% if slug == 'application_type' %}
+          <td class="vtext" width="18%">Response Time (Days)</td><td class="colon">:</td>
+          <td class="required" width="32%"><input type="number" name="resp_days" id="f_days" value="30" class="textbox w-150" required> <span class="required-star">*</span></td>
+          {% elif slug == 'spio_master' %}
+          <td class="vtext" width="18%">Is RTI Cell ?</td><td class="colon">:</td>
+          <td width="32%"><input type="checkbox" name="is_rti_cell" id="f_cell" value="1"></td>
+          {% else %}
+          <td class="vtext" width="18%">Remarks</td><td class="colon">:</td>
+          <td width="32%"><input type="text" name="remarks" id="f_rem" class="textbox w-250" maxlength="250"></td>
+          {% endif %}
+        </tr>
+        {% if slug in ('application_type', 'spio_master') %}
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="remarks" id="f_rem" class="textbox w-250" maxlength="250"></td>
+        </tr>
+        {% endif %}
+        {% endif %}
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" id="btnSave" value="SAVE" class="button-common">
+            <input type="button" value="RESET" class="button-common" style="margin-left:6px;" onclick="resetRti()">
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    <div style="margin-top:16px; overflow-x:auto;">
+      <div class="tablesubheading"><span class="subheadingborderbottom">{{ grid_heading }} ({{ pagination.total }})</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead>
+          <tr class="header-style">
+            <th width="5%">S.No.</th>
+            {% if slug == 'rti_config' %}<th>Effective Date</th><th>Stamp Fee (Rs.)</th><th>Reminder Days</th><th>isActive?</th>
+            {% elif slug == 'application_type' %}<th>Application Type</th><th width="14%">Response Days</th><th>Remarks</th>
+            {% elif slug == 'spio_master' %}<th>SPIO / PIO Name</th><th>Location</th><th width="10%">RTI Cell</th><th>Remarks</th>
+            {% else %}<th>Name / Description</th><th>Remarks</th>{% endif %}
+            <th width="5%">EDIT</th><th width="5%">DELETE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            {% if slug == 'rti_config' %}<td><b>{{ r.eff_date }}</b></td><td>{{ r.stamp_fee }}</td><td>{{ r.rem_days }}</td><td>{{ r.active_lbl }}</td>
+            {% elif slug == 'application_type' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.resp_days }}</td><td align="left">{{ r.remarks }}</td>
+            {% elif slug == 'spio_master' %}<td align="left"><b>{{ r.name }}</b></td><td align="left">{{ r.loc_name }}</td><td>{{ r.rti_cell }}</td><td align="left">{{ r.remarks }}</td>
+            {% else %}<td align="left"><b>{{ r.name }}</b></td><td align="left">{{ r.remarks }}</td>{% endif %}
+            <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" style="cursor:pointer;" data-item='{{ r|tojson }}' onclick="editRti(JSON.parse(this.dataset.item))"></td>
+            <td>
+              <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this record?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}">
+                <input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" align="center" style="padding:14px;">No records found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    </div>
+  </div>
+</div>
+<script>
+function editRti(r) {
+  var set = function(id, v) { var el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+  set('mst_id', r.id); set('f_name', r.name); set('f_rem', r.remarks); set('f_days', r.resp_days);
+  set('rtiEffDt', r.eff_date); set('f_fee', r.stamp_fee); set('f_remd', r.rem_days);
+  var act = document.getElementById('f_act'); if (act) act.checked = !!r.is_active;
+  document.getElementById('btnSave').value = 'UPDATE';
+  window.scrollTo(0, 0);
+}
+function resetRti() {
+  document.getElementById('mst_id').value = '';
+  document.getElementById('rtiMstForm').reset();
+  document.getElementById('btnSave').value = 'SAVE';
+}
+</script>
+{% endblock %}

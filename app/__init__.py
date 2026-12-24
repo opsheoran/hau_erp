@@ -44,6 +44,10 @@ from app.blueprints.financial_accounts import accounts_bp
 from app.blueprints.pension import pension_bp
 from app.blueprints.pf import pf_bp
 from app.blueprints.pre_examination import pre_exam_bp
+from app.blueprints.research import research_bp
+from app.blueprints.tax_management import tax_bp
+from app.blueprints.rti import rti_bp
+from app.blueprints.farm_management import farm_bp
 
 app.register_blueprint(auth_bp, url_prefix='/auth')
 app.register_blueprint(main_bp) # Main remains at root
@@ -68,6 +72,10 @@ app.register_blueprint(accounts_bp, url_prefix='/accounts')
 app.register_blueprint(pension_bp, url_prefix='/pension')
 app.register_blueprint(pf_bp, url_prefix='/pf')
 app.register_blueprint(pre_exam_bp, url_prefix='/pre_exam')
+app.register_blueprint(research_bp, url_prefix='/research')
+app.register_blueprint(tax_bp, url_prefix='/tax')
+app.register_blueprint(rti_bp, url_prefix='/rti')
+app.register_blueprint(farm_bp, url_prefix='/farm')
 
 
 # Global context processor for persistent navigation
@@ -90,7 +98,7 @@ def normalize_double_prefixed_paths():
     # Normalize to /umm/... so users don't see blank pages or template errors.
     from flask import redirect
     p = request.path or ''
-    for seg in ('umm', 'establishment', 'hrms', 'leave', 'payroll', 'academics', 'examination', 'attendance', 'fee', 'preadmission', 'sar_admin', 'bill_tracking', 'budget', 'accounts', 'pension', 'pf', 'pre_exam', 'auth'):
+    for seg in ('umm', 'establishment', 'hrms', 'leave', 'payroll', 'academics', 'examination', 'attendance', 'fee', 'preadmission', 'sar_admin', 'bill_tracking', 'budget', 'accounts', 'pension', 'pf', 'pre_exam', 'research', 'tax', 'rti', 'farm', 'auth'):
         double = f"/{seg}/{seg}/"
         if p.startswith(double):
             return redirect(p.replace(double, f"/{seg}/", 1), code=302)
@@ -369,6 +377,18 @@ def inject_navigation():
         elif str(current_mod_id) == '86':
             from app.blueprints.pre_examination import PRE_EXAM_MENU_CONFIG
             menu = build_configured_menu(PRE_EXAM_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '59':
+            from app.blueprints.research import RESEARCH_MENU_CONFIG
+            menu = build_configured_menu(RESEARCH_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '73':
+            from app.blueprints.tax_management import TAX_MENU_CONFIG
+            menu = build_configured_menu(TAX_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '85':
+            from app.blueprints.rti import RTI_MENU_CONFIG
+            menu = build_configured_menu(RTI_MENU_CONFIG, all_rights)
+        elif str(current_mod_id) == '88':
+            from app.blueprints.farm_management import FARM_MENU_CONFIG
+            menu = build_configured_menu(FARM_MENU_CONFIG, all_rights)
         else:
             # Truly Recursive N-Tier Builder
             all_pages = [r for r in all_rights if str(r['fk_moduleId']) == str(current_mod_id) and r['AllowView']]

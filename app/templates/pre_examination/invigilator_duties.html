@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">Invigilator DutiesCount</div>
+
+  <form method="GET" id="idFilterForm" autocomplete="off">
+    <input type="hidden" name="viewed" value="1">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:16%;">Session</td><td class="colon">:</td>
+        <td style="width:32%;">
+          <select name="session_id" id="id_session" class="textbox w-250" required onchange="onIdDepsChange()">
+            <option value="">--Select Session--</option>
+            {% for s in sessions %}<option value="{{ s.id }}" {{ 'selected' if filters.get('session_id')==s.id|string }}>{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:16%;">College</td><td class="colon">:</td>
+        <td>
+          <select name="college_id" id="id_college" class="textbox w-250" required onchange="onIdDepsChange()">
+            <option value="">--Select College--</option>
+            {% for c in colleges %}<option value="{{ c.id }}" {{ 'selected' if filters.get('college_id')==c.id|string }}>{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Date of Exam</td><td class="colon">:</td>
+        <td colspan="4">
+          <select name="exam_date" id="id_date" class="textbox w-250" required>
+            <option value="">--Select Date --</option>
+            {% for dt in exam_dates %}<option value="{{ dt.iso_date }}" {{ 'selected' if filters.get('exam_date')==dt.iso_date }}>{{ dt.disp_date }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common">VIEW</button>
+          <a href="{{ url_for('pre_exam.sitting_page', slug='invigilator_duties') }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {% if viewed %}
+    {% if rows %}
+    <div style="overflow-x:auto;margin-top:14px;">
+      <table class="table-grid-view" id="gvDetails" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:6%;">S.No.</th>
+            <th style="width:12%;">Emp Code</th>
+            <th>Invigilator Name</th>
+            <th>Department</th>
+            <th>Designation</th>
+            <th style="width:10%;">Duties Count</th>
+            <th style="width:12%;">First Duty</th>
+            <th style="width:12%;">Last Duty</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="text-center">{{ loop.index }}</td>
+            <td>{{ r.emp_code }}</td>
+            <td>{{ r.emp_name }}</td>
+            <td>{{ r.dept_name }}</td>
+            <td>{{ r.desg_name }}</td>
+            <td class="text-center">{{ r.duties_count }}</td>
+            <td class="text-center">{{ r.first_duty }}</td>
+            <td class="text-center">{{ r.last_duty }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div style="margin-top:12px;padding:10px 14px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:4px;font-weight:600;">
+      No Hall is Assigned to Invigilator
+    </div>
+    {% endif %}
+  {% endif %}
+</div>
+
+<script>
+async function onIdDepsChange() {
+  const sid = document.getElementById('id_session').value;
+  const cid = document.getElementById('id_college').value;
+  const dtSel = document.getElementById('id_date');
+  dtSel.innerHTML = '<option value="">--Select Date --</option>';
+  if (!(sid && cid)) return;
+  const dates = await (await fetch(`/pre_exam/api/exam_dates?session_id=${sid}&slot_id=0`)).json();
+  dates.forEach(d => { const o = document.createElement('option'); o.value = d.iso_date; o.textContent = d.disp_date; dtSel.appendChild(o); });
+}
+</script>
+{% endblock %}

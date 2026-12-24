@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+  <div style="padding:10px;">
+    {% if slug in ('rti_application', 'self_reply_app') %}
+    <form method="POST" style="margin-bottom:14px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="16%">RTI No./Code</td><td class="colon">:</td>
+          <td width="34%"><input type="text" name="rti_code" class="textbox w-200" placeholder="Auto-generated if blank"></td>
+          <td class="vtext" width="16%">Application Type</td><td class="colon">:</td>
+          <td class="required" width="34%"><select name="app_type" class="textbox w-200">{% for a in app_types %}<option value="{{ a.name }}">{{ a.name }} ({{ a.days }}d)</option>{% endfor %}</select> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Applicant Name</td><td class="colon">:</td>
+          <td class="required"><input type="text" name="applicant_name" class="textbox w-250" required> <span class="required-star">*</span></td>
+          <td class="vtext">Received Date</td><td class="colon">:</td>
+          <td class="required">
+            <input type="text" id="rtiRecDt" name="received_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rtiRecDt'); if(el&&el._flatpickr) el._flatpickr.open();">
+            <span class="required-star">*</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Email / Mobile</td><td class="colon">:</td>
+          <td><input type="email" name="email" class="textbox w-150" placeholder="Email"> <input type="text" name="mobile" class="textbox w-100" placeholder="Mobile"></td>
+          <td class="vtext">Is BPL? / Stamp Fee</td><td class="colon">:</td>
+          <td>
+            <label><input type="radio" name="is_bpl" value="1"> Yes</label> <label><input type="radio" name="is_bpl" value="0" checked> No</label>
+            &nbsp; Fee: <input type="number" name="stamp_fee" value="10" class="textbox w-100">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Address</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="address" class="textbox" style="width:70%;"></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="SAVE" class="button-common">
+            <a href="{{ request.path }}" class="button-common" style="margin-left:6px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+    {% endif %}
+
+    <form method="GET">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="14%">RTI No. / Applicant</td><td class="colon">:</td>
+          <td width="30%"><input type="text" name="q" value="{{ filters.get('q','') }}" class="textbox w-200" placeholder="Search RTI No. or Name"></td>
+          <td class="vtext" width="12%">From / To Date</td><td class="colon">:</td>
+          <td>
+            <input type="text" id="rtiFdt" name="from_date" value="{{ filters.get('from_date','') }}" class="textbox datepicker w-100" placeholder="DD/MM/YYYY">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rtiFdt'); if(el&&el._flatpickr) el._flatpickr.open();">
+            -
+            <input type="text" id="rtiTdt" name="to_date" value="{{ filters.get('to_date','') }}" class="textbox datepicker w-100" placeholder="DD/MM/YYYY">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rtiTdt'); if(el&&el._flatpickr) el._flatpickr.open();">
+            {% if slug in ('rti_application', 'received_for_reply', 'self_reply_app') %}
+            <select name="status" class="textbox w-120" style="margin-left:6px;">
+              <option value="">-- All Status --</option>
+              <option value="pending" {% if filters.get('status')=='pending' %}selected{% endif %}>Pending</option>
+              <option value="responded" {% if filters.get('status')=='responded' %}selected{% endif %}>Responded</option>
+              <option value="transferred" {% if filters.get('status')=='transferred' %}selected{% endif %}>Transferred</option>
+            </select>
+            {% endif %}
+            <input type="submit" value="SEARCH" class="button-common" style="margin-left:6px;">
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    <div style="margin-top:14px; overflow-x:auto;">
+      <div class="tablesubheading"><span class="subheadingborderbottom">List of RTI Records ({{ pagination.total }})</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style">{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            <td><b>{{ r.col1 }}</b></td><td align="left">{{ r.col2 }}</td>
+            <td>{{ r.col3 }}</td><td>{{ r.col4 }}</td><td>{{ r.col5 }}</td><td>{{ r.col6 }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" align="center" style="padding:14px;">No RTI records found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

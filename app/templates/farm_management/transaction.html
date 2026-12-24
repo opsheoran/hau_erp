@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
+  <div style="padding:10px;">
+    <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        <td class="vtext" width="16%">Date</td><td class="colon">:</td>
+        <td width="34%"><input type="text" id="afmTxnDt" value="{{ today_dmy }}" class="textbox datepicker w-150"><img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('afmTxnDt'); if(el&&el._flatpickr) el._flatpickr.open();"></td>
+        <td class="vtext" width="16%">{{ 'Farm / Field' if slug in ('seed_sowing','seed_harvesting') else 'Seed / Crop' }}</td><td class="colon">:</td>
+        <td width="34%">
+          {% if slug in ('seed_sowing','seed_harvesting') %}
+          <select class="textbox w-250"><option value="">-- Select Farm --</option>{% for f in fields %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select>
+          {% else %}
+          <select class="textbox w-250"><option value="">-- Select Seed --</option>{% for s in seeds %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+          {% endif %}
+        </td>
+      </tr>
+    </table>
+
+    <div style="margin-top:16px; overflow-x:auto;">
+      <div class="tablesubheading"><span class="subheadingborderbottom">List of {{ heading }} ({{ pagination.total }})</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style">{% for c in cols %}{% if c %}<th>{{ c }}</th>{% endif %}{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            {% if cols[1] %}<td><b>{{ r.col1 }}</b></td>{% endif %}
+            {% if cols[2] %}<td>{{ r.col2 }}</td>{% endif %}
+            {% if cols[3] %}<td align="left">{{ r.col3 }}</td>{% endif %}
+            {% if cols[4] %}<td>{{ r.col4 }}</td>{% endif %}
+            {% if cols[5] %}<td align="left">{{ r.col5 }}</td>{% endif %}
+          </tr>
+          {% else %}
+          <tr><td colspan="6" align="center" style="padding:14px;">No {{ heading|lower }} records found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

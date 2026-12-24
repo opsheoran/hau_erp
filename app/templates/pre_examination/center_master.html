@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">Exam Center Master</div>
+
+  <form method="POST" id="centerForm" autocomplete="off">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Center Name</td><td class="colon">:</td>
+        <td style="width:28%;"><input type="text" name="center_name" id="c_name" class="textbox w-250" maxlength="40" required> <span class="required-star">*</span></td>
+        <td class="vtext" style="width:22%;">Center Code</td><td class="colon">:</td>
+        <td><input type="text" name="center_code" id="c_code" class="textbox w-200" maxlength="5" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Center Type</td><td class="colon">:</td>
+        <td>
+          <select name="center_type" id="c_type" class="textbox w-220" required>
+            <option value="">--Select--</option>
+            <option value="University Campus">University Campus</option>
+            <option value="Outside Campus">Outside Campus</option>
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Accommodation Capacity(Theory)</td><td class="colon">:</td>
+        <td><input type="text" name="cap_t" id="c_capt" class="textbox w-200" maxlength="4" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Accommodation Capacity(Practical)</td><td class="colon">:</td>
+        <td colspan="4"><input type="text" name="cap_p" id="c_capp" class="textbox w-200" maxlength="4" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Address</td><td class="colon">:</td>
+        <td><textarea name="address" id="c_addr" class="textbox w-250" rows="2" required></textarea> <span class="required-star">*</span></td>
+        <td class="vtext">Contact Person Details</td><td class="colon">:</td>
+        <td><textarea name="contact_person" id="c_contact" class="textbox w-250" rows="2" required></textarea> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Number of rooms Avaliable</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="room_count" id="c_room_cnt" class="textbox" style="width:90px;" maxlength="4" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+          <span class="required-star">*</span>
+          <button type="button" class="button-common" style="margin-left:6px;" onclick="defineRoomStructure()">Define Structure</button>
+        </td>
+        <td class="vtext">Session</td><td class="colon">:</td>
+        <td>
+          <select id="c_session_sel" class="textbox w-220" onchange="document.getElementById('c_session_hid').value=this.value">
+            <option value="">--Select Academic Session--</option>
+            {% for s in sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+          <input type="hidden" name="session_id" id="c_session_hid" value="">
+        </td>
+      </tr>
+    </table>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+      <div class="tablesubheading" style="flex:1;margin:0;">Room Structure</div>
+      <div style="padding-left:16px;font-size:12px;font-weight:600;">
+        <label>Copy From Previous Session <input type="checkbox" id="c_copy_prev" onchange="copyFromPreviousSession(this.checked)"></label>
+      </div>
+    </div>
+
+    <div id="roomGridWrap" style="display:none;margin-top:6px;">
+      <table class="table-grid-view" id="gvDetails" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:10%;">Hall No</th>
+            <th>Description</th>
+            <th style="width:18%;">TheoryPractical</th>
+            <th style="width:12%;">Rows</th>
+            <th style="width:12%;">Columns</th>
+            <th style="width:8%;">Delete</th>
+          </tr>
+        </thead>
+        <tbody id="gvDetailsBody"></tbody>
+      </table>
+    </div>
+
+    <div style="margin:12px 0;padding-left:20%;">
+      <button type="submit" id="btnSave" class="button-common">SAVE</button>
+      <button type="button" class="button-common" onclick="resetCenterForm()">RESET</button>
+    </div>
+  </form>
+
+  <div style="overflow-x:auto;margin-top:10px;">
+    <table class="table-grid-view" id="gvshow" style="width:100%;">
+      <thead>
+        <tr>
+          <th style="width:5%;">S.No</th>
+          <th>Center Name</th>
+          <th style="width:10%;">Center Code</th>
+          <th style="width:16%;">Center Type</th>
+          <th style="width:16%;">Accommodation Capacity(Theory)</th>
+          <th style="width:16%;">Accommodation Capacity(Parctical)</th>
+          <th style="width:6%;">EDIT</th>
+          <th style="width:6%;">DELETE</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr id="centerRow_{{ r.id }}">
+          <td class="text-center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+          <td>{{ r.center_name }}</td>
+          <td class="text-center">{{ r.center_code }}</td>
+          <td>{{ r.center_type }}</td>
+          <td class="text-center">{{ r.cap_t }}</td>
+          <td class="text-center">{{ r.cap_p }}</td>
+          <td class="text-center"><a href="javascript:void(0)" onclick='editCenterRow({{ r|tojson }})'><img src="{{ url_for("static", filename="images/Edit.gif") }}" alt="Edit"></a></td>
+          <td class="text-center">
+            <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this center?');">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="action" value="DELETE">
+              <input type="hidden" name="id" value="{{ r.id }}">
+              <button type="submit" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for("static", filename="images/Delete.gif") }}" alt="Delete"></button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center">No exam centers found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "includes/pagination.html" %}
+</div>
+
+<script>
+const DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+
+function renderRoomRows(rooms, isEditMode) {
+  const wrap = document.getElementById('roomGridWrap');
+  const tb = document.getElementById('gvDetailsBody');
+  if (!rooms || !rooms.length) {
+    wrap.style.display = 'none';
+    tb.innerHTML = '';
+    return;
+  }
+  wrap.style.display = 'block';
+  tb.innerHTML = '';
+  const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  rooms.forEach((rm, i) => {
+    const hno = rm.hall_no || (i + 1);
+    const tp = (rm.tp || 'T').toUpperCase();
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="text-center">${hno}
+        <input type="hidden" name="room_id[]" value="${rm.id || 0}">
+        <input type="hidden" name="hall_no[]" value="${hno}">
+      </td>
+      <td><input type="text" name="room_desc[]" class="textbox" style="width:96%;" maxlength="40" value="${esc(rm.description)}"></td>
+      <td>
+        <select name="room_tp[]" class="textbox" style="width:96%;" ${isEditMode && rm.id ? 'disabled' : ''}>
+          <option value="">--Select--</option>
+          <option value="T" ${tp==='T'?'selected':''}>Theory</option>
+          <option value="P" ${tp==='P'?'selected':''}>Practical</option>
+        </select>
+        ${isEditMode && rm.id ? `<input type="hidden" name="room_tp[]" value="${tp}">` : ''}
+      </td>
+      <td><input type="text" name="room_rows[]" class="textbox" style="width:75px;" maxlength="4" value="${rm.num_rows || ''}" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></td>
+      <td><input type="text" name="room_cols[]" class="textbox" style="width:75px;" maxlength="4" value="${rm.num_cols || ''}" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></td>
+      <td class="text-center">${isEditMode && rm.id ? '' : `<a href="javascript:void(0)" onclick="this.closest('tr').remove()"><img src="${DEL_ICON}" alt="Del"></a>`}</td>
+    `;
+    tb.appendChild(tr);
+  });
+}
+
+function defineRoomStructure() {
+  const n = parseInt(document.getElementById('c_room_cnt').value || '0', 10);
+  if (!n || n <= 0) { alert('Please enter Number of rooms Avaliable.'); return; }
+  const existing = [];
+  const curRows = document.querySelectorAll('#gvDetailsBody tr');
+  curRows.forEach((tr, idx) => {
+    existing.push({
+      id: parseInt(tr.querySelector('input[name="room_id[]"]').value || '0', 10),
+      hall_no: idx + 1,
+      description: tr.querySelector('input[name="room_desc[]"]').value || '',
+      tp: (tr.querySelector('select[name="room_tp[]"]') || {}).value || 'T',
+      num_rows: tr.querySelector('input[name="room_rows[]"]').value || '',
+      num_cols: tr.querySelector('input[name="room_cols[]"]').value || '',
+    });
+  });
+  while (existing.length < n) {
+    existing.push({ id: 0, hall_no: existing.length + 1, description: '', tp: 'T', num_rows: '', num_cols: '' });
+  }
+  renderRoomRows(existing.slice(0, n), !!document.getElementById('pk_id').value);
+}
+
+async function copyFromPreviousSession(checked) {
+  if (!checked) return;
+  const cid = document.getElementById('pk_id').value;
+  const sid = document.getElementById('c_session_hid').value;
+  if (!cid) { alert('Edit an existing Exam Center to copy from previous session.'); document.getElementById('c_copy_prev').checked = false; return; }
+  const rows = await (await fetch(`/pre_exam/api/prev_session_rooms?center_id=${cid}&session_id=${sid}`)).json();
+  if (!rows.length) { alert('No room structure found in previous session.'); document.getElementById('c_copy_prev').checked = false; return; }
+  const cloned = rows.map(r => ({ id: 0, hall_no: r.hall_no, description: r.description, tp: r.tp, num_rows: r.num_rows, num_cols: r.num_cols }));
+  document.getElementById('c_room_cnt').value = cloned.length;
+  renderRoomRows(cloned, false);
+}
+
+async function editCenterRow(r) {
+  const sesSel = document.getElementById('c_session_sel');
+  const sid = sesSel.value;
+  if (!sid) {
+    alert(' Please Select Academic Session ! ');
+    sesSel.focus();
+    return;
+  }
+  document.querySelectorAll('tr[id^="centerRow_"]').forEach(tr => tr.style.backgroundColor = '');
+  const ar = document.getElementById('centerRow_' + r.id);
+  if (ar) ar.style.backgroundColor = '#E4EAFF';
+
+  document.getElementById('pk_id').value = r.id;
+  document.getElementById('c_name').value = r.center_name || '';
+  document.getElementById('c_code').value = r.center_code || '';
+  document.getElementById('c_type').value = r.center_type || '';
+  document.getElementById('c_capt').value = r.cap_t != null ? r.cap_t : 0;
+  document.getElementById('c_capp').value = r.cap_p != null ? r.cap_p : 0;
+  document.getElementById('c_addr').value = r.address || '';
+  document.getElementById('c_contact').value = r.contact_person || '';
+  document.getElementById('c_session_hid').value = sid;
+  sesSel.disabled = true;
+  document.getElementById('btnSave').textContent = 'UPDATE';
+
+  const rooms = await (await fetch(`/pre_exam/api/rooms?center_id=${r.id}&session_id=${sid}`)).json();
+  document.getElementById('c_room_cnt').value = rooms.length || '';
+  renderRoomRows(rooms, true);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetCenterForm() {
+  document.getElementById('centerForm').reset();
+  document.getElementById('pk_id').value = '';
+  document.getElementById('c_session_sel').disabled = false;
+  document.getElementById('c_session_sel').value = '';
+  document.getElementById('c_session_hid').value = '';
+  document.getElementById('btnSave').textContent = 'SAVE';
+  renderRoomRows([], false);
+  document.querySelectorAll('tr[id^="centerRow_"]').forEach(tr => tr.style.backgroundColor = '');
+}
+</script>
+{% endblock %}

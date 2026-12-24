@@ -106,6 +106,8 @@ def index():
         return redirect(url_for('sar_admin.dashboard'))
     if str(current_mod_id) in ('84', '57'):
         return redirect(url_for('preadmission.dashboard'))
+    if str(current_mod_id) == '73':
+        return redirect(url_for('tax.dashboard'))
     if str(current_mod_id) in ('59', '85', '88'):
         return redirect(url_for('main.analytics_module_dashboard', mod_id=int(current_mod_id)))
 

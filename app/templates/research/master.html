@@ -1,0 +1,626 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">{{ heading }}</div>
+  <form method="POST" id="masterForm" autocomplete="off">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" id="formAction" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+
+    {% if slug == 'research_center' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">DDO Name</td><td class="colon">:</td>
+        <td>
+          <select name="ddo_id" id="f_ddo" class="textbox w-250" required onchange="loadDdoDepts(this.value, '')">
+            <option value="">--Select Controlling Officer--</option>
+            {% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Department Name</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" id="f_dept" class="textbox w-250" required>
+            <option value="">-- Select Department Name--</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Center Code</td><td class="colon">:</td>
+        <td><input type="text" name="code" id="f_code" class="textbox w-200" maxlength="5" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Center Name</td><td class="colon">:</td>
+        <td><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Center Address</td><td class="colon">:</td>
+        <td><textarea name="address" id="f_addr" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Center Comment</td><td class="colon">:</td>
+        <td><textarea name="remarks" id="f_rem" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="button" class="button-common" onclick="resetForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+
+    {% elif slug == 'financer_master' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Financer Category</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="fc_id" id="f_fc" class="textbox w-220" required>
+            <option value="">-- Select Financer Category --</option>
+            {% for c in fin_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Financer Code</td><td class="colon">:</td>
+        <td><input type="text" name="code" id="f_code" class="textbox w-200" maxlength="9" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Financer Name</td><td class="colon">:</td>
+        <td><input type="text" name="name" id="f_name" class="textbox w-220" maxlength="90" required> <span class="required-star">*</span></td>
+        <td class="vtext">Financer Address</td><td class="colon">:</td>
+        <td><textarea name="address" id="f_addr" class="textbox w-220" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td colspan="4"><textarea name="remarks" id="f_rem" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="button" class="button-common" onclick="resetForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+
+    {% elif slug == 'research_sector' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Research Sector</td><td class="colon">:</td>
+        <td><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Department</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" id="f_dept" class="textbox w-250" onchange="loadDeptSections(this.value, '')">
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Section</td><td class="colon">:</td>
+        <td>
+          <select name="section_id" id="f_sec" class="textbox w-250">
+            <option value="">-- Select Section --</option>
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="remarks" id="f_rem" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="button" class="button-common" onclick="resetForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+
+    {% elif slug == 'research_agency' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Agency Code</td><td class="colon">:</td>
+        <td><input type="text" name="code" id="f_code" class="textbox w-200" maxlength="9" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Agency Name</td><td class="colon">:</td>
+        <td><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Financer Category</td><td class="colon">:</td>
+        <td>
+          <select name="fc_id" id="f_fc" class="textbox w-250" required>
+            <option value="">-- Select Financer Category --</option>
+            {% for c in fin_cats %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Address</td><td class="colon">:</td>
+        <td><textarea name="address" id="f_addr" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="remarks" id="f_rem" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="button" class="button-common" onclick="resetForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+
+    {% elif slug == 'role_master' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Role Name</td><td class="colon">:</td>
+        <td><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Role Order</td><td class="colon">:</td>
+        <td><input type="text" name="role_order" id="f_order" class="textbox w-150" maxlength="2" pattern="[0-9]{1,2}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Is Active ?</td><td class="colon">:</td>
+        <td><input type="checkbox" name="is_active" id="f_active" value="1"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="remarks" id="f_rem" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="button" class="button-common" onclick="resetForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+
+    {% elif slug == 'member_master' %}
+    <input type="hidden" name="emp_id" id="f_emp_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Type</td><td class="colon">:</td>
+        <td>
+          <label style="margin-right:16px;"><input type="radio" name="mtype" id="rbtInternal" value="I" checked onchange="toggleMemberType()"> Internal</label>
+          <label><input type="radio" name="mtype" id="rbtExternal" value="E" onchange="toggleMemberType()"> External</label>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Member Code</td><td class="colon">:</td>
+        <td><input type="text" name="code" id="f_code" class="textbox w-200" maxlength="15" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Member Name</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="name" id="f_name" class="textbox w-250" maxlength="100" readonly required>
+          <span class="required-star">*</span>
+          <button type="button" id="btnEmpSearch" class="button-common" style="padding:2px 8px;margin-left:4px;" title="Search Employee" onclick="openEmpModal()">&#128269;</button>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Department</td><td class="colon">:</td>
+        <td><input type="text" name="dept_name" id="f_dept_txt" class="textbox w-250" maxlength="100" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Designation</td><td class="colon">:</td>
+        <td><input type="text" name="desg_name" id="f_desg_txt" class="textbox w-250" maxlength="100" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Description</td><td class="colon">:</td>
+        <td><textarea name="remarks" id="f_rem" class="textbox w-250" rows="2" maxlength="100" required></textarea> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="button" class="button-common" onclick="resetForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+
+    {% elif slug == 'committee_master' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Committee Type</td><td class="colon">:</td>
+        <td>
+          <select name="ctype_id" id="f_ctype" class="textbox w-250" required>
+            <option value="">-- Select Committee Type --</option>
+            {% for ct in committee_types %}<option value="{{ ct.id }}">{{ ct.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Committee Name</td><td class="colon">:</td>
+        <td><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="100" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Committee Code</td><td class="colon">:</td>
+        <td><input type="text" name="code" id="f_code" class="textbox w-200" maxlength="50" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Order Level</td><td class="colon">:</td>
+        <td><input type="text" name="order_level" id="f_order" class="textbox w-150" maxlength="3" pattern="[0-9]{1,3}" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Is Active</td><td class="colon">:</td>
+        <td><input type="checkbox" name="is_active" id="f_active" value="1" checked></td>
+      </tr>
+      <tr>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="remarks" id="f_rem" class="textbox w-250" rows="2" maxlength="200"></textarea></td>
+      </tr>
+    </table>
+
+    <div class="tablesubheading" style="margin-top:12px;">Detail of Committee Members</div>
+    <div style="max-height:220px;overflow-y:auto;border:1px solid #d4d4d4;">
+      <table class="table-grid-view" id="commMemberGrid" style="margin:0;">
+        <thead>
+          <tr>
+            <th style="width:5%;">S.No.</th>
+            <th style="width:14%;">Ext./Internal</th>
+            <th style="width:22%;">Member</th>
+            <th style="width:18%;">Role</th>
+            <th style="width:15%;">From Date</th>
+            <th style="width:15%;">To Date</th>
+            <th style="width:6%;">Is Active</th>
+            <th style="width:5%;">DELETE</th>
+          </tr>
+        </thead>
+        <tbody id="commMemberBody"></tbody>
+      </table>
+    </div>
+    <div style="text-align:right;margin:6px 0 10px 0;">
+      <button type="button" class="button-common" onclick="addCommitteeMemberRow()">Add Members</button>
+    </div>
+    <div style="padding-left:22%;">
+      <button type="submit" id="btnSave" class="button-common">SAVE</button>
+      <button type="button" class="button-common" onclick="resetForm()">RESET</button>
+    </div>
+
+    {% else %}
+    {# financer_category, publication_master, research_category — exact live single-column layout #}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">
+          {% if slug == 'financer_category' %}Financer Category Name
+          {% elif slug == 'publication_master' %}Publication Name
+          {% else %}Research Category{% endif %}
+        </td><td class="colon">:</td>
+        <td><input type="text" name="name" id="f_name" class="textbox w-250" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Remarks</td><td class="colon">:</td>
+        <td><textarea name="remarks" id="f_rem" class="textbox w-250" rows="2" maxlength="450"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="button" class="button-common" onclick="resetForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+    {% endif %}
+  </form>
+
+  <div class="tablesubheading" style="margin-top:16px;">{{ grid_heading }}</div>
+  <div style="overflow-x:auto;">
+    <table class="table-grid-view">
+      <thead>
+        <tr>
+          <th style="width:5%;">S.No.</th>
+          {% if slug == 'research_center' %}
+            <th>DDO Name</th><th>Research Center Name</th><th>Research Center Code</th>
+          {% elif slug == 'financer_category' %}
+            <th>Financer Category Name</th>
+          {% elif slug == 'financer_master' %}
+            <th>Financer Category</th><th>Financer Code</th><th>Financer Name</th>
+          {% elif slug == 'publication_master' %}
+            <th>Publication Name</th>
+          {% elif slug == 'research_category' %}
+            <th>Research Category</th>
+          {% elif slug == 'research_sector' %}
+            <th>Research Sector</th><th>Research Department</th><th>Section</th>
+          {% elif slug == 'research_agency' %}
+            <th>Agency Code</th><th>Agency Name</th><th>Financer Category Name</th>
+          {% elif slug == 'role_master' %}
+            <th>Role Name</th><th>Role Order</th><th>Is Active ?</th>
+          {% elif slug == 'member_master' %}
+            <th>Member Code</th><th>Member Name</th><th>Department</th><th>Designation</th><th>Type</th>
+          {% elif slug == 'committee_master' %}
+            <th>Committee Type</th><th>Committee Name</th><th>Committee Code</th><th>Is Active</th>
+          {% endif %}
+          <th style="width:6%;">{{ 'EDIT' if slug in ('member_master', 'committee_master') else 'Edit' }}</th>
+          <th style="width:6%;">{{ 'DELETE' if slug in ('member_master', 'committee_master') else 'Delete' }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td style="text-align:center;">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+          {% if slug == 'research_center' %}
+            <td>{{ r.ddo_name }}</td><td>{{ r.name }}</td><td>{{ r.code }}</td>
+          {% elif slug == 'financer_category' %}
+            <td>{{ r.name }}</td>
+          {% elif slug == 'financer_master' %}
+            <td>{{ r.fc_name }}</td><td>{{ r.code }}</td><td>{{ r.name }}</td>
+          {% elif slug == 'publication_master' %}
+            <td>{{ r.name }}</td>
+          {% elif slug == 'research_category' %}
+            <td>{{ r.name }}</td>
+          {% elif slug == 'research_sector' %}
+            <td>{{ r.name }}</td><td>{{ r.dept_name }}</td><td>{{ r.section_name }}</td>
+          {% elif slug == 'research_agency' %}
+            <td>{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.fc_name }}</td>
+          {% elif slug == 'role_master' %}
+            <td>{{ r.name }}</td><td style="text-align:center;">{{ r.role_order }}</td><td style="text-align:center;">{{ r.is_active_lbl }}</td>
+          {% elif slug == 'member_master' %}
+            <td>{{ r.code }}</td><td>{{ r.name }}</td><td>{{ r.dept_name }}</td><td>{{ r.desg_name }}</td><td style="text-align:center;">{{ r.mtype_lbl }}</td>
+          {% elif slug == 'committee_master' %}
+            <td>{{ r.ctype_name }}</td><td>{{ r.name }}</td><td>{{ r.code }}</td><td style="text-align:center;">{{ r.is_active_lbl }}</td>
+          {% endif %}
+          <td style="text-align:center;">
+            <a href="javascript:void(0)" onclick='editRow({{ r|tojson }})' title="Edit">
+              <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit">
+            </a>
+          </td>
+          <td style="text-align:center;">
+            <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="action" value="DELETE">
+              <input type="hidden" name="id" value="{{ r.id }}">
+              <button type="submit" style="background:none;border:none;cursor:pointer;padding:0;" title="Delete">
+                <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete">
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center;color:#666;padding:12px;">No records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "includes/pagination.html" %}
+</div>
+
+{% if slug == 'member_master' %}
+<div id="empSearchModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#fff;width:720px;max-width:95%;border-radius:6px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25);">
+    <div class="tableheading" style="display:flex;justify-content:space-between;align-items:center;margin:0;">
+      <span>Search Internal Employee</span>
+      <button type="button" onclick="closeEmpModal()" style="background:none;border:none;font-size:18px;cursor:pointer;">&times;</button>
+    </div>
+    <div style="padding:12px;">
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <input type="text" id="empSearchInput" class="textbox" style="flex:1;" placeholder="Search by Emp Code, Name, or Department..." onkeydown="if(event.key==='Enter'){event.preventDefault();runEmpSearch();}">
+        <button type="button" class="button-common" onclick="runEmpSearch()">SEARCH</button>
+      </div>
+      <div style="max-height:300px;overflow-y:auto;">
+        <table class="table-grid-view">
+          <thead><tr><th>Emp Code</th><th>Employee Name</th><th>Department</th><th>Designation</th><th>Select</th></tr></thead>
+          <tbody id="empSearchBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script>
+const SLUG = {{ slug|tojson }};
+const ROLES_LIST = {{ (roles or [])|tojson }};
+const CAL_ICON = {{ url_for('static', filename='images/calbtn.gif')|tojson }};
+const DEL_ICON = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+
+async function loadDdoDepts(ddoId, selectedVal) {
+  const sel = document.getElementById('f_dept');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">-- Select Department Name--</option>';
+  if (!ddoId) return;
+  const resp = await fetch('/research/api/ddo_departments?ddo_id=' + encodeURIComponent(ddoId));
+  const data = await resp.json();
+  data.forEach(d => {
+    const opt = document.createElement('option');
+    opt.value = d.id; opt.textContent = d.name;
+    if (String(d.id) === String(selectedVal)) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+async function loadDeptSections(deptId, selectedVal) {
+  const sel = document.getElementById('f_sec');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">-- Select Section --</option>';
+  if (!deptId) return;
+  const resp = await fetch('/research/api/dept_sections?dept_id=' + encodeURIComponent(deptId));
+  const data = await resp.json();
+  data.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.id; opt.textContent = s.name;
+    if (String(s.id) === String(selectedVal)) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function toggleMemberType() {
+  const isInt = document.getElementById('rbtInternal') && document.getElementById('rbtInternal').checked;
+  const nm = document.getElementById('f_name');
+  const btn = document.getElementById('btnEmpSearch');
+  if (nm) nm.readOnly = isInt;
+  if (btn) btn.style.display = isInt ? 'inline-block' : 'none';
+}
+
+function openEmpModal() {
+  const m = document.getElementById('empSearchModal');
+  if (!m) return;
+  m.style.display = 'flex';
+  runEmpSearch();
+}
+function closeEmpModal() {
+  const m = document.getElementById('empSearchModal');
+  if (m) m.style.display = 'none';
+}
+async function runEmpSearch() {
+  const q = (document.getElementById('empSearchInput') || {}).value || '';
+  const resp = await fetch('/research/api/search_employees?q=' + encodeURIComponent(q));
+  const rows = await resp.json();
+  const tb = document.getElementById('empSearchBody');
+  tb.innerHTML = rows.length ? '' : '<tr><td colspan="5" style="text-align:center;">No employees found.</td></tr>';
+  rows.forEach(e => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${e.code}</td><td>${e.name}</td><td>${e.dept}</td><td>${e.desg}</td>
+      <td style="text-align:center;"><button type="button" class="button-common" style="padding:2px 8px;">Select</button></td>`;
+    tr.querySelector('button').onclick = () => {
+      document.getElementById('f_emp_id').value = e.id || '';
+      document.getElementById('f_name').value = e.name || '';
+      document.getElementById('f_dept_txt').value = e.dept || '';
+      document.getElementById('f_desg_txt').value = e.desg || '';
+      closeEmpModal();
+    };
+    tb.appendChild(tr);
+  });
+}
+
+async function loadMembersForRow(selType, selMember, selectedId) {
+  selMember.innerHTML = '<option value="">--Select Member--</option>';
+  if (!selType.value || selType.value === 'N') return;
+  const resp = await fetch('/research/api/members_by_type?type=' + encodeURIComponent(selType.value));
+  const rows = await resp.json();
+  rows.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m.id; opt.textContent = m.name;
+    if (String(m.id) === String(selectedId)) opt.selected = true;
+    selMember.appendChild(opt);
+  });
+}
+
+function renumberCommRows() {
+  document.querySelectorAll('#commMemberBody tr').forEach((tr, i) => {
+    const c = tr.querySelector('.cm-sno');
+    if (c) c.textContent = i + 1;
+  });
+}
+
+function addCommitteeMemberRow(rec) {
+  const tb = document.getElementById('commMemberBody');
+  if (!tb) return;
+  const r = rec || {};
+  const tr = document.createElement('tr');
+  let roleOpts = '<option value="">-- Select Role --</option>';
+  ROLES_LIST.forEach(rl => {
+    roleOpts += `<option value="${rl.id}" ${String(rl.id) === String(r.role_id || '') ? 'selected' : ''}>${rl.name}</option>`;
+  });
+  tr.innerHTML = `
+    <td class="cm-sno" style="text-align:center;"></td>
+    <td>
+      <select name="cm_type[]" class="textbox cm-type" style="width:100%;">
+        <option value="N">--Select--</option>
+        <option value="E" ${r.mtype === 'E' ? 'selected' : ''}>External</option>
+        <option value="I" ${r.mtype === 'I' ? 'selected' : ''}>Internal</option>
+      </select>
+    </td>
+    <td><select name="cm_member[]" class="textbox cm-mem" style="width:100%;"><option value="">--Select Member--</option></select></td>
+    <td><select name="cm_role[]" class="textbox" style="width:100%;">${roleOpts}</select></td>
+    <td>
+      <span style="display:inline-flex;align-items:center;gap:3px;">
+        <input type="text" name="cm_from[]" class="textbox flatpickr-input cm-dt" style="width:92px;" value="${r.from_date || ''}" placeholder="dd/mm/yyyy">
+        <img src="${CAL_ICON}" alt="Cal" style="cursor:pointer;" onclick="this.previousElementSibling.focus()">
+      </span>
+    </td>
+    <td>
+      <span style="display:inline-flex;align-items:center;gap:3px;">
+        <input type="text" name="cm_to[]" class="textbox flatpickr-input cm-dt" style="width:92px;" value="${r.to_date || ''}" placeholder="dd/mm/yyyy">
+        <img src="${CAL_ICON}" alt="Cal" style="cursor:pointer;" onclick="this.previousElementSibling.focus()">
+      </span>
+    </td>
+    <td style="text-align:center;">
+      <input type="hidden" name="cm_active[]" class="cm-act-val" value="${r.is_active === 0 ? '0' : '1'}">
+      <input type="checkbox" ${r.is_active === 0 ? '' : 'checked'} onchange="this.previousElementSibling.value = this.checked ? '1' : '0'">
+    </td>
+    <td style="text-align:center;">
+      <a href="javascript:void(0)" onclick="if(document.querySelectorAll('#commMemberBody tr').length>1){this.closest('tr').remove();renumberCommRows();}" title="Delete">
+        <img src="${DEL_ICON}" alt="Delete">
+      </a>
+    </td>
+  `;
+  tb.appendChild(tr);
+  renumberCommRows();
+  const selType = tr.querySelector('.cm-type');
+  const selMem = tr.querySelector('.cm-mem');
+  selType.onchange = () => loadMembersForRow(selType, selMem, '');
+  if (r.mtype === 'I' || r.mtype === 'E') {
+    loadMembersForRow(selType, selMem, r.member_id || '');
+  }
+  if (window.flatpickr) {
+    tr.querySelectorAll('.cm-dt').forEach(inp => flatpickr(inp, { dateFormat: 'd/m/Y', allowInput: true }));
+  }
+}
+
+async function editRow(r) {
+  document.getElementById('pk_id').value = r.id || '';
+  document.getElementById('btnSave').textContent = 'UPDATE';
+  if (document.getElementById('f_name')) document.getElementById('f_name').value = r.name || '';
+  if (document.getElementById('f_code')) document.getElementById('f_code').value = r.code || '';
+  if (document.getElementById('f_rem')) document.getElementById('f_rem').value = r.remarks || '';
+  if (document.getElementById('f_addr')) document.getElementById('f_addr').value = r.address || '';
+  if (document.getElementById('f_fc')) document.getElementById('f_fc').value = r.fc_id || '';
+  if (document.getElementById('f_ctype')) document.getElementById('f_ctype').value = r.ctype_id || '';
+  if (document.getElementById('f_order')) document.getElementById('f_order').value = (r.role_order != null ? r.role_order : (r.order_level || ''));
+  if (document.getElementById('f_active')) document.getElementById('f_active').checked = !!r.is_active;
+
+  if (SLUG === 'research_center') {
+    document.getElementById('f_ddo').value = r.ddo_id || '';
+    await loadDdoDepts(r.ddo_id || '', r.dept_id || '');
+  } else if (SLUG === 'research_sector') {
+    document.getElementById('f_dept').value = r.dept_id || '';
+    await loadDeptSections(r.dept_id || '', r.section_id || '');
+  } else if (SLUG === 'member_master') {
+    if (r.mtype === 'E') document.getElementById('rbtExternal').checked = true;
+    else document.getElementById('rbtInternal').checked = true;
+    toggleMemberType();
+    document.getElementById('f_emp_id').value = r.emp_id || '';
+    document.getElementById('f_dept_txt').value = r.dept_name || '';
+    document.getElementById('f_desg_txt').value = r.desg_name || '';
+  } else if (SLUG === 'committee_master') {
+    const tb = document.getElementById('commMemberBody');
+    tb.innerHTML = '';
+    const resp = await fetch('/research/api/committee_members/' + r.id);
+    const members = await resp.json();
+    if (members.length) members.forEach(m => addCommitteeMemberRow(m));
+    else addCommitteeMemberRow();
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetForm() {
+  document.getElementById('masterForm').reset();
+  document.getElementById('pk_id').value = '';
+  document.getElementById('btnSave').textContent = 'SAVE';
+  if (SLUG === 'member_master') {
+    document.getElementById('rbtInternal').checked = true;
+    document.getElementById('f_emp_id').value = '';
+    toggleMemberType();
+  } else if (SLUG === 'committee_master') {
+    document.getElementById('f_active').checked = true;
+    document.getElementById('commMemberBody').innerHTML = '';
+    addCommitteeMemberRow();
+  } else if (SLUG === 'research_sector') {
+    document.getElementById('f_sec').innerHTML = '<option value="">-- Select Section --</option>';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (SLUG === 'member_master') toggleMemberType();
+  if (SLUG === 'committee_master') addCommitteeMemberRow();
+});
+</script>
+{% endblock %}

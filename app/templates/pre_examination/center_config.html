@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">Exam Center Configration</div>
+
+  <form method="POST" id="ccForm" autocomplete="off">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Exam Type</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="exam_type" id="cc_et" class="textbox w-220" required>
+            <option value="">--Select--</option>
+            <option value="I">Internal</option>
+            <option value="E">External</option>
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">College</td><td class="colon">:</td>
+        <td>
+          <select name="college_id" id="cc_college" class="textbox w-250" required onchange="onCcCollegeOrSessionChange()">
+            <option value="">-- Select College --</option>
+            {% for c in colleges %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Session</td><td class="colon">:</td>
+        <td>
+          <select name="session_id" id="cc_session" class="textbox w-220" required onchange="onCcCollegeOrSessionChange()">
+            <option value="">--Select Session--</option>
+            {% for s in sessions %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Degree</td><td class="colon">:</td>
+        <td>
+          <select name="degree_id" id="cc_degree" class="textbox w-250" required onchange="onCcDegreeChange()">
+            <option value="">--Select Degree--</option>
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Center Name/Code</td><td class="colon">:</td>
+        <td>
+          <select name="center_id" id="cc_center" class="textbox w-250" required>
+            <option value="">--Select Exam Center--</option>
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Class</td><td class="colon">:</td>
+        <td>
+          <select name="sem_id" id="cc_sem" class="textbox w-220" required onchange="onCcSemChange()">
+            <option value="">--Select Class--</option>
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Exam Configration</td><td class="colon">:</td>
+        <td>
+          <select name="exconfig_id" id="cc_exconfig" class="textbox w-300" required onchange="onCcExamConfigChange()">
+            <option value="">--Select Exam Config--</option>
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Year</td><td class="colon">:</td>
+        <td>
+          <select id="cc_year_disp" class="textbox w-220">
+            <option value="">--Select Year--</option>
+            {% for y in degree_years %}<option value="{{ y.id }}">{{ y.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+          <input type="hidden" name="year_id" id="cc_year_hid" value="">
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="button" class="button-common" onclick="resetCcForm()">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  <div style="overflow-x:auto;margin-top:14px;">
+    <table class="table-grid-view" id="gvshow" style="width:100%;">
+      <thead>
+        <tr>
+          <th style="width:5%;">S.No</th>
+          <th style="width:9%;">Center</th>
+          <th>College</th>
+          <th>Degree</th>
+          <th style="width:11%;">Session</th>
+          <th style="width:9%;">Year</th>
+          <th style="width:6%;">Sem</th>
+          <th style="width:9%;">Exam Type</th>
+          <th style="width:6%;">EDIT</th>
+          <th style="width:6%;">DELETE</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr id="ccRow_{{ r.id }}">
+          <td class="text-center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+          <td class="text-center">{{ r.center_code }}</td>
+          <td>{{ r.college_name }}</td>
+          <td>{{ r.degree_name }}</td>
+          <td class="text-center">{{ r.session_name }}</td>
+          <td class="text-center">{{ r.year_name }}</td>
+          <td class="text-center">{{ r.sem_name }}</td>
+          <td class="text-center">{{ r.exam_type_lbl }}</td>
+          <td class="text-center"><a href="javascript:void(0)" onclick='editCcRow({{ r|tojson }})'><img src="{{ url_for("static", filename="images/Edit.gif") }}" alt="Edit"></a></td>
+          <td class="text-center">
+            <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this configuration?');">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="action" value="DELETE">
+              <input type="hidden" name="id" value="{{ r.id }}">
+              <button type="submit" style="border:none;background:none;cursor:pointer;"><img src="{{ url_for("static", filename="images/Delete.gif") }}" alt="Delete"></button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" class="text-center">No exam center configurations found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "includes/pagination.html" %}
+</div>
+
+<script>
+async function onCcCollegeOrSessionChange(selDeg, selCen) {
+  const cid = document.getElementById('cc_college').value;
+  const sid = document.getElementById('cc_session').value;
+  const dSel = document.getElementById('cc_degree');
+  const cSel = document.getElementById('cc_center');
+  dSel.innerHTML = '<option value="">--Select Degree--</option>';
+  cSel.innerHTML = '<option value="">--Select Exam Center--</option>';
+  document.getElementById('cc_sem').innerHTML = '<option value="">--Select Class--</option>';
+  document.getElementById('cc_exconfig').innerHTML = '<option value="">--Select Exam Config--</option>';
+
+  if (cid) {
+    const degs = await (await fetch('/pre_exam/api/degrees?college_id=' + encodeURIComponent(cid))).json();
+    degs.forEach(d => {
+      const o = document.createElement('option'); o.value = d.id; o.textContent = d.name;
+      if (String(d.id) === String(selDeg || '')) o.selected = true;
+      dSel.appendChild(o);
+    });
+  }
+  if (sid) {
+    const cens = await (await fetch('/pre_exam/api/centers_by_session?session_id=' + encodeURIComponent(sid))).json();
+    cens.forEach(c => {
+      const o = document.createElement('option'); o.value = c.id; o.textContent = c.name;
+      if (String(c.id) === String(selCen || '')) o.selected = true;
+      cSel.appendChild(o);
+    });
+  }
+}
+
+async function onCcDegreeChange(selSem) {
+  const did = document.getElementById('cc_degree').value;
+  const sSel = document.getElementById('cc_sem');
+  sSel.innerHTML = '<option value="">--Select Class--</option>';
+  document.getElementById('cc_exconfig').innerHTML = '<option value="">--Select Exam Config--</option>';
+  if (!did) return;
+  const sems = await (await fetch('/pre_exam/api/semesters?degree_id=' + encodeURIComponent(did))).json();
+  sems.forEach(s => {
+    const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; o.dataset.year = s.year_id || '';
+    if (String(s.id) === String(selSem || '')) o.selected = true;
+    sSel.appendChild(o);
+  });
+}
+
+async function onCcSemChange(selCfg) {
+  const sid = document.getElementById('cc_session').value;
+  const did = document.getElementById('cc_degree').value;
+  const smid = document.getElementById('cc_sem').value;
+  const ecSel = document.getElementById('cc_exconfig');
+  ecSel.innerHTML = '<option value="">--Select Exam Config--</option>';
+  if (!(sid && did && smid)) return;
+  const cfgs = await (await fetch(`/pre_exam/api/exam_configs?session_id=${sid}&degree_id=${did}&sem_id=${smid}`)).json();
+  cfgs.forEach(ec => {
+    const o = document.createElement('option'); o.value = ec.id; o.textContent = ec.name;
+    if (String(ec.id) === String(selCfg || '')) o.selected = true;
+    ecSel.appendChild(o);
+  });
+}
+
+function onCcExamConfigChange() {
+  const sSel = document.getElementById('cc_sem');
+  const opt = sSel.options[sSel.selectedIndex];
+  const yrId = opt ? (opt.dataset.year || '') : '';
+  const ySel = document.getElementById('cc_year_disp');
+  ySel.value = yrId;
+  ySel.disabled = !!yrId;
+  document.getElementById('cc_year_hid').value = yrId;
+}
+
+async function editCcRow(r) {
+  document.querySelectorAll('tr[id^="ccRow_"]').forEach(tr => tr.style.backgroundColor = '');
+  const ar = document.getElementById('ccRow_' + r.id);
+  if (ar) ar.style.backgroundColor = '#E4EAFF';
+  document.getElementById('pk_id').value = r.id;
+  document.getElementById('cc_et').value = r.exam_type || 'E';
+  document.getElementById('cc_college').value = r.college_id || '';
+  document.getElementById('cc_session').value = r.session_id || '';
+  await onCcCollegeOrSessionChange(r.degree_id, r.center_id);
+  await onCcDegreeChange(r.sem_id);
+  await onCcSemChange(r.exconfig_id);
+  document.getElementById('cc_year_disp').value = r.year_id || '';
+  document.getElementById('cc_year_disp').disabled = true;
+  document.getElementById('cc_year_hid').value = r.year_id || '';
+  document.getElementById('btnSave').textContent = 'UPDATE';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetCcForm() {
+  document.getElementById('ccForm').reset();
+  document.getElementById('pk_id').value = '';
+  document.getElementById('cc_degree').innerHTML = '<option value="">--Select Degree--</option>';
+  document.getElementById('cc_center').innerHTML = '<option value="">--Select Exam Center--</option>';
+  document.getElementById('cc_sem').innerHTML = '<option value="">--Select Class--</option>';
+  document.getElementById('cc_exconfig').innerHTML = '<option value="">--Select Exam Config--</option>';
+  document.getElementById('cc_year_disp').disabled = false;
+  document.getElementById('cc_year_disp').value = '';
+  document.getElementById('cc_year_hid').value = '';
+  document.getElementById('btnSave').textContent = 'SAVE';
+  document.querySelectorAll('tr[id^="ccRow_"]').forEach(tr => tr.style.backgroundColor = '');
+}
+</script>
+{% endblock %}

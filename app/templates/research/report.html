@@ -1,0 +1,531 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">{{ heading }}</div>
+  <form method="GET" id="rptForm">
+    <input type="hidden" name="view" value="1">
+    <input type="hidden" name="export" id="rptExport" value="">
+
+    {# ================= 1. MONTHLY PROGRESS RESEARCH REPORT ================= #}
+    {% if slug == 'mpr_report' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Research Title</td><td class="colon">:</td>
+        <td style="width:32%;">
+          <select name="research_id" class="textbox w-250">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if filters.research_id==p.id|string }}>{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Year</td><td class="colon">:</td>
+        <td>
+          <select name="year" class="textbox w-180">
+            <option value="">-- Select Year --</option>
+            {% for y in years %}<option value="{{ y }}" {{ 'selected' if filters.year==y|string }}>{{ y }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Month</td><td class="colon">:</td>
+        <td>
+          <select name="month" class="textbox w-200">
+            <option value="">-- Select Month --</option>
+            {% for num, nm in months %}<option value="{{ num }}" {{ 'selected' if filters.month==num|string }}>{{ nm }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext">Report Format</td><td class="colon">:</td>
+        <td>
+          <label style="margin-right:14px;"><input type="radio" name="fmt" value="pdf" checked> PDF</label>
+          <label><input type="radio" name="fmt" value="excel"> Excel</label> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="button" class="button-common" onclick="runExportSelected()">&#128424; PRINT</button>
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">VIEW</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 2. TP PERFORMA REPORT ================= #}
+    {% elif slug == 'tp_performa' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Financial Year</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="year" class="textbox w-220">
+            <option value="">-- Select Financial Year --</option>
+            {% for y in fin_years %}<option value="{{ y.id }}" {{ 'selected' if filters.year==y.id|string }}>{{ y.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:22%;">Implementation Department</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" class="textbox w-250">
+            <option value="">-- Select Implementation Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id==d.id|string }}>{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="button" class="button-common" onclick="runDirectExport('pdf')">&#128424; PRINT</button>
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">VIEW</button>
+          <button type="button" class="button-common" onclick="runDirectExport('excel')">EXCEL</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 3. ANNUAL PERFORMA REPORT ================= #}
+    {% elif slug == 'annual_performa' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Year</td><td class="colon">:</td>
+        <td>
+          <select name="year" class="textbox w-200">
+            <option value="">-- Select Year --</option>
+            {% for y in years %}<option value="{{ y }}" {{ 'selected' if filters.year==y|string }}>{{ y }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;">
+          <button type="button" class="button-common" onclick="runDirectExport('pdf')">&#128424; PRINT</button>
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">VIEW</button>
+          <button type="button" class="button-common" onclick="runDirectExport('excel')">EXCEL</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 4 & 5. DISTRICT TARGET / ANNUAL PROGRESS ================= #}
+    {% elif slug in ('district_target', 'annual_progress') %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Research Title</td><td class="colon">:</td>
+        <td style="width:32%;">
+          <select name="research_id" class="textbox w-250">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if filters.research_id==p.id|string }}>{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Year</td><td class="colon">:</td>
+        <td>
+          <select name="year" class="textbox w-180">
+            <option value="">-- Select Year --</option>
+            {% for y in years %}<option value="{{ y }}" {{ 'selected' if filters.year==y|string }}>{{ y }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">District/Center</td><td class="colon">:</td>
+        <td colspan="4">
+          <select name="district_id" class="textbox w-250">
+            <option value="">-- Select District/Center --</option>
+            {% for d in districts %}<option value="{{ d.id }}" {{ 'selected' if filters.district_id==d.id|string }}>{{ d.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="button" class="button-common" onclick="runDirectExport('pdf')">&#128424; PRINT</button>
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">VIEW</button>
+          <button type="button" class="button-common" onclick="runDirectExport('excel')">EXCEL</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 6. PROJECT COMPLETION REPORT ================= #}
+    {% elif slug == 'project_completion' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Research Complete Date(From)</td><td class="colon">:</td>
+        <td style="width:26%;">
+          <input type="text" name="from_date" id="pc_fdt" class="textbox w-180 flatpickr-input" value="{{ filters.from_date or month_start_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('pc_fdt').focus()"> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:22%;">Research Complete Date(To)</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="to_date" id="pc_tdt" class="textbox w-180 flatpickr-input" value="{{ filters.to_date or today_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('pc_tdt').focus()"> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Title</td><td class="colon">:</td>
+        <td>
+          <select name="research_id" class="textbox w-250">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if filters.research_id==p.id|string }}>{{ p.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td class="vtext">Researcher Name</td><td class="colon">:</td>
+        <td><input type="text" name="researcher_name" class="textbox w-220" value="{{ filters.researcher_name or '' }}"></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="button" class="button-common" onclick="runDirectExport('pdf')">&#128424; PRINT</button>
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">VIEW</button>
+          <button type="button" class="button-common" onclick="runDirectExport('excel')">EXCEL</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 7. COST DETAIL REPORT (PROJECT WISE COMPONENT DETAIL) ================= #}
+    {% elif slug == 'cost_detail_report' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Research End Date(From)</td><td class="colon">:</td>
+        <td style="width:26%;">
+          <input type="text" name="from_date" id="cd_fdt" class="textbox w-180 flatpickr-input" value="{{ filters.from_date or month_start_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('cd_fdt').focus()"> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:22%;">Research End Date(To)</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="to_date" id="cd_tdt" class="textbox w-180 flatpickr-input" value="{{ filters.to_date or today_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('cd_tdt').focus()"> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Title</td><td class="colon">:</td>
+        <td colspan="4">
+          <select name="research_id" class="textbox w-250">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if filters.research_id==p.id|string }}>{{ p.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="button" class="button-common" onclick="runDirectExport('pdf')">&#128424; PRINT</button>
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">VIEW</button>
+          <button type="button" class="button-common" onclick="runDirectExport('excel')">EXCEL</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 8. PUBLICATION REPORT ================= #}
+    {% elif slug == 'publication_report' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Department</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" class="textbox w-250">
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id==d.id|string }}>{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td style="padding-top:8px;">
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">GET</button>
+          <button type="button" class="button-common" onclick="runDirectExport('pdf')">&#128424; PDF</button>
+          <button type="button" class="button-common" onclick="runDirectExport('excel')">EXCEL</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 9. SCHEME-WISE STAFF DETAILS ================= #}
+    {% elif slug == 'scheme_staff_details' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Report Type</td><td class="colon">:</td>
+        <td colspan="4">
+          <select name="report_type" class="textbox w-250">
+            <option value="">Select Report Type</option>
+            <option value="staffdtl" {{ 'selected' if filters.report_type=='staffdtl' }}>Scheme-wise Staff Details</option>
+            <option value="SanctionBudget" {{ 'selected' if filters.report_type=='SanctionBudget' }}>Sanctioned Budget</option>
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Department</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="dept_id" class="textbox w-250">
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id==d.id|string }}>{{ d.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td class="vtext" style="width:16%;">Scheme</td><td class="colon">:</td>
+        <td>
+          <select name="scheme_id" class="textbox w-250">
+            <option value="">-- Select Scheme --</option>
+            {% for s in schemes %}<option value="{{ s.id }}" {{ 'selected' if filters.scheme_id==s.id|string }}>{{ s.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Format</td><td class="colon">:</td>
+        <td colspan="4">
+          <label style="margin-right:14px;"><input type="radio" name="fmt" value="excel" checked> Excel</label>
+          <label style="margin-right:14px;"><input type="radio" name="fmt" value="pdf"> PDF</label>
+          <label><input type="radio" name="fmt" value="word"> Word</label>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">GET</button>
+          <button type="button" class="button-common" onclick="runExportSelected()">&#128424; PRINT / EXPORT</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 10. RESEARCH OBSERVATION & ACTION REPORT ================= #}
+    {% elif slug == 'observation_action_report' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Committee</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="committee_id" id="oa_comm" class="textbox w-220">
+            <option value="">-- Select Committee --</option>
+            {% for c in committees %}<option value="{{ c.id }}" {{ 'selected' if filters.committee_id==c.id|string }}>{{ c.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td class="vtext" style="width:20%;">Department/Section name</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" id="oa_dept" class="textbox w-250">
+            <option value="">-- Select Implementation Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id==d.id|string }}>{{ d.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Name</td><td class="colon">:</td>
+        <td>
+          <select name="research_id" class="textbox w-250">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if filters.research_id==p.id|string }}>{{ p.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td class="vtext">Year</td><td class="colon">:</td>
+        <td>
+          <select name="year" class="textbox w-200">
+            <option value="">-- Select Year --</option>
+            {% for y in acad_sessions %}<option value="{{ y.id }}" {{ 'selected' if filters.year==y.id|string }}>{{ y.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">GET</button>
+          <button type="button" class="button-common" onclick="runDirectExport('pdf')">&#128424; PDF</button>
+          <button type="button" class="button-common" onclick="runDirectExport('excel')">EXCEL</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 11, 12, 13. TECHNICAL PROGRAM DETAILS (ALL / HOD-WISE / USER-WISE) ================= #}
+    {% elif is_tp_grid %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:16%;">Department</td><td class="colon">:</td>
+        <td style="width:32%;">
+          <select name="dept_id" class="textbox w-250">
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id==d.id|string }}>{{ d.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td class="vtext" style="width:16%;">Scheme</td><td class="colon">:</td>
+        <td>
+          <select name="scheme_id" class="textbox w-250">
+            <option value="">-- Select Scheme --</option>
+            {% for s in schemes %}<option value="{{ s.id }}" {{ 'selected' if filters.scheme_id==s.id|string }}>{{ s.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Section</td><td class="colon">:</td>
+        <td>
+          <select name="section_id" class="textbox w-250">
+            <option value="">--Select Section--</option>
+            {% for s in sectors %}<option value="{{ s.id }}" {{ 'selected' if filters.section_id==s.id|string }}>{{ s.name }}</option>{% endfor %}
+          </select>
+        </td>
+        {% if slug != 'tp_details_user' %}
+        <td class="vtext">Year</td><td class="colon">:</td>
+        <td>
+          <select name="year" class="textbox w-200">
+            <option value="">-- Select Year --</option>
+            {% for y in fin_years %}<option value="{{ y.id }}" {{ 'selected' if filters.year==y.id|string }}>{{ y.name }}</option>{% endfor %}
+          </select>
+        </td>
+        {% else %}<td colspan="3"></td>{% endif %}
+      </tr>
+      <tr>
+        <td class="vtext">Format</td><td class="colon">:</td>
+        <td colspan="4">
+          <label style="margin-right:14px;"><input type="radio" name="fmt" value="pdf" checked> PDF</label>
+          <label style="margin-right:14px;"><input type="radio" name="fmt" value="word"> Word</label>
+          <label><input type="radio" name="fmt" value="excel"> Excel</label>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext" style="vertical-align:top;">Include Sections</td><td class="colon" style="vertical-align:top;">:</td>
+        <td colspan="4">
+          {% if slug == 'tp_details_user' %}
+            <label style="margin-right:14px;"><input type="checkbox" checked disabled> Title of the experiment</label>
+            <label style="margin-right:14px;"><input type="checkbox" class="tp-sec-chk"> Objective of the experiment</label>
+            <label style="margin-right:14px;"><input type="checkbox" class="tp-sec-chk"> Results Year wise</label>
+            <label><input type="checkbox" onclick="document.querySelectorAll('.tp-sec-chk').forEach(c=>c.checked=this.checked)"> All</label>
+          {% else %}
+            <label style="font-weight:600;display:block;margin-bottom:4px;"><input type="checkbox" onclick="document.querySelectorAll('.tp-sec-chk').forEach(c=>c.checked=this.checked)"> All</label>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px 12px;font-size:12px;">
+              {% for lbl in [
+                'Title of the experiment','Objective of the experiment','Results Year wise',
+                'Staff position scheme wise and Post wise','Research Achievement','Scheme Objective',
+                'Scheme wise budget details','Salient Research finding of the scheme','Scheme wise summery of experiment'
+              ] %}
+              <label><input type="checkbox" class="tp-sec-chk" name="sec[]" value="{{ lbl }}"> {{ lbl }}</label>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">GET</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+
+    {# ================= 14. HOD REPORT DOWNLOAD ================= #}
+    {% elif slug == 'hod_report_download' %}
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Year</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="year" class="textbox w-220">
+            <option value="">-- Select Year --</option>
+            {% for y in fin_years %}<option value="{{ y.id }}" {{ 'selected' if filters.year==y.id|string }}>{{ y.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Department</td><td class="colon">:</td>
+        <td>
+          <select name="dept_id" class="textbox w-250" onchange="loadRptSections(this.value)">
+            <option value="">-- Select Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id==d.id|string }}>{{ d.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Section</td><td class="colon">:</td>
+        <td><select name="section_id" id="rpt_sec" class="textbox w-220"><option value="">-- Select Section --</option></select></td>
+        <td class="vtext">Season</td><td class="colon">:</td>
+        <td>
+          <select name="season" class="textbox w-220">
+            <option value="">-- Select Season --</option>
+            {% for s in seasons %}<option value="{{ s.id }}" {{ 'selected' if filters.season==s.id|string }}>{{ s.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common" onclick="document.getElementById('rptExport').value=''">Get</button>
+          <a href="{{ url_for('research.report_page', slug=slug) }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+    {% endif %}
+  </form>
+
+  {# ================= REPORT DATA GRID ================= #}
+  {% if viewed %}
+  <div class="tablesubheading" style="margin-top:16px;">
+    {% if is_tp_grid %}List of Research Observations Year Wise ({{ data|length }} Records)
+    {% elif slug == 'hod_report_download' %}List of HOD Report(s) ({{ data|length }} Records)
+    {% else %}{{ heading }} — Preview ({{ data|length }} Records){% endif %}
+  </div>
+  <div style="overflow-x:auto;max-height:480px;overflow-y:auto;">
+    <table class="table-grid-view">
+      <thead>
+        <tr>
+          {% if is_tp_grid %}
+            <th style="width:5%;">SNo.</th>
+            <th style="width:5%;"><input type="checkbox" checked onclick="document.querySelectorAll('.tp-row-chk').forEach(c=>c.checked=this.checked)"> ALL</th>
+            {% for h in headers[1:] %}<th>{{ h }}</th>{% endfor %}
+          {% else %}
+            {% for h in headers %}<th>{{ h }}</th>{% endfor %}
+            {% if slug == 'hod_report_download' %}<th style="width:10%;">Download</th>{% endif %}
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in data %}
+        <tr>
+          {% if is_tp_grid %}
+            <td style="text-align:center;">{{ row[0] }}</td>
+            <td style="text-align:center;"><input type="checkbox" class="tp-row-chk" checked value="{{ row[-1] }}"></td>
+            {% for cell in row[1:headers|length] %}<td>{{ cell }}</td>{% endfor %}
+          {% else %}
+            {% for cell in row[:headers|length] %}<td>{{ cell }}</td>{% endfor %}
+            {% if slug == 'hod_report_download' %}
+              <td style="text-align:center;">
+                <a href="{{ url_for('research.hod_report_single_pdf', pk_id=row[-1]) }}" target="_blank" style="color:#1d4ed8;font-weight:600;text-decoration:none;">&#128424; Download</a>
+              </td>
+            {% endif %}
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="{{ (headers|length) + 2 }}" style="text-align:center;color:#666;padding:12px;">No records found for selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if is_tp_grid %}
+  <div style="text-align:center;margin-top:10px;">
+    {% if slug == 'tp_details_user' %}
+      <button type="button" class="button-common" onclick="runExportSelected()">&#128424; Print 1</button>
+      <button type="button" class="button-common" onclick="runExportSelected()">&#128424; Print 2</button>
+    {% else %}
+      <button type="button" class="button-common" onclick="runExportSelected()">&#128424; Print</button>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+
+<script>
+function runDirectExport(fmt) {
+  const f = document.getElementById('rptForm');
+  document.getElementById('rptExport').value = fmt;
+  f.target = fmt === 'pdf' ? '_blank' : '_self';
+  f.submit();
+  f.target = '_self';
+  document.getElementById('rptExport').value = '';
+}
+function runExportSelected() {
+  const checked = document.querySelector('input[name="fmt"]:checked');
+  runDirectExport(checked ? checked.value : 'pdf');
+}
+async function loadRptSections(deptId) {
+  const sel = document.getElementById('rpt_sec'); if (!sel) return;
+  sel.innerHTML = '<option value="">-- Select Section --</option>';
+  if (!deptId) return;
+  const rows = await (await fetch('/research/api/dept_sections?dept_id=' + encodeURIComponent(deptId))).json();
+  rows.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
+}
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.flatpickr) {
+    document.querySelectorAll('.flatpickr-input').forEach(el => flatpickr(el, { dateFormat: 'd/m/Y', allowInput: true }));
+  }
+});
+</script>
+{% endblock %}

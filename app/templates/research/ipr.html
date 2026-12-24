@@ -1,0 +1,378 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">{{ heading }}</div>
+
+  {# ================= 1. PUBLICATION MANAGEMENT ================= #}
+  {% if slug == 'publication_mgmt' %}
+  <form method="POST" id="iprForm" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:18%;">Publication Type</td><td class="colon">:</td>
+        <td colspan="4">
+          <select name="pub_type" id="ip_ptype" class="textbox w-250" required>
+            <option value="">-- Select Publication Type --</option>
+            {% for pt in pub_types %}<option value="{{ pt.id }}">{{ pt.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Department</td><td class="colon">:</td>
+        <td style="width:30%;">
+          <select name="dept_id" id="ip_dept" class="textbox w-220" required>
+            <option value="">-- Select Implementation Department --</option>
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:18%;">Publication Title</td><td class="colon">:</td>
+        <td><input type="text" name="title" id="ip_title" class="textbox w-250" maxlength="150" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Employee</td><td class="colon">:</td>
+        <td>
+          <input type="text" id="ip_emp_pick" class="textbox w-180" placeholder="Search Employee" readonly>
+          <button type="button" class="button-common" style="padding:2px 7px;" title="Search Employee" onclick="openEmpPicker()">&#128269;</button>
+          <button type="button" class="button-common" style="padding:2px 7px;" onclick="addAuthorPick()">+</button>
+          <button type="button" class="button-common" style="padding:2px 7px;" onclick="remAuthorPick()">-</button>
+        </td>
+        <td class="vtext">Author Name</td><td class="colon">:</td>
+        <td><textarea name="author" id="ip_author" class="textbox w-250" rows="2" required></textarea> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Rating</td><td class="colon">:</td>
+        <td><input type="text" name="rating" id="ip_rating" class="textbox w-220" maxlength="150"></td>
+        <td class="vtext">Year</td><td class="colon">:</td>
+        <td><input type="text" name="year" id="ip_year" class="textbox w-220" maxlength="150"></td>
+      </tr>
+      <tr>
+        <td class="vtext">HY Index</td><td class="colon">:</td>
+        <td><input type="text" name="h_ind" id="ip_hind" class="textbox w-220" maxlength="150"></td>
+        <td class="vtext">Z Index</td><td class="colon">:</td>
+        <td><input type="text" name="z_ind" id="ip_zind" class="textbox w-220" maxlength="150"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Book Published</td><td class="colon">:</td>
+        <td colspan="4"><input type="text" name="book_pub" id="ip_book" class="textbox w-220" maxlength="150"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Media Type</td><td class="colon">:</td>
+        <td>
+          <select name="med_id" id="ip_med" class="textbox w-220">
+            <option value="">-- Select Media Type --</option>
+            {% for m in media_types %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td class="vtext">Magazine Published</td><td class="colon">:</td>
+        <td><input type="text" name="mag_pub" id="ip_mag" class="textbox w-220" maxlength="150"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Volume</td><td class="colon">:</td>
+        <td><input type="text" name="volume" id="ip_vol" class="textbox w-220" maxlength="150"></td>
+        <td class="vtext">Page No.</td><td class="colon">:</td>
+        <td><input type="text" name="page_no" id="ip_pgno" class="textbox w-220" maxlength="150"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Journal Published</td><td class="colon">:</td>
+        <td><input type="text" name="jour_pub" id="ip_jour" class="textbox w-220" maxlength="150"></td>
+        <td class="vtext">Website Published</td><td class="colon">:</td>
+        <td><input type="text" name="web_pub" id="ip_web" class="textbox w-220" maxlength="150"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Talk/Interview Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="talk_dt" id="ip_tdt" class="textbox w-180 flatpickr-input" value="{{ today_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('ip_tdt').focus()">
+        </td>
+        <td class="vtext">Publication Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="pub_dt" id="ip_pdt" class="textbox w-180 flatpickr-input" value="{{ today_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('ip_pdt').focus()">
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">URL</td><td class="colon">:</td>
+        <td><input type="text" name="url" id="ip_url" class="textbox w-220" maxlength="150"></td>
+        <td class="vtext">Upload Files</td><td class="colon">:</td>
+        <td><input type="file" name="pub_file" accept=".pdf"> <div style="color:#b91c1c;font-size:11px;">Note:[Pdf File Only And Should Not Be More Than 2MB]</div></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').textContent='SAVE';">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 2. PATENT MANAGEMENT ================= #}
+  {% elif slug == 'patent_mgmt' %}
+  <form method="GET">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:22%;">Research Submit Date(From)</td><td class="colon">:</td>
+        <td style="width:26%;">
+          <input type="text" name="from_date" id="pt_fdt" class="textbox w-180 flatpickr-input" maxlength="10" value="{{ filters.from_date or '' }}" placeholder="dd/mm/yyyy">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('pt_fdt').focus()"> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:22%;">Research Submit Date(To)</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="to_date" id="pt_tdt" class="textbox w-180 flatpickr-input" maxlength="10" value="{{ filters.to_date or '' }}" placeholder="dd/mm/yyyy">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('pt_tdt').focus()"> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Research Title</td><td class="colon">:</td>
+        <td>
+          <select name="research_id" class="textbox w-220">
+            <option value="">-- Select Research Title --</option>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if filters.research_id==p.id|string }}>{{ p.name }}</option>{% endfor %}
+          </select>
+        </td>
+        <td class="vtext">Research Center</td><td class="colon">:</td>
+        <td>
+          <select name="center_id" class="textbox w-220">
+            <option value="">-- Select Research Center --</option>
+            {% for c in centers %}<option value="{{ c.id }}" {{ 'selected' if filters.center_id==c.id|string }}>{{ c.name }}</option>{% endfor %}
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" class="button-common">SEARCH</button>
+          <a href="{{ url_for('research.ipr_page', slug='patent_mgmt') }}" class="button-common" style="text-decoration:none;">RESET</a>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 3. TECHNOLOGY MANAGEMENT ================= #}
+  {% elif slug == 'tech_mgmt' %}
+  <form method="POST" id="iprForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Technology No./Code</td><td class="colon">:</td>
+        <td style="width:28%;"><input type="text" name="tech_code" id="tm_code" class="textbox w-220" maxlength="30" required> <span class="required-star">*</span></td>
+        <td class="vtext" style="width:20%;">Technology Name</td><td class="colon">:</td>
+        <td><input type="text" name="tech_name" id="tm_name" class="textbox w-220" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Technology Price(Rs)</td><td class="colon">:</td>
+        <td><input type="text" name="tech_price" id="tm_price" class="textbox w-200" maxlength="10" oninput="this.value=this.value.replace(/[^0-9.]/g,'')" required> <span class="required-star">*</span></td>
+        <td class="vtext">Technology Issue For(Month)</td><td class="colon">:</td>
+        <td>
+          <select name="tech_month" id="tm_month" class="textbox w-200" required>
+            <option value="">-- Select Month --</option>
+            {% for num, nm in months_list %}<option value="{{ num }}">{{ nm }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="vtext">Detail about Technology</td><td class="colon">:</td>
+        <td><textarea name="details" id="tm_dtl" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+        <td class="vtext">Contact Details</td><td class="colon">:</td>
+        <td><textarea name="contact" id="tm_cnt" class="textbox w-220" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td class="vtext">Is Active?</td><td class="colon">:</td>
+        <td colspan="4"><input type="checkbox" name="is_active" id="tm_act" value="1"></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').textContent='SAVE';">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  {# ================= 4. TECHNOLOGY ISSUANCE MANAGEMENT ================= #}
+  {% elif slug == 'tech_issuance' %}
+  <form method="POST" id="iprForm">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="SAVE">
+    <input type="hidden" name="pk_id" id="pk_id" value="">
+    <table class="form-table">
+      <tr>
+        <td class="vtext" style="width:20%;">Available Technology</td><td class="colon">:</td>
+        <td style="width:28%;">
+          <select name="tech_id" id="ti_tech" class="textbox w-220" required>
+            <option value="">-- Select Technology --</option>
+            {% for t in technologies %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+          </select> <span class="required-star">*</span>
+        </td>
+        <td class="vtext" style="width:20%;">Issue To</td><td class="colon">:</td>
+        <td><input type="text" name="issue_to" id="ti_to" class="textbox w-220" maxlength="90" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Email ID</td><td class="colon">:</td>
+        <td><input type="email" name="email" id="ti_email" class="textbox w-220" maxlength="40" required> <span class="required-star">*</span></td>
+        <td class="vtext">Issue Authority</td><td class="colon">:</td>
+        <td><input type="text" name="authority" id="ti_auth" class="textbox w-220" required> <span class="required-star">*</span></td>
+      </tr>
+      <tr>
+        <td class="vtext">Issue Date</td><td class="colon">:</td>
+        <td>
+          <input type="text" name="issue_date" id="ti_dt" class="textbox w-180 flatpickr-input" value="{{ today_dmy }}">
+          <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer;vertical-align:middle;" onclick="document.getElementById('ti_dt').focus()">
+        </td>
+        <td class="vtext">Technology Price(Rs.)</td><td class="colon">:</td>
+        <td><input type="text" name="tech_price" id="ti_price" class="textbox w-200" maxlength="10" oninput="this.value=this.value.replace(/[^0-9.]/g,'')"></td>
+      </tr>
+      <tr>
+        <td class="vtext">Contact Details</td><td class="colon">:</td>
+        <td colspan="4"><textarea name="contact" id="ti_cnt" class="textbox w-250" rows="2" maxlength="250"></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2"></td>
+        <td colspan="4" style="padding-top:8px;">
+          <button type="submit" id="btnSave" class="button-common">SAVE</button>
+          <button type="reset" class="button-common" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').textContent='SAVE';">RESET</button>
+        </td>
+      </tr>
+    </table>
+  </form>
+  {% endif %}
+
+  <div class="tablesubheading" style="margin-top:16px;">{{ grid_heading }} ({{ pagination.total }} Records)</div>
+  <div style="overflow-x:auto;">
+    <table class="table-grid-view">
+      <thead>
+        <tr>
+          {% for h in cols %}<th>{{ h }}</th>{% endfor %}
+          {% if slug != 'patent_mgmt' %}<th style="width:6%;">Edit</th><th style="width:6%;">Delete</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td style="text-align:center;">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+          {% if slug == 'publication_mgmt' %}
+            <td>{{ r.title }}</td><td>{{ r.author }}</td>
+          {% elif slug == 'patent_mgmt' %}
+            <td>{{ r.col1 }}</td><td>{{ r.col2 }}</td><td>{{ r.col3 }}</td><td>{{ r.col4 }}</td><td>{{ r.col5 }}</td>
+          {% elif slug == 'tech_mgmt' %}
+            <td>{{ r.code }}</td><td>{{ r.name }}</td><td style="text-align:right;">{{ r.price }}</td><td>{{ r.period }}</td><td style="text-align:center;">{{ r.active_lbl }}</td>
+          {% elif slug == 'tech_issuance' %}
+            <td>{{ r.tech_name }}</td><td>{{ r.issue_to }}</td><td>{{ r.email }}</td><td>{{ r.authority }}</td><td>{{ r.issue_dt }}</td><td style="text-align:right;">{{ r.price }}</td>
+          {% endif %}
+          {% if slug != 'patent_mgmt' %}
+            <td style="text-align:center;"><a href="javascript:void(0)" onclick='editIprRow({{ r|tojson }})'><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+            <td style="text-align:center;">
+              <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this record?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="DELETE">
+                <input type="hidden" name="pk_id" value="{{ r.id }}">
+                <button type="submit" style="background:none;border:none;cursor:pointer;padding:0;"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></button>
+              </form>
+            </td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="text-align:center;color:#666;padding:12px;">No records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+</div>
+
+{% if slug == 'publication_mgmt' %}
+<div id="empPickModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#fff;width:680px;max-width:95%;border-radius:6px;overflow:hidden;">
+    <div class="tableheading" style="display:flex;justify-content:space-between;margin:0;"><span>Search Employee</span><button type="button" onclick="document.getElementById('empPickModal').style.display='none'" style="background:none;border:none;font-size:18px;cursor:pointer;">&times;</button></div>
+    <div style="padding:12px;">
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <input type="text" id="empPickQ" class="textbox" style="flex:1;" placeholder="Search by code or name..." onkeydown="if(event.key==='Enter'){event.preventDefault();runEmpPick();}">
+        <button type="button" class="button-common" onclick="runEmpPick()">SEARCH</button>
+      </div>
+      <div style="max-height:280px;overflow-y:auto;">
+        <table class="table-grid-view"><thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Select</th></tr></thead><tbody id="empPickBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script>
+const SLUG = {{ slug|tojson }};
+function openEmpPicker() { document.getElementById('empPickModal').style.display = 'flex'; runEmpPick(); }
+async function runEmpPick() {
+  const q = (document.getElementById('empPickQ') || {}).value || '';
+  const rows = await (await fetch('/research/api/search_employees?q=' + encodeURIComponent(q))).json();
+  const tb = document.getElementById('empPickBody'); tb.innerHTML = '';
+  rows.forEach(e => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${e.code}</td><td>${e.name}</td><td>${e.dept}</td><td style="text-align:center;"><button type="button" class="button-common" style="padding:2px 8px;">Select</button></td>`;
+    tr.querySelector('button').onclick = () => { document.getElementById('ip_emp_pick').value = e.name; document.getElementById('empPickModal').style.display = 'none'; };
+    tb.appendChild(tr);
+  });
+}
+function addAuthorPick() {
+  const nm = (document.getElementById('ip_emp_pick') || {}).value || '';
+  if (!nm) return;
+  const ta = document.getElementById('ip_author');
+  const cur = ta.value ? ta.value.split(', ').filter(Boolean) : [];
+  if (!cur.includes(nm)) { cur.push(nm); ta.value = cur.join(', '); }
+}
+function remAuthorPick() {
+  const ta = document.getElementById('ip_author');
+  const cur = ta.value ? ta.value.split(', ').filter(Boolean) : [];
+  cur.pop(); ta.value = cur.join(', ');
+}
+function editIprRow(r) {
+  document.getElementById('pk_id').value = r.id || '';
+  document.getElementById('btnSave').textContent = 'UPDATE';
+  if (SLUG === 'publication_mgmt') {
+    document.getElementById('ip_ptype').value = r.ptype_id || '';
+    document.getElementById('ip_dept').value = r.dept_id || '';
+    document.getElementById('ip_title').value = r.title || '';
+    document.getElementById('ip_author').value = r.author || '';
+    document.getElementById('ip_rating').value = r.rating || '';
+    document.getElementById('ip_year').value = r.year || '';
+    document.getElementById('ip_hind').value = r.h_ind || '';
+    document.getElementById('ip_zind').value = r.z_ind || '';
+    document.getElementById('ip_book').value = r.book_pub || '';
+    document.getElementById('ip_med').value = r.med_id || '';
+    document.getElementById('ip_mag').value = r.mag_pub || '';
+    document.getElementById('ip_vol').value = r.volume || '';
+    document.getElementById('ip_pgno').value = r.page_no || '';
+    document.getElementById('ip_jour').value = r.jour_pub || '';
+    document.getElementById('ip_web').value = r.web_pub || '';
+    document.getElementById('ip_tdt').value = r.talk_dt || '';
+    document.getElementById('ip_pdt').value = r.pub_dt || '';
+    document.getElementById('ip_url').value = r.url || '';
+  } else if (SLUG === 'tech_mgmt') {
+    document.getElementById('tm_code').value = r.code || '';
+    document.getElementById('tm_name').value = r.name || '';
+    document.getElementById('tm_price').value = r.price || '';
+    document.getElementById('tm_month').value = r.period || '';
+    document.getElementById('tm_dtl').value = r.details || '';
+    document.getElementById('tm_cnt').value = r.contact || '';
+    document.getElementById('tm_act').checked = !!r.is_active;
+  } else if (SLUG === 'tech_issuance') {
+    document.getElementById('ti_tech').value = r.tech_id || '';
+    document.getElementById('ti_to').value = r.issue_to || '';
+    document.getElementById('ti_email').value = r.email || '';
+    document.getElementById('ti_auth').value = r.authority || '';
+    document.getElementById('ti_dt').value = r.issue_dt || '';
+    document.getElementById('ti_price').value = r.price || '';
+    document.getElementById('ti_cnt').value = r.contact || '';
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.flatpickr) {
+    document.querySelectorAll('.flatpickr-input').forEach(el => flatpickr(el, { dateFormat: 'd/m/Y', allowInput: true }));
+  }
+});
+</script>
+{% endblock %}
