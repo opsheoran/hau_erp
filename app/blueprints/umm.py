@@ -631,7 +631,12 @@ def ddo_location_mapping():
                     DB.execute("INSERT INTO DDO_Loc_Mapping (pk_mapid, fk_ddoid, fk_locid) VALUES (?, ?, ?)", [new_id, ddo_id, loc_id_target])
                     flash("Record Saved Successfully !", "success")
         except Exception as e: flash(f"Error: {str(e)}", "danger")
-        return redirect(url_for('umm.ddo_location_mapping', ddo_id=ddo_id))
+        rargs = {}
+        if request.args.get('page'):
+            rargs['page'] = request.args.get('page')
+        if request.args.get('ddo_id'):
+            rargs['ddo_id'] = request.args.get('ddo_id')
+        return redirect(url_for('umm.ddo_location_mapping', **rargs))
 
     # Search + Pagination
     s_type = request.args.get('s_type', '--Select--')

@@ -945,14 +945,12 @@ def designation_fund_mapping():
         else:
             ok, msg = HrmsPayrollModel.save_desig_fund_mapping(request.form, session.get('user_id'))
             flash(msg, 'success' if ok else 'danger')
-        return redirect(url_for(
-            'payroll.designation_fund_mapping',
-            page=request.args.get('page', 1),
-            controlling_id=request.form.get('controlling_id') or request.args.get('controlling_id', ''),
-            ddo_id=request.form.get('ddo_id') or request.args.get('ddo_id', ''),
-            dept_id=request.form.get('dept_id') or request.args.get('dept_id', ''),
-            section_id=request.form.get('section_id') or request.args.get('section_id', ''),
-        ))
+        rargs = {'page': request.args.get('page', 1)}
+        for _fk in ('controlling_id', 'ddo_id', 'dept_id', 'section_id'):
+            _fv = safe_str(request.args.get(_fk), 25)
+            if _fv:
+                rargs[_fk] = _fv
+        return redirect(url_for('payroll.designation_fund_mapping', **rargs))
     page = max(1, safe_int(request.args.get('page'), 1))
     controlling_id = safe_str(request.args.get('controlling_id'), 25)
     ddo_id = safe_str(request.args.get('ddo_id'), 25)
@@ -1006,15 +1004,15 @@ def quarter_category_master():
 def quarter_master():
     if request.method == 'POST':
         action = (request.form.get('action') or 'SAVE').upper()
-        redir_city = safe_str(request.form.get('city_id') or request.form.get('filter_city_id'), 25)
-        redir_qcat = safe_str(request.form.get('qcat_id') or request.form.get('filter_qcat_id'), 25)
+        redir_city = safe_str(request.args.get('city_id') or request.form.get('filter_city_id') or request.form.get('city_id'), 25)
+        redir_qcat = safe_str(request.args.get('qcat_id') or request.form.get('filter_qcat_id'), 25)
         if action == 'DELETE':
             ok, msg = HrmsPayrollModel.delete_quarter(request.form.get('id'))
             flash(msg, 'success' if ok else 'danger')
         else:
             ok, msg = HrmsPayrollModel.save_quarter(request.form, session.get('user_id'))
             flash(msg, 'success' if ok else 'danger')
-        rargs = {}
+        rargs = {'page': request.args.get('page', 1)}
         if redir_city:
             rargs['city_id'] = redir_city
         if redir_qcat:

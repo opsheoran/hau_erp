@@ -153,7 +153,7 @@
       <tbody>
         {% for r in rows %}
         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
-          <td>{{ loop.index }}</td><td align="left">{{ r.dept_name }}</td><td>{{ r.level_name }}</td><td><b>{{ r.user_name }}</b></td>
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td><td align="left">{{ r.dept_name }}</td><td>{{ r.level_name }}</td><td><b>{{ r.user_name }}</b></td>
           <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editTdRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
           <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete mapping?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
         </tr>
@@ -188,7 +188,7 @@
         <tbody>
           {% for r in rows %}
           <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
-            <td>{{ loop.index }}</td><td align="left">{{ r.branch_name }}</td><td align="left"><b>{{ r.emp_name }}</b></td>
+            <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td><td align="left">{{ r.branch_name }}</td><td align="left"><b>{{ r.emp_name }}</b></td>
             <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editTdRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
             <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete mapping?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
           </tr>
@@ -282,7 +282,7 @@
     </form>
     {% endif %}
 
-    {% if (slug in ('level_master', 'rtp', 'ttp') or (slug.startswith('approve_') and searched)) and pagination and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    {% if (slug in ('level_master', 'user_map', 'adfas_map', 'rtp', 'ttp') or (slug.startswith('approve_') and searched)) and pagination and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
   </div>
 </div>
 

@@ -2236,22 +2236,49 @@ class BillTrackingModel:
         mst = DB.fetch_one("""
             SELECT M.*, CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date_fmt,
                    CONVERT(VARCHAR(10), M.VideDate, 103) AS vide_date_fmt,
+                   CONVERT(VARCHAR(10), M.SentToAccDate, 103) AS sent_date_fmt,
                    COALESCE(M.Fk_BudgetHeadId, (SELECT TOP 1 T.fk_budgetheadid FROM Acct_BillBudgetHead_Trn T WHERE T.fk_billid = M.Pk_BillId)) AS resolved_soe_id,
                    ISNULL(BT.Billtype, '') AS bill_type,
                    ISNULL(D.Description, M.Fk_ddoId) AS ddo_name,
+                   ISNULL(DAPP.Description, ISNULL(D.Description, M.Fk_ddoId)) AS app_ddo_name,
+                   COALESCE(NULLIF(LTRIM(RTRIM(DAPP.TANNo)), ''), NULLIF(LTRIM(RTRIM(D.TANNo)), ''), 'RTKD02742F') AS ddo_tan,
+                   ISNULL(DA.Description, ISNULL(M.AccordedBy, '')) AS accorded_by_name,
                    ISNULL(S.Description, '-') AS sector_name,
+                   ISNULL(BDEP.description, '') AS bill_dept_name,
                    ISNULL(F.fundtype, '') AS fund_type,
+                   ISNULL(H.Headcode, '') AS scheme_code,
+                   ISNULL(H.HeadDescription, '') AS scheme_desc,
                    ISNULL(H.Headcode, '') + ' ' + ISNULL(H.HeadDescription, '') AS scheme_name,
                    ISNULL(BH.Description, '') AS soe_name,
-                   CAST(YEAR(FY.date1) AS VARCHAR(4)) + '-' + CAST(YEAR(FY.date2) AS VARCHAR(4)) AS fin_year
+                   ISNULL(BN.Description, 'Revenue') AS budget_nature,
+                   CAST(YEAR(FY.date1) AS VARCHAR(4)) + '-' + CAST(YEAR(FY.date2) AS VARCHAR(4)) AS fin_year,
+                   ISNULL(MM.descriptiion, '') AS fk_month_name,
+                   COALESCE(NULLIF(LTRIM(RTRIM(M.ClerkName)), ''), NULLIF(LTRIM(RTRIM(IU.name)), ''), ISNULL(IU.loginname, '')) AS clerk_name,
+                   COALESCE(
+                       (SELECT TOP 1 NULLIF(LTRIM(RTRIM(U2.name)), '')
+                        FROM Acct_BillApproval_Detail A2
+                        LEFT JOIN UM_Users_Mst U2 ON A2.fk_userId = U2.pk_userId
+                        WHERE A2.fk_billId = M.Pk_BillId AND A2.fk_userId IS NOT NULL
+                        ORDER BY A2.pkId ASC),
+                       NULLIF(LTRIM(RTRIM(EO.empname)), ''),
+                       ''
+                   ) AS hod_name
             FROM Acct_Bill_Master M
             LEFT JOIN Acct_BillType_Mst BT ON M.Fk_BillTypeId = BT.pk_billTypeId
             LEFT JOIN DDO_Mst D ON M.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN DDO_Mst DAPP ON M.fk_APPDDOID = DAPP.pk_ddoid
+            LEFT JOIN DDO_Mst DA ON M.AccordedBy = DA.pk_ddoid
+            LEFT JOIN SAL_Employee_Mst EO ON D.fk_DDOOfficerID = EO.pk_empid
+            LEFT JOIN UM_Users_Mst IU ON M.Fk_InsUserId = IU.pk_userId
             LEFT JOIN BMS_Sector_Mst S ON M.Fk_SectorId = S.Pk_SectorId
+            LEFT JOIN Department_Mst BDEP ON M.fk_BillBepartment_Id = BDEP.pk_deptid
             LEFT JOIN fundtype_master F ON M.Fk_FundId = F.pk_fundid
             LEFT JOIN Acct_HeadCode H ON M.Fk_Anc = H.pk_anc
             LEFT JOIN BMS_BudgetHead_Mst BH ON COALESCE(M.Fk_BudgetHeadId, (SELECT TOP 1 T.fk_budgetheadid FROM Acct_BillBudgetHead_Trn T WHERE T.fk_billid = M.Pk_BillId)) = BH.Pk_BudgetHeadId
+            LEFT JOIN BMS_BudgetGroup_Mst BG ON BH.Fk_budgetgroupid = BG.Pk_groupid
+            LEFT JOIN BMS_BudgetNature_Mst BN ON BG.Fk_BudgetNatureID = BN.Pk_BudgetNatureID
             LEFT JOIN SAL_Financial_Year FY ON M.Fk_FinId = FY.pk_finid
+            LEFT JOIN Month_Mst MM ON M.Fk_MonthId = MM.pk_MonthId
             WHERE M.Pk_BillId = ?
         """, [bid])
         if not mst:
@@ -2261,11 +2288,18 @@ class BillTrackingModel:
                    F.fk_partyId AS party_id, ISNULL(P.[Party Name], F.InFavourOf) AS party_name,
                    ISNULL(F.Description, '') AS Description,
                    ISNULL(F.FarmBillNo, '') AS FarmBillNo, CONVERT(VARCHAR(10), F.FarmBillDate, 103) AS firm_date,
-                   ISNULL(F.Amount, 0) AS amount
+                   ISNULL(F.Amount, 0) AS amount,
+                   ISNULL(P.[Pan No], '') AS pan_no, ISNULL(P.GST_No, '') AS gst_no,
+                   ISNULL(P.[Contact No], '') AS contact_no,
+                   COALESCE(NULLIF(LTRIM(RTRIM(F.AccNo)), ''), ISNULL(P.[Acc No], '')) AS acc_no,
+                   COALESCE(NULLIF(LTRIM(RTRIM(F.IFSCCode)), ''), ISNULL(P.[Ifsc Code], '')) AS ifsc_code,
+                   COALESCE(NULLIF(LTRIM(RTRIM(F.BankName)), ''), ISNULL(P.[Bank Name], '')) AS bank_name,
+                   ISNULL(P.[Branch Name], '') AS branch_name
             FROM Acct_Fvc_Bill F
             LEFT JOIN Acct_Party_Mst P ON F.fk_partyId = P.pk_partyid
             LEFT JOIN Acct_Party_Category_Mst C ON P.fk_partyCatId = C.pk_partyCatId
             WHERE F.fk_billId = ?
+            ORDER BY F.pkId ASC
         """, [bid])
         if not fvc:
             bt_id = mst.get('Fk_BillTypeId')
@@ -2276,11 +2310,16 @@ class BillTrackingModel:
                            ISNULL(G.Description, '') AS Description,
                            ISNULL(G.FarmBillNo, '') AS FarmBillNo, CONVERT(VARCHAR(10), G.FarmBillDate, 103) AS firm_date,
                            ISNULL(G.IGST, 0) AS igst, ISNULL(G.SGST, 0) AS sgst, ISNULL(G.CGST, 0) AS cgst,
-                           (ISNULL(G.IGST, 0) + ISNULL(G.SGST, 0) + ISNULL(G.CGST, 0)) AS amount
+                           (ISNULL(G.IGST, 0) + ISNULL(G.SGST, 0) + ISNULL(G.CGST, 0)) AS amount,
+                           ISNULL(P.GST_No, '') AS gst_no, ISNULL(P.[Pan No], '') AS pan_no,
+                           ISNULL((SELECT TOP 1 TX.amount FROM Acct_FVC_GST_BILL FG
+                                   INNER JOIN Acct_Bill_Mst_Tax TX ON TX.fk_billId = FG.fk_Fvc_BillId AND TX.fk_taxId = 3
+                                   WHERE FG.fk_BillId = G.fk_billId ORDER BY TX.pk_id), 0) AS taxable_amount
                     FROM Acct_GSTPayment_Detail G
                     LEFT JOIN Acct_Party_Mst P ON G.fk_partyId = P.pk_partyid
                     LEFT JOIN Acct_Party_Category_Mst C ON P.fk_partyCatId = C.pk_partyCatId
                     WHERE G.fk_billId = ?
+                    ORDER BY G.pkId ASC
                 """, [bid])
             elif bt_id in (46, 47, 48, 49, 50, 52):
                 ded_tbl_map = {
@@ -2298,11 +2337,13 @@ class BillTrackingModel:
                                D.fk_partyId AS party_id, ISNULL(P.[Party Name], '') AS party_name,
                                ISNULL(D.Description, '') AS Description,
                                ISNULL(D.FarmBillNo, '') AS FarmBillNo, CONVERT(VARCHAR(10), D.FarmBillDate, 103) AS firm_date,
-                               ISNULL(D.Amount, 0) AS amount
+                               ISNULL(D.Amount, 0) AS amount,
+                               ISNULL(P.GST_No, '') AS gst_no, ISNULL(P.[Pan No], '') AS pan_no
                         FROM [{dtbl}] D
                         LEFT JOIN Acct_Party_Mst P ON D.fk_partyId = P.pk_partyid
                         LEFT JOIN Acct_Party_Category_Mst C ON P.fk_partyCatId = C.pk_partyCatId
                         WHERE D.fk_billId = ?
+                        ORDER BY D.pkId ASC
                     """, [bid])
         if not fvc:
             fvc = DB.fetch_all("""
@@ -2310,14 +2351,20 @@ class BillTrackingModel:
                        PB.fk_partyId AS party_id, ISNULL(P.[Party Name], '') AS party_name,
                        ISNULL(PB.Description, '') AS Description,
                        ISNULL(PB.FirmBillNo, '') AS FarmBillNo, CONVERT(VARCHAR(10), PB.FirmBillDate, 103) AS firm_date,
-                       ISNULL(PB.Amount, 0) AS amount
+                       ISNULL(PB.Amount, 0) AS amount,
+                       ISNULL(P.[Acc No], '') AS acc_no, ISNULL(P.[Ifsc Code], '') AS ifsc_code,
+                       ISNULL(P.[Bank Name], '') AS bank_name, ISNULL(P.[Branch Name], '') AS branch_name
                 FROM Acct_Permanent_Bill PB
                 LEFT JOIN Acct_Party_Mst P ON PB.fk_partyId = P.pk_partyid
                 LEFT JOIN Acct_Party_Category_Mst C ON P.fk_partyCatId = C.pk_partyCatId
                 WHERE PB.fk_billId = ?
+                ORDER BY PB.Pk_id ASC
             """, [bid])
         taxes = DB.fetch_all("""
-            SELECT T.Description AS tax_name, ISNULL(X.amount, 0) AS amount, ISNULL(X.Percentage, 0) AS pct
+            SELECT X.fk_taxId, T.Description AS tax_name, ISNULL(X.amount, 0) AS amount, ISNULL(X.Percentage, 0) AS pct,
+                   ISNULL(X.Party_Amount, 0) AS party_amount, ISNULL(X.University_Percentage, 0) AS univ_pct,
+                   ISNULL(X.University_Amount, 0) AS univ_amount, ISNULL(LTRIM(RTRIM(X.Tax_Type)), '') AS tax_type,
+                   ISNULL(X.IGST_Amount, 0) AS igst_amt, ISNULL(X.SGST_Amount, 0) AS sgst_amt, ISNULL(X.CGST_Amount, 0) AS cgst_amt
             FROM Acct_Bill_Mst_Tax X LEFT JOIN Acct_Tax_Mst T ON X.fk_taxId = T.pk_Id
             WHERE X.fk_billId = ?
         """, [bid])
@@ -2401,10 +2448,471 @@ class BillTrackingModel:
                 'da': BillTrackingModel.get_budget_counters(mst.get('Fk_FinId'), mst.get('Fk_ddoId'), mst.get('Fk_SectorId'), mst.get('Fk_FundId'), mst.get('Fk_Anc'), 2),
                 'cpf': BillTrackingModel.get_budget_counters(mst.get('Fk_FinId'), mst.get('Fk_ddoId'), mst.get('Fk_SectorId'), mst.get('Fk_FundId'), mst.get('Fk_Anc'), 3),
             }
+        adv_items = DB.fetch_all("""
+            SELECT A.Pk_id AS pkId, P.fk_partyCatId AS cat_id, ISNULL(C.Description, '') AS cat_name,
+                   A.fk_partyId AS party_id, ISNULL(P.[Party Name], '') AS party_name,
+                   ISNULL(A.Remarks, '') AS Description, '' AS FarmBillNo, '' AS firm_date,
+                   ISNULL(A.Amount, 0) AS amount,
+                   ISNULL(P.[Acc No], '') AS acc_no,
+                   ISNULL(P.[Ifsc Code], '') AS ifsc_code,
+                   ISNULL(P.[Bank Name], '') AS bank_name,
+                   ISNULL(P.[Branch Name], '') AS branch_name
+            FROM Acct_Advance_Bill A
+            LEFT JOIN Acct_Party_Mst P ON A.fk_partyId = P.pk_partyid
+            LEFT JOIN Acct_Party_Category_Mst C ON P.fk_partyCatId = C.pk_partyCatId
+            WHERE A.fk_billId = ?
+            ORDER BY A.Pk_id ASC
+        """, [bid])
+        if not fvc and adv_items:
+            fvc = adv_items
+        stipend_items = DB.fetch_all("""
+            SELECT SB.Pk_stp_id, SB.fk_sid,
+                   ISNULL(S.fullname, 'List of students enclosed') AS student_name,
+                   ISNULL(S.enrollmentno, '---------') AS roll_no,
+                   ISNULL(D.degreename, '') AS degree_name,
+                   CONVERT(VARCHAR(10), SB.Fromdate, 103) AS from_date,
+                   CONVERT(VARCHAR(10), SB.Todate, 103) AS to_date,
+                   ISNULL(SB.rate, 0) AS rate,
+                   ISNULL(SB.Amount, 0) AS amount,
+                   ISNULL(SB.Remarks, '') AS remarks
+            FROM Acct_Student_Stipend_Bill SB
+            LEFT JOIN SMS_Student_Mst S ON SB.fk_sid = S.pk_sid
+            LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
+            WHERE SB.fk_billid = ?
+            ORDER BY SB.Pk_stp_id ASC
+        """, [bid])
+        vch_info = DB.fetch_one("""
+            SELECT TOP 1
+                   CASE WHEN ISNULL(V.Cvoucherno, '') <> '' THEN
+                       CAST(V.Cvoucherno AS VARCHAR(30)) + CASE WHEN V.Cvouchercode = 31 THEN '-PA' ELSE '-A' END
+                   ELSE '' END AS voucher_no,
+                   CONVERT(VARCHAR(10), V.Cvoucherdate, 103) AS voucher_date,
+                   V.Cvoucherdate AS voucher_dt_raw
+            FROM Acct_Comp_Voucher_Mst V
+            WHERE V.fk_billid = ?
+            ORDER BY V.pk_vnoid DESC
+        """, [bid]) or {}
+        pay_info = DB.fetch_one("""
+            SELECT TOP 1 P.Instno AS cheque_no,
+                   CONVERT(VARCHAR(10), P.Instdate, 103) AS cheque_date,
+                   P.Instdate AS cheque_dt_raw
+            FROM Acct_Voucher_BillDetail VB
+            INNER JOIN Acct_Voucher_PaymentDetail P ON P.fk_voucherid = VB.fk_voucherid
+            WHERE VB.fk_billid = ? AND ISNULL(P.Instno, '') <> ''
+            ORDER BY P.Pk_PDID DESC
+        """, [bid])
+        if pay_info:
+            vch_info['cheque_no'] = pay_info.get('cheque_no') or ''
+            vch_info['cheque_date'] = pay_info.get('cheque_date') or ''
+            vch_info['cheque_dt_raw'] = pay_info.get('cheque_dt_raw')
+            if not vch_info.get('voucher_date') and pay_info.get('cheque_date'):
+                vch_info['voucher_date'] = pay_info['cheque_date']
+
+        # Exact live Auditor Approval Details trail (Internal/External Auditor, RAO, Voucher Marking, Cheque Marking)
+        def _fmt_sql_dt(dt_val):
+            if not dt_val or not hasattr(dt_val, 'strftime'):
+                return ''
+            mon = dt_val.strftime('%b')
+            day = str(dt_val.day)
+            yr = dt_val.strftime('%Y')
+            hr = dt_val.hour % 12 or 12
+            ampm = 'PM' if dt_val.hour >= 12 else 'AM'
+            ms = int(dt_val.microsecond / 1000)
+            return f"{mon} {day} {yr} {hr:2d}:{dt_val.minute:02d}:{dt_val.second:02d}:{ms:03d}{ampm}"
+
+        audit_trail = []
+        if mst.get('AuditorId') and mst.get('AuditorApprovedTime'):
+            aud = DB.fetch_one("""
+                SELECT TOP 1 ISNULL(AM.LevelName, 'Auditor') AS lvl_name, ISNULL(U.loginname, '') AS ulogin
+                FROM UM_Users_Mst U
+                LEFT JOIN Acct_Auditor_Mst AM ON AM.Fk_userId = U.pk_userId
+                WHERE U.pk_userId = ?
+            """, [mst['AuditorId']])
+            aud_lbl = f"{aud['lvl_name']}/ {aud['ulogin']}" if aud else str(mst['AuditorId'])
+            st_map = {'A': 'Approved', 'R': 'Rejected', 'P': 'Pending', 'T': 'Transferred'}
+            audit_trail.append({
+                'level': aud_lbl,
+                'status': st_map.get((mst.get('AuditorStatus') or '').strip().upper(), ''),
+                'date': _fmt_sql_dt(mst.get('AuditorApprovedTime')),
+                'remarks': (mst.get('AuditorRemarks') or '').strip(),
+            })
+        rao_rows = DB.fetch_all("""
+            SELECT ISNULL(AL.LevelName, 'RAO') AS lvl_name, A.ApprovedStatus, A.ApprovalDate, ISNULL(A.ApprovedRemark, '') AS rem
+            FROM Acct_BillApproval_Detail A
+            LEFT JOIN Acct_ApprovalLevel_Master AL ON A.fk_appId = AL.Pk_Id
+            WHERE A.fk_billId = ? AND UPPER(ISNULL(AL.LevelName, '')) LIKE '%RAO%' AND A.ApprovalDate IS NOT NULL
+            ORDER BY A.pkId ASC
+        """, [bid])
+        for rr in rao_rows:
+            st_map = {'A': 'Approved', 'R': 'Rejected', 'P': 'Pending'}
+            audit_trail.append({
+                'level': rr['lvl_name'],
+                'status': st_map.get((rr.get('ApprovedStatus') or '').strip().upper(), ''),
+                'date': _fmt_sql_dt(rr.get('ApprovalDate')),
+                'remarks': (rr.get('rem') or '').strip(),
+            })
+        if vch_info.get('voucher_dt_raw'):
+            audit_trail.append({'level': 'Voucher Marking', 'status': '', 'date': _fmt_sql_dt(vch_info['voucher_dt_raw']), 'remarks': ''})
+        if vch_info.get('cheque_dt_raw'):
+            audit_trail.append({'level': 'Cheque Marking', 'status': '', 'date': _fmt_sql_dt(vch_info['cheque_dt_raw']), 'remarks': ''})
+
         return {
-            'mst': mst, 'fvc': fvc, 'taxes': taxes, 'approvals': approvals, 'counters': counters,
+            'mst': mst, 'fvc': fvc, 'adv_items': adv_items, 'stipend_items': stipend_items,
+            'vch_info': vch_info, 'audit_trail': audit_trail,
+            'taxes': taxes, 'approvals': approvals, 'counters': counters,
             'med_hdr': med_hdr, 'med_relations': med_relations, 'ta_hdr': ta_hdr, 'ta_details': ta_details,
             'ded_map': ded_map, 'sal_map': sal_map, 'hrms_counters': hrms_counters,
+        }
+
+    @staticmethod
+    def get_bill_print_balance_summary(bill_id, soe_id=None):
+        """Fast set-based replica of live dbo.Acct_BillBalance_Summary(bill_id, soe_id)."""
+        bid = safe_str(bill_id, 40)
+        m = DB.fetch_one("""
+            SELECT M.Pk_BillId, M.Fk_ddoId, M.Fk_SectorId, M.Fk_FundId, M.Fk_Anc, M.Fk_FinId,
+                   M.Fk_BillTypeId, M.BillDate, M.SNo, M.GrossBillAmount, M.BillAmount, M.IsReject,
+                   COALESCE(?, M.Fk_BudgetHeadId, (SELECT TOP 1 T.fk_budgetheadid FROM Acct_BillBudgetHead_Trn T WHERE T.fk_billid = M.Pk_BillId)) AS soe_id
+            FROM Acct_Bill_Master M
+            WHERE M.Pk_BillId = ?
+        """, [soe_id, bid])
+        if not m or not m.get('soe_id'):
+            amt = float((m or {}).get('GrossBillAmount') or (m or {}).get('BillAmount') or 0)
+            return {'allotted': 0.0, 'bill_amount': amt, 'prev_bills': 0.0, 'total_todate': amt, 'balance': -amt}
+
+        ddo_id = m['Fk_ddoId']
+        sec_id = m['Fk_SectorId']
+        fund_id = m['Fk_FundId']
+        anc_id = m['Fk_Anc']
+        fin_id = m['Fk_FinId']
+        bh_id = m['soe_id']
+        bill_dt = m['BillDate']
+        sno = m['SNo']
+
+        try:
+            allotted = float(DB.fetch_scalar(
+                "SELECT ISNULL(dbo.GetBudgetOfBudgetHead(?, ?, ?, ?, ?, 2, ?, GETDATE()), 0)",
+                [fin_id, ddo_id, fund_id, sec_id, anc_id, bh_id]
+            ) or 0)
+        except Exception:
+            allotted = float(BillTrackingModel.get_budget_counters(fin_id, ddo_id, sec_id, fund_id, anc_id, bh_id).get('allotted', 0))
+
+        try:
+            bill_amt = float(DB.fetch_scalar(
+                "SELECT ISNULL(dbo.Acct_GetActual_BillAmount(?, ?), 0)", [bid, bh_id]
+            ) or 0)
+        except Exception:
+            bill_amt = float(m.get('GrossBillAmount') or m.get('BillAmount') or 0)
+
+        prev_amt, run_amt = 0.0, 0.0
+        try:
+            agg = DB.fetch_one("""
+                SELECT
+                    ISNULL(SUM(CASE WHEN (B.BillDate < ? OR (B.BillDate = ? AND B.SNo < ?))
+                        THEN CASE
+                            WHEN B.Fk_BillTypeId = 7 AND T.Fk_BudgetHeadId = 3
+                                THEN CAST(ISNULL(B.CPF_Amt, 0) AS DECIMAL(18,2)) + CAST(ISNULL(B.GPF_Amt, 0) AS DECIMAL(18,2)) + CAST(ISNULL(B.NPS_Amt, 0) AS DECIMAL(18,2))
+                            WHEN B.Fk_BillTypeId IN (7,8,9,17,18,19,20,21,22,23,24,25,26,32,34,38,39,41)
+                                THEN ISNULL(T.Amount, 0)
+                            WHEN B.Fk_BillTypeId IN (2,5,6)
+                                THEN ISNULL(B.GrossBillAmount, ISNULL(B.BillAmount, 0)) + ISNULL(B.TaxTotal, 0)
+                            WHEN B.Fk_BillTypeId = 3
+                                THEN ISNULL(MB.med_amt, ISNULL(B.BillAmount, ISNULL(T.Amount, 0))) - ISNULL(MB.adv_amt, 0)
+                            WHEN B.Fk_BillTypeId = 4
+                                THEN ISNULL(B.GrossBillAmount, ISNULL(B.BillAmount, 0)) - ISNULL(TA.adv_amt, 0)
+                            ELSE ISNULL(B.BillAmount, ISNULL(T.Amount, 0))
+                        END
+                        ELSE 0 END), 0) AS prev_amt,
+                    ISNULL(SUM(CASE WHEN (B.BillDate < ? OR (B.BillDate = ? AND B.SNo <= ?))
+                        THEN CASE
+                            WHEN B.Fk_BillTypeId = 7 AND T.Fk_BudgetHeadId = 3
+                                THEN CAST(ISNULL(B.CPF_Amt, 0) AS DECIMAL(18,2)) + CAST(ISNULL(B.GPF_Amt, 0) AS DECIMAL(18,2)) + CAST(ISNULL(B.NPS_Amt, 0) AS DECIMAL(18,2))
+                            WHEN B.Fk_BillTypeId IN (7,8,9,17,18,19,20,21,22,23,24,25,26,32,34,38,39,41)
+                                THEN ISNULL(T.Amount, 0)
+                            WHEN B.Fk_BillTypeId IN (2,5,6)
+                                THEN ISNULL(B.GrossBillAmount, ISNULL(B.BillAmount, 0)) + ISNULL(B.TaxTotal, 0)
+                            WHEN B.Fk_BillTypeId = 3
+                                THEN ISNULL(MB.med_amt, ISNULL(B.BillAmount, ISNULL(T.Amount, 0))) - ISNULL(MB.adv_amt, 0)
+                            WHEN B.Fk_BillTypeId = 4
+                                THEN ISNULL(B.GrossBillAmount, ISNULL(B.BillAmount, 0)) - ISNULL(TA.adv_amt, 0)
+                            ELSE ISNULL(B.BillAmount, ISNULL(T.Amount, 0))
+                        END
+                        ELSE 0 END), 0) AS run_amt
+                FROM Acct_Bill_Master B
+                INNER JOIN Acct_BillBudgetHead_Trn T ON B.Pk_BillId = T.fk_billId
+                LEFT JOIN (
+                    SELECT fk_billId, SUM(ISNULL(Amount, 0)) AS med_amt, SUM(ISNULL(AdvanceAmount, 0)) AS adv_amt
+                    FROM Acct_Medical_Bill GROUP BY fk_billId
+                ) MB ON MB.fk_billId = B.Pk_BillId AND B.Fk_BillTypeId = 3
+                LEFT JOIN (
+                    SELECT fk_billId, SUM(ISNULL(AdvanceAmount, 0)) AS adv_amt
+                    FROM Acct_TA_Bill GROUP BY fk_billId
+                ) TA ON TA.fk_billId = B.Pk_BillId AND B.Fk_BillTypeId = 4
+                WHERE B.Fk_FinId = ? AND B.Fk_ddoId = ? AND ISNULL(B.Fk_SectorId, 0) = ISNULL(?, 0)
+                  AND B.Fk_FundId = ? AND B.Fk_Anc = ?
+                  AND T.Fk_BudgetHeadId = ?
+                  AND B.BillDate <= ? AND ISNULL(B.IsReject, 0) <> 1
+            """, [bill_dt, bill_dt, sno, bill_dt, bill_dt, sno, fin_id, ddo_id, sec_id, fund_id, anc_id, bh_id, bill_dt])
+            if agg:
+                prev_amt = float(agg.get('prev_amt') or 0)
+                run_amt = float(agg.get('run_amt') or 0)
+        except Exception:
+            prev_amt, run_amt = 0.0, (0.0 if m.get('IsReject') else bill_amt)
+
+        # Apply Bill Transfers, Reappropriations, and Expenditure Transfers up to BillDate
+        try:
+            tf_out = float(DB.fetch_scalar("""
+                SELECT ISNULL(SUM(ISNULL(B.BillAmount, T.Amount)), 0)
+                FROM Acct_Bill_Master B
+                INNER JOIN Acct_BillBudgetHead_Trn T ON B.Pk_BillId = T.fk_billId
+                INNER JOIN Acct_TransferBill_Trn TB ON TB.Fk_billId = B.Pk_BillId
+                INNER JOIN Acct_TransferBill_Mst TM ON TM.Pk_TransferId = TB.Fk_TransferId
+                WHERE TM.Fk_FromddoId = ? AND ISNULL(TM.Fk_FromSectorId, 0) = ISNULL(?, 0) AND TM.Fk_FromFundId = ? AND TM.Fk_FromAnc = ?
+                  AND TM.Fk_FromSOE = ? AND TM.Fk_FromFinId = ? AND TM.Transfer_Date <= ?
+            """, [ddo_id, sec_id, fund_id, anc_id, bh_id, fin_id, bill_dt]) or 0)
+            tf_in = float(DB.fetch_scalar("""
+                SELECT ISNULL(SUM(ISNULL(B.BillAmount, T.Amount)), 0)
+                FROM Acct_Bill_Master B
+                INNER JOIN Acct_BillBudgetHead_Trn T ON B.Pk_BillId = T.fk_billId
+                INNER JOIN Acct_TransferBill_Trn TB ON TB.Fk_billId = B.Pk_BillId
+                INNER JOIN Acct_TransferBill_Mst TM ON TM.Pk_TransferId = TB.Fk_TransferId
+                WHERE TM.Fk_ToddoId = ? AND ISNULL(TM.Fk_ToSectorId, 0) = ISNULL(?, 0) AND TM.Fk_ToFundId = ? AND TM.Fk_ToAnc = ?
+                  AND TM.Fk_ToSOE = ? AND TM.Fk_ToFinId = ? AND TM.Transfer_Date <= ?
+            """, [ddo_id, sec_id, fund_id, anc_id, bh_id, fin_id, bill_dt]) or 0)
+            reapp_plus = float(DB.fetch_scalar("""
+                SELECT ISNULL(SUM(M.Total_Amt), 0)
+                FROM BMS_SubDept_Allocation M
+                WHERE M.Fk_FromFinId = ? AND M.fk_fromddoid = ? AND M.Fk_FromFundId = ?
+                  AND ISNULL(M.Fk_FromSectorId, 0) = ISNULL(?, 0) AND M.Fk_FromAnc = ? AND M.Fk_FromSOE = ?
+                  AND M.CreateDate <= ?
+            """, [fin_id, ddo_id, fund_id, sec_id, anc_id, bh_id, bill_dt]) or 0)
+            exp_in = float(DB.fetch_scalar("""
+                SELECT ISNULL(SUM(B.BillAmount), 0)
+                FROM Acct_Bill_Master B
+                INNER JOIN Acct_Expenditure_Transfer TM ON TM.Fk_BillId = B.Pk_BillId
+                WHERE TM.Fk_ToDDOId = ? AND ISNULL(TM.Fk_ToSectorId, 0) = ISNULL(?, 0) AND TM.Fk_ToFundId = ? AND TM.Fk_ToAnc = ?
+                  AND TM.Fk_ToSOE = ? AND TM.Fk_ToFinId = ? AND B.Fk_BillTypeId = 30
+                  AND TM.CreateDate <= ? AND ISNULL(TM.IsFinalApprove, 0) = 1
+            """, [ddo_id, sec_id, fund_id, anc_id, bh_id, fin_id, bill_dt]) or 0)
+            exp_out = float(DB.fetch_scalar("""
+                SELECT ISNULL(SUM(B.BillAmount), 0)
+                FROM Acct_Bill_Master B
+                INNER JOIN Acct_Expenditure_Transfer TM ON TM.Fk_BillId = B.Pk_BillId
+                WHERE TM.Fk_FromDDOId = ? AND ISNULL(TM.Fk_FromSectorId, 0) = ISNULL(?, 0) AND TM.Fk_FromFundId = ? AND TM.Fk_FromAnc = ?
+                  AND TM.Fk_FromSOE = ? AND TM.Fk_FromFinId = ? AND B.Fk_BillTypeId = 30
+                  AND TM.CreateDate <= ? AND ISNULL(TM.IsFinalApprove, 0) = 1
+            """, [ddo_id, sec_id, fund_id, anc_id, bh_id, fin_id, bill_dt]) or 0)
+            prev_amt = prev_amt - tf_out + tf_in + reapp_plus
+            run_amt = run_amt - tf_out + tf_in + exp_in - exp_out + reapp_plus
+        except Exception:
+            pass
+
+        balance = allotted - run_amt
+        return {
+            'allotted': allotted,
+            'bill_amount': bill_amt,
+            'prev_bills': prev_amt,
+            'total_todate': run_amt,
+            'balance': balance,
+        }
+
+    @staticmethod
+    def get_hrms_bill_print_payload(bill_id):
+        """Fetch full HRMS Salary/Arrear cover totals, deduction heads, Pay/ADA budgets, and linked sub-vouchers."""
+        bid = safe_str(bill_id, 40)
+        mst = DB.fetch_one("SELECT * FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
+        if not mst:
+            return None
+        is_arrear = mst.get('Fk_BillTypeId') in (8, 34, 39, 41) or ('{AR}' in (mst.get('AutogenerateBillNo') or '').upper())
+
+        # Pay (SOE 1) & DA (SOE 2) amounts from Acct_BillBudgetHead_Trn
+        trns = DB.fetch_all("SELECT fk_budgetheadid, ISNULL(Amount, 0) AS amt FROM Acct_BillBudgetHead_Trn WHERE fk_billid = ?", [bid])
+        soe_map = {int(t['fk_budgetheadid']): float(t['amt'] or 0) for t in trns if t.get('fk_budgetheadid')}
+        pay_amt = soe_map.get(1, 0.0)
+        da_amt = soe_map.get(2, 0.0)
+        if not pay_amt and not da_amt:
+            pay_amt = float(mst.get('GrossBillAmount') or mst.get('BillAmount') or 0)
+        gross_total = pay_amt + da_amt
+
+        sal_map = DB.fetch_one("SELECT TOP 1 * FROM Acct_BillSalaryID_Mapping WHERE fk_billid = ?", [bid]) or {}
+        sal_bill_id = sal_map.get('fk_SalBillId')
+        arr_bill_id = sal_map.get('fk_ArrearBillId')
+        # Fallback match by billno if mapping missing
+        if not sal_bill_id and not is_arrear:
+            sal_bill_id = DB.fetch_scalar("SELECT TOP 1 pk_billid FROM SAL_Salary_Bill_Mst WHERE billno = ?", [mst.get('AutogenerateBillNo')])
+        if not arr_bill_id and is_arrear:
+            arr_bill_id = DB.fetch_scalar("SELECT TOP 1 pk_billid FROM SAL_Arrear_Bill_Mst WHERE billno = ?", [mst.get('AutogenerateBillNo')])
+
+        ded_list = []
+        ded_by_cat = {}  # canonical keys for Page 2 landscape breakdown
+        loan_head_ids = []
+        other_head_ids = []
+        ctrl_office = ''
+        sal_month = safe_int(mst.get('Fk_MonthId'), 0)
+        sal_year = safe_int(mst.get('Fk_YearId'), 0)
+        sal_ddo_id = mst.get('fk_APPDDOID') or mst.get('Fk_ddoId') or ''
+
+        if not is_arrear and sal_bill_id:
+            sb = DB.fetch_one("""
+                SELECT B.*, ISNULL(CO.description, '') AS ctrl_name
+                FROM SAL_Salary_Bill_Mst B
+                LEFT JOIN Sal_ControllingOffice_Mst CO ON B.fk_controllingid = CO.pk_Controllid
+                WHERE B.pk_billid = ?
+            """, [sal_bill_id])
+            if sb:
+                ctrl_office = (sb.get('ctrl_name') or '').strip()
+                sal_month = sal_month or safe_int(sb.get('fk_monthId'), 0)
+                sal_year = sal_year or safe_int(sb.get('fk_yearId'), 0)
+                sal_ddo_id = sb.get('fk_ddoid') or sal_ddo_id
+
+            # Collect all non-zero employee deductions (excluding employer contributions 106/114/149)
+            hd_rows = DB.fetch_all("""
+                SELECT H.pk_headid, LTRIM(RTRIM(ISNULL(H.description, ''))) AS hname,
+                       SUM(ISNULL(D.paid_amount, 0)) AS amt
+                FROM SAL_Salary_Master S
+                INNER JOIN SAL_SalaryHead_Details D ON S.pk_salid = D.fk_salid
+                INNER JOIN SAL_Head_Mst H ON D.fk_headid = H.pk_headid
+                WHERE S.fk_billid = ? AND UPPER(ISNULL(H.headtype, '')) = 'D'
+                  AND H.pk_headid NOT IN (106, 114, 149)
+                GROUP BY H.pk_headid, H.description
+                HAVING SUM(ISNULL(D.paid_amount, 0)) > 0
+                ORDER BY H.pk_headid
+            """, [sal_bill_id])
+            ln_rows = DB.fetch_all("""
+                SELECT L.fk_headid AS pk_headid, LTRIM(RTRIM(ISNULL(H.description, 'Loan'))) AS hname,
+                       SUM(ISNULL(L.amount, 0)) AS amt
+                FROM SAL_Salary_Master S
+                INNER JOIN SAL_SalaryLoan_Details L ON S.pk_salid = L.fk_salid
+                LEFT JOIN SAL_Head_Mst H ON L.fk_headid = H.pk_headid
+                WHERE S.fk_billid = ?
+                GROUP BY L.fk_headid, H.description
+                HAVING SUM(ISNULL(L.amount, 0)) > 0
+            """, [sal_bill_id])
+            ins_rows = DB.fetch_all("""
+                SELECT I.fk_headid AS pk_headid, LTRIM(RTRIM(ISNULL(H.description, 'Insurance'))) AS hname,
+                       SUM(ISNULL(I.amount, 0)) AS amt
+                FROM SAL_Salary_Master S
+                INNER JOIN SAL_SalaryInsurance_Details I ON S.pk_salid = I.fk_salid
+                LEFT JOIN SAL_Head_Mst H ON I.fk_headid = H.pk_headid
+                WHERE S.fk_billid = ?
+                GROUP BY I.fk_headid, H.description
+                HAVING SUM(ISNULL(I.amount, 0)) > 0
+            """, [sal_bill_id])
+            it_amt = float(DB.fetch_scalar("SELECT ISNULL(SUM(ISNULL(IT, 0)), 0) FROM SAL_Salary_Master WHERE fk_billid = ?", [sal_bill_id]) or 0)
+            # Track loan heads (excluding GPF Adv 27 & CPF Adv 91 which belong to GPF/CPF vouchers) and other deduction heads
+            loan_head_ids = [int(r['pk_headid']) for r in ln_rows if r.get('pk_headid') and int(r['pk_headid']) not in (27, 91)]
+            other_pref = [95, 96, 94, 98, 21, 33, 92, 102, 116, 150]
+            present_hd = {int(r['pk_headid']) for r in hd_rows if r.get('pk_headid')}
+            other_head_ids = [h for h in other_pref if h in present_hd]
+            merged = {}
+            for r in (hd_rows + ln_rows + ins_rows):
+                nm = r['hname']
+                merged[nm] = merged.get(nm, 0.0) + float(r['amt'] or 0)
+            if it_amt > 0:
+                merged['Income Tax'] = merged.get('Income Tax', 0.0) + it_amt
+            for k, v in merged.items():
+                if v > 0:
+                    ded_list.append({'head': k, 'amount': v})
+        elif is_arrear and arr_bill_id:
+            ab = DB.fetch_one("""
+                SELECT B.*, ISNULL(CO.description, '') AS ctrl_name
+                FROM SAL_Arrear_Bill_Mst B
+                LEFT JOIN Sal_ControllingOffice_Mst CO ON B.fk_Controllid = CO.pk_Controllid
+                WHERE B.pk_billid = ?
+            """, [arr_bill_id])
+            if ab:
+                ctrl_office = (ab.get('ctrl_name') or '').strip()
+                sal_month = sal_month or safe_int(ab.get('fk_monthId'), 0)
+                sal_year = sal_year or safe_int(ab.get('fk_yearId'), 0)
+                sal_ddo_id = ab.get('fk_ddoid') or sal_ddo_id
+            ahd = DB.fetch_all("""
+                SELECT H.pk_headid, LTRIM(RTRIM(ISNULL(H.description, ''))) AS hname,
+                       SUM(ISNULL(D.paid_amount, 0)) AS amt
+                FROM SAL_Employee_Arrear_Mst A
+                INNER JOIN SAL_Employee_ArrearHead_Mst D ON A.pk_arrearid = D.fk_arrearid
+                INNER JOIN SAL_Head_Mst H ON D.fk_headid = H.pk_headid
+                WHERE A.fk_billid = ? AND UPPER(ISNULL(H.headtype, '')) = 'D'
+                  AND H.pk_headid NOT IN (106, 114, 149)
+                GROUP BY H.pk_headid, H.description
+                HAVING SUM(ISNULL(D.paid_amount, 0)) > 0
+            """, [arr_bill_id])
+            it_amt = float(DB.fetch_scalar("SELECT ISNULL(SUM(ISNULL(IT, 0)), 0) FROM SAL_Employee_Arrear_Mst WHERE fk_billid = ?", [arr_bill_id]) or 0)
+            merged = {}
+            for r in ahd:
+                merged[r['hname']] = merged.get(r['hname'], 0.0) + float(r['amt'] or 0)
+            if it_amt > 0:
+                merged['Income Tax'] = merged.get('Income Tax', 0.0) + it_amt
+            for k, v in merged.items():
+                if v > 0:
+                    ded_list.append({'head': k, 'amount': v})
+
+        # Sort deductions cleanly matching live order (GPF Adv, GPF Sub, GPF Opt, Community, Faculty, EWF, GSLIS, IT, LIC, Licence Fee, Marriage Loan, NPS)
+        order_keys = ['gpf adv', 'gpf(sub)', 'gpf sub', 'gpf(opt)', 'gpf opt', 'cpf(sub)', 'cpf(adv)', 'cpf(opt)', 'community', 'faculty', 'welfare', 'gslis', 'income tax', 'lic', 'licence', 'house rent', 'marriage', 'nps', 'new pension']
+        def _sort_k(item):
+            low = item['head'].lower()
+            for idx, kw in enumerate(order_keys):
+                if kw in low:
+                    return (idx, low)
+            return (99, low)
+        ded_list.sort(key=_sort_k)
+
+        tot_ded = sum(x['amount'] for x in ded_list)
+        if not ded_list and gross_total > float(mst.get('BillAmount') or 0):
+            tot_ded = gross_total - float(mst.get('BillAmount') or 0)
+        net_pay = float(mst.get('BillAmount') or (gross_total - tot_ded))
+
+        # Map canonical deduction buckets for Page 2 Landscape Summary
+        for d in ded_list:
+            low = d['head'].lower()
+            v = d['amount']
+            if 'gpf' in low and 'adv' in low: ded_by_cat['gpf_adv'] = ded_by_cat.get('gpf_adv', 0) + v
+            elif 'gpf' in low and 'opt' in low: ded_by_cat['gpf_opt'] = ded_by_cat.get('gpf_opt', 0) + v
+            elif 'gpf' in low: ded_by_cat['gpf_sub'] = ded_by_cat.get('gpf_sub', 0) + v
+            elif 'cpf' in low and 'adv' in low: ded_by_cat['cpf_adv'] = ded_by_cat.get('cpf_adv', 0) + v
+            elif 'cpf' in low and 'opt' in low: ded_by_cat['cpf_opt'] = ded_by_cat.get('cpf_opt', 0) + v
+            elif 'cpf' in low: ded_by_cat['cpf_sub'] = ded_by_cat.get('cpf_sub', 0) + v
+            elif 'nps' in low or 'new pension' in low: ded_by_cat['nps_sub'] = ded_by_cat.get('nps_sub', 0) + v
+            elif 'income tax' in low or low == 'it': ded_by_cat['income_tax'] = ded_by_cat.get('income_tax', 0) + v
+            elif 'licence' in low or 'house rent' in low: ded_by_cat['house_rent'] = ded_by_cat.get('house_rent', 0) + v
+            elif 'gslis' in low: ded_by_cat['gslis'] = ded_by_cat.get('gslis', 0) + v
+            elif 'welfare' in low: ded_by_cat['ewf'] = ded_by_cat.get('ewf', 0) + v
+            elif 'adarsh' in low: ded_by_cat['adarsh'] = ded_by_cat.get('adarsh', 0) + v
+            elif 'co-op' in low or 'coop' in low: ded_by_cat['coop'] = ded_by_cat.get('coop', 0) + v
+            elif 'house build' in low or 'hba' in low: ded_by_cat['hbl'] = ded_by_cat.get('hbl', 0) + v
+            elif 'festiv' in low: ded_by_cat['festive'] = ded_by_cat.get('festive', 0) + v
+            elif 'community' in low: ded_by_cat['ecc'] = ded_by_cat.get('ecc', 0) + v
+            elif 'electric' in low: ded_by_cat['elec'] = ded_by_cat.get('elec', 0) + v
+            elif 'faculty' in low: ded_by_cat['faculty'] = ded_by_cat.get('faculty', 0) + v
+            elif 'lic' in low: ded_by_cat['lic'] = ded_by_cat.get('lic', 0) + v
+            elif 'marriage' in low and 'int' in low: ded_by_cat['marriage_int'] = ded_by_cat.get('marriage_int', 0) + v
+            elif 'marriage' in low: ded_by_cat['marriage_loan'] = ded_by_cat.get('marriage_loan', 0) + v
+            elif 'water' in low: ded_by_cat['water'] = ded_by_cat.get('water', 0) + v
+            elif 'wheat' in low: ded_by_cat['wheat'] = ded_by_cat.get('wheat', 0) + v
+            elif 'union' in low: ded_by_cat['union'] = ded_by_cat.get('union', 0) + v
+            elif 'corona' in low: ded_by_cat['corona'] = ded_by_cat.get('corona', 0) + v
+            elif 'misc' in low: ded_by_cat['misc_rec'] = ded_by_cat.get('misc_rec', 0) + v
+            else: ded_by_cat['other_rec'] = ded_by_cat.get('other_rec', 0) + v
+
+        pay_bal = BillTrackingModel.get_bill_print_balance_summary(bid, soe_id=1)
+        da_bal = BillTrackingModel.get_bill_print_balance_summary(bid, soe_id=2)
+        return {
+            'is_arrear': is_arrear,
+            'sal_bill_id': sal_bill_id,
+            'arr_bill_id': arr_bill_id,
+            'ctrl_office': ctrl_office,
+            'sal_month': sal_month,
+            'sal_year': sal_year,
+            'sal_ddo_id': sal_ddo_id,
+            'pay_amt': pay_amt,
+            'da_amt': da_amt,
+            'gross_total': gross_total,
+            'ded_list': ded_list,
+            'tot_ded': tot_ded,
+            'net_pay': net_pay,
+            'ded_by_cat': ded_by_cat,
+            'loan_head_ids': loan_head_ids,
+            'other_head_ids': other_head_ids,
+            'pay_bal': pay_bal,
+            'da_bal': da_bal,
         }
 
     # ------------------------------------------------------------------

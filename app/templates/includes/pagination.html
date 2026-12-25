@@ -2,6 +2,7 @@
 {% set args = request.args.to_dict() %}
 {% if request.view_args %}{% for _k, _v in request.view_args.items() %}{% set _ = args.update({_k: _v}) %}{% endfor %}{% endif %}
 {% set _ = args.pop('page', None) %}
+{% set _ = args.pop('edit_id', None) %}
 {% set pr = [] %} {# SLIDING_WINDOW #}
 {% if pagination.total_pages <= 15 %}
   {% for i in range(1, pagination.total_pages + 1) %}{% set _ = pr.append(i) %}{% endfor %}

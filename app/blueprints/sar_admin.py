@@ -192,19 +192,23 @@ def employee_master():
         act = (request.form.get('action') or 'SAVE').strip().upper()
         if act == 'RESET':
             return redirect(url_for('sar_admin.employee_master'))
-        redir_ddo = safe_str(request.form.get('fk_ddoid') or request.form.get('ret_ddo'), 30)
-        redir_fin = safe_str(request.form.get('fk_finid') or request.form.get('ret_fin'), 20)
-        redir_cat = safe_str(request.form.get('fk_categoryid') or request.form.get('ret_cat'), 10)
+        redir_ddo = safe_str(request.args.get('ddo_id') or request.form.get('ret_ddo') or request.form.get('fk_ddoid'), 30)
+        redir_fin = safe_str(request.args.get('fin_id') or request.form.get('ret_fin') or request.form.get('fk_finid'), 20)
+        redir_cat = safe_str(request.args.get('cat_id') or request.form.get('ret_cat'), 10)
+        redir_page = safe_int(request.args.get('page'), 1, 1, 1000)
+        rargs = {'ddo_id': redir_ddo, 'fin_id': redir_fin, 'page': redir_page}
+        if redir_cat:
+            rargs['cat_id'] = redir_cat
         if act == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash('Delete permission denied.', 'danger')
             else:
                 EstablishmentExtModel.delete_sar_employee(request.form.get('delete_id'))
                 flash('SAR Employee mapping deleted.', 'success')
-            return redirect(url_for('sar_admin.employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
+            return redirect(url_for('sar_admin.employee_master', **rargs))
         if not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
             flash('Permission denied.', 'danger')
-            return redirect(url_for('sar_admin.employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
+            return redirect(url_for('sar_admin.employee_master', **rargs))
         try:
             EstablishmentExtModel.save_sar_employee(request.form, user_id)
             flash('SAR Employee Master saved successfully.', 'success')
@@ -212,7 +216,7 @@ def employee_master():
             flash(str(ve), 'warning')
         except Exception as ex:
             flash(f'Unable to save SAR Employee mapping: {str(ex)}', 'danger')
-        return redirect(url_for('sar_admin.employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
+        return redirect(url_for('sar_admin.employee_master', **rargs))
 
     ddos = DB.fetch_all("""
         SELECT pk_ddoid as id,

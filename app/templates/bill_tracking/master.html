@@ -111,7 +111,7 @@
           <td align="left">{{ r.bill_type }}</td>
           <td align="left">{{ r.LevelName }}</td>
           <td>{{ r.LevelOrder }}</td>
-          <td><a href="{{ url_for('bill_tracking.master_page', slug='approval_level', edit_id=r.id, sector_id=r.Fk_sectorId, bill_type_id=r.Fk_billTypeId) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><a href="{{ url_for('bill_tracking.master_page', slug='approval_level', edit_id=r.id, page=pagination.page, sector_id=filters.get('sector_id') or None, bill_type_id=filters.get('bill_type_id') or None) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
           <td><form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
         </tr>
         {% else %}
@@ -216,7 +216,7 @@
           <td align="left">{{ r.bill_type }}</td>
           <td align="left">{{ r.level_label }}</td>
           <td align="left">{{ r.user_name }}</td>
-          <td><a href="{{ url_for('bill_tracking.master_page', slug='approval_emp_map', edit_id=r.id, sector_id=r.sector_id, bill_type_id=r.bill_type_id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><a href="{{ url_for('bill_tracking.master_page', slug='approval_emp_map', edit_id=r.id, page=pagination.page, sector_id=filters.get('sector_id') or None, bill_type_id=filters.get('bill_type_id') or None) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
           <td><form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this mapping?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
         </tr>
         {% else %}
@@ -324,11 +324,11 @@
       <tbody>
         {% for r in rows %}
         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" {% if is_edit and edit_row.id == r.id %}style="background-color:#E4EAFF;"{% endif %}>
-          <td>{{ loop.index }}</td>
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
           <td align="left">{{ r.name }}</td>
           <td align="left">{{ r.type_label }}</td>
           <td align="left">{{ r.adv_type_label }}</td>
-          <td><a href="{{ url_for('bill_tracking.master_page', slug='party_category', edit_id=r.id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><a href="{{ url_for('bill_tracking.master_page', slug='party_category', edit_id=r.id, page=pagination.page) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
           <td><form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
         </tr>
         {% endfor %}
@@ -754,9 +754,9 @@
       <tbody>
         {% for r in rows %}
         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" {% if is_edit and (edit_row.id|string) == (r.id|string) %}style="background-color:#E4EAFF;"{% endif %}>
-          <td>{{ loop.index }}</td>
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
           <td align="left">{{ r.name }}</td>
-          <td><a href="{{ url_for('bill_tracking.master_page', slug='station_master', edit_id=r.id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><a href="{{ url_for('bill_tracking.master_page', slug='station_master', edit_id=r.id, page=pagination.page) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
           <td><form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this station?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
         </tr>
         {% endfor %}
@@ -832,11 +832,11 @@
       <tbody>
         {% for r in rows %}
         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" {% if is_edit and edit_row.id == r.id %}style="background-color:#E4EAFF;"{% endif %}>
-          <td>{{ loop.index }}</td>
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
           <td align="left">{{ r.name }}</td>
           <td align="left">{{ r.ledger_name }}</td>
           <td align="left">{{ r.group_name }}</td>
-          <td><a href="{{ url_for('bill_tracking.master_page', slug='tax_master', edit_id=r.id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><a href="{{ url_for('bill_tracking.master_page', slug='tax_master', edit_id=r.id, page=pagination.page) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
           <td><form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
         </tr>
         {% endfor %}
@@ -943,7 +943,7 @@
             <td align="left">{{ r.auditor_name }}</td>
             <td align="left">{{ r.paycell_name }}</td>
             <td>{{ r.sent_to_acct }}</td>
-            <td><a href="{{ url_for('bill_tracking.master_page', slug='approval_hierarchy', edit_id=r.id, sector_id=r.sector_id, bill_type_id=r.bill_type_id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+            <td><a href="{{ url_for('bill_tracking.master_page', slug='approval_hierarchy', edit_id=r.id, page=pagination.page, sector_id=filters.get('sector_id') or None, bill_type_id=filters.get('bill_type_id') or None) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
             <td><form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this hierarchy row?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
           </tr>
           {% endfor %}
@@ -1087,7 +1087,7 @@
             <td align="left">{{ r.paycell_name }}</td>
             <td>{{ r.is_external_txt }}</td>
             <td>{{ r.sent_to_acct }}</td>
-            <td><a href="{{ url_for('bill_tracking.master_page', slug='metacon_hierarchy', edit_id=r.id, sector_id=r.sector_id, bill_dept_id=r.bill_ddo_id, bill_type_id=r.bill_type_id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+            <td><a href="{{ url_for('bill_tracking.master_page', slug='metacon_hierarchy', edit_id=r.id, page=pagination.page, sector_id=filters.get('sector_id') or None, bill_dept_id=filters.get('bill_dept_id') or None, bill_type_id=filters.get('bill_type_id') or None) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
             <td><form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this hierarchy row?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
           </tr>
           {% endfor %}
@@ -1161,11 +1161,11 @@
       <tbody>
         {% for r in rows %}
         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" {% if is_edit and edit_row.id == r.id %}style="background-color:#E4EAFF;"{% endif %}>
-          <td>{{ loop.index }}</td>
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
           <td align="left">{{ r.grade }}</td>
           <td align="right">{{ '%.2f'|format(r.in_haryana or 0) }}</td>
           <td align="right">{{ '%.2f'|format(r.out_haryana or 0) }}</td>
-          <td><a href="{{ url_for('bill_tracking.master_page', slug='da_rate', edit_id=r.id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
+          <td><a href="{{ url_for('bill_tracking.master_page', slug='da_rate', edit_id=r.id, page=pagination.page) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" style="border:none;"></a></td>
           <td><form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this DA Rate?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" style="border:none;"></form></td>
         </tr>
         {% endfor %}
