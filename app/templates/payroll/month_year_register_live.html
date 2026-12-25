@@ -178,6 +178,7 @@
             </table>
             <div style="margin:10px 0;">
                 <button type="submit" class="button-common">VIEW</button>
+                <button type="button" id="btnMyHtml" class="button-common" style="margin-left:6px;">VIEW HTML REGISTER</button>
                 <a href="{{ url_for('payroll.report_month_year_register') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
                 {% if ran and rows %}
                 <button type="button" id="btnMyPdf" class="button-common" style="margin-left:6px;">PREVIEW PDF</button>
@@ -250,8 +251,10 @@ document.addEventListener('DOMContentLoaded', function() {
         qs.set('export', kind);
         window.open(MY_BASE_URL + '?' + qs.toString(), '_blank');
     }
+    const bHtml = document.getElementById('btnMyHtml');
     const bPdf = document.getElementById('btnMyPdf');
     const bXls = document.getElementById('btnMyXls');
+    if (bHtml) bHtml.addEventListener('click', () => openExp('html'));
     if (bPdf) bPdf.addEventListener('click', () => openExp('pdf'));
     if (bXls) bXls.addEventListener('click', () => openExp('excel'));
 });

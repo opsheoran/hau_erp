@@ -6,6 +6,7 @@
         <form method="POST" id="frmLtcBill" action="{{ url_for('payroll.ltc_bill_creation') }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="target_bill_id" id="lb_target_bill_id" value="">
+            <input type="hidden" name="s_page" id="lb_s_page" value="{{ s_pagination.page if s_pagination else 1 }}">
 
             <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
@@ -93,9 +94,9 @@
                 </tr>
                 <tr>
                     <td class="vtext">Alloted Budget</td><td class="colon">:</td>
-                    <td><span style="color:#c00000; font-weight:bold;">0.00</span></td>
+                    <td><span id="lblAllotedBudget" style="color:#c00000; font-weight:bold;">{{ '%.2f'|format(budget_summary.alloted or 0) }}</span></td>
                     <td class="vtext">Balance</td><td class="colon">:</td>
-                    <td><span style="color:#c00000; font-weight:bold;">0.00</span></td>
+                    <td><span id="lblBalance" style="color:#c00000; font-weight:bold;">{{ '%.2f'|format(budget_summary.balance or 0) }}</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Month</td><td class="colon">:</td>
@@ -280,32 +281,65 @@
                     <tr>
                         <td class="vtext">Budget Department</td><td class="colon">:</td>
                         <td>
-                            <select name="s_ddo_id" class="dropdown w-250">
+                            <select name="s_ddo_id" id="lb_s_ddo" class="dropdown w-250">
                                 <option value="">-- Select Department --</option>
                                 {% for d in lookups.ddos %}
                                 <option value="{{ d.id }}" {% if filters.s_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
                                 {% endfor %}
                             </select>
                         </td>
+                        <td class="vtext">Sub-Department</td><td class="colon">:</td>
+                        <td>
+                            <select name="s_sub_dept_id" id="lb_s_sub" class="dropdown w-250">
+                                <option value="">-- Select Sub-Department --</option>
+                                {% for s in lookups.s_sub_departments %}
+                                <option value="{{ s.id }}" {% if filters.s_sub_dept_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
                         <td class="vtext">Fund Type</td><td class="colon">:</td>
                         <td>
-                            <select name="s_fund_id" class="dropdown w-250">
+                            <select name="s_fund_id" id="lb_s_fund" class="dropdown w-250">
                                 <option value="">-- Select Fund Type --</option>
                                 {% for f in lookups.fund_types %}
                                 <option value="{{ f.id }}" {% if filters.s_fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
                                 {% endfor %}
                             </select>
                         </td>
+                        <td class="vtext">Scheme</td><td class="colon">:</td>
+                        <td>
+                            <select name="s_scheme_id" id="lb_s_scheme" class="dropdown w-250">
+                                <option value="">-- Select Scheme --</option>
+                                {% for sc in lookups.s_schemes %}
+                                <option value="{{ sc.id }}" {% if filters.s_scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
                     </tr>
                     <tr>
+                        <td class="vtext">SOE</td><td class="colon">:</td>
+                        <td>
+                            <select name="s_soe_id" id="lb_s_soe" class="dropdown w-250">
+                                <option value="">-- Select SOE --</option>
+                                {% for soe in lookups.soes %}
+                                <option value="{{ soe.id }}" {% if filters.s_soe_id|string == soe.id|string %}selected{% endif %}>{{ soe.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
                         <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
                         <td><input type="text" name="s_manual_bill" class="textbox w-250" maxlength="50" value="{{ filters.s_manual_bill }}"></td>
+                    </tr>
+                    <tr>
                         <td class="vtext">Bill No</td><td class="colon">:</td>
                         <td><input type="text" name="s_bill_no" class="textbox w-250" maxlength="50" value="{{ filters.s_bill_no }}"></td>
+                        <td class="vtext">Bill Amount</td><td class="colon">:</td>
+                        <td><input type="text" name="s_bill_amt" class="textbox w-250" maxlength="9" value="{{ filters.s_bill_amt }}"></td>
                     </tr>
                 </table>
                 <div style="margin-top:8px;">
-                    <button type="submit" name="action" value="SEARCH_BILLS" class="button-common">SEARCH</button>
+                    <button type="submit" name="action" value="SEARCH_BILLS" class="button-common" onclick="document.getElementById('lb_s_page').value='1';">SEARCH</button>
                     <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
                 </div>
 
@@ -319,6 +353,7 @@
                                 <th>Bill No.</th>
                                 <th>Gross Amount</th>
                                 <th>Net Amount</th>
+                                <th>EDIT</th>
                                 <th>DELETE</th>
                                 <th>UNDO SUBMIT BILL</th>
                                 <th>PRINT BANK</th>
@@ -328,13 +363,19 @@
                             </tr>
                         </thead>
                         <tbody>
+                            {% set sno_base = ((s_pagination.page - 1) * s_pagination.per_page) if s_pagination else 0 %}
                             {% for b in search_bills %}
                             <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" style="{{ 'color:#1f6e2d;' if b.is_submit else '' }}">
-                                <td align="center">{{ loop.index }}</td>
+                                <td align="center">{{ sno_base + loop.index }}</td>
                                 <td align="center">{{ b.bill_date }}</td>
                                 <td align="left">{{ b.bill_no }}</td>
                                 <td align="right">{{ "%.2f"|format(b.gross_amt) }}</td>
                                 <td align="right">{{ "%.2f"|format(b.net_amt) }}</td>
+                                <td align="center">
+                                    <a href="{{ url_for('payroll.ltc_bill_creation', edit_id=b.id) }}" class="crud-icon" title="Edit">
+                                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" border="0">
+                                    </a>
+                                </td>
                                 <td align="center">
                                     {% if not b.is_submit and not b.is_approved %}
                                     <button type="submit" name="action" value="DELETE_BILL" class="crud-icon" title="Delete"
@@ -356,10 +397,22 @@
                                 <td align="center"><a href="{{ url_for('payroll.ltc_print', ltc_bill_id=b.id, kind='bill') }}" target="_blank">PRINT BILL</a></td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="11" align="center" style="padding:10px;">No Record Found</td></tr>
+                            <tr><td colspan="12" align="center" style="padding:10px;">No Record Found</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
+                    {% if s_pagination and s_pagination.total_pages > 1 %}
+                    <div class="pager-style" style="margin-top:6px;">
+                        {% for p in s_page_range %}
+                            {% if p == s_pagination.page %}
+                            <span class="active">{{ p }}</span>
+                            {% else %}
+                            <a href="javascript:void(0);" onclick="document.getElementById('lb_s_page').value='{{ p }}'; document.querySelector('button[value=SEARCH_BILLS]').click();">{{ p }}</a>
+                            {% endif %}
+                        {% endfor %}
+                        <span style="margin-left:8px; color:#555;">(Total: {{ s_pagination.total }} bills)</span>
+                    </div>
+                    {% endif %}
                 </div>
                 {% endif %}
             </div>
@@ -370,6 +423,7 @@
 <script>
 const LB_API_SUBDEPTS = {{ url_for('payroll.api_budget_sub_departments')|tojson }};
 const LB_API_BSCHEMES = {{ url_for('payroll.api_budget_schemes')|tojson }};
+const LB_API_BUDGET = {{ url_for('payroll.api_special_bill_budget')|tojson }};
 
 function lbToggle(sel, checked) { document.querySelectorAll(sel).forEach(function(cb) { cb.checked = checked; }); }
 
@@ -390,6 +444,27 @@ document.addEventListener('DOMContentLoaded', function() {
     const sub = document.getElementById('lb_sub_dept');
     const fund = document.getElementById('lb_fund');
     const scheme = document.getElementById('lb_scheme');
+    const soe = document.getElementById('lb_soe');
+
+    async function refreshLtcBudget() {
+        const bVal = (bddo && bddo.value) || '';
+        const fVal = (fund && fund.value) || '';
+        const scVal = (scheme && scheme.value) || '';
+        if (!bVal || !fVal || !scVal) return;
+        const qs = new URLSearchParams({
+            budget_ddo_id: bVal,
+            sub_dept_id: (sub && sub.value) || '',
+            fund_id: fVal,
+            scheme_id: scVal,
+            soe_id: (soe && soe.value) || '',
+        });
+        const d = await fetch(LB_API_BUDGET + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null);
+        if (!d) return;
+        const aEl = document.getElementById('lblAllotedBudget');
+        const blEl = document.getElementById('lblBalance');
+        if (aEl) aEl.textContent = Number(d.alloted || 0).toFixed(2);
+        if (blEl) blEl.textContent = Number(d.balance || 0).toFixed(2);
+    }
 
     async function reloadSchemes() {
         if (!fund || !fund.value) { lbSetOptions(scheme, [], '-- Select Scheme --', ''); return; }
@@ -400,6 +475,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         const items = await fetch(LB_API_BSCHEMES + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
         lbSetOptions(scheme, items, '-- Select Scheme --', '');
+        await refreshLtcBudget();
     }
     if (bddo) bddo.addEventListener('change', async function() {
         const items = this.value ? await fetch(LB_API_SUBDEPTS + '?budget_ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
@@ -408,6 +484,30 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     if (sub) sub.addEventListener('change', reloadSchemes);
     if (fund) fund.addEventListener('change', reloadSchemes);
+    if (scheme) scheme.addEventListener('change', refreshLtcBudget);
+    if (soe) soe.addEventListener('change', refreshLtcBudget);
+
+    const sDdo = document.getElementById('lb_s_ddo');
+    const sSub = document.getElementById('lb_s_sub');
+    const sFund = document.getElementById('lb_s_fund');
+    const sScheme = document.getElementById('lb_s_scheme');
+    async function reloadSearchSchemes() {
+        if (!sFund || !sFund.value) { lbSetOptions(sScheme, [], '-- Select Scheme --', ''); return; }
+        const qs = new URLSearchParams({
+            budget_ddo_id: (sDdo && sDdo.value) || '',
+            sub_dept_id: (sSub && sSub.value) || '',
+            budget_fund_id: sFund.value,
+        });
+        const items = await fetch(LB_API_BSCHEMES + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        lbSetOptions(sScheme, items, '-- Select Scheme --', '');
+    }
+    if (sDdo) sDdo.addEventListener('change', async function() {
+        const items = this.value ? await fetch(LB_API_SUBDEPTS + '?budget_ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
+        lbSetOptions(sSub, items, '-- Select Sub-Department --', '');
+        await reloadSearchSchemes();
+    });
+    if (sSub) sSub.addEventListener('change', reloadSearchSchemes);
+    if (sFund) sFund.addEventListener('change', reloadSearchSchemes);
 
     const lnk = document.getElementById('lnkLbToggleSearch');
     const pnl = document.getElementById('pnlsearch');

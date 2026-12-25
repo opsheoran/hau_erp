@@ -122,19 +122,17 @@
         </form>
     </div>
 
-    <div class="tablesubheading">List of Leaves Taken {% if emp %}&mdash; {{ emp.empname }} ({{ emp.empcode }}){% endif %}</div>
+    <div class="tablesubheading">List of Leaves Taken</div>
     <div class="hau-card">
         <div class="grid-scroll">
             <table class="table-grid-view">
                 <thead>
                     <tr class="header-style">
                         <th style="width: 55px;">S.No.</th>
-                        <th>Leave Type</th>
                         <th>Request Date</th>
                         <th>From Date</th>
                         <th>To Date</th>
                         <th>Total Leave Days</th>
-                        <th>Remarks</th>
                         <th style="width: 70px;">EDIT</th>
                         <th style="width: 70px;">DELETE</th>
                     </tr>
@@ -143,12 +141,10 @@
                     {% for h in history %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
-                        <td>{{ h.leavetype }}</td>
                         <td align="center">{{ h.RequestDate }}</td>
                         <td align="center">{{ h.FromDate }}</td>
                         <td align="center">{{ h.ToDate }}</td>
-                        <td align="center"><strong>{{ "%.2f"|format(h.Days|float) }}</strong></td>
-                        <td>{{ h.remarks }}</td>
+                        <td align="right">{{ "%.2f"|format(h.Days|float) }}</td>
                         <td align="center">
                             <a href="{{ url_for('leave.leave_transaction', emp_id=emp.pk_empid if emp else '', edit_id=h.pk_leavetakenid) }}" title="Edit">
                                 <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
@@ -165,7 +161,7 @@
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="9" align="center" style="padding: 16px; color: #777;">No Record Found!</td></tr>
+                    <tr><td colspan="7" align="center" style="padding: 16px; color: #777;">No Record Found!</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

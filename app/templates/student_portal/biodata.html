@@ -1,0 +1,407 @@
+{% extends "student_portal/base.html" %}
+{% block title %}My Biodata - CCS HAU Portal{% endblock %}
+{% block extra_css %}
+<style>
+.bd-wrap{border:1px solid #c9d8d8;border-radius:3px;background:#fff;padding:16px 18px}
+.bd-banner{background:#014d4e;color:#fff;padding:9px 14px;font-size:16px;font-weight:600;border-radius:3px;margin-bottom:12px}
+.bd-steps{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;border-bottom:2px solid #014d4e;padding-bottom:8px}
+.bd-step-btn{padding:6px 14px;border:1px solid #b8cfcf;background:#e8f2f2;color:#014d4e;font-size:12.5px;font-weight:600;border-radius:4px;cursor:pointer}
+.bd-step-btn.active{background:#014d4e;color:#fff;border-color:#014d4e}
+.bd-view{display:none}
+.bd-view.active{display:block}
+.bd-sub{background:#e9f2f2;color:#014d4e;border-left:4px solid #014d4e;padding:6px 10px;font-size:13.5px;font-weight:700;margin:14px 0 10px}
+.bd-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.bd-tbl td{padding:6px 8px;vertical-align:middle;border-bottom:1px solid #eef4f4}
+.bd-lbl{width:24%;text-align:right;font-weight:500;color:#222}
+.bd-col{width:2%;text-align:center;font-weight:700}
+.bd-val{width:24%}
+.bd-inp{width:92%;max-width:260px}
+.bd-dis{background:#f3f6f6;color:#333}
+.btn-orange{background:#e67e22;color:#fff;border:none;padding:7px 20px;border-radius:3px;font-size:13px;font-weight:600;cursor:pointer;margin:0 4px}
+.btn-orange:hover{background:#d35400}
+.btn-teal{background:#014d4e;color:#fff;border:none;padding:7px 20px;border-radius:3px;font-size:13px;font-weight:600;cursor:pointer;margin:0 4px}
+.req{color:#c0392b;font-weight:700}
+</style>
+{% endblock %}
+{% block content %}
+<div class="bd-wrap">
+  <div class="bd-banner" id="bdTitle">My Biodata</div>
+
+  <div class="bd-steps">
+    <button type="button" class="bd-step-btn {{ 'active' if active_step == '1' else '' }}" onclick="showBdStep('1')">1. My Biodata</button>
+    <button type="button" class="bd-step-btn {{ 'active' if active_step == '2' else '' }}" onclick="showBdStep('2')">2. Student Basic Details</button>
+    <button type="button" class="bd-step-btn {{ 'active' if active_step == '3' else '' }}" onclick="showBdStep('3')">3. Sibling Details Of Student</button>
+    <button type="button" class="bd-step-btn {{ 'active' if active_step == '4' else '' }}" onclick="showBdStep('4')">4. Sports &amp; Academic Preparation</button>
+  </div>
+
+  <!-- VIEW 1: My Biodata -->
+  <div id="bd-step-1" class="bd-view {{ 'active' if active_step == '1' else '' }}">
+    <div style="text-align:center; margin-bottom:14px;">
+      <img src="{{ url_for('student_portal.student_photo', sid=session.get('student_id'), t=session.get('student_login_nonce', '')) }}" alt="Student Photo"
+           style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:2px solid #014d4e;"
+           onerror="this.src='/static/images/inside-pg-logo.png'">
+    </div>
+    <form method="POST" action="{{ url_for('student_portal.biodata') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="step" value="1">
+      <table class="bd-tbl">
+        <tr>
+          <td class="bd-lbl">Application ID <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.enrollmentno or student.AdmissionNo or '' }}" disabled></td>
+          <td class="bd-lbl">College Name <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.college_disp or '' }}" disabled></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Degree Name <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.degreename or '' }}" disabled></td>
+          <td class="bd-lbl">Session <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.adm_session or student.curr_session or '' }}" disabled></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Name of the Candidate <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val" style="white-space:nowrap;">
+            {% set cur_sal = bd.get('fk_salutationid') or student.get('fk_salutationid') %}
+            <select name="salutation_id" style="width:74px;">
+              {% for s in salutations %}<option value="{{ s.id }}" {% if cur_sal == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select>
+            <input type="text" class="bd-dis" style="width:170px;" value="{{ student.fullname or '' }}" disabled>
+          </td>
+          <td class="bd-lbl">Date Of Birth <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.dob.strftime('%d/%m/%Y') if student.dob else '' }}" disabled></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Father Name</td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.fname or '' }}" disabled></td>
+          <td class="bd-lbl">Father's age/Date Of Birth</td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ bd.get('FatherDOB').strftime('%d/%m/%Y') if bd.get('FatherDOB') else '' }}" disabled></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Occupation Of Father with Address</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <select name="f_occu" class="bd-inp">
+              <option value="">--Select--</option>
+              {% for o in occupations %}<option value="{{ o.id }}" {% if bd.get('FK_occuidF') == o.id %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+            </select>
+            <textarea name="f_occu_addr" rows="2" class="bd-inp" style="margin-top:4px;">{{ bd.get('OccuAddressF') or '' }}</textarea>
+          </td>
+          <td class="bd-lbl">Education Qualification Of Father</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <select name="f_qual" class="bd-inp">
+              <option value="">--Select--</option>
+              {% for q in edu_quals %}<option value="{{ q.id }}" {% if bd.get('FK_EduQuaid') == q.id %}selected{% endif %}>{{ q.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">MotherName</td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.mname or '' }}" disabled></td>
+          <td class="bd-lbl">Mother's age/Date Of Birth</td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ bd.get('MotherDOB').strftime('%d/%m/%Y') if bd.get('MotherDOB') else '' }}" disabled></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Occupation Of Mother with Address</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <select name="m_occu" class="bd-inp">
+              <option value="">--Select--</option>
+              {% for o in occupations %}<option value="{{ o.id }}" {% if bd.get('FK_occuidM') == o.id %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+            </select>
+            <textarea name="m_occu_addr" rows="2" class="bd-inp" style="margin-top:4px;">{{ bd.get('OccuAddressM') or '' }}</textarea>
+          </td>
+          <td class="bd-lbl">Education Qualification Of Mother</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <select name="m_qual" class="bd-inp">
+              <option value="">--Select--</option>
+              {% for q in edu_quals %}<option value="{{ q.id }}" {% if (bd.get('MotherQual')|string) == (q.id|string) %}selected{% endif %}>{{ q.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Annual income of Family <span class="req">*</span></td><td class="bd-col">:</td>
+          <td colspan="4"><input type="text" name="annual_income" class="bd-inp" value="{{ bd.get('FamilyAnnualIncome') or '' }}"></td>
+        </tr>
+      </table>
+      <div style="text-align:center; margin-top:16px;">
+        <button type="submit" class="btn-orange">SAVE</button>
+        <button type="button" class="btn-teal" onclick="showBdStep('2')">Next</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- VIEW 2: Student Basic Details -->
+  <div id="bd-step-2" class="bd-view {{ 'active' if active_step == '2' else '' }}">
+    <div class="bd-sub" style="margin-top:0;">Student Basic Details</div>
+    <form method="POST" action="{{ url_for('student_portal.biodata') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="step" value="2">
+      <table class="bd-tbl">
+        <tr>
+          <td class="bd-lbl">Category <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.category_name or '' }}" disabled></td>
+          <td class="bd-lbl">Religion <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.religion_name or '' }}" disabled></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Caste/sub caste in category <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="caste" class="bd-inp" value="{{ bd.get('Cast') or '' }}"></td>
+          <td class="bd-lbl">Adhar Number</td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="adhar" class="bd-inp" value="{{ bd.get('AdharNo') or student.get('AdharNo') or '' }}"></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Telephone No. (Residency)</td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="tel_resi" class="bd-inp" placeholder="XXX-XXXXXX" value="{{ bd.get('Telephoneno') or '' }}"></td>
+          <td class="bd-lbl">Ph.No <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="corr_phone" class="bd-inp" value="{{ bd.get('CorrPhoneno') or '' }}"></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Students Mobile No <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.phoneno or '' }}" disabled></td>
+          <td class="bd-lbl">Parents Contact No. <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" class="bd-inp bd-dis" value="{{ student.p_phoneno or '' }}" disabled></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">E-mail ID <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="email" class="bd-inp" value="{{ bd.get('EmailID') or student.s_emailid or '' }}"></td>
+          <td class="bd-lbl">Landline with cod</td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="landline" class="bd-inp" placeholder="XXX-XXXXXX" value="{{ bd.get('PContactNoLandline') or '' }}"></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Correspondence address</td><td class="bd-col">:</td>
+          <td class="bd-val"><textarea name="corr_addr" rows="2" class="bd-inp">{{ bd.get('CorrAddress') or '' }}</textarea></td>
+          <td class="bd-lbl">Permanent address <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><textarea name="per_addr" rows="2" class="bd-inp">{{ bd.get('PerAddress') or student.paddress or '' }}</textarea></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Type</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="addr_type" value="Rural/Panchyat" {% if bd.get('PAddressType') == 'Rural/Panchyat' %}checked{% endif %}> Rural/Panchyat</label> &nbsp;
+            <label><input type="radio" name="addr_type" value="Urban/Municipalty" {% if bd.get('PAddressType') == 'Urban/Municipalty' %}checked{% endif %}> Urban/Municipalty</label>
+          </td>
+          <td class="bd-lbl">Have you ever convicted in a criminal case <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="criminal_case" value="1" {% if bd.get('CriminalCase') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="criminal_case" value="0" {% if bd.get('CriminalCase') != True %}checked{% endif %}> No</label>
+          </td>
+        </tr>
+      </table>
+      <div style="text-align:center; margin-top:16px;">
+        <button type="button" class="btn-teal" onclick="showBdStep('1')">Previous</button>
+        <button type="submit" class="btn-orange">SAVE</button>
+        <button type="button" class="btn-teal" onclick="showBdStep('3')">Next</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- VIEW 3: Sibling Details Of Student -->
+  <div id="bd-step-3" class="bd-view {{ 'active' if active_step == '3' else '' }}">
+    <div class="bd-sub" style="margin-top:0;">Sibling Details Of Student</div>
+    <div style="margin-bottom:10px; font-size:13px;">
+      <strong>No. of siblings :</strong>
+      Brother: <input type="text" value="{{ bd.get('NoOfSiblingBro') or '' }}" disabled style="width:54px; text-align:center;" class="bd-dis"> &nbsp;
+      Sister: <input type="text" value="{{ bd.get('NoOfSiblingSis') or '' }}" disabled style="width:54px; text-align:center;" class="bd-dis">
+    </div>
+    {% if siblings %}
+    <div style="overflow-x:auto; margin-bottom:14px;">
+      <table class="sp-table" style="width:100%;">
+        <thead>
+          <tr><th>S.No.</th><th>Sibling</th><th>Name</th><th>School Type</th><th>Relative works in</th><th>Completed Education</th><th>Details</th><th>Occupation</th></tr>
+        </thead>
+        <tbody>
+          {% for sb in siblings %}
+          <tr>
+            <td style="text-align:center;">{{ loop.index }}</td>
+            <td>{{ sb.sib_rel }}</td>
+            <td>{{ sb.Name or '' }}</td>
+            <td>{{ sb.school_type_name }}</td>
+            <td>{{ sb.isworkorstudyluvas or '' }}</td>
+            <td>{{ sb.comp_edu_name }}</td>
+            <td>{{ sb.EducationalDetails or '' }}</td>
+            <td>{{ sb.occu_name }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('student_portal.biodata') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="step" value="3">
+      <table class="bd-tbl">
+        <tr>
+          <td class="bd-lbl">No. of family members in Govt. Job <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="govt_job_cnt" class="bd-inp" value="{{ bd.get('MembersInGovJob') if bd.get('MembersInGovJob') is not none else '' }}"></td>
+          <td class="bd-lbl">Start schooling (Years) <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="start_school_age" class="bd-inp" value="{{ bd.get('StartAgeSchooling') if bd.get('StartAgeSchooling') is not none else '' }}"></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Is it joint or nuclear family</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="family_type" value="Joint" {% if bd.get('IsFamilyJoint') == True %}checked{% endif %}> Joint</label> &nbsp;
+            <label><input type="radio" name="family_type" value="Nuclear" {% if bd.get('IsFamilyJoint') == False %}checked{% endif %}> Nuclear</label>
+          </td>
+          <td class="bd-lbl">BPL/APL <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="bpl_apl" value="BPL" {% if bd.get('IsBPL') == True %}checked{% endif %}> BPL</label> &nbsp;
+            <label><input type="radio" name="bpl_apl" value="APL" {% if bd.get('IsBPL') == False %}checked{% endif %}> APL</label>
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Have Land</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="have_land" value="1" {% if bd.get('HaveLand') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="have_land" value="0" {% if bd.get('HaveLand') != True %}checked{% endif %}> No</label>
+          </td>
+          <td class="bd-lbl">House Type</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            {% for ht in ['Owned', 'Rental', 'Self Built', 'Ancestral'] %}
+            <label style="margin-right:8px;"><input type="radio" name="house_type" value="{{ ht }}" {% if bd.get('HouseDisc') == ht %}checked{% endif %}> {{ ht }}</label>
+            {% endfor %}
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Your hobbies</td><td class="bd-col">:</td>
+          <td class="bd-val"><textarea name="hobbies" rows="2" class="bd-inp">{{ bd.get('Hobbies') or '' }}</textarea></td>
+          <td class="bd-lbl">Livestock/pets owned by the family</td><td class="bd-col">:</td>
+          <td class="bd-val"><textarea name="pets" rows="2" class="bd-inp">{{ bd.get('PetOwnedDisc') or '' }}</textarea></td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Why you opt Agriculture science</td><td class="bd-col">:</td>
+          <td colspan="4"><textarea name="why_opt" rows="2" style="width:96%;">{{ bd.get('WhyOptVS') or '' }}</textarea></td>
+        </tr>
+      </table>
+      <div style="text-align:center; margin-top:16px;">
+        <button type="button" class="btn-teal" onclick="showBdStep('2')">Previous</button>
+        <button type="submit" class="btn-orange">SAVE</button>
+        <button type="button" class="btn-teal" onclick="showBdStep('4')">Next</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- VIEW 4: Sports Participation & UG/PG Academic Preparation -->
+  <div id="bd-step-4" class="bd-view {{ 'active' if active_step == '4' else '' }}">
+    <div class="bd-sub" style="margin-top:0;">Sports Participation Details</div>
+    <form method="POST" action="{{ url_for('student_portal.biodata') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="step" value="4">
+      <table class="bd-tbl">
+        <tr>
+          <td class="bd-lbl">Participation in sports/recreation activities</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="sports" value="1" {% if bd.get('ParticipatioInsports') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="sports" value="0" {% if bd.get('ParticipatioInsports') != True %}checked{% endif %}> No</label>
+          </td>
+          <td class="bd-lbl">Do you have a passport?</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="passport" value="1" {% if bd.get('HavePassport') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="passport" value="0" {% if bd.get('HavePassport') != True %}checked{% endif %}> No</label>
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Do you read daily newspaper?</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="newspaper" value="1" {% if bd.get('ReadNewsPaper') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="newspaper" value="0" {% if bd.get('ReadNewsPaper') != True %}checked{% endif %}> No</label>
+            <input type="text" name="newspaper_dtl" class="bd-inp" style="margin-top:4px;" value="{{ bd.get('NewsPaperDtl') or '' }}">
+          </td>
+          <td class="bd-lbl">Did you get any coaching for admission test? <span class="req">*</span></td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="coaching" value="1" {% if bd.get('DidCoaching') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="coaching" value="0" {% if bd.get('DidCoaching') != True %}checked{% endif %}> No</label>
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Traveled abroad?</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="abroad" value="1" {% if bd.get('IsVisitedAbroad') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="abroad" value="0" {% if bd.get('IsVisitedAbroad') != True %}checked{% endif %}> No</label>
+          </td>
+          <td class="bd-lbl">Family member staying abroad?</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="stay_abroad" value="1" {% if bd.get('IsStayingAbroad') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="stay_abroad" value="0" {% if bd.get('IsStayingAbroad') != True %}checked{% endif %}> No</label>
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Do you possess a P.C./Laptop?</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="laptop" value="1" {% if bd.get('HavePCLaptop') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="laptop" value="0" {% if bd.get('HavePCLaptop') != True %}checked{% endif %}> No</label>
+          </td>
+          <td class="bd-lbl">Are you net connected?</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="net_conn" value="1" {% if bd.get('HaveNetconnection') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="net_conn" value="0" {% if bd.get('HaveNetconnection') != True %}checked{% endif %}> No</label>
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Intend after obtaining degree</td><td class="bd-col">:</td>
+          <td class="bd-val"><input type="text" name="intend_after" class="bd-inp" value="{{ bd.get('IntendAfterDegree') or '' }}"></td>
+          <td class="bd-lbl">Family possess land ownership?</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="land_own" value="1" {% if bd.get('IsLandPossess') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="land_own" value="0" {% if bd.get('IsLandPossess') != True %}checked{% endif %}> No</label>
+          </td>
+        </tr>
+        <tr>
+          <td class="bd-lbl">Own vehicle?</td><td class="bd-col">:</td>
+          <td class="bd-val">
+            <label><input type="radio" name="vehicle" value="1" {% if bd.get('HaveVehicle') == True %}checked{% endif %}> Yes</label> &nbsp;
+            <label><input type="radio" name="vehicle" value="0" {% if bd.get('HaveVehicle') != True %}checked{% endif %}> No</label>
+            <select name="vehicle_type" class="bd-inp" style="margin-top:4px;">
+              <option value="">---Select---</option>
+              {% for v in vehicles %}<option value="{{ v.id }}" {% if bd.get('fk_vehicle') == v.id %}selected{% endif %}>{{ v.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="bd-lbl">Two major lines of internet/computer</td><td class="bd-col">:</td>
+          <td class="bd-val"><textarea name="net_lines" rows="2" class="bd-inp">{{ bd.get('TwoMjrLineIntCom') or '' }}</textarea></td>
+        </tr>
+      </table>
+
+      <div class="bd-sub">Undergraduate Preparation Of The Major Field :</div>
+      <div style="margin-bottom:8px; font-size:13px;">
+        <strong>Previous Degree Name <span class="req">*</span> :</strong> {{ ug_mst.get('prev_deg_name') or ug_mst.get('DegreeName') or '-' }}
+      </div>
+      <div style="overflow-x:auto; margin-bottom:14px;">
+        <table class="sp-table" style="width:100%;">
+          <thead>
+            <tr><th style="width:6%; text-align:center;">S.No.</th><th>Course Name</th><th style="text-align:center;">Course Type</th><th style="text-align:center;">Credit_Th</th><th style="text-align:center;">Credit_Pr</th><th style="text-align:center;">Grade</th><th style="text-align:center;">Marks</th></tr>
+          </thead>
+          <tbody>
+            {% for u in ug_courses if u.course_disp %}
+            <tr>
+              <td style="text-align:center;">{{ loop.index }}</td>
+              <td>{{ u.course_disp }}</td>
+              <td style="text-align:center;">{{ u.ctype_disp }}</td>
+              <td style="text-align:center;">{{ u.crtheory if u.crtheory is not none else '' }}</td>
+              <td style="text-align:center;">{{ u.crpractical if u.crpractical is not none else '' }}</td>
+              <td style="text-align:center;">{{ u.grade_disp }}</td>
+              <td style="text-align:center;">{{ u.marks }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" style="text-align:center; color:#777; padding:10px;">No undergraduate preparation courses recorded.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="text-align:center; margin-top:16px;">
+        <button type="button" class="btn-teal" onclick="showBdStep('3')">Previous</button>
+        <button type="submit" name="action" value="SAVE" class="btn-orange">Save</button>
+        <button type="submit" name="action" value="SUBMIT" class="btn-orange" onclick="return confirm('Submit your Biodata?');">Submit</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+function showBdStep(n) {
+  document.querySelectorAll('.bd-view').forEach(function(v){ v.classList.remove('active'); });
+  document.querySelectorAll('.bd-step-btn').forEach(function(b, idx){
+    b.classList.toggle('active', String(idx + 1) === String(n));
+  });
+  var el = document.getElementById('bd-step-' + n);
+  if (el) el.classList.add('active');
+}
+</script>
+{% endblock %}

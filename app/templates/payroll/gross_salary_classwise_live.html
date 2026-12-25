@@ -115,42 +115,40 @@
                 <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
                     <thead>
                         <tr class="header-style">
-                            <th width="6%">S.No.</th>
-                            <th width="20%">Class</th>
-                            <th width="10%" style="text-align:right;">Employees</th>
-                            <th width="10%" style="text-align:right;">Salary Rows</th>
-                            <th width="13%" style="text-align:right;">Total Basic</th>
-                            <th width="14%" style="text-align:right;">Total Gross</th>
-                            <th width="13%" style="text-align:right;">Total Deductions</th>
-                            <th width="14%" style="text-align:right;">Total Net</th>
+                            <th width="14%">Class Name</th>
+                            <th width="14%" style="text-align:right;">No. Of Employees</th>
+                            <th width="10%" style="text-align:center;">Month</th>
+                            <th width="10%" style="text-align:center;">Year</th>
+                            <th width="17%" style="text-align:right;">Basic</th>
+                            <th width="17%" style="text-align:right;">DA</th>
+                            <th width="18%" style="text-align:right;">Gross Total</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for r in rows %}
                         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
-                            <td align="center">{{ loop.index }}</td>
                             <td align="left">{{ r.class_name }}</td>
                             <td align="right">{{ r.emp_count }}</td>
-                            <td align="right">{{ r.salary_rows }}</td>
+                            <td align="center">{{ r.fk_monthId }}</td>
+                            <td align="center">{{ r.fk_yearId }}</td>
                             <td align="right">{{ "%.2f"|format(r.total_basic) }}</td>
+                            <td align="right">{{ "%.2f"|format(r.total_da|float) }}</td>
                             <td align="right">{{ "%.2f"|format(r.total_gross) }}</td>
-                            <td align="right">{{ "%.2f"|format(r.total_ded) }}</td>
-                            <td align="right">{{ "%.2f"|format(r.total_net) }}</td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="8" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        <tr><td colspan="7" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
                         {% endfor %}
                     </tbody>
                     {% if rows %}
                     <tfoot>
                         <tr style="font-weight:bold; background:#e8eef3;">
-                            <td colspan="2" align="right">GRAND TOTAL :</td>
+                            <td align="right">GRAND TOTAL :</td>
                             <td align="right">{{ tot_emp }}</td>
-                            <td align="right">{{ tot_rows }}</td>
+                            <td></td>
+                            <td></td>
                             <td align="right">{{ "%.2f"|format(tot_basic) }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_da) }}</td>
                             <td align="right">{{ "%.2f"|format(tot_gross) }}</td>
-                            <td align="right">{{ "%.2f"|format(tot_ded) }}</td>
-                            <td align="right">{{ "%.2f"|format(tot_net) }}</td>
                         </tr>
                     </tfoot>
                     {% endif %}

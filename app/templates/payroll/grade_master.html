@@ -137,14 +137,14 @@
                 <tbody>
                 {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr class="grade-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ sno_base + loop.index }}</td>
                     <td align="left">{{ r.gradedetails }}</td>
                     <td>{{ r.gradepay }}</td>
                     <td>{{ r.inctype_label }}</td>
                     <td>
                         <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
-                             onclick="editGrade('{{ r.id }}');">
+                             onclick="editGrade('{{ r.id }}', this);">
                     </td>
                     <td>
                         <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this grade?');">
@@ -295,7 +295,7 @@
         return true;
     };
 
-    window.editGrade = function(pkId) {
+    window.editGrade = function(pkId, el) {
         fetch('/payroll/api/grade_detail/' + encodeURIComponent(pkId), { credentials: 'same-origin' })
             .then(function(r) { return r.ok ? r.json() : null; })
             .then(function(d) {
@@ -313,6 +313,9 @@
                 window.resetGradeDetailInputs();
                 renderDtlTable();
                 document.getElementById('btnGrSave').value = 'UPDATE';
+                document.querySelectorAll('.grade-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+                var tr = el ? el.closest('tr') : null;
+                if (tr) tr.style.backgroundColor = '#E4EAFF';
                 window.scrollTo(0, 0);
             })
             .catch(function() {});
@@ -325,6 +328,7 @@
         window.resetGradeDetailInputs();
         renderDtlTable();
         document.getElementById('btnGrSave').value = 'SAVE';
+        document.querySelectorAll('.grade-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         if (saveMsg) saveMsg.textContent = '';
     };
 })();

@@ -499,18 +499,23 @@
     {% elif slug == 'receipt_config' %}
     <form method="POST">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="ddo_id" id="rc_ddo" value="{{ default_ddo_id }}">
       <table class="form-table" width="100%">
         <tr>
           <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td>
           <td width="34%"><select class="dropdown w-250" disabled>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
           <td class="vtext" width="16%">Fee Type <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fee_id" class="dropdown w-200" required>{% for ft in fee_types %}<option value="{{ ft.id }}">{{ ft.name }}</option>{% endfor %}</select></td>
+          <td><select name="fee_id" id="rc_fee" class="dropdown w-200" required onchange="loadRcConfigMap()">{% for ft in fee_types %}<option value="{{ ft.id }}">{{ ft.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fund_id" id="rc_fund" class="dropdown w-200" required onchange="loadFaSchemes('rc_fund','rc_sch')"><option value="">-- Select FundType --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td><select name="fund_id" id="rc_fund" class="dropdown w-200" required onchange="loadFaSchemes('rc_fund','rc_sch'); loadRcConfigMap();"><option value="">-- Select FundType --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
           <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="anc_id" id="rc_sch" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+          <td><select name="anc_id" id="rc_sch" class="dropdown w-250" required onchange="loadRcConfigMap()"><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Department</td><td class="colon">:</td>
+          <td colspan="4"><select name="dept_id" id="rc_dept" class="dropdown w-250" onchange="loadRcConfigMap()"><option value="">-- All Departments (DDO Default) --</option>{% for dp in depts %}<option value="{{ dp.id }}">{{ dp.name }}</option>{% endfor %}</select></td>
         </tr>
       </table>
       <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Income Ledger</span></div>
@@ -521,8 +526,8 @@
             {% for r in rows %}
             <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
               <td>{{ loop.index }}</td><td align="left">{{ r.group_name }}</td><td align="left">{{ r.ledger_name }}</td>
-              <td><input type="checkbox" name="ledger_ids" value="{{ r.id }}"></td>
-              <td><input type="number" name="ord_{{ r.id }}" class="textbox" style="width:60px;"></td>
+              <td><input type="checkbox" name="ledger_ids" class="rc-cfg-chk" value="{{ r.id }}"></td>
+              <td><input type="number" name="ord_{{ r.id }}" id="ord_{{ r.id }}" class="textbox rc-cfg-ord" style="width:60px;"></td>
             </tr>
             {% endfor %}
           </tbody>
@@ -575,7 +580,7 @@
     {% elif slug == 'manage_guc' %}
     <form method="POST">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="ddo_id" value="VC-37">
+      <input type="hidden" name="ddo_id" value="{{ default_ddo_id }}">
       <table class="form-table" width="100%">
         <tr>
           <td class="vtext" width="20%">Financial Year <span class="required">*</span></td><td class="colon">:</td>
@@ -706,10 +711,31 @@ function toggleLmSearch() {
 function loadFaSchemes(fundId, schId) {
   const f = document.getElementById(fundId)?.value || '', sc = document.getElementById(schId);
   if (!sc) return;
+  sc.textContent = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Scheme --'; sc.appendChild(o0);
+  if (!f) return;
   fetch('/accounts/api/schemes?fund_id=' + encodeURIComponent(f)).then(r => r.json()).then(list => {
-    sc.textContent = '';
-    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Scheme --'; sc.appendChild(o0);
     (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sc.appendChild(o); });
+  });
+}
+function loadRcConfigMap() {
+  const ddo = document.getElementById('rc_ddo')?.value || '';
+  const fee = document.getElementById('rc_fee')?.value || '';
+  const fund = document.getElementById('rc_fund')?.value || '';
+  const anc = document.getElementById('rc_sch')?.value || '';
+  const dep = document.getElementById('rc_dept')?.value || '';
+  document.querySelectorAll('.rc-cfg-chk').forEach(c => { c.checked = false; });
+  document.querySelectorAll('.rc-cfg-ord').forEach(i => { i.value = ''; });
+  if (!ddo || !fee || !fund || !anc) return;
+  const qs = new URLSearchParams({ ddo_id: ddo, fee_id: fee, fund_id: fund, anc_id: anc, dept_id: dep });
+  fetch('/accounts/api/receipt_config_map?' + qs.toString()).then(r => r.json()).then(mp => {
+    document.querySelectorAll('.rc-cfg-chk').forEach(c => {
+      if (Object.prototype.hasOwnProperty.call(mp || {}, c.value)) {
+        c.checked = true;
+        const ordEl = document.getElementById('ord_' + c.value);
+        if (ordEl) ordEl.value = mp[c.value];
+      }
+    });
   });
 }
 function loadFaLedgers(grpId, ledId) {

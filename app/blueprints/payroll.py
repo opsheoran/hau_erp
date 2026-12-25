@@ -9,6 +9,20 @@ from app.models import NavModel
 from app.models.payroll import PayrollModel
 from app.models.hrms_payroll import HrmsPayrollModel, safe_date_iso
 from app.report_engine import generate_crystal_pdf, generate_salary_slips_batch_pdf
+from app.payroll_live_reports import (
+    build_monthly_status_pdf,
+    build_post_details_pdf,
+    build_gross_classwise_excel,
+    build_bank_scroll_pdf,
+    build_bank_file_excel,
+    build_arrear_consolidated_pdf,
+    build_arrear_it_pdf,
+    build_gpf_voucher_pdf,
+    build_nps_voucher_pdf,
+    build_it_deduction_bill_pdf,
+    build_lic_voucher_pdf,
+    build_five_col_deduction_pdf,
+)
 from app.security import is_portal_admin, safe_excel_cell, safe_float, safe_int, safe_str
 from app.utils import get_pagination_range
 
@@ -165,6 +179,23 @@ def ensure_auth():
     if not is_api:
         session['current_module_id'] = 13
         session['ui_mode'] = 'standard'
+
+
+def _session_loc_defaults():
+    """Return (controlling_id, ddo_id) derived from the user's active session location."""
+    sel_loc = safe_str(session.get('selected_loc'), 25)
+    if not sel_loc:
+        return '', ''
+    row = DB.fetch_one("""
+        SELECT TOP 1 M.fk_ddoid, ISNULL(D.fk_Controllid, '') AS fk_Controllid
+        FROM DDO_Loc_Mapping M
+        LEFT JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+        WHERE M.fk_locid = ?
+        ORDER BY M.pk_mapid
+    """, [sel_loc])
+    if not row:
+        return '', ''
+    return safe_str(row.get('fk_Controllid'), 25), safe_str(row.get('fk_ddoid'), 25)
 
 
 def _hrms_tabs(active_caption):
@@ -564,7 +595,7 @@ def ltc_block_year_master():
         heading='LTC Block Year Master',
         items=page_items,
         all_blocks=all_blocks,
-        lookups={'ltc_years': list(range(1988, 2029, 4))},
+        lookups={'ltc_years': list(range(1988, 2025, 4))},
         pagination=pagination,
         page_range=page_range,
         hrms_tabs=tabs,
@@ -642,9 +673,16 @@ def formula_master():
     per_page = 10
     page_items = all_items[(page - 1) * per_page: page * per_page]
     pagination, page_range = _paginate_meta(page, per_page, len(all_items))
+    all_heads = DB.fetch_all("""
+        SELECT pk_headid AS id,
+               ISNULL(NULLIF(LTRIM(RTRIM(shortdesc)), ''), LTRIM(RTRIM(description))) AS name,
+               headtype
+        FROM SAL_Head_Mst
+        ORDER BY CASE WHEN headtype = 'E' THEN 0 ELSE 1 END, ISNULL(displayorder, 999), pk_headid
+    """)
     tabs, bc = _hrms_tabs('Formula Master')
     return render_template('payroll/master_crud.html', mode='formula', heading='Formula Master',
-                           items=page_items, lookups={'heads': HrmsPayrollModel.get_lookups()['heads']},
+                           items=page_items, lookups={'heads': all_heads},
                            pagination=pagination, page_range=page_range,
                            hrms_tabs=tabs, hrms_breadcrumb=bc)
 
@@ -770,7 +808,7 @@ def head_slab_master():
         'ddos': HrmsPayrollModel.get_ddos_by_controlling(''),
         'salary_types': HrmsPayrollModel.get_salary_types(),
         'city_cats': HrmsPayrollModel.get_city_categories(),
-        'cities': HrmsPayrollModel.get_cities_by_category(''),
+        'cities': [],
         'classes': HrmsPayrollModel.get_classes(),
         'natures': HrmsPayrollModel.get_natures(),
         'formulas': HrmsPayrollModel.get_formulas(),
@@ -926,8 +964,8 @@ def designation_fund_mapping():
     )
     pagination, page_range = _paginate_meta(page, 10, total)
     lk = HrmsPayrollModel.get_lookups()
-    lk['ddos'] = HrmsPayrollModel.get_ddos_by_controlling(controlling_id)
-    lk['departments'] = HrmsPayrollModel.get_depts_by_ddo(ddo_id) if ddo_id else []
+    lk['ddos'] = HrmsPayrollModel.get_ddos_by_controlling(controlling_id) if controlling_id else []
+    lk['departments'] = HrmsPayrollModel.get_depts_by_ddo(ddo_id) if ddo_id else lk['departments']
     lk['specializations'] = HrmsPayrollModel.get_specializations()
     lk['sections'] = HrmsPayrollModel.get_sections_by_dept(dept_id) if dept_id else []
     lk['scheme_codes'] = HrmsPayrollModel.get_scheme_codes('', '')
@@ -1117,11 +1155,25 @@ def employee_head_assign():
         args['fetch'] = '1'
         return redirect(url_for('payroll.employee_head_assign', **args))
 
+    default_ctrl_id = ''
+    if not request.args:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                default_ctrl_id = safe_str(ctrl_row['fk_Controllid'], 25)
+
     filters = {
         'emp_code': safe_str(request.args.get('emp_code'), 25),
         'manual_emp_code': safe_str(request.args.get('manual_emp_code'), 50),
         'emp_name': safe_str(request.args.get('emp_name'), 100),
-        'controlling_id': safe_str(request.args.get('controlling_id'), 25),
+        'controlling_id': safe_str(request.args.get('controlling_id'), 25) or default_ctrl_id,
         'loc_id': safe_str(request.args.get('loc_id'), 25),
         'ddo_id': safe_str(request.args.get('ddo_id'), 25),
         'desig_id': safe_str(request.args.get('desig_id'), 25),
@@ -1224,7 +1276,7 @@ def gpf_optional_share():
     ddos = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lk['ddos']
     locs = HrmsPayrollModel.get_locations_by_office(filters['controlling_id'], filters['ddo_id']) if (filters['controlling_id'] or filters['ddo_id']) else []
     depts = HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else []
-    secs = HrmsPayrollModel.get_sections_by_dept(filters['dept_id']) if filters['dept_id'] else []
+    secs = HrmsPayrollModel.get_sections_by_dept(filters['dept_id']) if filters['dept_id'] else HrmsPayrollModel.get_sections_by_dept('')
 
     tabs, bc = _hrms_tabs('GPF Optional Share')
     return render_template(
@@ -1344,6 +1396,18 @@ def employee_attendance():
         return redirect(url_for('payroll.employee_attendance', **args))
 
     filters = {k: safe_str(request.args.get(k, ''), 100) for k in filter_keys}
+    if not request.args:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                filters['controlling_id'] = safe_str(ctrl_row['fk_Controllid'], 25)
     if not filters['month']:
         filters['month'] = str(now.month)
     if not filters['year']:
@@ -1413,6 +1477,18 @@ def attendance_adjustment():
         return redirect(url_for('payroll.attendance_adjustment', **args))
 
     filters = {k: safe_str(request.args.get(k, ''), 100) for k in filter_keys}
+    if not request.args:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                filters['controlling_id'] = safe_str(ctrl_row['fk_Controllid'], 25)
     if not filters['month']:
         filters['month'] = str(now.month)
     if not filters['year']:
@@ -1424,10 +1500,14 @@ def attendance_adjustment():
 
     fetched = (filters['fetch'] == '1')
     rows = []
+    status_msg = ''
     if fetched:
         rows, eff_m, eff_y = HrmsPayrollModel.get_attendance_adjustment_rows(filters)
         filters['month'] = str(eff_m)
         filters['year'] = str(eff_y)
+        if not rows:
+            status_msg = 'Record Not Found!'
+            fetched = False
 
     base_lk = HrmsPayrollModel.get_lookups()
     lookups = {
@@ -1449,6 +1529,7 @@ def attendance_adjustment():
         heading='Attendance Adjustment',
         filters=filters,
         fetched=fetched,
+        status_msg=status_msg,
         rows=rows,
         lookups=lookups,
         hrms_tabs=tabs,
@@ -1486,6 +1567,18 @@ def electricity_unit_details():
         return redirect(url_for('payroll.electricity_unit_details', **args))
 
     filters = {k: safe_str(request.args.get(k, ''), 100) for k in filter_keys}
+    if not request.args:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                filters['controlling_id'] = safe_str(ctrl_row['fk_Controllid'], 25)
     if not filters['month']:
         filters['month'] = str(now.month)
     if not filters['year']:
@@ -1700,10 +1793,20 @@ def loan_advance_recovery():
 
     emp_id = safe_str(request.args.get('emp_id'), 25)
     ddo_id = safe_str(request.args.get('ddo_id'), 25)
+    sel_loc = safe_str(session.get('selected_loc'), 25)
+    default_loc_ddo = ''
+    if sel_loc:
+        default_loc_ddo = safe_str(
+            DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+            25,
+        )
+    if not ddo_id and default_loc_ddo:
+        ddo_id = default_loc_ddo
     page = max(1, safe_int(request.args.get('page'), 1))
     emp_ctx = HrmsPayrollModel.get_recovery_emp_context(emp_id) if emp_id else None
     if emp_ctx and not ddo_id:
         ddo_id = emp_ctx.get('ddo_id') or ''
+    locked_ddo = bool(default_loc_ddo and not is_portal_admin(session.get('user_id')))
     items, total = HrmsPayrollModel.get_emp_recoveries_paginated(emp_id, page=page, per_page=10) if emp_ctx else ([], 0)
     pagination, page_range = _paginate_meta(page, 10, total)
 
@@ -1724,6 +1827,7 @@ def loan_advance_recovery():
         heading='Employee Loan/Advance Recovery',
         emp_id=emp_id,
         ddo_id=ddo_id,
+        locked_ddo=locked_ddo,
         emp_ctx=emp_ctx,
         items=items,
         pagination=pagination,
@@ -1880,6 +1984,14 @@ def quarter_transaction():
     emp_ctx = HrmsPayrollModel.get_quarter_trn_emp_context(emp_id) if emp_id else None
     if emp_ctx and not ddo_id:
         ddo_id = emp_ctx.get('ddo_id') or ''
+    if not ddo_id:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ddo_id = safe_str(
+                DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+                25,
+            )
+    ddo_locked = bool(ddo_id) and not is_portal_admin()
     items, total = HrmsPayrollModel.get_emp_quarter_trns_paginated(emp_id, page=page, per_page=10) if emp_ctx else ([], 0)
     pagination, page_range = _paginate_meta(page, 10, total)
 
@@ -1894,6 +2006,7 @@ def quarter_transaction():
         heading='Quarter Transaction',
         emp_id=emp_id,
         ddo_id=ddo_id,
+        ddo_locked=ddo_locked,
         emp_ctx=emp_ctx,
         items=items,
         pagination=pagination,
@@ -2003,6 +2116,15 @@ def income_tax_process():
         return redirect(url_for('payroll.income_tax_process', **args))
 
     filters = {k: safe_str(request.args.get(k, ''), 100) for k in filter_keys}
+    if not request.args:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            loc_ddo = safe_str(
+                DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+                25,
+            )
+            if loc_ddo:
+                filters['ddo_id'] = loc_ddo
     if not filters['month']:
         filters['month'] = str(now.month)
     if not filters['year']:
@@ -2077,6 +2199,18 @@ def manual_income_tax():
         return redirect(url_for('payroll.manual_income_tax', **args))
 
     filters = {k: safe_str(request.args.get(k, ''), 100) for k in filter_keys}
+    if not request.args:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                filters['controlling_id'] = safe_str(ctrl_row['fk_Controllid'], 25)
     if not filters['month']:
         filters['month'] = str(now.month)
     if not filters['year']:
@@ -2170,12 +2304,16 @@ def _render_auto_salary_live(caption, schemewise=False):
 
     should_fetch = (filters['fetch'] == '1')
     not_processed, processed, locked = [], [], []
+    status_msg = ''
     if should_fetch:
         not_processed, processed, locked, eff_m, eff_y = HrmsPayrollModel.get_auto_salary_buckets(
             filters, schemewise=schemewise
         )
         filters['month'] = str(eff_m)
         filters['year'] = str(eff_y)
+        if not not_processed and not processed and not locked:
+            status_msg = 'Record Not Found!'
+            should_fetch = False
 
     base_lk = HrmsPayrollModel.get_lookups()
     lookups = {
@@ -2185,11 +2323,11 @@ def _render_auto_salary_live(caption, schemewise=False):
         'designations': base_lk['designations'],
         'natures': base_lk['natures'],
         'fund_types': base_lk['fund_types'],
-        'ddos': HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']),
-        'locations': HrmsPayrollModel.get_locations_by_office(filters['controlling_id'], filters['ddo_id']),
-        'departments': HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']),
-        'scheme_groups': HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']),
-        'scheme_codes': HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group_id']),
+        'ddos': HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else [],
+        'locations': HrmsPayrollModel.get_locations_by_office(filters['controlling_id'], filters['ddo_id']) if (filters['controlling_id'] or filters['ddo_id']) else [],
+        'departments': HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else [],
+        'scheme_groups': HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else [],
+        'scheme_codes': HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group_id']) if (filters['fund_id'] and filters['scheme_group_id']) else [],
     }
     tabs, bc = _hrms_tabs(caption)
     return render_template(
@@ -2198,6 +2336,7 @@ def _render_auto_salary_live(caption, schemewise=False):
         schemewise=schemewise,
         filters=filters,
         fetched=should_fetch,
+        status_msg=status_msg,
         not_processed=not_processed,
         processed=processed,
         locked=locked,
@@ -2235,6 +2374,14 @@ def pay_stopped_salary():
         filters['pay_month'] = str(now.month)
         filters['pay_year'] = str(now.year)
         filters['sort_by'] = 'manualempcode'
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            loc_ddo = safe_str(
+                DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+                25,
+            )
+            if loc_ddo:
+                filters['ddo_id'] = loc_ddo
     else:
         if not filters['pay_month']:
             filters['pay_month'] = str(now.month)
@@ -2316,6 +2463,18 @@ def salary_bill_creation():
         'sort_by', 'auditor_type', 'auditor_id', 'fetch'
     )
     filters = {k: safe_str(request.values.get(k, ''), 100) for k in filter_keys}
+    if request.method == 'GET' and not request.args:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                filters['controlling_id'] = safe_str(ctrl_row['fk_Controllid'], 25)
     if not filters['month']:
         filters['month'] = str(now.month)
     if not filters['year']:
@@ -2361,14 +2520,14 @@ def salary_bill_creation():
         'years': base_lk['years'],
         'controlling_offices': base_lk['controlling_offices'],
         'fund_types': base_lk['fund_types'],
-        'ddos': HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']),
+        'ddos': HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else [],
         'budget_ddos': all_ddos_fmt,
-        'scheme_groups': HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']),
-        'scheme_codes': HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group_id']),
-        'sub_departments': HrmsPayrollModel.get_budget_sub_departments(filters['budget_ddo_id']),
+        'scheme_groups': HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else [],
+        'scheme_codes': HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group_id']) if (filters['fund_id'] and filters['scheme_group_id']) else [],
+        'sub_departments': HrmsPayrollModel.get_budget_sub_departments(filters['budget_ddo_id']) if filters['budget_ddo_id'] else [],
         'budget_schemes': HrmsPayrollModel.get_budget_schemes(
             filters['budget_ddo_id'], filters['sub_dept_id'], filters['budget_fund_id']
-        ),
+        ) if (filters['budget_ddo_id'] and filters['budget_fund_id']) else [],
         'auditors': HrmsPayrollModel.get_auditors(filters['auditor_type']),
     }
     tabs, bc = _hrms_tabs('Salary Bill Creation')
@@ -2463,6 +2622,15 @@ def salary_recovery_remarks():
         return redirect(url_for('payroll.salary_recovery_remarks'))
 
     filters = {k: safe_str(request.values.get(k, ''), 120) for k in filter_keys}
+    if request.method == 'GET' and not any(request.args.values()):
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            loc_ddo = safe_str(
+                DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+                25,
+            )
+            if loc_ddo:
+                filters['ddo_id'] = loc_ddo
     if not filters['month']:
         filters['month'] = str(now.month)
     if not filters['year']:
@@ -2581,9 +2749,19 @@ def salary_increment_datewise():
                 {'Transaction Date': args.get('trn_date', ''), 'From Date': args.get('from_date', ''), 'To Date': args.get('to_date', '')},
                 headers, grid_rows, landscape_mode=True,
             )
-        # VIEW — enforce 3 required dates
-        if not (safe_date_iso(args.get('trn_date')) and safe_date_iso(args.get('from_date')) and safe_date_iso(args.get('to_date'))):
+        # VIEW — enforce 3 required dates + live current financial year check on From Date
+        f_iso = safe_date_iso(args.get('from_date'))
+        t_iso = safe_date_iso(args.get('to_date'))
+        tr_iso = safe_date_iso(args.get('trn_date'))
+        if not (tr_iso and f_iso and t_iso):
             flash('Please enter valid Transaction Date, From Date, and To Date (DD/MM/YYYY).', 'danger')
+            return redirect(url_for('payroll.salary_increment_datewise', **args))
+        now_dt = datetime.now()
+        fy_start_yr = now_dt.year if now_dt.month >= 4 else now_dt.year - 1
+        fy_start_iso = f"{fy_start_yr}-04-01"
+        fy_end_iso = f"{fy_start_yr + 1}-03-31"
+        if not (fy_start_iso <= f_iso <= fy_end_iso):
+            flash('From date should be between current financial year!', 'danger')
             return redirect(url_for('payroll.salary_increment_datewise', **args))
         args['fetch'] = '1'
         return redirect(url_for('payroll.salary_increment_datewise', **args))
@@ -2825,6 +3003,15 @@ def _render_arrear_process_live(caption, endpoint, is_old=False):
         return redirect(url_for(endpoint))
 
     filters = {k: safe_str(request.values.get(k, ''), 255) for k in filter_keys}
+    if request.method == 'GET' and not filters['ddo_id']:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            loc_ddo = safe_str(
+                DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+                25,
+            )
+            if loc_ddo:
+                filters['ddo_id'] = loc_ddo
     if not filters['arrear_type']:
         filters['arrear_type'] = 'D'
     if not filters['emp_type']:
@@ -2866,8 +3053,6 @@ def _render_arrear_process_live(caption, endpoint, is_old=False):
                 flash('Valid From Date is required!', 'danger')
             elif not filters['to_date'] or not safe_date_iso(filters['to_date']):
                 flash('Valid To Date is required!', 'danger')
-            elif not filters['salary_type']:
-                flash('Salary Type is required', 'danger')
             elif not filters['arrear_reason']:
                 flash('Arrear Reason is required!', 'danger')
             else:
@@ -2931,6 +3116,18 @@ def _render_arrear_adjustment_live(caption, endpoint, is_old=False):
         return redirect(url_for(endpoint))
 
     filters = {k: safe_str(request.values.get(k, ''), 120) for k in filter_keys}
+    if request.method == 'GET' and not filters['controlling_id']:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                filters['controlling_id'] = safe_str(ctrl_row['fk_Controllid'], 25)
     if not filters['arrear_type']:
         filters['arrear_type'] = 'D'
 
@@ -3016,6 +3213,18 @@ def arrear_bill_creation():
         return redirect(url_for('payroll.arrear_bill_creation'))
 
     filters = {k: safe_str(request.values.get(k, ''), 120) for k in filter_keys}
+    if request.method == 'GET' and not filters['controlling_id']:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                filters['controlling_id'] = safe_str(ctrl_row['fk_Controllid'], 25)
     if not filters['month']:
         filters['month'] = str(now.month)
     if not filters['year']:
@@ -3093,6 +3302,15 @@ def old_arrear_process():
         return redirect(url_for('payroll.old_arrear_process'))
 
     filters = {k: safe_str(request.values.get(k, ''), 255) for k in filter_keys}
+    if request.method == 'GET' and not filters['ddo_id']:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            loc_ddo = safe_str(
+                DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+                25,
+            )
+            if loc_ddo:
+                filters['ddo_id'] = loc_ddo
     if not filters['arrear_type']:
         filters['arrear_type'] = 'D'
     if not filters['emp_type']:
@@ -3182,6 +3400,18 @@ def old_arrear_adjustment():
         return redirect(url_for('payroll.old_arrear_adjustment'))
 
     filters = {k: safe_str(request.values.get(k, ''), 120) for k in filter_keys}
+    if request.method == 'GET' and not filters['controlling_id']:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        if sel_loc:
+            ctrl_row = DB.fetch_one("""
+                SELECT TOP 1 D.fk_Controllid
+                FROM DDO_Loc_Mapping M
+                JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                WHERE M.fk_locid = ? AND ISNULL(D.fk_Controllid, '') <> ''
+                ORDER BY M.pk_mapid
+            """, [sel_loc])
+            if ctrl_row and ctrl_row.get('fk_Controllid'):
+                filters['controlling_id'] = safe_str(ctrl_row['fk_Controllid'], 25)
     if not filters['arrear_type']:
         filters['arrear_type'] = 'D'
 
@@ -3315,13 +3545,26 @@ def ltc_bill_creation():
         'controlling_id', 'bill_ddo_id', 'budget_ddo_id', 'sub_dept_id', 'fund_id',
         'scheme_id', 'soe_id', 'bill_date', 'month', 'year',
         'in_favour_bank', 'in_favour_it', 'sub_voucher_no', 'remarks',
-        's_from_date', 's_to_date', 's_ddo_id', 's_fund_id', 's_manual_bill', 's_bill_no',
+        's_from_date', 's_to_date', 's_ddo_id', 's_sub_dept_id', 's_fund_id',
+        's_scheme_id', 's_soe_id', 's_manual_bill', 's_bill_no', 's_bill_amt',
     )
     action = safe_str(request.form.get('action', ''), 30).upper() if request.method == 'POST' else ''
     if action in ('RESET ALL', 'RESET'):
         return redirect(url_for('payroll.ltc_bill_creation'))
 
     filters = {k: safe_str(request.values.get(k, ''), 200) for k in filter_keys}
+    sel_loc = safe_str(session.get('selected_loc'), 25)
+    loc_ddo = safe_str(
+        DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+        25,
+    ) if sel_loc else ''
+    if request.method == 'GET' and not request.args.get('edit_id'):
+        if not filters['budget_ddo_id']:
+            filters['budget_ddo_id'] = 'VC-37'
+        if not filters['s_ddo_id']:
+            filters['s_ddo_id'] = 'VC-37'
+        if loc_ddo and not filters['bill_ddo_id']:
+            filters['bill_ddo_id'] = loc_ddo
     if not filters['bill_date']:
         filters['bill_date'] = now.strftime('%d/%m/%Y')
     if not filters['month']:
@@ -3338,6 +3581,33 @@ def ltc_bill_creation():
     search_bills = []
     searched_bills = False
     show_search_panel = False
+    s_page = max(1, safe_int(request.values.get('s_page'), 1))
+    s_pagination, s_page_range = None, []
+    budget_summary = {'alloted': 0.0, 'expense': 0.0, 'advance': 0.0, 'provision': 0.0, 'balance': 0.0}
+
+    edit_id = safe_str(request.args.get('edit_id', ''), 25)
+    if edit_id and request.method == 'GET':
+        det = HrmsPayrollModel.get_ltc_bill_detail(edit_id)
+        if det:
+            filters.update({
+                'controlling_id': det['controlling_id'],
+                'bill_ddo_id': det['bill_ddo_id'] or loc_ddo,
+                'budget_ddo_id': det['budget_ddo_id'],
+                'sub_dept_id': det['sub_dept_id'],
+                'fund_id': det['fund_id'],
+                'scheme_id': det['scheme_id'],
+                'soe_id': det['soe_id'],
+                'bill_date': det['bill_date'],
+                'month': str(det['month'] or filters['month']),
+                'year': str(det['year'] or filters['year']),
+                'in_favour_bank': det['in_favour_bank'],
+                'sub_voucher_no': det['sub_voucher_no'],
+                'remarks': det['remarks'],
+            })
+            bill_rows = [det]
+            budget_summary = HrmsPayrollModel.get_acct_bill_budget_summary(
+                det['budget_ddo_id'], det['sub_dept_id'], det['fund_id'], det['scheme_id'], det['soe_id']
+            )
 
     if request.method == 'POST':
         if action == 'CREATE LTC BILLS':
@@ -3356,36 +3626,51 @@ def ltc_bill_creation():
         elif action == 'SEARCH_BILLS':
             show_search_panel = True
             searched_bills = True
-            search_bills = HrmsPayrollModel.search_ltc_bills_live(filters)
+            all_sb = HrmsPayrollModel.search_ltc_bills_live(filters)
+            s_pagination, s_page_range = _paginate_meta(s_page, 10, len(all_sb))
+            search_bills = all_sb[(s_page - 1) * 10: s_page * 10]
         elif action == 'UNDO_SUBMIT':
             show_search_panel = True
             searched_bills = True
             ok, msg = HrmsPayrollModel.undo_submit_ltc_bill(request.form.get('target_bill_id'), session.get('user_id'))
             flash(msg, 'success' if ok else 'danger')
-            search_bills = HrmsPayrollModel.search_ltc_bills_live(filters)
+            all_sb = HrmsPayrollModel.search_ltc_bills_live(filters)
+            s_pagination, s_page_range = _paginate_meta(s_page, 10, len(all_sb))
+            search_bills = all_sb[(s_page - 1) * 10: s_page * 10]
         elif action == 'DELETE_BILL':
             show_search_panel = True
             searched_bills = True
             ok, msg = HrmsPayrollModel.delete_ltc_bill(request.form.get('target_bill_id'), session.get('user_id'))
             flash(msg, 'success' if ok else 'danger')
-            search_bills = HrmsPayrollModel.search_ltc_bills_live(filters)
+            all_sb = HrmsPayrollModel.search_ltc_bills_live(filters)
+            s_pagination, s_page_range = _paginate_meta(s_page, 10, len(all_sb))
+            search_bills = all_sb[(s_page - 1) * 10: s_page * 10]
 
         if fetched:
             emp_rows, bill_rows = HrmsPayrollModel.get_ltc_bill_view_data(filters)
+            if filters['budget_ddo_id'] and filters['fund_id'] and filters['scheme_id']:
+                budget_summary = HrmsPayrollModel.get_acct_bill_budget_summary(
+                    filters['budget_ddo_id'], filters['sub_dept_id'], filters['fund_id'], filters['scheme_id'], filters['soe_id']
+                )
 
     lookups = HrmsPayrollModel.get_ltc_bill_lookups(filters)
+    lookups['s_sub_departments'] = HrmsPayrollModel.get_budget_sub_departments(filters['s_ddo_id']) if filters['s_ddo_id'] else []
+    lookups['s_schemes'] = HrmsPayrollModel.get_budget_schemes(filters['s_ddo_id'], filters['s_sub_dept_id'], filters['s_fund_id']) if (filters['s_ddo_id'] and filters['s_fund_id']) else []
     tabs, bc = _hrms_tabs('LTC Bill Creation')
     return render_template(
         'payroll/ltc_bill_creation_live.html',
         heading='LTC Bill Creation',
         filters=filters,
         lookups=lookups,
+        budget_summary=budget_summary,
         fetched=fetched,
         emp_rows=emp_rows,
         bill_rows=bill_rows,
         search_bills=search_bills,
         searched_bills=searched_bills,
         show_search_panel=show_search_panel,
+        s_pagination=s_pagination,
+        s_page_range=s_page_range,
         hrms_tabs=tabs,
         hrms_breadcrumb=bc,
     )
@@ -3447,7 +3732,7 @@ def _render_leave_encashment_live(caption, endpoint, is_arrear=False):
     if edit_row and not emp_id:
         emp_id = edit_row['fk_empid']
     emp_info = HrmsPayrollModel.get_leave_encashment_emp_info(emp_id) if emp_id else None
-    items, total = HrmsPayrollModel.get_leave_encashment_list(emp_id=emp_id, is_arrear=is_arrear, page=page, per_page=10)
+    items, total = HrmsPayrollModel.get_leave_encashment_list(emp_id=emp_id, is_arrear=is_arrear, page=page, per_page=10) if emp_id else ([], 0)
     pagination, page_range = _paginate_meta(page, 10, total)
     tabs, bc = _hrms_tabs(caption)
     return render_template(
@@ -3472,15 +3757,22 @@ def _render_leave_encashment_bill_live(caption, endpoint, is_arrear=False):
     filter_keys = (
         'bill_ddo_id', 'budget_ddo_id', 'bill_date', 'sub_dept_id', 'soe_id', 'fund_id',
         'year', 'scheme_id', 'month', 'in_favour_of', 'sub_voucher_no', 'remarks',
-        's_from_date', 's_to_date', 's_ddo_id', 's_fund_id', 's_manual_bill', 's_bill_no',
+        's_from_date', 's_to_date', 's_ddo_id', 's_sub_dept_id', 's_fund_id',
+        's_scheme_id', 's_soe_id', 's_manual_bill', 's_bill_no', 's_bill_amt',
     )
     action = safe_str(request.form.get('action', ''), 30).upper() if request.method == 'POST' else ''
     if action in ('RESET ALL', 'RESET'):
         return redirect(url_for(endpoint))
 
     filters = {k: safe_str(request.values.get(k, ''), 200) for k in filter_keys}
-    if not filters['bill_date']:
-        filters['bill_date'] = now.strftime('%d/%m/%Y')
+    sel_loc = safe_str(session.get('selected_loc'), 25)
+    loc_ddo = safe_str(
+        DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+        25,
+    ) if sel_loc else ''
+    if request.method == 'GET' and not request.args.get('edit_id'):
+        if loc_ddo and not filters['bill_ddo_id']:
+            filters['bill_ddo_id'] = loc_ddo
     if not filters['s_from_date']:
         fy_start = now.year if now.month >= 4 else now.year - 1
         filters['s_from_date'] = f"01/04/{fy_start}"
@@ -3491,6 +3783,32 @@ def _render_leave_encashment_bill_live(caption, endpoint, is_arrear=False):
     search_bills = []
     searched_bills = False
     show_search_panel = False
+    s_page = max(1, safe_int(request.values.get('s_page'), 1))
+    s_pagination, s_page_range = None, []
+    budget_summary = {'alloted': 0.0, 'expense': 0.0, 'advance': 0.0, 'provision': 0.0, 'balance': 0.0}
+
+    edit_id = safe_str(request.args.get('edit_id', ''), 25)
+    if edit_id and request.method == 'GET':
+        det = HrmsPayrollModel.get_pl_bill_detail(edit_id)
+        if det:
+            filters.update({
+                'bill_ddo_id': det['bill_ddo_id'] or loc_ddo,
+                'budget_ddo_id': det['budget_ddo_id'],
+                'bill_date': det['bill_date'],
+                'sub_dept_id': det['sub_dept_id'],
+                'soe_id': det['soe_id'],
+                'fund_id': det['fund_id'],
+                'year': str(det['year'] or ''),
+                'scheme_id': det['scheme_id'],
+                'month': str(det['month'] or ''),
+                'in_favour_of': det['in_favour_of'],
+                'sub_voucher_no': det['sub_voucher_no'],
+                'remarks': det['remarks'],
+            })
+            bill_rows = [det]
+            budget_summary = HrmsPayrollModel.get_acct_bill_budget_summary(
+                det['budget_ddo_id'], det['sub_dept_id'], det['fund_id'], det['scheme_id'], det['soe_id']
+            )
 
     if request.method == 'POST':
         if action == 'CREATE BILLS':
@@ -3511,13 +3829,21 @@ def _render_leave_encashment_bill_live(caption, endpoint, is_arrear=False):
         elif action == 'SEARCH_BILLS':
             show_search_panel = True
             searched_bills = True
-            search_bills = HrmsPayrollModel.search_pl_bills_live(filters, is_arrear=is_arrear)
+            all_sb = HrmsPayrollModel.search_pl_bills_live(filters, is_arrear=is_arrear)
+            s_pagination, s_page_range = _paginate_meta(s_page, 10, len(all_sb))
+            search_bills = all_sb[(s_page - 1) * 10: s_page * 10]
 
         if fetched:
             emp_rows, bill_rows = HrmsPayrollModel.get_pl_bill_view_data(filters, is_arrear=is_arrear)
+            if filters['budget_ddo_id'] and filters['fund_id'] and filters['scheme_id']:
+                budget_summary = HrmsPayrollModel.get_acct_bill_budget_summary(
+                    filters['budget_ddo_id'], filters['sub_dept_id'], filters['fund_id'], filters['scheme_id'], filters['soe_id']
+                )
 
     lookups = HrmsPayrollModel.get_ltc_bill_lookups(filters)
     lookups['departments'] = HrmsPayrollModel.get_leave_encashment_lookups().get('departments', [])
+    lookups['s_sub_departments'] = HrmsPayrollModel.get_budget_sub_departments(filters['s_ddo_id']) if filters['s_ddo_id'] else []
+    lookups['s_schemes'] = HrmsPayrollModel.get_budget_schemes(filters['s_ddo_id'], filters['s_sub_dept_id'], filters['s_fund_id']) if (filters['s_ddo_id'] and filters['s_fund_id']) else []
     tabs, bc = _hrms_tabs(caption)
     return render_template(
         'payroll/leave_encashment_bill_live.html',
@@ -3526,12 +3852,15 @@ def _render_leave_encashment_bill_live(caption, endpoint, is_arrear=False):
         is_arrear=is_arrear,
         filters=filters,
         lookups=lookups,
+        budget_summary=budget_summary,
         fetched=fetched,
         emp_rows=emp_rows,
         bill_rows=bill_rows,
         search_bills=search_bills,
         searched_bills=searched_bills,
         show_search_panel=show_search_panel,
+        s_pagination=s_pagination,
+        s_page_range=s_page_range,
         hrms_tabs=tabs,
         hrms_breadcrumb=bc,
     )
@@ -3602,6 +3931,21 @@ def _render_gratuity_bill_live(caption, endpoint, is_arrear=False):
         return redirect(url_for(endpoint))
 
     filters = {k: safe_str(request.values.get(k, ''), 250) for k in filter_keys}
+    sel_loc = safe_str(session.get('selected_loc'), 25)
+    loc_ddo = safe_str(
+        DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+        25,
+    ) if sel_loc else ''
+    if request.method == 'GET' and not request.args.get('edit_id'):
+        if not filters['budget_ddo_id']:
+            filters['budget_ddo_id'] = 'VC-37'
+        if loc_ddo:
+            if not filters['sanction_by']:
+                filters['sanction_by'] = loc_ddo
+            if not filters['bill_ddo_id']:
+                filters['bill_ddo_id'] = loc_ddo
+            if not filters['s_ddo_id']:
+                filters['s_ddo_id'] = loc_ddo
     if not filters['bill_date']:
         filters['bill_date'] = now.strftime('%d/%m/%Y')
     if not filters['s_from_date']:
@@ -3618,6 +3962,7 @@ def _render_gratuity_bill_live(caption, endpoint, is_arrear=False):
     show_search_panel = False
     bill_no_display = ''
     is_submitted_edit = False
+    budget_summary = {'alloted': 0.0, 'expense': 0.0, 'advance': 0.0, 'provision': 0.0, 'balance': 0.0}
 
     edit_id = safe_str(request.args.get('edit_id', ''), 25)
     if edit_id and request.method == 'GET':
@@ -3635,6 +3980,9 @@ def _render_gratuity_bill_live(caption, endpoint, is_arrear=False):
             is_submitted_edit = bool(m.get('is_submit'))
             selected_emps = det['employees']
             recoveries = det['recoveries']
+            budget_summary = HrmsPayrollModel.get_acct_bill_budget_summary(
+                m.get('budget_ddo_id'), m.get('sub_dept_id'), m.get('fund_id'), m.get('scheme_id'), m.get('soe_id')
+            )
 
     if request.method == 'POST':
         if action == 'SEARCH_EMP':
@@ -3663,6 +4011,8 @@ def _render_gratuity_bill_live(caption, endpoint, is_arrear=False):
             bill_results = HrmsPayrollModel.search_gratuity_bills_live(filters, is_arrear=is_arrear)
 
     lookups = HrmsPayrollModel.get_gratuity_lookups(filters, is_arrear=is_arrear)
+    lookups['s_sub_departments'] = HrmsPayrollModel.get_budget_sub_departments(filters['s_ddo_id']) if filters['s_ddo_id'] else []
+    lookups['s_schemes'] = HrmsPayrollModel.get_budget_schemes(filters['s_ddo_id'], filters['s_sub_dept_id'], filters['s_fund_id']) if (filters['s_ddo_id'] and filters['s_fund_id']) else []
     tabs, bc = _hrms_tabs(caption)
     return render_template(
         'payroll/gratuity_bill_live.html',
@@ -3672,6 +4022,7 @@ def _render_gratuity_bill_live(caption, endpoint, is_arrear=False):
         is_arrear=is_arrear,
         filters=filters,
         lookups=lookups,
+        budget_summary=budget_summary,
         bill_no_display=bill_no_display,
         is_submitted_edit=is_submitted_edit,
         emp_results=emp_results,
@@ -3797,10 +4148,17 @@ def _render_fma_bill_live(caption, endpoint, is_arrear=False):
         return redirect(url_for(endpoint))
 
     filters = {k: safe_str(request.values.get(k, ''), 250) for k in filter_keys}
+    sel_loc = safe_str(session.get('selected_loc'), 25)
+    loc_ddo = safe_str(
+        DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+        25,
+    ) if sel_loc else ''
     if not filters['budget_ddo_id']:
         filters['budget_ddo_id'] = 'VC-37'
     if not filters['sanction_by']:
-        filters['sanction_by'] = 'VC-37'
+        filters['sanction_by'] = loc_ddo or 'VC-37'
+    if request.method == 'GET' and not request.args.get('edit_id') and loc_ddo and not filters['s_ddo_id']:
+        filters['s_ddo_id'] = loc_ddo
     if not filters['auditor_type']:
         filters['auditor_type'] = 'I'
     if not filters['bill_date']:
@@ -3858,19 +4216,19 @@ def _render_fma_bill_live(caption, endpoint, is_arrear=False):
         elif action == 'SEARCH_BILLS':
             show_search_panel = True
             searched_bills = True
-            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [bill_type_id])
+            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [bill_type_id], order_desc=True)
         elif action == 'UNDO_SUBMIT':
             show_search_panel = True
             searched_bills = True
             ok, msg = HrmsPayrollModel.undo_submit_acct_bill(request.form.get('target_bill_id'), session.get('user_id'))
             flash(msg, 'success' if ok else 'danger')
-            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [bill_type_id])
+            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [bill_type_id], order_desc=True)
         elif action == 'DELETE_BILL':
             show_search_panel = True
             searched_bills = True
             ok, msg = HrmsPayrollModel.delete_acct_bill_generic(request.form.get('target_bill_id'), [detail_tbl])
             flash(msg, 'success' if ok else 'danger')
-            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [bill_type_id])
+            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [bill_type_id], order_desc=True)
 
     lookups = HrmsPayrollModel.get_special_acct_bill_lookups(filters, [bill_type_id], include_auditors=True)
     tabs, bc = _hrms_tabs(caption)
@@ -3913,10 +4271,16 @@ def fma_bill_step2():
         return redirect(url_for('payroll.fma_bill_step2'))
 
     filters = {k: safe_str(request.values.get(k, ''), 150) for k in filter_keys}
+    fy_from_dmy, fy_to_dmy = _default_fy_dates(now)
     if not filters['s_from_date']:
-        filters['s_from_date'], filters['s_to_date'] = _default_fy_dates(now)
-    if not filters['s_ddo_id']:
-        filters['s_ddo_id'] = 'VC-37'
+        filters['s_from_date'], filters['s_to_date'] = fy_from_dmy, fy_to_dmy
+    if request.method == 'GET' and not filters['s_ddo_id']:
+        sel_loc = safe_str(session.get('selected_loc'), 25)
+        loc_ddo = safe_str(
+            DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+            25,
+        ) if sel_loc else ''
+        filters['s_ddo_id'] = loc_ddo or 'VC-37'
 
     edit_id = safe_str(request.values.get('edit_id', ''), 25)
     bill_results = []
@@ -3924,20 +4288,26 @@ def fma_bill_step2():
 
     if request.method == 'POST':
         if action == 'SEARCH_BILLS':
-            searched_bills = True
-            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [18])
+            f_iso = safe_date_iso(filters['s_from_date'])
+            fy_s_iso = safe_date_iso(fy_from_dmy)
+            fy_e_iso = safe_date_iso(fy_to_dmy)
+            if f_iso and fy_s_iso and fy_e_iso and not (fy_s_iso <= f_iso <= fy_e_iso):
+                flash(f"Current Financial Year is {fy_from_dmy} - {fy_to_dmy} (For More information Contact to Administrator)", 'danger')
+            else:
+                searched_bills = True
+                bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [18], order_desc=True)
         elif action == 'UNDO_SUBMIT':
             searched_bills = True
             ok, msg = HrmsPayrollModel.undo_submit_acct_bill(request.form.get('target_bill_id'), session.get('user_id'))
             flash(msg, 'success' if ok else 'danger')
-            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [18])
+            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [18], order_desc=True)
         elif action == 'DELETE_BILL':
             searched_bills = True
             ok, msg = HrmsPayrollModel.delete_acct_bill_generic(request.form.get('target_bill_id'), ['Acct_Medical_Bill'])
             flash(msg, 'success' if ok else 'danger')
             if ok and edit_id == request.form.get('target_bill_id'):
                 edit_id = ''
-            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [18])
+            bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [18], order_desc=True)
         elif action == 'UPDATE_ROW':
             ok, msg = HrmsPayrollModel.update_fma_step2_row(
                 request.form.get('edit_id'), request.form.get('row_id'),
@@ -3957,9 +4327,6 @@ def fma_bill_step2():
             ok, msg = HrmsPayrollModel.delete_bill_uploaded_file(request.form.get('file_id'))
             flash(msg, 'success' if ok else 'danger')
             return redirect(url_for('payroll.fma_bill_step2', edit_id=edit_id, show_files='1'))
-    else:
-        searched_bills = True
-        bill_results = HrmsPayrollModel.search_special_acct_bills(filters, [18])
 
     edit_detail = HrmsPayrollModel.get_fma_bill_detail(edit_id, is_arrear=False) if edit_id else None
     lookups = HrmsPayrollModel.get_special_acct_bill_lookups(
@@ -4035,16 +4402,25 @@ def _render_loan_bill_live(caption, endpoint, is_marriage=False):
         return redirect(url_for(endpoint))
 
     filters = {k: safe_str(request.values.get(k, ''), 250) for k in filter_keys}
+    sel_loc = safe_str(session.get('selected_loc'), 25)
+    loc_ddo = safe_str(
+        DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+        25,
+    ) if sel_loc else ''
     if is_marriage:
         filters['loan_type_id'] = '24'
         if not filters['bill_ddo_id']:
-            filters['bill_ddo_id'] = 'VC-37'
+            filters['bill_ddo_id'] = loc_ddo or 'VC-37'
+        if not filters['budget_ddo_id']:
+            filters['budget_ddo_id'] = loc_ddo or 'VC-37'
     elif not filters['loan_type_id']:
         filters['loan_type_id'] = '16'
     if not filters['budget_ddo_id']:
         filters['budget_ddo_id'] = 'VC-37'
     if not filters['sanction_by']:
-        filters['sanction_by'] = 'VC-37'
+        filters['sanction_by'] = loc_ddo or 'VC-37'
+    if request.method == 'GET' and not request.args.get('edit_id') and loc_ddo and not filters['s_ddo_id']:
+        filters['s_ddo_id'] = loc_ddo
     if not filters['bill_date']:
         filters['bill_date'] = now.strftime('%d/%m/%Y')
     if not filters['s_from_date']:
@@ -4180,6 +4556,8 @@ def remuneration_bill():
     filters = {k: safe_str(request.values.get(k, ''), 120) for k in filter_keys}
     if not filters['bill_date']:
         filters['bill_date'] = now.strftime('%d/%m/%Y')
+    if not filters['s_from_date']:
+        filters['s_from_date'], filters['s_to_date'] = _default_fy_dates(now)
     if not filters['s_fin_id']:
         filters['s_fin_id'] = HrmsPayrollModel.get_active_fin_id()
 
@@ -4247,12 +4625,19 @@ def education_allowance_bill():
         return redirect(url_for('payroll.education_allowance_bill'))
 
     filters = {k: safe_str(request.values.get(k, ''), 250) for k in filter_keys}
+    sel_loc = safe_str(session.get('selected_loc'), 25)
+    loc_ddo = safe_str(
+        DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ? ORDER BY pk_mapid", [sel_loc]) or '',
+        25,
+    ) if sel_loc else ''
     if not filters['budget_ddo_id']:
         filters['budget_ddo_id'] = 'VC-37'
     if not filters['sanction_by']:
-        filters['sanction_by'] = 'VC-37'
+        filters['sanction_by'] = loc_ddo or 'VC-37'
     if not filters['bill_ddo_id']:
-        filters['bill_ddo_id'] = 'VC-37'
+        filters['bill_ddo_id'] = loc_ddo or 'VC-37'
+    if request.method == 'GET' and not request.args.get('edit_id') and loc_ddo and not filters['s_ddo_id']:
+        filters['s_ddo_id'] = loc_ddo
     if not filters['bill_date']:
         filters['bill_date'] = now.strftime('%d/%m/%Y')
     if not filters['s_from_date']:
@@ -4399,10 +4784,13 @@ def salary_register():
         filters['month'], filters['year'] = str(eff_m or ''), str(eff_y or '')
     else:
         if not filters['controlling_id']:
-            filters['controlling_id'] = 'KV-7'
+            loc_ctrl, _ = _session_loc_defaults()
+            if loc_ctrl:
+                filters['controlling_id'] = loc_ctrl
         if not (filters['month'] and filters['year']):
-            _, dm, dy = HrmsPayrollModel.get_salary_slip_register_rows({'month': '', 'year': '', 'emp_code': '__NONE__'})
-            filters['month'], filters['year'] = str(dm or ''), str(dy or '')
+            now_dt = datetime.now()
+            filters['month'] = filters['month'] or str(now_dt.month)
+            filters['year'] = filters['year'] or str(now_dt.year)
 
     month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
                    7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
@@ -4586,18 +4974,10 @@ def deductions_pay_sheet():
         filters['suppress_zero'] = '1' if ('1' in request.args.getlist('suppress_zero')) else '0'
     else:
         filters['suppress_zero'] = '1'
-    rows, eff_m, eff_y, dt_code = ([], filters['month'], filters['year'], filters['deduction_type'] or 'G')
+    rows, eff_m, eff_y, dt_code = ([], filters['month'], filters['year'], filters['deduction_type'] or '')
     if ran:
         rows, eff_m, eff_y, dt_code = HrmsPayrollModel.get_deduction_report_live(filters)
         filters['month'], filters['year'], filters['deduction_type'] = str(eff_m or ''), str(eff_y or ''), dt_code
-    else:
-        if not filters['controlling_id']:
-            filters['controlling_id'] = 'KV-7'
-        if not filters['deduction_type']:
-            filters['deduction_type'] = 'G'
-        if not (filters['month'] and filters['year']):
-            _, dm, dy = HrmsPayrollModel.get_salary_slip_register_rows({'month': '', 'year': '', 'emp_code': '__NONE__'})
-            filters['month'], filters['year'] = str(dm or ''), str(dy or '')
 
     month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
                    7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
@@ -4617,46 +4997,25 @@ def deductions_pay_sheet():
         return _export_excel(f"deductions_{ded_label.lower().replace(' ', '_')}_{m_label}_{filters['year']}.xlsx", headers, xrows)
 
     if exp == 'pdf':
-        if dt_code in ('L', 'A'):
-            headers = ['S.No.', 'Emp Code', 'Employee Name', 'Department', 'Loan ID', 'Loan Head', 'Loan Amt', 'Inst. Amt', 'Balance']
-            pdf_rows = []
-            grouped = {}
-            for r in rows:
-                grouped.setdefault(r['head_name'], []).append(r)
-            sno = 1
-            for hname, grp in grouped.items():
-                pdf_rows.append({'__group__': f'Deduction Head : {hname}'})
-                sg = 0.0
-                for r in grp:
-                    pdf_rows.append([sno, r['empcode'], r['empname'], r['department'], r['ref_no'], r['head_name'], f"{r['extra_amt']:.2f}", f"{r['amount']:.2f}", f"{r['balance_amt']:.2f}"])
-                    sno += 1
-                    sg += float(r['amount'] or 0)
-                pdf_rows.append({'__subtotal__': ['', '', f'Total ({hname})', f'{len(grp)} Emp.', '', '', '', f'{sg:.2f}', '']})
-            totals = ['', '', 'GRAND TOTAL', f'{len(rows)} Entries', '', '', '', f'{tot_amt:.2f}', '']
+        vmode, vrows, vmeta = HrmsPayrollModel.get_deduction_voucher_data(filters)
+        if vmode == 'G':
+            pdf_buf = build_gpf_voucher_pdf(vrows, vmeta, pf_label='GPF')
+        elif vmode == 'C':
+            pdf_buf = build_gpf_voucher_pdf(vrows, vmeta, pf_label='CPF')
+        elif vmode == 'P':
+            pdf_buf = build_nps_voucher_pdf(vrows, vmeta)
+        elif vmode == 'T':
+            pdf_buf = build_it_deduction_bill_pdf(vrows, vmeta)
+        elif vmode == 'LIC':
+            pdf_buf = build_lic_voucher_pdf(vrows, vmeta)
+        elif vmode in ('GSLIS', 'LICENCE', 'LOAN', 'OTHER'):
+            pdf_buf = build_five_col_deduction_pdf(vrows, vmeta, mode=vmode)
         else:
-            headers = ['S.No.', 'Emp Code', 'Employee Name', 'Department', 'DDO', ref_col, 'Deduction Head', 'Amount (Rs.)']
-            pdf_rows = []
-            grouped = {}
-            for r in rows:
-                grouped.setdefault(r['head_name'], []).append(r)
-            sno = 1
-            for hname, grp in grouped.items():
-                pdf_rows.append({'__group__': f'Deduction Head : {hname}'})
-                sg = 0.0
-                for r in grp:
-                    pdf_rows.append([sno, r['empcode'], r['empname'], r['department'], r['ddo'], r['ref_no'], r['head_name'], f"{r['amount']:.2f}"])
-                    sno += 1
-                    sg += float(r['amount'] or 0)
-                pdf_rows.append({'__subtotal__': ['', '', f'Total ({hname})', f'{len(grp)} Emp.', '', '', '', f'{sg:.2f}']})
-            totals = ['', '', 'GRAND TOTAL', f'{len(rows)} Entries', '', '', '', f'{tot_amt:.2f}']
-        bt_lbl = 'Stop Salary Bill' if filters['bill_type'] == 'S' else 'Regular Bill'
-        return _export_pdf(
-            f"deductions_{ded_label.lower().replace(' ', '_')}.pdf",
-            f"DEDUCTION SCHEDULE ({ded_label.upper()}) FOR {m_label} - {filters['year']}",
-            f"Bill Type: {bt_lbl}",
-            {'Month/Year': f"{m_label} {filters['year']}", 'Deduction Type': ded_label, 'Bill Type': bt_lbl},
-            headers, pdf_rows, totals_row=totals, landscape_mode=True, amount_in_words_value=tot_amt,
-        )
+            pdf_buf = build_five_col_deduction_pdf(vrows, vmeta, mode='OTHER')
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="deductions_{ded_label.lower().replace(" ", "_")}_{m_label}_{filters["year"]}.pdf"'
+        return resp
 
     lookups = HrmsPayrollModel.get_lookups()
     lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
@@ -4699,12 +5058,6 @@ def report_bank_statement():
     if ran:
         rows, eff_m, eff_y = HrmsPayrollModel.get_bank_statement_live(filters)
         filters['month'], filters['year'] = str(eff_m or ''), str(eff_y or '')
-    else:
-        if not filters['controlling_id']:
-            filters['controlling_id'] = 'KV-7'
-        if not (filters['month'] and filters['year']):
-            _, dm, dy = HrmsPayrollModel.get_salary_slip_register_rows({'month': '', 'year': '', 'emp_code': '__NONE__'})
-            filters['month'], filters['year'] = str(dm or ''), str(dy or '')
 
     month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
                    7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
@@ -4713,39 +5066,25 @@ def report_bank_statement():
 
     exp = (request.args.get('export') or '').lower()
     if exp == 'excel':
-        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Designation', 'Department', 'Bank Name', 'IFSC Code', 'Account No.', 'Net Amount (Rs.)']
-        xrows = [[i + 1, r['empcode'], r['empname'], r['designation'], r['department'], r['bankname'], r['ifsc_code'], r['bankacno'], f"{r['net_pay']:.2f}"] for i, r in enumerate(rows)]
-        return _export_excel(f"bank_statement_{m_label}_{filters['year']}.xlsx", headers, xrows)
-
-    if exp == 'pdf':
-        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Bank Name', 'IFSC Code', 'Account No.', 'Net Pay (Rs.)']
-        pdf_rows = []
-        grouped = {}
-        for r in rows:
-            grouped.setdefault(r['bankname'], []).append(r)
-        sno = 1
-        for bname, grp in grouped.items():
-            pdf_rows.append({'__group__': f'Bank : {bname}'})
-            sb = 0.0
-            for r in grp:
-                pdf_rows.append([sno, r['empcode'], r['empname'], r['bankname'], r['ifsc_code'], r['bankacno'], f"{r['net_pay']:.2f}"])
-                sno += 1
-                sb += float(r['net_pay'] or 0)
-            pdf_rows.append({'__subtotal__': ['', '', f'Bank Total ({len(grp)} Emp.)', '', '', '', f'{sb:.2f}']})
-        totals = ['', '', 'TOTAL BANK TRANSFER', '', '', f'{len(rows)} Emp.', f'{tot_net:.2f}']
-        bt_lbl = 'Stop Salary Bill' if filters['bill_type'] == 'S' else 'Regular Bill'
-        return _export_pdf(
-            f"bank_statement_{m_label}_{filters['year']}.pdf",
-            f"SALARY BANK TRANSFER STATEMENT FOR {m_label} - {filters['year']}",
-            f"Bank Statement ({bt_lbl})",
-            {'Month/Year': f"{m_label} {filters['year']}", 'Bill Type': bt_lbl},
-            headers, pdf_rows, totals_row=totals, landscape_mode=False, amount_in_words_value=tot_net,
+        xbuf = build_bank_file_excel(rows, m_label, filters['year'])
+        return send_file(
+            xbuf,
+            as_attachment=True,
+            download_name=f"BankFile_{m_label}_{filters['year']}.xlsx",
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
 
+    if exp == 'pdf':
+        pdf_buf = build_bank_scroll_pdf(rows, m_label, filters['year'], is_arrear=False)
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="Bank_Scroll_{m_label}_{filters["year"]}.pdf"'
+        return resp
+
     lookups = HrmsPayrollModel.get_lookups()
-    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
-    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else lookups['departments']
-    lookups['schemes_filtered'] = HrmsPayrollModel.get_scheme_codes(filters['fund_id']) if filters['fund_id'] else []
+    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else []
+    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else []
+    lookups['schemes_filtered'] = HrmsPayrollModel.get_scheme_codes(filters['fund_id']) if filters['fund_id'] else HrmsPayrollModel.get_scheme_codes('')
     lookups['bills_filtered'] = HrmsPayrollModel.get_salary_report_bills(
         filters['month'], filters['year'], filters['controlling_id'], filters['ddo_id'], filters['fund_id'], filters['scheme_id'], filters['bill_type']
     )
@@ -4787,8 +5126,6 @@ def report_month_year_register():
         rows, fm, tm, fyr, tyr = HrmsPayrollModel.get_month_year_register_live(filters)
         filters['from_month'], filters['to_month'], filters['from_year'], filters['to_year'] = str(fm), str(tm), str(fyr), str(tyr)
     else:
-        if not filters['controlling_id']:
-            filters['controlling_id'] = 'KV-7'
         _, fm, tm, fyr, tyr = HrmsPayrollModel.get_month_year_register_live({'emp_code': '__NONE__'})
         filters['from_month'] = filters['from_month'] or str(fm)
         filters['to_month'] = filters['to_month'] or str(tm)
@@ -4809,6 +5146,13 @@ def report_month_year_register():
         words_val = tot_net
 
     exp = (request.args.get('export') or '').lower()
+    if exp == 'html':
+        ydata = HrmsPayrollModel.get_yearly_salary_register_html_data(filters)
+        return render_template(
+            'payroll/yearly_salary_register_live.html',
+            back_url=url_for('payroll.report_month_year_register'),
+            **ydata,
+        )
     if exp == 'excel':
         return _export_excel(f"month_year_{rt_label.lower().replace(' ', '_')}.xlsx", headers, grid_rows)
     if exp == 'pdf':
@@ -4840,9 +5184,9 @@ def report_month_year_register():
     page_rows = grid_rows[start:start + per_page]
 
     lookups = HrmsPayrollModel.get_lookups()
-    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
+    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else []
     lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else lookups['departments']
-    lookups['schemes_filtered'] = HrmsPayrollModel.get_scheme_codes(filters['fund_id']) if filters['fund_id'] else []
+    lookups['schemes_filtered'] = HrmsPayrollModel.get_scheme_codes(filters['fund_id']) if filters['fund_id'] else HrmsPayrollModel.get_scheme_codes('')
     tabs, bc = _hrms_tabs('Month/Year Wise Register')
     return render_template(
         'payroll/month_year_register_live.html',
@@ -4873,25 +5217,27 @@ def monthly_salary_status():
     month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
                    7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
     m_label = month_names.get(safe_int(eff_m, 0), str(eff_m or ''))
-    tot_emp = sum(int(r['emp_count'] or 0) for r in rows)
-    tot_gross = sum(float(r['gross_total'] or 0) for r in rows)
-    tot_ded = sum(float(r['ded_total'] or 0) for r in rows)
-    tot_net = sum(float(r['net_total'] or 0) for r in rows)
-    tot_locked = sum(int(r['locked_count'] or 0) for r in rows)
-    headers = ['S.No.', 'DDO', 'Employees', 'Gross Total', 'Total Deductions', 'Net Pay', 'Locked']
-    grid_rows = [[i + 1, r['ddo'], r['emp_count'], f"{float(r['gross_total'] or 0):.2f}", f"{float(r['ded_total'] or 0):.2f}", f"{float(r['net_total'] or 0):.2f}", r['locked_count']] for i, r in enumerate(rows)]
-    totals = ['', 'GRAND TOTAL', tot_emp, f'{tot_gross:.2f}', f'{tot_ded:.2f}', f'{tot_net:.2f}', tot_locked]
+    tot_emp = sum(int(r.get('total_emp') or 0) for r in rows)
+    tot_proc = sum(int(r.get('processed') or 0) for r in rows)
+    tot_amt = sum(float(r.get('amount_paid') or 0) for r in rows)
+    tot_pend = sum(int(r.get('pending') or 0) for r in rows)
+    tot_gross = sum(float(r.get('gross_total') or 0) for r in rows)
+    tot_ded = sum(float(r.get('ded_total') or 0) for r in rows)
+    tot_net = tot_amt
+    tot_locked = sum(int(r.get('locked_count') or 0) for r in rows)
+    headers = ['S.No.', 'Code', 'DDO', 'Total Employee', 'Salary Processed', 'Amount Paid', 'Pending']
+    grid_rows = [[i + 1, r.get('code', ''), r['ddo'], int(r.get('total_emp') or 0), int(r.get('processed') or 0), f"{float(r.get('amount_paid') or 0):.2f}", int(r.get('pending') or 0)] for i, r in enumerate(rows)]
+    totals = ['', '', 'Grand Total:', tot_emp, tot_proc, f'{tot_amt:.2f}', tot_pend]
 
     exp = (request.args.get('export') or '').lower()
     if exp == 'excel':
-        return _export_excel(f'monthly_salary_status_{m_label}_{eff_y}.xlsx', headers, grid_rows)
+        return _export_excel(f'monthly_salary_status_{m_label}_{eff_y}.xlsx', headers, grid_rows + [totals])
     if exp == 'pdf':
-        return _export_pdf(
-            f'monthly_salary_status_{m_label}_{eff_y}.pdf',
-            f'MONTHLY SALARY PROCESS STATUS REPORT FOR {m_label} - {eff_y}',
-            f'DDO-Wise Processed & Locked Summary', {'Month': m_label, 'Year': eff_y},
-            headers, grid_rows, totals_row=totals, landscape_mode=True, amount_in_words_value=tot_net,
-        )
+        pdf_buf = build_monthly_status_pdf(rows, m_label, eff_y, is_arrear=False)
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="Monthly_Salary_Status_Report_{m_label}_{eff_y}.pdf"'
+        return resp
     tabs, bc = _hrms_tabs('Monthly Salary Status Report')
     return render_template(
         'payroll/monthly_salary_status_live.html',
@@ -4899,7 +5245,8 @@ def monthly_salary_status():
         filters={'month': str(eff_m or ''), 'year': str(eff_y or ''), 'view_mode': view_mode},
         month_label=m_label,
         rows=rows if ran else [],
-        tot_emp=tot_emp, tot_gross=tot_gross, tot_ded=tot_ded, tot_net=tot_net, tot_locked=tot_locked,
+        tot_emp=tot_emp, tot_proc=tot_proc, tot_amt=tot_amt, tot_pend=tot_pend,
+        tot_gross=tot_gross, tot_ded=tot_ded, tot_net=tot_net, tot_locked=tot_locked,
         ran=ran,
         lookups=HrmsPayrollModel.get_lookups(),
         hrms_tabs=tabs,
@@ -4924,33 +5271,40 @@ def report_gross_classwise():
     tot_emp = sum(int(r['emp_count'] or 0) for r in rows)
     tot_rows = sum(int(r['salary_rows'] or 0) for r in rows)
     tot_basic = sum(float(r['total_basic'] or 0) for r in rows)
+    tot_da = sum(float(r.get('total_da') or 0) for r in rows)
     tot_gross = sum(float(r['total_gross'] or 0) for r in rows)
     tot_ded = sum(float(r['total_ded'] or 0) for r in rows)
     tot_net = sum(float(r['total_net'] or 0) for r in rows)
-    headers = ['S.No.', 'Class', 'Employees', 'Salary Rows', 'Total Basic', 'Total Gross', 'Total Deductions', 'Total Net']
-    grid_rows = [[i + 1, r['class_name'], r['emp_count'], r['salary_rows'], f"{r['total_basic']:.2f}", f"{r['total_gross']:.2f}", f"{r['total_ded']:.2f}", f"{r['total_net']:.2f}"] for i, r in enumerate(rows)]
-    totals = ['', 'GRAND TOTAL', tot_emp, tot_rows, f'{tot_basic:.2f}', f'{tot_gross:.2f}', f'{tot_ded:.2f}', f'{tot_net:.2f}']
+    headers = ['Class Name', 'No. Of Employees', 'Month', 'Year', 'Basic', 'DA', 'Gross Total']
+    grid_rows = [[r['class_name'], r['emp_count'], r.get('fk_monthId', fm), r.get('fk_yearId', fyr), f"{r['total_basic']:.2f}", f"{float(r.get('total_da') or 0):.2f}", f"{r['total_gross']:.2f}"] for r in rows]
+    totals = ['GRAND TOTAL', tot_emp, '', '', f'{tot_basic:.2f}', f'{tot_da:.2f}', f'{tot_gross:.2f}']
 
     exp = (request.args.get('export') or '').lower()
     if exp == 'excel':
-        return _export_excel('gross_salary_classwise.xlsx', headers, grid_rows + [totals])
+        xbuf = build_gross_classwise_excel(rows, filters['from_month'], filters['from_year'], filters['to_month'], filters['to_year'])
+        return send_file(
+            xbuf,
+            as_attachment=True,
+            download_name='ClassWiseSalary.xlsx',
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
     if exp == 'pdf':
         return _export_pdf(
             'gross_salary_classwise.pdf', 'GROSS SALARY CLASS WISE REPORT',
-            f"Period: {filters['from_month']}/{filters['from_year']} to {filters['to_month']}/{filters['to_year']}",
+            f"Class Wise Gross Salary From {filters['from_month']} - {filters['from_year']} To {filters['to_month']} - {filters['to_year']}",
             {'Period': f"{filters['from_month']}/{filters['from_year']} - {filters['to_month']}/{filters['to_year']}"},
-            headers, grid_rows, totals_row=totals, landscape_mode=True, amount_in_words_value=tot_net,
+            headers, grid_rows, totals_row=totals, landscape_mode=False, amount_in_words_value=tot_gross,
         )
     lookups = HrmsPayrollModel.get_lookups()
-    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
-    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else lookups['departments']
+    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else []
+    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else []
     tabs, bc = _hrms_tabs('Gross Salary Class Wise Report')
     return render_template(
         'payroll/gross_salary_classwise_live.html',
         heading='Gross Salary Class Wise Report',
         filters=filters,
         rows=rows if ran else [],
-        tot_emp=tot_emp, tot_rows=tot_rows, tot_basic=tot_basic, tot_gross=tot_gross, tot_ded=tot_ded, tot_net=tot_net,
+        tot_emp=tot_emp, tot_rows=tot_rows, tot_basic=tot_basic, tot_da=tot_da, tot_gross=tot_gross, tot_ded=tot_ded, tot_net=tot_net,
         ran=ran,
         lookups=lookups,
         hrms_tabs=tabs,
@@ -4997,10 +5351,9 @@ def report_arrear():
         filters['month'], filters['year'] = str(eff_m or ''), str(eff_y or '')
     else:
         if not filters['controlling_id']:
-            filters['controlling_id'] = 'KV-7'
-        _, dm, dy = HrmsPayrollModel.get_arrear_report_live({'emp_code': '__NONE__'})
-        filters['month'] = filters['month'] or str(dm or '')
-        filters['year'] = filters['year'] or str(dy or '')
+            loc_ctrl, _ = _session_loc_defaults()
+            if loc_ctrl:
+                filters['controlling_id'] = loc_ctrl
 
     month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
                    7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
@@ -5029,13 +5382,38 @@ def report_arrear():
     if exp == 'excel':
         return _export_excel(f"arrear_{rt_label.lower().replace(' ', '_')}_{m_label}_{filters['year']}.xlsx", headers, grid_rows + [totals])
     if exp == 'pdf':
-        return _export_pdf(
-            f"arrear_{rt_label.lower().replace(' ', '_')}.pdf",
-            f"EMPLOYEE ARREAR — {rt_label.upper()} ({m_label} - {filters['year']})",
-            f"Arrear Type: {at_label}",
-            {'Arrear Type': at_label, 'Report Type': rt_label, 'Month/Year': f"{m_label} {filters['year']}"},
-            headers, grid_rows, totals_row=totals, landscape_mode=True, amount_in_words_value=words_val,
-        )
+        drows, ameta, _, _ = HrmsPayrollModel.get_arrear_detailed_report_data(filters)
+        if filters['report_type'] == '10':
+            pdf_buf = build_arrear_consolidated_pdf(drows, ameta)
+            fname = f"Consolidated_Arrear_Report_{m_label}_{filters['year']}.pdf"
+        elif filters['report_type'] == '12':
+            ameta['account_bill_id'] = f"{ameta['billno']}-GPF" if ameta.get('billno') else ''
+            pdf_buf = build_gpf_voucher_pdf([r for r in drows if (r['pf_sub'] + r['pf_opt'] + r['pf_adv'] + r['pf_contrib']) > 0], ameta, pf_label='GPF')
+            fname = f"GPF_Arrear_Report_{m_label}_{filters['year']}.pdf"
+        elif filters['report_type'] == '13':
+            ameta['account_bill_id'] = f"{ameta['billno']}-CPF" if ameta.get('billno') else ''
+            pdf_buf = build_gpf_voucher_pdf(drows, ameta, pf_label='CPF')
+            fname = f"CPF_Arrear_Report_{m_label}_{filters['year']}.pdf"
+        elif filters['report_type'] == '14':
+            ameta['account_bill_id'] = f"{ameta['billno']}-NPS" if ameta.get('billno') else ''
+            pdf_buf = build_nps_voucher_pdf(drows, ameta)
+            fname = f"NPS_Arrear_Report_{m_label}_{filters['year']}.pdf"
+        elif filters['report_type'] == '15':
+            ameta['account_bill_id'] = f"{ameta['billno']}-IT" if ameta.get('billno') else ''
+            pdf_buf = build_arrear_it_pdf([r for r in drows if float(r.get('it_amt') or 0) > 0], ameta)
+            fname = f"IT_Arrear_Report_{m_label}_{filters['year']}.pdf"
+        else:
+            return _export_pdf(
+                f"arrear_{rt_label.lower().replace(' ', '_')}.pdf",
+                f"EMPLOYEE ARREAR — {rt_label.upper()} ({m_label} - {filters['year']})",
+                f"Arrear Type: {at_label}",
+                {'Arrear Type': at_label, 'Report Type': rt_label, 'Month/Year': f"{m_label} {filters['year']}"},
+                headers, grid_rows, totals_row=totals, landscape_mode=True, amount_in_words_value=words_val,
+            )
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+        return resp
 
     lookups = HrmsPayrollModel.get_lookups()
     lookups['arrear_bills_filtered'] = HrmsPayrollModel.get_arrear_report_bills(
@@ -5077,12 +5455,6 @@ def report_arrear_bank_statement():
     if ran:
         rows, eff_m, eff_y = HrmsPayrollModel.get_arrear_report_live(filters)
         filters['month'], filters['year'] = str(eff_m or ''), str(eff_y or '')
-    else:
-        if not filters['controlling_id']:
-            filters['controlling_id'] = 'KV-7'
-        _, dm, dy = HrmsPayrollModel.get_arrear_report_live({'emp_code': '__NONE__'})
-        filters['month'] = filters['month'] or str(dm or '')
-        filters['year'] = filters['year'] or str(dy or '')
 
     month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
                    7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
@@ -5095,27 +5467,12 @@ def report_arrear_bank_statement():
         xrows = [[i+1, r['empcode'], r['empname'], r['bankname'], r['ifsc_code'], r['bankacno'], f"{r['net_pay']:.2f}"] for i, r in enumerate(rows)]
         return _export_excel(f"arrear_bank_{m_label}_{filters['year']}.xlsx", headers, xrows)
     if exp == 'pdf':
-        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Bank Name', 'IFSC Code', 'Account No.', 'Net Pay (Rs.)']
-        pdf_rows = []
-        grouped = {}
-        for r in rows:
-            grouped.setdefault(r['bankname'], []).append(r)
-        sno = 1
-        for bname, grp in grouped.items():
-            pdf_rows.append({'__group__': f'Bank : {bname}'})
-            sb = 0.0
-            for r in grp:
-                pdf_rows.append([sno, r['empcode'], r['empname'], r['bankname'], r['ifsc_code'], r['bankacno'], f"{r['net_pay']:.2f}"])
-                sno += 1; sb += float(r['net_pay'] or 0)
-            pdf_rows.append({'__subtotal__': ['', '', f'Bank Total ({len(grp)} Emp.)', '', '', '', f'{sb:.2f}']})
-        totals = ['', '', 'TOTAL ARREAR TRANSFER', '', '', f'{len(rows)} Emp.', f'{tot_net:.2f}']
-        return _export_pdf(
-            f"arrear_bank_{m_label}_{filters['year']}.pdf",
-            f"ARREAR {rt_label.upper()} FOR {m_label} - {filters['year']}",
-            f"Arrear Type: {at_label}",
-            {'Arrear Type': at_label, 'Report Type': rt_label},
-            headers, pdf_rows, totals_row=totals, landscape_mode=False, amount_in_words_value=tot_net,
-        )
+        drows, _, _, _ = HrmsPayrollModel.get_arrear_detailed_report_data(filters)
+        pdf_buf = build_bank_scroll_pdf(drows, m_label, filters['year'], is_arrear=True)
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="Arrear_BankStatement_{m_label}_{filters["year"]}.pdf"'
+        return resp
 
     lookups = HrmsPayrollModel.get_lookups()
     lookups['arrear_bills_filtered'] = HrmsPayrollModel.get_arrear_report_bills(
@@ -5146,25 +5503,27 @@ def report_monthly_arrear_status():
     month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
                    7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
     m_label = month_names.get(safe_int(eff_m, 0), str(eff_m or ''))
-    tot_emp = sum(int(r['emp_count'] or 0) for r in rows)
-    tot_gross = sum(float(r['gross_total'] or 0) for r in rows)
-    tot_ded = sum(float(r['ded_total'] or 0) for r in rows)
-    tot_net = sum(float(r['net_total'] or 0) for r in rows)
-    tot_locked = sum(int(r['locked_count'] or 0) for r in rows)
-    headers = ['S.No.', 'DDO', 'Employees', 'Gross Total', 'Deductions', 'Net Pay', 'Locked']
-    grid_rows = [[i + 1, r['ddo'], r['emp_count'], f"{float(r['gross_total'] or 0):.2f}", f"{float(r['ded_total'] or 0):.2f}", f"{float(r['net_total'] or 0):.2f}", r['locked_count']] for i, r in enumerate(rows)]
-    totals = ['', 'GRAND TOTAL', tot_emp, f'{tot_gross:.2f}', f'{tot_ded:.2f}', f'{tot_net:.2f}', tot_locked]
+    tot_emp = sum(int(r.get('total_emp') or 0) for r in rows)
+    tot_proc = sum(int(r.get('processed') or 0) for r in rows)
+    tot_amt = sum(float(r.get('amount_paid') or 0) for r in rows)
+    tot_pend = sum(int(r.get('pending') or 0) for r in rows)
+    tot_gross = sum(float(r.get('gross_total') or 0) for r in rows)
+    tot_ded = sum(float(r.get('ded_total') or 0) for r in rows)
+    tot_net = tot_amt
+    tot_locked = sum(int(r.get('locked_count') or 0) for r in rows)
+    headers = ['S.No.', 'Code', 'DDO', 'Total Employee', 'Arrear Processed', 'Amount Paid', 'Pending']
+    grid_rows = [[i + 1, r.get('code', ''), r['ddo'], int(r.get('total_emp') or 0), int(r.get('processed') or 0), f"{float(r.get('amount_paid') or 0):.2f}", int(r.get('pending') or 0)] for i, r in enumerate(rows)]
+    totals = ['', '', 'Grand Total:', tot_emp, tot_proc, f'{tot_amt:.2f}', tot_pend]
 
     exp = (request.args.get('export') or '').lower()
     if exp == 'excel':
         return _export_excel(f'monthly_arrear_status_{m_label}_{eff_y}.xlsx', headers, grid_rows + [totals])
     if exp == 'pdf':
-        return _export_pdf(
-            f'monthly_arrear_status_{m_label}_{eff_y}.pdf',
-            f'MONTHLY ARREAR STATUS REPORT FOR {m_label} - {eff_y}',
-            f'DDO-Wise Arrear Summary', {'Month': m_label, 'Year': eff_y},
-            headers, grid_rows, totals_row=totals, landscape_mode=True, amount_in_words_value=tot_net,
-        )
+        pdf_buf = build_monthly_status_pdf(rows, m_label, eff_y, is_arrear=True)
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="Monthly_Arrear_Status_Report_{m_label}_{eff_y}.pdf"'
+        return resp
     tabs, bc = _hrms_tabs('Monthly Arrear Status Report')
     return render_template(
         'payroll/monthly_arrear_status_live.html',
@@ -5172,7 +5531,8 @@ def report_monthly_arrear_status():
         filters={'month': str(eff_m or ''), 'year': str(eff_y or '')},
         month_label=m_label,
         rows=rows if ran else [],
-        tot_emp=tot_emp, tot_gross=tot_gross, tot_ded=tot_ded, tot_net=tot_net, tot_locked=tot_locked,
+        tot_emp=tot_emp, tot_proc=tot_proc, tot_amt=tot_amt, tot_pend=tot_pend,
+        tot_gross=tot_gross, tot_ded=tot_ded, tot_net=tot_net, tot_locked=tot_locked,
         ran=ran,
         lookups=HrmsPayrollModel.get_lookups(),
         hrms_tabs=tabs,
@@ -5218,9 +5578,9 @@ def report_yearly_status():
         )
 
     lookups = HrmsPayrollModel.get_lookups()
-    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
-    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else lookups['departments']
-    lookups['schemes_filtered'] = HrmsPayrollModel.get_scheme_codes(filters['fund_id']) if filters['fund_id'] else []
+    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else []
+    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else []
+    lookups['schemes_filtered'] = HrmsPayrollModel.get_scheme_codes(filters['fund_id']) if filters['fund_id'] else HrmsPayrollModel.get_scheme_codes('')
     tabs, bc = _hrms_tabs('Yearly Status Report')
     return render_template(
         'payroll/yearly_status_report_live.html',
@@ -5252,6 +5612,13 @@ def report_post_details():
     if exp == 'excel':
         return _export_excel('post_details.xlsx', cols, grid_rows + [totals_row])
     if exp == 'pdf':
+        if vm == 'PREVIEW':
+            prows = HrmsPayrollModel.get_post_details_pdf_rows(filters)
+            pdf_buf = build_post_details_pdf(prows)
+            resp = make_response(pdf_buf.getvalue())
+            resp.headers['Content-Type'] = 'application/pdf'
+            resp.headers['Content-Disposition'] = 'inline; filename="Post_Detail.pdf"'
+            return resp
         et_lbl = {'A': 'All Employees', 'U': 'Teaching', 'N': 'Non Teaching'}.get(filters['emp_type'], filters['emp_type'])
         return _export_pdf(
             f"post_details_{vm.lower().replace(' ', '_')}.pdf",
@@ -5342,9 +5709,6 @@ def report_list_of_employee():
 @payroll_bp.route('/report_retired_employees')
 def report_retired_employees():
     filters = {k: safe_str(request.args.get(k, ''), 40) for k in ('from_date', 'to_date')}
-    if not filters['from_date'] and not filters['to_date'] and not request.args.get('run') and not request.args.get('export'):
-        now = datetime.now()
-        filters['from_date'], filters['to_date'] = _default_fy_dates(now)
     ran = request.args.get('run') == '1' or bool(request.args.get('export'))
     rows = HrmsPayrollModel.get_employee_list_live(filters, retired_only=True) if ran else []
     headers = ['S.No.', 'Emp Code', 'Employee Name', 'Designation', 'Department', 'DDO', 'Retirement Date', 'Last Basic']
@@ -5399,8 +5763,8 @@ def report_suspended_stopped():
             headers, grid_rows, landscape_mode=True,
         )
     lookups = HrmsPayrollModel.get_lookups()
-    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
-    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else lookups['departments']
+    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else []
+    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else []
     tabs, bc = _hrms_tabs('Suspended/Stop Salary Employee Details')
     return render_template(
         'payroll/suspended_stopped_report_live.html',
@@ -5455,8 +5819,8 @@ def report_employee_excel():
         )
 
     lookups = HrmsPayrollModel.get_lookups()
-    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
-    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else lookups['departments']
+    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else []
+    lookups['depts_filtered'] = HrmsPayrollModel.get_ddo_mapped_departments(filters['ddo_id']) if filters['ddo_id'] else []
     lookups['schemes_filtered'] = HrmsPayrollModel.get_scheme_codes(filters['fund_id']) if filters['fund_id'] else []
     tabs, bc = _hrms_tabs('Employee Master Records In Excel')
     return render_template(
@@ -5568,7 +5932,8 @@ def report_marriage_loan_interest():
     elif filters['report_type'] != '2':
         filters['report_type'] = '1'
     if not filters['ddo_id'] and not request.args.get('run') and not request.args.get('export'):
-        filters['ddo_id'] = 'VC-37'
+        _, loc_ddo = _session_loc_defaults()
+        filters['ddo_id'] = loc_ddo or 'VC-37'
     rt_label = 'Consolidated Loan Interest Transaction Details' if filters['report_type'] == '2' else 'Loan Interest Details'
 
     ran = request.args.get('run') == '1' or bool(request.args.get('export'))
@@ -5624,10 +5989,6 @@ def challan_master():
     )}
     if not filters['from_date'] and not filters['to_date']:
         filters['from_date'], filters['to_date'] = _default_fy_dates(datetime.now())
-    if not filters['controlling_id'] and not request.args.get('run'):
-        filters['controlling_id'] = 'KV-7'
-    if not filters['bill_ddo_id'] and not request.args.get('run'):
-        filters['bill_ddo_id'] = 'VC-37'
     filters['bill_type'] = filters['bill_type'] if filters['bill_type'] in ('7', '8', '17', '26') else '7'
 
     ran = request.args.get('run') == '1'
@@ -5635,8 +5996,8 @@ def challan_master():
     recent_challans = HrmsPayrollModel.get_challans({})[:25]
 
     lookups = HrmsPayrollModel.get_lookups()
-    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
-    lookups['sub_departments'] = HrmsPayrollModel.get_budget_sub_departments(filters['bill_ddo_id']) if filters['bill_ddo_id'] else []
+    lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else []
+    lookups['sub_departments'] = HrmsPayrollModel.get_budget_sub_departments(filters['bill_ddo_id']) if filters['bill_ddo_id'] else DB.fetch_all("SELECT Pk_SectorId AS id, Description AS name FROM BMS_Sector_Mst ORDER BY Description")
     tabs, bc = _hrms_tabs('Challan Master')
     return render_template(
         'payroll/challan_master_live.html',
@@ -5658,10 +6019,6 @@ def report_challan_master():
     )}
     if not filters['from_date'] and not filters['to_date'] and not request.args.get('run') and not request.args.get('export'):
         filters['from_date'], filters['to_date'] = _default_fy_dates(datetime.now())
-    if not filters['controlling_id'] and not request.args.get('run') and not request.args.get('export'):
-        filters['controlling_id'] = 'KV-7'
-    if not filters['bill_ddo_id'] and not request.args.get('run') and not request.args.get('export'):
-        filters['bill_ddo_id'] = 'VC-37'
     rt_map = {'1': 'Challan', '3': 'Challan Consolidate', '2': 'Challan Adjustment',
               'Challan': '1', 'Challan Consolidate': '3', 'Challan Adjustment': '2'}
     if filters['report_type'] in ('Challan', 'Challan Consolidate', 'Challan Adjustment'):

@@ -1,82 +1,147 @@
 {% extends "student_portal/base.html" %}
-{% block title %}Certificate Request{% endblock %}
+{% block title %}Apply For Documents - CCS HAU Portal{% endblock %}
 {% block extra_css %}
 <style>
-.sp-card{background:#fff;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.05);padding:20px;margin-bottom:20px}
-.sp-heading{font-size:17px;font-weight:600;color:#2d5a27;border-bottom:2px solid #2d5a27;padding-bottom:8px;margin-bottom:14px}
-.form-row{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
-.form-row label{font-size:13px;color:#555;font-weight:500}
-.form-row select,.form-row textarea{padding:8px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px;width:100%;max-width:400px}
-.btn-send{background:#2d5a27;color:#fff;border:none;padding:9px 24px;border-radius:4px;cursor:pointer;font-size:13px}
-.sp-table{width:100%;border-collapse:collapse;font-size:13px}
-.sp-table th { background:#efefef; color:#333333;padding:8px 10px;text-align:center}
-.sp-table td{padding:8px 10px;border-bottom:1px solid #eee;text-align:center}
-.sp-table td.left{text-align:left}
-.badge-pending{background:#fff3cd;color:#856404;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-.badge-approved{background:#d4edda;color:#155724;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-.badge-closed{background:#e2e3e5;color:#383d41;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-
-/* ── Responsive additions ── */
-@media (max-width:600px){
-  .form-row{flex-direction:column}
-  .form-row select,.form-row textarea{max-width:100%;width:100%;box-sizing:border-box}
-  .btn-send{width:100%;display:block;text-align:center;padding:12px 0;box-sizing:border-box}
-  .sp-card{padding:14px}
-}
-@media (max-width:480px){
-  /* iOS zoom fix */
-  input,select,textarea{font-size:16px!important}
-  .sp-table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:11px}
-  .sp-table th,.sp-table td{padding:5px 6px;white-space:nowrap}
-}
+.doc-wrap{border:1px solid #c9d8d8;border-radius:3px;background:#fff}
+.doc-banner{background:#014d4e;color:#fff;padding:9px 14px;font-size:16px;font-weight:600;border-radius:3px 3px 0 0}
+.doc-tabs{display:flex;flex-wrap:wrap;list-style:none;margin:0;padding:8px 10px 0;background:#f0f6f6;border-bottom:2px solid #014d4e;gap:4px}
+.doc-tabs li a{display:block;padding:7px 16px;font-size:13px;font-weight:500;color:#014d4e;background:#e1eded;border:1px solid #b8cfcf;border-bottom:none;border-radius:4px 4px 0 0;text-decoration:none;cursor:pointer}
+.doc-tabs li a.active{background:#014d4e;color:#fff;border-color:#014d4e}
+.doc-pane{display:none;padding:16px 18px}
+.doc-pane.active{display:block}
+.doc-form-tbl{width:100%;max-width:640px;border-collapse:collapse}
+.doc-form-tbl td{padding:7px 8px;font-size:13.5px;vertical-align:middle}
+.doc-lbl{width:28%;text-align:right;font-weight:500;color:#222}
+.doc-col{width:3%;text-align:center;font-weight:700}
+.btn-orange{background:#e67e22;color:#fff;border:none;padding:7px 22px;border-radius:3px;font-size:13px;font-weight:600;cursor:pointer}
+.btn-orange:hover{background:#d35400}
 </style>
 {% endblock %}
 {% block content %}
-<div class="sp-card">
-  <div class="sp-heading">New Certificate / Document Request</div>
-  <p style="font-size:13px;color:#777;margin-bottom:16px">Student: <strong>{{student.fullname}}</strong> | Admission No.: <strong>{{student.AdmissionNo or 'N/A'}}</strong></p>
-  <form method="POST">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <div class="form-row">
-      <label>Select Document Type *</label>
-      <select name="certificate_id" required>
-        <option value="">-- Select Document --</option>
-        {% for c in cert_types %}
-        <option value="{{c.id}}">{{c.name}}</option>
+<div class="doc-wrap">
+  <div class="doc-banner">Apply For Documents</div>
+
+  <ul class="doc-tabs">
+    <li><a class="tab-link active" onclick="openDocTab(event, 'tab-new')">New Request</a></li>
+    <li><a class="tab-link" onclick="openDocTab(event, 'tab-process')">Under Process</a></li>
+    <li><a class="tab-link" onclick="openDocTab(event, 'tab-closed')">Closed</a></li>
+  </ul>
+
+  <!-- Tab 1: New Request -->
+  <div id="tab-new" class="doc-pane active">
+    <form method="POST" action="{{ url_for('student_portal.certificate_request') }}" id="docReqForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="doc-form-tbl">
+        <tr>
+          <td class="doc-lbl">Document</td>
+          <td class="doc-col">:</td>
+          <td>
+            <select name="certificate_id" id="ddlDocument" style="width:320px; max-width:95%;" required onchange="onDocChange()">
+              <option value="0" data-fee="">--Select Document--</option>
+              {% for c in cert_types %}
+              <option value="{{ c.id }}" data-fee="{{ c.fee }}">{{ c.name }}</option>
+              {% endfor %}
+            </select>
+            <span style="color:#c0392b; font-weight:700;">*</span>
+          </td>
+        </tr>
+        <tr>
+          <td class="doc-lbl">Fees (In Rs.)</td>
+          <td class="doc-col">:</td>
+          <td><input type="text" id="lblFeeAmt" value="" disabled style="width:180px; background:#f3f6f6;"></td>
+        </tr>
+        <tr>
+          <td class="doc-lbl">Note</td>
+          <td class="doc-col">:</td>
+          <td><input type="text" name="note" id="txtmsg" value="" style="width:320px; max-width:95%;"></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td style="padding-top:12px;">
+            <button type="submit" class="btn-orange">SEND</button>
+            <button type="reset" class="btn-orange" style="margin-left:8px;" onclick="setTimeout(onDocChange, 50)">RESET</button>
+          </td>
+        </tr>
+      </table>
+    </form>
+  </div>
+
+  <!-- Tab 2: Under Process -->
+  <div id="tab-process" class="doc-pane">
+    {% if under_process %}
+    <table class="sp-table" style="width:100%;">
+      <thead>
+        <tr>
+          <th style="width:7%; text-align:center;">S.No.</th>
+          <th>Document</th>
+          <th>Note</th>
+          <th style="width:12%; text-align:right;">Fees (Rs.)</th>
+          <th style="width:14%; text-align:center;">Request Date</th>
+          <th style="width:13%; text-align:center;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in under_process %}
+        <tr>
+          <td style="text-align:center;">{{ loop.index }}</td>
+          <td>{{ r.certificatename }}</td>
+          <td>{{ r.Note }}</td>
+          <td style="text-align:right;">{{ '%.0f'|format(r.Amount|float) }}</td>
+          <td style="text-align:center;">{{ r.RequestDate }}</td>
+          <td style="text-align:center; color:#d35400; font-weight:600;">Under Process</td>
+        </tr>
         {% endfor %}
-      </select>
-    </div>
-    <div class="form-row">
-      <label>Purpose / Note</label>
-      <textarea name="note" rows="3" placeholder="Enter purpose or any note for this request..."></textarea>
-    </div>
-    <button type="submit" class="btn-send">📤 Send Request</button>
-  </form>
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+
+  <!-- Tab 3: Closed -->
+  <div id="tab-closed" class="doc-pane">
+    {% if closed_requests %}
+    <table class="sp-table" style="width:100%;">
+      <thead>
+        <tr>
+          <th style="width:7%; text-align:center;">S.No.</th>
+          <th>Document</th>
+          <th>Note</th>
+          <th>Reply</th>
+          <th style="width:13%; text-align:center;">Request Date</th>
+          <th style="width:13%; text-align:center;">Closed Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in closed_requests %}
+        <tr>
+          <td style="text-align:center;">{{ loop.index }}</td>
+          <td>{{ r.certificatename }}</td>
+          <td>{{ r.Note }}</td>
+          <td>{{ r.Replamsg }}</td>
+          <td style="text-align:center;">{{ r.RequestDate }}</td>
+          <td style="text-align:center;">{{ r.ReplyDate }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
 </div>
-<div class="sp-card">
-  <div class="sp-heading">My Requests</div>
-  {% if existing_requests %}
-  <table class="sp-table">
-    <thead><tr><th>#</th><th style="text-align:left">Document</th><th style="text-align:left">Note</th><th>Request Date</th><th>Status</th></tr></thead>
-    <tbody>
-      {% for r in existing_requests %}
-      <tr>
-        <td>{{loop.index}}</td>
-        <td class="left">{{r.certificatename}}</td>
-        <td class="left" style="max-width:200px;word-wrap:break-word">{{r.get('Note','')}}</td>
-        <td>{{r.get('RequestDate','')}}</td>
-        <td>
-          {% set st = r.get('Status','Pending') %}
-          {% if st == 'Approved' %}<span class="badge-approved">Approved</span>
-          {% elif st == 'Closed' %}<span class="badge-closed">Closed</span>
-          {% else %}<span class="badge-pending">Pending</span>{% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p style="color:#999;text-align:center;padding:30px">No requests submitted yet.</p>
-  {% endif %}
-</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+function openDocTab(evt, tabId) {
+  document.querySelectorAll('.doc-pane').forEach(function(p){ p.classList.remove('active'); });
+  document.querySelectorAll('.doc-tabs .tab-link').forEach(function(a){ a.classList.remove('active'); });
+  var pane = document.getElementById(tabId);
+  if (pane) pane.classList.add('active');
+  if (evt && evt.currentTarget) evt.currentTarget.classList.add('active');
+}
+function onDocChange() {
+  var sel = document.getElementById('ddlDocument');
+  var opt = sel && sel.options[sel.selectedIndex];
+  var fee = opt ? (opt.getAttribute('data-fee') || '') : '';
+  var inp = document.getElementById('lblFeeAmt');
+  if (inp) inp.value = (sel && sel.value !== '0') ? fee : '';
+}
+</script>
 {% endblock %}

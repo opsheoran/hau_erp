@@ -15,12 +15,13 @@
                 <tr>
                     <td class="vtext" width="18%">Reissue Bill</td><td class="colon" width="1%">:</td>
                     <td width="31%">
-                        <select name="reissue_bill_id" id="gr_reissue" class="dropdown w-250">
+                        <select name="reissue_bill_id" id="gr_reissue" class="dropdown w-250" {% if is_submitted_edit %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Bill No --</option>
                             {% for rb in lookups.rejected_bills %}
                             <option value="{{ rb.id }}" {% if filters.reissue_bill_id == rb.id %}selected{% endif %}>{{ rb.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if is_submitted_edit %}<input type="hidden" name="reissue_bill_id" value="{{ filters.reissue_bill_id }}">{% endif %}
                         <div style="font-size:11px; color:#666;">{{ '(Objection Bills If Any)' if is_arrear else '(Rejected Bills If Any)' }}</div>
                     </td>
                     <td class="vtext" width="18%">Budget Department</td><td class="colon" width="1%">:</td>
@@ -47,12 +48,13 @@
                     </td>
                     <td class="vtext">Sub-Department</td><td class="colon">:</td>
                     <td class="required">
-                        <select name="sub_dept_id" id="gr_sub_dept" class="dropdown w-250">
+                        <select name="sub_dept_id" id="gr_sub_dept" class="dropdown w-250" {% if is_submitted_edit %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Sub-Department --</option>
                             {% for s in lookups.sub_departments %}
                             <option value="{{ s.id }}" {% if filters.sub_dept_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if is_submitted_edit %}<input type="hidden" name="sub_dept_id" value="{{ filters.sub_dept_id }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                 </tr>
@@ -96,30 +98,31 @@
                     </td>
                     <td class="vtext">Bill Department</td><td class="colon">:</td>
                     <td class="required">
-                        <select name="bill_ddo_id" id="gr_bill_ddo" class="dropdown w-250">
+                        <select name="bill_ddo_id" id="gr_bill_ddo" class="dropdown w-250" disabled="disabled">
                             <option value="">-- Select Department --</option>
                             {% for d in lookups.ddos %}
                             <option value="{{ d.id }}" {% if filters.bill_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
                             {% endfor %}
                         </select>
+                        <input type="hidden" name="bill_ddo_id" value="{{ filters.bill_ddo_id }}">
                         <span class="required-star">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Alloted Budget</td><td class="colon">:</td>
-                    <td><span style="color:#c00000; font-weight:bold;">0.00</span></td>
+                    <td><span id="lblAllotedBudget" style="color:#c00000; font-weight:bold;">{{ '%.2f'|format(budget_summary.alloted or 0) }}</span></td>
                     <td class="vtext">Balance</td><td class="colon">:</td>
-                    <td><span style="color:#c00000; font-weight:bold;">0.00</span></td>
+                    <td><span id="lblBalance" style="color:#c00000; font-weight:bold;">{{ '%.2f'|format(budget_summary.balance or 0) }}</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Expense Consume</td><td class="colon">:</td>
-                    <td><span style="color:#c00000; font-weight:bold;">0.00</span></td>
+                    <td><span id="lblExpenseConsume" style="color:#c00000; font-weight:bold;">{{ '%.2f'|format(budget_summary.expense or 0) }}</span></td>
                     <td class="vtext">Advance Consume</td><td class="colon">:</td>
-                    <td><span style="color:#c00000; font-weight:bold;">0.00</span></td>
+                    <td><span id="lblAdvanceConsume" style="color:#c00000; font-weight:bold;">{{ '%.2f'|format(budget_summary.advance or 0) }}</span></td>
                 </tr>
                 <tr>
                     <td class="vtext">Provision</td><td class="colon">:</td>
-                    <td><span style="color:#c00000; font-weight:bold;">0.00</span></td>
+                    <td><span id="lblProvision" style="color:#c00000; font-weight:bold;">{{ '%.2f'|format(budget_summary.provision or 0) }}</span></td>
                     <td class="vtext">Provision File No</td><td class="colon">:</td>
                     <td>
                         <select name="provision_file" class="dropdown w-250">
@@ -230,7 +233,7 @@
                     </tr>
                 </table>
                 <div style="margin-top:8px;">
-                    <button type="submit" name="action" value="SEARCH_EMP" class="button-common">SEARCH</button>
+                    <button type="submit" name="action" value="SEARCH_EMP" class="button-common" {% if is_arrear %}onclick="if(!document.getElementById('gr_fund').value){alert('First select Fund Type !'); return false;}"{% endif %}>SEARCH</button>
                     <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
                 </div>
             </div>
@@ -430,33 +433,61 @@
                     <tr>
                         <td class="vtext">Department</td><td class="colon">:</td>
                         <td>
-                            <select name="s_ddo_id" class="dropdown w-250">
+                            <select name="s_ddo_id" id="gr_s_ddo" class="dropdown w-250">
                                 <option value="">-- Select Department --</option>
                                 {% for d in lookups.ddos %}
                                 <option value="{{ d.id }}" {% if filters.s_ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
                                 {% endfor %}
                             </select>
                         </td>
+                        <td class="vtext">Sub-Department</td><td class="colon">:</td>
+                        <td>
+                            <select name="s_sub_dept_id" id="gr_s_sub" class="dropdown w-250">
+                                <option value="">-- Select Sub-Department --</option>
+                                {% for s in lookups.s_sub_departments %}
+                                <option value="{{ s.id }}" {% if filters.s_sub_dept_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
                         <td class="vtext">Fund Type</td><td class="colon">:</td>
                         <td>
-                            <select name="s_fund_id" class="dropdown w-250">
+                            <select name="s_fund_id" id="gr_s_fund" class="dropdown w-250">
                                 <option value="">-- Select Fund Type --</option>
                                 {% for f in lookups.fund_types %}
                                 <option value="{{ f.id }}" {% if filters.s_fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>
                                 {% endfor %}
                             </select>
                         </td>
+                        <td class="vtext">Scheme</td><td class="colon">:</td>
+                        <td>
+                            <select name="s_scheme_id" id="gr_s_scheme" class="dropdown w-250">
+                                <option value="">-- Select Scheme --</option>
+                                {% for sc in lookups.s_schemes %}
+                                <option value="{{ sc.id }}" {% if filters.s_scheme_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
                     </tr>
                     <tr>
+                        <td class="vtext">SOE</td><td class="colon">:</td>
+                        <td>
+                            <select name="s_soe_id" id="gr_s_soe" class="dropdown w-250">
+                                <option value="">-- Select SOE --</option>
+                                {% for soe in lookups.soes %}
+                                <option value="{{ soe.id }}" {% if filters.s_soe_id|string == soe.id|string %}selected{% endif %}>{{ soe.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
                         <td class="vtext">Manual Bill No.</td><td class="colon">:</td>
                         <td><input type="text" name="s_manual_bill" class="textbox w-250" maxlength="50" value="{{ filters.s_manual_bill }}"></td>
-                        <td class="vtext">Bill No</td><td class="colon">:</td>
-                        <td><input type="text" name="s_bill_no" class="textbox w-250" maxlength="50" value="{{ filters.s_bill_no }}"></td>
                     </tr>
                     <tr>
+                        <td class="vtext">Bill No</td><td class="colon">:</td>
+                        <td><input type="text" name="s_bill_no" class="textbox w-250" maxlength="50" value="{{ filters.s_bill_no }}"></td>
                         <td class="vtext">Bill Amount</td><td class="colon">:</td>
-                        <td><input type="text" name="s_bill_amt" class="textbox w-250" maxlength="15" value="{{ filters.s_bill_amt }}"></td>
-                        <td colspan="3"></td>
+                        <td><input type="text" name="s_bill_amt" class="textbox w-250" maxlength="9" value="{{ filters.s_bill_amt }}"></td>
                     </tr>
                 </table>
                 <div style="margin-top:8px;">
@@ -533,6 +564,7 @@ const GR_IS_ARREAR = {{ 'true' if is_arrear else 'false' }};
 const GR_API_DDOS = {{ url_for('payroll.api_ddos')|tojson }};
 const GR_API_SUBDEPTS = {{ url_for('payroll.api_budget_sub_departments')|tojson }};
 const GR_API_BSCHEMES = {{ url_for('payroll.api_budget_schemes')|tojson }};
+const GR_API_BUDGET = {{ url_for('payroll.api_special_bill_budget')|tojson }};
 const GR_DEPTS = {{ lookups.departments|tojson }};
 
 function grSetOptions(sel, items, phTxt, keepVal) {
@@ -638,8 +670,31 @@ document.addEventListener('DOMContentLoaded', function() {
     const sub = document.getElementById('gr_sub_dept');
     const fund = document.getElementById('gr_fund');
     const scheme = document.getElementById('gr_scheme');
+    const soe = document.getElementById('gr_soe');
     const ctrl = document.getElementById('gr_controlling');
     const empDdo = document.getElementById('gr_emp_ddo');
+
+    async function refreshBudgetSummary() {
+        const bVal = (bddo && bddo.value) || '';
+        const fVal = (fund && fund.value) || '';
+        const scVal = (scheme && scheme.value) || '';
+        if (!bVal || !fVal || !scVal) return;
+        const qs = new URLSearchParams({
+            budget_ddo_id: bVal,
+            sub_dept_id: (sub && sub.value) || '',
+            fund_id: fVal,
+            scheme_id: scVal,
+            soe_id: (soe && soe.value) || '',
+        });
+        const d = await fetch(GR_API_BUDGET + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null);
+        if (!d) return;
+        const setTxt = function(id, v) { const el = document.getElementById(id); if (el) el.textContent = Number(v || 0).toFixed(2); };
+        setTxt('lblAllotedBudget', d.alloted);
+        setTxt('lblBalance', d.balance);
+        setTxt('lblExpenseConsume', d.expense);
+        setTxt('lblAdvanceConsume', d.advance);
+        setTxt('lblProvision', d.provision);
+    }
 
     async function reloadSchemes() {
         if (!fund || !fund.value) { grSetOptions(scheme, [], '-- Select Scheme --', ''); return; }
@@ -650,6 +705,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         const items = await fetch(GR_API_BSCHEMES + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
         grSetOptions(scheme, items, '-- Select Scheme --', '');
+        await refreshBudgetSummary();
     }
     if (bddo) bddo.addEventListener('change', async function() {
         const items = this.value ? await fetch(GR_API_SUBDEPTS + '?budget_ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
@@ -658,6 +714,30 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     if (sub) sub.addEventListener('change', reloadSchemes);
     if (fund) fund.addEventListener('change', reloadSchemes);
+    if (scheme) scheme.addEventListener('change', refreshBudgetSummary);
+    if (soe) soe.addEventListener('change', refreshBudgetSummary);
+
+    const sDdo = document.getElementById('gr_s_ddo');
+    const sSub = document.getElementById('gr_s_sub');
+    const sFund = document.getElementById('gr_s_fund');
+    const sScheme = document.getElementById('gr_s_scheme');
+    async function reloadSearchSchemes() {
+        if (!sFund || !sFund.value) { grSetOptions(sScheme, [], '-- Select Scheme --', ''); return; }
+        const qs = new URLSearchParams({
+            budget_ddo_id: (sDdo && sDdo.value) || '',
+            sub_dept_id: (sSub && sSub.value) || '',
+            budget_fund_id: sFund.value,
+        });
+        const items = await fetch(GR_API_BSCHEMES + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
+        grSetOptions(sScheme, items, '-- Select Scheme --', '');
+    }
+    if (sDdo) sDdo.addEventListener('change', async function() {
+        const items = this.value ? await fetch(GR_API_SUBDEPTS + '?budget_ddo_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
+        grSetOptions(sSub, items, '-- Select Sub-Department --', '');
+        await reloadSearchSchemes();
+    });
+    if (sSub) sSub.addEventListener('change', reloadSearchSchemes);
+    if (sFund) sFund.addEventListener('change', reloadSearchSchemes);
     if (ctrl && empDdo) ctrl.addEventListener('change', async function() {
         const items = this.value ? await fetch(GR_API_DDOS + '?controlling_id=' + encodeURIComponent(this.value), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []) : [];
         grSetOptions(empDdo, items, '--Select DDO--', '');

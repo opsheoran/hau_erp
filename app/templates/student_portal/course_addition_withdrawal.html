@@ -140,9 +140,7 @@
 
 {% block content %}
 <div class="card-entry-container">
-    <h2 style="margin-top: 0; color: #333; font-size: 20px; border-bottom: 2px solid #eee; padding-bottom: 15px; margin-bottom: 20px;">
-        Course Addition Withdrawal
-    </h2>
+    <div class="sp-section-heading" style="background:#014d4e; color:#fff; border-left:none; border-radius:3px;">Course Addition Withdrawal</div>
 
     <div class="form-group-inline" style="flex-direction: column; align-items: flex-start;">
         <form method="POST" action="{{ url_for('student_portal.course_addition_withdrawal') }}" style="width: 100%;">
@@ -206,7 +204,7 @@
                 <div class="control-label"></div>
                 <div class="form-input" style="display: flex; gap: 15px;">
                     <button type="submit" class="btn btn-submit" onclick="return validateSubmission()">Apply</button>
-                    <button type="reset" class="btn btn-reset" onclick="setTimeout(calculateCredits, 100)">Reset</button>
+                    <button type="reset" class="btn" style="background:#e67e22; color:#fff;" onclick="setTimeout(fetchCourses, 80)">Reset</button>
                 </div>
             </div>
         </form>
@@ -225,6 +223,7 @@
                     <th>Approval</th>
                     <th>Teacher</th>
                     <th>Advisor/Hod</th>
+                    <th>Generate Report</th>
                 </tr>
             </thead>
             <tbody>
@@ -233,7 +232,7 @@
                     <td>{{ loop.index }}</td>
                     <td class="text-left">{{ r.coursename }} [ {{ r.coursecode }} ] { {{ r.crhr_theory }} + {{ r.crhr_practical }} }</td>
                     <td>{{ r.Session }}</td>
-                    <td>{{ r.semester_roman }}</td>
+                    <td>{{ r.semester_no or r.semester_roman }}</td>
                     <td>{{ 'Addition' if r.Addwith_type.strip() == 'A' else 'Withdrawal' }}</td>
                     <td>
                         {% if r.Approval %}
@@ -260,10 +259,17 @@
                             <span style="color: #7f8c8d;">Pending</span>
                         {% endif %}
                     </td>
+                    <td>
+                        {% if r.Approval and r.dean_approv == 'A' %}
+                            <a href="{{ url_for('student_portal.download_registration_card') }}" target="_blank" title="Generate Report" style="color:#0b66c3; font-size:15px;"><i class="fas fa-arrow-circle-down"></i></a>
+                        {% else %}
+                            <span title="Pending Approval" style="color:#b0bec5; font-size:15px; cursor:not-allowed;"><i class="fas fa-arrow-circle-down"></i></span>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="8" class="empty-row" style="color: #e74c3c; font-weight: 500; padding: 15px !important;">No addition/withdrawal records found.</td>
+                    <td colspan="9" class="empty-row" style="color: #e74c3c; font-weight: 500; padding: 15px !important;">No addition/withdrawal records found.</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -362,7 +368,7 @@ function fetchCourses() {
         defOpt.value = '';
         defOpt.setAttribute('data-th', '0');
         defOpt.setAttribute('data-pr', '0');
-        defOpt.textContent = '-- Select Course --';
+        defOpt.textContent = (changeType === 'W') ? '-- Select Course to Withdraw --' : '-- Select Course to Add --';
         ddlCourse.appendChild(defOpt);
         data.courses.forEach(course => {
             const option = document.createElement('option');

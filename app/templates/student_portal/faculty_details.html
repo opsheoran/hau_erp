@@ -1,64 +1,81 @@
 {% extends "student_portal/base.html" %}
-{% block title %}Faculty Details{% endblock %}
+{% block title %}Faculty Details - CCS HAU Portal{% endblock %}
 {% block extra_css %}
 <style>
-.sp-card { background:#fff; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:20px; margin-bottom:20px; }
-.sp-heading { font-size:15px; font-weight:700; color:#1b3a5c; background:#dce8f5; border:1px solid #b8cde3; padding:7px 12px; margin-bottom:12px; }
-.sp-info-row { display:flex; gap:24px; margin-bottom:14px; font-size:13px; color:#555; flex-wrap:wrap; }
-.sp-info-row span strong { color:#333; }
-.sp-table { width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid #D4D4D4; }
-.sp-table th { background:#4a7c59; color:#fff; padding:7px 9px; text-align:center; border:1px solid #ccc; white-space:nowrap; }
-.sp-table td { padding:6px 9px; border:1px solid #ddd; vertical-align:middle; }
-.sp-table tr:nth-child(even) td { background:#f5f5f5; }
-.sp-table tr:nth-child(odd) td { background:#fff; }
-.sp-table td.left { text-align:left; }
-.role-badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:#d4edda; color:#155724; }
+.fac-wrap{border:1px solid #c9d8d8;border-radius:3px;background:#fff;padding:16px 18px}
+.fac-banner{background:#014d4e;color:#fff;padding:9px 14px;font-size:16px;font-weight:600;border-radius:3px;margin-bottom:14px}
+.fac-course-bar{background:#e7eded;color:#1f3a3a;border:1px solid #cad7d7;padding:7px 12px;font-size:13.5px;font-weight:700;margin-top:12px}
+.fac-course-bar:first-of-type{margin-top:0}
+.fac-tbl{width:100%;border-collapse:collapse;border:1px solid #d5dfdf;border-top:none;margin-bottom:8px}
+.fac-tbl td{padding:8px 10px;border-bottom:1px solid #e4ecec;vertical-align:middle;font-size:13px}
+.fac-avatar{width:42px;height:42px;border-radius:50%;background:#dce8e8;color:#014d4e;display:inline-flex;align-items:center;justify-content:center;font-size:20px;border:1px solid #b5cccc}
+.comm-link{display:inline-flex;align-items:center;gap:6px;color:#0b66c3;text-decoration:none;font-weight:600;font-size:12.5px;padding:4px 10px;border:1px solid #c4daf0;border-radius:4px;background:#f4f9fe}
+.comm-link:hover{background:#014d4e;color:#fff;border-color:#014d4e}
+.msg-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:200;align-items:center;justify-content:center}
+.msg-box{background:#fff;border-radius:4px;max-width:480px;width:92%;padding:18px 20px;box-shadow:0 10px 30px rgba(0,0,0,0.25)}
 </style>
 {% endblock %}
 {% block content %}
+<div class="fac-wrap">
+  <div class="fac-banner">Faculty Details</div>
 
-<div class="sp-card">
-  <div class="sp-heading">Faculty Details</div>
-  <div class="sp-info-row">
-    <span><strong>Student:</strong> {{ student.fullname }} ({{ student.enrollmentno }})</span>
-    <span><strong>Degree:</strong> {{ student.degreename or '-' }}</span>
-    <span><strong>Branch:</strong> {{ student.branchname or '-' }}</span>
-    <span><strong>Semester:</strong> {{ (student.semester_roman or '-')|trim }}</span>
-  </div>
-</div>
-
-<div class="sp-card">
-  <div class="sp-heading">Advisory Committee</div>
-  {% if advisory %}
-  <div style="overflow-x:auto;">
-    <table class="sp-table">
-      <thead>
-        <tr>
-          <th>S.No.</th>
-          <th>Role</th>
-          <th style="text-align:left; min-width:180px;">Name</th>
-          <th style="text-align:left;">Designation</th>
-          <th style="text-align:left;">Department</th>
-          <th style="text-align:left;">Specialization</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for a in advisory %}
-        <tr>
-          <td>{{ loop.index }}</td>
-          <td><span class="role-badge">{{ a.advisory_role }}</span></td>
-          <td class="left">{{ a.advisory_name }}</td>
-          <td class="left">{{ a.designation or '-' }}</td>
-          <td class="left">{{ a.department or '-' }}</td>
-          <td class="left">{{ a.specialization or '-' }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <p style="color:#999; text-align:center; padding:20px;">No advisory committee found for your account.</p>
+  {% for cf in course_faculty %}
+  <div class="fac-course-bar">{{ loop.index }} . {{ cf.coursename }} [{{ cf.coursecode }} ]</div>
+  {% if cf.teachers %}
+  <table class="fac-tbl">
+    <tbody>
+      {% for t in cf.teachers %}
+      <tr>
+        <td style="width:6%; text-align:center;">{{ loop.index }}</td>
+        <td style="width:9%; text-align:center;"><span class="fac-avatar"><i class="fas fa-user-tie"></i></span></td>
+        <td style="width:55%; font-weight:500;">{{ t.empname }}{% if t.ctype_lbl %} [{{ t.ctype_lbl }} ]{% endif %}</td>
+        <td style="width:30%; text-align:left;">
+          <a href="javascript:void(0)" class="comm-link" title="Send Message"
+             onclick="openMsgModal({{ t.emp_id|tojson }}, {{ t.empname|tojson }}, {{ cf.course_id }}, {{ (cf.coursename ~ ' [' ~ cf.coursecode ~ ']')|tojson }})">
+            <i class="fas fa-envelope"></i> Communication
+          </a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
   {% endif %}
+  {% else %}
+  <div style="text-align:center; color:#777; padding:20px;">No registered courses found for the current semester.</div>
+  {% endfor %}
 </div>
 
+<div id="msgModal" class="msg-modal" onclick="if(event.target===this)this.style.display='none'">
+  <div class="msg-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #014d4e; padding-bottom:6px; margin-bottom:12px;">
+      <strong style="color:#014d4e; font-size:15px;">Send Message to Faculty</strong>
+      <button type="button" onclick="document.getElementById('msgModal').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('student_portal.faculty_details') }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="emp_id" id="msgEmpId">
+      <input type="hidden" name="course_id" id="msgCourseId">
+      <div style="margin-bottom:8px; font-size:13px;"><strong>Faculty:</strong> <span id="msgFacName"></span></div>
+      <div style="margin-bottom:10px; font-size:12.5px; color:#555;"><strong>Course:</strong> <span id="msgCrsName"></span></div>
+      <div style="margin-bottom:12px;">
+        <textarea name="message" rows="4" style="width:100%;" placeholder="Write your message..." required></textarea>
+      </div>
+      <div style="text-align:right;">
+        <button type="button" onclick="document.getElementById('msgModal').style.display='none'" style="padding:7px 14px; border:1px solid #ccc; background:#f5f5f5; border-radius:3px; cursor:pointer; margin-right:6px;">Cancel</button>
+        <button type="submit" style="background:#e67e22; color:#fff; border:none; padding:7px 18px; border-radius:3px; font-weight:600; cursor:pointer;">Send</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+function openMsgModal(empId, facName, courseId, crsName) {
+  document.getElementById('msgEmpId').value = empId;
+  document.getElementById('msgCourseId').value = courseId;
+  document.getElementById('msgFacName').textContent = facName;
+  document.getElementById('msgCrsName').textContent = crsName;
+  document.getElementById('msgModal').style.display = 'flex';
+}
+</script>
 {% endblock %}

@@ -248,15 +248,174 @@ def print_gpf_statement():
     if not gpf_data:
         return "No GPF records found", 404
 
+    import os
+    from flask import current_app
+    from xml.sax.saxutils import escape as xml_escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
+
     h = gpf_data['header']
-    year_str = h.get('fy_name') or (f"{(int(h['Lyear']) - 1)}-{h['Lyear']}" if h.get('Lyear') else "")
-    headers = [
-        'S.No.', 'Month', 'Opening Balance', 'Subscription (SUB)', 'Optional',
-        'Recovery', 'Arrear', 'Total Contrib.', 'Withdrawal', 'Interest', 'Closing Balance'
+    if h.get('fy_start_year') and h.get('fy_end_year'):
+        year_str = f"{h['fy_start_year']} - {h['fy_end_year']}"
+    elif h.get('fy_name') and '-' in str(h['fy_name']):
+        p1, p2 = str(h['fy_name']).split('-', 1)
+        year_str = f"{p1.strip()} - {p2.strip()}"
+    elif h.get('Lyear'):
+        year_str = f"{int(h['Lyear']) - 1} - {h['Lyear']}"
+    else:
+        year_str = ""
+
+    now = datetime.now()
+    date_str = now.strftime('%d/%m/%Y')
+    time_str = now.strftime('%I:%M:%S%p').lstrip('0')
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        leftMargin=18,
+        rightMargin=18,
+        topMargin=14,
+        bottomMargin=16,
+        title='STATEMENT OF GPF/CPF',
+    )
+
+    s_uni = ParagraphStyle('gpf_uni', fontName='Helvetica-Bold', fontSize=11.5, leading=14, alignment=TA_CENTER, textColor=colors.black)
+    s_sub = ParagraphStyle('gpf_sub', fontName='Helvetica-Bold', fontSize=9.5, leading=13, alignment=TA_CENTER, textColor=colors.black)
+    s_dt_lbl = ParagraphStyle('gpf_dtl', fontName='Helvetica-Bold', fontSize=7.5, leading=11, alignment=TA_RIGHT, textColor=colors.black)
+    s_dt_val = ParagraphStyle('gpf_dtv', fontName='Helvetica-Oblique', fontSize=7.5, leading=11, alignment=TA_LEFT, textColor=colors.black)
+    s_meta = ParagraphStyle('gpf_meta', fontName='Helvetica', fontSize=8.5, leading=13, alignment=TA_LEFT, textColor=colors.black)
+    s_th = ParagraphStyle('gpf_th', fontName='Helvetica-Bold', fontSize=8.0, leading=10, alignment=TA_CENTER, textColor=colors.black)
+    s_th_sm = ParagraphStyle('gpf_th_sm', fontName='Helvetica-Bold', fontSize=7.4, leading=9.5, alignment=TA_CENTER, textColor=colors.black)
+    s_th_left = ParagraphStyle('gpf_th_l', fontName='Helvetica-Bold', fontSize=7.8, leading=10, alignment=TA_LEFT, textColor=colors.black)
+    s_td_c = ParagraphStyle('gpf_tdc', fontName='Helvetica', fontSize=8.2, leading=10.5, alignment=TA_CENTER, textColor=colors.black)
+    s_td_m = ParagraphStyle('gpf_tdm', fontName='Helvetica-Bold', fontSize=7.2, leading=9.2, alignment=TA_CENTER, textColor=colors.black)
+    s_td_r = ParagraphStyle('gpf_tdr', fontName='Helvetica', fontSize=8.2, leading=10.5, alignment=TA_RIGHT, textColor=colors.black)
+    s_tot_c = ParagraphStyle('gpf_totc', fontName='Helvetica-Bold', fontSize=8.5, leading=11, alignment=TA_CENTER, textColor=colors.black)
+    s_tot_r = ParagraphStyle('gpf_totr', fontName='Helvetica-Bold', fontSize=8.2, leading=11, alignment=TA_RIGHT, textColor=colors.black)
+
+    story = []
+
+    # 1. Top University Header (Logo | Title + Subtitle | Date & Time)
+    logo_path = os.path.join(current_app.root_path, 'static', 'images', 'logo.png')
+    logo_el = Image(logo_path, width=52, height=52) if os.path.exists(logo_path) else Paragraph('', s_meta)
+
+    title_block = Table(
+        [
+            [Paragraph('CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR', s_uni)],
+            [Spacer(1, 4)],
+            [Paragraph('STATEMENT OF GPF/CPF', s_sub)],
+        ],
+        colWidths=[578],
+    )
+    title_block.setStyle(TableStyle([
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+        ('TOPPADDING', (0, 0), (-1, -1), 2),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+    ]))
+
+    dt_table = Table(
+        [
+            [Paragraph('Date:', s_dt_lbl), Paragraph(xml_escape(date_str), s_dt_val)],
+            [Paragraph('Time:', s_dt_lbl), Paragraph(xml_escape(time_str), s_dt_val)],
+        ],
+        colWidths=[32, 68],
+    )
+    dt_table.setStyle(TableStyle([
+        ('LEFTPADDING', (0, 0), (-1, -1), 2),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+        ('TOPPADDING', (0, 0), (-1, -1), 1),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+    ]))
+
+    hdr_tbl = Table([[logo_el, title_block, dt_table]], colWidths=[66, 578, 108])
+    hdr_tbl.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+        ('TOPPADDING', (0, 0), (-1, -1), 0),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+    ]))
+    story.append(hdr_tbl)
+    story.append(Spacer(1, 6))
+
+    # 2. Subscriber Metadata Block
+    emp_code = xml_escape(str(h.get('empcode') or '').strip())
+    emp_name = xml_escape(str(h.get('empname') or '').strip())
+    desg_str = xml_escape(str(h.get('designation') or '').strip())
+    dept_str = xml_escape(str(h.get('department') or '').strip())
+    pfno_str = xml_escape(str(h.get('gpfno') or '').strip())
+    yr_esc = xml_escape(year_str)
+
+    subscriber_disp = f"[ {emp_code} ] {emp_name}" if emp_code else emp_name
+    meta_tbl = Table(
+        [
+            [Paragraph(f"<b>NAME OF THE SUBSCRIBER :</b>&nbsp;&nbsp;{subscriber_disp}", s_meta), ''],
+            [Paragraph(f"<b>DESIGNATION :</b>&nbsp;&nbsp;{desg_str}", s_meta), ''],
+            [
+                Paragraph(f"<b>DEPARTMENT:</b>&nbsp;&nbsp;&nbsp;&nbsp;{dept_str}", s_meta),
+                Paragraph(f"<b>YEAR :</b>&nbsp;&nbsp;{yr_esc}", s_meta),
+            ],
+            [Paragraph(f"<b>PFNO :</b>&nbsp;&nbsp;&nbsp;{pfno_str}", s_meta), ''],
+        ],
+        colWidths=[290, 462],
+    )
+    meta_tbl.setStyle(TableStyle([
+        ('SPAN', (0, 0), (1, 0)),
+        ('SPAN', (0, 1), (1, 1)),
+        ('SPAN', (0, 3), (1, 3)),
+        ('LEFTPADDING', (0, 0), (-1, -1), 2),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+        ('TOPPADDING', (0, 0), (-1, -1), 2),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+    ]))
+    story.append(meta_tbl)
+    story.append(Spacer(1, 6))
+
+    # 3. Main 11-Column GPF/CPF Statement Table (Exact 3-Row Grouped Header)
+    # Total width: 752 pt (clean landscape layout with Subscription(SUB) on a single line)
+    col_widths = [34, 66, 76, 82, 54, 60, 56, 70, 100, 74, 80]
+
+    table_data = [
+        [
+            Paragraph('S. No.', s_th),
+            Paragraph('Months', s_th),
+            Paragraph('Opening Balance', s_th),
+            Paragraph('Contribution', s_th),
+            '', '', '', '',
+            Paragraph('Refundable / Non<br/>Refundable Employee', s_th_left),
+            Paragraph('Interest', s_th),
+            Paragraph('Closing Balance', s_th),
+        ],
+        [
+            '', '',
+            Paragraph('Employee', s_th),
+            Paragraph('Employee', s_th),
+            '', '', '', '',
+            '',
+            Paragraph('Employee', s_th),
+            Paragraph('Employee', s_th),
+        ],
+        [
+            '', '', '',
+            Paragraph('Subscription(SUB)', s_th_sm),
+            Paragraph('Optional', s_th_sm),
+            Paragraph('Recovery', s_th_sm),
+            Paragraph('Arrear', s_th_sm),
+            Paragraph('Total', s_th_sm),
+            '', '', '',
+        ],
     ]
-    rows = []
+
     totals = {'sub': 0.0, 'opt': 0.0, 'rec': 0.0, 'arr': 0.0, 'tot': 0.0, 'wit': 0.0, 'int': 0.0}
     last_closing = float(h.get('OpeningBalance') or 0)
+
     for i, r in enumerate(gpf_data['grid'], 1):
         op_bal = float(r.get('op_bal') or 0)
         sub = float(r.get('sub') or 0)
@@ -266,11 +425,20 @@ def print_gpf_statement():
         tot = float(r.get('total') or 0)
         wit = float(r.get('withdrawal') or 0)
         int_amt = float(r.get('interest') or 0)
-        closing = op_bal + tot - wit + int_amt
-        rows.append([
-            str(i), r.get('month') or '',
-            f"{op_bal:.2f}", f"{sub:.2f}", f"{opt:.2f}", f"{rec:.2f}", f"{arr:.2f}",
-            f"{tot:.2f}", f"{wit:.2f}", f"{int_amt:.2f}", f"{closing:.2f}",
+        closing = float(r.get('closing')) if r.get('closing') is not None else (op_bal + tot - wit + int_amt)
+
+        table_data.append([
+            Paragraph(str(i), s_td_c),
+            Paragraph(xml_escape(str(r.get('month') or '')), s_td_m),
+            Paragraph(f"{op_bal:.2f}", s_td_r),
+            Paragraph(f"{sub:.2f}", s_td_r),
+            Paragraph(f"{opt:.2f}", s_td_r),
+            Paragraph(f"{rec:.2f}", s_td_r),
+            Paragraph(f"{arr:.2f}", s_td_r),
+            Paragraph(f"{tot:.2f}", s_td_r),
+            Paragraph(f"{wit:.2f}", s_td_r),
+            Paragraph(f"{int_amt:.2f}", s_td_r),
+            Paragraph(f"{closing:.2f}", s_td_r),
         ])
         totals['sub'] += sub
         totals['opt'] += opt
@@ -281,31 +449,62 @@ def print_gpf_statement():
         totals['int'] += int_amt
         last_closing = closing
 
-    totals_row = [
-        '', 'Total', '',
-        f"{totals['sub']:.2f}", f"{totals['opt']:.2f}", f"{totals['rec']:.2f}", f"{totals['arr']:.2f}",
-        f"{totals['tot']:.2f}", f"{totals['wit']:.2f}", f"{totals['int']:.2f}", f"{last_closing:.2f}",
-    ]
-    pdf_buf = generate_crystal_pdf(
-        title='STATEMENT OF GPF / CPF / NPS ACCOUNT',
-        subtitle=f"FINANCIAL YEAR : {year_str}",
-        filters_meta=[
-            ('Subscriber', f"[{h.get('empcode', '')}] {h.get('empname', '')}"),
-            ('Designation', h.get('designation') or '-'),
-            ('Department', h.get('department') or '-'),
-            ('Account / PF No.', h.get('gpfno') or '-'),
-        ],
-        headers=headers,
-        rows=rows,
-        totals_row=totals_row,
-        landscape_mode=True,
-        right_align_cols={2, 3, 4, 5, 6, 7, 8, 9, 10},
-        signature_labels=['Prepared By', 'Checked By', 'Accounts Officer (GPF/CPF)'],
-    )
+    # Final Total Row
+    table_data.append([
+        Paragraph('Total', s_tot_c),
+        '',
+        '',
+        Paragraph(f"{totals['sub']:.2f}", s_tot_r),
+        Paragraph(f"{totals['opt']:.2f}", s_tot_r),
+        Paragraph(f"{totals['rec']:.2f}", s_tot_r),
+        Paragraph(f"{totals['arr']:.2f}", s_tot_r),
+        Paragraph(f"{totals['tot']:.2f}", s_tot_r),
+        Paragraph(f"{totals['wit']:.2f}", s_tot_r),
+        Paragraph(f"{totals['int']:.2f}", s_tot_r),
+        Paragraph(f"{last_closing:,.2f}", s_tot_r),
+    ])
+
+    last_idx = len(table_data) - 1
+    grid_tbl = Table(table_data, colWidths=col_widths, repeatRows=3)
+    grid_tbl.setStyle(TableStyle([
+        # Header spans
+        ('SPAN', (0, 0), (0, 2)),
+        ('SPAN', (1, 0), (1, 2)),
+        ('SPAN', (2, 1), (2, 2)),
+        ('SPAN', (3, 0), (7, 0)),
+        ('SPAN', (3, 1), (7, 1)),
+        ('SPAN', (8, 0), (8, 2)),
+        ('SPAN', (9, 1), (9, 2)),
+        ('SPAN', (10, 1), (10, 2)),
+        # Total row span
+        ('SPAN', (0, last_idx), (1, last_idx)),
+        # Crisp black borders matching live Crystal Report
+        ('GRID', (0, 0), (-1, -1), 0.75, colors.black),
+        ('BOX', (0, 0), (-1, -1), 0.9, colors.black),
+        # Vertical alignment & padding
+        ('VALIGN', (0, 0), (-1, 2), 'MIDDLE'),
+        ('VALIGN', (8, 0), (8, 2), 'TOP'),
+        ('VALIGN', (0, 3), (-1, -1), 'MIDDLE'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 3),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+        ('TOPPADDING', (0, 0), (-1, 2), 3),
+        ('BOTTOMPADDING', (0, 0), (-1, 2), 3),
+        ('TOPPADDING', (0, 3), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 3), (-1, -1), 5),
+        # Keep Refundable/Non-Refundable header neat
+        ('TOPPADDING', (8, 0), (8, 2), 5),
+        ('LEFTPADDING', (8, 0), (8, 2), 4),
+    ]))
+    story.append(grid_tbl)
+
+    doc.build(story)
+    buf.seek(0)
+
     fname = safe_filename(f"GPF_Statement_{h.get('empcode', 'EMP')}.pdf", default="GPF_Statement.pdf", ext=".pdf")
-    response = make_response(pdf_buf.getvalue())
+    response = make_response(buf.getvalue())
     response.headers['Content-Type'] = 'application/pdf'
     response.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, private, max-age=0'
     return response
 
 
@@ -872,8 +1071,9 @@ def ltc_apply():
 
     if request.method == 'POST':
         try:
+            is_update = bool(safe_int(request.form.get('edit_id'), 0, 1, 99999999))
             PortalExtModel.save_ltc_application(request.form, emp_id)
-            flash("LTC application submitted successfully.", "success")
+            flash("LTC application updated successfully." if is_update else "LTC application submitted successfully.", "success")
         except ValueError as ve:
             flash(str(ve), "warning")
         except Exception:
@@ -884,20 +1084,23 @@ def ltc_apply():
     profile = EmployeePortalModel.get_full_profile(emp_id)
     blocks = PortalExtModel.get_ltc_blocks()
     applications = PortalExtModel.get_ltc_applications(emp_id)
-    history = PortalExtModel.get_ltc_history(emp_id)
+    edit_id = safe_int(request.args.get('edit_id'), 0, 1, 99999999)
+    edit_rec = next((a for a in applications if int(a.get('Pk_applyid') or 0) == edit_id), None) if edit_id else None
+    active_block = next((b['id'] for b in blocks if b.get('active')), (blocks[0]['id'] if blocks else None))
     months = [
         {'id': i, 'name': n}
         for i, n in enumerate(["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"])
         if i > 0
     ]
-    years = list(range(datetime.now().year + 1, 1988, -1))
+    years = list(range(max(datetime.now().year + 1, 2027), 1988, -1))
     return render_template(
         'hrms/ltc_apply.html',
         emp=emp,
         profile=profile,
         blocks=blocks,
         applications=applications,
-        history=history,
+        edit_rec=edit_rec,
+        active_block=active_block,
         months=months,
         years=years,
         current_month=datetime.now().month,

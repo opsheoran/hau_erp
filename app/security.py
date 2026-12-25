@@ -308,9 +308,16 @@ def apply_owasp_headers(response, path=''):
         "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://code.jquery.com; "
         "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self';"
     )
-    # Prevent browser/proxy caching of sensitive personal/financial/authenticated screens
-    sensitive_prefixes = ('/hrms/', '/leave/', '/payroll/', '/auth/', '/establishment/', '/umm/', '/attendance/', '/fee/', '/research/', '/tax/', '/rti/', '/farm/')
-    if any(path.startswith(p) for p in sensitive_prefixes) or path == '/':
+    # Prevent browser/proxy caching of sensitive personal/financial/authenticated screens & dynamic PDFs
+    sensitive_prefixes = (
+        '/hrms/', '/leave/', '/payroll/', '/auth/', '/establishment/', '/umm/',
+        '/attendance/', '/fee/', '/research/', '/tax/', '/rti/', '/farm/',
+        '/student/', '/academics/', '/examination/', '/pre_exam/',
+    )
+    if (
+        (any(path.startswith(p) for p in sensitive_prefixes) or path == '/' or response.mimetype == 'application/pdf')
+        and not path.startswith('/static/')
+    ):
         response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, private, max-age=0'
         response.headers['Pragma'] = 'no-cache'
         response.headers['Expires'] = '0'

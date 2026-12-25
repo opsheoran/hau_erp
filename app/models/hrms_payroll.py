@@ -1825,7 +1825,7 @@ class HrmsPayrollModel:
                        FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(MAX)'), 1, 1, ''), '') AS dept_ids_csv
             FROM Sal_DDO_Dept_Map_Mst M
             LEFT JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
-            ORDER BY M.pk_ddmid DESC
+            ORDER BY M.pk_ddmid ASC
         """)
 
     @staticmethod
@@ -2183,7 +2183,7 @@ class HrmsPayrollModel:
             LEFT JOIN SAL_Employee_Mst E ON E.pk_empid = AO.fk_empid
             {where}
             ORDER BY CASE WHEN Q.isallotted = 1 OR E.empcode IS NOT NULL THEN 0 ELSE 1 END,
-                     Q.quarterno, Q.pk_quarterid
+                     ISNULL(QC.category, ''), Q.quarterno, Q.pk_quarterid
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """, params)
         return rows, int(total)
@@ -2484,7 +2484,7 @@ class HrmsPayrollModel:
         order_by = sort_map.get(safe_str(filters.get('sort_by'), 30), 'E.manualempcode, E.empcode')
 
         sql = f"""
-            SELECT TOP 1000 E.pk_empid AS id,
+            SELECT E.pk_empid AS id,
                    ISNULL(E.empcode, '') AS empcode,
                    ISNULL(E.empname, '') AS empname,
                    ISNULL(DDO.Description, '') AS ddo,
@@ -2671,7 +2671,7 @@ class HrmsPayrollModel:
                 FROM Employee_GPF_Optional_Share
                 WHERE fk_finid = ? AND Status = 1
             )
-            SELECT TOP 1000 E.pk_empid AS id,
+            SELECT E.pk_empid AS id,
                    ISNULL(E.empcode, '') AS empcode,
                    ISNULL(E.empname, '') AS empname,
                    ISNULL(DP.description, '') AS department,
@@ -2685,7 +2685,7 @@ class HrmsPayrollModel:
             LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
             LEFT JOIN CurShare CS ON CS.fk_empid = E.pk_empid AND CS.rn = 1
             {where}
-            ORDER BY E.empname, E.empcode
+            ORDER BY E.empcode ASC
         """
         return DB.fetch_all(sql, params)
 
@@ -2761,9 +2761,8 @@ class HrmsPayrollModel:
         manual_code = safe_str(filters.get('manual_emp_code'), 25)
         emp_name = safe_str(filters.get('emp_name'), 50)
         pf_no = safe_str(filters.get('pf_no'), 50)
-        has_filter = any((emp_code, manual_code, emp_name, pf_no))
         sql = """
-            SELECT TOP 500 E.pk_empid AS id,
+            SELECT E.pk_empid AS id,
                    ISNULL(E.empcode, '') AS empcode,
                    ISNULL(E.manualempcode, '') AS manualempcode,
                    ISNULL(E.empname, '') AS empname,
@@ -2778,11 +2777,10 @@ class HrmsPayrollModel:
             LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
             LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
-            WHERE 1=1
+            WHERE ISNULL(E.employeeleftstatus, 'N') = 'Y'
+              AND ISNULL(E.FMAapproval, 0) = 0
         """
         params = []
-        if not has_filter:
-            sql += " AND ISNULL(E.employeeleftstatus, 'N') <> 'Y'"
         if emp_code:
             sql += " AND E.empcode LIKE ?"
             params.append(f"%{emp_code}%")
@@ -2798,7 +2796,7 @@ class HrmsPayrollModel:
                 WHERE G2.fk_empid = E.pk_empid AND G2.gpfno LIKE ?
             )"""
             params.append(f"%{pf_no}%")
-        sql += " ORDER BY E.empname, E.empcode"
+        sql += " ORDER BY E.empcode ASC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -3011,7 +3009,7 @@ class HrmsPayrollModel:
     def save_loan_transaction(data, user_id):
         pk_id = safe_str(data.get('pk_id'), 25)
         eid = safe_str(data.get('emp_id'), 25)
-        hid = safe_int(data.get('head_id'), 0)
+        hid = safe_int(data.get('head_id') or data.get('head_id_hidden'), 0)
         lnid = safe_str(data.get('loan_nature_id') or data.get('loan_nature_id_hidden'), 25)
         city_id = safe_str(data.get('city_id'), 25)
         bank_id = safe_str(data.get('bank_id'), 25) or None
@@ -3302,7 +3300,7 @@ class HrmsPayrollModel:
             LEFT JOIN SAL_Head_Mst H ON M.fk_headid = H.pk_headid
             LEFT JOIN SAL_LoanOrder_Mst O ON M.fk_loanorderid = O.pk_loanorderid
             WHERE M.fk_empid = ?
-            ORDER BY H.shortdesc, M.ldated ASC, M.pk_lid ASC
+            ORDER BY H.shortdesc, M.ldated DESC, M.pk_lid DESC
         """, [eid])
         emp['loans'] = loans
         return emp
@@ -3444,7 +3442,7 @@ class HrmsPayrollModel:
         pk_id = safe_int(data.get('pk_id'), 0)
         eid = safe_str(data.get('emp_id'), 25)
         lid = safe_str(data.get('loan_id'), 25)
-        hid = safe_int(data.get('head_id'), 0)
+        hid = safe_int(data.get('head_id') or data.get('head_id_hidden'), 0)
         month_id = safe_int(data.get('month_id'), 0, 1, 12)
         year_id = safe_int(data.get('year_id'), 0, 1900, 2100)
         dated = safe_date_iso(data.get('dated'))
@@ -3709,7 +3707,7 @@ class HrmsPayrollModel:
     def save_insurance(data, user_id):
         pk_id = safe_str(data.get('pk_id'), 25)
         eid = safe_str(data.get('emp_id'), 25)
-        hid = safe_int(data.get('head_id'), 0)
+        hid = safe_int(data.get('head_id') or data.get('head_id_hidden'), 0)
         policy = safe_str(data.get('policy_no'), 15)
         inst = safe_float(data.get('monthly_inst'), -1.0, 0.0, 999999.0)
         tot = safe_float(data.get('total_contrib'), 0.0, 0.0, 99999999.0)
@@ -5276,8 +5274,7 @@ class HrmsPayrollModel:
         salary_type = 'S' if (filters.get('salary_type') or 'R').upper() == 'S' else 'R'
 
         sql = """
-            SELECT TOP 1000
-                   E.pk_empid, E.empcode, ISNULL(E.manualempcode, '') AS manualempcode, E.empname,
+            SELECT E.pk_empid, E.empcode, ISNULL(E.manualempcode, '') AS manualempcode, E.empname,
                    ISNULL(L.locname, '') AS location_name,
                    ISNULL(DP.description, '') AS department,
                    ISNULL(D.designation, '') AS designation,
@@ -5308,6 +5305,8 @@ class HrmsPayrollModel:
         """
         params = [month, year, salary_no]
 
+        if schemewise:
+            sql += " AND ISNULL(E.fk_anc_child, 0) > 0"
         if salary_type == 'S':
             sql += " AND (ISNULL(E.stopsalary, 0) = 1 OR S.stopsalary = 'Y')"
         else:
@@ -5355,7 +5354,7 @@ class HrmsPayrollModel:
                 sql += " AND ISNULL(S.fk_anc, E.fk_anc) = ?"
                 params.append(sc)
 
-        sql += " ORDER BY E.empname, E.empcode"
+        sql += " ORDER BY E.empcode ASC"
         rows = DB.fetch_all(sql, params)
 
         not_processed, processed, locked = [], [], []
@@ -7655,25 +7654,73 @@ class HrmsPayrollModel:
                 month, year = latest['fk_monthId'], latest['fk_yearId']
         if is_arrear:
             rows = DB.fetch_all("""
-                SELECT ISNULL(DDO.Description, A.fk_ddoid) AS ddo, COUNT(*) AS emp_count,
-                       SUM(ISNULL(A.GrossTotal,0)) AS gross_total, SUM(ISNULL(A.TotalDeductions,0)) AS ded_total,
-                       SUM(ISNULL(A.NetPay,0)) AS net_total, SUM(CASE WHEN ISNULL(A.locked,0)=1 THEN 1 ELSE 0 END) AS locked_count
-                FROM SAL_Employee_Arrear_Mst A
-                LEFT JOIN DDO_Mst DDO ON A.fk_ddoid = DDO.pk_ddoid
-                WHERE A.fk_monthId = ? AND A.fk_yearId = ?
-                GROUP BY ISNULL(DDO.Description, A.fk_ddoid)
-                ORDER BY ddo
+                SELECT ISNULL(DDO.Code, '') AS code,
+                       ISNULL(DDO.Description, '') AS ddo,
+                       ISNULL(E_AGG.total_emp, 0) AS total_emp,
+                       ISNULL(A_AGG.processed, 0) AS processed,
+                       CAST(ISNULL(A_AGG.amount_paid, 0) AS FLOAT) AS amount_paid,
+                       CASE WHEN ISNULL(E_AGG.total_emp, 0) > ISNULL(A_AGG.processed, 0)
+                            THEN ISNULL(E_AGG.total_emp, 0) - ISNULL(A_AGG.processed, 0) ELSE 0 END AS pending,
+                       ISNULL(A_AGG.processed, 0) AS emp_count,
+                       CAST(ISNULL(A_AGG.gross_total, 0) AS FLOAT) AS gross_total,
+                       CAST(ISNULL(A_AGG.ded_total, 0) AS FLOAT) AS ded_total,
+                       CAST(ISNULL(A_AGG.amount_paid, 0) AS FLOAT) AS net_total,
+                       ISNULL(A_AGG.locked_count, 0) AS locked_count
+                FROM DDO_Mst DDO
+                LEFT JOIN (
+                    SELECT fk_ddoid, COUNT(*) AS total_emp
+                    FROM SAL_Employee_Mst
+                    WHERE ISNULL(employeeleftstatus, 'N') = 'N'
+                    GROUP BY fk_ddoid
+                ) E_AGG ON E_AGG.fk_ddoid = DDO.pk_ddoid
+                LEFT JOIN (
+                    SELECT fk_ddoid, COUNT(*) AS processed,
+                           SUM(ISNULL(GrossTotal, 0)) AS gross_total,
+                           SUM(ISNULL(TotalDeductions, 0)) AS ded_total,
+                           SUM(ISNULL(NetPay, 0)) AS amount_paid,
+                           SUM(CASE WHEN ISNULL(locked, 0) = 1 THEN 1 ELSE 0 END) AS locked_count
+                    FROM SAL_Employee_Arrear_Mst
+                    WHERE fk_monthId = ? AND fk_yearId = ?
+                    GROUP BY fk_ddoid
+                ) A_AGG ON A_AGG.fk_ddoid = DDO.pk_ddoid
+                WHERE ISNULL(E_AGG.total_emp, 0) > 0 OR ISNULL(A_AGG.processed, 0) > 0
+                ORDER BY CASE WHEN TRY_CAST(DDO.Code AS INT) IS NULL THEN 1 ELSE 0 END,
+                         TRY_CAST(DDO.Code AS INT), DDO.Code, DDO.Description
             """, [month, year])
         else:
             rows = DB.fetch_all("""
-                SELECT ISNULL(DDO.Description, S.fk_ddoid) AS ddo, COUNT(*) AS emp_count,
-                       SUM(ISNULL(S.EarnGross,0)) AS gross_total, SUM(ISNULL(S.TotalDeductions,0)) AS ded_total,
-                       SUM(ISNULL(S.NetPay,0)) AS net_total, SUM(CASE WHEN ISNULL(S.locked,0)=1 THEN 1 ELSE 0 END) AS locked_count
-                FROM SAL_Salary_Master S
-                LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-                WHERE S.fk_monthId = ? AND S.fk_yearId = ?
-                GROUP BY ISNULL(DDO.Description, S.fk_ddoid)
-                ORDER BY ddo
+                SELECT ISNULL(DDO.Code, '') AS code,
+                       ISNULL(DDO.Description, '') AS ddo,
+                       ISNULL(E_AGG.total_emp, 0) AS total_emp,
+                       ISNULL(S_AGG.processed, 0) AS processed,
+                       CAST(ISNULL(S_AGG.amount_paid, 0) AS FLOAT) AS amount_paid,
+                       CASE WHEN ISNULL(E_AGG.total_emp, 0) > ISNULL(S_AGG.processed, 0)
+                            THEN ISNULL(E_AGG.total_emp, 0) - ISNULL(S_AGG.processed, 0) ELSE 0 END AS pending,
+                       ISNULL(S_AGG.processed, 0) AS emp_count,
+                       CAST(ISNULL(S_AGG.gross_total, 0) AS FLOAT) AS gross_total,
+                       CAST(ISNULL(S_AGG.ded_total, 0) AS FLOAT) AS ded_total,
+                       CAST(ISNULL(S_AGG.amount_paid, 0) AS FLOAT) AS net_total,
+                       ISNULL(S_AGG.locked_count, 0) AS locked_count
+                FROM DDO_Mst DDO
+                LEFT JOIN (
+                    SELECT fk_ddoid, COUNT(*) AS total_emp
+                    FROM SAL_Employee_Mst
+                    WHERE ISNULL(employeeleftstatus, 'N') = 'N'
+                    GROUP BY fk_ddoid
+                ) E_AGG ON E_AGG.fk_ddoid = DDO.pk_ddoid
+                LEFT JOIN (
+                    SELECT fk_ddoid, COUNT(*) AS processed,
+                           SUM(ISNULL(EarnGross, 0)) AS gross_total,
+                           SUM(ISNULL(TotalDeductions, 0)) AS ded_total,
+                           SUM(ISNULL(NetPay, 0)) AS amount_paid,
+                           SUM(CASE WHEN ISNULL(locked, 0) = 1 THEN 1 ELSE 0 END) AS locked_count
+                    FROM SAL_Salary_Master
+                    WHERE fk_monthId = ? AND fk_yearId = ?
+                    GROUP BY fk_ddoid
+                ) S_AGG ON S_AGG.fk_ddoid = DDO.pk_ddoid
+                WHERE ISNULL(E_AGG.total_emp, 0) > 0 OR ISNULL(S_AGG.processed, 0) > 0
+                ORDER BY CASE WHEN TRY_CAST(DDO.Code AS INT) IS NULL THEN 1 ELSE 0 END,
+                         TRY_CAST(DDO.Code AS INT), DDO.Code, DDO.Description
             """, [month, year])
         return rows, month, year
 
@@ -9909,7 +9956,7 @@ class HrmsPayrollModel:
     def search_gratuity_bills_live(sfilters, is_arrear=False):
         bill_type_id = 32 if is_arrear else 25
         sql = """
-            SELECT TOP 100 B.Pk_BillId AS id,
+            SELECT B.Pk_BillId AS id,
                    CASE WHEN B.BillDate IS NOT NULL THEN CONVERT(VARCHAR(10), B.BillDate, 103) ELSE '' END AS bill_date,
                    ISNULL(B.AutogenerateBillNo, B.ManualBillNo) AS bill_no,
                    ISNULL(B.ManualBillNo, '') AS manual_bill_no,
@@ -9931,8 +9978,9 @@ class HrmsPayrollModel:
             sql += " AND B.BillDate <= ?"
             params.append(tdt)
         if safe_str(sfilters.get('s_ddo_id'), 25):
-            sql += " AND B.Fk_ddoId = ?"
-            params.append(safe_str(sfilters.get('s_ddo_id'), 25))
+            sddo = safe_str(sfilters.get('s_ddo_id'), 25)
+            sql += " AND (B.fk_APPDDOID = ? OR B.Fk_ddoId = ?)"
+            params.extend([sddo, sddo])
         if safe_int(sfilters.get('s_sub_dept_id'), 0) > 0:
             sql += " AND B.Fk_SectorId = ?"
             params.append(safe_int(sfilters.get('s_sub_dept_id'), 0))
@@ -9943,8 +9991,9 @@ class HrmsPayrollModel:
             sql += " AND B.Fk_Anc = ?"
             params.append(safe_int(sfilters.get('s_scheme_id'), 0))
         if safe_int(sfilters.get('s_soe_id'), 0) > 0:
-            sql += " AND B.Fk_BudgetHeadId = ?"
-            params.append(safe_int(sfilters.get('s_soe_id'), 0))
+            ssoe = safe_int(sfilters.get('s_soe_id'), 0)
+            sql += " AND (B.Fk_BudgetHeadId = ? OR EXISTS (SELECT 1 FROM Acct_BillBudgetHead_Trn BT WHERE BT.fk_billid = B.Pk_BillId AND BT.fk_budgetheadid = ?))"
+            params.extend([ssoe, ssoe])
         if safe_str(sfilters.get('s_manual_bill'), 100):
             sql += " AND B.ManualBillNo LIKE ?"
             params.append(f"%{safe_str(sfilters.get('s_manual_bill'), 100)}%")
@@ -9954,7 +10003,7 @@ class HrmsPayrollModel:
         if safe_str(sfilters.get('s_bill_amt'), 20):
             sql += " AND B.BillAmount = ?"
             params.append(safe_float(sfilters.get('s_bill_amt'), 0.0))
-        sql += " ORDER BY B.BillDate DESC, B.CreateBillDate DESC"
+        sql += " ORDER BY B.BillDate ASC, B.AutogenerateBillNo ASC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -9969,7 +10018,11 @@ class HrmsPayrollModel:
                    CASE WHEN VideDate IS NOT NULL THEN CONVERT(VARCHAR(10), VideDate, 103) ELSE '' END AS vide_date,
                    ISNULL(Fk_ddoId, '') AS budget_ddo_id, ISNULL(CAST(Fk_SectorId AS VARCHAR(20)), '') AS sub_dept_id,
                    ISNULL(Fk_FundId, '') AS fund_id, ISNULL(CAST(Fk_Anc AS VARCHAR(20)), '') AS scheme_id,
-                   ISNULL(CAST(Fk_BudgetHeadId AS VARCHAR(20)), '') AS soe_id,
+                   COALESCE(
+                       CAST(Fk_BudgetHeadId AS VARCHAR(20)),
+                       (SELECT TOP 1 CAST(BT.fk_budgetheadid AS VARCHAR(20)) FROM Acct_BillBudgetHead_Trn BT WHERE BT.fk_billid = Acct_Bill_Master.Pk_BillId),
+                       ''
+                   ) AS soe_id,
                    ISNULL(AccordedBy, '') AS sanction_by, ISNULL(VideNo, '') AS vide_no,
                    ISNULL(ManualVoucherNo, '') AS sub_voucher_no, ISNULL(InFavourOf, '') AS in_favour_of,
                    ISNULL(fk_APPDDOID, ISNULL(Fk_ddoId, '')) AS bill_ddo_id,
@@ -9981,16 +10034,25 @@ class HrmsPayrollModel:
         if not mst:
             return None
         emps = DB.fetch_all("""
-            SELECT G.fk_empid, ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS manualempcode,
-                   ISNULL(E.empname, '') AS empname, ISNULL(DS.designation, '') AS designation,
-                   ISNULL(BK.bankname, '') AS bank_name, ISNULL(E.bankaccountno, '') AS account_no,
+            SELECT G.fk_empid,
+                   COALESCE(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), NULLIF(LTRIM(RTRIM(E.empcode)), ''), NULLIF(LTRIM(RTRIM(P.manualempcode)), ''), G.fk_empid) AS manualempcode,
+                   COALESCE(NULLIF(LTRIM(RTRIM(E.empname)), ''), NULLIF(LTRIM(RTRIM(P.empname)), ''), '') AS empname,
+                   ISNULL(DS.designation, '') AS designation,
+                   ISNULL(BK.bankname, '') AS bank_name,
+                   COALESCE(NULLIF(LTRIM(RTRIM(E.bankaccountno)), ''), NULLIF(LTRIM(RTRIM(P.bankacno)), ''), '') AS account_no,
                    CAST(ISNULL(G.amount, 0) AS FLOAT) AS amount,
                    CAST(ISNULL(G.Tobe_PaidGratuity, 0) AS FLOAT) AS tobe_paid,
                    CAST(ISNULL(G.Already_PaidGratuity, 0) AS FLOAT) AS already_paid
             FROM SAL_Gratuity_bill_dtl G
-            INNER JOIN SAL_Employee_Mst E ON E.pk_empid = G.fk_empid
-            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-            LEFT JOIN SAL_Bank_Mst BK ON E.fk_bankid = BK.pk_bankid
+            LEFT JOIN SAL_Employee_Mst E ON E.pk_empid = G.fk_empid
+            OUTER APPLY (
+                SELECT TOP 1 P1.manualempcode, P1.empname, P1.fk_desgid, P1.fk_bankid, P1.bankacno
+                FROM PEN_Employee_Mst P1
+                WHERE P1.fk_empid = G.fk_empid OR P1.pk_penempid = G.fk_empid
+                ORDER BY CASE WHEN P1.fk_empid = G.fk_empid THEN 0 ELSE 1 END, P1.pk_penempid DESC
+            ) P
+            LEFT JOIN SAL_Designation_Mst DS ON COALESCE(E.fk_desgid, P.fk_desgid) = DS.pk_desgid
+            LEFT JOIN SAL_Bank_Mst BK ON COALESCE(E.fk_bankid, P.fk_bankid) = BK.pk_bankid
             WHERE G.fk_BillId = ?
             ORDER BY G.pk_grtId
         """, [bid])
@@ -10409,7 +10471,7 @@ class HrmsPayrollModel:
     @staticmethod
     def search_ltc_bills_live(sfilters):
         sql = """
-            SELECT TOP 100 L.pk_billid AS id, L.fk_accbillid,
+            SELECT L.pk_billid AS id, L.fk_accbillid,
                    CASE WHEN B.BillDate IS NOT NULL THEN CONVERT(VARCHAR(10), B.BillDate, 103) ELSE CONVERT(VARCHAR(10), L.dated, 103) END AS bill_date,
                    ISNULL(B.AutogenerateBillNo, L.billno) AS bill_no,
                    CAST(ISNULL(B.GrossBillAmount, ISNULL(L.Basic,0)+ISNULL(L.GP,0)+ISNULL(L.DA,0)) AS FLOAT) AS gross_amt,
@@ -10431,19 +10493,70 @@ class HrmsPayrollModel:
             sql += " AND ISNULL(B.BillDate, L.dated) <= ?"
             params.append(tdt)
         if safe_str(sfilters.get('s_ddo_id'), 25):
-            sql += " AND ISNULL(B.Fk_ddoId, L.fk_ddoid) = ?"
-            params.append(safe_str(sfilters.get('s_ddo_id'), 25))
+            sddo = safe_str(sfilters.get('s_ddo_id'), 25)
+            sql += " AND (ISNULL(B.Fk_ddoId, L.fk_ddoid) = ? OR ISNULL(B.fk_APPDDOID, '') = ?)"
+            params.extend([sddo, sddo])
+        if safe_int(sfilters.get('s_sub_dept_id'), 0) > 0:
+            sql += " AND B.Fk_SectorId = ?"
+            params.append(safe_int(sfilters.get('s_sub_dept_id'), 0))
         if safe_str(sfilters.get('s_fund_id'), 25):
             sql += " AND ISNULL(B.Fk_FundId, L.fk_fundid) = ?"
             params.append(safe_str(sfilters.get('s_fund_id'), 25))
+        if safe_int(sfilters.get('s_scheme_id'), 0) > 0:
+            sql += " AND B.Fk_Anc = ?"
+            params.append(safe_int(sfilters.get('s_scheme_id'), 0))
+        if safe_int(sfilters.get('s_soe_id'), 0) > 0:
+            ssoe = safe_int(sfilters.get('s_soe_id'), 0)
+            sql += " AND (B.Fk_BudgetHeadId = ? OR EXISTS (SELECT 1 FROM Acct_BillBudgetHead_Trn BT WHERE BT.fk_billid = B.Pk_BillId AND BT.fk_budgetheadid = ?))"
+            params.extend([ssoe, ssoe])
         if safe_str(sfilters.get('s_bill_no'), 100):
             sql += " AND ISNULL(B.AutogenerateBillNo, L.billno) LIKE ?"
             params.append(f"%{safe_str(sfilters.get('s_bill_no'), 100)}%")
         if safe_str(sfilters.get('s_manual_bill'), 100):
             sql += " AND ISNULL(B.ManualBillNo, L.manualbillno) LIKE ?"
             params.append(f"%{safe_str(sfilters.get('s_manual_bill'), 100)}%")
+        if safe_str(sfilters.get('s_bill_amt'), 20):
+            sql += " AND ISNULL(B.BillAmount, 0) = ?"
+            params.append(safe_float(sfilters.get('s_bill_amt'), 0.0))
         sql += " ORDER BY ISNULL(B.BillDate, L.dated) DESC, L.pk_billid DESC"
         return DB.fetch_all(sql, params)
+
+    @staticmethod
+    def get_ltc_bill_detail(ltc_bill_id):
+        lid = safe_str(ltc_bill_id, 25)
+        if not lid:
+            return None
+        row = DB.fetch_one("""
+            SELECT L.pk_billid, L.fk_accbillid,
+                   ISNULL(B.AutogenerateBillNo, L.billno) AS billno,
+                   CASE WHEN B.BillDate IS NOT NULL THEN CONVERT(VARCHAR(10), B.BillDate, 103)
+                        WHEN L.dated IS NOT NULL THEN CONVERT(VARCHAR(10), L.dated, 103) ELSE '' END AS bill_date,
+                   ISNULL(L.fk_controllingid, '') AS controlling_id,
+                   ISNULL(B.fk_APPDDOID, ISNULL(L.fk_ddoid, '')) AS bill_ddo_id,
+                   ISNULL(B.Fk_ddoId, ISNULL(L.fk_ddoid, '')) AS budget_ddo_id,
+                   ISNULL(CAST(B.Fk_SectorId AS VARCHAR(20)), '') AS sub_dept_id,
+                   ISNULL(B.Fk_FundId, ISNULL(L.fk_fundid, '')) AS fund_id,
+                   ISNULL(CAST(B.Fk_Anc AS VARCHAR(20)), '') AS scheme_id,
+                   COALESCE(
+                       CAST(B.Fk_BudgetHeadId AS VARCHAR(20)),
+                       (SELECT TOP 1 CAST(BT.fk_budgetheadid AS VARCHAR(20)) FROM Acct_BillBudgetHead_Trn BT WHERE BT.fk_billid = B.Pk_BillId),
+                       ''
+                   ) AS soe_id,
+                   ISNULL(L.fk_monthId, B.Fk_MonthId) AS month,
+                   ISNULL(L.fk_yearId, B.Fk_YearId) AS year,
+                   ISNULL(B.InFavourOf, '') AS in_favour_bank,
+                   ISNULL(B.ManualVoucherNo, '') AS sub_voucher_no,
+                   ISNULL(B.Remarks, '') AS remarks,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.Basic, 0)) FROM SAL_LTCApply_Trn T WHERE T.fk_billid = L.pk_billid), ISNULL(L.Basic, 0)) AS FLOAT) AS basic,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.GP, 0)) FROM SAL_LTCApply_Trn T WHERE T.fk_billid = L.pk_billid), ISNULL(L.GP, 0)) AS FLOAT) AS gp,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.DA, 0)) FROM SAL_LTCApply_Trn T WHERE T.fk_billid = L.pk_billid), ISNULL(L.DA, 0)) AS FLOAT) AS ada,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.IT, 0)) FROM SAL_LTCApply_Trn T WHERE T.fk_billid = L.pk_billid), ISNULL(L.IT, 0)) AS FLOAT) AS it_amt,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.Total, 0)) FROM SAL_LTCApply_Trn T WHERE T.fk_billid = L.pk_billid), ISNULL(B.BillAmount, 0)) AS FLOAT) AS net_pay
+            FROM SAL_LTC_Bill_Mst L
+            LEFT JOIN Acct_Bill_Master B ON B.Pk_BillId = L.fk_accbillid
+            WHERE L.pk_billid = ?
+        """, [lid])
+        return row
 
     @staticmethod
     def undo_submit_ltc_bill(ltc_bill_id, user_id):
@@ -10927,43 +11040,96 @@ class HrmsPayrollModel:
 
     @staticmethod
     def search_pl_bills_live(sfilters, is_arrear=False):
-        arr_val = 1 if is_arrear else 0
         sql = """
-            SELECT TOP 100 B.pk_billid AS id,
-                   CASE WHEN B.dated IS NOT NULL THEN CONVERT(VARCHAR(10), B.dated, 103) ELSE '' END AS bill_date,
+            SELECT B.pk_billid AS id,
+                   CASE WHEN A.BillDate IS NOT NULL THEN CONVERT(VARCHAR(10), A.BillDate, 103)
+                        WHEN B.dated IS NOT NULL THEN CONVERT(VARCHAR(10), B.dated, 103) ELSE '' END AS bill_date,
                    ISNULL(B.billno, '') AS bill_no,
                    ISNULL(B.lock, 0) AS locked,
-                   CAST(ISNULL((SELECT SUM(ISNULL(T.totalamount, 0)) FROM SAL_Leave_Encashment_Trn T WHERE T.fk_billid = B.pk_billid), 0) AS FLOAT) AS gross_amt,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.totalamount, 0)) FROM SAL_Leave_Encashment_Trn T WHERE T.fk_billid = B.pk_billid), ISNULL(A.GrossBillAmount, 0)) AS FLOAT) AS gross_amt,
                    CAST(ISNULL((SELECT SUM(ISNULL(T.IncomeTax, 0)) FROM SAL_Leave_Encashment_Trn T WHERE T.fk_billid = B.pk_billid), 0) AS FLOAT) AS income_tax,
                    CAST(ISNULL((SELECT SUM(ISNULL(R.amount, 0)) FROM SAL_Gratuity_Recovery_dtl R WHERE R.fk_billid = B.pk_billid), 0) AS FLOAT) AS recovery_amt,
-                   CAST(ISNULL((SELECT SUM(ISNULL(T.NetPayment, 0)) FROM SAL_Leave_Encashment_Trn T WHERE T.fk_billid = B.pk_billid), 0)
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.NetPayment, 0)) FROM SAL_Leave_Encashment_Trn T WHERE T.fk_billid = B.pk_billid), ISNULL(A.BillAmount, 0))
                         - ISNULL((SELECT SUM(ISNULL(R.amount, 0)) FROM SAL_Gratuity_Recovery_dtl R WHERE R.fk_billid = B.pk_billid), 0) AS FLOAT) AS net_amt
             FROM SAL_PLEncashment_Bill_Mst B
-            WHERE ISNULL(B.isArrear, 0) = ?
+            LEFT JOIN Acct_Bill_Master A ON A.Pk_BillId = B.manualbillno
+            WHERE 1=1
         """
-        params = [arr_val]
+        params = []
         fdt = safe_date_iso(sfilters.get('s_from_date'))
         tdt = safe_date_iso(sfilters.get('s_to_date'))
         if fdt:
-            sql += " AND B.dated >= ?"
+            sql += " AND ISNULL(A.BillDate, B.dated) >= ?"
             params.append(fdt)
         if tdt:
-            sql += " AND B.dated <= ?"
+            sql += " AND ISNULL(A.BillDate, B.dated) <= ?"
             params.append(tdt)
         if safe_str(sfilters.get('s_ddo_id'), 25):
-            sql += " AND B.fk_ddoid = ?"
-            params.append(safe_str(sfilters.get('s_ddo_id'), 25))
+            sddo = safe_str(sfilters.get('s_ddo_id'), 25)
+            sql += " AND (B.fk_ddoid = ? OR ISNULL(A.Fk_ddoId, '') = ? OR ISNULL(A.fk_APPDDOID, '') = ?)"
+            params.extend([sddo, sddo, sddo])
+        if safe_int(sfilters.get('s_sub_dept_id'), 0) > 0:
+            sql += " AND A.Fk_SectorId = ?"
+            params.append(safe_int(sfilters.get('s_sub_dept_id'), 0))
         if safe_str(sfilters.get('s_fund_id'), 25):
-            sql += " AND B.fk_fundid = ?"
+            sql += " AND ISNULL(A.Fk_FundId, B.fk_fundid) = ?"
             params.append(safe_str(sfilters.get('s_fund_id'), 25))
+        if safe_int(sfilters.get('s_scheme_id'), 0) > 0:
+            sql += " AND ISNULL(A.Fk_Anc, B.fk_anc_bill) = ?"
+            params.append(safe_int(sfilters.get('s_scheme_id'), 0))
+        if safe_int(sfilters.get('s_soe_id'), 0) > 0:
+            ssoe = safe_int(sfilters.get('s_soe_id'), 0)
+            sql += " AND (A.Fk_BudgetHeadId = ? OR EXISTS (SELECT 1 FROM Acct_BillBudgetHead_Trn BT WHERE BT.fk_billid = A.Pk_BillId AND BT.fk_budgetheadid = ?))"
+            params.extend([ssoe, ssoe])
         if safe_str(sfilters.get('s_bill_no'), 100):
             sql += " AND B.billno LIKE ?"
             params.append(f"%{safe_str(sfilters.get('s_bill_no'), 100)}%")
         if safe_str(sfilters.get('s_manual_bill'), 100):
-            sql += " AND B.manualbillno LIKE ?"
+            sql += " AND ISNULL(A.ManualBillNo, B.manualbillno) LIKE ?"
             params.append(f"%{safe_str(sfilters.get('s_manual_bill'), 100)}%")
-        sql += " ORDER BY B.dated DESC, B.pk_billid DESC"
+        if safe_str(sfilters.get('s_bill_amt'), 20):
+            sql += " AND ISNULL(A.BillAmount, 0) = ?"
+            params.append(safe_float(sfilters.get('s_bill_amt'), 0.0))
+        sql += " ORDER BY CONVERT(VARCHAR(10), ISNULL(A.BillDate, B.dated), 103) ASC, B.billno ASC"
         return DB.fetch_all(sql, params)
+
+    @staticmethod
+    def get_pl_bill_detail(pl_bill_id):
+        pid = safe_str(pl_bill_id, 25)
+        if not pid:
+            return None
+        return DB.fetch_one("""
+            SELECT B.pk_billid, ISNULL(B.billno, '') AS billno,
+                   ISNULL(AH.Headcode, '') AS bud_head,
+                   ISNULL(A.ManualBillNo, '') AS manualbillno,
+                   CASE WHEN A.BillDate IS NOT NULL THEN CONVERT(VARCHAR(10), A.BillDate, 103)
+                        WHEN B.dated IS NOT NULL THEN CONVERT(VARCHAR(10), B.dated, 103) ELSE '' END AS bill_date,
+                   ISNULL(A.fk_APPDDOID, ISNULL(B.fk_ddoid, '')) AS bill_ddo_id,
+                   ISNULL(A.Fk_ddoId, '') AS budget_ddo_id,
+                   ISNULL(CAST(A.Fk_SectorId AS VARCHAR(20)), '') AS sub_dept_id,
+                   ISNULL(A.Fk_FundId, ISNULL(B.fk_fundid_bill, ISNULL(B.fk_fundid, ''))) AS fund_id,
+                   ISNULL(CAST(ISNULL(A.Fk_Anc, B.fk_anc_bill) AS VARCHAR(20)), '') AS scheme_id,
+                   COALESCE(
+                       CAST(A.Fk_BudgetHeadId AS VARCHAR(20)),
+                       (SELECT TOP 1 CAST(BT.fk_budgetheadid AS VARCHAR(20)) FROM Acct_BillBudgetHead_Trn BT WHERE BT.fk_billid = A.Pk_BillId),
+                       ''
+                   ) AS soe_id,
+                   ISNULL(B.fk_monthId, A.Fk_MonthId) AS month,
+                   ISNULL(B.fk_yearId, A.Fk_YearId) AS year,
+                   ISNULL(A.InFavourOf, '') AS in_favour_of,
+                   ISNULL(A.ManualVoucherNo, '') AS sub_voucher_no,
+                   ISNULL(A.Remarks, ISNULL(B.remarks, '')) AS remarks,
+                   ISNULL(B.lock, 0) AS locked,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.totalamount, 0)) FROM SAL_Leave_Encashment_Trn T WHERE T.fk_billid = B.pk_billid), ISNULL(A.GrossBillAmount, 0)) AS FLOAT) AS encash_amt,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.IncomeTax, 0)) FROM SAL_Leave_Encashment_Trn T WHERE T.fk_billid = B.pk_billid), 0) AS FLOAT) AS income_tax,
+                   CAST(ISNULL((SELECT SUM(ISNULL(R.amount, 0)) FROM SAL_Gratuity_Recovery_dtl R WHERE R.fk_billid = B.pk_billid), 0) AS FLOAT) AS recovery_amt,
+                   CAST(ISNULL((SELECT SUM(ISNULL(T.NetPayment, 0)) FROM SAL_Leave_Encashment_Trn T WHERE T.fk_billid = B.pk_billid), ISNULL(A.BillAmount, 0))
+                        - ISNULL((SELECT SUM(ISNULL(R.amount, 0)) FROM SAL_Gratuity_Recovery_dtl R WHERE R.fk_billid = B.pk_billid), 0) AS FLOAT) AS net_amt
+            FROM SAL_PLEncashment_Bill_Mst B
+            LEFT JOIN Acct_Bill_Master A ON A.Pk_BillId = B.manualbillno
+            LEFT JOIN Acct_HeadCode AH ON AH.pk_anc = B.fk_anc
+            WHERE B.pk_billid = ?
+        """, [pid])
 
     @staticmethod
     def delete_pl_bill(pl_bill_id, user_id):
@@ -11107,9 +11273,26 @@ class HrmsPayrollModel:
             prov_params,
         ) or 0.0)
 
+        allot_where = ["M.fk_ddoID = ?", "M.fk_fundType = ?", "M.Ukey = ?", "M.fk_finid = ?", "ISNULL(M.IsSanction, 0) = 1"]
+        allot_params = [ddo, fund, anc, fid_fin]
+        if sid:
+            allot_where.append("M.fk_SectorID = ?")
+            allot_params.append(sid)
+        if soe:
+            allot_where.append("D.fk_budgetheadid = ?")
+            allot_params.append(soe)
+        alloted = round(float(DB.fetch_scalar(
+            f"""
+            SELECT ISNULL(SUM(ISNULL(D.SanctionAmount, 0) + ISNULL(D.ReAppropriateAmount, 0)), 0)
+            FROM BMS_Budget_Mst M
+            INNER JOIN BMS_Budget_Dtl D ON D.fk_budgetID = M.pk_budgetID
+            WHERE {' AND '.join(allot_where)}
+            """,
+            allot_params,
+        ) or 0.0), 2)
+
         expense = round(float(exp_row.get('expense') or 0.0), 2)
         advance = round(float(exp_row.get('advance') or 0.0), 2)
-        alloted = 0.0
         balance = round(alloted - expense - advance - provision, 2)
         return {'alloted': alloted, 'expense': expense, 'advance': advance, 'provision': round(provision, 2), 'balance': balance}
 
@@ -11608,13 +11791,13 @@ class HrmsPayrollModel:
         return True, f"Employee FMA row updated (Bill Total: {new_tot:.2f})."
 
     @staticmethod
-    def search_special_acct_bills(sfilters, bill_type_ids):
+    def search_special_acct_bills(sfilters, bill_type_ids, order_desc=False):
         btypes = [safe_int(x, 0) for x in (bill_type_ids or []) if safe_int(x, 0) > 0]
         if not btypes:
             return []
         ph = ','.join(['?'] * len(btypes))
         sql = f"""
-            SELECT TOP 100 B.Pk_BillId AS id, B.Fk_BillTypeId AS bill_type_id,
+            SELECT B.Pk_BillId AS id, B.Fk_BillTypeId AS bill_type_id,
                    ISNULL(T.Billtype, '') AS loan_type_name,
                    CASE WHEN B.BillDate IS NOT NULL THEN CONVERT(VARCHAR(10), B.BillDate, 103) ELSE '' END AS bill_date,
                    ISNULL(B.AutogenerateBillNo, B.ManualBillNo) AS bill_no,
@@ -11664,7 +11847,7 @@ class HrmsPayrollModel:
         if s_amt > 0:
             sql += " AND B.BillAmount = ?"
             params.append(s_amt)
-        sql += " ORDER BY B.BillDate DESC, B.SNo DESC"
+        sql += " ORDER BY B.BillDate DESC, B.AutogenerateBillNo DESC" if order_desc else " ORDER BY B.BillDate ASC, B.AutogenerateBillNo ASC"
         return DB.fetch_all(sql, params)
 
     # ==========================================================================
@@ -12641,13 +12824,17 @@ class HrmsPayrollModel:
                 month, year = month or now.month, year or now.year
 
         sql = """
-            SELECT TOP 600
-                   S.pk_salid AS id,
+            SELECT S.pk_salid AS id,
                    ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
                    ISNULL(E.empname, '') AS empname,
                    ISNULL(DS.designation, '') AS designation,
                    ISNULL(DP.description, '') AS department,
                    ISNULL(DDO.Description, '') AS ddo,
+                   ISNULL(CO.description, '') AS controlling_office,
+                   CASE WHEN ISNULL(AH.HeadDescription, '') <> '' AND ISNULL(AH.Headcode, '') <> ''
+                        THEN AH.HeadDescription + ' - ' + AH.Headcode
+                        ELSE ISNULL(AH.Headcode, '') END AS scheme_label,
+                   ISNULL(PF.gpfno, ISNULL(E.pfileno, '')) AS pf_no,
                    ISNULL(BK.bankname, 'Cash / Cheque') AS bankname,
                    ISNULL(BK.IFSCCode, '') AS ifsc_code,
                    ISNULL(NULLIF(LTRIM(RTRIM(S.bankacno)), ''), ISNULL(E.bankaccountno, '')) AS bankacno,
@@ -12659,7 +12846,11 @@ class HrmsPayrollModel:
             LEFT JOIN SAL_Designation_Mst DS ON S.fk_desgid = DS.pk_desgid
             LEFT JOIN Department_Mst DP ON S.fk_deptid = DP.pk_deptid
             LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+            LEFT JOIN Sal_ControllingOffice_Mst CO ON S.fk_controllingid = CO.pk_Controllid
+            LEFT JOIN SAL_Salary_Bill_Mst SB ON S.fk_billid = SB.pk_billid
+            LEFT JOIN Acct_HeadCode AH ON COALESCE(SB.fk_anc_budgent, S.fk_anc) = AH.pk_anc
             LEFT JOIN SAL_Bank_Mst BK ON COALESCE(S.fk_bankid, E.fk_bankid) = BK.pk_bankid
+            OUTER APPLY (SELECT TOP 1 gpfno FROM gpf_employee_details G WHERE G.fk_empid = E.pk_empid ORDER BY G.PK_Id DESC) PF
             WHERE S.fk_monthId = ? AND S.fk_yearId = ?
         """
         params = [month, year]
@@ -12703,8 +12894,9 @@ class HrmsPayrollModel:
             sql += " AND S.fk_fundid = ?"
             params.append(safe_str(filters['fund_id'], 25))
         if safe_int(filters.get('scheme_id'), 0) > 0:
-            sql += " AND S.fk_anc = ?"
-            params.append(safe_int(filters['scheme_id'], 0))
+            sc_i = safe_int(filters['scheme_id'], 0)
+            sql += " AND (S.fk_anc = ? OR ISNULL(SB.fk_anc_budgent, 0) = ?)"
+            params.extend([sc_i, sc_i])
         if safe_str(filters.get('bill_id'), 25):
             sql += " AND S.fk_billid = ?"
             params.append(safe_str(filters['bill_id'], 25))
@@ -12835,9 +13027,11 @@ class HrmsPayrollModel:
             tm = tm or lm
         sql = """
             SELECT ISNULL(CL.classname, 'Unassigned') AS class_name,
+                   S.fk_monthId, S.fk_yearId,
                    COUNT(DISTINCT S.fk_empid) AS emp_count,
                    COUNT(*) AS salary_rows,
                    CAST(SUM(ISNULL(S.basic, 0)) AS FLOAT) AS total_basic,
+                   CAST(SUM(ISNULL(DA.paid_amount, 0)) AS FLOAT) AS total_da,
                    CAST(SUM(ISNULL(S.EarnGross, 0)) AS FLOAT) AS total_gross,
                    CAST(SUM(ISNULL(S.IT, 0) + ISNULL(S.CsurCharge, 0) + ISNULL(S.ECessCharge, 0)) AS FLOAT) AS total_it,
                    CAST(SUM(ISNULL(S.TotalDeductions, 0)) AS FLOAT) AS total_ded,
@@ -12845,6 +13039,7 @@ class HrmsPayrollModel:
             FROM SAL_Salary_Master S
             LEFT JOIN SAL_Designation_Mst D ON S.fk_desgid = D.pk_desgid
             LEFT JOIN SAL_Class_Mst CL ON D.fk_classId = CL.pk_classid
+            LEFT JOIN SAL_SalaryHead_Details DA ON DA.fk_salid = S.pk_salid AND DA.fk_headid = 3
             WHERE (S.fk_yearId * 100 + S.fk_monthId) BETWEEN ? AND ?
         """
         params = [fyr * 100 + fm, tyr * 100 + tm]
@@ -12863,7 +13058,7 @@ class HrmsPayrollModel:
         if safe_str(filters.get('dept_id'), 25):
             sql += " AND S.fk_deptid = ?"
             params.append(safe_str(filters['dept_id'], 25))
-        sql += " GROUP BY ISNULL(CL.classname, 'Unassigned') ORDER BY class_name"
+        sql += " GROUP BY ISNULL(CL.classname, 'Unassigned'), S.fk_monthId, S.fk_yearId ORDER BY class_name, S.fk_yearId, S.fk_monthId"
         return DB.fetch_all(sql, params), fm, tm, fyr, tyr
 
     # ==========================================================================
@@ -13906,7 +14101,7 @@ class HrmsPayrollModel:
         if bamt > 0:
             sql += " AND (B.BillAmount = ? OR B.GrossBillAmount = ?)"
             params.extend([bamt, bamt])
-        sql += " ORDER BY B.BillDate DESC, B.SNo DESC"
+        sql += " ORDER BY B.BillDate ASC, B.AutogenerateBillNo ASC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -14023,3 +14218,681 @@ class HrmsPayrollModel:
         tb = sum(r['bill_amt'] for r in raw); tt = sum(r['tax_amt'] for r in raw)
         trow = ['', 'GRAND TOTAL', f'{len(raw)} Bills', '', '', '', '', '', f'{tb:.2f}', f'{tt:.2f}']
         return cols, grows, trow, tt
+
+    # ==========================================================================
+    # LIVE DOWNLOADED REPORT DATA FETCHERS (POST DETAILS, VOUCHERS, ARREAR, YEARLY HTML)
+    # ==========================================================================
+    @staticmethod
+    def get_post_details_pdf_rows(filters):
+        where = ["1=1"]
+        params = []
+        if safe_str(filters.get('controlling_id'), 25):
+            where.append("M.fk_ControllId = ?")
+            params.append(safe_str(filters['controlling_id'], 25))
+        if safe_str(filters.get('ddo_id'), 25):
+            where.append("M.fk_ddoid = ?")
+            params.append(safe_str(filters['ddo_id'], 25))
+        if safe_str(filters.get('dept_id'), 25):
+            where.append("M.fk_deptid = ?")
+            params.append(safe_str(filters['dept_id'], 25))
+        if safe_str(filters.get('section_id'), 25):
+            where.append("M.fk_sectionid = ?")
+            params.append(safe_str(filters['section_id'], 25))
+        if safe_str(filters.get('desig_id'), 25):
+            where.append("M.fk_desigid = ?")
+            params.append(safe_str(filters['desig_id'], 25))
+        if safe_str(filters.get('grade_id'), 25):
+            where.append("M.fk_gradeid = ?")
+            params.append(safe_str(filters['grade_id'], 25))
+        if safe_str(filters.get('fund_id'), 25):
+            where.append("M.fk_fundtypeid = ?")
+            params.append(safe_str(filters['fund_id'], 25))
+        if safe_int(filters.get('scheme_id'), 0) > 0:
+            where.append("M.fk_anc = ?")
+            params.append(safe_int(filters['scheme_id'], 0))
+        et = safe_str(filters.get('emp_type'), 20).upper()
+        if et in ('U', 'TEACHING'):
+            where.append("ISNULL(CL.isTeaching, ISNULL(DS.isteaching, 0)) = 1")
+        elif et in ('N', 'NON TEACHING'):
+            where.append("ISNULL(CL.isTeaching, ISNULL(DS.isteaching, 0)) = 0")
+        w_sql = ' AND '.join(where)
+
+        raw = DB.fetch_all(f"""
+            SELECT ISNULL(DDO.Description, '') AS controlling_officer,
+                   ISNULL(DP.description, '') AS department,
+                   ISNULL(DS.designation, '') AS designation,
+                   ISNULL(SEC.description, '') AS section,
+                   ISNULL(DIS.discipline, '') AS specialization,
+                   ISNULL(M.Remarks, '') AS remarks,
+                   SUM(ISNULL(M.posts, 0)) AS total_post,
+                   ISNULL((SELECT COUNT(*) FROM SAL_Employee_Mst E
+                           WHERE E.fk_desgid = M.fk_desigid AND E.fk_ddoid = M.fk_ddoid
+                             AND ISNULL(E.fk_deptid, '') = ISNULL(M.fk_deptid, '')
+                             AND ISNULL(E.employeeleftstatus, 'N') = 'N'), 0) AS filled_post,
+                   ISNULL((SELECT COUNT(*) FROM SAL_Employee_Mst E
+                           INNER JOIN SAL_Nature_Mst N ON E.fk_natureid = N.pk_natureid
+                           WHERE E.fk_desgid = M.fk_desigid AND E.fk_ddoid = M.fk_ddoid
+                             AND ISNULL(E.fk_deptid, '') = ISNULL(M.fk_deptid, '')
+                             AND ISNULL(E.employeeleftstatus, 'N') = 'N'
+                             AND (N.nature LIKE '%Temp%' OR N.nature LIKE '%Contract%' OR N.nature LIKE '%Adhoc%')), 0) AS temp_emp
+            FROM SAL_DesignationFundType_Map M
+            LEFT JOIN DDO_Mst DDO ON M.fk_ddoid = DDO.pk_ddoid
+            LEFT JOIN Department_Mst DP ON M.fk_deptid = DP.pk_deptid
+            LEFT JOIN SAL_Designation_Mst DS ON M.fk_desigid = DS.pk_desgid
+            LEFT JOIN SAL_Class_Mst CL ON DS.fk_classId = CL.pk_classid
+            LEFT JOIN SAL_Section_Mst SEC ON M.fk_sectionid = SEC.pk_sectionid
+            LEFT JOIN SAL_Discipline_Mst DIS ON M.fk_disid = DIS.pk_disid
+            WHERE {w_sql}
+            GROUP BY DDO.Code, DDO.Description, DP.description, DS.designation, SEC.description, DIS.discipline,
+                     M.Remarks, M.fk_desigid, M.fk_ddoid, M.fk_deptid
+            ORDER BY CASE WHEN TRY_CAST(DDO.Code AS INT) IS NULL THEN 1 ELSE 0 END,
+                     TRY_CAST(DDO.Code AS INT), DDO.Description, DP.description, DS.designation
+        """, params)
+        out = []
+        for r in raw:
+            tp = int(r['total_post'] or 0)
+            fp = int(r['filled_post'] or 0)
+            out.append({
+                'controlling_officer': r['controlling_officer'],
+                'department': r['department'],
+                'designation': r['designation'],
+                'section': r['section'],
+                'specialization': r['specialization'],
+                'remarks': r['remarks'],
+                'total_post': tp,
+                'vacent': max(0, tp - fp),
+                'temp': int(r['temp_emp'] or 0),
+            })
+        return out
+
+    @staticmethod
+    def get_deduction_voucher_data(filters):
+        """Exact live voucher query for all 11 Deduction Voucher / Schedule PDF formats."""
+        month = safe_int(filters.get('month'), 0, 0, 12)
+        year = safe_int(filters.get('year'), 0, 0, 2100)
+        if not (month and year):
+            latest = DB.fetch_one("SELECT TOP 1 fk_monthId, fk_yearId FROM SAL_Salary_Master ORDER BY fk_yearId DESC, fk_monthId DESC")
+            month = month or (int(latest['fk_monthId']) if latest else datetime.now().month)
+            year = year or (int(latest['fk_yearId']) if latest else datetime.now().year)
+
+        dt_raw = safe_str(filters.get('deduction_type'), 30).upper()
+        label_to_code = {v.upper(): k for k, v in HrmsPayrollModel._DED_TYPE_LABELS.items()}
+        dt = label_to_code.get(dt_raw, dt_raw) or 'G'
+        head_id = safe_str(filters.get('head_id'), 25)
+        bill_type = safe_str(filters.get('bill_type'), 20).upper()
+        suppress_zero = str(filters.get('suppress_zero', '1')) not in ('0', 'false', 'False', '')
+
+        where = ["S.fk_monthId = ?", "S.fk_yearId = ?"]
+        params = [month, year]
+        if bill_type in ('S', 'STOP SALARY BILL'):
+            where.append("S.stopsalary = 'Y'")
+        elif bill_type in ('R', 'REGULAR BILL'):
+            where.append("ISNULL(S.stopsalary, 'N') <> 'Y'")
+        if safe_str(filters.get('emp_code'), 30):
+            ec = f"%{safe_str(filters['emp_code'], 30)}%"
+            where.append("(E.empcode LIKE ? OR ISNULL(E.manualempcode,'') LIKE ?)")
+            params.extend([ec, ec])
+        if safe_str(filters.get('emp_name'), 120):
+            where.append("E.empname LIKE ?")
+            params.append(f"%{safe_str(filters['emp_name'], 120)}%")
+        if safe_str(filters.get('controlling_id'), 25):
+            where.append("S.fk_controllingid = ?")
+            params.append(safe_str(filters['controlling_id'], 25))
+        if safe_str(filters.get('ddo_id'), 25):
+            where.append("S.fk_ddoid = ?")
+            params.append(safe_str(filters['ddo_id'], 25))
+        if safe_str(filters.get('dept_id'), 25):
+            where.append("S.fk_deptid = ?")
+            params.append(safe_str(filters['dept_id'], 25))
+        if safe_str(filters.get('bank_id'), 25):
+            where.append("S.fk_bankid = ?")
+            params.append(safe_str(filters['bank_id'], 25))
+        if safe_str(filters.get('fund_id'), 25):
+            where.append("S.fk_fundid = ?")
+            params.append(safe_str(filters['fund_id'], 25))
+        if safe_int(filters.get('scheme_id'), 0) > 0:
+            where.append("S.fk_anc = ?")
+            params.append(safe_int(filters['scheme_id'], 0))
+        if safe_str(filters.get('class_id'), 25):
+            where.append("DS.fk_classId = ?")
+            params.append(safe_str(filters['class_id'], 25))
+        if safe_str(filters.get('bill_id'), 25):
+            where.append("S.fk_billid = ?")
+            params.append(safe_str(filters['bill_id'], 25))
+        w_sql = ' AND '.join(where)
+
+        # Resolve header metadata (Controlling Office, Scheme, Bill No, TAN)
+        meta_row = DB.fetch_one(f"""
+            SELECT TOP 1
+                   ISNULL(CO.description, '') AS controlling_office,
+                   CASE WHEN ISNULL(AH.HeadDescription, '') <> '' AND ISNULL(AH.Headcode, '') <> ''
+                        THEN AH.HeadDescription + ' - ' + AH.Headcode
+                        ELSE ISNULL(AH.Headcode, '') END AS scheme_label,
+                   ISNULL(B.billno, '') AS billno,
+                   ISNULL(DDO.TANNo, '') AS tan_no
+            FROM SAL_Salary_Master S
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON S.fk_desgid = DS.pk_desgid
+            LEFT JOIN Sal_ControllingOffice_Mst CO ON S.fk_controllingid = CO.pk_Controllid
+            LEFT JOIN SAL_Salary_Bill_Mst B ON S.fk_billid = B.pk_billid
+            LEFT JOIN Acct_HeadCode AH ON COALESCE(B.fk_anc_budgent, S.fk_anc) = AH.pk_anc
+            LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+            WHERE {w_sql}
+        """, params) or {}
+
+        base_billno = meta_row.get('billno') or ''
+        month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
+                       7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
+        meta = {
+            'month_label': month_names.get(month, str(month)),
+            'year': str(year),
+            'controlling_office': meta_row.get('controlling_office') or '',
+            'scheme_label': meta_row.get('scheme_label') or '',
+            'tan_no': meta_row.get('tan_no') or '',
+            'account_bill_id': base_billno,
+            'head_name': '',
+            'is_arrear': False,
+        }
+
+        if dt in ('G', 'C', 'P'):
+            if dt == 'G':
+                h_adv, h_sub, h_opt, h_con, suf = 27, 89, 10, 149, 'GPF'
+            elif dt == 'C':
+                h_adv, h_sub, h_opt, h_con, suf = 91, 93, 125, 114, 'CPF'
+            else:
+                h_adv, h_sub, h_opt, h_con, suf = -1, 107, -1, 106, 'NPS'
+            meta['account_bill_id'] = f"{base_billno}-{suf}" if base_billno else ''
+            rows = DB.fetch_all(f"""
+                SELECT ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                       ISNULL(E.empname, '') AS empname,
+                       ISNULL(PF.gpfno, ISNULL(E.pfileno, '')) AS pf_no,
+                       CAST(ISNULL((SELECT SUM(ISNULL(SL.amount, 0)) FROM SAL_SalaryLoan_Details SL WHERE SL.fk_salid = S.pk_salid AND SL.fk_headid = {h_adv}), 0) AS FLOAT) AS pf_adv,
+                       CAST(ISNULL((SELECT SUM(ISNULL(SD.paid_amount, 0)) FROM SAL_SalaryHead_Details SD WHERE SD.fk_salid = S.pk_salid AND SD.fk_headid = {h_sub}), 0) AS FLOAT) AS pf_sub,
+                       CAST(ISNULL((SELECT SUM(ISNULL(SD.paid_amount, 0)) FROM SAL_SalaryHead_Details SD WHERE SD.fk_salid = S.pk_salid AND SD.fk_headid = {h_opt}), 0) AS FLOAT) AS pf_opt,
+                       CAST(ISNULL((SELECT SUM(ISNULL(SD.paid_amount, 0)) FROM SAL_SalaryHead_Details SD WHERE SD.fk_salid = S.pk_salid AND SD.fk_headid = {h_con}), 0) AS FLOAT) AS pf_contrib
+                FROM SAL_Salary_Master S
+                INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+                LEFT JOIN SAL_Designation_Mst DS ON S.fk_desgid = DS.pk_desgid
+                OUTER APPLY (SELECT TOP 1 gpfno, PFType FROM gpf_employee_details G WHERE G.fk_empid = E.pk_empid ORDER BY G.PK_Id DESC) PF
+                WHERE {w_sql}
+                  AND (
+                       EXISTS (SELECT 1 FROM SAL_SalaryHead_Details SD WHERE SD.fk_salid = S.pk_salid AND SD.fk_headid IN ({h_sub}, {h_opt}, {h_con}) AND ISNULL(SD.paid_amount, 0) > 0)
+                       OR EXISTS (SELECT 1 FROM SAL_SalaryLoan_Details SL WHERE SL.fk_salid = S.pk_salid AND SL.fk_headid = {h_adv} AND ISNULL(SL.amount, 0) > 0)
+                  )
+                ORDER BY E.empname
+            """, params)
+            return dt, rows, meta
+
+        if dt == 'T':
+            meta['account_bill_id'] = f"{base_billno}-INCOME TAX" if base_billno else ''
+            amt_cond = " AND (ISNULL(S.IT, 0) + ISNULL(S.CsurCharge, 0) + ISNULL(S.ECessCharge, 0)) > 0" if suppress_zero else ""
+            rows = DB.fetch_all(f"""
+                SELECT ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                       ISNULL(E.empname, '') AS empname,
+                       ISNULL(PF.gpfno, ISNULL(E.pfileno, '')) AS pf_no,
+                       ISNULL(E.panno, '') AS ref_no,
+                       CAST(ISNULL(S.IT, 0) + ISNULL(S.CsurCharge, 0) + ISNULL(S.ECessCharge, 0) AS FLOAT) AS amount
+                FROM SAL_Salary_Master S
+                INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+                LEFT JOIN SAL_Designation_Mst DS ON S.fk_desgid = DS.pk_desgid
+                OUTER APPLY (SELECT TOP 1 gpfno FROM gpf_employee_details G WHERE G.fk_empid = E.pk_empid ORDER BY G.PK_Id DESC) PF
+                WHERE {w_sql}{amt_cond}
+                ORDER BY E.empname
+            """, params)
+            return dt, rows, meta
+
+        if dt == 'I':
+            allowed = HrmsPayrollModel._DED_HEAD_MAP['I']
+            sel_hid = safe_int(head_id, 0)
+            target_ids = [sel_hid] if sel_hid in allowed else [14]
+            ph = ','.join(['?'] * len(target_ids))
+            is_gslis = (15 in target_ids and 14 not in target_ids)
+            meta['head_name'] = 'GSLIS' if is_gslis else 'LIC'
+            meta['account_bill_id'] = f"{base_billno}-{'GSLIS' if is_gslis else 'LIC'}" if base_billno else ''
+            amt_cond = " AND ISNULL(SI.amount, 0) > 0" if suppress_zero else ""
+            rows = DB.fetch_all(f"""
+                SELECT ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                       ISNULL(E.empname, '') AS empname,
+                       ISNULL(ITR.manualInscode, ISNULL(SI.fk_insid, '0')) AS ref_no,
+                       CAST(ISNULL(SI.amount, 0) AS FLOAT) AS amount
+                FROM SAL_Salary_Master S
+                INNER JOIN SAL_SalaryInsurance_Details SI ON S.pk_salid = SI.fk_salid
+                LEFT JOIN SAL_InsuranceTransaction_Details ITR ON ITR.pk_insid = SI.fk_insid
+                INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+                LEFT JOIN SAL_Designation_Mst DS ON S.fk_desgid = DS.pk_desgid
+                WHERE {w_sql} AND SI.fk_headid IN ({ph}){amt_cond}
+                ORDER BY E.empname, ITR.manualInscode
+            """, params + target_ids)
+            return ('GSLIS' if is_gslis else 'LIC'), rows, meta
+
+        if dt in ('L', 'A'):
+            allowed = HrmsPayrollModel._DED_HEAD_MAP[dt]
+            sel_hid = safe_int(head_id, 0)
+            target_ids = [sel_hid] if sel_hid in allowed else allowed
+            ph = ','.join(['?'] * len(target_ids))
+            hrow = DB.fetch_one("SELECT description, shortdesc FROM SAL_Head_Mst WHERE pk_headid = ?", [target_ids[0]]) if len(target_ids) == 1 else None
+            hname = (hrow['description'] if hrow else ('Advance' if dt == 'A' else 'Loan')).strip()
+            tag = 'GPF' if target_ids == [27] else hname
+            meta['head_name'] = hname
+            meta['account_bill_id'] = f"{base_billno}-{tag}" if base_billno else ''
+            amt_cond = " AND ISNULL(SL.amount, 0) > 0" if suppress_zero else ""
+            rows = DB.fetch_all(f"""
+                SELECT ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                       ISNULL(E.empname, '') AS empname,
+                       ISNULL(DS.designation, '') AS designation,
+                       CAST(ISNULL(SL.amount, 0) AS FLOAT) AS amount
+                FROM SAL_Salary_Master S
+                INNER JOIN SAL_SalaryLoan_Details SL ON S.pk_salid = SL.fk_salid
+                INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+                LEFT JOIN SAL_Designation_Mst DS ON S.fk_desgid = DS.pk_desgid
+                WHERE {w_sql} AND SL.fk_headid IN ({ph}){amt_cond}
+                ORDER BY E.empname
+            """, params + target_ids)
+            return 'LOAN', rows, meta
+
+        # Other Deduction (O) — Licence Fee (95) has House No.; Faculty Club (98), Community Centre (96), EWF (94), etc.
+        allowed = HrmsPayrollModel._DED_HEAD_MAP['O']
+        sel_hid = safe_int(head_id, 0)
+        target_ids = [sel_hid] if sel_hid in allowed else allowed
+        ph = ','.join(['?'] * len(target_ids))
+        hrow = DB.fetch_one("SELECT description, shortdesc FROM SAL_Head_Mst WHERE pk_headid = ?", [target_ids[0]]) if len(target_ids) == 1 else None
+        hname = (hrow['description'] if hrow else 'Other Deduction').strip()
+        hsuf = {95: 'License Fee', 96: 'ECC', 94: 'EWF', 98: 'Faculty Club'}.get(target_ids[0] if len(target_ids) == 1 else 0, hname)
+        meta['head_name'] = hname
+        meta['account_bill_id'] = f"{base_billno}-{hsuf}" if base_billno else ''
+        amt_cond = " AND ISNULL(SD.paid_amount, 0) > 0" if suppress_zero else ""
+        is_lic_fee = (len(target_ids) == 1 and target_ids[0] == 95)
+        rows = DB.fetch_all(f"""
+            SELECT ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                   ISNULL(E.empname, '') AS empname,
+                   ISNULL(DS.designation, '') AS designation,
+                   ISNULL(QTR.quarterno, '') AS house_no,
+                   CAST(ISNULL(SD.paid_amount, 0) AS FLOAT) AS amount
+            FROM SAL_Salary_Master S
+            INNER JOIN SAL_SalaryHead_Details SD ON S.pk_salid = SD.fk_salid
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON S.fk_desgid = DS.pk_desgid
+            OUTER APPLY (
+                SELECT TOP 1 Q.quarterno
+                FROM SAL_EmployeeQuarter_Details EQ
+                LEFT JOIN SAL_Quarter_Mst Q ON EQ.fk_quarterid = Q.pk_quarterid
+                WHERE EQ.fk_empid = E.pk_empid AND ISNULL(EQ.isallotted, 0) = 1
+                ORDER BY EQ.allotdate DESC, EQ.pk_trnid DESC
+            ) QTR
+            WHERE {w_sql} AND SD.fk_headid IN ({ph}){amt_cond}
+            ORDER BY E.empname
+        """, params + target_ids)
+        return ('LICENCE' if is_lic_fee else 'OTHER'), rows, meta
+
+    @staticmethod
+    def get_arrear_detailed_report_data(filters):
+        """Detailed head breakdown for Consolidated Arrear, Arrear GPF/CPF/NPS, IT Arrear, and Arrear Bank Scroll."""
+        month = safe_int(filters.get('month'), 0, 0, 12)
+        year = safe_int(filters.get('year'), 0, 0, 2100)
+        if not (month and year):
+            latest = DB.fetch_one("SELECT TOP 1 fk_monthId, fk_yearId FROM SAL_Employee_Arrear_Mst ORDER BY fk_yearId DESC, fk_monthId DESC")
+            month = month or (int(latest['fk_monthId']) if latest else datetime.now().month)
+            year = year or (int(latest['fk_yearId']) if latest else datetime.now().year)
+
+        where = ["A.fk_monthId = ?", "A.fk_yearId = ?"]
+        params = [month, year]
+        if safe_str(filters.get('emp_code'), 30):
+            ec = f"%{safe_str(filters['emp_code'], 30)}%"
+            where.append("(E.empcode LIKE ? OR ISNULL(E.manualempcode,'') LIKE ?)")
+            params.extend([ec, ec])
+        if safe_str(filters.get('emp_name'), 120):
+            where.append("E.empname LIKE ?")
+            params.append(f"%{safe_str(filters['emp_name'], 120)}%")
+        if safe_str(filters.get('controlling_id'), 25):
+            where.append("A.fk_Controllid = ?")
+            params.append(safe_str(filters['controlling_id'], 25))
+        if safe_str(filters.get('fund_id'), 25):
+            where.append("A.fk_fundid = ?")
+            params.append(safe_str(filters['fund_id'], 25))
+        if safe_str(filters.get('bill_id'), 25):
+            where.append("A.fk_billid = ?")
+            params.append(safe_str(filters['bill_id'], 25))
+        if safe_str(filters.get('bank_id'), 25):
+            where.append("COALESCE(A.fk_bankid, E.fk_bankid) = ?")
+            params.append(safe_str(filters['bank_id'], 25))
+        at = safe_str(filters.get('arrear_type'), 20).upper()
+        if at in ('D', 'DA ARREAR'):
+            where.append("A.arreartype IN ('D', 'DA')")
+        elif at in ('I', 'OTHER ARREAR'):
+            where.append("A.arreartype NOT IN ('D', 'DA')")
+        w_sql = ' AND '.join(where)
+
+        base = DB.fetch_all(f"""
+            SELECT A.pk_arrearid,
+                   ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                   ISNULL(E.empname, '') AS empname,
+                   ISNULL(E.panno, '') AS panno,
+                   ISNULL(PF.gpfno, ISNULL(E.pfileno, '')) AS pf_no,
+                   ISNULL(DS.designation, '') AS designation,
+                   ISNULL(CO.description, '') AS controlling_office,
+                   CASE WHEN ISNULL(AH.HeadDescription, '') <> '' AND ISNULL(AH.Headcode, '') <> ''
+                        THEN AH.HeadDescription + ' -- ' + AH.Headcode
+                        ELSE ISNULL(AH.Headcode, '') END AS scheme_label,
+                   ISNULL(B.billno, '') AS billno,
+                   ISNULL(AR.Remarks, ISNULL(AR.Description, '')) AS arrear_reason,
+                   ISNULL(BK.bankname, 'Cash / Cheque') AS bankname,
+                   ISNULL(BK.IFSCCode, '') AS ifsc_code,
+                   ISNULL(NULLIF(LTRIM(RTRIM(A.bankacno)), ''), ISNULL(E.bankaccountno, '')) AS bankacno,
+                   CASE WHEN A.fromdate IS NOT NULL THEN CONVERT(VARCHAR(11), A.fromdate, 106) ELSE '' END AS fdt_lbl,
+                   CASE WHEN A.todate IS NOT NULL THEN CONVERT(VARCHAR(11), A.todate, 106) ELSE '' END AS tdt_lbl,
+                   CAST(ISNULL(A.GrossTotal, 0) AS FLOAT) AS gross,
+                   CAST(ISNULL(A.IT, 0) + ISNULL(A.CsurCharge, 0) + ISNULL(A.ECessChage, 0) AS FLOAT) AS it_amt,
+                   CAST(ISNULL(A.TotalDeductions, 0) AS FLOAT) AS total_ded,
+                   CAST(ISNULL(A.NetPay, 0) AS FLOAT) AS net_pay
+            FROM SAL_Employee_Arrear_Mst A
+            INNER JOIN SAL_Employee_Mst E ON A.fk_empid = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON A.fk_desgid = DS.pk_desgid
+            LEFT JOIN Sal_ControllingOffice_Mst CO ON A.fk_Controllid = CO.pk_Controllid
+            LEFT JOIN Acct_HeadCode AH ON A.fk_anc = AH.pk_anc
+            LEFT JOIN SAL_Arrear_Bill_Mst B ON A.fk_billid = B.pk_billid
+            LEFT JOIN Sal_Arrear_Remarks_Mst AR ON A.arreareason = AR.Pk_Rid
+            LEFT JOIN SAL_Bank_Mst BK ON COALESCE(A.fk_bankid, E.fk_bankid) = BK.pk_bankid
+            OUTER APPLY (SELECT TOP 1 gpfno FROM gpf_employee_details G WHERE G.fk_empid = E.pk_empid ORDER BY G.PK_Id DESC) PF
+            WHERE {w_sql}
+            ORDER BY ISNULL(BK.bankname, 'ZZZ'), E.empname
+        """, params)
+
+        aids = [r['pk_arrearid'] for r in base]
+        hd_map = {}
+        if aids:
+            ph = ','.join(['?'] * len(aids))
+            hrows = DB.fetch_all(f"""
+                SELECT fk_arrearid, fk_headid,
+                       CAST(SUM(ISNULL(dueamt, 0)) AS FLOAT) AS due_s,
+                       CAST(SUM(ISNULL(drawnamt, 0)) AS FLOAT) AS drawn_s,
+                       CAST(SUM(ISNULL(paid_amount, 0)) AS FLOAT) AS diff_s
+                FROM SAL_Employee_ArrearHead_Details
+                WHERE fk_arrearid IN ({ph})
+                GROUP BY fk_arrearid, fk_headid
+            """, aids)
+            for hr in hrows:
+                hd_map.setdefault(hr['fk_arrearid'], {})[int(hr['fk_headid'])] = hr
+
+        rows = []
+        for r in base:
+            hm = hd_map.get(r['pk_arrearid'], {})
+            def _h(hid, k):
+                return float((hm.get(hid) or {}).get(k) or 0)
+            due_pay = _h(1, 'due_s') + _h(2, 'due_s')
+            due_ada = _h(3, 'due_s')
+            drawn_pay = _h(1, 'drawn_s') + _h(2, 'drawn_s')
+            drawn_ada = _h(3, 'drawn_s')
+            diff_pay = _h(1, 'diff_s') + _h(2, 'diff_s')
+            diff_ada = _h(3, 'diff_s')
+            diff_rec = _h(19, 'diff_s') + _h(113, 'diff_s') + _h(117, 'diff_s')
+            due_tot = due_pay + due_ada
+            drawn_tot = drawn_pay + drawn_ada
+            diff_tot = float(r['gross'] or (diff_pay + diff_ada + diff_rec))
+
+            due_gpf = _h(89, 'due_s') + _h(10, 'due_s')
+            drawn_gpf = _h(89, 'drawn_s') + _h(10, 'drawn_s')
+            diff_gpf = _h(89, 'diff_s') + _h(10, 'diff_s')
+            due_cpf = _h(93, 'due_s') + _h(125, 'due_s')
+            drawn_cpf = _h(93, 'drawn_s') + _h(125, 'drawn_s')
+            diff_cpf = _h(93, 'diff_s') + _h(125, 'diff_s')
+            due_nps = _h(107, 'due_s')
+            drawn_nps = _h(107, 'drawn_s')
+            diff_nps = _h(107, 'diff_s')
+
+            pf_sub = _h(89, 'diff_s')
+            pf_opt = _h(10, 'diff_s')
+            pf_adv = _h(27, 'diff_s')
+            pf_con = _h(149, 'diff_s')
+            rec_amt = _h(21, 'diff_s') + _h(116, 'diff_s')
+            rows.append({
+                **r,
+                'period_str': f"{r['fdt_lbl']} - {r['tdt_lbl']}".strip(' -'),
+                'due_pay': due_pay, 'due_ada': due_ada, 'due_tot': due_tot,
+                'drawn_pay': drawn_pay, 'drawn_ada': drawn_ada, 'drawn_tot': drawn_tot,
+                'diff_pay': diff_pay, 'diff_ada': diff_ada, 'diff_rec': diff_rec, 'diff_tot': diff_tot,
+                'due_gpf': due_gpf, 'due_cpf': due_cpf, 'due_nps': due_nps,
+                'drawn_gpf': drawn_gpf, 'drawn_cpf': drawn_cpf, 'drawn_nps': drawn_nps,
+                'diff_gpf': diff_gpf, 'diff_cpf': diff_cpf, 'diff_nps': diff_nps,
+                'pf_adv': pf_adv, 'pf_sub': pf_sub, 'pf_opt': pf_opt, 'pf_contrib': pf_con,
+                'recovery_amt': rec_amt,
+            })
+
+        month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
+                       7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
+        first = rows[0] if rows else {}
+        meta = {
+            'month_label': month_names.get(month, str(month)),
+            'year': str(year),
+            'controlling_office': first.get('controlling_office', ''),
+            'scheme_label': first.get('scheme_label', ''),
+            'billno': first.get('billno', ''),
+            'arrear_reason': first.get('arrear_reason', ''),
+            'arrear_type_label': 'Other Arrear' if at in ('I', 'OTHER ARREAR') else 'DA Arrear',
+            'is_arrear': True,
+        }
+        return rows, meta, month, year
+
+    # Exact 29 Earning + 30 Deduction heads matching live Yearly Salary Register.html (69 cols total)
+    _YEARLY_EARN_HEADS = [
+        (1, 'Basic Pay'), (2, 'Grade pay'), (3, 'ADA'), (4, 'HRA'), (5, 'Con. Alow'),
+        (9, 'SP'), (57, 'Festival Allo'), (60, 'WL Ad.'), (76, 'Cycle-Alow'), (77, 'FMA'),
+        (78, 'PP'), (79, 'HC Allo'), (80, 'IRF'), (81, 'GSLIS In.'), (83, 'SA'),
+        (85, 'HWA'), (86, 'NPA'), (100, 'Fest Loan'), (110, 'Wel Alw'), (112, 'Veh. Charg.'),
+        (113, 'E Rec.'), (117, 'Rec. (Salary)'), (119, 'Livers'), (126, 'VA (E)'), (135, 'RFA'),
+        (141, 'Wash Alw'), (144, 'Sump. Alw'), (147, 'ADA ON HCA'), (148, 'SSA'),
+    ]
+    _YEARLY_DED_HEADS = [
+        (89, 'GPF (SUB)'), (10, 'GPF (Opt)'), (27, 'GPF Adv'), (149, 'GPF Contribution'),
+        (93, 'CPF (Sub)'), (125, 'CPF (Opt)'), (91, 'CPF Adv'), (114, 'CPF Contribution'),
+        (107, 'NPS'), (106, 'NPS Contribution'), (15, 'GS LIS'), (14, 'LIC'), (115, 'SCLUB'),
+        (33, 'Elec.'), (99, 'Co-Opt BL'), (98, 'FC'), (96, 'ECC'), (97, 'ASL'),
+        (102, 'W.A.'), (121, 'EPF(NPS)'), (122, 'GIS'), (127, 'Mari Loan'), (134, 'M Loan Int'),
+        (95, 'L. Fee'), (94, 'EWF'), (92, 'UF'), (145, 'HBL'), (116, 'M. Rec.'),
+        (21, 'Rec'), (150, 'Corona Relief Fund'),
+    ]
+
+    @staticmethod
+    def get_yearly_salary_register_html_data(filters):
+        """Exact 69-column Yearly Salary Register HTML payload matching SAL_SalaryRegisterYearly_View.aspx."""
+        import calendar
+        fyr = safe_int(filters.get('from_year'), 0)
+        tyr = safe_int(filters.get('to_year'), 0)
+        fm = safe_int(filters.get('from_month'), 0, 0, 12)
+        tm = safe_int(filters.get('to_month'), 0, 0, 12)
+        if not (fyr and tyr and fm and tm):
+            latest = DB.fetch_one("SELECT TOP 1 fk_monthId, fk_yearId FROM SAL_Salary_Master ORDER BY fk_yearId DESC, fk_monthId DESC")
+            lm = int(latest['fk_monthId']) if latest else datetime.now().month
+            ly = int(latest['fk_yearId']) if latest else datetime.now().year
+            fyr = fyr or ly; tyr = tyr or ly; fm = fm or 1; tm = tm or lm
+
+        where = ["(S.fk_yearId * 100 + S.fk_monthId) BETWEEN ? AND ?"]
+        params = [fyr * 100 + fm, tyr * 100 + tm]
+        if safe_str(filters.get('emp_code'), 30):
+            where.append("E.empcode LIKE ?")
+            params.append(f"%{safe_str(filters['emp_code'], 30)}%")
+        if safe_str(filters.get('manual_emp_code'), 40):
+            where.append("ISNULL(E.manualempcode, '') LIKE ?")
+            params.append(f"%{safe_str(filters['manual_emp_code'], 40)}%")
+        if safe_str(filters.get('emp_name'), 120):
+            where.append("E.empname LIKE ?")
+            params.append(f"%{safe_str(filters['emp_name'], 120)}%")
+        if safe_str(filters.get('controlling_id'), 25):
+            where.append("S.fk_controllingid = ?")
+            params.append(safe_str(filters['controlling_id'], 25))
+        if safe_str(filters.get('loc_id'), 25):
+            where.append("S.fk_locid = ?")
+            params.append(safe_str(filters['loc_id'], 25))
+        if safe_str(filters.get('ddo_id'), 25):
+            where.append("S.fk_ddoid = ?")
+            params.append(safe_str(filters['ddo_id'], 25))
+        if safe_str(filters.get('desig_id'), 25):
+            where.append("S.fk_desgid = ?")
+            params.append(safe_str(filters['desig_id'], 25))
+        if safe_str(filters.get('dept_id'), 25):
+            where.append("S.fk_deptid = ?")
+            params.append(safe_str(filters['dept_id'], 25))
+        if safe_str(filters.get('nature_id'), 25):
+            where.append("S.fk_natureid = ?")
+            params.append(safe_str(filters['nature_id'], 25))
+        if safe_str(filters.get('city_id'), 25):
+            where.append("S.fk_cityid = ?")
+            params.append(safe_str(filters['city_id'], 25))
+        if safe_str(filters.get('class_id'), 25):
+            where.append("DS.fk_classId = ?")
+            params.append(safe_str(filters['class_id'], 25))
+        if safe_str(filters.get('fund_id'), 25):
+            where.append("S.fk_fundid = ?")
+            params.append(safe_str(filters['fund_id'], 25))
+        if safe_int(filters.get('scheme_id'), 0) > 0:
+            where.append("S.fk_anc = ?")
+            params.append(safe_int(filters['scheme_id'], 0))
+        pft = safe_str(filters.get('pf_type'), 5).upper()
+        if pft in ('G', 'P', 'C'):
+            where.append("UPPER(ISNULL(PF.PFType, '')) = ?")
+            params.append(pft)
+        w_sql = ' AND '.join(where)
+
+        sal_rows = DB.fetch_all(f"""
+            SELECT TOP 2500
+                   S.pk_salid, S.fk_empid, S.fk_monthId, S.fk_yearId,
+                   ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                   ISNULL(E.empname, '') AS empname,
+                   ISNULL(DS.designation, '') AS designation,
+                   ISNULL(AH.HeadDescription, '') AS scheme_desc,
+                   ISNULL(AH.Headcode, '') AS scheme_code,
+                   CAST(ISNULL(S.EarnGross, 0) AS FLOAT) AS gross,
+                   CAST(ISNULL(S.IT, 0) AS FLOAT) AS it_amt,
+                   CAST(ISNULL(S.ECessCharge, 0) + ISNULL(S.CsurCharge, 0) AS FLOAT) AS ecess,
+                   CAST(ISNULL(S.NetArrear, 0) AS FLOAT) AS net_arrear,
+                   CAST(ISNULL(S.ElAmount, 0) AS FLOAT) AS pl_encash,
+                   CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT) AS tot_ded,
+                   CAST(ISNULL(S.NetPay, 0) AS FLOAT) AS net_pay
+            FROM SAL_Salary_Master S
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON S.fk_desgid = DS.pk_desgid
+            LEFT JOIN Acct_HeadCode AH ON S.fk_anc = AH.pk_anc
+            OUTER APPLY (SELECT TOP 1 PFType FROM gpf_employee_details G WHERE G.fk_empid = E.pk_empid ORDER BY G.PK_Id DESC) PF
+            WHERE {w_sql}
+            ORDER BY E.empcode ASC, S.fk_yearId ASC, S.fk_monthId ASC
+        """, params)
+
+        sal_ids = [r['pk_salid'] for r in sal_rows]
+        hd_map = {}
+        # Fetch in safe chunks of 400
+        for i in range(0, len(sal_ids), 400):
+            chunk = sal_ids[i:i + 400]
+            ph = ','.join(['?'] * len(chunk))
+            for hr in DB.fetch_all(f"SELECT fk_salid, fk_headid, CAST(SUM(ISNULL(paid_amount, 0)) AS FLOAT) AS amt FROM SAL_SalaryHead_Details WHERE fk_salid IN ({ph}) GROUP BY fk_salid, fk_headid", chunk):
+                hd_map.setdefault(hr['fk_salid'], {})[int(hr['fk_headid'])] = float(hr['amt'] or 0)
+            for lr in DB.fetch_all(f"SELECT fk_salid, fk_headid, CAST(SUM(ISNULL(amount, 0)) AS FLOAT) AS amt FROM SAL_SalaryLoan_Details WHERE fk_salid IN ({ph}) GROUP BY fk_salid, fk_headid", chunk):
+                d = hd_map.setdefault(lr['fk_salid'], {})
+                d[int(lr['fk_headid'])] = d.get(int(lr['fk_headid']), 0.0) + float(lr['amt'] or 0)
+            for ir in DB.fetch_all(f"SELECT fk_salid, fk_headid, CAST(SUM(ISNULL(amount, 0)) AS FLOAT) AS amt FROM SAL_SalaryInsurance_Details WHERE fk_salid IN ({ph}) GROUP BY fk_salid, fk_headid", chunk):
+                d = hd_map.setdefault(ir['fk_salid'], {})
+                d[int(ir['fk_headid'])] = d.get(int(ir['fk_headid']), 0.0) + float(ir['amt'] or 0)
+
+        month_names = {1: 'JANUARY', 2: 'FEBRUARY', 3: 'MARCH', 4: 'APRIL', 5: 'MAY', 6: 'JUNE',
+                       7: 'JULY', 8: 'AUGUST', 9: 'SEPTEMBER', 10: 'OCTOBER', 11: 'NOVEMBER', 12: 'DECEMBER'}
+        short_mon = {1: 'Jan', 2: 'Feb', 3: 'Mar', 4: 'Apr', 5: 'May', 6: 'Jun',
+                     7: 'Jul', 8: 'Aug', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dec'}
+
+        earn_ids = [h[0] for h in HrmsPayrollModel._YEARLY_EARN_HEADS]
+        ded_ids = [h[0] for h in HrmsPayrollModel._YEARLY_DED_HEADS]
+        earn_labels = [h[1] for h in HrmsPayrollModel._YEARLY_EARN_HEADS]
+        ded_labels = [h[1] for h in HrmsPayrollModel._YEARLY_DED_HEADS]
+
+        # Group rows by employee preserving order
+        emp_groups = []
+        emp_seen = {}
+        for r in sal_rows:
+            ek = r['fk_empid']
+            if ek not in emp_seen:
+                emp_seen[ek] = []
+                emp_groups.append(emp_seen[ek])
+            emp_seen[ek].append(r)
+
+        flat_rows = []
+        gt_earn = [0.0] * len(earn_ids)
+        gt_ded = [0.0] * len(ded_ids)
+        gt_gross = gt_it = gt_ec = gt_arr = gt_pl = gt_tded = gt_net = 0.0
+
+        for emp_sno, grp in enumerate(emp_groups, 1):
+            et_earn = [0.0] * len(earn_ids)
+            et_ded = [0.0] * len(ded_ids)
+            et_gross = et_it = et_ec = et_arr = et_pl = et_tded = et_net = 0.0
+            for idx, r in enumerate(grp):
+                hm = hd_map.get(r['pk_salid'], {})
+                ev = [hm.get(hid, 0.0) for hid in earn_ids]
+                dv = [hm.get(hid, 0.0) for hid in ded_ids]
+                m_i = int(r['fk_monthId'] or 1)
+                y_i = int(r['fk_yearId'] or fyr)
+                days_in_m = float(calendar.monthrange(y_i, m_i)[1])
+                gross = float(r['gross'] or 0)
+                it_a = float(r['it_amt'] or 0)
+                ec_a = float(r['ecess'] or 0)
+                na_a = float(r['net_arrear'] or 0)
+                pl_a = float(r['pl_encash'] or 0)
+                td_a = float(r['tot_ded'] or 0)
+                np_a = float(r['net_pay'] or 0)
+                for ci, v in enumerate(ev): et_earn[ci] += v; gt_earn[ci] += v
+                for ci, v in enumerate(dv): et_ded[ci] += v; gt_ded[ci] += v
+                et_gross += gross; gt_gross += gross
+                et_it += it_a; gt_it += it_a
+                et_ec += ec_a; gt_ec += ec_a
+                et_arr += na_a; gt_arr += na_a
+                et_pl += pl_a; gt_pl += pl_a
+                et_tded += td_a; gt_tded += td_a
+                et_net += np_a; gt_net += np_a
+                flat_rows.append({
+                    'is_emp_total': False,
+                    'show_emp': (idx == 0),
+                    'emp_sno': emp_sno,
+                    'empcode': r['empcode'],
+                    'empname': r['empname'],
+                    'designation': r['designation'],
+                    'atten': days_in_m,
+                    'month_name': month_names.get(m_i, str(m_i)),
+                    'year': y_i,
+                    'earn_vals': ev,
+                    'gross': gross,
+                    'ded_vals': dv,
+                    'it_amt': it_a,
+                    'ecess': ec_a,
+                    'net_arrear': na_a,
+                    'pl_encash': pl_a,
+                    'tot_ded': td_a,
+                    'net_pay': np_a,
+                })
+            flat_rows.append({
+                'is_emp_total': True,
+                'earn_vals': et_earn, 'gross': et_gross,
+                'ded_vals': et_ded, 'it_amt': et_it, 'ecess': et_ec,
+                'net_arrear': et_arr, 'pl_encash': et_pl, 'tot_ded': et_tded, 'net_pay': et_net,
+            })
+
+        rpp = max(4, min(100, safe_int(filters.get('rows_per_page'), 6)))
+        pages = [flat_rows[i:i + rpp] for i in range(0, len(flat_rows), rpp)] if flat_rows else []
+        last_day = calendar.monthrange(tyr, tm)[1]
+        period_label = f"01 {short_mon.get(fm, fm)} {fyr} To {last_day:02d} {short_mon.get(tm, tm)} {tyr}"
+        scheme_label = ''
+        if safe_int(filters.get('scheme_id'), 0) > 0 and sal_rows:
+            s0 = sal_rows[0]
+            scheme_label = f"{s0['scheme_desc']} - {s0['scheme_code']}".strip(' -')
+
+        grand_total = {
+            'earn_vals': gt_earn, 'gross': gt_gross,
+            'ded_vals': gt_ded, 'it_amt': gt_it, 'ecess': gt_ec,
+            'net_arrear': gt_arr, 'pl_encash': gt_pl, 'tot_ded': gt_tded, 'net_pay': gt_net,
+        } if flat_rows else None
+
+        return {
+            'pages': pages,
+            'earn_labels': earn_labels,
+            'ded_labels': ded_labels,
+            'grand_total': grand_total,
+            'period_label': period_label,
+            'scheme_label': scheme_label,
+            'total_rows': len(sal_rows),
+            'emp_count': len(emp_groups),
+            'rows_per_page': rpp,
+        }

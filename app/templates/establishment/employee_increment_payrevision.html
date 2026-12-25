@@ -20,17 +20,17 @@
                         <span class="mainheadingborderbottom">Emp Increment Payrevision Details</span>
                     </td>
                 </tr>
-                <tr><td colspan="7" height="12"></td></tr>
+                <tr><td colspan="7" height="10"></td></tr>
 
                 <tr>
-                    <td class="vtext" width="17%">Employee Code</td>
+                    <td class="vtext" width="18%">Employee Code</td>
                     <td class="colon">:</td>
-                    <td class="required" width="31%">
-                        <input name="empcode" type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
+                    <td class="required" width="30%">
+                        <input name="empcode" type="text" class="textbox w-200" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
+                        <span class="required">*</span>
                         <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
                             <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search Employee">
                         </a>
-                        <span class="required">*</span>
                     </td>
                     <td width="2%"></td>
                     <td class="vtext" width="18%">Employee Name</td>
@@ -39,15 +39,20 @@
                         <input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly>
                     </td>
                 </tr>
+                {% set cur_ddo = (latest_state.ddo_name if latest_state and latest_state.ddo_name else (employee_info.ddo_name if employee_info else '')) %}
+                {% set cur_dept = (latest_state.dept_name if latest_state and latest_state.dept_name else (employee_info.dept_name if employee_info else '')) %}
+                {% set cur_desg = (latest_state.designation if latest_state and latest_state.designation else (employee_info.designation if employee_info else '')) %}
+                {% set cur_basic = (latest_state.basic if latest_state and latest_state.basic else (employee_info.curbasic if employee_info else '')) %}
+                {% set cur_scale = (latest_state.pay_scale if latest_state and latest_state.pay_scale else (employee_info.grade_details if employee_info else '')) %}
                 <tr>
                     <td class="vtext">DDO</td>
                     <td class="colon">:</td>
-                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.ddo_name if employee_info else '' }}" readonly></td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.ddo_name if edit_data and edit_data.ddo_name else cur_ddo }}" readonly></td>
                     <td></td>
                     <td class="vtext">Status</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        {% set cur_st = edit_data.ptstatus if edit_data and edit_data.ptstatus else 'I' %}
+                        {% set cur_st = edit_data.ptstatus if edit_data and edit_data.ptstatus else 'A' %}
                         <select name="status" class="dropdown w-250" required>
                             <option value="A" {% if cur_st == 'A' %}selected{% endif %}>ACP</option>
                             <option value="D" {% if cur_st == 'D' %}selected{% endif %}>PHD Increment</option>
@@ -59,9 +64,9 @@
                             <option value="T" {% if cur_st == 'T' %}selected{% endif %}>Transfer</option>
                             <option value="U" {% if cur_st == 'U' %}selected{% endif %}>Deputation</option>
                             <option value="V" {% if cur_st == 'V' %}selected{% endif %}>Revision</option>
-                            <option value="SR" {% if cur_st == 'SR' %}selected{% endif %}>Suspension revoked</option>
-                            <option value="SA" {% if cur_st == 'SA' %}selected{% endif %}>Subsistence allowance during suspension</option>
-                            <option value="SB" {% if cur_st == 'SB' %}selected{% endif %}>Subsistence allowance revision during suspension</option>
+                            <option value="W" {% if cur_st in ('W', 'SR') %}selected{% endif %}>Suspension revoked</option>
+                            <option value="X" {% if cur_st in ('X', 'SA') %}selected{% endif %}>Subsistence allowance during suspension</option>
+                            <option value="Y" {% if cur_st in ('Y', 'SB') %}selected{% endif %}>Subsistence allowance revision during suspension</option>
                             <option value="PP" {% if cur_st == 'PP' %}selected{% endif %}>Personal Pay</option>
                             <option value="AI" {% if cur_st == 'AI' %}selected{% endif %}>Additional Increment</option>
                             <option value="RC" {% if cur_st == 'RC' %}selected{% endif %}>Re-cast</option>
@@ -73,139 +78,139 @@
                 <tr>
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
-                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.dept_name if employee_info else '' }}" readonly></td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.OldDepartment if edit_data and edit_data.OldDepartment else cur_dept }}" readonly></td>
                     <td></td>
                     <td class="vtext">Increment/PayRevision Date</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="dated" id="txtIncDated" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.dated_fmt if edit_data and edit_data.dated_fmt else '' }}" required placeholder="DD/MM/YYYY">
+                        <input name="dated" id="txtIncDated" type="text" maxlength="30" class="textbox datepicker w-150" value="{{ edit_data.dated_fmt if edit_data and edit_data.dated_fmt else '' }}" required placeholder="dd/mm/yyyy">
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtIncDated'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
-                        <span class="required">*</span>
+                        <span class="required">* (dd/mm/yyyy)</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Designation</td>
                     <td class="colon">:</td>
-                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.designation if employee_info else '' }}" readonly></td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.OldDesignation if edit_data and edit_data.OldDesignation else cur_desg }}" readonly></td>
                     <td></td>
                     <td class="vtext">Order Date</td>
                     <td class="colon">:</td>
                     <td>
-                        <input name="order_date" id="txtIncOrderDate" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.order_date_fmt if edit_data and edit_data.order_date_fmt else '' }}" placeholder="DD/MM/YYYY">
+                        <input name="order_date" id="txtIncOrderDate" type="text" maxlength="30" class="textbox datepicker w-150" value="{{ edit_data.order_date_fmt if edit_data and edit_data.order_date_fmt else '' }}" placeholder="dd/mm/yyyy">
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtIncOrderDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
+                        <span style="font-size:11px; color:#c0392b;">(dd/mm/yyyy)</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Annual Increment @ 3%</td>
                     <td class="colon">:</td>
-                    <td><input name="annual_inc" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.annual_inc if edit_data else '' }}"></td>
+                    <td><input name="annual_inc" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.annual_inc if edit_data else '' }}"></td>
                     <td></td>
                     <td class="vtext">Order No.</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="order_no" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.promotioncode if edit_data else '' }}" required>
+                        <input name="order_no" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.promotioncode if edit_data else '' }}" required>
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Pay in the Pay Band</td>
                     <td class="colon">:</td>
-                    <td><input name="old_pb" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.earlierincamt if edit_data else '' }}"></td>
+                    <td><input name="old_pb" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.earlierincamt if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                     <td></td>
                     <td class="vtext">New Pay in the Pay Band</td>
                     <td class="colon">:</td>
-                    <td><input name="new_pb" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.newincamt if edit_data else '' }}"></td>
+                    <td><input name="new_pb" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.newincamt if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Pay Scale</td>
                     <td class="colon">:</td>
-                    <td><input name="old_scale" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.leveltype if edit_data else (employee_info.grade_details if employee_info else '') }}" readonly></td>
+                    <td><input name="old_scale" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.leveltype if edit_data else cur_scale }}" readonly></td>
                     <td></td>
                     <td class="vtext">New Pay Scale</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="new_scale" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.levelname if edit_data else (employee_info.grade_details if employee_info else '') }}" required>
+                        <input name="new_scale" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.levelname if edit_data else cur_scale }}" required>
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Basic</td>
                     <td class="colon">:</td>
-                    <td><input name="old_basic" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.earlierbasic if edit_data else (employee_info.curbasic if employee_info else '0') }}" readonly></td>
+                    <td><input name="old_basic" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.earlierbasic if edit_data else cur_basic }}" readonly></td>
                     <td></td>
                     <td class="vtext">New Basic</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="new_basic" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.newbasic if edit_data else (employee_info.curbasic if employee_info else '0') }}" required onkeypress="return isNumberKey(event)">
+                        <input name="new_basic" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.newbasic if edit_data else cur_basic }}" required onkeypress="return isNumberKey(event)">
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Grade Pay(GP)</td>
                     <td class="colon">:</td>
-                    <td><input name="old_gp" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.earliergradepay if edit_data else '0' }}"></td>
+                    <td><input name="old_gp" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.earliergradepay if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                     <td></td>
                     <td class="vtext">New Grade Pay(GP)</td>
                     <td class="colon">:</td>
-                    <td><input name="new_gp" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.newgradepay if edit_data else '0' }}"></td>
+                    <td><input name="new_gp" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.newgradepay if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Special Pay(SP)</td>
                     <td class="colon">:</td>
-                    <td><input name="old_sp" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.earlierspecialpay if edit_data else '0' }}"></td>
+                    <td><input name="old_sp" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.earlierspecialpay if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                     <td></td>
                     <td class="vtext">New Special Pay (SP)</td>
                     <td class="colon">:</td>
-                    <td><input name="new_sp" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.newspecialpay if edit_data else '0' }}"></td>
+                    <td><input name="new_sp" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.newspecialpay if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                 </tr>
                 <tr>
                     <td class="vtext">NPA</td>
                     <td class="colon">:</td>
-                    <td><input name="old_npa" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.description1 if edit_data else '0' }}"></td>
+                    <td><input name="old_npa" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.description1 if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                     <td></td>
                     <td class="vtext">New NPA</td>
                     <td class="colon">:</td>
-                    <td><input name="new_npa" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.description2 if edit_data else '0' }}"></td>
+                    <td><input name="new_npa" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.description2 if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                 </tr>
                 <tr>
                     <td class="vtext">CA</td>
                     <td class="colon">:</td>
-                    <td><input name="old_ca" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.description3 if edit_data else '0' }}"></td>
+                    <td><input name="old_ca" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.description3 if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                     <td></td>
                     <td class="vtext">New CA</td>
                     <td class="colon">:</td>
-                    <td><input name="new_ca" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.description4 if edit_data else '0' }}"></td>
+                    <td><input name="new_ca" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.description4 if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                 </tr>
                 <tr>
                     <td class="vtext">PP</td>
                     <td class="colon">:</td>
-                    <td><input name="old_pp" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.earlierpersonalpay if edit_data else '0' }}"></td>
+                    <td><input name="old_pp" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.earlierpersonalpay if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                     <td></td>
                     <td class="vtext">New PP</td>
                     <td class="colon">:</td>
-                    <td><input name="new_pp" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.newpersonalpay if edit_data else '0' }}"></td>
+                    <td><input name="new_pp" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.newpersonalpay if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Others</td>
                     <td class="colon">:</td>
-                    <td><input name="old_others" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.description5 if edit_data else '0' }}"></td>
+                    <td><input name="old_others" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.description5 if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                     <td></td>
                     <td class="vtext">New Others</td>
                     <td class="colon">:</td>
-                    <td><input name="new_others" type="text" maxlength="50" class="textbox w-150" value="{{ edit_data.newworkdetails if edit_data else '0' }}"></td>
+                    <td><input name="new_others" type="text" maxlength="50" class="textbox w-200" value="{{ edit_data.newworkdetails if edit_data else '' }}" onkeypress="return isNumberKey(event)"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Remarks</td>
                     <td class="colon">:</td>
                     <td colspan="5">
-                        <textarea name="remarks" maxlength="255" class="textboxmultiline w-500" rows="2">{{ edit_data.remarks if edit_data and edit_data.remarks else '' }}</textarea>
+                        <textarea name="remarks" maxlength="255" class="textboxmultiline w-250" rows="2">{{ edit_data.remarks if edit_data and edit_data.remarks else '' }}</textarea>
                     </td>
                 </tr>
 
-                <tr><td colspan="7" height="16"></td></tr>
+                <tr><td colspan="7" height="12"></td></tr>
                 <tr>
-                    <td colspan="2"></td>
-                    <td colspan="5">
+                    <td colspan="7" align="center">
                         {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
                         <input type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">
                         {% endif %}
@@ -217,36 +222,28 @@
     </form>
 
     {% if employee_info %}
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="margin-bottom:8px;">
-            <span class="subheadingborderbottom">List of Emp Increment Payrevision Details</span>
-        </div>
-        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+    <div style="margin-top:16px;">
+        <div class="tablesubheading">List of Emp Increment Payrevision Details</div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:6px;">
             <thead>
                 <tr class="header-style">
-                    <th width="5%">S.No.</th>
-                    <th width="18%">Order No.</th>
-                    <th width="8%">Status</th>
-                    <th width="12%">Employee Code</th>
-                    <th>Employee Name</th>
-                    <th width="11%">Dated</th>
-                    <th width="10%">Old Basic</th>
-                    <th width="10%">New Basic</th>
-                    <th width="6%">EDIT</th>
-                    <th width="6%">DELETE</th>
+                    <th width="6%">S.No.</th>
+                    <th width="26%">Prom./Trans. Code</th>
+                    <th width="14%">Employee Code</th>
+                    <th width="26%">Employee Name</th>
+                    <th width="12%">Dated</th>
+                    <th width="8%">EDIT</th>
+                    <th width="8%">DELETE</th>
                 </tr>
             </thead>
             <tbody>
                 {% for i in increments %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
+                    <td align="center">{{ row_offset + loop.index }}</td>
                     <td>{{ i.promotioncode or '' }}</td>
-                    <td align="center">{{ i.ptstatus or '' }}</td>
                     <td align="center">{{ i.empcode or employee_info.empcode }}</td>
                     <td>{{ i.empname or employee_info.empname }}</td>
                     <td align="center">{{ i.dated_fmt or '' }}</td>
-                    <td align="right">{{ i.earlierbasic }}</td>
-                    <td align="right">{{ i.newbasic }}</td>
                     <td align="center">
                         <a href="{{ url_for('establishment.employee_increment_payrevision', emp_id=emp_id, edit_id=i.id) }}" title="Edit">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
@@ -267,10 +264,11 @@
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="10" align="center" style="padding:10px;">No records found.</td></tr>
+                <tr><td colspan="7" align="center" style="padding:10px;">No records found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        {% include 'includes/pagination.html' %}
     </div>
     {% endif %}
 </div>
@@ -283,10 +281,7 @@
     }
     function isNumberKey(evt) {
         var charCode = evt.which ? evt.which : evt.keyCode;
-        if (charCode > 31 && (charCode < 48 || charCode > 57) && charCode !== 46) {
-            return false;
-        }
-        return true;
+        return !(charCode > 31 && (charCode < 48 || charCode > 57) && charCode !== 46);
     }
 </script>
 {% endblock %}

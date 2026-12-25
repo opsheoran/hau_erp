@@ -53,43 +53,77 @@
                 <table class="table-grid-view">
                     <thead>
                         <tr class="header-style">
-                            <th style="width:45px;">S.No</th>
-                            <th>Month</th>
-                            <th>Op Bal Employee</th>
-                            <th>Employee Sub. PF</th>
-                            <th>Employee Opt. PF</th>
-                            <th>Employee Recovery</th>
-                            <th>Employee Arrear</th>
-                            <th>Employee Total</th>
-                            <th>Employee Withdrawal</th>
-                            <th>Employee Interest</th>
+                            <th rowspan="3" style="width:45px; text-align:center;">S. No.</th>
+                            <th rowspan="3" style="text-align:center;">Months</th>
+                            <th style="text-align:center;">Opening Balance</th>
+                            <th colspan="5" style="text-align:center;">Contribution</th>
+                            <th rowspan="3" style="text-align:center;">Refundable / Non Refundable Employee</th>
+                            <th style="text-align:center;">Interest</th>
+                            <th style="text-align:center;">Closing Balance</th>
+                        </tr>
+                        <tr class="header-style">
+                            <th rowspan="2" style="text-align:center;">Employee</th>
+                            <th colspan="5" style="text-align:center;">Employee</th>
+                            <th rowspan="2" style="text-align:center;">Employee</th>
+                            <th rowspan="2" style="text-align:center;">Employee</th>
+                        </tr>
+                        <tr class="header-style">
+                            <th style="text-align:center;">Subscription(SUB)</th>
+                            <th style="text-align:center;">Optional</th>
+                            <th style="text-align:center;">Recovery</th>
+                            <th style="text-align:center;">Arrear</th>
+                            <th style="text-align:center;">Total</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% if gpf and gpf.grid %}
+                        {% set ns = namespace(sub=0.0, opt=0.0, rec=0.0, arr=0.0, tot=0.0, wit=0.0, intr=0.0, last_closing=(gpf.header.OpeningBalance or 0)|float) %}
                         {% for r in gpf.grid %}
+                        {% set ns.sub = ns.sub + (r.sub or 0)|float %}
+                        {% set ns.opt = ns.opt + (r.opt or 0)|float %}
+                        {% set ns.rec = ns.rec + (r.recovery or 0)|float %}
+                        {% set ns.arr = ns.arr + (r.arrear or 0)|float %}
+                        {% set ns.tot = ns.tot + (r.total or 0)|float %}
+                        {% set ns.wit = ns.wit + (r.withdrawal or 0)|float %}
+                        {% set ns.intr = ns.intr + (r.interest or 0)|float %}
+                        {% set ns.last_closing = (r.closing or 0)|float %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
                             <td align="center">{{ loop.index }}</td>
-                            <td>{{ r.month }}</td>
+                            <td align="center"><strong>{{ r.month }}</strong></td>
                             <td align="right">{{ "{:.2f}".format((r.op_bal or 0)|float) }}</td>
                             <td align="right">{{ "{:.2f}".format((r.sub or 0)|float) }}</td>
                             <td align="right">{{ "{:.2f}".format((r.opt or 0)|float) }}</td>
                             <td align="right">{{ "{:.2f}".format((r.recovery or 0)|float) }}</td>
                             <td align="right">{{ "{:.2f}".format((r.arrear or 0)|float) }}</td>
-                            <td align="right" style="color:#2d5a27; font-weight:bold;">{{ "{:.2f}".format((r.total or 0)|float) }}</td>
-                            <td align="right" style="color:#c9302c;">{{ "{:.2f}".format((r.withdrawal or 0)|float) }}</td>
+                            <td align="right" style="font-weight:bold;">{{ "{:.2f}".format((r.total or 0)|float) }}</td>
+                            <td align="right">{{ "{:.2f}".format((r.withdrawal or 0)|float) }}</td>
                             <td align="right">{{ "{:.2f}".format((r.interest or 0)|float) }}</td>
+                            <td align="right" style="font-weight:bold;">{{ "{:.2f}".format((r.closing or 0)|float) }}</td>
                         </tr>
                         {% endfor %}
+                        <tr style="background:#f3f6f9; font-weight:bold;">
+                            <td colspan="2" align="center">Total</td>
+                            <td align="right"></td>
+                            <td align="right">{{ "{:.2f}".format(ns.sub) }}</td>
+                            <td align="right">{{ "{:.2f}".format(ns.opt) }}</td>
+                            <td align="right">{{ "{:.2f}".format(ns.rec) }}</td>
+                            <td align="right">{{ "{:.2f}".format(ns.arr) }}</td>
+                            <td align="right">{{ "{:.2f}".format(ns.tot) }}</td>
+                            <td align="right">{{ "{:.2f}".format(ns.wit) }}</td>
+                            <td align="right">{{ "{:.2f}".format(ns.intr) }}</td>
+                            <td align="right">{{ "{:,.2f}".format(ns.last_closing) }}</td>
+                        </tr>
                         {% else %}
-                        <tr><td colspan="10" class="portal-empty">No monthly PF records found for the selected financial year.</td></tr>
+                        <tr><td colspan="11" class="portal-empty">No monthly PF records found for the selected financial year.</td></tr>
                         {% endif %}
                     </tbody>
                 </table>
             </div>
 
             <div class="mt-3">
-                <button type="button" class="button-common" onclick="printStatement()">PRINT</button>
+                <button type="button" class="button-common" onclick="printStatement()" title="Print Statement of GPF/CPF">
+                    <i class="fa fa-print"></i> PRINT
+                </button>
             </div>
         </div>
     </div>

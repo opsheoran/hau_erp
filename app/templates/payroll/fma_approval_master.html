@@ -46,16 +46,12 @@
                 <table class="table-grid-view" width="100%" id="fmaGridTable">
                     <thead>
                         <tr class="header-style" align="center">
-                            <th width="5%">S.No.</th>
-                            <th width="10%">Employee Code</th>
-                            <th width="10%">Employee Code (M)</th>
-                            <th>Employee Name</th>
-                            <th width="12%">PF / PRAN No.</th>
-                            <th>Designation</th>
-                            <th>Department</th>
-                            <th>DDO</th>
-                            <th width="9%">FMA Status</th>
-                            <th width="6%">EDIT</th>
+                            <th width="6%">S.No.</th>
+                            <th width="14%">Employee Code</th>
+                            <th width="26%">Employee Name</th>
+                            <th width="24%">Employee Department</th>
+                            <th width="22%">Employee Designation</th>
+                            <th width="8%">EDIT</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -65,15 +61,11 @@
                             onclick="selectFmaRow(this);">
                             <td>{{ loop.index }}</td>
                             <td>{{ r.empcode }}</td>
-                            <td>{{ r.manualempcode }}</td>
-                            <td align="left"><b>{{ r.empname }}</b></td>
-                            <td>{{ r.pfno }}</td>
-                            <td align="left">{{ r.designation }}</td>
+                            <td align="left">{{ r.empname }}</td>
                             <td align="left">{{ r.department }}</td>
-                            <td align="left">{{ r.ddo }}</td>
-                            <td style="font-weight:bold; color:{{ '#15803d' if r.fma_approval else '#b91c1c' }};">{{ 'Approved' if r.fma_approval else 'Rejected' }}</td>
+                            <td align="left">{{ r.designation }}</td>
                             <td>
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Select" title="Select Employee">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit">
                             </td>
                         </tr>
                     {% endfor %}
@@ -140,7 +132,7 @@
         for (var i = 0; i < rows.length; i++) {
             rows[i].style.backgroundColor = '';
         }
-        if (tr) tr.style.backgroundColor = '#fef9c3';
+        if (tr) tr.style.backgroundColor = '#E4EAFF';
     }
 
     window.selectFmaRow = function(tr) {
@@ -155,7 +147,11 @@
     function renderFmaGrid(rows) {
         clearEl(gridWrap);
         if (countLbl) countLbl.textContent = 'Total Employees Found : ' + String((rows && rows.length) || 0);
-        if (!rows || !rows.length) return;
+        if (!rows || !rows.length) {
+            if (searchMsg) searchMsg.textContent = 'No Records Found...!!!';
+            return;
+        }
+        if (searchMsg) searchMsg.textContent = '';
 
         var tbl = document.createElement('table');
         tbl.className = 'table-grid-view';
@@ -167,16 +163,12 @@
         htr.className = 'header-style';
         htr.align = 'center';
         [
-            { t: 'S.No.', w: '5%' },
-            { t: 'Employee Code', w: '10%' },
-            { t: 'Employee Code (M)', w: '10%' },
-            { t: 'Employee Name', w: '' },
-            { t: 'PF / PRAN No.', w: '12%' },
-            { t: 'Designation', w: '' },
-            { t: 'Department', w: '' },
-            { t: 'DDO', w: '' },
-            { t: 'FMA Status', w: '9%' },
-            { t: 'EDIT', w: '6%' }
+            { t: 'S.No.', w: '6%' },
+            { t: 'Employee Code', w: '14%' },
+            { t: 'Employee Name', w: '26%' },
+            { t: 'Employee Department', w: '24%' },
+            { t: 'Employee Designation', w: '22%' },
+            { t: 'EDIT', w: '8%' }
         ].forEach(function(h) {
             var th = document.createElement('th');
             if (h.w) th.style.width = h.w;
@@ -200,38 +192,23 @@
             var cells = [
                 { v: String(idx + 1), align: '' },
                 { v: r.empcode || '', align: '' },
-                { v: r.manualempcode || '', align: '' },
-                { v: r.empname || '', align: 'left', bold: true },
-                { v: r.pfno || '', align: '' },
-                { v: r.designation || '', align: 'left' },
+                { v: r.empname || '', align: 'left' },
                 { v: r.department || '', align: 'left' },
-                { v: r.ddo || '', align: 'left' }
+                { v: r.designation || '', align: 'left' }
             ];
             cells.forEach(function(c) {
                 var td = document.createElement('td');
                 if (c.align) td.align = c.align;
-                if (c.bold) {
-                    var b = document.createElement('b');
-                    b.textContent = c.v;
-                    td.appendChild(b);
-                } else {
-                    td.textContent = c.v;
-                }
+                td.textContent = c.v;
                 tr.appendChild(td);
             });
-
-            var tdSt = document.createElement('td');
-            tdSt.style.fontWeight = 'bold';
-            tdSt.style.color = r.fma_approval ? '#15803d' : '#b91c1c';
-            tdSt.textContent = r.fma_approval ? 'Approved' : 'Rejected';
-            tr.appendChild(tdSt);
 
             var tdEd = document.createElement('td');
             var img = document.createElement('img');
             img.src = editImgUrl;
             img.className = 'crud-icon';
-            img.alt = 'Select';
-            img.title = 'Select Employee';
+            img.alt = 'Edit';
+            img.title = 'Edit';
             tdEd.appendChild(img);
             tr.appendChild(tdEd);
 

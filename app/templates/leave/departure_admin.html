@@ -89,16 +89,14 @@
                     <tr class="header-style">
                         <th style="width:45px;">S.No.</th>
                         <th>Employee Name</th>
-                        <th>EMP Code</th>
                         <th>Leave Type</th>
                         <th>Requested Date</th>
                         <th>From Date</th>
                         <th>To Date</th>
-                        <th>Total Days</th>
-                        <th>Status</th>
-                        <th>Departure Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Current Status</th>
                         <th>Contact No.</th>
-                        <th style="width:90px;">Response</th>
+                        <th style="width:105px;">Response</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -106,31 +104,29 @@
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
                         <td>{{ h.EmployeeName }}</td>
-                        <td align="center">{{ h.empcode }}</td>
                         <td>{{ h.LeaveType }}</td>
                         <td align="center">{{ h.RequestedDate }}</td>
                         <td align="center">{{ h.FromDate }}</td>
                         <td align="center">{{ h.ToDate }}</td>
                         <td align="right">{{ "{:,.2f}".format(h.totalleavedays|float) }}</td>
                         <td align="center">
-                            <span class="status-badge {% if h.leavestatus == 'Submitted' %}status-approved{% else %}status-pending{% endif %}">{{ h.leavestatus }}</span>
+                            <span class="status-badge status-approved">{{ h.leavestatus }}</span>
                         </td>
-                        <td align="center">{{ h.DepartureOn or '-' }}{% if h.ANFN %} ({{ h.ANFN }}){% endif %}</td>
                         <td align="center">{{ h.contactno }}</td>
                         <td align="center">
-                            <a href="{{ url_for('leave.departure_admin', req_id=h.RequestID, emp_code=filters.emp_code, status=filters.status, page=pagination.page) }}#admin_departure_panel" title="Add/Edit Departure">
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
+                            <a href="{{ url_for('leave.departure_admin', req_id=h.RequestID, emp_code=filters.emp_code, status=filters.status, page=pagination.page) }}#admin_departure_panel" title="View Request / Add Departure" style="color:#0055aa; text-decoration:underline; font-size:11px;">
+                                View Request
                             </a>
                             {% if h.DepartureOn %}
                             &nbsp;
                             <a href="{{ url_for('leave.download_departure_report', req_id=h.RequestID) }}" title="Departure Report PDF">
-                                <img src="{{ url_for('static', filename='images/print.gif') }}" alt="PDF" class="crud-icon">
+                                <i class="fa fa-print" style="font-size:13px; color:#2b547e;"></i>
                             </a>
                             {% endif %}
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="12" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    <tr><td colspan="10" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

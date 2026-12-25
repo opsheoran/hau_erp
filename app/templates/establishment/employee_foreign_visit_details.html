@@ -20,63 +20,72 @@
                         <span class="mainheadingborderbottom">Employee Foreign Visit Details</span>
                     </td>
                 </tr>
-                <tr><td colspan="7" height="12"></td></tr>
+                <tr><td colspan="7" height="10"></td></tr>
 
                 <tr>
-                    <td class="vtext" width="18%">Employee Code</td>
+                    <td class="vtext" width="18%">DDO</td>
                     <td class="colon">:</td>
                     <td class="required" width="30%">
-                        <input name="empcode" type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
-                        <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
-                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" alt="Search" border="0" style="vertical-align:middle; cursor:pointer;">
-                        </a>
+                        <select class="dropdown w-250" disabled="disabled">
+                            <option value="">-- Select DDO --</option>
+                            {% for d in ddos %}
+                            <option value="{{ d.id }}" {% if selected_ddo_id == (d.id|string) %}selected{% endif %}>{{ d.name }}</option>
+                            {% endfor %}
+                        </select>
                         <span class="required">*</span>
                     </td>
                     <td width="2%"></td>
-                    <td class="vtext" width="18%">Employee Name</td>
+                    <td class="vtext" width="18%">Employee Code</td>
                     <td class="colon">:</td>
-                    <td width="30%">
-                        <input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly>
+                    <td class="required" width="30%">
+                        <input name="empcode" type="text" class="textbox w-200" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
+                        <span class="required">*</span>
+                        <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
+                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" alt="Search" border="0" style="vertical-align:middle; cursor:pointer;">
+                        </a>
                     </td>
                 </tr>
                 <tr>
+                    <td class="vtext">Employee Name</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly></td>
+                    <td></td>
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
                     <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.dept_name if employee_info else '' }}" readonly></td>
-                    <td></td>
+                </tr>
+                <tr>
                     <td class="vtext">Designation</td>
                     <td class="colon">:</td>
                     <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.designation if employee_info else '' }}" readonly></td>
-                </tr>
-
-                <tr><td colspan="7" height="8"></td></tr>
-                <tr>
+                    <td></td>
                     <td class="vtext">Fund Sponsor</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="sponsor_id" class="dropdown w-200">
+                        <select name="sponsor_id" class="dropdown w-250">
                             <option value="">--Select Office--</option>
                             {% for s in lookups.sponsors %}
                             <option value="{{ s.id }}" {% if edit_data and edit_data.FK_FSponsor_Id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
-                    <td></td>
+                </tr>
+                <tr>
                     <td class="vtext">Description</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="description" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.description if edit_data else '' }}" required>
+                        <input name="description" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.description if edit_data and edit_data.description else '' }}" required>
+                        <span class="required">*</span>
+                    </td>
+                    <td></td>
+                    <td class="vtext">Visit Location</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input name="location" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.location if edit_data and edit_data.location else '' }}" required>
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Visit Location</td>
-                    <td class="colon">:</td>
-                    <td class="required">
-                        <input name="location" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.location if edit_data else '' }}" required>
-                        <span class="required">*</span>
-                    </td>
-                    <td></td>
                     <td class="vtext">From Date</td>
                     <td class="colon">:</td>
                     <td class="required">
@@ -84,8 +93,7 @@
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtFVFrom'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                         <span class="required">*</span>
                     </td>
-                </tr>
-                <tr>
+                    <td></td>
                     <td class="vtext">To Date</td>
                     <td class="colon">:</td>
                     <td class="required">
@@ -93,22 +101,22 @@
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtFVTo'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                         <span class="required">*</span>
                     </td>
-                    <td></td>
+                </tr>
+                <tr>
                     <td class="vtext">Remarks</td>
                     <td class="colon">:</td>
-                    <td>
-                        <textarea name="remarks" class="textboxmultiline w-250" rows="2">{{ edit_data.fvisitremarks if edit_data else '' }}</textarea>
+                    <td colspan="5">
+                        <textarea name="remarks" maxlength="255" class="textboxmultiline w-250" rows="2">{{ edit_data.fvisitremarks if edit_data and edit_data.fvisitremarks else '' }}</textarea>
                     </td>
                 </tr>
 
-                <tr><td colspan="7" height="14"></td></tr>
+                <tr><td colspan="7" height="12"></td></tr>
                 <tr>
-                    <td colspan="2"></td>
-                    <td colspan="5">
+                    <td colspan="7" align="center">
                         {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
                         <button type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
                         {% endif %}
-                        <a href="{{ url_for('establishment.employee_foreign_visit_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_foreign_visit_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                        <a href="{{ url_for('establishment.employee_foreign_visit_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
                     </td>
                 </tr>
             </tbody>
@@ -116,8 +124,8 @@
     </form>
 
     {% if employee_info %}
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="background:#dce8f5; color:#1b3a5c; border:1px solid #b8cde3;">List of Employee Foreign Visit Details</div>
+    <div style="margin-top:16px;">
+        <div class="tablesubheading">List of Employee Foreign Visit Details</div>
         <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:6px;">
             <thead>
                 <tr class="header-style">
@@ -134,11 +142,11 @@
             <tbody>
                 {% for v in visits %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ v.description }}</td>
-                    <td>{{ v.location }}</td>
-                    <td align="center">{{ v.from_date_fmt }}</td>
-                    <td align="center">{{ v.to_date_fmt }}</td>
+                    <td align="center">{{ row_offset + loop.index }}</td>
+                    <td>{{ v.description or '' }}</td>
+                    <td>{{ v.location or '' }}</td>
+                    <td align="center">{{ v.from_date_fmt or '' }}</td>
+                    <td align="center">{{ v.to_date_fmt or '' }}</td>
                     <td>{{ v.sponsor_name or '' }}</td>
                     <td align="center">
                         <a href="{{ url_for('establishment.employee_foreign_visit_details', emp_id=emp_id, edit_id=v.id) }}">
@@ -164,6 +172,7 @@
                 {% endfor %}
             </tbody>
         </table>
+        {% include 'includes/pagination.html' %}
     </div>
     {% endif %}
 </div>

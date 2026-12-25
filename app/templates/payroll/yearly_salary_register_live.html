@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<title>Yearly Salary Register</title>
+<style>
+  body.repbody { background-color: #FFFFFF; margin: 8px; font-family: Arial, Verdana, Helvetica, Sans-Serif; }
+  .no-print { margin-bottom: 10px; padding: 6px 10px; background: #f2f5f8; border: 1px solid #c5d4e2; display: flex; align-items: center; gap: 10px; }
+  .no-print button, .no-print a { padding: 4px 12px; font-size: 12px; font-weight: bold; background: #2d5a27; color: #fff; border: 1px solid #1e3f1a; border-radius: 4px; cursor: pointer; text-decoration: none; }
+  .reportMainTable { width: 1200px; }
+  .reportHeadTable { width: 98%; }
+  .reportDataTable { width: 100%; border-collapse: collapse; border: 1px solid #666; }
+  .reportDataTable td { border: 1px solid #666; }
+  .vtexth1rpt { margin: 0; font-family: Sans-Serif, Verdana, 'Times New Roman', Helvetica; font-size: 22px; font-weight: bold; color: #1B9BE0; text-align: center; }
+  .vtexth2rpt { margin: 0; font-family: Sans-Serif, Verdana, 'Times New Roman', Helvetica; font-size: 14px; font-weight: bold; color: #1B9BE0; }
+  .vtextbrpt { font-family: Sans-Serif, 'Times New Roman', Verdana, Helvetica; font-size: 13px; font-weight: bold; color: #E0321B; padding: 3px 2px; background-color: #DCDCDC; font-style: italic; text-align: center; }
+  .vtextlrpt { margin: 0; font-family: Arial, Verdana, Helvetica, Sans-Serif; font-size: 12px; color: #333; padding: 3px 2px; vertical-align: top; }
+  .vtextrrpt { margin: 0; font-family: Sans-Serif, Arial, Verdana, Helvetica; font-size: 12px; color: #333; padding: 2px 3px; text-align: right; white-space: nowrap; }
+  .vtexttotrpt { margin: 0; font-family: Arial, Verdana, Helvetica, Sans-Serif; font-size: 13px; font-weight: bold; color: #1056A1; padding: 3px 3px; text-align: right; white-space: nowrap; }
+  .page-break { page-break-before: always; margin-top: 14px; }
+  @media print {
+    .no-print { display: none !important; }
+    body.repbody { margin: 2mm; }
+  }
+</style>
+</head>
+<body class="repbody">
+<div class="no-print">
+  <button type="button" onclick="window.print()">Print / Save PDF</button>
+  <a href="{{ back_url }}">Back to Filter</a>
+  <span style="font-size:12px; color:#333;">Showing {{ total_rows }} salary rows ({{ emp_count }} employees) | Rows/Page Header: {{ rows_per_page }}</span>
+</div>
+
+{% macro render_page_header(scheme_label, period_label, is_first) %}
+<table border="0" cellpadding="0" cellspacing="0" class="reportMainTable {% if not is_first %}page-break{% endif %}">
+  <tbody>
+    <tr>
+      <td valign="top" align="center">
+        <table border="0" cellpadding="0" cellspacing="0">
+          <tbody>
+            <tr>
+              <td width="100"><img height="70" width="60" src="{{ url_for('static', filename='images/logo.png') }}" alt=""></td>
+              <td class="vtexth1rpt" valign="middle">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</td>
+            </tr>
+            <tr>
+              <td class="vtexth2rpt" colspan="2" align="center">PAYBILL</td>
+            </tr>
+          </tbody>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td valign="top" align="center">
+        <table border="0" cellpadding="0" cellspacing="0" class="reportHeadTable">
+          <tbody>
+            <tr><td class="vtexth2rpt" colspan="3" align="left">Scheme : {{ scheme_label }}</td></tr>
+            <tr>
+              <td class="vtexth2rpt" align="left" width="320">Period : {{ period_label }}</td>
+              <td>&nbsp;</td>
+              <td class="vtexth2rpt" align="right" width="300">&nbsp;</td>
+            </tr>
+            <tr><td colspan="3" style="height:8px;">&nbsp;</td></tr>
+          </tbody>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td valign="top">
+        <table border="1" cellpadding="0" cellspacing="0" class="reportDataTable">
+          <tbody>
+            <tr>
+              <td class="vtextbrpt" align="center" colspan="3">Employee Details</td>
+              <td class="vtextbrpt" align="center" colspan="30">Earning Part</td>
+              <td class="vtextbrpt" align="center" colspan="30">Deduction Part</td>
+              <td class="vtextbrpt" colspan="6">&nbsp;</td>
+            </tr>
+            <tr>
+              <td class="vtextbrpt" valign="center">S.No.</td>
+              <td class="vtextbrpt" valign="top">Code<br>Employee Name<br>Designation</td>
+              <td class="vtextbrpt" valign="top">Atten.<br>Month<br>Year</td>
+              {% for lbl in earn_labels %}
+              <td class="vtextbrpt" valign="top">{{ lbl }}</td>
+              {% endfor %}
+              <td class="vtextbrpt" valign="top">Gross Salary</td>
+              {% for lbl in ded_labels %}
+              <td class="vtextbrpt" valign="top">{{ lbl }}</td>
+              {% endfor %}
+              <td class="vtextbrpt" valign="top">IT</td>
+              <td class="vtextbrpt" valign="top">Ecess<br>charge</td>
+              <td class="vtextbrpt" valign="top">Net<br>Arrear</td>
+              <td class="vtextbrpt" valign="top">PL Encash</td>
+              <td class="vtextbrpt" valign="top">Tot DED</td>
+              <td class="vtextbrpt" valign="top">NET PAY</td>
+            </tr>
+{% endmacro %}
+
+{% if pages %}
+  {% for pg in pages %}
+    {{ render_page_header(scheme_label, period_label, loop.first) }}
+    {% for r in pg %}
+      {% if r.is_emp_total %}
+      <tr>
+        <td class="vtexttotrpt" colspan="3" style="text-align:center;">TOTAL</td>
+        {% for v in r.earn_vals %}<td class="vtexttotrpt">{{ '%.2f'|format(v) }}</td>{% endfor %}
+        <td class="vtexttotrpt">{{ '%.2f'|format(r.gross) }}</td>
+        {% for v in r.ded_vals %}<td class="vtexttotrpt">{{ '%.2f'|format(v) }}</td>{% endfor %}
+        <td class="vtexttotrpt">{{ '%.2f'|format(r.it_amt) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(r.ecess) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(r.net_arrear) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(r.pl_encash) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(r.tot_ded) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(r.net_pay) }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td class="vtextlrpt" align="center" style="font-weight:bold;">{% if r.show_emp %}{{ r.emp_sno }}{% else %}&nbsp;{% endif %}</td>
+        <td class="vtextlrpt" align="left" style="font-weight:bold; min-width:130px;">
+          {% if r.show_emp %}{{ r.empcode }}<br>{{ r.empname }}<br>{{ r.designation }}{% else %}&nbsp;{% endif %}
+        </td>
+        <td class="vtextlrpt" align="left" style="font-weight:bold;">
+          {{ '%.2f'|format(r.atten) }}<br><br>{{ r.month_name }}<br>{{ r.year }}
+        </td>
+        {% for v in r.earn_vals %}<td class="vtextrrpt">{{ '%.2f'|format(v) }}</td>{% endfor %}
+        <td class="vtextrrpt" style="font-weight:bold;">{{ '%.2f'|format(r.gross) }}</td>
+        {% for v in r.ded_vals %}<td class="vtextrrpt">{{ '%.2f'|format(v) }}</td>{% endfor %}
+        <td class="vtextrrpt">{{ '%.2f'|format(r.it_amt) }}</td>
+        <td class="vtextrrpt">{{ '%.2f'|format(r.ecess) }}</td>
+        <td class="vtextrrpt">{{ '%.2f'|format(r.net_arrear) }}</td>
+        <td class="vtextrrpt">{{ '%.2f'|format(r.pl_encash) }}</td>
+        <td class="vtextrrpt" style="font-weight:bold;">{{ '%.2f'|format(r.tot_ded) }}</td>
+        <td class="vtextrrpt" style="font-weight:bold;">{{ '%.2f'|format(r.net_pay) }}</td>
+      </tr>
+      {% endif %}
+    {% endfor %}
+    {% if loop.last and grand_total %}
+      <tr>
+        <td class="vtexttotrpt" colspan="3" style="text-align:center;">GRAND TOTAL</td>
+        {% for v in grand_total.earn_vals %}<td class="vtexttotrpt">{{ '%.2f'|format(v) }}</td>{% endfor %}
+        <td class="vtexttotrpt">{{ '%.2f'|format(grand_total.gross) }}</td>
+        {% for v in grand_total.ded_vals %}<td class="vtexttotrpt">{{ '%.2f'|format(v) }}</td>{% endfor %}
+        <td class="vtexttotrpt">{{ '%.2f'|format(grand_total.it_amt) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(grand_total.ecess) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(grand_total.net_arrear) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(grand_total.pl_encash) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(grand_total.tot_ded) }}</td>
+        <td class="vtexttotrpt">{{ '%.2f'|format(grand_total.net_pay) }}</td>
+      </tr>
+    {% endif %}
+          </tbody>
+        </table>
+      </td>
+    </tr>
+  </tbody>
+</table>
+  {% endfor %}
+{% else %}
+  <p style="font-size:14px; color:#c00; font-weight:bold; padding:16px;">Record Not Found!</p>
+{% endif %}
+</body>
+</html>

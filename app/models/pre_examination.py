@@ -1220,7 +1220,7 @@ class PreExamModel:
                    LTRIM(RTRIM(ISNULL(SM.semester_roman, ''))) AS sem_roman,
                    Y.dgyearorder,
                    LTRIM(RTRIM(ISNULL(B.Branchname, ''))) AS dept_name,
-                   ST.photoimage,
+                   COALESCE(ST.photoimage, ST.photobind) AS photoimage,
                    M.fk_collegeid, M.fk_sessionid, M.pk_semesterid, M.fk_exconfigid, ST.fk_degreeid,
                    D.pk_rollnodtlid
             FROM SMS_RollNumber_Dtl D

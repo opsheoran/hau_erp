@@ -87,24 +87,24 @@
                     <thead>
                         <tr class="header-style">
                             <th width="6%">S.No.</th>
-                            <th width="34%">DDO</th>
-                            <th width="10%" style="text-align:right;">Employees</th>
-                            <th width="14%" style="text-align:right;">Gross Total</th>
-                            <th width="14%" style="text-align:right;">Total Deductions</th>
-                            <th width="14%" style="text-align:right;">Net Pay</th>
-                            <th width="8%" style="text-align:right;">Locked</th>
+                            <th width="8%">Code</th>
+                            <th width="36%">DDO</th>
+                            <th width="12%" style="text-align:right;">Total Employee</th>
+                            <th width="12%" style="text-align:right;">Salary Processed</th>
+                            <th width="16%" style="text-align:right;">Amount Paid</th>
+                            <th width="10%" style="text-align:right;">Pending</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for r in rows %}
                         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
                             <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ r.code }}</td>
                             <td align="left">{{ r.ddo }}</td>
-                            <td align="right">{{ r.emp_count }}</td>
-                            <td align="right">{{ "%.2f"|format(r.gross_total|float) }}</td>
-                            <td align="right">{{ "%.2f"|format(r.ded_total|float) }}</td>
-                            <td align="right">{{ "%.2f"|format(r.net_total|float) }}</td>
-                            <td align="right">{{ r.locked_count }}</td>
+                            <td align="right">{{ r.total_emp }}</td>
+                            <td align="right">{{ r.processed }}</td>
+                            <td align="right">{{ "%.2f"|format(r.amount_paid|float) }}</td>
+                            <td align="right">{{ r.pending }}</td>
                         </tr>
                         {% else %}
                         <tr><td colspan="7" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
@@ -113,12 +113,11 @@
                     {% if rows %}
                     <tfoot>
                         <tr style="font-weight:bold; background:#e8eef3;">
-                            <td colspan="2" align="right">GRAND TOTAL :</td>
+                            <td colspan="3" align="right">Grand Total :</td>
                             <td align="right">{{ tot_emp }}</td>
-                            <td align="right">{{ "%.2f"|format(tot_gross) }}</td>
-                            <td align="right">{{ "%.2f"|format(tot_ded) }}</td>
-                            <td align="right">{{ "%.2f"|format(tot_net) }}</td>
-                            <td align="right">{{ tot_locked }}</td>
+                            <td align="right">{{ tot_proc }}</td>
+                            <td align="right">{{ "%.2f"|format(tot_amt) }}</td>
+                            <td align="right">{{ tot_pend }}</td>
                         </tr>
                     </tfoot>
                     {% endif %}

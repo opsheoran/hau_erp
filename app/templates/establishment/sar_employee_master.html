@@ -1,185 +1,134 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="hau-card">
-    <form method="POST" action="{{ request.path }}" enctype="multipart/form-data">
+    <form method="POST" action="{{ request.path }}" id="sarEmpForm">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="pk_sarid" value="{{ edit_data.pk_sarid if edit_data else '' }}">
-        <input type="hidden" name="remove_file" id="hdnSarRemoveFile" value="0">
         <table class="form-table" width="100%">
             <tr>
                 <td colspan="6" class="tableheading"><span class="mainheadingborderbottom">Self Appraisal Report [SAR] Master</span></td>
             </tr>
-            <tr><td colspan="6" height="8"></td></tr>
+            <tr><td colspan="6" height="6"></td></tr>
             <tr>
-                <td class="vtext" style="width:16%; text-align:right;">DDO</td><td class="colon">:</td>
-                <td>
-                    <select name="fk_ddoid" id="ddlSarDdo" class="dropdown w-250" required>
+                <td class="vtext" style="width:16%;">DDO</td><td class="colon">:</td>
+                <td style="width:34%;">
+                    <select name="fk_ddoid" id="ddlSarDdo" class="dropdown w-250" required onchange="reloadSarFilter()">
                         <option value="">-- Select DDO --</option>
-                        {% for d in ddos %}<option value="{{ d.id }}" {% if edit_data and edit_data.fk_ddoid == d.id %}selected{% elif not edit_data and d.id == 'VC-37' %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                        {% for d in ddos %}<option value="{{ d.id }}" {% if sel_ddo == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
-                <td class="vtext" style="width:16%; text-align:right;">Financial Year</td><td class="colon">:</td>
-                <td>
-                    <select name="fk_finid" class="dropdown w-200" required>
+                <td class="vtext" style="width:16%;">Financial Year</td><td class="colon">:</td>
+                <td style="width:34%;">
+                    <select name="fk_finid" id="ddlSarFYear" class="dropdown w-250" required onchange="reloadSarFilter()">
                         <option value="">-- Select Financial Year --</option>
-                        {% for fy in fin_years %}<option value="{{ fy.id }}" {% if edit_data and edit_data.fk_finid == fy.id %}selected{% elif not edit_data and fy.id == default_fin %}selected{% endif %}>{{ fy.name }}</option>{% endfor %}
+                        {% for fy in fin_years %}<option value="{{ fy.id }}" {% if sel_fin == fy.id|string %}selected{% endif %}>{{ fy.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
             </tr>
             <tr>
-                <td class="vtext" style="text-align:right;">Category</td><td class="colon">:</td>
+                <td class="vtext">Category</td><td class="colon">:</td>
                 <td>
-                    <select name="fk_categoryid" class="dropdown w-200" required>
+                    <select name="fk_categoryid" id="ddlSarCat" class="dropdown w-250" required onchange="reloadSarFilter()">
                         <option value="">-- Select Category --</option>
-                        {% for c in categories %}<option value="{{ c.id }}" {% if edit_data and edit_data.fk_categoryid == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                        {% for c in categories %}<option value="{{ c.id }}" {% if sel_cat == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
-                <td class="vtext" style="text-align:right;">Employee Code</td><td class="colon">:</td>
+                <td class="vtext">Employee Code</td><td class="colon">:</td>
                 <td>
                     <select name="fk_empid" id="ddlSarEmp" class="dropdown w-250" required onchange="loadSarEmpMeta(this.value)">
                         <option value="">-- Select Employee --</option>
-                        {% for e in employees %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+                        {% for e in ddo_employees %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
             </tr>
             <tr>
-                <td class="vtext" style="text-align:right;">Employee Name</td><td class="colon">:</td>
-                <td><input type="text" id="txtSarEmpName" class="textbox w-250" readonly style="background:#f2f2f2;" value="{{ edit_data.empname if edit_data else '' }}"></td>
-                <td class="vtext" style="text-align:right;">Designation</td><td class="colon">:</td>
-                <td><input type="text" id="txtSarDesig" class="textbox w-250" readonly style="background:#f2f2f2;" value="{{ edit_data.designation if edit_data else '' }}"></td>
+                <td class="vtext">Employee Name</td><td class="colon">:</td>
+                <td><input type="text" id="txtSarEmpName" class="textbox w-250" readonly style="background:#f8f9fa;" value="{{ edit_data.empname if edit_data else '' }}"></td>
+                <td class="vtext">Designation</td><td class="colon">:</td>
+                <td><input type="text" id="txtSarDesig" class="textbox w-250" readonly style="background:#f8f9fa;" value="{{ edit_data.designation if edit_data else '' }}"></td>
             </tr>
             <tr>
-                <td class="vtext" style="text-align:right;">Desg. Category</td><td class="colon">:</td>
-                <td><input type="text" id="txtSarDesgCat" class="textbox w-250" readonly style="background:#f2f2f2;" value="{{ edit_data.desg_category if edit_data else '' }}"></td>
-                <td class="vtext" style="text-align:right;">Section</td><td class="colon">:</td>
-                <td><input type="text" id="txtSarSection" class="textbox w-250" readonly style="background:#f2f2f2;" value="{{ edit_data.section_name if edit_data else '' }}"></td>
-            </tr>
-            <tr>
-                <td class="vtext" style="text-align:right;">Reporting Officer</td><td class="colon">:</td>
+                <td class="vtext">Reporting Officer</td><td class="colon">:</td>
                 <td>
-                    <select name="fk_empid1" class="dropdown w-250" required>
+                    <select name="fk_empid1" id="ddlSarRep" class="dropdown w-250" required>
                         <option value="">-- Select Employee --</option>
-                        {% for e in employees %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid1 == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+                        {% for e in officers %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid1 == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
-                <td class="vtext" style="text-align:right;">Cur. Desig. Date</td><td class="colon">:</td>
+                <td class="vtext">Cur. Desig. Date</td><td class="colon">:</td>
                 <td>
-                    <input type="text" name="desgDOA" id="txtDDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ edit_data.desg_doa_fmt if edit_data and edit_data.desg_doa_fmt else '' }}">
+                    <input type="text" name="desgDOA" id="txtDDate" class="textbox datepicker w-100" maxlength="10" readonly value="{{ edit_data.desg_doa_fmt if edit_data and edit_data.desg_doa_fmt else '' }}">
                     <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtDDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                 </td>
             </tr>
             <tr>
-                <td class="vtext" style="text-align:right;">Review Officer</td><td class="colon">:</td>
+                <td class="vtext">Review Officer</td><td class="colon">:</td>
                 <td>
-                    <select name="fk_empid2" class="dropdown w-250">
+                    <select name="fk_empid2" id="ddlSarRev" class="dropdown w-250">
                         <option value="">-- Select Employee --</option>
-                        {% for e in employees %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid2 == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+                        {% for e in officers %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid2 == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
                     </select>
                 </td>
-                <td class="vtext" style="text-align:right;">Cur. Grade Date</td><td class="colon">:</td>
+                <td class="vtext">Cur. Grade Date</td><td class="colon">:</td>
                 <td>
-                    <input type="text" name="gradeDOA" id="txtGDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ edit_data.grade_doa_fmt if edit_data and edit_data.grade_doa_fmt else '' }}">
+                    <input type="text" name="gradeDOA" id="txtGDate" class="textbox datepicker w-100" maxlength="10" readonly value="{{ edit_data.grade_doa_fmt if edit_data and edit_data.grade_doa_fmt else '' }}">
                     <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtGDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                 </td>
             </tr>
             <tr>
-                <td class="vtext" style="text-align:right;">Accepting Officer</td><td class="colon">:</td>
+                <td class="vtext">Accepting Officer</td><td class="colon">:</td>
                 <td>
-                    <select name="fk_empid3" class="dropdown w-250" required>
+                    <select name="fk_empid3" id="ddlSarAcc" class="dropdown w-250" required>
                         <option value="">-- Select Employee --</option>
-                        {% for e in employees %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid3 == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+                        {% for e in officers %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid3 == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
                     </select> <span class="required">*</span>
                 </td>
-                <td class="vtext" style="text-align:right;">Research Manager</td><td class="colon">:</td>
-                <td>
-                    <select name="fk_empid4" class="dropdown w-250">
-                        <option value="">-- Select Employee --</option>
-                        {% for e in employees %}<option value="{{ e.id }}" {% if edit_data and edit_data.fk_empid4 == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
-                    </select>
-                </td>
+                <td colspan="3"></td>
             </tr>
             <tr>
-                <td class="vtext" style="text-align:right;">Upload File</td><td class="colon">:</td>
-                <td colspan="4">
-                    <input type="file" name="sar_file" id="txtSarUploadFile" class="textbox" style="height:auto; padding:2px;">
-                    <input type="button" value="Remove File" class="button-common" style="margin-left:8px;" onclick="document.getElementById('txtSarUploadFile').value=''; document.getElementById('hdnSarRemoveFile').value='1'; var lf=document.getElementById('lblSarFile'); if(lf) lf.textContent='';">
-                    {% if edit_data and edit_data.filename %}<span id="lblSarFile" style="margin-left:10px; color:#2d5a27; font-weight:bold;">{{ edit_data.filename }}</span>{% endif %}
-                </td>
-            </tr>
-            <tr>
-                <td colspan="6" align="center" style="padding:12px 0;">
+                <td colspan="2"></td>
+                <td colspan="4" style="padding:10px 0 8px 0;">
                     {% if perm.AllowAdd or perm.AllowUpdate %}
                     <button type="submit" name="action" value="SAVE" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
                     {% endif %}
-                    <a href="{{ request.path }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                    <a href="{{ request.path }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
                 </td>
             </tr>
         </table>
     </form>
 
-    <form method="GET" action="{{ request.path }}" style="margin:10px 0;">
-        <table class="filter-table" style="background:#f8fbf8; border:1px solid #d4e2d4; padding:6px;">
-            <tr>
-                <td class="vtext">Filter FY:</td>
-                <td>
-                    <select name="f_fin" class="dropdown w-150">
-                        <option value="">-- All --</option>
-                        {% for fy in fin_years %}<option value="{{ fy.id }}" {% if filters.f_fin == fy.id %}selected{% endif %}>{{ fy.name }}</option>{% endfor %}
-                    </select>
-                </td>
-                <td class="vtext">DDO:</td>
-                <td>
-                    <select name="f_ddo" class="dropdown w-200">
-                        <option value="">-- All --</option>
-                        {% for d in ddos %}<option value="{{ d.id }}" {% if filters.f_ddo == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
-                    </select>
-                </td>
-                <td class="vtext">Emp Code/Name:</td>
-                <td><input type="text" name="f_search" class="textbox w-180" value="{{ filters.f_search }}"></td>
-                <td><button type="submit" class="button-common">SEARCH</button></td>
-            </tr>
-        </table>
-    </form>
-
-    <div class="tablesubheading" style="background:#dce8f5; color:#1b3a5c; border:1px solid #b8cde3;">List Of Self Appraisal Report [SAR] ({{ pagination.total }} Total)</div>
+    <div class="tablesubheading" style="margin-top:8px;">List Of Self Appraisal Report [SAR]</div>
     <div style="overflow-x:auto;">
-        <table class="table-grid-view" id="dgDetails">
+        <table class="table-grid-view" id="dgDetails" width="100%">
             <thead>
                 <tr class="header-style">
-                    <th width="55">S. No.</th>
-                    <th>EmpCode</th>
-                    <th>Name</th>
-                    <th>FY</th>
-                    <th>Category</th>
-                    <th>Reporting Officer</th>
-                    <th>Review Officer</th>
-                    <th>Status</th>
-                    <th width="60">EDIT</th>
-                    <th width="70">DELETE</th>
+                    <th width="14%">S. No.</th>
+                    <th width="22%">EmpCode</th>
+                    <th width="36%">Name</th>
+                    <th width="14%">EDIT</th>
+                    <th width="14%">DELETE</th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in rows %}
                 <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
                     <td align="center">{{ ((pagination.page - 1) * pagination.per_page) + loop.index }}</td>
-                    <td align="center"><b>{{ r.empcode or '-' }}</b></td>
-                    <td>{{ r.empname or '-' }}</td>
-                    <td align="center">{{ r.fin_year or r.fk_finid }}</td>
-                    <td>{{ r.category_name or '-' }}</td>
-                    <td>{{ r.reporting_officer or '-' }}</td>
-                    <td>{{ r.review_officer or '-' }}</td>
-                    <td align="center">{{ 'Approved' if r.final_approval else ('Submitted' if r.is_submit == 'Y' else 'Draft') }}</td>
+                    <td align="center">{{ r.empcode or '' }}</td>
+                    <td>{{ r.empname or '' }}</td>
                     <td align="center">
-                        <a href="{{ request.path }}?edit_id={{ r.pk_sarid }}">
+                        <a href="{{ request.path }}?ddo_id={{ sel_ddo|urlencode }}&fin_id={{ sel_fin|urlencode }}&cat_id={{ sel_cat|urlencode }}&page={{ pagination.page }}&edit_id={{ r.pk_sarid }}">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" border="0">
                         </a>
                     </td>
                     <td align="center">
                         {% if perm.AllowDelete and not r.final_approval %}
-                        <form method="POST" action="{{ request.path }}" style="display:inline;" onsubmit="return confirm('Delete this SAR mapping?');">
+                        <form method="POST" action="{{ request.path }}" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');">
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="action" value="DELETE">
                             <input type="hidden" name="delete_id" value="{{ r.pk_sarid }}">
+                            <input type="hidden" name="ret_ddo" value="{{ sel_ddo }}">
+                            <input type="hidden" name="ret_fin" value="{{ sel_fin }}">
+                            <input type="hidden" name="ret_cat" value="{{ sel_cat }}">
                             <button type="submit" style="background:none; border:none; cursor:pointer; padding:0;">
                                 <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete" border="0">
                             </button>
@@ -187,8 +136,6 @@
                         {% else %}-{% endif %}
                     </td>
                 </tr>
-                {% else %}
-                <tr><td colspan="10" align="center" style="padding:14px; color:#777;">No SAR employee mappings found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -197,17 +144,27 @@
 </div>
 
 <script>
+function reloadSarFilter() {
+    var ddo = document.getElementById('ddlSarDdo')?.value || '';
+    var fy = document.getElementById('ddlSarFYear')?.value || '';
+    var cat = document.getElementById('ddlSarCat')?.value || '';
+    var url = {{ request.path|tojson }} + '?ddo_id=' + encodeURIComponent(ddo) + '&fin_id=' + encodeURIComponent(fy) + '&cat_id=' + encodeURIComponent(cat);
+    window.location.href = url;
+}
 function loadSarEmpMeta(empId) {
-    if (!empId) return;
+    var nm = document.getElementById('txtSarEmpName');
+    var ds = document.getElementById('txtSarDesig');
+    if (!empId) {
+        if (nm) nm.value = '';
+        if (ds) ds.value = '';
+        return;
+    }
     fetch('/establishment/api/employee_meta/' + encodeURIComponent(empId))
         .then(function(r) { return r.json(); })
         .then(function(d) {
             if (!d || !d.pk_empid) return;
-            document.getElementById('txtSarEmpName').value = d.empname || '';
-            document.getElementById('txtSarDesig').value = d.designation || '';
-            document.getElementById('txtSarDesgCat').value = d.desg_category || '';
-            document.getElementById('txtSarSection').value = d.section_name || '';
-            if (d.fk_ddoid) document.getElementById('ddlSarDdo').value = d.fk_ddoid;
+            if (nm) nm.value = d.empname || '';
+            if (ds) ds.value = d.designation || '';
         }).catch(function() {});
 }
 </script>

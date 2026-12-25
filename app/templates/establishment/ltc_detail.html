@@ -88,7 +88,7 @@
                         {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
                         <button type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
                         {% endif %}
-                        <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_ltc_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                        <a href="{{ url_for('establishment.employee_ltc_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
                     </td>
                 </tr>
             </tbody>
@@ -96,7 +96,7 @@
     </form>
 
     <div style="margin-top:20px;">
-        <div class="tablesubheading" style="background:#dce8f5; color:#1b3a5c; border:1px solid #b8cde3;">List of Employee LTC Detail</div>
+        <div class="tablesubheading">List of Employee LTC Detail</div>
         <table class="table-grid-view" style="width:100%; border-collapse:collapse; margin-top:6px;" border="1">
             <thead>
                 <tr class="header-style">
@@ -115,7 +115,7 @@
                     <td align="center">{{ loop.index }}</td>
                     <td>{{ r.blockyear }}</td>
                     <td align="center">{{ r.ltc_date_fmt }}</td>
-                    <td align="right">{{ "{:,.2f}".format(r.totalamount|float) }}</td>
+                    <td align="right">{{ "{:.2f}".format(r.totalamount|float) }}</td>
                     <td>{{ r.remarks or '' }}</td>
                     <td align="center">
                         <a href="{{ url_for('establishment.employee_ltc_details', emp_id=emp_id, edit_id=r.id) }}">

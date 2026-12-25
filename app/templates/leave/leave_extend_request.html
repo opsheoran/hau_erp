@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
 
 <div class="leave-page">
-    <div class="tablesubheading" style="margin-top:0;">Leave Request (Extend / Reduce)</div>
+    <div class="tableheading">Leave Request</div>
 
     <div class="hau-card">
         {% if emp %}
@@ -85,7 +85,7 @@
                     <td class="required">
                         <select name="purpose" id="ddlPurpose" class="dropdown w-200" required>
                             <option value="">Select Purpose</option>
-                            <option value="Leave Extend" selected>Leave Extend</option>
+                            <option value="Leave Extend">Leave Extend</option>
                             <option value="Leave Reduce">Leave Reduce</option>
                         </select> <span class="required-star">*</span>
                     </td>
@@ -180,14 +180,14 @@
                 <tr>
                     <td class="vtext">Address During Leave</td>
                     <td class="colon">:</td>
-                    <td colspan="4"><textarea name="add_inst" id="txtaddofinstitution" class="textbox w-300" rows="2"></textarea></td>
+                    <td class="required" colspan="4"><textarea name="add_inst" id="txtaddofinstitution" class="textbox w-300" rows="2" required></textarea> <span class="required-star">*</span></td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
                     <td colspan="4" style="padding-top:10px;">
                         <button type="button" class="button-common" onclick="calcExtendDays()">CALCULATE</button>
                         <button type="submit" class="button-common button-success" style="margin-left:8px;">SUBMIT</button>
-                        <a href="{{ url_for('leave.leave_extend_request') }}" class="button-common button-secondary" style="margin-left:8px;">RESET</a>
+                        <a href="{{ url_for(request.endpoint) }}" class="button-common button-secondary" style="margin-left:8px;">RESET</a>
                         <span id="ext_calc_msg" style="margin-left:10px; font-weight:bold; color:#2d5a27;"></span>
                     </td>
                 </tr>
@@ -219,7 +219,7 @@
                         <th>To Date</th>
                         <th>Total Leave Days</th>
                         <th>Status</th>
-                        <th>Remarks</th>
+                        <th style="width:55px;">EDIT</th>
                         <th style="width:65px;">DELETE</th>
                     </tr>
                 </thead>
@@ -236,7 +236,11 @@
                         <td align="center">
                             <span class="status-badge {% if h.Status == 'Approved' %}status-approved{% elif h.Status == 'Rejected' %}status-rejected{% else %}status-pending{% endif %}">{{ h.Status }}</span>
                         </td>
-                        <td>{{ h.Remarks }}</td>
+                        <td align="center">
+                            <a href="javascript:void(0)" onclick="alert('This request is already {{ h.Status }} and cannot be edited.');" title="Edit" style="opacity:{{ '1' if h.StatusCode == 'S' else '0.55' }};">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
+                            </a>
+                        </td>
                         <td align="center">
                             {% if h.StatusCode == 'S' %}
                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this request?')">
@@ -247,6 +251,10 @@
                                     <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
                                 </button>
                             </form>
+                            {% else %}
+                            <a href="javascript:void(0)" onclick="alert('This request is already {{ h.Status }} and cannot be deleted.');" title="Delete" style="opacity:0.55;">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                            </a>
                             {% endif %}
                         </td>
                     </tr>

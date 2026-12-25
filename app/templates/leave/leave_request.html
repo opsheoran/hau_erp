@@ -379,6 +379,10 @@
                             <a href="{{ url_for('leave.leave_request', edit_id=r.RequestID, page=pagination.page) }}" title="Edit">
                                 <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
                             </a>
+                            {% else %}
+                            <a href="javascript:void(0)" onclick="alert('This leave request is already {{ r.Status }} and cannot be edited.');" title="Edit ({{ r.Status }})" style="opacity:0.55;">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
+                            </a>
                             {% endif %}
                         </td>
                         <td align="center">
@@ -391,6 +395,10 @@
                                     <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
                                 </button>
                             </form>
+                            {% else %}
+                            <a href="javascript:void(0)" onclick="alert('This leave request is already {{ r.Status }} and cannot be deleted.');" title="Delete ({{ r.Status }})" style="opacity:0.55;">
+                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete" class="crud-icon">
+                            </a>
                             {% endif %}
                         </td>
                     </tr>

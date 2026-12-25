@@ -8,25 +8,12 @@
     <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
         <span class="mainheadingborderbottom">Organisation Data</span>
         <div>
-            <a href="{{ url_for('establishment.report_organisation_data', ctrl_id=filters.ctrl_id or None, ddo_id=filters.ddo_id or None, dept_id=filters.dept_id or None, q=filters.q or None, export='pdf') }}" target="_blank" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">PRINT REPORT</a>
+            <button type="button" onclick="printOrgDiv()" class="button-common">PRINT REPORT</button>
             <a href="{{ url_for('establishment.report_organisation_data', ctrl_id=filters.ctrl_id or None, ddo_id=filters.ddo_id or None, dept_id=filters.dept_id or None, q=filters.q or None, export='excel') }}" class="button-common" style="margin-left:6px; background:#2d5a27; border-color:#1e4219; text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">EXPORT EXCEL</a>
         </div>
     </div>
 
-    <div style="text-align:center; margin:10px 0 14px;">
-        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" style="height:48px; margin-bottom:4px;">
-        <div style="font-size:13px; font-weight:bold; color:#2d5a27;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
-        <div style="font-size:11px; color:#444; margin-top:4px;">
-            Controlling Offices: <b>{{ totals.offices }}</b> |
-            DDOs: <b>{{ totals.ddos }}</b> |
-            Departments: <b>{{ totals.depts }}</b> |
-            Teaching: <b>{{ totals.teaching }}</b> |
-            Non-Teaching: <b>{{ totals.nonteaching }}</b> |
-            Total Active Strength: <b style="color:#2d5a27;">{{ totals.active_emp }}</b>
-        </div>
-    </div>
-
-    <form method="GET" action="{{ url_for('establishment.report_organisation_data') }}" style="margin-bottom:12px;">
+    <form method="GET" action="{{ url_for('establishment.report_organisation_data') }}" style="margin:10px 0 12px;">
         <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
             <tr>
                 <td class="vtext" width="14%">Controlling Office</td>
@@ -63,38 +50,66 @@
         </table>
     </form>
 
-    <div class="tablesubheading" style="margin-bottom:8px;">
-        <span class="subheadingborderbottom">Organisation Data Directory (Showing {{ rows|length }} of {{ totals.active_emp }} Active Employees)</span>
-    </div>
-    <div style="overflow-x:auto;">
-        <table class="table-grid-view" id="orgTable" width="100%" cellspacing="1" cellpadding="1" border="1">
-            <thead>
-                <tr class="header-style">
-                    <th width="14%">Controlling Office</th>
-                    <th width="16%">DDO</th>
-                    <th width="16%">Department</th>
-                    <th width="12%">Section</th>
-                    <th width="13%">Specialization</th>
-                    <th width="9%">Employee Code</th>
-                    <th width="20%">Employee</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for r in rows %}
-                <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
-                    <td>{{ r.ctrl_office }}</td>
-                    <td>{{ r.ddo_name }}</td>
-                    <td>{{ r.department }}</td>
-                    <td>{{ r.section_name }}</td>
-                    <td>{{ r.specialization }}</td>
-                    <td align="center"><b>{{ r.empcode }}</b></td>
-                    <td>{{ r.employee_label }}</td>
-                </tr>
-                {% else %}
-                <tr><td colspan="7" align="center" style="padding:14px;">No organisational records found.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <div id="printableArea">
+        <div style="text-align:center; margin:8px 0 12px;">
+            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" style="height:46px; margin-bottom:4px;">
+            <div style="font-size:13px; font-weight:bold; color:#2d5a27;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
+            <div style="font-size:11px; color:#444; margin-top:4px;">
+                Controlling Offices: <b>{{ totals.offices }}</b> |
+                DDOs: <b>{{ totals.ddos }}</b> |
+                Departments: <b>{{ totals.depts }}</b> |
+                Total Employees: <b style="color:#2d5a27;">{{ totals.total_emp }}</b>
+            </div>
+        </div>
+
+        <div class="tablesubheading" style="margin-bottom:8px;">
+            <span class="subheadingborderbottom">Organisation Data Directory (Showing {{ rows|length }} of {{ totals.total_emp }} Records)</span>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="table-grid-view" id="orgTable" width="100%" cellspacing="1" cellpadding="1" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th width="14%">Controlling Office</th>
+                        <th width="16%">DDO</th>
+                        <th width="16%">Department</th>
+                        <th width="12%">Section</th>
+                        <th width="13%">Specialization</th>
+                        <th width="9%">Employee Code</th>
+                        <th width="20%">Employee</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                        <td>{{ r.ctrl_office }}</td>
+                        <td>{{ r.ddo_name }}</td>
+                        <td>{{ r.department }}</td>
+                        <td>{{ r.section_name }}</td>
+                        <td>{{ r.specialization }}</td>
+                        <td align="center"><b>{{ r.empcode }}</b></td>
+                        <td>{{ r.employee_label }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" align="center" style="padding:14px;">No organisational records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function printOrgDiv() {
+        var content = document.getElementById('printableArea').innerHTML;
+        var win = window.open('', '_blank', 'width=1100,height=750');
+        win.document.write('<html><head><title>Organisation Data - CCS HAU</title>');
+        win.document.write('<style>body{font-family:Verdana,Arial,sans-serif;font-size:11px;margin:12px;} table{width:100%;border-collapse:collapse;} th,td{border:1px solid #999;padding:3px 5px;font-size:10.5px;} th{background:#2d5a27;color:#fff;} .tablesubheading{display:none;}</style>');
+        win.document.write('</head><body>' + content + '</body></html>');
+        win.document.close();
+        win.focus();
+        setTimeout(function(){ win.print(); }, 250);
+    }
+</script>
 {% endblock %}

@@ -10,7 +10,9 @@ def card_entry():
     # Get student info
     student = DB.fetch_one("""
         SELECT S.CardEntrySubmit, S.fullname, S.enrollmentno, 
-               D.degreename, B.branchname, SM.semester_roman, S.fk_curr_session,
+               D.degreename, B.branchname, SM.semester_roman,
+               LTRIM(RTRIM(ISNULL(SM.semester_char, SM.semester_roman))) AS semester_char,
+               S.fk_curr_session,
                S.fk_collegeid, S.fk_degreeid, DC.fk_semesterid, S.fk_branchid
         FROM SMS_Student_Mst S
         LEFT JOIN SMS_DegreeCycle_Mst DC ON S.fk_degreecycleidcurrent = DC.pk_degreecycleid

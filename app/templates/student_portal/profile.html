@@ -1,502 +1,458 @@
 {% extends "student_portal/base.html" %}
 
-{% block title %}My Profile{% endblock %}
+{% block title %}My Profile - CCS HAU Portal{% endblock %}
 
 {% block extra_css %}
 <style>
-    .profile-card {
+    .prof-banner {
+        background: #014d4e;
+        color: #fff;
+        padding: 9px 14px;
+        font-size: 16px;
+        font-weight: 600;
+        border-radius: 3px 3px 0 0;
+    }
+    .prof-wrap {
+        border: 1px solid #c9d8d8;
+        border-radius: 3px;
         background: #fff;
-        border-radius: 8px;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        margin-bottom: 20px;
+    }
+    .ssp-tabs {
         display: flex;
-        flex-direction: column;
-        overflow: hidden;
-    }
-
-    .profile-header {
-        display: flex;
-        align-items: center;
-        padding: 20px 30px;
-        background: #f8f9fa;
-        border-bottom: 1px solid #eee;
-    }
-
-    .profile-image {
-        width: 100px;
-        height: 100px;
-        border-radius: 50%;
-        object-fit: cover;
-        border: 3px solid #fff;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-        margin-right: 20px;
-    }
-
-    .profile-name {
-        font-size: 24px;
-        font-weight: 500;
-        color: #333;
-        margin: 0 0 5px 0;
-    }
-
-    .profile-enrollment {
-        color: #777;
-        font-size: 15px;
-        margin: 0;
-    }
-
-    /* Tabs */
-    .nav-tabs {
-        display: flex;
+        flex-wrap: wrap;
         list-style: none;
-        padding: 0;
         margin: 0;
-        background: #fff;
-        border-bottom: 1px solid #eee;
+        padding: 8px 10px 0;
+        background: #f0f6f6;
+        border-bottom: 2px solid #014d4e;
+        gap: 4px;
     }
-
-    .nav-tabs li {
-        margin-bottom: -1px;
-    }
-
-    .nav-tabs li a {
+    .ssp-tabs li a {
         display: block;
-        padding: 15px 25px;
-        color: #555;
-        text-decoration: none;
+        padding: 7px 14px;
+        font-size: 13px;
         font-weight: 500;
-        border-bottom: 3px solid transparent;
-        transition: all 0.3s;
+        color: #014d4e;
+        background: #e1eded;
+        border: 1px solid #b8cfcf;
+        border-bottom: none;
+        border-radius: 4px 4px 0 0;
+        text-decoration: none;
         cursor: pointer;
     }
-
-    .nav-tabs li a:hover {
-        color: var(--primary-color);
+    .ssp-tabs li a.active {
+        background: #014d4e;
+        color: #fff;
+        border-color: #014d4e;
     }
-
-    .nav-tabs li a.active {
-        color: var(--primary-color);
-        border-bottom-color: var(--primary-color);
-    }
-
-    .tab-content {
-        padding: 30px;
+    .ssp-tab-pane {
         display: none;
+        padding: 14px 16px 18px;
     }
-
-    .tab-content.active {
+    .ssp-tab-pane.active {
         display: block;
     }
-
-    .info-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 20px;
+    .sub-hdr {
+        background: #e9f2f2;
+        color: #014d4e;
+        border-left: 4px solid #014d4e;
+        padding: 6px 10px;
+        font-size: 13.5px;
+        font-weight: 600;
+        margin: 14px 0 10px;
     }
-    @media (max-width: 768px) {
-        .info-grid { grid-template-columns: 1fr; }
-        .profile-header { flex-direction: column; text-align: center; }
-        .profile-image { margin-right: 0; margin-bottom: 12px; }
-        .nav-tabs { flex-wrap: wrap; }
-        .nav-tabs li a { padding: 10px 14px; font-size: 13px; }
-        .tab-content { padding: 16px; }
-        .info-label { width: 140px; font-size: 12px; }
-        .info-value { font-size: 13px; }
-    }
-    @media (max-width: 480px) {
-        .info-group { flex-direction: column; }
-        .info-label { width: 100%; text-align: left; }
-        .info-label::after { content: ":"; }
-    }
-
-    .info-group {
-        display: flex;
-        margin-bottom: 8px;
-    }
-
-    .info-label {
-        font-size: 13px;
-        color: #555;
-        font-weight: 500;
-        width: 180px;
-        text-align: right;
-        flex-shrink: 0;
-    }
-
-    .info-label::after {
-        content: " :";
-        margin-left: 5px;
-        margin-right: 15px;
-        font-weight: bold;
-    }
-
-    .info-value {
-        font-size: 14px;
-        color: #111;
-        flex: 1;
-        word-break: break-word;
-    }
-
-    .full-width {
-        grid-column: 1 / -1;
-    }
-
-    .data-table {
+    .sub-hdr:first-child { margin-top: 0; }
+    .prof-tbl {
         width: 100%;
         border-collapse: collapse;
-        margin-top: 10px;
+        font-size: 13px;
     }
-
-    .data-table th {
-        background-color: var(--primary-color);
-        color: white;
-        padding: 10px;
-        text-align: left;
+    .prof-tbl td {
+        padding: 6px 8px;
+        border-bottom: 1px solid #eef3f3;
+        vertical-align: top;
+    }
+    .prof-lbl {
+        width: 21%;
+        text-align: right;
+        color: #333;
         font-weight: 500;
-        font-size: 14px;
     }
-
-    .data-table td {
-        border: 1px solid #eee;
-        padding: 10px;
-        font-size: 14px;
+    .prof-col {
+        width: 2%;
+        text-align: center;
+        font-weight: 700;
+        color: #555;
     }
-
-    .data-table tr:nth-child(even) {
-        background-color: #f9f9f9;
+    .prof-val {
+        width: 27%;
+        color: #111;
+        font-weight: 600;
+        word-break: break-word;
     }
-
-    .section-title {
-        font-size: 18px;
-        font-weight: 500;
-        color: var(--primary-color);
-        border-bottom: 2px solid #eee;
-        padding-bottom: 10px;
-        margin-top: 0;
-        margin-bottom: 20px;
+    .cert-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 18px;
+        font-size: 12.5px;
     }
-
-    /* ── Responsive additions ── */
-    /* Nav tabs: horizontal scroll on mobile instead of wrapping */
-    @media (max-width: 600px) {
-        .profile-header { flex-direction: column; align-items: center; text-align: center; padding: 16px; }
-        .profile-image { margin-right: 0; margin-bottom: 12px; }
-        .profile-name { font-size: 18px; }
-        .nav-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; scrollbar-width: none; }
-        .nav-tabs::-webkit-scrollbar { display: none; }
-        .nav-tabs li { flex-shrink: 0; }
-        .nav-tabs li a { padding: 10px 16px; font-size: 13px; }
-        .tab-content { padding: 14px; }
+    @media (max-width: 720px) {
+        .cert-grid { grid-template-columns: 1fr; }
     }
-    @media (max-width: 480px) {
-        .info-grid { grid-template-columns: 1fr; gap: 10px; }
-        /* iOS zoom fix: all inputs/selects at 16px */
-        input, select, textarea { font-size: 16px !important; }
-        /* Basic details table: allow horizontal scroll */
-        #tab-basic table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; font-size: 12px; }
-        /* data-table: scrollable */
-        .data-table { font-size: 12px; }
-        .data-table th, .data-table td { padding: 6px 8px; }
+    .cert-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px;
+        border-bottom: 1px dotted #e2ecec;
+    }
+    .btn-approved-dis {
+        background: #95a5a6;
+        color: #fff;
+        border: 1px solid #7f8c8d;
+        padding: 7px 16px;
+        border-radius: 3px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: not-allowed;
+        opacity: 0.85;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="profile-card">
-    <div class="profile-header">
-        {% set photo = student.get('photoimage') or student.get('StuImage') or '' %}
-        <img src="{{ '/static/uploads/students/' ~ photo if photo else '/static/images/inside-pg-logo.png' }}"
-             alt="Profile Photo"
-             class="profile-image"
-             onerror="this.onerror=null; this.src='/static/images/inside-pg-logo.png';">
-        <div>
-            <h2 class="profile-name">{{ student.fullname }}</h2>
-            <p class="profile-enrollment">Enrollment No: {{ student.enrollmentno }}</p>
-            <p style="margin:4px 0 0; font-size:13px; color:#555;">{{ student.degreename or '' }}{% if student.branchname %} &mdash; {{ student.branchname }}{% endif %}</p>
-        </div>
-    </div>
+<div class="prof-wrap">
+    <div class="prof-banner">My Profile</div>
 
-    <ul class="nav-tabs">
+    <ul class="ssp-tabs">
         <li><a class="tab-link active" onclick="openTab(event, 'tab-basic')">Basic Details</a></li>
-        <li><a class="tab-link" onclick="openTab(event, 'tab-personal')">Personal Details</a></li>
-        <li><a class="tab-link" onclick="openTab(event, 'tab-qualification')">Qualification Details</a></li>
-        <li><a class="tab-link" onclick="openTab(event, 'tab-certificate')">Certificate Details</a></li>
+        <li><a class="tab-link" onclick="openTab(event, 'tab-qualification')">Qualification</a></li>
+        <li><a class="tab-link" onclick="openTab(event, 'tab-certificate')">Certificate</a></li>
+        <li><a class="tab-link" onclick="openTab(event, 'tab-achievement')">Achievement</a></li>
+        <li><a class="tab-link" onclick="openTab(event, 'tab-disciplinary')">Disciplianry</a></li>
+        <li><a class="tab-link" onclick="openTab(event, 'tab-biodata')">BioData</a></li>
     </ul>
 
-    <!-- Basic Details Tab -->
-    <div id="tab-basic" class="tab-content active">
-        <table width="100%" border="0" cellpadding="8" cellspacing="0" style="font-size: 14px; color: #333;">
+    <!-- Tab 1: Basic Details -->
+    <div id="tab-basic" class="ssp-tab-pane active">
+        <div style="display:flex; align-items:center; gap:16px; padding:10px 12px; background:#f5fafa; border:1px solid #d5e3e3; border-radius:4px; margin-bottom:12px;">
+            <img src="{{ url_for('student_portal.student_photo', sid=session.get('student_id'), t=session.get('student_login_nonce', '')) }}"
+                 alt="Student Photo"
+                 style="width:76px; height:88px; object-fit:cover; border:2px solid #014d4e; border-radius:4px; background:#fff;"
+                 onerror="this.src='/static/images/inside-pg-logo.png'">
+            <div>
+                <div style="font-size:16px; font-weight:700; color:#014d4e;">{{ ((student.salutation_txt ~ ' ' if student.salutation_txt else '') ~ (student.fullname or ''))|trim }}</div>
+                <div style="font-size:13px; color:#444; margin-top:2px;"><strong>Enrollment No.:</strong> {{ student.enrollmentno or '' }} &nbsp;|&nbsp; <strong>Degree:</strong> {{ student.degreename or '' }}{% if student.branchname %} [ {{ student.branchname }} ]{% endif %}</div>
+                <div style="font-size:12.5px; color:#555; margin-top:2px;">{{ student.collegename or '' }}</div>
+            </div>
+        </div>
+        <div class="sub-hdr">Basic Details</div>
+        <table class="prof-tbl">
             <tr>
-                <td align="right" width="20%">Student Name</td>
-                <td width="2%"><b>:</b></td>
-                <td align="left" width="28%"><b>{{ student.fullname or '' }}</b></td>
-                <td align="right" width="20%">Mother's Name</td>
-                <td width="2%"><b>:</b></td>
-                <td align="left" width="28%"><b>{{ student.mname or '' }}</b></td>
+                <td class="prof-lbl">Student Name</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ ((student.salutation_txt ~ ' ' if student.salutation_txt else '') ~ (student.fullname or ''))|trim }}</td>
+                <td class="prof-lbl">Mother's Name</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.mname or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Father's Name</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.fname or '' }}</b></td>
-                <td align="right">Date of Birth</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.dob.strftime('%d/%m/%Y') if student.dob else '' }}</b></td>
+                <td class="prof-lbl">Father's Name</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.fname or '' }}</td>
+                <td class="prof-lbl">Date of Birth</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.dob.strftime('%d/%m/%Y') if student.dob else '' }}</td>
             </tr>
             <tr>
-                <td align="right">College</td>
-                <td><b>:</b></td>
-                <td align="left" colspan="4"><b>{{ student.collegename or '' }}</b></td>
+                <td class="prof-lbl">College</td><td class="prof-col">:</td>
+                <td class="prof-val" colspan="4">{{ student.collegename or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Admitted Session</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.admitted_session or '' }}</b></td>
-                <td align="right">Degree</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.degreename or '' }}</b></td>
+                <td class="prof-lbl">Admitted Session</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.admitted_session or '' }}</td>
+                <td class="prof-lbl">Degree</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.degreename or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Department</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.branchname or '' }}</b></td>
-                <td align="right">Class</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.current_semester or '' }}</b></td>
+                <td class="prof-lbl">Department</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.branchname or '' }}</td>
+                <td class="prof-lbl">Class</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.current_semester or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Theory Batch</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.theory_batch_name or 'ALL' }}</b></td>
-                <td align="right">Practical Batch</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.practical_batch_name or 'ALL' }}</b></td>
+                <td class="prof-lbl">Theory Batch</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.theory_batch_name or 'ALL' }}</td>
+                <td class="prof-lbl">Practical Batch</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.practical_batch_name or 'ALL' }}</td>
             </tr>
             <tr>
-                <td align="right">Year</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.current_year or '' }}</b></td>
-                <td align="right">Seat Type</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.seat_type or '' }}</b></td>
+                <td class="prof-lbl">Year</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.current_year or '' }}</td>
+                <td class="prof-lbl">Seat Type</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.seat_type or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Gender</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ 'Male' if student.gender == 'M' else 'Female' if student.gender == 'F' else student.gender or '' }}</b></td>
-                <td align="right">Qualifying/Institution Quota</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.quota_name or '' }}</b></td>
+                <td class="prof-lbl">Gender</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ 'Male' if student.gender == 'M' else ('Female' if student.gender == 'F' else (student.gender or '')) }}</td>
+                <td class="prof-lbl">Qualifying/Institution Quota</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.quota_name or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Category</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.category_name or '' }}</b></td>
-                <td align="right">Manual Registration No.</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.manualRegno or '' }}</b></td>
+                <td class="prof-lbl">Category</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.category_name or '' }}</td>
+                <td class="prof-lbl">Manual Registration No.</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.manualRegno or student.enrollmentno or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Nationality</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.nationality_name or '' }}</b></td>
-                <td align="right">Advisor Name</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.advisor_name or '' }}</b></td>
+                <td class="prof-lbl">Nationality</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.nationality_name or '' }}</td>
+                <td class="prof-lbl">Advisor Name</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.advisor_name or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Parent's Email Id</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.p_emailid or '' }}</b></td>
-                <td align="right">Student's Email Id</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.s_emailid or '' }}</b></td>
+                <td class="prof-lbl">Parent's Email Id</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.p_emailid or '' }}</td>
+                <td class="prof-lbl">Student's Email Id</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.s_emailid or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Religion</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.religion_name or '' }}</b></td>
-                <td align="right">State</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.state_name or '' }}</b></td>
+                <td class="prof-lbl">Religion</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.religion_name or '' }}</td>
+                <td class="prof-lbl">State</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.state_name or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Parent's Contact No.</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.p_phoneno or '' }}</b></td>
-                <td align="right">Student's Contact No.</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.phoneno or '' }}</b></td>
+                <td class="prof-lbl">Parent's Contact No.</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.p_phoneno or '' }}</td>
+                <td class="prof-lbl">Student's Contact No.</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.phoneno or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Passport No.</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.passportno or '' }}</b></td>
-                <td align="right">Place of Passport Issue</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.PassportIssuePlace or '' }}</b></td>
+                <td class="prof-lbl">Passport No.</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.passportno or '' }}</td>
+                <td class="prof-lbl">Place of Passport Issue</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.PassportIssuePlace or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Passport Expiry Date</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.PassportExpirydate.strftime('%d/%m/%Y') if student.PassportExpirydate else '' }}</b></td>
-                <td align="right">Remarks</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.Remarks or '' }}</b></td>
+                <td class="prof-lbl">Passport Expiry Date</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.PassportExpirydate.strftime('%d/%m/%Y') if student.PassportExpirydate else '' }}</td>
+                <td class="prof-lbl">Remarks</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.Remarks or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Is Physically Handicap?</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ 'Yes' if student.isPhysicalHandicapped else 'No' }}</b></td>
-                <td align="right">Admission Date</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.date_of_adm.strftime('%d/%m/%Y') if student.date_of_adm else '' }}</b></td>
+                <td class="prof-lbl">Is Physically Handicap?</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ 'Yes' if student.isPhysicalHandicapped else 'No' }}</td>
+                <td class="prof-lbl">Admission Date</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.date_of_adm.strftime('%d/%m/%Y') if student.date_of_adm else '' }}</td>
             </tr>
             <tr>
-                <td align="right">Spot Admission?</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ 'Yes' if student.SpotAddmission else 'No' }}</b></td>
-                <td align="right">Rank</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.ranknumber or '' }}</b></td>
+                <td class="prof-lbl">Spot Admission?</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ 'Yes' if student.SpotAddmission else 'No' }}</td>
+                <td class="prof-lbl">Rank</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.ranknumber|int if student.ranknumber is not none else 0 }}</td>
             </tr>
             <tr>
-                <td align="right">Fee Exempted?</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ 'Yes' if student.isFeeNotExempt == False or student.isFeeNotExempt == 0 else 'No' }}</b></td>
-                <td align="right">Aadhar Number</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.AdharNo or '' }}</b></td>
+                <td class="prof-lbl">Fee Exempted?</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ 'Yes' if student.isFeeNotExempt == False else '' }}</td>
+                <td class="prof-lbl">Aadhar Number</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.AdharNo or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Student USID</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.USID or '' }}</b></td>
-                <td align="right">Lateral Entry</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.Lateral_Entry or '' }}</b></td>
+                <td class="prof-lbl">Student USID</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.USID or '' }}</td>
+                <td class="prof-lbl">Lateral Entry</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ 'Yes' if student.Lateral_Entry else '' }}</td>
             </tr>
             <tr>
-                <td align="right">Blood Group</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.blood_group_name or '' }}</b></td>
-                <td align="right">Bank Name</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.bankname or '' }}</b></td>
+                <td class="prof-lbl">Blood Group</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.blood_group_name or '' }}</td>
+                <td class="prof-lbl">Bank Name</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.bankname or '' }}</td>
             </tr>
             <tr>
-                <td align="right">Bank A/C Number</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.bankaccountnumber or '' }}</b></td>
-                <td align="right">IFSC</td>
-                <td><b>:</b></td>
-                <td align="left"><b>{{ student.IFSCcode or '' }}</b></td>
+                <td class="prof-lbl">Bank A/C Number</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.bankaccountnumber or '' }}</td>
+                <td class="prof-lbl">IFSC</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.IFSCcode or '' }}</td>
             </tr>
         </table>
-    </div>
 
-    <!-- Personal Details Tab -->
-    <div id="tab-personal" class="tab-content">
-        <h3 class="section-title">Address Details</h3>
-        <div class="info-grid">
-            <div class="info-group" style="align-items: flex-start;">
-                <div class="info-label">Current Address</div>
-                <div class="info-value">{{ student.paddress or '' }}</div>
-            </div>
-            <div class="info-group" style="align-items: flex-start;">
-                <div class="info-label">Postal Address</div>
-                <div class="info-value">{{ student.postaladdress or '' }}</div>
-            </div>
+        <div class="sub-hdr">Personal Details</div>
+
+        <div class="sub-hdr">Address Details</div>
+        <table class="prof-tbl">
+            <tr>
+                <td class="prof-lbl">Current Address</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.paddress or '' }}</td>
+                <td class="prof-lbl">Postal Address</td><td class="prof-col">:</td>
+                <td class="prof-val">{{ student.postaladdress or '' }}</td>
+            </tr>
+        </table>
+
+        <div style="text-align:center; margin-top:16px;">
+            <button type="button" class="btn-approved-dis" disabled>
+                {{ 'Basic Details Approved' if student.is_basicDetailApprove else 'Pending Basic Details Approval' }}
+            </button>
         </div>
     </div>
 
-    <!-- Qualification Details Tab -->
-    <div id="tab-qualification" class="tab-content">
-        <table class="data-table">
+    <!-- Tab 2: Qualification -->
+    <div id="tab-qualification" class="ssp-tab-pane">
+        <div class="sub-hdr">Qualification Details</div>
+        {% if qualifications %}
+        <table class="sp-table" style="width:100%;">
             <thead>
                 <tr>
                     <th>S.No.</th>
-                    <th>Name of Exam Passed</th>
+                    <th>Exam Name</th>
                     <th>Subject</th>
-                    <th>Year</th>
-                    <th>Enrollment No.</th>
-                    <th>Address</th>
-                    <th>Marks(%)</th>
-                    <th>Board/University Name</th>
+                    <th>Year of Passing</th>
+                    <th>Enrollment / Roll No.</th>
+                    <th>Institution</th>
+                    <th>Board / University</th>
+                    <th>Percentage</th>
                 </tr>
             </thead>
             <tbody>
-                {% if qualifications %}
-                    {% for q in qualifications %}
-                    <tr>
-                        <td align="center">{{ loop.index }}</td>
-                        <td>{{ q.examname or '' }}</td>
-                        <td>{{ q.subject or '' }}</td>
-                        <td>{{ q.yearofpassing or '' }}</td>
-                        <td>{{ q.enrollmentno or '' }}</td>
-                        <td>{{ q.addofinst or '' }}</td>
-                        <td>{{ q.percentage or '' }}</td>
-                        <td>{{ q.Bord_Univ or '' }}</td>
-                    </tr>
-                    {% endfor %}
-                {% else %}
-                    <tr>
-                        <td colspan="8" align="center" style="color:red;">No qualification records found.</td>
-                    </tr>
-                {% endif %}
-            </tbody>
-        </table>
-    </div>
-
-    <!-- Certificate Details Tab -->
-    <div id="tab-certificate" class="tab-content">
-        <table class="data-table">
-            <thead>
+                {% for q in qualifications %}
                 <tr>
-                    <th style="width: 50%;">Certificate Details</th>
-                    <th>Status</th>
+                    <td>{{ loop.index }}</td>
+                    <td>{{ q.examname or '' }}</td>
+                    <td>{{ q.subject or '' }}</td>
+                    <td>{{ q.yearofpassing or '' }}</td>
+                    <td>{{ q.enrollmentno or '' }}</td>
+                    <td>{{ q.addofinst or '' }}</td>
+                    <td>{{ q.Bord_Univ or '' }}</td>
+                    <td>{{ q.percentage or '' }}</td>
                 </tr>
-            </thead>
-            <tbody>
-                {% if certificates %}
-                    {% for c in certificates %}
-                    <tr>
-                        <td>{{ c.certificatename }} (R)</td>
-                        <td>
-                            {% if c.IsVerified %}
-                            <span style="color:green;"><i class="fas fa-check-circle"></i> Verified</span>
-                            {% else %}
-                            <span style="color:orange;"><i class="fas fa-clock"></i> Pending</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                {% else %}
-                    <tr>
-                        <td colspan="2" align="center" style="color:red;">No certificate records found.</td>
-                    </tr>
-                {% endif %}
+                {% endfor %}
             </tbody>
         </table>
+        {% endif %}
     </div>
 
-</div>
+    <!-- Tab 3: Certificate -->
+    <div id="tab-certificate" class="ssp-tab-pane">
+        <div class="sub-hdr">Certificate Details</div>
+        <div class="cert-grid">
+            {% for c in certificate_checklist %}
+            <label class="cert-item">
+                <input type="checkbox" disabled {% if c.checked %}checked{% endif %}>
+                <span>{{ c.label }}</span>
+            </label>
+            {% endfor %}
+        </div>
+    </div>
 
+    <!-- Tab 4: Achievement -->
+    <div id="tab-achievement" class="ssp-tab-pane">
+        <div class="sub-hdr">Achievement Details</div>
+        {% if achievements %}
+        <table class="sp-table" style="width:100%;">
+            <thead><tr><th>S.No.</th><th>Academic Session</th><th>Activity / Event</th><th>Prize / Rank</th></tr></thead>
+            <tbody>
+                {% for a in achievements %}
+                <tr><td>{{ loop.index }}</td><td>{{ a.session_name }}</td><td>{{ a.event_info }}</td><td>{{ a.prize_info }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+
+    <!-- Tab 5: Disciplianry -->
+    <div id="tab-disciplinary" class="ssp-tab-pane">
+        <div class="sub-hdr">Disciplianry Details</div>
+        {% if disciplinary %}
+        <table class="sp-table" style="width:100%;">
+            <thead><tr><th>S.No.</th><th>Disciplinary Record</th></tr></thead>
+            <tbody>
+                {% for d in disciplinary %}
+                <tr><td>{{ loop.index }}</td><td>{{ d.punishment_info }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+
+    <!-- Tab 6: BioData -->
+    <div id="tab-biodata" class="ssp-tab-pane">
+        <div class="sub-hdr">BioData</div>
+        {% set b = biodata if biodata else student %}
+        <table class="prof-tbl">
+            <tr>
+                <td class="prof-lbl">Father Education Qualification</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('FatherQualDtl') or '' }}</td>
+                <td class="prof-lbl">Mother Education Qualification</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('MotherQualDtl') or b.get('MotherQual') or '' }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Father DOB</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('FatherDOB').strftime('%d/%m/%Y') if b.get('FatherDOB') else '' }}</td>
+                <td class="prof-lbl">Mother DOB</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('MotherDOB').strftime('%d/%m/%Y') if b.get('MotherDOB') else '' }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Parent Contact Number LandLine</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('PContactNoLandline') or '' }}</td>
+                <td class="prof-lbl">Parent Contact Number Mobile</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('PContactMobileNo') or '' }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Family Type</td><td class="prof-col">:</td><td class="prof-val">{{ 'Joint' if b.get('IsFamilyJoint') == True else ('Nuclear' if b.get('IsFamilyJoint') == False else '') }}</td>
+                <td class="prof-lbl">Family Anual Income</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('FamilyAnnualIncome') or '' }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Family Member In Goverment Job</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('MembersInGovJob') or '' }}</td>
+                <td class="prof-lbl">House Type</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('HouseDisc') or '' }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Have Vechile</td><td class="prof-col">:</td><td class="prof-val">{{ 'Yes' if b.get('HaveVehicle') == True else ('No' if b.get('HaveVehicle') == False else '') }}</td>
+                <td class="prof-lbl">Vechile Description</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('VehicleDtl') or '' }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Have Laptop</td><td class="prof-col">:</td><td class="prof-val">{{ 'Yes' if b.get('HavePCLaptop') == True else ('No' if b.get('HavePCLaptop') == False else '') }}</td>
+                <td class="prof-lbl">Net Connected</td><td class="prof-col">:</td><td class="prof-val">{{ 'Yes' if b.get('HaveNetconnection') == True else ('No' if b.get('HaveNetconnection') == False else '') }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Criminal Case</td><td class="prof-col">:</td><td class="prof-val">{{ 'Yes' if b.get('CriminalCase') == True else ('No' if b.get('CriminalCase') == False else '') }}</td>
+                <td class="prof-lbl">Start Schooling Age</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('StartAgeSchooling') or '' }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Did Coaching</td><td class="prof-col">:</td><td class="prof-val">{{ 'Yes' if b.get('DidCoaching') == True else ('No' if b.get('DidCoaching') == False else '') }}</td>
+                <td class="prof-lbl">Read News Paper</td><td class="prof-col">:</td><td class="prof-val">{{ 'Yes' if b.get('ReadNewsPaper') == True else ('No' if b.get('ReadNewsPaper') == False else '') }}</td>
+            </tr>
+            <tr>
+                <td class="prof-lbl">Why Opt Vaternity Science</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('WhyOptVS') or '' }}</td>
+                <td class="prof-lbl">Intend After Degree</td><td class="prof-col">:</td><td class="prof-val">{{ b.get('IntendAfterDegree') or '' }}</td>
+            </tr>
+        </table>
+
+        <div class="sub-hdr">Education Details Of Student</div>
+        {% if schooling %}
+        <table class="sp-table" style="width:100%;">
+            <thead><tr><th>S.No.</th><th>Details</th></tr></thead>
+            <tbody>{% for sc in schooling %}<tr><td>{{ loop.index }}</td><td>{{ sc }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% endif %}
+
+        <div class="sub-hdr">Sibling Details</div>
+        {% if siblings %}
+        <table class="sp-table" style="width:100%;">
+            <thead><tr><th>S.No.</th><th>Details</th></tr></thead>
+            <tbody>{% for sb in siblings %}<tr><td>{{ loop.index }}</td><td>{{ sb }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% endif %}
+
+        <div class="sub-hdr">PreAdmission Details</div>
+        {% if preadm %}
+        <table class="sp-table" style="width:100%;">
+            <thead><tr><th>S.No.</th><th>Details</th></tr></thead>
+            <tbody>{% for pa in preadm %}<tr><td>{{ loop.index }}</td><td>{{ pa }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
 <script>
 function openTab(evt, tabId) {
-    var i, tabcontent, tablinks;
-    
-    tabcontent = document.getElementsByClassName("tab-content");
-    for (i = 0; i < tabcontent.length; i++) {
-        tabcontent[i].style.display = "none";
-    }
-    
-    tablinks = document.getElementsByClassName("tab-link");
-    for (i = 0; i < tablinks.length; i++) {
-        tablinks[i].className = tablinks[i].className.replace(" active", "");
-    }
-    
-    document.getElementById(tabId).style.display = "block";
-    evt.currentTarget.className += " active";
+    document.querySelectorAll('.ssp-tab-pane').forEach(function(p) { p.classList.remove('active'); });
+    document.querySelectorAll('.ssp-tabs .tab-link').forEach(function(a) { a.classList.remove('active'); });
+    var pane = document.getElementById(tabId);
+    if (pane) pane.classList.add('active');
+    if (evt && evt.currentTarget) evt.currentTarget.classList.add('active');
 }
 </script>
 {% endblock %}

@@ -214,8 +214,7 @@
                         <th width="50" align="center">S.No.</th>
                         <th>Employee ID</th>
                         <th>Financial Year</th>
-                        <th>Status</th>
-                        <th width="60" align="center">EDIT</th>
+                        <th width="60" align="center">Edit</th>
                         <th width="60" align="center">DELETE</th>
                         <th width="60" align="center">PRINT</th>
                     </tr>
@@ -226,13 +225,6 @@
                         <td align="center">{{ loop.index }}</td>
                         <td>{{ r.emp_id }}</td>
                         <td>{{ r.fin_year }}</td>
-                        <td align="center">
-                            {% if r.IsFinalApp == 'Y' %}
-                            <span style="color: green; font-weight: bold;">Submitted</span>
-                            {% else %}
-                            <span style="color: orange;">Draft</span>
-                            {% endif %}
-                        </td>
                         <td align="center">
                             {% if r.IsFinalApp != 'Y' %}
                             <a href="{{ url_for('hrms.property_return', edit_id=r.id) }}"><img src="{{ url_for('static', filename='images/Edit.gif') }}" border="0"></a>

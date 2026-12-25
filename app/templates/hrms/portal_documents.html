@@ -25,7 +25,8 @@
                                 <b>{{ d.category_name or 'Document' }}</b>
                                 {% endif %}
                             </td>
-                            <td>{{ d.filename or d.att_designation or '-' }}</td>
+                            {% set raw_fn = d.filename or d.att_designation or '-' %}
+                            <td>{{ raw_fn.split('/')[-1] if '/' in raw_fn else raw_fn }}</td>
                             <td align="center">{{ d.upload_date or '-' }}</td>
                         </tr>
                         {% else %}

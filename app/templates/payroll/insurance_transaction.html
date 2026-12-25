@@ -103,7 +103,7 @@
                 <tr>
                     <td class="vtext">Total Installments</td><td class="colon">:</td>
                     <td>
-                        <input type="text" id="i_tot_inst" class="textbox w-250" maxlength="4" readonly="readonly" value="">
+                        <input type="text" name="tot_inst" id="i_tot_inst" class="textbox w-250" maxlength="4" value="">
                     </td>
                     <td class="vtext">Suppress</td><td class="colon">:</td>
                     <td>
@@ -217,7 +217,7 @@ function renderInsGrid(items, pag, pageRange) {
         const tr = document.createElement('tr');
         tr.id = 'ins_row_' + r.id;
         tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
-        if (activeInsEditId && activeInsEditId === r.id) tr.style.backgroundColor = '#fff9d7';
+        if (activeInsEditId && activeInsEditId === r.id) tr.style.backgroundColor = '#E4EAFF';
 
         [
             { t: String(snoBase + idx + 1), a: 'center' },
@@ -322,7 +322,7 @@ async function editInsurance(pkId) {
     document.getElementById('btnInsSave').value = 'UPDATE';
     document.querySelectorAll('#insGridBody tr').forEach(function(tr) { tr.style.backgroundColor = ''; });
     const row = document.getElementById('ins_row_' + activeInsEditId);
-    if (row) row.style.backgroundColor = '#fff9d7';
+    if (row) row.style.backgroundColor = '#E4EAFF';
     window.scrollTo(0, 0);
 }
 

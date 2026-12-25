@@ -29,3 +29,4 @@ from app.blueprints.student_portal import certificate_request
 from app.blueprints.student_portal import online_fee_payment
 from app.blueprints.student_portal import change_password
 from app.blueprints.student_portal import attendance
+from app.blueprints.student_portal import biodata

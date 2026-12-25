@@ -3,189 +3,204 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Student Portal - Login</title>
+    <title>CCS HAU Portal</title>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
+        *, *::before, *::after { box-sizing: border-box; }
         body {
-            font-family: 'Roboto', sans-serif;
+            font-family: 'Roboto', Arial, sans-serif;
             margin: 0;
             padding: 0;
-            background: linear-gradient(135deg, #2d5a27 0%, #1e3d1a 100%);
-            height: 100vh;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: linear-gradient(160deg, #0b3c3d 0%, #175c5e 45%, #d6e4e5 100%);
+        }
+        .ssp-top-header {
+            background: #014d4e;
+            color: #fff;
+            min-height: 82px;
+            display: flex;
+            align-items: center;
+            padding: 10px 28px;
+            border-bottom: 3px solid #f39c12;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+        }
+        .ssp-brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .ssp-brand img {
+            height: 60px;
+            width: 60px;
+            object-fit: contain;
+            background: #fff;
+            border-radius: 50%;
+            padding: 3px;
+        }
+        .ssp-brand-title {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            color: #fff;
+            line-height: 1.25;
+        }
+        .ssp-brand-sub {
+            font-size: 12px;
+            color: #d9f2f2;
+            font-family: 'Roboto', Arial, sans-serif;
+            margin-top: 2px;
+        }
+        .ssp-login-stage {
+            flex: 1;
             display: flex;
             align-items: center;
             justify-content: center;
+            padding: 28px 16px;
         }
-
-        .login-container {
-            background: #ffffff;
-            border-radius: 12px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        .login-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 6px;
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.28);
             width: 100%;
-            max-width: 400px;
-            padding: 40px;
-            text-align: center;
+            max-width: 440px;
+            padding: 32px 34px 28px;
+            border-top: 4px solid #014d4e;
         }
-
-        .login-header {
-            margin-bottom: 30px;
+        .login-card h2 {
+            margin: 0 0 6px;
+            color: #014d4e;
+            font-size: 24px;
+            font-weight: 600;
+            border-bottom: 1px solid #e0e7e7;
+            padding-bottom: 10px;
         }
-
-        .login-header img {
-            max-width: 100px;
-            margin-bottom: 15px;
-        }
-
-        .login-header h2 {
-            margin: 0;
-            color: #333;
-            font-weight: 500;
-        }
-
-        .login-header p {
-            color: #666;
-            margin: 5px 0 0;
-            font-size: 14px;
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-            text-align: left;
-        }
-
-        .form-group label {
-            display: block;
-            margin-bottom: 8px;
+        .login-card h6 {
+            margin: 10px 0 20px;
             color: #555;
+            font-size: 13px;
+            font-weight: 400;
+            line-height: 1.4;
+        }
+        .form-row {
+            margin-bottom: 16px;
+        }
+        .form-row label {
+            display: block;
+            margin-bottom: 6px;
+            color: #333;
+            font-size: 13.5px;
             font-weight: 500;
         }
-
-        .input-icon-wrap {
-            position: relative;
-        }
-
-        .input-icon-wrap i {
-            position: absolute;
-            left: 15px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #999;
-        }
-
         .form-control {
             width: 100%;
-            padding: 12px 15px 12px 45px;
-            border: 1px solid #ccc;
-            border-radius: 6px;
-            box-sizing: border-box;
-            font-size: 16px;
-            transition: all 0.3s ease;
+            padding: 9px 12px;
+            border: 1px solid #b8c6c6;
+            border-radius: 4px;
+            font-size: 14px;
+            background: #fff;
         }
-        @media (max-width: 480px) {
-            body { align-items: flex-start; padding: 20px 0; }
-            .login-container { padding: 28px 20px; margin: 0 12px; border-radius: 8px; }
-            .login-header img { max-width: 70px; }
-            .login-header h2 { font-size: 18px; }
-        }
-
         .form-control:focus {
-            border-color: #2d5a27;
+            border-color: #014d4e;
             outline: none;
-            box-shadow: 0 0 5px rgba(45, 90, 39, 0.3);
+            box-shadow: 0 0 0 2px rgba(1, 77, 78, 0.18);
         }
-
+        .btn-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 20px;
+        }
         .btn-login {
-            background: #2d5a27;
+            background: #e67e22;
             color: #fff;
             border: none;
-            padding: 12px;
-            width: 100%;
-            border-radius: 6px;
-            font-size: 16px;
+            padding: 9px 26px;
+            border-radius: 4px;
+            font-size: 14.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-login:hover { background: #d35400; }
+        .btn-forgot {
+            background: transparent;
+            border: none;
+            color: #d35400;
+            font-size: 13px;
             font-weight: 500;
             cursor: pointer;
-            transition: background 0.3s ease;
-            margin-top: 10px;
-        }
-
-        .btn-login:hover {
-            background: #1e3d1a;
-        }
-
-        .forgot-password {
-            display: block;
-            margin-top: 15px;
-            color: #2d5a27;
-            text-decoration: none;
-            font-size: 13px;
-        }
-
-        .forgot-password:hover {
+            padding: 4px 6px;
             text-decoration: underline;
         }
-
         .alert {
-            padding: 10px 15px;
+            padding: 10px 12px;
             border-radius: 4px;
-            margin-bottom: 20px;
-            font-size: 14px;
-            text-align: left;
+            margin-bottom: 14px;
+            font-size: 13px;
         }
-
-        .alert-danger {
-            background-color: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
-        }
-
-        .alert-success {
-            background-color: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
+        .alert-danger { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .alert-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .alert-info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        .forgot-tip {
+            display: none;
+            margin-top: 14px;
+            padding: 10px 12px;
+            background: #f0f9f9;
+            border: 1px solid #b5d8d8;
+            border-radius: 4px;
+            font-size: 12.5px;
+            color: #164a4a;
         }
     </style>
 </head>
 <body>
+    <header class="ssp-top-header">
+        <div class="ssp-brand">
+            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" onerror="this.style.display='none'">
+            <div>
+                <div class="ssp-brand-title">CCS HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
+                <div class="ssp-brand-sub">Student Self-Service Portal</div>
+            </div>
+        </div>
+    </header>
 
-<div class="login-container">
-    <div class="login-header">
-        <h2>CCS HAU Student Portal</h2>
-        <p>Login to your account</p>
-    </div>
+    <div class="ssp-login-stage">
+        <div class="login-card">
+            <h2>Login</h2>
+            <h6>Welcome to CCSHAU, please Provide your user name and password.</h6>
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            {% for category, message in messages %}
-                <div class="alert alert-{{ category }}">
-                    {{ message }}
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('student_portal.login') }}" autocomplete="off">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <div class="form-row">
+                    <label for="R_txtLogin">Enrollment No.:</label>
+                    <input type="text" id="R_txtLogin" name="username" class="form-control" required autofocus>
                 </div>
-            {% endfor %}
-        {% endif %}
-    {% endwith %}
-
-    <form method="POST" action="{{ url_for('student_portal.login') }}">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-        <div class="form-group">
-            <label for="username">Enrollment No.</label>
-            <div class="input-icon-wrap">
-                <i class="fas fa-user"></i>
-                <input type="text" id="username" name="username" class="form-control" placeholder="Enter Enrollment No" required>
-            </div>
+                <div class="form-row">
+                    <label for="R_txtPass">Password:</label>
+                    <input type="password" id="R_txtPass" name="password" class="form-control" required>
+                </div>
+                <div class="btn-row">
+                    <button type="submit" id="btnLogin" class="btn-login">Login</button>
+                    <button type="button" id="FPassword" class="btn-forgot" onclick="var el=document.getElementById('forgotTip'); el.style.display=(el.style.display==='block'?'none':'block');">Forgot Password?</button>
+                </div>
+                <div id="forgotTip" class="forgot-tip">
+                    Default password is your Date of Birth (<code>DD/MM/YYYY</code> or <code>DD-MM-YYYY</code>). If you have changed your password and forgotten it, please contact your College Academic Branch / Registrar Office to reset your Student Portal password.
+                </div>
+            </form>
         </div>
-        
-        <div class="form-group">
-            <label for="password">Password</label>
-            <div class="input-icon-wrap">
-                <i class="fas fa-lock"></i>
-                <input type="password" id="password" name="password" class="form-control" placeholder="Enter Password" required>
-            </div>
-        </div>
-
-        <button type="submit" class="btn-login">Secure Login</button>
-        <a href="#" class="forgot-password">Forgot Password?</a>
-    </form>
-</div>
-
+    </div>
 </body>
 </html>

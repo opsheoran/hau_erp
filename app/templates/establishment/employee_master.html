@@ -997,12 +997,12 @@
                 <td></td>
                 <td class="vtext">Grade Pay</td>
                 <td class="colon">:</td>
-                <td><input name="gradepay" type="text" class="textbox w-150" value="{{ edit_data.gradepay if edit_data and edit_data.gradepay is not none else '0' }}"></td>
+                <td><input name="gradepay" type="text" maxlength="8" class="textbox w-150" value="{{ (edit_data.gradepay|int) if (edit_data and edit_data.gradepay is not none and (edit_data.gradepay|float == edit_data.gradepay|int)) else (edit_data.gradepay if edit_data and edit_data.gradepay is not none else '0') }}" {% if edit_data %}readonly style="background:#eee;"{% endif %}></td>
             </tr>
             <tr>
                 <td class="vtext">Current Grade Pay</td>
                 <td class="colon">:</td>
-                <td><input name="cgradepay" type="text" class="textbox w-150" value="{{ edit_data.cgradepay if edit_data and edit_data.cgradepay is not none else '0' }}"></td>
+                <td><input name="cgradepay" type="text" maxlength="8" class="textbox w-150" value="{{ (edit_data.cgradepay|int) if (edit_data and edit_data.cgradepay is not none and (edit_data.cgradepay|float == edit_data.cgradepay|int)) else (edit_data.cgradepay if edit_data and edit_data.cgradepay is not none else '0') }}" {% if edit_data %}readonly style="background:#eee;"{% endif %}></td>
                 <td></td>
                 <td class="vtext">PF Type</td>
                 <td class="colon">:</td>
@@ -1078,7 +1078,7 @@
                 <td></td>
                 <td class="vtext">GPF Share Percentage</td>
                 <td class="colon">:</td>
-                <td><input name="gpf_share" type="text" class="textbox w-150" value="{{ edit_data.gpf_share_pct if edit_data and edit_data.gpf_share_pct is not none else '' }}" readonly></td>
+                <td><input name="gpf_share" type="text" class="textbox w-150" value="{{ '0' if not edit_data or not edit_data.gpf_share_pct else edit_data.gpf_share_pct }}" readonly></td>
             </tr>
             {% else %}
             <tr>
@@ -1112,7 +1112,7 @@
                 <td></td>
                 <td class="vtext">GPF Share Percentage</td>
                 <td class="colon">:</td>
-                <td><input name="gpf_share" type="text" class="textbox w-150" value="{{ edit_data.gpf_share_pct if edit_data and edit_data.gpf_share_pct is not none else '' }}"></td>
+                <td><input name="gpf_share" type="text" class="textbox w-150" value="{{ '0' if not edit_data or not edit_data.gpf_share_pct else edit_data.gpf_share_pct }}" {% if is_retired_mode %}readonly style="background:#eee;"{% endif %}></td>
             </tr>
             <tr>
                 <td class="vtext">Month</td>
@@ -1142,9 +1142,6 @@
                 <td colspan="7" align="left" style="padding-top:12px;">
                     <input type="submit" name="action" value="HEADS" class="button-common" formnovalidate>
                     <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:6px;" formnovalidate>
-                    {% if perm.AllowAdd or perm.AllowUpdate %}
-                    <input type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common" style="margin-left:6px;">
-                    {% endif %}
                 </td>
             </tr>
 

@@ -34,11 +34,11 @@
                 <td class="vtext">Nature Type</td><td class="colon">:</td>
                 <td>{{ p.basic.nature_type or '-' }}</td>
                 <td class="vtext">Designation</td><td class="colon">:</td>
-                <td>{{ p.basic.designation or '-' }}</td>
+                <td>{{ p.basic.posted_designation or p.basic.designation or '-' }}</td>
             </tr>
             <tr>
                 <td class="vtext">Controlling Officer</td><td class="colon">:</td>
-                <td>{{ p.basic.ctrl_name or p.basic.actual_ddo_name or '-' }}</td>
+                <td>{{ p.basic.actual_ddo_name or p.basic.ctrl_name or '-' }}</td>
                 <td class="vtext">Posting ddo</td><td class="colon">:</td>
                 <td>{{ p.basic.posting_ddo_name or p.basic.actual_ddo_name or '-' }}</td>
             </tr>
@@ -70,7 +70,7 @@
                 <td class="vtext">Posting City</td><td class="colon">:</td>
                 <td>{{ p.basic.posting_city or '-' }}</td>
                 <td class="vtext">Contact No.</td><td class="colon">:</td>
-                <td>{{ p.basic.cell_number or p.basic.phoneno or '-' }}</td>
+                <td>{{ p.basic.contact_no or p.basic.phoneno or '-' }}</td>
             </tr>
             <tr>
                 <td class="vtext">Email Id</td><td class="colon">:</td>
@@ -127,11 +127,11 @@
                 {% for pj in p.previous_jobs %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
-                    <td>{{ pj.employername or pj.organisation or '-' }}</td>
-                    <td>{{ pj.designation or '-' }}</td>
+                    <td>{{ pj.location or pj.plocation or '-' }}</td>
+                    <td>{{ pj.desg or '-' }}</td>
                     <td align="center">{{ pj.from_fmt or '-' }}</td>
                     <td align="center">{{ pj.to_fmt or '-' }}</td>
-                    <td>{{ pj.payscale or pj.remarks or '-' }}</td>
+                    <td>{{ pj.grade or pj.reasonsforLeavingJob or '-' }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

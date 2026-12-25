@@ -83,10 +83,10 @@
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Scheme Code</td><td class="colon">:</td>
+                    <td class="vtext">Scheme</td><td class="colon">:</td>
                     <td>
                         <select name="scheme_code_id" id="aa_scheme_code" class="dropdown w-250">
-                            <option value="">-- Select Scheme Code --</option>
+                            <option value="">-- Select Scheme --</option>
                             {% for sc in lookups.scheme_codes %}
                             <option value="{{ sc.id }}" {% if filters.scheme_code_id|string == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>
                             {% endfor %}
@@ -124,6 +124,7 @@
                     </td>
                 </tr>
                 <tr>
+                    <td colspan="3"></td>
                     <td class="vtext">Arrear Reason</td><td class="colon">:</td>
                     <td class="required">
                         <select name="arrear_reason" id="aa_arrear_reason" class="dropdown w-250" required>
@@ -134,7 +135,6 @@
                         </select>
                         <span class="required-star">*</span>
                     </td>
-                    <td colspan="3"></td>
                 </tr>
             </table>
 
@@ -144,7 +144,7 @@
                 <span id="lblAaInlineMsg" style="margin-left:12px; color:#c00000; font-weight:bold;">{{ status_msg }}</span>
             </div>
 
-            {% if fetched %}
+            {% if fetched and employees %}
             <div id="pnlDetails" style="margin-top:16px;">
                 <div class="tablesubheading"><span class="subheadingborderbottom">List of Employee (Arrear Processed And Not Locked)</span></div>
                 <div style="width:100%; max-height:200px; overflow:auto; border:1px solid #8ea6c1; background:#fff;">

@@ -203,12 +203,13 @@ def api_employee_search():
             ISNULL(DP.description, '') as department,
             ISNULL(DDO.Description, '') as ddo,
             ISNULL(L.locname, '') as location,
-            ISNULL(E.cell_number, '') as contact,
+            COALESCE(NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''), NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''), ISNULL(E.permanentcontactno, '')) as contact,
             E.fk_locid as loc_id,
             E.fk_ddoid as ddo_id,
             E.fk_deptid as dept_id,
             E.fk_desgid as desg_id
         FROM SAL_Employee_Mst E
+        LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
         LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
         LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
         LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
@@ -285,12 +286,13 @@ def api_employee_search_advanced():
             ISNULL(DP.description, '') as department,
             ISNULL(DDO.Description, '') as ddo,
             ISNULL(L.locname, '') as location,
-            ISNULL(E.cell_number, '') as contact,
+            COALESCE(NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''), NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''), ISNULL(E.permanentcontactno, '')) as contact,
             E.fk_locid as loc_id,
             E.fk_ddoid as ddo_id,
             E.fk_deptid as dept_id,
             E.fk_desgid as desg_id
         FROM SAL_Employee_Mst E
+        LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
         LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
         LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
         LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
@@ -1262,53 +1264,7 @@ def approvals():
 @leave_bp.route('/adjustment', methods=['GET', 'POST'])
 @permission_required('Leave Adjustment Request')
 def leave_adjustment():
-    user_id = session['user_id']
-    emp_id = session.get('emp_id')
-    loc_id = session.get('selected_loc')
-
-    if request.method == 'POST':
-        action = (request.form.get('action') or 'SUBMIT').upper().strip()
-        try:
-            if action == 'DELETE':
-                adj_id = request.form.get('adj_id')
-                LeaveModel.delete_adj_request(adj_id, emp_id)
-                flash("Pending adjustment request deleted.", "success")
-            else:
-                data = {
-                    'leave_id': request.form.get('leave_id'),
-                    'purpose': request.form.get('purpose'),
-                    'adj_days': request.form.get('adj_days'),
-                    'remarks': request.form.get('remarks'),
-                }
-                LeaveModel.create_adj_request(data, emp_id, user_id, loc_id)
-                flash("Leave adjustment request submitted successfully.", "success")
-        except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
-        return redirect(url_for('leave.leave_adjustment'))
-
-    selected_leave_id = request.args.get('leave_id')
-    daywise_details = LeaveModel.get_leave_daywise_details_by_taken_id(selected_leave_id) if selected_leave_id else None
-    taken_details = LeaveModel.get_leave_taken_details(selected_leave_id) if selected_leave_id else None
-
-    page = request.args.get('page', 1, type=int)
-    leaves_for_adj = LeaveModel.get_approved_leaves_for_adj(emp_id)
-    adj_history, total_adj = LeaveModel.get_adj_requests(emp_id, page=page)
-    balances = LeaveModel.get_leave_balance(emp_id)
-    reporting_to = LeaveModel.get_reporting_officer(emp_id)
-    emp_details = LeaveModel.get_employee_full_details(emp_id)
-
-    return render_template(
-        'leave/leave_adjustment.html',
-        emp=emp_details,
-        leaves=leaves_for_adj,
-        history=adj_history,
-        balances=balances,
-        reporting_to=reporting_to,
-        selected_leave_id=selected_leave_id,
-        daywise_details=daywise_details,
-        taken_details=taken_details,
-        pagination=_make_pagination(page, total_adj, 10),
-    )
+    return _render_leave_adjustment_extend(redirect_endpoint='leave.leave_adjustment')
 
 
 @leave_bp.route('/adj_approvals', methods=['GET', 'POST'])
@@ -1352,9 +1308,7 @@ def adj_approvals():
     )
 
 
-@leave_bp.route('/extend_request', methods=['GET', 'POST'])
-@permission_required('Leave Extend Request')
-def leave_extend_request():
+def _render_leave_adjustment_extend(redirect_endpoint='leave.leave_extend_request'):
     user_id = session['user_id']
     emp_id = session.get('emp_id')
     loc_id = session.get('selected_loc')
@@ -1366,7 +1320,7 @@ def leave_extend_request():
                 adj_id = request.form.get('adj_id')
                 LeaveModel.delete_adj_request(adj_id, emp_id)
                 flash("Pending adjustment/extend request deleted.", "success")
-                return redirect(url_for('leave.leave_extend_request'))
+                return redirect(url_for(redirect_endpoint))
 
             purpose = (request.form.get('purpose') or 'Leave Extend').strip()
             taken_id = request.form.get('taken_id')
@@ -1375,7 +1329,7 @@ def leave_extend_request():
             if purpose == 'Leave Reduce':
                 if not taken:
                     flash("Please select an approved leave request to reduce.", "warning")
-                    return redirect(url_for('leave.leave_extend_request'))
+                    return redirect(url_for(redirect_endpoint))
                 adj_days = request.form.get('leave_days') or request.form.get('adj_days') or taken.get('totalleavedays')
                 LeaveModel.create_adj_request(
                     {
@@ -1395,7 +1349,7 @@ def leave_extend_request():
                 leave_id = request.form.get('leave_id') or (taken['fk_leaveid'] if taken else None)
                 if not (from_date and to_date and leave_id):
                     flash("Please select Leave Type, From Date, and To Date.", "warning")
-                    return redirect(url_for('leave.leave_extend_request'))
+                    return redirect(url_for(redirect_endpoint))
 
                 is_commuted = request.form.get('is_commuted') == 'on'
                 leave_days, total_days, _ = LeaveModel.calculate_breakup(
@@ -1403,7 +1357,7 @@ def leave_extend_request():
                 )
                 if leave_days <= 0:
                     flash("Calculated leave days must be greater than 0.", "warning")
-                    return redirect(url_for('leave.leave_extend_request'))
+                    return redirect(url_for(redirect_endpoint))
 
                 ro = LeaveModel.get_reporting_officer(emp_id)
                 data = {
@@ -1430,7 +1384,7 @@ def leave_extend_request():
                 flash(f"Leave Extension request submitted successfully (ID: {new_req_id}).", "success")
         except Exception as e:
             flash(f"Error: {str(e)}", "danger")
-        return redirect(url_for('leave.leave_extend_request'))
+        return redirect(url_for(redirect_endpoint))
 
     selected_taken_id = request.args.get('taken_id')
     selected_taken = LeaveModel.get_leave_taken_details(selected_taken_id) if selected_taken_id else None
@@ -1463,6 +1417,12 @@ def leave_extend_request():
         pagination=_make_pagination(page, total, 10),
         lookups=search_lookups,
     )
+
+
+@leave_bp.route('/extend_request', methods=['GET', 'POST'])
+@permission_required('Leave Extend Request')
+def leave_extend_request():
+    return _render_leave_adjustment_extend(redirect_endpoint='leave.leave_extend_request')
 
 
 def _render_cancel_leaves(page_mode='cancel_req'):
@@ -1514,7 +1474,31 @@ def _render_cancel_leaves(page_mode='cancel_req'):
 @leave_bp.route('/cancel_approved', methods=['GET', 'POST'])
 @permission_required('Cancel Approved Leaves')
 def cancel_approved():
-    return _render_cancel_leaves(page_mode='cancel_approved')
+    user_id = session['user_id']
+    emp_id = session.get('emp_id')
+    if request.method == 'POST':
+        req_id = (request.form.get('req_id') or '').strip()
+        remarks = (request.form.get('remarks') or '').strip()
+        if req_id:
+            try:
+                LeaveModel.cancel_leave_request(req_id, user_id)
+                if remarks:
+                    DB.execute("UPDATE SAL_Leave_Request_Mst SET reasonforleave = LEFT(ISNULL(reasonforleave,'') + ' [Cancelled: ' + ? + ']', 500) WHERE pk_leavereqid = ?", [remarks, req_id])
+                flash("Approved leave cancelled successfully.", "success")
+            except Exception as e:
+                flash(f"Error cancelling approved leave: {str(e)}", "danger")
+        return redirect(url_for('leave.cancel_approved'))
+
+    req_id = request.args.get('req_id')
+    selected_req = LeaveModel.get_request_details(req_id) if req_id else None
+    page = request.args.get('page', 1, type=int)
+    rows, total = LeaveModel.get_ro_approved_leaves_for_cancel(emp_id, page=page, per_page=10)
+    return render_template(
+        'leave/cancel_approved_leaves.html',
+        rows=rows,
+        selected_req=selected_req,
+        pagination=_make_pagination(page, total, 10),
+    )
 
 
 @leave_bp.route('/cancel', methods=['GET', 'POST'])

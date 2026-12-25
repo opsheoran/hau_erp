@@ -6,12 +6,12 @@
 
 {% block content %}
 <div class="hau-card">
-    {% include 'establishment/_search_modal.html' %}
-
-    <form method="POST">
+    {% if emp_id and employee_info %}
+    <!-- Relieving Action Form (shown only when an employee row is selected, matching live grid-only initial visibility) -->
+    <form method="POST" style="margin-bottom:16px;">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="target_emp_id" value="{{ employee_info.pk_empid if employee_info else '' }}">
-        <input type="hidden" name="emp_code" value="{{ employee_info.empcode if employee_info else '' }}">
+        <input type="hidden" name="target_emp_id" value="{{ employee_info.pk_empid }}">
+        <input type="hidden" name="emp_code" value="{{ employee_info.empcode }}">
 
         <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
             <tbody>
@@ -21,35 +21,24 @@
                     </td>
                 </tr>
                 <tr><td colspan="7" height="10"></td></tr>
-
                 <tr>
                     <td class="vtext" width="16%">Employee Code</td>
                     <td class="colon">:</td>
-                    <td class="required" width="32%">
-                        <input type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
-                        <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
-                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search Employee">
-                        </a>
-                        <span class="required">*</span>
-                    </td>
+                    <td width="32%"><input type="text" class="textbox w-200" value="{{ employee_info.empcode }}" readonly></td>
                     <td width="2%"></td>
                     <td class="vtext" width="16%">Employee Name</td>
                     <td class="colon">:</td>
-                    <td width="32%">
-                        <input type="text" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly>
-                    </td>
+                    <td width="32%"><input type="text" class="textbox w-250" value="{{ employee_info.empname }}" readonly></td>
                 </tr>
                 <tr>
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
-                    <td><input type="text" class="textbox w-250" value="{{ employee_info.dept_name if employee_info else '' }}" readonly></td>
+                    <td><input type="text" class="textbox w-250" value="{{ employee_info.dept_name or '' }}" readonly></td>
                     <td></td>
                     <td class="vtext">Designation</td>
                     <td class="colon">:</td>
-                    <td><input type="text" class="textbox w-250" value="{{ (employee_info.designation or employee_info.desg_name or '') if employee_info else '' }}" readonly></td>
+                    <td><input type="text" class="textbox w-250" value="{{ employee_info.designation or '' }}" readonly></td>
                 </tr>
-
-                <tr><td colspan="7" height="8"></td></tr>
                 <tr>
                     <td class="vtext">Status</td>
                     <td class="colon">:</td>
@@ -72,89 +61,13 @@
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Order Date</td>
-                    <td class="colon">:</td>
-                    <td>
-                        <input type="text" name="order_date" id="txtRelOrderDate" maxlength="10" class="textbox datepicker w-150" placeholder="DD/MM/YYYY">
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtRelOrderDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
-                    </td>
-                    <td colspan="4"></td>
-                </tr>
-
-                <tr><td colspan="7" height="8"></td></tr>
-                <tr>
-                    <td class="vtext">New Controlling</td>
-                    <td class="colon">:</td>
-                    <td class="required">
-                        <select name="new_controlling" class="dropdown w-250" required>
-                            <option value="">--Select Controlling Office--</option>
-                            {% for r in lookups.controlling_offices %}
-                            <option value="{{ r.id }}">{{ r.name }}</option>
-                            {% endfor %}
-                        </select>
-                        <span class="required">*</span>
-                    </td>
-                    <td></td>
-                    <td class="vtext">New DDO</td>
-                    <td class="colon">:</td>
-                    <td class="required">
-                        <select name="new_ddo" class="dropdown w-250" required>
-                            <option value="">--Select DDO--</option>
-                            {% for r in lookups.ddos %}
-                            <option value="{{ r.id }}">{{ r.name }}</option>
-                            {% endfor %}
-                        </select>
-                        <span class="required">*</span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="vtext">New Department</td>
-                    <td class="colon">:</td>
-                    <td class="required">
-                        <select name="new_dept" class="dropdown w-250" required>
-                            <option value="">-- Select Department --</option>
-                            {% for r in lookups.departments %}
-                            <option value="{{ r.id }}">{{ r.name }}</option>
-                            {% endfor %}
-                        </select>
-                        <span class="required">*</span>
-                    </td>
-                    <td></td>
-                    <td class="vtext">New Section</td>
-                    <td class="colon">:</td>
-                    <td>
-                        <select name="new_section" class="dropdown w-250">
-                            <option value="">-- Select Section --</option>
-                            {% for r in lookups.sections %}
-                            <option value="{{ r.id }}">{{ r.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="vtext">New Designation</td>
-                    <td class="colon">:</td>
-                    <td class="required">
-                        <select name="new_desg" class="dropdown w-250" required>
-                            <option value="">-- Select Designation --</option>
-                            {% for r in lookups.designations %}
-                            <option value="{{ r.id }}">{{ r.name }}</option>
-                            {% endfor %}
-                        </select>
-                        <span class="required">*</span>
-                    </td>
-                    <td></td>
                     <td class="vtext">Remarks</td>
                     <td class="colon">:</td>
-                    <td>
-                        <input type="text" name="remarks" maxlength="255" class="textbox w-250">
-                    </td>
+                    <td colspan="5"><input type="text" name="remarks" maxlength="255" class="textbox w-250"></td>
                 </tr>
-
-                <tr><td colspan="7" height="14"></td></tr>
+                <tr><td colspan="7" height="10"></td></tr>
                 <tr>
-                    <td colspan="2"></td>
-                    <td colspan="5">
+                    <td colspan="7" align="center">
                         {% if perm.AllowAdd or perm.AllowUpdate %}
                         <input type="submit" name="action" value="SUBMIT" class="button-common">
                         {% endif %}
@@ -164,13 +77,13 @@
             </tbody>
         </table>
     </form>
+    {% endif %}
 
-    <!-- Live Section 1: List of Employees (Pending Relieving) -->
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="margin-bottom:8px;">
-            <span class="subheadingborderbottom">List of Employees</span>
-        </div>
-        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+    <!-- Live Section 1: List of Employees -->
+    <div style="margin-top:4px;">
+        <div class="tablesubheading">List of Employees</div>
+        {% if pending_list %}
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:6px;">
             <thead>
                 <tr class="header-style">
                     <th width="6%">S. No.</th>
@@ -180,38 +93,36 @@
                     <th>Employee Name</th>
                     <th width="14%">Status</th>
                     <th width="16%">New Department</th>
-                    <th width="8%">SELECT</th>
+                    <th width="8%">EDIT</th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in pending_list %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
-                    <td>{{ r.OrderNo or '-' }}</td>
-                    <td align="center">{{ r.order_date_fmt or '-' }}</td>
-                    <td align="center">{{ r.EmpCode or '-' }}</td>
-                    <td>{{ r.empname or '-' }}</td>
-                    <td align="center">{{ r.Status or '-' }}</td>
-                    <td>{{ r.new_dept_name or '-' }}</td>
+                    <td align="center">{{ r.OrderNo or '' }}</td>
+                    <td align="center">{{ r.order_date_fmt or '' }}</td>
+                    <td align="center">{{ r.EmpCode or '' }}</td>
+                    <td>{{ r.empname or '' }}</td>
+                    <td align="center">{{ r.Status or '' }}</td>
+                    <td>{{ r.new_dept_name or '' }}</td>
                     <td align="center">
-                        <a href="{{ url_for('establishment.controlling_ddo_department_reliving', emp_id=r.fk_EmpId) }}" title="Select">
-                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Select">
+                        <a href="{{ url_for('establishment.controlling_ddo_department_reliving', emp_id=r.fk_EmpId) }}" title="Relieve">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
                         </a>
                     </td>
                 </tr>
-                {% else %}
-                <tr><td colspan="8" align="center" style="padding:10px;">No pending employees for relieving.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        {% endif %}
     </div>
 
-    <!-- Live Section 2: Approved List of Employees (Relieved) -->
+    <!-- Live Section 2: Approved List of Employees -->
     <div style="margin-top:18px;">
-        <div class="tablesubheading" style="margin-bottom:8px;">
-            <span class="subheadingborderbottom">Approved List of Employees</span>
-        </div>
-        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+        <div class="tablesubheading">Approved List of Employees</div>
+        {% if approved_list %}
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:6px;">
             <thead>
                 <tr class="header-style">
                     <th width="6%">S. No.</th>
@@ -227,26 +138,17 @@
                 {% for r in approved_list %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
-                    <td>{{ r.OrderNo or '-' }}</td>
-                    <td align="center">{{ r.relieving_date_fmt or '-' }}</td>
-                    <td align="center">{{ r.EmpCode or '-' }}</td>
-                    <td>{{ r.empname or '-' }}</td>
-                    <td align="center">{{ r.Status or '-' }}</td>
-                    <td>{{ r.new_dept_name or '-' }}</td>
+                    <td align="center">{{ r.OrderNo or '' }}</td>
+                    <td align="center">{{ r.relieving_date_fmt or '' }}</td>
+                    <td align="center">{{ r.EmpCode or '' }}</td>
+                    <td>{{ r.empname or '' }}</td>
+                    <td align="center">{{ r.Status or '' }}</td>
+                    <td>{{ r.new_dept_name or '' }}</td>
                 </tr>
-                {% else %}
-                <tr><td colspan="7" align="center" style="padding:10px;">No relieved employees found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        {% endif %}
     </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-    function selectItem(id, name) {
-        window.location.href = "{{ url_for('establishment.controlling_ddo_department_reliving') }}?emp_id=" + encodeURIComponent(id);
-    }
-</script>
 {% endblock %}

@@ -1,79 +1,80 @@
 {% extends "student_portal/base.html" %}
-{% block title %}Previous Question Papers{% endblock %}
+{% block title %}Previous Year Question Papers - CCS HAU Portal{% endblock %}
 {% block extra_css %}
 <style>
-.sp-card{background:#fff;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.05);padding:20px;margin-bottom:20px}
-.sp-heading{font-size:17px;font-weight:600;color:#2d5a27;border-bottom:2px solid #2d5a27;padding-bottom:8px;margin-bottom:14px}
-.sp-table{width:100%;border-collapse:collapse;font-size:13px}
-.sp-table th { background:#efefef; color:#333333;padding:8px 10px;text-align:center}
-.sp-table td{padding:8px 10px;border-bottom:1px solid #eee;text-align:center}
-.filter-row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
-.filter-row select,.filter-row button{padding:7px 12px;border:1px solid #ccc;border-radius:4px;font-size:13px}
-.filter-row button{background:#2d5a27;color:#fff;border:none;cursor:pointer}
-.note-box{background:#fff3cd;border-left:4px solid #f39c12;padding:10px 14px;border-radius:4px;font-size:12px;color:#856404;margin-top:12px}
-
-/* ── Responsive additions ── */
-@media (max-width:600px){
-  .filter-row{flex-direction:column;align-items:stretch}
-  .filter-row>div{width:100%}
-  .filter-row select{width:100%;box-sizing:border-box}
-  .filter-row button{width:100%;padding:10px 0}
-}
-@media (max-width:480px){
-  /* iOS zoom fix */
-  input,select,textarea{font-size:16px!important}
-  .sp-table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:11px}
-  .sp-table th,.sp-table td{padding:5px 6px}
-}
+.qp-wrap{border:1px solid #c9d8d8;border-radius:3px;background:#fff;padding:16px 18px}
+.qp-banner{background:#014d4e;color:#fff;padding:9px 14px;font-size:16px;font-weight:600;border-radius:3px;margin-bottom:14px}
+.qp-sub{background:#e9f2f2;color:#014d4e;border-left:4px solid #014d4e;padding:6px 10px;font-size:13.5px;font-weight:700;margin:16px 0 10px}
+.qp-form-tbl{width:100%;max-width:680px;border-collapse:collapse}
+.qp-form-tbl td{padding:7px 8px;font-size:13.5px;vertical-align:middle}
+.qp-lbl{width:22%;text-align:right;font-weight:500;color:#222}
+.qp-col{width:3%;text-align:center;font-weight:700}
 </style>
 {% endblock %}
 {% block content %}
-<div class="sp-card">
-  <div class="sp-heading">Previous Question Papers</div>
-  <form method="GET">
-    <div class="filter-row">
-      <div>
-        <label style="font-size:13px;color:#555;display:block;margin-bottom:4px">Semester</label>
-        <select name="semester_id">
-          <option value="">-- Select Semester --</option>
-          {% for s in semesters %}
-          <option value="{{s.pk_semesterid}}" {{'selected' if selected_semester|string==s.pk_semesterid|string else ''}}>{{s.semester_roman}}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label style="font-size:13px;color:#555;display:block;margin-bottom:4px">Subject</label>
-        <select name="course_id">
-          <option value="">-- Select Subject --</option>
-          {% for c in courses %}
-          <option value="{{c.pk_courseid}}" {{'selected' if selected_course|string==c.pk_courseid|string else ''}}>{{c.coursename}} [{{c.coursecode}}]</option>
-          {% endfor %}
-        </select>
-      </div>
-      <button type="submit">View Papers</button>
-    </div>
-  </form>
-  <div class="note-box">📌 Question papers are uploaded by the Examination Department. Papers may not be available for all subjects/years.</div>
-</div>
-<div class="sp-card">
-  {% if papers %}
-  <table class="sp-table">
-    <thead><tr><th>#</th><th>Year</th><th>Subject</th><th>Download</th></tr></thead>
-    <tbody>
-      {% for p in papers %}
+<div class="qp-wrap">
+  <div class="qp-banner">Previous Year Question Papers</div>
+
+  <form method="GET" action="{{ url_for('student_portal.question_papers') }}" id="qpForm">
+    <table class="qp-form-tbl">
       <tr>
-        <td>{{loop.index}}</td>
-        <td>{{p.get('PaperYear','N/A')}}</td>
-        <td>{{p.get('SubjectName','')}}</td>
-        <td>{% if p.get('FilePath') %}<a href="/static/question_papers/{{p.FilePath}}" target="_blank" style="color:#2d5a27">📄 Download</a>{% else %}Not available{% endif %}</td>
+        <td class="qp-lbl">Semester</td>
+        <td class="qp-col">:</td>
+        <td>
+          <select id="D_ddlSemester" disabled style="width:240px; background:#f3f6f6;">
+            <option value="0">--Select Semester--</option>
+            {% for s in semesters %}
+            <option value="{{ s.pk_semesterid }}" {% if selected_semester == s.pk_semesterid|string %}selected{% endif %}>{{ s.semester_roman }}</option>
+            {% endfor %}
+          </select>
+          <span style="color:#c0392b; font-weight:700;">*</span>
+        </td>
       </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% elif selected_course %}
-  <p style="color:#999;text-align:center;padding:30px">No question papers found for the selected subject.</p>
-  {% else %}
-  <p style="color:#999;text-align:center;padding:30px">Select a semester and subject above to search for question papers.</p>
+      <tr>
+        <td class="qp-lbl">Subject</td>
+        <td class="qp-col">:</td>
+        <td>
+          <select name="course_id" id="ddlcourse" style="width:380px; max-width:95%;" onchange="document.getElementById('qpForm').submit()">
+            <option value="0">--Select Course--</option>
+            {% for c in courses %}
+            <option value="{{ c.pk_courseid }}" {% if selected_course == c.pk_courseid|string %}selected{% endif %}>{{ c.coursename }} [{{ c.coursecode }}]</option>
+            {% endfor %}
+          </select>
+        </td>
+      </tr>
+    </table>
+  </form>
+
+  <div class="qp-sub">List of Question Papers</div>
+  {% if papers %}
+  <div style="overflow-x:auto;">
+    <table class="sp-table" style="width:100%;">
+      <thead>
+        <tr>
+          <th style="width:8%; text-align:center;">S.No.</th>
+          <th style="width:14%; text-align:center;">Year</th>
+          <th>Subject / File Name</th>
+          <th style="width:18%; text-align:center;">Download</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in papers %}
+        <tr>
+          <td style="text-align:center;">{{ loop.index }}</td>
+          <td style="text-align:center;">{{ p.PaperYear }}</td>
+          <td>{{ p.SubjectName }}</td>
+          <td style="text-align:center;">
+            {% if p.FilePath %}
+            <a href="/static/question_papers/{{ p.FilePath }}" target="_blank" style="color:#0b66c3; font-weight:600; text-decoration:underline;">Download</a>
+            {% else %}-{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif selected_course and selected_course != '0' %}
+  <div style="color:#c0392b; font-weight:600; text-align:center; padding:12px;">No Question Papers Found!!</div>
   {% endif %}
 </div>
 {% endblock %}

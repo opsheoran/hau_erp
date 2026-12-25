@@ -96,12 +96,13 @@
                 <tr>
                     <td class="vtext">Month</td><td class="colon">:</td>
                     <td class="required">
-                        <select name="month" id="att_month" class="dropdown w-250" required>
+                        <select name="month" id="att_month" class="dropdown w-250" required {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Month --</option>
                             {% for m in lookups.months %}
                             <option value="{{ m.id }}" {% if filters.month|string == m.id|string %}selected{% endif %}>{{ m.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if fetched %}<input type="hidden" name="month" value="{{ filters.month }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Scheme</td><td class="colon">:</td>
@@ -117,12 +118,13 @@
                 <tr>
                     <td class="vtext">Year</td><td class="colon">:</td>
                     <td class="required">
-                        <select name="year" id="att_year" class="dropdown w-250" required>
+                        <select name="year" id="att_year" class="dropdown w-250" required {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Year --</option>
                             {% for y in lookups.years %}
                             <option value="{{ y.id }}" {% if filters.year|string == y.id|string %}selected{% endif %}>{{ y.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if fetched %}<input type="hidden" name="year" value="{{ filters.year }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Parent Scheme</td><td class="colon">:</td>
@@ -138,10 +140,11 @@
                 <tr>
                     <td class="vtext">Salary Type</td><td class="colon">:</td>
                     <td>
-                        <select name="salary_type" id="att_saltype" class="dropdown w-250">
+                        <select name="salary_type" id="att_saltype" class="dropdown w-250" {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="R" {% if filters.salary_type != 'S' %}selected{% endif %}>Regular Salary</option>
                             <option value="S" {% if filters.salary_type == 'S' %}selected{% endif %}>Stop Salary</option>
                         </select>
+                        {% if fetched %}<input type="hidden" name="salary_type" value="{{ filters.salary_type }}">{% endif %}
                     </td>
                     <td class="vtext">Fund Type</td><td class="colon">:</td>
                     <td>

@@ -6496,8 +6496,8 @@ class StudentModel:
                                      sign_bytes=None, sign_ct=None, sign_fn=None):
         sets, params = [], []
         if photo_bytes is not None:
-            sets.extend(["photobind = ?", "contenttype_p = ?", "filename_p = ?"])
-            params.extend([photo_bytes, photo_ct or 'image/jpeg', photo_fn or 'photo.jpg'])
+            sets.extend(["photoimage = ?", "photobind = ?", "contenttype_p = ?", "filename_p = ?"])
+            params.extend([photo_bytes, photo_bytes, photo_ct or 'image/jpeg', photo_fn or 'photo.jpg'])
         if sign_bytes is not None:
             sets.extend(["imgattach_s = ?", "contenttype_s = ?", "filename_s = ?"])
             params.extend([sign_bytes, sign_ct or 'image/jpeg', sign_fn or 'sign.jpg'])

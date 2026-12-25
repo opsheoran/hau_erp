@@ -435,7 +435,8 @@ def fee_details():
         return redirect(url_for('student_portal.dashboard'))
 
     receipts = []
-    total_due = total_paid = total_exemp = total_fine = 0.0
+    online_txns = []
+    total_due = total_paid = total_exemp = total_fine = extra_fee = 0.0
 
     try:
         rows = DB.fetch_all("""
@@ -449,7 +450,7 @@ def fee_details():
                 ISNULL(FC.AdjestAmt,0) AS AdjestAmt,
                 ISNULL(FC.TotalLateFine,0) AS TotalLateFine,
                 FC.PayMode,
-                FC.CollorRefund,
+                ISNULL(FC.CollorRefund, 'C') AS CollorRefund,
                 ISNULL(FC.Iscancel,0) AS Iscancel,
                 FC.DraftNo,
                 FC.Fk_onlinePaymentId,
@@ -459,22 +460,24 @@ def fee_details():
             FROM FMS_Feecollection_Mst FC
             LEFT JOIN SMS_AcademicSession_Mst SESS ON FC.CsessionId = SESS.pk_sessionid
             LEFT JOIN SMS_Semester_Mst SEM ON FC.SemesterId = SEM.pk_semesterid
-            WHERE FC.Fk_Sid = ? AND ISNULL(FC.CollorRefund,'C') = 'C'
-            ORDER BY FC.Paydate DESC, FC.Pk_colId DESC
+            WHERE FC.Fk_Sid = ?
+            ORDER BY FC.Pk_colId ASC
         """, [student_id])
 
         pay_mode_map = {'O': 'Online', 'D': 'Draft / DD', 'C': 'Cash', 'N': 'NEFT'}
 
         for r in rows:
             is_cancelled = bool(r['Iscancel'])
+            is_refund = (str(r.get('CollorRefund') or 'C').strip().upper() == 'R')
             due   = float(r['Dueamt'])
-            paid  = float(r['Payamt'])
+            paid  = 0.0 if is_cancelled else float(r['Payamt'])
             exemp = float(r['ExempAmt'])
             fine  = float(r['TotalLateFine'])
+            extra_fee += float(r.get('AdjestAmt') or 0)
 
             if not is_cancelled:
                 total_due   += due
-                total_paid  += paid
+                total_paid  += (-paid if is_refund else paid)
                 total_exemp += exemp
                 total_fine  += fine
 
@@ -497,10 +500,19 @@ def fee_details():
                 pass
 
             mode_key = (r['PayMode'] or '').strip()
+            rno_disp = (r['ReceptNo'] or 'N/A').strip()
+            if is_cancelled:
+                rno_disp = f"{rno_disp} (C)"
+            elif is_refund:
+                rno_disp = f"{rno_disp} (R)"
+
+            pdt = r.get('Paydate')
+            date_disp = pdt.strftime('%m/%d/%Y %I:%M:%S %p').lstrip('0').replace('/0', '/').replace(' 0', ' ') if pdt else ''
+
             receipts.append({
                 'id':         r['Pk_colId'],
-                'receipt_no': r['ReceptNo'] or 'N/A',
-                'date':       r['Paydate'].strftime('%d-%b-%Y') if r['Paydate'] else 'N/A',
+                'receipt_no': rno_disp,
+                'date':       date_disp,
                 'session':    r['sessionname'],
                 'semester':   (r['semester'] or '').strip(),
                 'due':        due,
@@ -512,8 +524,32 @@ def fee_details():
                 'urn':        r['DraftNo'] or '',
                 'payment_id': str(r['Fk_onlinePaymentId'] or ''),
                 'cancelled':  is_cancelled,
+                'refunded':   is_refund,
                 'remark':     r['Remark'] or '',
                 'heads':      heads,
+            })
+
+        raw_txns = DB.fetch_all("""
+            SELECT Pk_onlinePaymentId AS urn,
+                   InitiateTime,
+                   COALESCE(Amount, ProceedAmount, 0) AS amt,
+                   ISNULL(ResponseMessage, '') AS status,
+                   RespondTime,
+                   ISNULL(PaymentId, '') AS payment_id
+            FROM PA_OnlinePayment_Detail
+            WHERE Fk_regId = ?
+            ORDER BY Pk_onlinePaymentId ASC
+        """, [student_id])
+        for t in raw_txns:
+            it = t.get('InitiateTime')
+            rt = t.get('RespondTime')
+            online_txns.append({
+                'urn': t['urn'],
+                'init_time': it.strftime('%m/%d/%Y %I:%M:%S %p').lstrip('0').replace('/0', '/').replace(' 0', ' ') if it else '',
+                'amt': float(t['amt'] or 0),
+                'status': t['status'],
+                'resp_time': rt.strftime('%m/%d/%Y %I:%M:%S %p').lstrip('0').replace('/0', '/').replace(' 0', ' ') if rt else '',
+                'payment_id': t['payment_id'],
             })
     except Exception as e:
         flash(f'Could not load fee data: {e}', 'danger')
@@ -523,10 +559,10 @@ def fee_details():
         'total_paid':  total_paid,
         'total_exemp': total_exemp,
         'total_fine':  total_fine,
+        'extra_fee':   extra_fee,
         'balance':     max(0.0, total_due - total_paid - total_exemp),
     }
 
-    # Fee structure for download button
     has_structure = False
     try:
         if student.get('fk_degreeid') and student.get('fk_curr_session'):
@@ -541,6 +577,7 @@ def fee_details():
     return render_template('student_portal/fee_details.html',
                            student=student,
                            receipts=receipts,
+                           online_txns=online_txns,
                            summary=summary,
                            has_structure=has_structure)
 

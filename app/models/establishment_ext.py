@@ -321,18 +321,75 @@ class EstablishmentExtModel:
     # 7. SAR EMPLOYEE MASTER (SAR_Employee_Mst)
     # ==========================================================================
     @staticmethod
-    def get_sar_employees(ddo_id=None, fin_id=None, cat_id=None, search=None, page=1, per_page=15):
-        where = ["1=1"]
-        params = []
-        if ddo_id:
-            where.append("S.fk_ddoid = ?")
-            params.append(ddo_id)
-        if fin_id:
-            where.append("S.fk_finid = ?")
-            params.append(fin_id)
-        if cat_id:
-            where.append("S.fk_categoryid = ?")
-            params.append(safe_int(cat_id))
+    def get_sar_ddo_employees(ddo_id=None, cat_id=None, include_emp_id=None):
+        """Return active employees for the selected DDO + SAR Category (plus edited employee if any)."""
+        did = safe_str(ddo_id, 30)
+        cid = safe_int(cat_id, 0)
+        inc_id = safe_str(include_emp_id, 30)
+        if not (did and cid) and not inc_id:
+            return []
+        rows = []
+        if did and cid:
+            cat_cond = ""
+            if cid == 1:  # Teaching
+                cat_cond = " AND ISNULL(DS.isteaching, 0) = 1"
+            elif cid == 2:  # Non Teaching
+                cat_cond = " AND ISNULL(DS.isteaching, 0) = 0 AND ISNULL(LTRIM(RTRIM(CL.classname)), '') <> 'D'"
+            elif cid == 3:  # Fourth Class
+                cat_cond = " AND ISNULL(LTRIM(RTRIM(CL.classname)), '') = 'D'"
+            rows = DB.fetch_all(f"""
+                SELECT E.pk_empid AS id,
+                       ISNULL(E.empcode, '') + ' | ' + ISNULL(E.empname, '') AS name,
+                       E.empcode, E.empname, ISNULL(DS.designation, '') AS designation
+                FROM SAL_Employee_Mst E
+                LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+                LEFT JOIN SAL_Class_Mst CL ON DS.fk_classId = CL.pk_classid
+                WHERE E.fk_ddoid = ? AND ISNULL(E.employeeleftstatus, 'N') = 'N' {cat_cond}
+                ORDER BY E.empcode ASC, E.empname ASC
+            """, [did])
+            if not rows:
+                rows = DB.fetch_all("""
+                    SELECT E.pk_empid AS id,
+                           ISNULL(E.empcode, '') + ' | ' + ISNULL(E.empname, '') AS name,
+                           E.empcode, E.empname, ISNULL(DS.designation, '') AS designation
+                    FROM SAL_Employee_Mst E
+                    LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+                    WHERE E.fk_ddoid = ? AND ISNULL(E.employeeleftstatus, 'N') = 'N'
+                    ORDER BY E.empcode ASC, E.empname ASC
+                """, [did])
+        if inc_id and not any(str(r['id']) == inc_id for r in rows):
+            extra = DB.fetch_one("""
+                SELECT E.pk_empid AS id,
+                       ISNULL(E.empcode, '') + ' | ' + ISNULL(E.empname, '') AS name,
+                       E.empcode, E.empname, ISNULL(DS.designation, '') AS designation
+                FROM SAL_Employee_Mst E
+                LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+                WHERE E.pk_empid = ?
+            """, [inc_id])
+            if extra:
+                rows.insert(0, extra)
+        return rows
+
+    @staticmethod
+    def get_all_sar_officers():
+        """Return all university employees for Reporting / Review / Accepting Officer dropdowns (matches live)."""
+        return DB.fetch_all("""
+            SELECT pk_empid AS id,
+                   LTRIM(RTRIM(ISNULL(empname, ''))) + ' | ' + LTRIM(RTRIM(ISNULL(empcode, ''))) AS name
+            FROM SAL_Employee_Mst
+            WHERE ISNULL(LTRIM(RTRIM(empname)), '') <> ''
+            ORDER BY empname ASC, empcode ASC
+        """)
+
+    @staticmethod
+    def get_sar_employees(ddo_id=None, fin_id=None, cat_id=None, search=None, page=1, per_page=10):
+        did = safe_str(ddo_id, 30)
+        fid = safe_str(fin_id, 20)
+        cid = safe_int(cat_id, 0)
+        if not (did and fid and cid):
+            return [], 0
+        where = ["S.fk_ddoid = ?", "S.fk_finid = ?", "S.fk_categoryid = ?"]
+        params = [did, fid, cid]
         if search:
             where.append("(E.empname LIKE ? OR E.empcode LIKE ?)")
             params.extend([f"%{search}%", f"%{search}%"])
@@ -340,7 +397,7 @@ class EstablishmentExtModel:
         total = DB.fetch_scalar(f"""
             SELECT COUNT(*)
             FROM SAR_Employee_Mst S
-            LEFT JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
             WHERE {w_sql}
         """, params) or 0
         offset = max(0, (page - 1) * per_page)
@@ -348,31 +405,20 @@ class EstablishmentExtModel:
             SELECT
                 S.pk_sarid, S.fk_ddoid, S.fk_finid, S.fk_categoryid, S.fk_empid,
                 E.empcode, E.empname,
-                DDO.Description as ddo_name,
-                CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
-                C.description as category_name,
-                E1.empname as reporting_officer,
-                E2.empname as review_officer,
-                E3.empname as accepting_officer,
                 ISNULL(S.IsSubmit, 'N') as is_submit,
                 ISNULL(S.FinalApproval, 0) as final_approval
             FROM SAR_Employee_Mst S
-            LEFT JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
-            LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-            LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
-            LEFT JOIN SAR_Category_Mst C ON S.fk_categoryid = C.pk_categoryid
-            LEFT JOIN SAL_Employee_Mst E1 ON S.fk_empid1 = E1.pk_empid
-            LEFT JOIN SAL_Employee_Mst E2 ON S.fk_empid2 = E2.pk_empid
-            LEFT JOIN SAL_Employee_Mst E3 ON S.fk_empid3 = E3.pk_empid
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
             WHERE {w_sql}
-            ORDER BY S.pk_sarid DESC
+            ORDER BY E.empcode ASC, S.pk_sarid ASC
             OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
         """, params + [offset, per_page])
         return rows, int(total)
 
     @staticmethod
     def get_sar_employee_by_id(sar_id):
-        return DB.fetch_one("""
+        sid = safe_int(sar_id)
+        rec = DB.fetch_one("""
             SELECT S.*,
                    E.empcode, E.empname, DS.designation, DC.description as desg_category, SEC.description as section_name,
                    CONVERT(varchar, S.desgDOA, 103) as desg_doa_fmt,
@@ -385,7 +431,36 @@ class EstablishmentExtModel:
             LEFT JOIN SAL_DesignationCat_Mst DC ON DS.fk_desgcat = DC.pk_desgcat
             LEFT JOIN SAL_Section_Mst SEC ON E.fk_sectionid = SEC.pk_sectionid
             WHERE S.pk_sarid = ?
-        """, [safe_int(sar_id)])
+        """, [sid])
+        if not rec:
+            return None
+        # Live stores Reporting / Review / Accepting officers in SAR_Emp_Transaction_Details
+        trns = DB.fetch_all("""
+            SELECT pk_sardid, fk_approverid, COALESCE(ApprovalLevel, [Level], 0) AS lvl
+            FROM SAR_Emp_Transaction_Details
+            WHERE fk_sarid = ? AND ISNULL(LTRIM(RTRIM(fk_approverid)), '') <> ''
+            ORDER BY COALESCE(ApprovalLevel, [Level], 99) ASC, pk_sardid ASC
+        """, [sid])
+        if trns:
+            # Deduplicate by level keeping the latest approver assigned at each level
+            lvl_map = {}
+            for t in trns:
+                lv = int(t['lvl'] or 0)
+                lvl_map[lv] = str(t['fk_approverid']).strip()
+            ordered = [lvl_map[k] for k in sorted(lvl_map.keys())]
+            if not (rec.get('fk_empid1') or '').strip():
+                rec['fk_empid1'] = ordered[0]
+            if len(ordered) == 2:
+                # 2-level flow (e.g. HOD -> Dean -> VC): Reporting = Level 1, Accepting = Level 2 (Review Officer optional/blank)
+                if not (rec.get('fk_empid3') or '').strip():
+                    rec['fk_empid3'] = ordered[1]
+            elif len(ordered) >= 3:
+                # 3+ level flow: Reporting = Level 1, Review = Level 2, Accepting = Last Level
+                if not (rec.get('fk_empid2') or '').strip():
+                    rec['fk_empid2'] = ordered[1]
+                if not (rec.get('fk_empid3') or '').strip():
+                    rec['fk_empid3'] = ordered[-1]
+        return rec
 
     @staticmethod
     def save_sar_employee(form, user_id, uploaded_filename=None):
@@ -397,59 +472,80 @@ class EstablishmentExtModel:
         rep_id = safe_str(form.get('fk_empid1'), 30) or None
         rev_id = safe_str(form.get('fk_empid2'), 30) or None
         acc_id = safe_str(form.get('fk_empid3'), 30) or None
-        res_id = safe_str(form.get('fk_empid4'), 30) or None
         desg_doa = safe_date_iso(form.get('desgDOA'))
         grade_doa = safe_date_iso(form.get('gradeDOA'))
-        remove_file = str(form.get('remove_file') or '0') == '1'
-        if not fin_id or not emp_id or not cat_id:
-            raise ValueError("DDO, Financial Year, Category, and Employee are required.")
+        if not (ddo_id and fin_id and cat_id and emp_id and rep_id and acc_id):
+            raise ValueError("DDO, Financial Year, Category, Employee Code, Reporting Officer, and Accepting Officer are required.")
         emp = DB.fetch_one(
             "SELECT fk_ddoid, fk_desgid, fk_natureid, fk_gradeid, curbasic, gradepay FROM SAL_Employee_Mst WHERE pk_empid = ?",
             [emp_id]
         )
         if not emp:
             raise ValueError("Selected employee not found.")
-        ddo_final = ddo_id or emp.get('fk_ddoid') or 'CO-1'
+        ddo_final = ddo_id or emp.get('fk_ddoid') or 'VC-37'
         d_id = date_id_15()
         if edit_id:
-            if uploaded_filename:
-                return DB.execute("""
-                    UPDATE SAR_Employee_Mst SET
-                        fk_ddoid = ?, fk_categoryid = ?, fk_finid = ?, fk_empid = ?,
-                        fk_empid1 = ?, fk_empid2 = ?, fk_empid3 = ?, fk_empid4 = ?,
-                        desgDOA = ?, gradeDOA = ?, filename = ?, fk_updUserID = ?, fk_updDateID = ?
-                    WHERE pk_sarid = ?
-                """, [ddo_final, cat_id, fin_id, emp_id, rep_id, rev_id, acc_id, res_id, desg_doa, grade_doa, uploaded_filename, user_id, d_id, edit_id])
-            elif remove_file:
-                return DB.execute("""
-                    UPDATE SAR_Employee_Mst SET
-                        fk_ddoid = ?, fk_categoryid = ?, fk_finid = ?, fk_empid = ?,
-                        fk_empid1 = ?, fk_empid2 = ?, fk_empid3 = ?, fk_empid4 = ?,
-                        desgDOA = ?, gradeDOA = ?, filename = NULL, fk_updUserID = ?, fk_updDateID = ?
-                    WHERE pk_sarid = ?
-                """, [ddo_final, cat_id, fin_id, emp_id, rep_id, rev_id, acc_id, res_id, desg_doa, grade_doa, user_id, d_id, edit_id])
-            return DB.execute("""
+            DB.execute("""
                 UPDATE SAR_Employee_Mst SET
                     fk_ddoid = ?, fk_categoryid = ?, fk_finid = ?, fk_empid = ?,
-                    fk_empid1 = ?, fk_empid2 = ?, fk_empid3 = ?, fk_empid4 = ?,
+                    fk_empid1 = ?, fk_empid2 = ?, fk_empid3 = ?,
                     desgDOA = ?, gradeDOA = ?, fk_updUserID = ?, fk_updDateID = ?
                 WHERE pk_sarid = ?
-            """, [ddo_final, cat_id, fin_id, emp_id, rep_id, rev_id, acc_id, res_id, desg_doa, grade_doa, user_id, d_id, edit_id])
-        return DB.execute("""
-            INSERT INTO SAR_Employee_Mst (
-                fk_ddoid, fk_categoryid, fk_finid, fk_empid,
-                fk_empid1, fk_empid2, fk_empid3, fk_empid4,
-                fk_desgid, fk_natureid, fk_gradeid, basicpay, gradepay,
-                desgDOA, gradeDOA, filename, dated, IsSubmit,
-                fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), 'N', ?, ?, ?, ?)
-        """, [
-            ddo_final, cat_id, fin_id, emp_id,
-            rep_id, rev_id, acc_id, res_id,
-            emp.get('fk_desgid') or 'CO-1', emp.get('fk_natureid') or 'KG-1', emp.get('fk_gradeid') or 'CO-1',
-            emp.get('curbasic') or 0, emp.get('gradepay') or 0,
-            desg_doa, grade_doa, uploaded_filename, user_id, user_id, d_id, d_id
-        ])
+            """, [ddo_final, cat_id, fin_id, emp_id, rep_id, rev_id, acc_id, desg_doa, grade_doa, user_id, d_id, edit_id])
+            sar_id = edit_id
+        else:
+            dup = DB.fetch_scalar(
+                "SELECT COUNT(*) FROM SAR_Employee_Mst WHERE fk_empid = ? AND fk_finid = ? AND fk_categoryid = ?",
+                [emp_id, fin_id, cat_id],
+            ) or 0
+            if dup:
+                raise ValueError("SAR Employee mapping already exists for this Employee, Financial Year, and Category.")
+            DB.execute("""
+                INSERT INTO SAR_Employee_Mst (
+                    fk_ddoid, fk_categoryid, fk_finid, fk_empid,
+                    fk_empid1, fk_empid2, fk_empid3,
+                    fk_desgid, fk_natureid, fk_gradeid, basicpay, gradepay,
+                    desgDOA, gradeDOA, dated, IsSubmit,
+                    fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), 'N', ?, ?, ?, ?)
+            """, [
+                ddo_final, cat_id, fin_id, emp_id,
+                rep_id, rev_id, acc_id,
+                emp.get('fk_desgid') or 'CO-1', emp.get('fk_natureid') or 'KG-1', emp.get('fk_gradeid') or 'CO-1',
+                emp.get('curbasic') or 0, emp.get('gradepay') or 0,
+                desg_doa, grade_doa, user_id, user_id, d_id, d_id
+            ])
+            sar_id = DB.fetch_scalar(
+                "SELECT TOP 1 pk_sarid FROM SAR_Employee_Mst WHERE fk_empid = ? AND fk_finid = ? AND fk_categoryid = ? ORDER BY pk_sarid DESC",
+                [emp_id, fin_id, cat_id],
+            )
+        # Sync Reporting / Review / Accepting officers into SAR_Emp_Transaction_Details
+        if sar_id:
+            desired_levels = [(1, rep_id)]
+            if rev_id:
+                desired_levels.append((2, rev_id))
+                desired_levels.append((3, acc_id))
+            else:
+                desired_levels.append((2, acc_id))
+            for lvl_num, app_emp_id in desired_levels:
+                if not app_emp_id:
+                    continue
+                existing_trn = DB.fetch_one("""
+                    SELECT TOP 1 pk_sardid FROM SAR_Emp_Transaction_Details
+                    WHERE fk_sarid = ? AND COALESCE(ApprovalLevel, [Level], 0) = ?
+                    ORDER BY pk_sardid DESC
+                """, [sar_id, lvl_num])
+                if existing_trn:
+                    DB.execute(
+                        "UPDATE SAR_Emp_Transaction_Details SET fk_approverid = ? WHERE pk_sardid = ?",
+                        [app_emp_id, existing_trn['pk_sardid']],
+                    )
+                else:
+                    DB.execute("""
+                        INSERT INTO SAR_Emp_Transaction_Details (fk_sarid, fk_empid, fk_approverid, ApprovalLevel, Status)
+                        VALUES (?, ?, ?, ?, 'Pending')
+                    """, [sar_id, emp_id, app_emp_id, lvl_num])
+        return True
 
     @staticmethod
     def delete_sar_employee(sar_id):
@@ -459,16 +555,95 @@ class EstablishmentExtModel:
     # 8. CHECK LIST DETAILS (Sal_Emp_CheckList_Mst + Sal_Emp_CheckList_Dtl)
     # ==========================================================================
     @staticmethod
+    def get_checklist_lookups():
+        return {
+            'controlling_offices': DB.fetch_all("SELECT pk_Controllid as id, description as name FROM Sal_ControllingOffice_Mst ORDER BY description"),
+            'ddos': DB.fetch_all("SELECT pk_ddoid as id, Description as name FROM DDO_Mst ORDER BY Description"),
+            'departments': DB.fetch_all("SELECT pk_deptid as id, description as name FROM Department_Mst ORDER BY description"),
+            'designations': DB.fetch_all("SELECT pk_desgid as id, designation as name FROM SAL_Designation_Mst ORDER BY designation"),
+            'employees': DB.fetch_all("""
+                SELECT pk_empid as id,
+                       LTRIM(RTRIM(ISNULL(empcode, ''))) + ' || ' + LTRIM(RTRIM(ISNULL(empname, ''))) as name
+                FROM SAL_Employee_Mst
+                ORDER BY LTRIM(RTRIM(empname)) ASC, empcode ASC
+            """),
+        }
+
+    @staticmethod
+    def search_checklist_employees(q='', ctrl_id='', ddo_id='', dept_id='', desg_id=''):
+        where = ["1=1"]
+        params = []
+        q_clean = safe_str(q, 250)
+        if q_clean:
+            like = f"%{q_clean}%"
+            where.append("(E.empcode LIKE ? OR E.empname LIKE ? OR (LTRIM(RTRIM(ISNULL(E.empcode,''))) + ' || ' + LTRIM(RTRIM(ISNULL(E.empname,'')))) LIKE ?)")
+            params.extend([like, like, like])
+        if safe_str(ctrl_id, 30):
+            where.append("E.fk_controllingid = ?")
+            params.append(safe_str(ctrl_id, 30))
+        if safe_str(ddo_id, 30):
+            where.append("E.fk_ddoid = ?")
+            params.append(safe_str(ddo_id, 30))
+        if safe_str(dept_id, 30):
+            where.append("E.fk_deptid = ?")
+            params.append(safe_str(dept_id, 30))
+        if safe_str(desg_id, 30):
+            where.append("E.fk_desgid = ?")
+            params.append(safe_str(desg_id, 30))
+        return DB.fetch_all(f"""
+            SELECT E.pk_empid as id,
+                   LTRIM(RTRIM(ISNULL(E.empcode, ''))) + ' || ' + LTRIM(RTRIM(ISNULL(E.empname, ''))) as name
+            FROM SAL_Employee_Mst E
+            WHERE {' AND '.join(where)}
+            ORDER BY LTRIM(RTRIM(E.empname)) ASC, E.empcode ASC
+        """, params)
+
+    @staticmethod
+    def get_checklist_employee_info(emp_id):
+        if not emp_id:
+            return None
+        return DB.fetch_one("""
+            SELECT E.pk_empid, E.empcode, E.empname,
+                   E.fk_controllingid, E.fk_ddoid, E.fk_deptid, E.fk_desgid,
+                   CTRL.description as ctrl_name,
+                   DDO.Description as ddo_name,
+                   DP.description as dept_name,
+                   DS.designation,
+                   CONVERT(varchar, O.dateofbirth, 106) as dob_mon,
+                   CONVERT(varchar, O.dateofretirement, 106) as dor_mon,
+                   CONVERT(varchar, O.dateofbirth, 103) as dob_dmy,
+                   CONVERT(varchar, O.dateofretirement, 103) as dor_dmy
+            FROM SAL_Employee_Mst E
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+            LEFT JOIN Sal_ControllingOffice_Mst CTRL ON E.fk_controllingid = CTRL.pk_Controllid
+            LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            WHERE E.pk_empid = ?
+        """, [safe_str(emp_id, 30)])
+
+    @staticmethod
     def get_employee_checklist(emp_id):
-        questions = EstablishmentExtModel.get_checklists()
+        # Match live Sal_Employee_CheckList_Detail.aspx gvDtl order: ORDER BY pk_id ASC (2, 6, 7, 8, 9)
+        questions = DB.fetch_all("""
+            SELECT pk_id, question, displayorder
+            FROM sal_checklist_mst
+            ORDER BY pk_id ASC
+        """)
         mst = DB.fetch_one("SELECT TOP 1 * FROM Sal_Emp_CheckList_Mst WHERE fk_empid = ? ORDER BY pk_ChkMstId DESC", [emp_id])
         ans_map = {}
         if mst:
-            dtls = DB.fetch_all("SELECT * FROM Sal_Emp_CheckList_Dtl WHERE fk_ChkMstId = ?", [mst['pk_ChkMstId']])
+            dtls = DB.fetch_all("SELECT * FROM Sal_Emp_CheckList_Dtl WHERE fk_ChkMstId = ? ORDER BY pk_chkDtlId ASC", [mst['pk_ChkMstId']])
             ans_map = {int(d['fk_quesId']): d for d in dtls if d.get('fk_quesId') is not None}
+        # Support both current pk_id mapping (2, 6, 7, 8, 9) and legacy sequential fk_quesId (1..5)
+        has_direct_match = any(int(q['pk_id']) in ans_map for q in questions if int(q['pk_id']) > 5)
         merged = []
-        for q in questions:
-            d = ans_map.get(int(q['pk_id']), {})
+        for idx, q in enumerate(questions, 1):
+            qid = int(q['pk_id'])
+            if has_direct_match:
+                d = ans_map.get(qid, {})
+            else:
+                d = ans_map.get(qid) if qid in ans_map and idx == qid else ans_map.get(idx, ans_map.get(qid, {}))
             merged.append({
                 'pk_id': q['pk_id'],
                 'question': q['question'],
@@ -481,11 +656,25 @@ class EstablishmentExtModel:
         return mst, merged
 
     @staticmethod
-    def get_saved_checklists():
+    def get_saved_checklists(emp_id=None):
+        if emp_id:
+            return DB.fetch_all("""
+                SELECT
+                    M.pk_ChkMstId, M.fk_empid, E.empcode, E.empname,
+                    DS.designation, DP.description as department,
+                    CONVERT(varchar, ISNULL(M.UpdateDate, M.InsertDate), 106) as ins_date,
+                    (SELECT COUNT(*) FROM Sal_Emp_CheckList_Dtl D WHERE D.fk_ChkMstId = M.pk_ChkMstId) as item_count
+                FROM Sal_Emp_CheckList_Mst M
+                LEFT JOIN SAL_Employee_Mst E ON M.fk_empid = E.pk_empid
+                LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+                LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+                WHERE M.fk_empid = ?
+                ORDER BY M.pk_ChkMstId DESC
+            """, [safe_str(emp_id, 30)])
         return DB.fetch_all("""
             SELECT TOP 100
                 M.pk_ChkMstId, M.fk_empid, E.empcode, E.empname, DS.designation, DP.description as department,
-                CONVERT(varchar, M.InsertDate, 103) as ins_date,
+                CONVERT(varchar, ISNULL(M.UpdateDate, M.InsertDate), 106) as ins_date,
                 (SELECT COUNT(*) FROM Sal_Emp_CheckList_Dtl D WHERE D.fk_ChkMstId = M.pk_ChkMstId) as item_count
             FROM Sal_Emp_CheckList_Mst M
             LEFT JOIN SAL_Employee_Mst E ON M.fk_empid = E.pk_empid
@@ -493,6 +682,14 @@ class EstablishmentExtModel:
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
             ORDER BY M.pk_ChkMstId DESC
         """)
+
+    @staticmethod
+    def delete_employee_checklist(mst_id):
+        mid = safe_int(mst_id)
+        if not mid:
+            return 0
+        DB.execute("DELETE FROM Sal_Emp_CheckList_Dtl WHERE fk_ChkMstId = ?", [mid])
+        return DB.execute("DELETE FROM Sal_Emp_CheckList_Mst WHERE pk_ChkMstId = ?", [mid])
 
     @staticmethod
     def save_employee_checklist(form, user_id):
@@ -504,6 +701,8 @@ class EstablishmentExtModel:
         no_vals = form.getlist('no_val[]')
         na_vals = form.getlist('na_val[]')
         rem_vals = form.getlist('rem_val[]')
+        if not q_ids:
+            raise ValueError("Please click VIEW to load checklist questions before saving.")
 
         mst = DB.fetch_one("SELECT TOP 1 pk_ChkMstId FROM Sal_Emp_CheckList_Mst WHERE fk_empid = ? ORDER BY pk_ChkMstId DESC", [emp_id])
         if mst:
@@ -524,7 +723,7 @@ class EstablishmentExtModel:
             yv = safe_str(yes_vals[i] if i < len(yes_vals) else '', 5)
             nv = safe_str(no_vals[i] if i < len(no_vals) else '', 5)
             nav = safe_str(na_vals[i] if i < len(na_vals) else '', 100)
-            rv = safe_str(rem_vals[i] if i < len(rem_vals) else '', 300)
+            rv = safe_str(rem_vals[i] if i < len(rem_vals) else '', 500)
             DB.execute("""
                 INSERT INTO Sal_Emp_CheckList_Dtl (fk_ChkMstId, fk_quesId, Yes, No, NotApplicable, Remarks)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -634,11 +833,42 @@ class EstablishmentExtModel:
         """, params)
 
     # ==========================================================================
-    # 10. ESTABLISHMENT OFFICE-WISE REPORT
+    # 10. ESTABLISHMENT OFFICE-WISE REPORT (Exact Live EST_Establishment_OfficeWise_Rpt)
     # ==========================================================================
     @staticmethod
+    def get_office_wise_ddos():
+        return DB.fetch_all("""
+            SELECT pk_ddoid as id,
+                   CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(Code, ''))), '') IS NOT NULL
+                        THEN '[ ' + LTRIM(RTRIM(Code)) + ' ] ' + LTRIM(RTRIM(Description))
+                        ELSE LTRIM(RTRIM(Description)) END as name,
+                   LTRIM(RTRIM(ISNULL(Description, ''))) as description
+            FROM DDO_Mst
+            ORDER BY CASE WHEN TRY_CAST(LTRIM(RTRIM(Code)) AS INT) IS NULL THEN 1 ELSE 0 END,
+                     TRY_CAST(LTRIM(RTRIM(Code)) AS INT),
+                     LTRIM(RTRIM(Code)),
+                     LTRIM(RTRIM(Description))
+        """)
+
+    @staticmethod
+    def get_default_ddo_for_location(loc_id):
+        if not loc_id:
+            return ''
+        row = DB.fetch_one(
+            "SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ?",
+            [loc_id],
+        )
+        return (row.get('fk_ddoid') or '').strip() if row else ''
+
+    @staticmethod
     def get_office_wise_report(filters):
-        where = ["E.employeeleftstatus = 'N'"]
+        """Exact live Crystal Report query matching submitted Establishment Office-Wise Report PDF:
+        INNER JOIN Acct_HeadCode (Head Description & Budget Head), fundtype_master (Type of Scheme),
+        SAL_Designation_Mst (Sanction Post), Department_Mst, Location_Mst, SAL_EmployeeOther_Details
+        (DOB & DOJ as DD Mon YYYY), SAL_Category_Mst (Category).
+        Ordered by Office/DDO, Acct_HeadCode.pk_anc, SAL_Employee_Mst.pk_empid.
+        """
+        where = ["1 = 1"]
         params = []
         if filters.get('emp_code'):
             where.append("E.empcode LIKE ?")
@@ -654,103 +884,110 @@ class EstablishmentExtModel:
             params.append(filters['ddo_id'])
 
         w_sql = " AND ".join(where)
-        summary = DB.fetch_all(f"""
+        rows = DB.fetch_all(f"""
             SELECT
+                E.pk_empid,
+                E.empcode,
+                E.manualempcode,
+                LTRIM(RTRIM(ISNULL(E.empname, ''))) as empname,
                 ISNULL(DDO.pk_ddoid, '') as ddo_id,
-                ISNULL(DDO.Description, 'Unassigned Office') as ddo_name,
-                COUNT(*) as total_emp,
-                SUM(CASE WHEN ISNULL(DS.isteaching, 0) = 1 THEN 1 ELSE 0 END) as teaching_cnt,
-                SUM(CASE WHEN ISNULL(DS.isteaching, 0) = 0 THEN 1 ELSE 0 END) as nonteaching_cnt
+                LTRIM(RTRIM(ISNULL(DDO.Description, ''))) as ddo_name,
+                AH.pk_anc,
+                LTRIM(RTRIM(ISNULL(AH.HeadDescription, ''))) as head_description,
+                LTRIM(RTRIM(ISNULL(FT.fundtype, ''))) as scheme_type,
+                LTRIM(RTRIM(ISNULL(AH.Headcode, ''))) as budget_head,
+                LTRIM(RTRIM(ISNULL(DS.designation, ''))) as designation,
+                LTRIM(RTRIM(ISNULL(DP.description, ''))) as department,
+                LTRIM(RTRIM(ISNULL(L.locname, ''))) as location_name,
+                CASE WHEN O.dateofbirth IS NOT NULL THEN CONVERT(varchar, O.dateofbirth, 106) ELSE '' END as dob_fmt,
+                CASE WHEN O.dateofjoining IS NOT NULL THEN CONVERT(varchar, O.dateofjoining, 106) ELSE '' END as doj_fmt,
+                LTRIM(RTRIM(ISNULL(C.category, ''))) as category_name
             FROM SAL_Employee_Mst E
+            INNER JOIN Acct_HeadCode AH ON E.fk_anc = AH.pk_anc
+            LEFT JOIN fundtype_master FT ON COALESCE(AH.fk_fundid, E.fk_fundid) = FT.pk_fundid
             LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-            WHERE {w_sql}
-            GROUP BY DDO.pk_ddoid, DDO.Description
-            ORDER BY DDO.Description
-        """, params)
-
-        employees = DB.fetch_all(f"""
-            SELECT TOP 300
-                E.pk_empid, E.empcode, E.manualempcode, E.empname,
-                ISNULL(DDO.Description, '-') as ddo_name,
-                ISNULL(DP.description, '-') as department,
-                ISNULL(DS.designation, '-') as designation,
-                ISNULL(L.locname, '-') as location_name,
-                CASE WHEN ISNULL(DS.isteaching, 0) = 1 THEN 'Teaching' ELSE 'Non-Teaching' END as cadre,
-                CONVERT(varchar, O.dateofjoining, 103) as doj_fmt,
-                CONVERT(varchar, O.dateofretirement, 103) as dor_fmt,
-                ISNULL(E.curbasic, 0) as curbasic
-            FROM SAL_Employee_Mst E
-            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
-            LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
             LEFT JOIN Location_Mst L ON E.fk_locid = L.pk_locid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+            LEFT JOIN SAL_Category_Mst C ON O.fk_catid = C.pk_catid
             WHERE {w_sql}
-            ORDER BY DDO.Description, DP.description, E.empname
+            ORDER BY LTRIM(RTRIM(ISNULL(DDO.Description, ''))), AH.pk_anc ASC, E.pk_empid ASC
         """, params)
-        return summary, employees
+        return rows
 
     # ==========================================================================
-    # 11. ORGANISATION DATA (Exact Live CCS HAU Organisational Structure)
+    # 11. ORGANISATION DATA (Exact Live OrganisationStruct.aspx — all 5,651 rows)
     # ==========================================================================
     @staticmethod
     def get_organisation_data(filters=None):
         filters = filters or {}
-        where = ["ISNULL(E.employeeleftstatus, 'N') = 'N'"]
+        where = ["1 = 1"]
         params = []
         if filters.get('ctrl_id'):
-            where.append("E.fk_controllingid = ?")
+            where.append("M.pk_Controllid = ?")
             params.append(filters['ctrl_id'])
         if filters.get('ddo_id'):
-            where.append("E.fk_ddoid = ?")
+            where.append("M.pk_ddoid = ?")
             params.append(filters['ddo_id'])
         if filters.get('dept_id'):
             where.append("E.fk_deptid = ?")
             params.append(filters['dept_id'])
         if filters.get('q'):
             like = f"%{filters['q']}%"
-            where.append("(E.empcode LIKE ? OR E.empname LIKE ? OR CTRL.description LIKE ? OR DDO.Description LIKE ? OR DP.description LIKE ? OR DS.designation LIKE ?)")
+            where.append("(E.empcode LIKE ? OR E.empname LIKE ? OR M.ctrl LIKE ? OR M.ddo LIKE ? OR DP.description LIKE ? OR DS.designation LIKE ?)")
             params.extend([like] * 6)
 
         w_sql = " AND ".join(where)
+        from_sql = """
+            FROM SAL_Employee_Mst E
+            INNER JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            CROSS APPLY (
+                SELECT TOP 1
+                    C.pk_Controllid,
+                    LTRIM(RTRIM(ISNULL(C.description, ''))) as ctrl,
+                    D.pk_ddoid,
+                    LTRIM(RTRIM(ISNULL(D.Description, ''))) as ddo
+                FROM Sal_DDO_Dept_Map_Dtl DD
+                INNER JOIN Sal_DDO_Dept_Map_Mst DM ON DD.fk_ddmid = DM.pk_ddmid
+                INNER JOIN DDO_Mst D ON DM.fk_ddoid = D.pk_ddoid
+                INNER JOIN Sal_ControllingOffice_Mst C ON D.fk_Controllid = C.pk_Controllid
+                WHERE DD.fk_deptid = E.fk_deptid
+                ORDER BY C.description ASC, D.Description ASC
+            ) M
+            LEFT JOIN SAL_Section_Mst SEC ON E.fk_sectionid = SEC.pk_sectionid
+            LEFT JOIN SMS_BranchMst BR ON E.fK_DesignspecId = BR.Pk_BranchId
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+        """
+
         emp_rows = DB.fetch_all(f"""
-            SELECT TOP 1000
-                ISNULL(CTRL.description, '') as ctrl_office,
-                ISNULL(DDO.Description, '') as ddo_name,
-                ISNULL(DP.description, '') as department,
-                ISNULL(SEC.description, '') as section_name,
-                ISNULL(BR.Branchname, '') as specialization,
-                ISNULL(E.empcode, '') as empcode,
+            SELECT
+                M.ctrl as ctrl_office,
+                M.ddo as ddo_name,
+                LTRIM(RTRIM(ISNULL(DP.description, ''))) as department,
+                LTRIM(RTRIM(ISNULL(SEC.description, ''))) as section_name,
+                LTRIM(RTRIM(ISNULL(BR.Branchname, ''))) as specialization,
+                LTRIM(RTRIM(ISNULL(E.empcode, ''))) as empcode,
                 LTRIM(RTRIM(ISNULL(E.empname, ''))) +
                   CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(DS.designation, ''))), '') IS NOT NULL
                        THEN ' (' + LTRIM(RTRIM(DS.designation)) + ')'
                        ELSE '' END as employee_label,
                 ISNULL(DS.isteaching, 0) as isteaching
-            FROM SAL_Employee_Mst E
-            LEFT JOIN Sal_ControllingOffice_Mst CTRL ON E.fk_controllingid = CTRL.pk_Controllid
-            LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
-            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-            LEFT JOIN SAL_Section_Mst SEC ON E.fk_sectionid = SEC.pk_sectionid
-            LEFT JOIN SMS_BranchMst BR ON E.fK_DesignspecId = BR.Pk_BranchId
-            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            {from_sql}
             WHERE {w_sql}
-            ORDER BY CTRL.description, DDO.Description, DP.description, SEC.description, BR.Branchname, E.empname
+            ORDER BY M.ctrl ASC, M.ddo ASC, DP.description ASC,
+                     ISNULL(SEC.description, '') ASC, ISNULL(BR.Branchname, '') ASC, E.empname ASC
         """, params)
 
         summary_row = DB.fetch_one(f"""
             SELECT
-                COUNT(DISTINCT E.fk_controllingid) as offices,
-                COUNT(DISTINCT E.fk_ddoid) as ddos,
+                COUNT(DISTINCT M.pk_Controllid) as offices,
+                COUNT(DISTINCT M.pk_ddoid) as ddos,
                 COUNT(DISTINCT E.fk_deptid) as depts,
-                COUNT(E.pk_empid) as active_emp,
+                COUNT(E.pk_empid) as total_emp,
                 SUM(CASE WHEN ISNULL(DS.isteaching, 0) = 1 THEN 1 ELSE 0 END) as teaching,
                 SUM(CASE WHEN ISNULL(DS.isteaching, 0) = 0 THEN 1 ELSE 0 END) as nonteaching
-            FROM SAL_Employee_Mst E
-            LEFT JOIN Sal_ControllingOffice_Mst CTRL ON E.fk_controllingid = CTRL.pk_Controllid
-            LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
-            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            {from_sql}
             WHERE {w_sql}
         """, params) or {}
 
@@ -758,29 +995,62 @@ class EstablishmentExtModel:
             'offices': int(summary_row.get('offices') or 0),
             'ddos': int(summary_row.get('ddos') or 0),
             'depts': int(summary_row.get('depts') or 0),
-            'active_emp': int(summary_row.get('active_emp') or 0),
+            'total_emp': int(summary_row.get('total_emp') or 0),
+            'active_emp': int(summary_row.get('total_emp') or 0),
             'teaching': int(summary_row.get('teaching') or 0),
             'nonteaching': int(summary_row.get('nonteaching') or 0),
         }
         return emp_rows, totals
 
     # ==========================================================================
-    # 12. GENERATE SENIORITY LIST / PROBATION PERIOD / DEPT EXAM
+    # 12. GENERATE SENIORITY LIST / PROBATION PERIOD COMPLETE (Exact Live EST_GenerateProbationPeriod_Completed.aspx)
     # ==========================================================================
     @staticmethod
+    def get_seniority_ddos_by_ctrl(ctrl_id):
+        if not ctrl_id:
+            return []
+        return DB.fetch_all("""
+            SELECT pk_ddoid as id,
+                   CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(Code, ''))), '') IS NOT NULL
+                        THEN '[ ' + LTRIM(RTRIM(Code)) + ' ] ' + LTRIM(RTRIM(Description))
+                        ELSE LTRIM(RTRIM(Description)) END as name
+            FROM DDO_Mst
+            WHERE fk_Controllid = ?
+            ORDER BY CASE WHEN TRY_CAST(LTRIM(RTRIM(Code)) AS INT) IS NULL THEN 1 ELSE 0 END,
+                     TRY_CAST(LTRIM(RTRIM(Code)) AS INT),
+                     LTRIM(RTRIM(Code)),
+                     LTRIM(RTRIM(Description))
+        """, [ctrl_id])
+
+    @staticmethod
+    def get_seniority_depts_by_ddo(ddo_id):
+        if not ddo_id:
+            return []
+        return DB.fetch_all("""
+            SELECT DISTINCT DP.pk_deptid as id, LTRIM(RTRIM(DP.description)) as name
+            FROM Sal_DDO_Dept_Map_Mst DM
+            INNER JOIN Sal_DDO_Dept_Map_Dtl DD ON DD.fk_ddmid = DM.pk_ddmid
+            INNER JOIN Department_Mst DP ON DP.pk_deptid = DD.fk_deptid
+            WHERE DM.fk_ddoid = ?
+            ORDER BY LTRIM(RTRIM(DP.description))
+        """, [ddo_id])
+
+    @staticmethod
     def get_seniority_list(filters):
-        raw_rt = (filters.get('report_type') or 'PP').strip()
-        rt_map = {
-            'PP': 'Probation Period',
-            'Probation Period': 'Probation Period',
-            'DE': 'Departmental Exam',
-            'Departmental Exam': 'Departmental Exam',
-            'SL': 'Seniority List',
-            'Seniority List': 'Seniority List',
-        }
-        report_type = rt_map.get(raw_rt, 'Probation Period')
-        where = ["E.employeeleftstatus = 'N'"]
+        """Exact live EST_GenerateProbationPeriod_Completed.aspx?Mwpid=5332 query (zero TOP cap):
+        - Queries `sal_emp_promotion_increment_payrevision_detail` joined to `SAL_Employee_Mst`
+        - Returns exact live columns: SrNo (stored seniority/serial), empcode, empname,
+          NewDesignation, Department (matched Department_Mst for PP; NewDepartment for DE),
+          level_type (ACADEMIC / ACP / FCP), plus ProbationCompleted / DueDatePP for export.
+        - Supports Report Type = 'PP' (Probation Period) and 'DE' (Departmental Exam: Clear='C' / Non Clear='NC').
+        """
+        rt = (filters.get('report_type') or '').strip().upper()
+        if rt not in ('PP', 'DE'):
+            return []
+
+        where = ["P.ProbationCompleted IS NOT NULL", "P.ProbationCompleted > '1901-01-01'"]
         params = []
+
         if filters.get('ctrl_id'):
             where.append("E.fk_controllingid = ?")
             params.append(filters['ctrl_id'])
@@ -788,97 +1058,85 @@ class EstablishmentExtModel:
             where.append("E.fk_ddoid = ?")
             params.append(filters['ddo_id'])
         if filters.get('dept_id'):
-            where.append("E.fk_deptid = ?")
-            params.append(filters['dept_id'])
+            dept_row = DB.fetch_one("SELECT LTRIM(RTRIM(description)) as name FROM Department_Mst WHERE pk_deptid = ?", [filters['dept_id']])
+            dept_name = (dept_row.get('name') or '') if dept_row else ''
+            if dept_name:
+                where.append("(LTRIM(RTRIM(ISNULL(P.NewDepartment, ''))) = ? OR E.fk_deptid = ?)")
+                params.extend([dept_name, filters['dept_id']])
+            else:
+                where.append("E.fk_deptid = ?")
+                params.append(filters['dept_id'])
         if filters.get('desg_id'):
-            where.append("E.fk_desgid = ?")
-            params.append(filters['desg_id'])
+            desg_row = DB.fetch_one("SELECT LTRIM(RTRIM(designation)) as name FROM SAL_Designation_Mst WHERE pk_desgid = ?", [filters['desg_id']])
+            desg_name = (desg_row.get('name') or '') if desg_row else ''
+            if desg_name:
+                where.append("LTRIM(RTRIM(ISNULL(P.NewDesignation, ''))) = ?")
+                params.append(desg_name)
+            else:
+                where.append("E.fk_desgid = ?")
+                params.append(filters['desg_id'])
 
         fdate = safe_date_iso(filters.get('from_date'))
         tdate = safe_date_iso(filters.get('to_date'))
-
-        if report_type == 'Departmental Exam':
-            if fdate:
-                where.append("O.dateofjoining >= ?")
-                params.append(fdate)
-            if tdate:
-                where.append("O.dateofjoining <= ?")
-                params.append(tdate)
-            return DB.fetch_all(f"""
-                SELECT TOP 300
-                    E.pk_empid, E.empcode, E.manualempcode, E.empname,
-                    ISNULL(DS.designation, '-') as designation,
-                    ISNULL(DP.description, '-') as department,
-                    ISNULL(DDO.Description, '-') as ddo_name,
-                    CONVERT(varchar, O.dateofjoining, 103) as doj_fmt,
-                    CONVERT(varchar, O.dateofbirth, 103) as dob_fmt,
-                    EX.examname as extra_col1,
-                    ISNULL(EX.passingyear, '-') as extra_col2,
-                    ISNULL(EX.OrderNo, '-') as extra_col3
-                FROM SAL_EmployeeDepartmentalExam_Details EX
-                INNER JOIN SAL_Employee_Mst E ON EX.fk_empid = E.pk_empid
-                LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
-                LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-                LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-                LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
-                WHERE {' AND '.join(where)}
-                ORDER BY O.dateofjoining ASC, E.empname ASC
-            """, params)
-
-        if report_type == 'Probation Period':
-            if fdate:
-                where.append("ISNULL(FA.DueDatePP, FA.ProbationDate) >= ?")
-                params.append(fdate)
-            if tdate:
-                where.append("ISNULL(FA.DueDatePP, FA.ProbationDate) <= ?")
-                params.append(tdate)
-            return DB.fetch_all(f"""
-                SELECT TOP 300
-                    E.pk_empid, E.empcode, E.manualempcode, E.empname,
-                    ISNULL(DS.designation, '-') as designation,
-                    ISNULL(DP.description, '-') as department,
-                    ISNULL(DDO.Description, '-') as ddo_name,
-                    CONVERT(varchar, ISNULL(FA.JoiningDate, O.dateofjoining), 103) as doj_fmt,
-                    CONVERT(varchar, O.dateofbirth, 103) as dob_fmt,
-                    CONVERT(varchar, FA.ProbationDate, 103) as extra_col1,
-                    CONVERT(varchar, FA.DueDatePP, 103) as extra_col2,
-                    ISNULL(FA.OrderNo, '-') as extra_col3
-                FROM SAL_Employee_Mst E
-                INNER JOIN SAL_FirstAppointment_Details FA ON FA.fk_empid = E.pk_empid
-                LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
-                LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-                LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-                LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
-                WHERE {' AND '.join(where)}
-                ORDER BY ISNULL(FA.DueDatePP, FA.JoiningDate) ASC, E.empname ASC
-            """, params)
-
-        # Default: Seniority List ordered by Designation Seniority + Date of Joining + DOB
         if fdate:
-            where.append("O.dateofjoining >= ?")
+            where.append("P.ProbationCompleted >= ?")
             params.append(fdate)
         if tdate:
-            where.append("O.dateofjoining <= ?")
+            where.append("P.ProbationCompleted <= ?")
             params.append(tdate)
+
+        if rt == 'DE':
+            dept_exam_type = (filters.get('dept_exam_type') or 'C').strip().upper()
+            if dept_exam_type == 'NC':
+                where.append("""
+                    NOT EXISTS (
+                        SELECT 1 FROM SAL_EmployeeDepartmentalExam_Details EX
+                        WHERE EX.fk_empid = E.pk_empid AND LTRIM(RTRIM(ISNULL(EX.Status, ''))) = 'P'
+                    )
+                """)
+            else:
+                where.append("""
+                    EXISTS (
+                        SELECT 1 FROM SAL_EmployeeDepartmentalExam_Details EX
+                        WHERE EX.fk_empid = E.pk_empid AND LTRIM(RTRIM(ISNULL(EX.Status, ''))) = 'P'
+                    )
+                """)
+            return DB.fetch_all(f"""
+                SELECT
+                    LTRIM(RTRIM(ISNULL(P.SrNo, ''))) as sr_no,
+                    LTRIM(RTRIM(ISNULL(E.empcode, ''))) as empcode,
+                    LTRIM(RTRIM(ISNULL(E.empname, ''))) as empname,
+                    LTRIM(RTRIM(ISNULL(P.NewDesignation, ''))) as designation,
+                    LTRIM(RTRIM(ISNULL(P.NewDepartment, ''))) as department,
+                    LTRIM(RTRIM(ISNULL(E.level_type, ''))) as level_type,
+                    CONVERT(varchar, P.ProbationCompleted, 103) as prob_date_fmt,
+                    CONVERT(varchar, P.DueDatePP, 103) as due_pp_fmt
+                FROM sal_emp_promotion_increment_payrevision_detail P
+                INNER JOIN SAL_Employee_Mst E ON P.fk_empid = E.pk_empid
+                WHERE {' AND '.join(where)}
+                ORDER BY LTRIM(RTRIM(ISNULL(P.SrNo, ''))) ASC,
+                         P.ProbationCompleted DESC,
+                         P.pk_proincid ASC
+            """, params)
+
+        # Report Type = 'PP' (Probation Period)
         return DB.fetch_all(f"""
-            SELECT TOP 300
-                E.pk_empid, E.empcode, E.manualempcode, E.empname,
-                ISNULL(DS.designation, '-') as designation,
-                ISNULL(DP.description, '-') as department,
-                ISNULL(DDO.Description, '-') as ddo_name,
-                CONVERT(varchar, O.dateofjoining, 103) as doj_fmt,
-                CONVERT(varchar, O.dateofbirth, 103) as dob_fmt,
-                CONVERT(varchar, O.dateofretirement, 103) as extra_col1,
-                CAST(ISNULL(DS.senioritylevel, 0) AS varchar) as extra_col2,
-                ISNULL(CAT.category, '-') as extra_col3
-            FROM SAL_Employee_Mst E
-            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
-            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-            LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
-            LEFT JOIN SAL_Category_Mst CAT ON O.fk_catid = CAT.pk_catid
+            SELECT
+                LTRIM(RTRIM(ISNULL(P.SrNo, ''))) as sr_no,
+                LTRIM(RTRIM(ISNULL(E.empcode, ''))) as empcode,
+                LTRIM(RTRIM(ISNULL(E.empname, ''))) as empname,
+                LTRIM(RTRIM(ISNULL(P.NewDesignation, ''))) as designation,
+                LTRIM(RTRIM(ISNULL(DP.description, ''))) as department,
+                LTRIM(RTRIM(ISNULL(E.level_type, ''))) as level_type,
+                CONVERT(varchar, P.ProbationCompleted, 103) as prob_date_fmt,
+                CONVERT(varchar, P.DueDatePP, 103) as due_pp_fmt
+            FROM sal_emp_promotion_increment_payrevision_detail P
+            INNER JOIN SAL_Employee_Mst E ON P.fk_empid = E.pk_empid
+            LEFT JOIN Department_Mst DP ON LTRIM(RTRIM(DP.description)) = LTRIM(RTRIM(ISNULL(P.NewDepartment, '')))
             WHERE {' AND '.join(where)}
-            ORDER BY O.dateofjoining ASC, O.dateofbirth ASC, E.empname ASC
+            ORDER BY LTRIM(RTRIM(ISNULL(P.SrNo, ''))) ASC,
+                     LTRIM(RTRIM(ISNULL(E.level_type, ''))) ASC,
+                     P.pk_proincid ASC
         """, params)
 
 

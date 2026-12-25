@@ -6,6 +6,7 @@
         <form method="POST" id="frmLoanTxn" action="{{ url_for('payroll.loan_advance_transaction') }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="pk_id" id="f_pk_id" value="">
+            <input type="hidden" name="head_id_hidden" id="f_head_hidden" value="">
             <input type="hidden" name="loan_nature_id_hidden" id="f_lnature_hidden" value="">
             <input type="hidden" name="page" id="f_page" value="{{ pagination.page if pagination else 1 }}">
 
@@ -334,7 +335,7 @@ function renderLoanGrid(items, pag, pageRange) {
         const tr = document.createElement('tr');
         tr.id = 'loan_row_' + r.id;
         tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
-        if (currentEditLoanId && currentEditLoanId === r.id) tr.style.backgroundColor = '#fff9d7';
+        if (currentEditLoanId && currentEditLoanId === r.id) tr.style.backgroundColor = '#E4EAFF';
 
         const cols = [
             { t: String(snoBase + idx + 1), a: 'center' },
@@ -454,7 +455,10 @@ async function editLoan(pkId) {
     document.getElementById('f_emp_name').value = d.empname || '';
     document.getElementById('f_designation').value = d.designation || '';
     document.getElementById('f_department').value = d.department || '';
-    document.getElementById('f_head_id').value = String(d.head_id || '');
+    const headSel = document.getElementById('f_head_id');
+    headSel.value = String(d.head_id || '');
+    headSel.disabled = true;
+    document.getElementById('f_head_hidden').value = String(d.head_id || '');
     const natSel = document.getElementById('f_lnature_id');
     natSel.value = d.loan_nature_id || '';
     natSel.disabled = true;
@@ -496,7 +500,7 @@ async function editLoan(pkId) {
     document.getElementById('btnLoanSave').value = 'UPDATE';
     document.querySelectorAll('#loanGridBody tr').forEach(function(tr) { tr.style.backgroundColor = ''; });
     const row = document.getElementById('loan_row_' + currentEditLoanId);
-    if (row) row.style.backgroundColor = '#fff9d7';
+    if (row) row.style.backgroundColor = '#E4EAFF';
     window.scrollTo(0, 0);
 }
 
@@ -534,12 +538,17 @@ document.addEventListener('DOMContentLoaded', function() {
             currentEditLoanId = '';
             document.getElementById('f_pk_id').value = '';
             document.getElementById('btnLoanSave').value = 'SAVE';
+            headSel.disabled = false;
+            document.getElementById('f_head_hidden').value = '';
             natSel.disabled = false;
             document.getElementById('f_lnature_hidden').value = '';
             loadEmployeeContext(empSel.value, 1, true);
         });
     }
-    if (headSel) headSel.addEventListener('change', toggleLoanDetailsPanel);
+    if (headSel) headSel.addEventListener('change', function() {
+        document.getElementById('f_head_hidden').value = headSel.value;
+        toggleLoanDetailsPanel();
+    });
     if (natSel) {
         natSel.addEventListener('change', function() {
             document.getElementById('f_lnature_hidden').value = natSel.value;

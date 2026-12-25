@@ -8,6 +8,15 @@
 <div class="hau-card">
     {% include 'establishment/_search_modal.html' %}
 
+    {% set cur_ctrl = (edit_data.Old_fk_controllingid if edit_data and edit_data.Old_fk_controllingid else (employee_info.fk_controllingid if employee_info else ''))|string %}
+    {% set cur_ddo = (edit_data.Old_fk_ddoid if edit_data and edit_data.Old_fk_ddoid else (employee_info.fk_ddoid if employee_info else ''))|string %}
+    {% set cur_dept = (edit_data.Old_fk_deptid if edit_data and edit_data.Old_fk_deptid else (employee_info.fk_deptid if employee_info else ''))|string %}
+    {% set cur_sec = (edit_data.Old_fk_sectionid if edit_data and edit_data.Old_fk_sectionid else (employee_info.fk_sectionid if employee_info else ''))|string %}
+    {% set cur_desg = (edit_data.Old_fk_desgid if edit_data and edit_data.Old_fk_desgid else (employee_info.fk_desgid if employee_info else ''))|string %}
+    {% set cur_fund = (edit_data.Old_fk_fundid if edit_data and edit_data.Old_fk_fundid else (employee_info.fk_fundid if employee_info else ''))|string %}
+    {% set cur_sgrp = (edit_data.Old_fk_SubGroupId if edit_data and edit_data.Old_fk_SubGroupId else (employee_info.fk_SubGroupId if employee_info else ''))|string %}
+    {% set cur_anc = (edit_data.Old_fk_anc if edit_data and edit_data.Old_fk_anc else (employee_info.fk_anc if employee_info else ''))|string %}
+
     <form method="POST">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="target_emp_id" value="{{ employee_info.pk_empid if employee_info else '' }}">
@@ -23,10 +32,10 @@
                 <tr><td colspan="7" height="10"></td></tr>
 
                 <tr>
-                    <td class="vtext" width="15%">Status</td>
+                    <td class="vtext" width="16%">Status</td>
                     <td class="colon">:</td>
                     <td class="required" width="32%">
-                        <select name="status" class="dropdown w-200" required>
+                        <select name="status" class="dropdown w-250" required>
                             <option value="">--Select Status--</option>
                             {% for s in ['Transfer','Promotion','ACP','Suspension','Punishment'] %}
                             <option value="{{ s }}" {% if edit_data and edit_data.Status == s %}selected{% endif %}>{{ s }}</option>
@@ -35,9 +44,9 @@
                         <span class="required">*</span>
                     </td>
                     <td width="2%"></td>
-                    <td class="vtext" width="15%">Post</td>
+                    <td class="vtext" width="16%">Post</td>
                     <td class="colon">:</td>
-                    <td class="required" width="34%">
+                    <td class="required" width="32%">
                         <label style="margin-right:16px;"><input type="radio" name="post_type" value="T" checked> Teaching</label>
                         <label><input type="radio" name="post_type" value="N"> Non - Teaching</label>
                         <span class="required">*</span>
@@ -47,26 +56,24 @@
                     <td class="vtext">EmpCode</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input type="text" maxlength="100" class="textbox w-150" name="emp_code" value="{{ employee_info.empcode if employee_info else (edit_data.EmpCode if edit_data else '') }}" readonly>
+                        <input type="text" maxlength="100" class="textbox w-200" name="emp_code" value="{{ employee_info.empcode if employee_info else (edit_data.EmpCode if edit_data else '') }}" readonly>
+                        <span class="required">*</span>
                         <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
                             <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search Employee">
                         </a>
-                        <span class="required">*</span>
                     </td>
                     <td></td>
                     <td class="vtext">Order No</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input type="text" name="order_no" maxlength="50" class="textbox w-200" value="{{ edit_data.OrderNo if edit_data and edit_data.OrderNo else '' }}" required>
+                        <input type="text" name="order_no" maxlength="50" class="textbox w-250" value="{{ edit_data.OrderNo if edit_data and edit_data.OrderNo else '' }}" required>
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Emp Name</td>
                     <td class="colon">:</td>
-                    <td>
-                        <input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly>
-                    </td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly></td>
                     <td></td>
                     <td class="vtext">Order Date</td>
                     <td class="colon">:</td>
@@ -81,10 +88,10 @@
                     <td class="vtext">Controlling</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="old_controlling" class="dropdown w-250">
+                        <select id="ddlOldCtrl" name="old_controlling" class="dropdown w-250" onchange="syncCopyTo()">
                             <option value="">--Select Controlling Office--</option>
                             {% for r in lookups.controlling_offices %}
-                            <option value="{{ r.id }}" {% if edit_data and (edit_data.Old_fk_controllingid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
+                            <option value="{{ r.id }}" {% if cur_ctrl == (r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
@@ -92,7 +99,7 @@
                     <td class="vtext">New Controlling</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select name="new_controlling" class="dropdown w-250" required>
+                        <select id="ddlNewCtrl" name="new_controlling" class="dropdown w-250" required onchange="syncCopyTo()">
                             <option value="">--Select Controlling Office--</option>
                             {% for r in lookups.controlling_offices %}
                             <option value="{{ r.id }}" {% if edit_data and (edit_data.New_fk_controllingid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
@@ -108,31 +115,30 @@
                         <select name="old_ddo" class="dropdown w-250">
                             <option value="">--Select DDO--</option>
                             {% for r in lookups.ddos %}
-                            <option value="{{ r.id }}" {% if edit_data and (edit_data.Old_fk_ddoid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
+                            <option value="{{ r.id }}" {% if cur_ddo == (r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
                     <td></td>
                     <td class="vtext">New DDO</td>
                     <td class="colon">:</td>
-                    <td class="required">
-                        <select name="new_ddo" class="dropdown w-250" required>
+                    <td>
+                        <select name="new_ddo" class="dropdown w-250">
                             <option value="">--Select DDO--</option>
                             {% for r in lookups.ddos %}
                             <option value="{{ r.id }}" {% if edit_data and (edit_data.New_fk_ddoid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
-                        <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="old_dept" class="dropdown w-250">
+                        <select id="ddlOldDept" name="old_dept" class="dropdown w-250" onchange="syncCopyTo()">
                             <option value="">-- Select Department --</option>
                             {% for r in lookups.departments %}
-                            <option value="{{ r.id }}" {% if edit_data and (edit_data.Old_fk_deptid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
+                            <option value="{{ r.id }}" {% if cur_dept == (r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
@@ -140,7 +146,7 @@
                     <td class="vtext">New Department</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select name="new_dept" class="dropdown w-250" required>
+                        <select id="ddlNewDept" name="new_dept" class="dropdown w-250" required onchange="syncCopyTo()">
                             <option value="">-- Select Department --</option>
                             {% for r in lookups.departments %}
                             <option value="{{ r.id }}" {% if edit_data and (edit_data.New_fk_deptid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
@@ -153,10 +159,10 @@
                     <td class="vtext">Section</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="old_section" class="dropdown w-250">
+                        <select id="ddlOldSec" name="old_section" class="dropdown w-250" onchange="syncCopyTo()">
                             <option value="">-- Select Section --</option>
                             {% for r in lookups.sections %}
-                            <option value="{{ r.id }}" {% if edit_data and (edit_data.Old_fk_sectionid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
+                            <option value="{{ r.id }}" {% if cur_sec == (r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
@@ -164,7 +170,7 @@
                     <td class="vtext">New Section</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="new_section" class="dropdown w-250">
+                        <select id="ddlNewSec" name="new_section" class="dropdown w-250" onchange="syncCopyTo()">
                             <option value="">-- Select Section --</option>
                             {% for r in lookups.sections %}
                             <option value="{{ r.id }}" {% if edit_data and (edit_data.New_fk_sectionid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
@@ -179,7 +185,7 @@
                         <select name="old_desg" class="dropdown w-250">
                             <option value="">-- Select Designation --</option>
                             {% for r in lookups.designations %}
-                            <option value="{{ r.id }}" {% if edit_data and (edit_data.Old_fk_desgid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
+                            <option value="{{ r.id }}" {% if cur_desg == (r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
@@ -203,20 +209,21 @@
                         <select name="old_fund" class="dropdown w-250">
                             <option value="">-- Select Fund Type --</option>
                             {% for r in lookups.fund_types %}
-                            <option value="{{ r.id }}" {% if edit_data and (edit_data.Old_fk_fundid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
+                            <option value="{{ r.id }}" {% if cur_fund == (r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
                     <td></td>
                     <td class="vtext">New Fund Type</td>
                     <td class="colon">:</td>
-                    <td>
-                        <select name="new_fund" class="dropdown w-250">
+                    <td class="required">
+                        <select name="new_fund" class="dropdown w-250" required>
                             <option value="">-- Select Fund Type --</option>
                             {% for r in lookups.fund_types %}
                             <option value="{{ r.id }}" {% if edit_data and (edit_data.New_fk_fundid|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
+                        <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
@@ -226,20 +233,21 @@
                         <select name="old_scheme_group" class="dropdown w-250">
                             <option value="">--Select Scheme Group--</option>
                             {% for r in lookups.scheme_groups %}
-                            <option value="{{ r.id }}" {% if edit_data and (edit_data.Old_fk_SubGroupId|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
+                            <option value="{{ r.id }}" {% if cur_sgrp == (r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
                     <td></td>
                     <td class="vtext">New Scheme</td>
                     <td class="colon">:</td>
-                    <td>
-                        <select name="new_scheme_group" class="dropdown w-250">
+                    <td class="required">
+                        <select name="new_scheme_group" class="dropdown w-250" required>
                             <option value="">--Select Scheme Group--</option>
                             {% for r in lookups.scheme_groups %}
                             <option value="{{ r.id }}" {% if edit_data and (edit_data.New_fk_SubGroupId|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
+                        <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
@@ -249,82 +257,98 @@
                         <select name="old_scheme_code" class="dropdown w-250">
                             <option value="">-- Select Scheme Code --</option>
                             {% for r in lookups.schemes %}
-                            <option value="{{ r.id }}" {% if edit_data and (edit_data.Old_fk_anc|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
+                            <option value="{{ r.id }}" {% if cur_anc == (r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
                     <td></td>
                     <td class="vtext">New Scheme Code</td>
                     <td class="colon">:</td>
-                    <td>
-                        <select name="new_scheme_code" class="dropdown w-250">
+                    <td class="required">
+                        <select name="new_scheme_code" class="dropdown w-250" required>
                             <option value="">-- Select Scheme Code --</option>
                             {% for r in lookups.schemes %}
                             <option value="{{ r.id }}" {% if edit_data and (edit_data.New_fk_anc|string)==(r.id|string) %}selected{% endif %}>{{ r.name }}</option>
                             {% endfor %}
                         </select>
+                        <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Remarks</td>
                     <td class="colon">:</td>
                     <td colspan="5">
-                        <textarea name="remarks" maxlength="500" class="textboxmultiline w-500" rows="2">{{ edit_data.Remarks if edit_data and edit_data.Remarks else '' }}</textarea>
+                        <textarea name="remarks" maxlength="500" class="textboxmultiline w-250" rows="2">{{ edit_data.Remarks if edit_data and edit_data.Remarks else '' }}</textarea>
                     </td>
+                </tr>
+
+                <tr><td colspan="7" height="10"></td></tr>
+                <tr>
+                    <td colspan="7" class="tablesubheading">Copy To :-</td>
+                </tr>
+                <tr><td colspan="7" height="6"></td></tr>
+                <tr>
+                    <td class="vtext">Controlling</td>
+                    <td class="colon">:</td>
+                    <td><span id="lblCopyOldCtrl"></span></td>
+                    <td></td>
+                    <td class="vtext">New Controlling</td>
+                    <td class="colon">:</td>
+                    <td><span id="lblCopyNewCtrl"></span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td><span id="lblCopyOldDept"></span></td>
+                    <td></td>
+                    <td class="vtext">New Department</td>
+                    <td class="colon">:</td>
+                    <td><span id="lblCopyNewDept"></span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Section</td>
+                    <td class="colon">:</td>
+                    <td><span id="lblCopyOldSec"></span></td>
+                    <td></td>
+                    <td class="vtext">New Section</td>
+                    <td class="colon">:</td>
+                    <td><span id="lblCopyNewSec"></span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Join Director(Audit)</td>
+                    <td class="colon">:</td>
+                    <td colspan="5"><span id="lblCopyJD">{{ edit_data.JoinDirectorId if edit_data and edit_data.JoinDirectorId else '' }}</span></td>
                 </tr>
 
                 <tr><td colspan="7" height="12"></td></tr>
                 <tr>
-                    <td colspan="7" class="tablesubheading">
-                        <span class="subheadingborderbottom">Copy To :-</span>
-                    </td>
-                </tr>
-                <tr><td colspan="7" height="8"></td></tr>
-                <tr>
-                    <td class="vtext">Joint Director(Audit)</td>
-                    <td class="colon">:</td>
-                    <td colspan="5">
-                        <input type="text" name="join_director_id" maxlength="50" class="textbox w-250" value="{{ edit_data.JoinDirectorId if edit_data and edit_data.JoinDirectorId else '' }}" placeholder="Optional Copy-To Reference">
-                    </td>
-                </tr>
-
-                <tr><td colspan="7" height="14"></td></tr>
-                <tr>
-                    <td colspan="2"></td>
-                    <td colspan="5">
+                    <td colspan="7" align="center">
                         {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
                         <input type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">
                         {% endif %}
                         <a href="{{ url_for('establishment.appointing_authority') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; margin-left:6px;">RESET</a>
-                        <a href="{{ url_for('establishment.appointing_authority', export='pdf', status_filter=status_filter or None) }}" target="_blank" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; margin-left:6px;">PRINT</a>
                     </td>
                 </tr>
             </tbody>
         </table>
     </form>
 
-    <!-- List of Employees with Live Status Filter -->
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="margin-bottom:8px;">
-            <span class="subheadingborderbottom">List of Employees</span>
-        </div>
+    <!-- List of Employees with Live Status Filter (exact 5 options, Promotion default matching step_2505.png) -->
+    <div style="margin-top:16px;">
+        <div class="tablesubheading">List of Employees</div>
 
-        <form method="GET" style="margin-bottom:10px;">
+        <form method="GET" style="margin:8px 0;">
             <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                    <td class="vtext" width="15%">Status</td>
+                    <td class="vtext" width="16%">Status</td>
                     <td class="colon">:</td>
-                    <td width="30%">
+                    <td>
                         <select name="status_filter" class="dropdown w-200" onchange="this.form.submit()">
-                            <option value="" {% if not status_filter %}selected{% endif %}>-- All Status --</option>
                             {% for s in ['Transfer','Promotion','ACP','Suspension','Punishment'] %}
                             <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s }}</option>
                             {% endfor %}
                         </select>
                         <span class="required">*</span>
-                    </td>
-                    <td colspan="4">
-                        <a href="{{ url_for('establishment.appointing_authority') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 10px;">ALL</a>
                     </td>
                 </tr>
             </table>
@@ -334,9 +358,9 @@
             <thead>
                 <tr class="header-style">
                     <th width="5%">S. No.</th>
-                    <th width="12%">Order No</th>
+                    <th width="11%">Order No</th>
                     <th width="10%">Order Date</th>
-                    <th width="18%">Emp Name</th>
+                    <th width="19%">Emp Name</th>
                     <th width="14%">Designation</th>
                     <th width="13%">Department</th>
                     <th width="13%">New Department</th>
@@ -349,21 +373,22 @@
                 {% for r in records %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
-                    <td>{{ r.OrderNo or '' }}</td>
+                    <td align="center">{{ r.OrderNo or '' }}</td>
                     <td align="center">{{ r.order_date_fmt or '' }}</td>
-                    <td>{{ r.empname or '' }} {% if r.EmpCode %}({{ r.EmpCode }}){% endif %}</td>
+                    <td>{{ r.empname or '' }}</td>
                     <td>{{ r.designation or '' }}</td>
                     <td>{{ r.dept_name or '' }}</td>
                     <td>{{ r.new_dept_name or '' }}</td>
                     <td align="center">
-                        <a href="{{ url_for('establishment.appointing_authority', edit_id=r.auth_id) }}" title="Edit">
+                        <a href="{{ url_for('establishment.appointing_authority', edit_id=r.auth_id, status_filter=status_filter) }}" title="Edit">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
                         </a>
                     </td>
                     <td align="center">
-                        <a href="{{ url_for('establishment.appointing_authority', export='pdf', auth_id=r.auth_id) }}" target="_blank" title="Print Order PDF">
+                        <a href="{{ url_for('establishment.appointing_authority', export='pdf', auth_id=r.auth_id) }}" target="_blank" title="Print Order PDF" style="display:block; margin-bottom:2px;">
                             <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
                         </a>
+                        <input type="checkbox" class="aa-print-chk" value="{{ r.auth_id }}">
                     </td>
                     <td align="center">
                         {% if perm.AllowDelete %}
@@ -383,6 +408,11 @@
                 {% endfor %}
             </tbody>
         </table>
+        {% if records %}
+        <div style="text-align:center; margin-top:10px;">
+            <a href="{{ url_for('establishment.appointing_authority', export='pdf', status_filter=status_filter) }}" target="_blank" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 14px;">PRINT</a>
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}
@@ -392,5 +422,19 @@
     function selectItem(id, name) {
         window.location.href = "{{ url_for('establishment.appointing_authority') }}?emp_id=" + encodeURIComponent(id);
     }
+    function _selText(id) {
+        var el = document.getElementById(id);
+        if (!el || !el.value) return '';
+        return el.options[el.selectedIndex] ? el.options[el.selectedIndex].text : '';
+    }
+    function syncCopyTo() {
+        document.getElementById('lblCopyOldCtrl').textContent = _selText('ddlOldCtrl');
+        document.getElementById('lblCopyNewCtrl').textContent = _selText('ddlNewCtrl');
+        document.getElementById('lblCopyOldDept').textContent = _selText('ddlOldDept');
+        document.getElementById('lblCopyNewDept').textContent = _selText('ddlNewDept');
+        document.getElementById('lblCopyOldSec').textContent = _selText('ddlOldSec');
+        document.getElementById('lblCopyNewSec').textContent = _selText('ddlNewSec');
+    }
+    document.addEventListener('DOMContentLoaded', syncCopyTo);
 </script>
 {% endblock %}

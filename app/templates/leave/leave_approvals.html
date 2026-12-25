@@ -36,7 +36,7 @@
                     {% for r in pending %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index + (pagination_p.page - 1) * 10 }}</td>
-                        <td>{{ r.EmployeeName }} ({{ r.empcode }})</td>
+                        <td>{{ r.EmployeeName }}</td>
                         <td>{{ r.LeaveType }}</td>
                         <td align="center">{{ r.RequestDate }}</td>
                         <td align="center">{{ r.RequestTime or '' }}</td>
@@ -253,6 +253,7 @@
                         <th>Contact No.</th>
                         <th>Reason for Leave</th>
                         <th>Comments</th>
+                        <th>Adjustment Request (Reduce / Extend)</th>
                         <th>Status</th>
                         <th style="width:70px;">Download</th>
                     </tr>
@@ -261,7 +262,7 @@
                     {% for r in history %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index + (pagination_h.page - 1) * 10 }}</td>
-                        <td>{{ r.EmployeeName }} ({{ r.empcode }})</td>
+                        <td>{{ r.EmployeeName }}</td>
                         <td>{{ r.LeaveType }}</td>
                         <td align="center">{{ r.RequestDate }}</td>
                         <td align="center">{{ r.RequestTime or '' }}</td>
@@ -273,15 +274,16 @@
                         <td align="center">{{ r.contactno or '' }}</td>
                         <td>{{ r.Reason or '' }}</td>
                         <td>{{ r.Comments or '' }}</td>
+                        <td align="center">{{ r.AdjustmentInfo or '' }}</td>
                         <td align="center"><span class="status-badge status-approved">Approved</span></td>
                         <td align="center">
                             <a href="{{ url_for('leave.leave_order', req_id=r.RequestID) }}" target="_blank" title="Download / Print Leave Order">
-                                <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Download" class="crud-icon">
+                                <i class="fa fa-print" style="font-size:14px; color:#2b547e;"></i>
                             </a>
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="15" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    <tr><td colspan="16" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -314,7 +316,7 @@
                     {% for r in rejected %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                         <td align="center">{{ loop.index + (pagination_r.page - 1) * 10 }}</td>
-                        <td>{{ r.EmployeeName }} ({{ r.empcode }})</td>
+                        <td>{{ r.EmployeeName }}</td>
                         <td>{{ r.LeaveType }}</td>
                         <td align="center">{{ r.RequestDate }}</td>
                         <td align="center">{{ r.RequestTime or '' }}</td>

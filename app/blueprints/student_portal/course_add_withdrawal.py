@@ -158,18 +158,25 @@ def course_addition_withdrawal():
         else:
             flash('Please fill all required fields.', 'danger')
 
-    # Fetch History for the Grid
+    # Fetch Current Session & Semester Pending Requests for the Grid (exact live filter)
     history = DB.fetch_all('''
-        SELECT AW.Pk_AddWith, C.coursecode, C.coursename, C.crhr_theory, C.crhr_practical, 
-               SESS.sessionname as Session, SM.semester_roman,
+        SELECT AW.Pk_AddWith, C.coursecode, C.coursename,
+               COALESCE(AW.crhr_th, C.crhr_theory, 0) AS crhr_theory,
+               COALESCE(AW.crhr_pr, C.crhr_practical, 0) AS crhr_practical,
+               LTRIM(RTRIM(ISNULL(SESS.sessionname, ''))) AS Session,
+               ISNULL(SM.semesterorder, AW.fk_semesterid) AS semester_no,
+               SM.semester_roman,
                AW.Addwith_type, AW.Approval, AW.Teach_approv, AW.dean_approv, AW.DateOfApply
         FROM SMS_CourseAdditionWithdrawal_Mst AW
         INNER JOIN SMS_Course_Mst C ON AW.fk_courseid = C.pk_courseid
         LEFT JOIN SMS_AcademicSession_Mst SESS ON AW.fk_sessionid = SESS.pk_sessionid
         LEFT JOIN SMS_Semester_Mst SM ON AW.fk_semesterid = SM.pk_semesterid
         WHERE AW.fk_Stid = ?
-        ORDER BY AW.DateOfApply DESC
-    ''', [student_id])
+          AND AW.fk_sessionid = ?
+          AND AW.fk_semesterid = ?
+          AND ISNULL(AW.Approval, 0) = 0
+        ORDER BY AW.Pk_AddWith ASC
+    ''', [student_id, curr_session, student['fk_semesterid']])
 
     # Calculate current credits
     allocations_for_credits = DB.fetch_all('''

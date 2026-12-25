@@ -238,8 +238,20 @@ def api_dashboard_stats():
 @bill_tracking_bp.route('/api/approval_levels')
 def api_approval_levels():
     return jsonify(BillTrackingModel.get_approval_levels_filtered(
-        request.args.get('ddo_id', ''), request.args.get('sector_id', ''), request.args.get('bill_type_id', '')
+        request.args.get('ddo_id', ''), request.args.get('sector_id', ''), request.args.get('bill_type_id', ''),
+        with_order=(request.args.get('with_order') == '1'),
     ))
+
+
+@bill_tracking_bp.route('/api/sectors')
+def api_sectors():
+    fy = BillTrackingModel.get_active_fin_year(session.get('user_id'))
+    return jsonify(BillTrackingModel.get_sectors_by_ddo(request.args.get('ddo_id', ''), request.args.get('fin_id') or fy['id']))
+
+
+@bill_tracking_bp.route('/api/sections')
+def api_sections():
+    return jsonify(BillTrackingModel.get_sections_by_dept(request.args.get('dept_id', '')))
 
 
 @bill_tracking_bp.route('/api/users')
@@ -249,12 +261,44 @@ def api_users():
 
 @bill_tracking_bp.route('/api/schemes')
 def api_schemes():
-    return jsonify(BillTrackingModel.get_schemes(request.args.get('fund_id')))
+    fy = BillTrackingModel.get_active_fin_year(session.get('user_id'))
+    return jsonify(BillTrackingModel.get_schemes_filtered(
+        ddo_id=request.args.get('ddo_id', ''),
+        sector_id=request.args.get('sector_id', ''),
+        fund_id=request.args.get('fund_id', ''),
+        fin_id=request.args.get('fin_id') or fy['id'],
+    ))
+
+
+@bill_tracking_bp.route('/api/soes')
+def api_soes():
+    fy = BillTrackingModel.get_active_fin_year(session.get('user_id'))
+    return jsonify(BillTrackingModel.get_soes_filtered(
+        ddo_id=request.args.get('ddo_id', ''),
+        sector_id=request.args.get('sector_id', ''),
+        fund_id=request.args.get('fund_id', ''),
+        anc_id=request.args.get('anc_id', ''),
+        fin_id=request.args.get('fin_id') or fy['id'],
+    ))
+
+
+@bill_tracking_bp.route('/api/auditors')
+def api_auditors():
+    return jsonify(BillTrackingModel.get_bill_auditors(request.args.get('auditor_type', 'I')))
 
 
 @bill_tracking_bp.route('/api/parties')
 def api_parties():
-    return jsonify(BillTrackingModel.get_parties(request.args.get('cat_id')))
+    unmapped = request.args.get('unmapped') == '1'
+    inc_id = safe_int(request.args.get('include_id'), 0) or None
+    cat_id = request.args.get('cat_id') or None
+    return jsonify(BillTrackingModel.get_parties(
+        cat_id=cat_id,
+        limit=0 if unmapped else 300,
+        unmapped_only=unmapped and bool(cat_id),
+        include_party_id=inc_id,
+        order_by_pk=unmapped,
+    ))
 
 
 @bill_tracking_bp.route('/api/ledgers')
@@ -302,6 +346,29 @@ def api_pending_deductions():
     ))
 
 
+@bill_tracking_bp.route('/api/pending_ta_requests')
+def api_pending_ta_requests():
+    page = max(1, safe_int(request.args.get('page'), 1))
+    rows, total = BillTrackingModel.get_pending_ta_requests(page, 10)
+    total_pages = max(1, (total + 9) // 10)
+    return jsonify({'rows': rows, 'page': page, 'total': total, 'total_pages': total_pages})
+
+
+@bill_tracking_bp.route('/api/hrms_salary_bills')
+def api_hrms_salary_bills():
+    ddo_id = request.args.get('ddo_id') or BillTrackingModel.get_user_default_ddo(session.get('user_id'))
+    return jsonify(BillTrackingModel.get_pending_salary_bills(ddo_id, request.args.get('bill_type_id', 0)))
+
+
+@bill_tracking_bp.route('/api/sal_deduction_bills')
+def api_sal_deduction_bills():
+    ddo_id = request.args.get('ddo_id') or BillTrackingModel.get_user_default_ddo(session.get('user_id'))
+    return jsonify(BillTrackingModel.get_pending_sal_deduction_bills(
+        ddo_id, request.args.get('party_id', 0), request.args.get('month_id', 0),
+        request.args.get('year_id', 0), request.args.get('hrms_bt_id', 0),
+    ))
+
+
 # ------------------------------------------------------------------
 # MASTERS (14 PAGES) + BILL CONFIGURATION (1 PAGE)
 # ------------------------------------------------------------------
@@ -319,32 +386,62 @@ def master_page(slug):
         ok, msg = False, 'Unsupported action.'
         try:
             if slug == 'approval_level':
-                ok, msg = (True, 'Approval level deleted.') if act == 'DELETE' and BillTrackingModel.delete_approval_level(request.form.get('id')) else BillTrackingModel.save_approval_level(request.form, uid)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_approval_level(request.form.get('id'))
+                else:
+                    form_data = request.form.to_dict()
+                    form_data['ddo_id'] = default_ddo_id
+                    ok, msg = BillTrackingModel.save_approval_level(form_data, uid)
             elif slug == 'approval_emp_map':
-                ok, msg = (True, 'Mapping deleted.') if act == 'DELETE' and BillTrackingModel.delete_approval_emp_mapping(request.form.get('id')) else BillTrackingModel.save_approval_emp_mapping(request.form)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_approval_emp_mapping(request.form.get('id'))
+                else:
+                    ok, msg = BillTrackingModel.save_approval_emp_mapping(request.form)
             elif slug == 'party_category':
-                ok, msg = (True, 'Party category deleted.') if act == 'DELETE' and BillTrackingModel.delete_party_category(request.form.get('id')) else BillTrackingModel.save_party_category(request.form)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_party_category(request.form.get('id'))
+                else:
+                    ok, msg = BillTrackingModel.save_party_category(request.form)
             elif slug == 'party_master':
-                ok, msg = (True, 'Party deleted.') if act == 'DELETE' and BillTrackingModel.delete_party(request.form.get('id')) else BillTrackingModel.save_party(request.form, loc_id)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_party(request.form.get('id'))
+                else:
+                    ok, msg = BillTrackingModel.save_party(request.form, loc_id)
             elif slug == 'party_ledger_map':
                 if act == 'DELETE':
-                    BillTrackingModel.delete_party_ledger_map(request.form.get('id'))
-                    ok, msg = True, 'Party ledger mapping removed.'
+                    ok, msg = BillTrackingModel.delete_party_ledger_map(request.form.get('id'))
                 else:
                     ok, msg = BillTrackingModel.save_party_ledger_map(request.form.get('party_id'), request.form.get('ledger_id'))
             elif slug == 'auditor_master':
-                ok, msg = (True, 'Auditor deleted.') if act == 'DELETE' and BillTrackingModel.delete_auditor(request.form.get('id')) else BillTrackingModel.save_auditor(request.form, loc_id)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_auditor(request.form.get('id'))
+                else:
+                    ok, msg = BillTrackingModel.save_auditor(request.form, loc_id)
             elif slug == 'station_master':
-                ok, msg = (True, 'Station deleted.') if act == 'DELETE' and BillTrackingModel.delete_station(request.form.get('id')) else BillTrackingModel.save_station(request.form)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_station(request.form.get('id'))
+                else:
+                    ok, msg = BillTrackingModel.save_station(request.form)
             elif slug == 'change_fin_year':
                 ok, msg = BillTrackingModel.change_user_fin_year(uid, request.form.get('fin_id'))
             elif slug == 'tax_master':
-                ok, msg = (True, 'Tax deleted.') if act == 'DELETE' and BillTrackingModel.delete_tax(request.form.get('id')) else BillTrackingModel.save_tax(request.form)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_tax(request.form.get('id'))
+                else:
+                    ok, msg = BillTrackingModel.save_tax(request.form)
             elif slug in ('approval_hierarchy', 'metacon_hierarchy'):
                 is_m = (slug == 'metacon_hierarchy')
-                ok, msg = (True, 'Hierarchy row deleted.') if act == 'DELETE' and BillTrackingModel.delete_hierarchy(request.form.get('id'), is_m) else BillTrackingModel.save_hierarchy(request.form, uid, is_m)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_hierarchy(request.form.get('id'), is_m)
+                else:
+                    form_data = request.form.to_dict()
+                    form_data['ddo_id'] = default_ddo_id
+                    ok, msg = BillTrackingModel.save_hierarchy(form_data, uid, is_m)
             elif slug == 'da_rate':
-                ok, msg = (True, 'DA Rate deleted.') if act == 'DELETE' and BillTrackingModel.delete_da_rate(request.form.get('id')) else BillTrackingModel.save_da_rate(request.form)
+                if act == 'DELETE':
+                    ok, msg = BillTrackingModel.delete_da_rate(request.form.get('id'))
+                else:
+                    ok, msg = BillTrackingModel.save_da_rate(request.form)
             elif slug == 'stipend_marking':
                 if act == 'DELETE':
                     BillTrackingModel.delete_stipend_student(request.form.get('id'))
@@ -356,7 +453,10 @@ def master_page(slug):
         except Exception as ex:
             ok, msg = False, f'Error: {ex}'
         flash(msg, 'success' if ok else 'danger')
-        return redirect(url_for('bill_tracking.master_page', slug=slug, **request.args.to_dict()))
+        redir_args = request.args.to_dict()
+        if slug in ('approval_level', 'approval_emp_map', 'party_category', 'party_master', 'party_ledger_map', 'auditor_master', 'station_master', 'tax_master', 'approval_hierarchy', 'metacon_hierarchy', 'da_rate'):
+            redir_args.pop('edit_id', None)
+        return redirect(url_for('bill_tracking.master_page', slug=slug, **redir_args))
 
     titles = {
         'approval_level': 'Approval Level Master',
@@ -380,64 +480,212 @@ def master_page(slug):
     ctx = {'slug': slug, 'heading': heading, 'fy': fy, 'default_ddo_id': default_ddo_id, 'filters': request.args.to_dict()}
 
     if slug == 'approval_level':
-        rows, total = BillTrackingModel.get_approval_levels(page, per_page, request.args.get('ddo_id', ''), request.args.get('bill_type_id', ''))
-        ctx.update(ddos=BillTrackingModel.get_ddos(), sectors=BillTrackingModel.get_sectors(), bill_types=BillTrackingModel.get_bill_types(False))
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_approval_level_by_id(edit_id) if edit_id else None
+        if edit_row and edit_row.get('Fk_ddoId') != default_ddo_id:
+            edit_row = None
+        sel_sector_id = str(edit_row['Fk_sectorId']) if edit_row and edit_row.get('Fk_sectorId') else (request.args.get('sector_id') or '').strip()
+        sel_bt_id = str(edit_row['Fk_billTypeId']) if edit_row and edit_row.get('Fk_billTypeId') else (request.args.get('bill_type_id') or '').strip()
+        rows, total = BillTrackingModel.get_approval_levels(page, per_page, default_ddo_id, sel_sector_id, sel_bt_id)
+        sectors_list = BillTrackingModel.get_sectors_by_ddo(default_ddo_id, fy['id'])
+        if edit_row and edit_row.get('Fk_sectorId') and not any(str(s['id']) == str(edit_row['Fk_sectorId']) for s in sectors_list):
+            sectors_list = list(sectors_list) + [{'id': edit_row['Fk_sectorId'], 'name': edit_row['sector_name']}]
+        ctx.update(
+            ddos=BillTrackingModel.get_ddos(),
+            sectors=sectors_list,
+            bill_types=BillTrackingModel.get_bill_types(True),
+            edit_row=edit_row,
+            sel_sector_id=sel_sector_id,
+            sel_bt_id=sel_bt_id,
+        )
     elif slug == 'approval_emp_map':
-        rows, total = BillTrackingModel.get_approval_emp_mappings(page, per_page, request.args.get('ddo_id', ''), request.args.get('bill_type_id', ''))
-        lvls = BillTrackingModel.get_approval_levels_filtered()
-        ctx.update(ddos=BillTrackingModel.get_ddos(), sectors=BillTrackingModel.get_sectors(), bill_types=BillTrackingModel.get_bill_types(False), levels=lvls, users=BillTrackingModel.search_users('', 150))
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_approval_emp_mapping_by_id(edit_id) if edit_id else None
+        if edit_row and edit_row.get('ddo_id') != default_ddo_id:
+            edit_row = None
+        sel_sector_id = str(edit_row['sector_id']) if edit_row and edit_row.get('sector_id') else (request.args.get('sector_id') or '').strip()
+        sel_bt_id = str(edit_row['bill_type_id']) if edit_row and edit_row.get('bill_type_id') else (request.args.get('bill_type_id') or '').strip()
+        sel_app_id = str(edit_row['Fk_appId']) if edit_row and edit_row.get('Fk_appId') else (request.args.get('app_id') or '').strip()
+        rows, total = BillTrackingModel.get_approval_emp_mappings(
+            page, per_page, default_ddo_id, sel_sector_id, sel_bt_id,
+            '' if edit_row else sel_app_id
+        )
+        sectors_list = BillTrackingModel.get_sectors_by_ddo(default_ddo_id, fy['id'])
+        if edit_row and edit_row.get('sector_id') and not any(str(s['id']) == str(edit_row['sector_id']) for s in sectors_list):
+            sectors_list = list(sectors_list) + [{'id': edit_row['sector_id'], 'name': edit_row['sector_name']}]
+        lvls = BillTrackingModel.get_approval_levels_filtered(default_ddo_id, sel_sector_id, sel_bt_id) if (sel_sector_id and sel_bt_id) else []
+        ctx.update(
+            ddos=BillTrackingModel.get_ddos(),
+            sectors=sectors_list,
+            bill_types=BillTrackingModel.get_bill_types(True),
+            levels=lvls,
+            users=BillTrackingModel.get_all_active_users(),
+            employees=BillTrackingModel.get_all_employees_dropdown(),
+            edit_row=edit_row,
+            sel_sector_id=sel_sector_id,
+            sel_bt_id=sel_bt_id,
+            sel_app_id=sel_app_id,
+        )
     elif slug == 'party_category':
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_party_category_by_id(edit_id) if edit_id else None
         rows = BillTrackingModel.get_party_categories()
         total = len(rows)
+        ctx.update(edit_row=edit_row)
     elif slug in ('party_master', 'party_search'):
-        searched = any((request.args.get(k) or '').strip() for k in ('party_name', 'cat_id', 'pan', 'tin')) or (request.args.get('searched') == '1')
+        edit_id = safe_int(request.args.get('edit_id'), 0) if slug == 'party_master' else 0
+        edit_row = BillTrackingModel.get_party_by_id(edit_id) if edit_id else None
+        searched = any((request.args.get(k) or '').strip() for k in ('party_name', 'cat_id', 'pan', 'tin')) or (request.args.get('searched') == '1') or bool(edit_row)
         if searched:
             rows, total = BillTrackingModel.get_parties_paginated(
                 page, per_page, request.args.get('party_name', '').strip(), request.args.get('cat_id', '').strip(),
                 request.args.get('pan', '').strip(), request.args.get('tin', '').strip()
             )
-        ctx.update(searched=searched, party_cats=BillTrackingModel.get_party_categories())
+        ctx.update(
+            searched=searched,
+            party_cats=BillTrackingModel.get_party_categories(),
+            edit_row=edit_row,
+            locations=BillTrackingModel.get_locations() if slug == 'party_master' else [],
+            departments=BillTrackingModel.get_departments() if slug == 'party_master' else [],
+            designations=BillTrackingModel.get_designations() if slug == 'party_master' else [],
+        )
     elif slug == 'party_ledger_map':
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_party_ledger_map_by_id(edit_id) if edit_id else None
         rows, total = BillTrackingModel.get_party_ledger_mappings_paginated(
             page, per_page,
             request.args.get('group_q', '').strip(), request.args.get('ledger_q', '').strip(),
             request.args.get('cat_q', '').strip(), request.args.get('party_q', '').strip(),
         )
-        ctx.update(party_cats=BillTrackingModel.get_party_categories(), groups=BillTrackingModel.get_groups(), ledgers=BillTrackingModel.get_ledgers(), parties=BillTrackingModel.get_parties(limit=500))
+        ledgers_list = BillTrackingModel.get_ledgers(edit_row['group_id']) if (edit_row and edit_row.get('group_id')) else []
+        if edit_row:
+            parties_list = BillTrackingModel.get_parties(
+                cat_id=edit_row.get('cat_id'), limit=0, unmapped_only=True,
+                include_party_id=edit_row.get('id'), order_by_pk=True
+            )
+        else:
+            parties_list = BillTrackingModel.get_parties(limit=0, unmapped_only=False, order_by_pk=True)
+        ctx.update(
+            edit_row=edit_row,
+            party_cats=BillTrackingModel.get_party_categories(),
+            groups=BillTrackingModel.get_groups(),
+            ledgers=ledgers_list,
+            parties=parties_list,
+        )
     elif slug == 'auditor_master':
-        all_aud = BillTrackingModel.get_auditors()
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_auditor_by_id(edit_id) if edit_id else None
+        sel_atype = (edit_row['auditor_code'] if edit_row else (request.args.get('auditor_type') or 'I').strip().upper())
+        if sel_atype not in ('I', 'E', 'O'):
+            sel_atype = 'I'
+        all_aud = BillTrackingModel.get_auditors_master(sel_atype)
         total = len(all_aud)
         rows = all_aud[(page - 1) * per_page : page * per_page]
-        ctx.update(users=BillTrackingModel.search_users('', 150))
+        ctx.update(
+            edit_row=edit_row,
+            sel_atype=sel_atype,
+            users=BillTrackingModel.get_all_active_users(),
+            employees=BillTrackingModel.get_all_employees_dropdown(),
+        )
     elif slug == 'station_master':
+        edit_id = (request.args.get('edit_id') or '').strip()
+        edit_row = BillTrackingModel.get_station_by_id(edit_id) if edit_id else None
         rows = BillTrackingModel.get_stations()
         total = len(rows)
+        ctx.update(edit_row=edit_row)
     elif slug == 'change_fin_year':
         loc_name = DB.fetch_scalar("SELECT locname FROM Location_Mst WHERE pk_locid = ?", [loc_id]) or 'Comptroller, Hisar'
         ddo_name = DB.fetch_scalar("SELECT Description FROM DDO_Mst WHERE pk_ddoid = ?", [default_ddo_id]) or 'Comptroller'
-        ctx.update(fin_years=BillTrackingModel.get_fin_years(), loc_name=loc_name, ddo_name=ddo_name)
+        all_fys = list(reversed(BillTrackingModel.get_fin_years()))
+        target_fys = [f for f in all_fys if f['id'] != fy['id']]
+        ctx.update(fin_years=target_fys, loc_name=loc_name, ddo_name=ddo_name)
     elif slug == 'tax_master':
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_tax_by_id(edit_id) if edit_id else None
         rows = BillTrackingModel.get_taxes()
         total = len(rows)
-        ctx.update(groups=BillTrackingModel.get_groups(), ledgers=BillTrackingModel.get_ledgers(), parties=BillTrackingModel.get_parties(limit=400))
-    elif slug in ('approval_hierarchy', 'metacon_hierarchy'):
-        rows, total = BillTrackingModel.get_hierarchies(page, per_page, slug == 'metacon_hierarchy', request.args.get('ddo_id', ''), request.args.get('bill_type_id', ''))
-        lvls = BillTrackingModel.get_approval_levels_filtered()
-        ctx.update(ddos=BillTrackingModel.get_ddos(), sectors=BillTrackingModel.get_sectors(), bill_types=BillTrackingModel.get_bill_types(False),
-                   levels=lvls, auditors=BillTrackingModel.get_auditors(), paycells=BillTrackingModel.get_paycells())
+        ledgers_list = BillTrackingModel.get_ledgers(edit_row['group_id']) if (edit_row and edit_row.get('group_id')) else []
+        ctx.update(
+            edit_row=edit_row,
+            groups=BillTrackingModel.get_groups(),
+            ledgers=ledgers_list,
+            parties=BillTrackingModel.get_deduction_parties(),
+        )
+    elif slug == 'approval_hierarchy':
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_hierarchy_by_id(edit_id, False) if edit_id else None
+        if edit_row and edit_row.get('ddo_id') != default_ddo_id:
+            edit_row = None
+        sel_sector_id = str(edit_row['sector_id']) if edit_row and edit_row.get('sector_id') else (request.args.get('sector_id') or '').strip()
+        sel_bt_id = str(edit_row['bill_type_id']) if edit_row and edit_row.get('bill_type_id') else (request.args.get('bill_type_id') or '').strip()
+        rows, total = BillTrackingModel.get_hierarchies(page, per_page, False, default_ddo_id, sel_sector_id, sel_bt_id)
+        sectors_list = BillTrackingModel.get_sectors_by_ddo(default_ddo_id, fy['id'])
+        if edit_row and edit_row.get('sector_id') and not any(str(s['id']) == str(edit_row['sector_id']) for s in sectors_list):
+            sectors_list = list(sectors_list) + [{'id': edit_row['sector_id'], 'name': edit_row['sector_name']}]
+        lvls = BillTrackingModel.get_approval_levels_filtered(default_ddo_id, sel_sector_id, sel_bt_id) if (sel_sector_id and sel_bt_id) else []
+        ctx.update(
+            edit_row=edit_row,
+            sel_sector_id=sel_sector_id,
+            sel_bt_id=sel_bt_id,
+            ddos=BillTrackingModel.get_ddos(),
+            sectors=sectors_list,
+            bill_types=BillTrackingModel.get_bill_types(True),
+            levels=lvls,
+            auditors=BillTrackingModel.get_auditors_hierarchy_dropdown(),
+            paycells=BillTrackingModel.get_paycells(),
+        )
+    elif slug == 'metacon_hierarchy':
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_hierarchy_by_id(edit_id, True) if edit_id else None
+        if edit_row and edit_row.get('ddo_id') != default_ddo_id:
+            edit_row = None
+        sel_sector_id = str(edit_row['sector_id']) if edit_row and edit_row.get('sector_id') else (request.args.get('sector_id') or '').strip()
+        sel_bt_id = str(edit_row['bill_type_id']) if edit_row and edit_row.get('bill_type_id') else (request.args.get('bill_type_id') or '').strip()
+        sel_bdept_id = str(edit_row['bill_ddo_id']) if edit_row and edit_row.get('bill_ddo_id') else (request.args.get('bill_dept_id') or '').strip()
+        rows, total = BillTrackingModel.get_hierarchies(page, per_page, True, default_ddo_id, sel_sector_id, sel_bt_id, sel_bdept_id)
+        sectors_list = BillTrackingModel.get_sectors_by_ddo(default_ddo_id, fy['id'])
+        if edit_row and edit_row.get('sector_id') and not any(str(s['id']) == str(edit_row['sector_id']) for s in sectors_list):
+            sectors_list = list(sectors_list) + [{'id': edit_row['sector_id'], 'name': edit_row['sector_name']}]
+        lvls = BillTrackingModel.get_approval_levels_filtered(default_ddo_id, sel_sector_id, sel_bt_id) if (sel_sector_id and sel_bt_id) else []
+        bill_sections = BillTrackingModel.get_sections_by_dept(sel_bdept_id) if sel_bdept_id else []
+        ctx.update(
+            edit_row=edit_row,
+            sel_sector_id=sel_sector_id,
+            sel_bt_id=sel_bt_id,
+            sel_bdept_id=sel_bdept_id,
+            ddos=BillTrackingModel.get_ddos(),
+            sectors=sectors_list,
+            bill_depts=BillTrackingModel.get_metacon_bill_departments(default_ddo_id),
+            bill_sections=bill_sections,
+            bill_types=BillTrackingModel.get_bill_types(True),
+            levels=lvls,
+            auditors=BillTrackingModel.get_auditors_hierarchy_dropdown(),
+            paycells=BillTrackingModel.get_paycells(),
+        )
     elif slug == 'da_rate':
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_row = BillTrackingModel.get_da_rate_by_id(edit_id) if edit_id else None
         rows = BillTrackingModel.get_da_rates()
         total = len(rows)
+        ctx.update(edit_row=edit_row)
     elif slug == 'stipend_marking':
         deg_id = safe_int(request.args.get('degree_id'), 0)
         rows, total = BillTrackingModel.get_stipend_marked_students(0, page, per_page)
         search_students = BillTrackingModel.get_students_for_stipend_marking(deg_id) if deg_id else []
-        ctx.update(degrees=DB.fetch_all("SELECT pk_degreeid AS id, degreename AS name FROM SMS_Degree_Mst WHERE degreename NOT LIKE '%---%' ORDER BY degreename"),
-                   search_students=search_students, selected_degree_id=deg_id)
+        ctx.update(
+            degrees=DB.fetch_all("SELECT pk_degreeid AS id, degreename AS name FROM SMS_Degree_Mst ORDER BY degreename ASC"),
+            search_students=search_students,
+            selected_degree_id=deg_id,
+        )
     elif slug == 'bill_config':
-        rows = BillTrackingModel.get_bill_configs()
-        total = len(rows)
-        ctx.update(ddos=BillTrackingModel.get_ddos(), sectors=BillTrackingModel.get_sectors(), bill_types=BillTrackingModel.get_bill_types(False), users=BillTrackingModel.search_users('', 150))
+        rows = []
+        total = 0
+        ctx.update(
+            ddos=BillTrackingModel.get_ddos(),
+            sectors=BillTrackingModel.get_sectors_by_ddo(default_ddo_id, fy['id']),
+            bill_types=BillTrackingModel.get_bill_types(True),
+            users=BillTrackingModel.get_all_active_users(),
+        )
 
     pagination, page_range = _paginate(page, per_page, total)
     ctx.update(rows=rows, pagination=pagination, page_range=page_range)
@@ -485,10 +733,11 @@ def bill_entry(slug):
 
     page = max(1, safe_int(request.args.get('page'), 1))
     searched = request.args.get('searched') == '1'
+    edit_id = (request.args.get('edit_id') or '').strip()
     filters = {
         'fin_id': request.args.get('fin_id', ''),
-        'ddo_id': request.args.get('ddo_id', default_ddo_id if mode != 'provision' else '') if not searched else request.args.get('ddo_id', ''),
-        'sector_id': request.args.get('sector_id', ''),
+        'ddo_id': default_ddo_id if mode in ('imprest', 'security', 'income_transfer') else (request.args.get('ddo_id', default_ddo_id if mode not in ('provision', 'sal_ded') else '') if not searched else request.args.get('ddo_id', '')),
+        'sector_id': request.args.get('sector_id', '1' if (mode == 'sal_ded' and not searched) else ''),
         'fund_id': request.args.get('fund_id', ''),
         'anc_id': request.args.get('anc_id', ''),
         'soe_id': request.args.get('soe_id', ''),
@@ -503,32 +752,76 @@ def bill_entry(slug):
 
     rows, total = [], 0
     auto_no_label = ''
+    edit_ia = None
+    edit_bill = None
     if mode == 'imprest_adv':
-        rows, total, auto_no_label = BillTrackingModel.get_imprest_advances_paginated(fy['id'], page, 10)
+        rows, total, auto_no_label = BillTrackingModel.get_imprest_advances_paginated(fy['id'], page, 10, loc_id=loc_id)
+        if edit_id:
+            edit_ia = BillTrackingModel.get_imprest_advance_by_id(edit_id)
     elif mode in ('transfer', 'exp_transfer'):
-        rows, total = BillTrackingModel.get_bill_transfers(fy['id'], mode == 'exp_transfer', page, 10)
+        rows, total = BillTrackingModel.get_bill_transfers(fy['id'], mode == 'exp_transfer', page, 10, ddo_id=default_ddo_id)
     elif mode == 'provision':
-        prov_rows, prov_total, auto_no_label = BillTrackingModel.get_expenditure_provisions(filters, page, 10)
+        prov_rows, prov_total, auto_no_label = BillTrackingModel.get_expenditure_provisions(filters, page, 10, loc_id=loc_id, fin_id=fy['id'])
         if searched:
             rows, total = prov_rows, prov_total
-    elif searched:
-        rows, total = BillTrackingModel.get_bills(filters, bill_type_ids=filter_bt_ids, page=page, per_page=10)
+    else:
+        if edit_id:
+            edit_bill = BillTrackingModel.get_bill_full_detail(edit_id)
+            if edit_bill:
+                searched = True
+        if searched:
+            rows, total = BillTrackingModel.get_bills(
+                filters, bill_type_ids=filter_bt_ids, page=page, per_page=10,
+                sort_asc=(mode in ('imprest', 'contingent', 'security', 'sal_ded', 'hrms', 'gst', 'deduction', 'stipend')),
+            )
 
     pagination, page_range = _paginate(page, 10, total)
     extra_ctx = {}
+    if mode == 'provision':
+        extra_ctx['all_sectors'] = BillTrackingModel.get_sectors()
+    if mode == 'security':
+        extra_ctx['security_refunds'] = BillTrackingModel.get_pending_security_refunds(default_ddo_id)
+        extra_ctx['security_soes'] = BillTrackingModel.get_soes()
     if mode in ('medical', 'ta'):
         extra_ctx.update(
             locations=BillTrackingModel.get_locations(),
             departments=BillTrackingModel.get_departments(),
             designations=BillTrackingModel.get_designations(),
         )
+        if mode == 'ta':
+            extra_ctx['journey_modes'] = BillTrackingModel.get_journey_modes()
     elif mode == 'sal_ded':
-        extra_ctx.update(deduction_heads=BillTrackingModel.get_deduction_heads())
+        extra_ctx.update(
+            deduction_heads=BillTrackingModel.get_deduction_heads(),
+            in_favour_list=BillTrackingModel.get_in_favour_of_list(),
+        )
+    elif mode == 'hrms':
+        sal_bills = BillTrackingModel.get_pending_salary_bills(default_ddo_id, edit_bill['mst']['Fk_BillTypeId']) if (edit_bill and edit_bill.get('mst')) else []
+        if edit_bill and edit_bill.get('sal_map') and edit_bill['sal_map'].get('fk_SalBillId'):
+            sm = edit_bill['sal_map']
+            if not any(str(x['id']) == str(sm['fk_SalBillId']) for x in sal_bills):
+                sal_bills = [{'id': sm['fk_SalBillId'], 'name': sm['sal_billno'] or sm['fk_SalBillId']}] + list(sal_bills)
+        extra_ctx.update(salary_bills=sal_bills)
     elif mode == 'stipend':
         extra_ctx.update(
-            degrees=DB.fetch_all("SELECT pk_degreeid AS id, degreename AS name FROM SMS_Degree_Mst WHERE degreename NOT LIKE '%---%' ORDER BY degreename"),
+            degrees=DB.fetch_all("SELECT pk_degreeid AS id, degreename AS name FROM SMS_Degree_Mst ORDER BY degreename ASC"),
             acad_sessions=BillTrackingModel.get_academic_sessions(),
         )
+
+    em = edit_bill['mst'] if edit_bill else None
+    e_ddo = em['Fk_ddoId'] if em else (filters['ddo_id'] or default_ddo_id)
+    e_sec = em['Fk_SectorId'] if em else filters['sector_id']
+    e_fund = em['Fk_FundId'] if em else filters['fund_id']
+    e_anc = em['Fk_Anc'] if em else filters['anc_id']
+    e_aud_type = 'E' if (em and em.get('IsExternalAuditor')) else 'I'
+    form_schemes = BillTrackingModel.get_schemes_filtered(e_ddo, e_sec, e_fund, fy['id']) if e_fund else []
+    form_soes = BillTrackingModel.get_soes_filtered(e_ddo, e_sec, e_fund, e_anc, fy['id']) if e_anc else []
+    if mode == 'imprest_adv':
+        pcats = [c for c in BillTrackingModel.get_party_categories() if c['id'] == 16 or 'HOD & DDO' in (c['name'] or '').upper()]
+    elif mode == 'advance':
+        pcats = BillTrackingModel.get_bill_party_categories()
+    else:
+        pcats = BillTrackingModel.get_party_categories()
 
     return render_template(
         'bill_tracking/bill_entry.html',
@@ -536,11 +829,19 @@ def bill_entry(slug):
         fy=fy, default_ddo_id=default_ddo_id, auto_no_label=auto_no_label,
         today_dmy=datetime.now().strftime('%d/%m/%Y'),
         filters=filters, searched=searched, rows=rows, pagination=pagination, page_range=page_range,
-        ddos=BillTrackingModel.get_ddos(), sectors=BillTrackingModel.get_sectors(),
-        fund_types=BillTrackingModel.get_fund_types(), schemes=BillTrackingModel.get_schemes(filters['fund_id'] or None),
-        soes=BillTrackingModel.get_soes(), bill_types=BillTrackingModel.get_bill_types(),
-        party_cats=BillTrackingModel.get_party_categories(), parties=BillTrackingModel.get_parties(limit=250),
-        auditors=BillTrackingModel.get_auditors(), taxes=BillTrackingModel.get_taxes(),
+        edit_ia=edit_ia, edit_bill=edit_bill,
+        ddos=BillTrackingModel.get_ddos(),
+        sectors=BillTrackingModel.get_sectors_by_ddo(e_ddo, fy['id']),
+        bill_depts=BillTrackingModel.get_metacon_bill_departments(default_ddo_id),
+        bill_sections=BillTrackingModel.get_sections_by_dept(em['fk_BillBepartment_Id'] if (em and em.get('fk_BillBepartment_Id')) else ''),
+        fund_types=BillTrackingModel.get_fund_types(),
+        schemes=form_schemes,
+        soes=extra_ctx.get('security_soes') if mode == 'security' else form_soes,
+        bill_types=BillTrackingModel.get_bill_types(True),
+        party_cats=pcats,
+        parties=[],
+        auditors=BillTrackingModel.get_bill_auditors(e_aud_type),
+        taxes=BillTrackingModel.get_taxes(),
         objection_bills=BillTrackingModel.get_objection_bills(default_ddo_id, filter_bt_ids),
         provision_files=BillTrackingModel.get_provision_files(default_ddo_id, fy['id']),
         **extra_ctx,
@@ -555,16 +856,27 @@ def bill_print_pdf(bill_id):
         return redirect(url_for('bill_tracking.report_page', slug='bill_cycle'))
     m = detail['mst']
     pmode = (request.args.get('mode') or '').strip().lower()
-    headers = ['S.No.', 'Particulars / Party', 'Firm Bill No.', 'Date', 'Amount (Rs.)']
-    rows = []
-    for i, f in enumerate(detail['fvc'], 1):
-        rows.append([i, f"{f['party_name'] or ''} - {f['Description'] or ''}".strip(' -'), f['FarmBillNo'] or '-', f['firm_date'] or '-', f"{float(f['amount'] or 0):,.2f}"])
-    if not rows:
-        rows.append([1, f"{m.get('in_favour_of') or m.get('InFavourOf') or m.get('ddo_name') or ''} — {m.get('Remarks') or m.get('bill_type')}", m.get('ManualBillNo') or '-', m.get('bill_date_fmt') or '-', f"{float(m.get('GrossBillAmount') or m.get('BillAmount') or 0):,.2f}"])
-    for t in detail['taxes']:
-        rows.append(['', f"Deduction: {t['tax_name']} ({t['pct']}%)", '-', '-', f"-{float(t['amount'] or 0):,.2f}"])
+    if pmode == 'details' and detail.get('ta_details'):
+        headers = ['S.No.', 'Departure (From / Date)', 'Arrival (To / Date)', 'Mode / KM', 'Fare', 'Mileage', 'DA', 'Total (Rs.)']
+        rows = []
+        for i, td in enumerate(detail['ta_details'], 1):
+            dep = f"{td['from_station']} ({td['from_date']} {td['from_hour']}:{td['from_min']} {td['from_ampm']})"
+            arr = f"{td['to_station']} ({td['to_date']} {td['to_hour']}:{td['to_min']} {td['to_ampm']})"
+            rows.append([i, dep, arr, f"{td['mode_name']} {td['journey_km']}".strip(), f"{float(td['journey_amt'] or 0):,.2f}", f"{float(td['mileage_amt'] or 0):,.2f}", f"{float(td['allowance_amt'] or 0):,.2f}", f"{float(td['total_amt'] or 0):,.2f}"])
+    else:
+        headers = ['S.No.', 'Particulars / Party', 'Firm Bill No.', 'Date', 'Amount (Rs.)']
+        rows = []
+        for i, f in enumerate(detail['fvc'], 1):
+            rows.append([i, f"{f['party_name'] or ''} - {f['Description'] or ''}".strip(' -'), f['FarmBillNo'] or '-', f['firm_date'] or '-', f"{float(f['amount'] or 0):,.2f}"])
+        if not rows and detail.get('med_relations'):
+            for i, mr in enumerate(detail['med_relations'], 1):
+                rows.append([i, f"{mr['patient_name']} ({mr['relation']}, Age {mr['age']}) - {mr['remarks']}".strip(' -'), '-', f"{mr['from_date']} to {mr['to_date']}", f"{float(mr['amount'] or 0):,.2f}"])
+        if not rows:
+            rows.append([1, f"{m.get('in_favour_of') or m.get('InFavourOf') or m.get('ddo_name') or ''} — {m.get('Remarks') or m.get('bill_type')}", m.get('ManualBillNo') or '-', m.get('bill_date_fmt') or '-', f"{float(m.get('GrossBillAmount') or m.get('BillAmount') or 0):,.2f}"])
+        for t in detail['taxes']:
+            rows.append(['', f"Deduction: {t['tax_name']} ({t['pct']}%)", '-', '-', f"-{float(t['amount'] or 0):,.2f}"])
     net = float(m.get('BillAmount') or 0)
-    title_prefix = 'BANK SCROLL — ' if pmode == 'bank_scroll' else ('BILL VOUCHER (WITHOUT BUDGET) — ' if pmode == 'no_budget' else 'BILL VOUCHER — ')
+    title_prefix = 'TA BILL DETAILS — ' if pmode == 'details' else ('BANK SCROLL — ' if pmode == 'bank_scroll' else ('BILL VOUCHER (WITHOUT BUDGET) — ' if pmode == 'no_budget' else 'BILL VOUCHER — '))
     meta = {'DDO / Dept': m.get('ddo_name') or '-', 'Gross / Net': f"Rs. {float(m.get('GrossBillAmount') or net):,.2f} / Rs. {net:,.2f}"}
     if pmode != 'no_budget':
         meta['Fund / Scheme'] = f"{m.get('fund_type') or '-'} / {m.get('scheme_name') or '-'}"
@@ -626,11 +938,11 @@ def approval_page(stage):
         return redirect(url_for('bill_tracking.approval_page', stage=stage, **request.args.to_dict()))
 
     searched = request.args.get('searched') == '1'
-    default_ddo_val = default_ddo_id if stage in ('bills', 'paycell') else ''
+    default_ddo_val = default_ddo_id if stage == 'bills' else ('VC-37' if stage == 'paycell' else '')
     default_status = 'A' if stage == 'bills' else 'P'
     filters = {
         'fin_id': request.args.get('fin_id', ''),
-        'ddo_id': request.args.get('ddo_id', default_ddo_val) if not searched else request.args.get('ddo_id', ''),
+        'ddo_id': default_ddo_id if stage == 'bills' else (request.args.get('ddo_id', default_ddo_val) if not searched else request.args.get('ddo_id', '')),
         'sector_id': request.args.get('sector_id', ''),
         'fund_id': request.args.get('fund_id', ''),
         'anc_id': request.args.get('anc_id', ''),
@@ -650,18 +962,24 @@ def approval_page(stage):
     page = max(1, safe_int(request.args.get('page'), 1))
     rows, total = ([], 0)
     if searched:
-        rows, total = BillTrackingModel.get_bills(filters, page=page, per_page=25)
-    pagination, page_range = _paginate(page, 25, total)
-    levels = BillTrackingModel.get_approval_levels_filtered(filters['ddo_id'], filters['sector_id'], filters['bill_type_id']) if stage == 'bills' else []
+        rows, total = BillTrackingModel.get_approval_bills_paginated(filters, stage=stage, page=page, per_page=10)
+    pagination, page_range = _paginate(page, 10, total)
+    levels = BillTrackingModel.get_approval_levels_filtered(
+        filters['ddo_id'], filters['sector_id'], filters['bill_type_id'], with_order=True
+    ) if (stage == 'bills' and filters['sector_id'] and filters['bill_type_id']) else []
+    sectors_list = BillTrackingModel.get_sectors_by_ddo(filters['ddo_id'], fy['id']) if filters['ddo_id'] else []
+    schemes_list = BillTrackingModel.get_schemes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], fy['id']) if filters['fund_id'] else []
+    soes_list = BillTrackingModel.get_soes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], filters['anc_id'], fy['id']) if filters['anc_id'] else []
     return render_template(
         'bill_tracking/approval.html',
         stage=stage, heading=heading, fy=fy, filters=filters, searched=searched,
         today_dmy=datetime.now().strftime('%d/%m/%Y'),
         rows=rows, pagination=pagination, page_range=page_range,
-        ddos=BillTrackingModel.get_ddos(), sectors=BillTrackingModel.get_sectors(),
-        fund_types=BillTrackingModel.get_fund_types(), schemes=BillTrackingModel.get_schemes(filters['fund_id'] or None),
-        soes=BillTrackingModel.get_soes(), bill_types=BillTrackingModel.get_bill_types(False),
+        ddos=BillTrackingModel.get_ddos(), sectors=sectors_list,
+        fund_types=BillTrackingModel.get_fund_types(), schemes=schemes_list,
+        soes=soes_list, bill_types=BillTrackingModel.get_bill_types(True),
         levels=levels, paycells=BillTrackingModel.get_paycells(),
+        reject_reasons=BillTrackingModel.get_reject_reasons() if stage == 'paycell' else [],
     )
 
 
@@ -711,9 +1029,11 @@ def report_page(slug):
     fy = BillTrackingModel.get_active_fin_year(uid)
     default_ddo_id = BillTrackingModel.get_user_default_ddo(uid)
     fetched = request.args.get('fetch') == '1'
+    page = max(1, safe_int(request.args.get('page'), 1))
+    ddo_locked = slug in ('budget_register', 'bill_cycle', 'medical_register', 'bill_approval_report')
     filters = {
         'fin_id': request.args.get('fin_id', fy['id'] if slug == 'budget_register' else ''),
-        'ddo_id': request.args.get('ddo_id', default_ddo_id) if not fetched else request.args.get('ddo_id', ''),
+        'ddo_id': default_ddo_id if ddo_locked else (request.args.get('ddo_id', default_ddo_id) if not fetched else request.args.get('ddo_id', '')),
         'sector_id': request.args.get('sector_id', ''),
         'fund_id': request.args.get('fund_id', ''),
         'anc_id': request.args.get('anc_id', ''),
@@ -724,8 +1044,8 @@ def report_page(slug):
         'auditor_type': request.args.get('auditor_type', ''),
         'sent_to_acct': request.args.get('sent_to_acct', 'All'),
         'desig_id': request.args.get('desig_id', ''),
-        'from_date': request.args.get('from_date', fy.get('from_dmy', '01/04/2026')),
-        'to_date': request.args.get('to_date', fy.get('to_dmy', '31/03/2027')),
+        'from_date': fy.get('from_dmy', '01/04/2026') if slug == 'bill_receipt_register' else request.args.get('from_date', fy.get('from_dmy', '01/04/2026')),
+        'to_date': fy.get('to_dmy', '31/03/2027') if slug == 'bill_receipt_register' else request.args.get('to_date', fy.get('to_dmy', '31/03/2027')),
         'bill_no': request.args.get('bill_no', ''),
         'manual_bill_no': request.args.get('manual_bill_no', ''),
         'scroll_no': request.args.get('scroll_no', ''),
@@ -742,25 +1062,29 @@ def report_page(slug):
     if slug == 'bill_approval_report' and exp == 'auto':
         exp = 'excel' if filters['report_type'].lower() == 'excel' else 'pdf'
 
-    rows, budget_sanction = [], 0.0
+    rows, total, budget_sanction = [], 0, 0.0
     headers, data = [], []
     if fetched or exp:
         if slug == 'budget_register':
             reg = BillTrackingModel.get_budget_register(filters)
             budget_sanction = reg['sanction']
             rows = reg['rows']
-            headers = ['S.No.', 'Bill Date/Transfer Date', 'Bill No.', 'Remarks', 'Gross Amount', 'Net Amount', 'Total Expenditure', 'Balance', 'Narration', 'Bill Transfer Info', 'Bill Submitted']
+            total = len(rows)
+            headers = ['S.No.', 'Bill Date/Trnasfer Date', 'Bill No.', 'Remarks', 'Gross Amount', 'Net Amount', 'Total Expenditure', 'Balance', 'Narration', 'Bill Transfer Info', 'Bill Submitted']
             data = [[i + 1, r['bill_date'], r['bill_no'], r['remarks'], f"{float(r['gross_amt'] or 0):.2f}", f"{float(r['net_amt'] or 0):.2f}", f"{float(r['total_exp'] or 0):.2f}", f"{float(r['balance'] or 0):.2f}", r['narration'], r['transfer_info'], r['is_submitted']] for i, r in enumerate(rows)]
         elif slug == 'bill_approval_report':
-            rows = BillTrackingModel.get_bill_approval_report(filters)
+            rows, total = BillTrackingModel.get_bill_approval_report(filters, page=page, per_page=0 if exp else 10)
             headers = ['S.No.', 'Budget Department', 'Bill Date', 'Bill No.', 'Bill Type', 'Party Name', 'Bill Department', 'DDO', 'RAO', 'Auditor', 'PayCell', 'VoucherMarking', 'ChequeMarking', 'BillPosting']
             data = [[i + 1, r['budget_dept'], r['bill_date'], r['bill_no'], r['bill_type'], r['party_name'], r['bill_dept'], r['ddo_st'], r['rao_st'], r['auditor_st'], r['paycell_st'], r['voucher_marking'], r['cheque_marking'], r['bill_posting']] for i, r in enumerate(rows)]
         elif slug == 'medical_register':
             rows = BillTrackingModel.get_medical_register(filters)
+            total = len(rows)
             headers = ['S.No.', 'Employee Code', 'Employee Name', 'Designation', 'Total Amount']
             data = [[i + 1, r['empcode'], r['empname'], r['designation'], f"{float(r['total_amount'] or 0):.2f}"] for i, r in enumerate(rows)]
         else:
-            rows, _ = BillTrackingModel.get_bills(filters, page=1, per_page=300)
+            rows, total = BillTrackingModel.get_bills(
+                filters, page=1 if exp else page, per_page=300 if exp else 10, sort_asc=True,
+            )
             headers = ['S.No.', 'Bill Date', 'Bill No.', 'Manual Bill No', 'Bill Type', 'DDO/Department', 'Gross Amount', 'Net Amount']
             data = [[i + 1, r['bill_date'], r['bill_no'], r['manual_bill_no'], r['bill_type'], r['ddo_name'], f"{float(r['gross_amt'] or 0):.2f}", f"{float(r['net_amt'] or 0):.2f}"] for i, r in enumerate(rows)]
 
@@ -780,16 +1104,23 @@ def report_page(slug):
         resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
         return resp
 
+    pagination, page_range = _paginate(page, 10, total)
+    sectors_list = BillTrackingModel.get_sectors_by_ddo(filters['ddo_id'] or default_ddo_id, fy['id'])
+    if slug in ('bill_receipt_register', 'medical_register'):
+        schemes_list = BillTrackingModel.get_schemes(filters['fund_id'] or None)
+    else:
+        schemes_list = BillTrackingModel.get_schemes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], fy['id']) if filters['fund_id'] else []
+    soes_list = BillTrackingModel.get_soes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], filters['anc_id'], fy['id']) if filters['anc_id'] else []
     return render_template(
         'bill_tracking/report.html',
-        slug=slug, heading=heading, fy=fy, filters=filters, fetched=fetched,
-        rows=rows, budget_sanction=budget_sanction,
+        slug=slug, heading=heading, fy=fy, filters=filters, fetched=fetched, ddo_locked=ddo_locked,
+        rows=rows, budget_sanction=budget_sanction, pagination=pagination, page_range=page_range,
         fin_years=BillTrackingModel.get_fin_years(),
-        ddos=BillTrackingModel.get_ddos(), sectors=BillTrackingModel.get_sectors(),
-        fund_types=BillTrackingModel.get_fund_types(), schemes=BillTrackingModel.get_schemes(filters['fund_id'] or None),
-        soes=BillTrackingModel.get_soes(), bill_types=BillTrackingModel.get_bill_types(False),
+        ddos=BillTrackingModel.get_ddos(), sectors=sectors_list,
+        fund_types=BillTrackingModel.get_fund_types(), schemes=schemes_list,
+        soes=soes_list, bill_types=BillTrackingModel.get_bill_types(True),
         party_cats=BillTrackingModel.get_party_categories(),
-        parties=BillTrackingModel.get_parties(filters['party_cat_id'] or None, limit=400),
+        parties=BillTrackingModel.get_parties(filters['party_cat_id'] or None, limit=400) if slug == 'bill_cycle' else [],
         designations=BillTrackingModel.get_designations() if slug == 'medical_register' else [],
     )
 
@@ -874,23 +1205,26 @@ def tour_page(slug):
     elif slug == 'user_map':
         rows = BillTrackingModel.get_td_user_maps(); total = len(rows)
         all_lvls, _ = BillTrackingModel.get_td_levels(1, 200)
-        extra.update(td_levels=all_lvls, users=BillTrackingModel.search_users('', 150),
-                     employees=BillTrackingModel.search_employees(limit=150))
+        extra.update(td_levels=all_lvls, users=BillTrackingModel.get_all_active_users(),
+                     employees=BillTrackingModel.get_all_employees_dropdown())
     elif slug == 'adfas_map':
         rows = BillTrackingModel.get_adfas_mappings(); total = len(rows)
         extra.update(specializations=BillTrackingModel.get_specializations(),
-                     employees=BillTrackingModel.search_employees(limit=200))
+                     employees=BillTrackingModel.get_all_employees_dropdown())
     elif slug.startswith('approve_'):
         all_lvls, _ = BillTrackingModel.get_td_levels(1, 200)
-        extra.update(td_levels=all_lvls, employees=BillTrackingModel.search_employees(limit=150))
+        extra.update(td_levels=all_lvls, employees=BillTrackingModel.get_all_employees_dropdown())
         if searched:
-            rows, total = BillTrackingModel.get_tour_programs(filters, page, 10)
+            rows, total = BillTrackingModel.get_tour_approval_rows(filters, stage=slug, page=page, per_page=10)
     else:
         rows, total = BillTrackingModel.get_tour_programs(request.args.to_dict(), page, 10)
         extra.update(fund_types=BillTrackingModel.get_fund_types())
 
     pagination, page_range = _paginate(page, 10, total)
-    depts = DB.fetch_all("SELECT pk_deptid AS id, description AS name FROM Department_Mst ORDER BY description")
+    if slug.startswith('approve_'):
+        depts = BillTrackingModel.get_td_configured_depts()
+    else:
+        depts = DB.fetch_all("SELECT pk_deptid AS id, description AS name FROM Department_Mst ORDER BY description")
     return render_template(
         'bill_tracking/tour.html',
         slug=slug, heading=heading, fy=fy, rows=rows, searched=searched,
@@ -898,3 +1232,36 @@ def tour_page(slug):
         stations=BillTrackingModel.get_stations(),
         today_dmy=now.strftime('%d/%m/%Y'), cur_year=now.year, filters=filters, **extra,
     )
+
+
+@bill_tracking_bp.route('/tour_print/<int:tour_id>')
+def tour_print_pdf(tour_id):
+    mst = DB.fetch_one("""
+        SELECT M.*, ISNULL(E.empcode, '') AS empcode, ISNULL(E.empname, '') AS empname,
+               ISNULL(D.description, '') AS dept_name, ISNULL(DS.designation, '') AS designation
+        FROM Acct_Tour_Progrm_Mst M
+        LEFT JOIN SAL_Employee_Mst E ON M.Fk_EmpId = E.pk_empid
+        LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
+        LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+        WHERE M.Pk_Id = ?
+    """, [tour_id])
+    dtls = DB.fetch_all("""
+        SELECT CONVERT(VARCHAR(10), FromDate, 103) AS fdt, CONVERT(VARCHAR(10), ToDate, 103) AS tdt,
+               ISNULL(From_Station, '') AS fst, ISNULL(To_Station, '') AS tst,
+               ISNULL(Distance, '') AS dist, ISNULL(Purpose, '') AS purp, ISNULL(Work_Done, '') AS wdone
+        FROM Acct_Tour_Progrm_Details WHERE Fk_Tour_PrgmId = ? ORDER BY PkID ASC
+    """, [tour_id])
+    headers = ['S.No.', 'From Date', 'From Station', 'To Date', 'To Station', 'Distance', 'Purpose / Work Done']
+    rows = [[i + 1, d['fdt'] or '-', d['fst'], d['tdt'] or '-', d['tst'], str(d['dist'] or ''), f"{d['purp']} / {d['wdone']}".strip(' /')] for i, d in enumerate(dtls)]
+    emp_lbl = f"{mst['empname']} ({mst['empcode']}) — {mst['dept_name']}" if mst else f"Tour #{tour_id}"
+    buf = generate_crystal_pdf(
+        title='TOUR PROGRAMME (TTP / RTP)',
+        subtitle=f"Employee: {emp_lbl} | Month/Year: {(mst or {}).get('Month')}/{(mst or {}).get('Year')}",
+        filters_meta={'Employee': emp_lbl, 'Tour ID': tour_id},
+        headers=headers, rows=rows, landscape_mode=True,
+        signature_labels=['Employee', 'HOD / Controlling Officer', 'Vice Chancellor'],
+    )
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="Tour_{tour_id}.pdf"'
+    return resp

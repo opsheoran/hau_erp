@@ -96,29 +96,41 @@ class PortalExtModel:
 
         first_appt = DB.fetch_all("""
             SELECT
-                title, OrderNo, Designation, Department, DDO, BasicPay, PayScale, JoiningTime,
-                CONVERT(varchar, AppointmentDate, 103) as appt_date,
-                CONVERT(varchar, JoiningDate, 103) as join_date,
-                CONVERT(varchar, ProbationDate, 103) as prob_date,
-                remarks
-            FROM SAL_FirstAppointment_Details
-            WHERE fk_empid = ?
-            ORDER BY JoiningDate ASC
+                ISNULL(PromotionTittle, 'First Appointment') as title,
+                OrdeNo as OrderNo, NewDesignation as Designation,
+                NewDepartment as Department, NewDDO as DDO,
+                NewBasic as BasicPay, NewPayScale as PayScale, JoiningTime,
+                CONVERT(varchar, DateofAppointment, 103) as appt_date,
+                CONVERT(varchar, DateofJoinning, 103) as join_date,
+                CONVERT(varchar, ProbationCompleted, 103) as prob_date,
+                Remarks as remarks
+            FROM sal_emp_promotion_increment_payrevision_detail
+            WHERE fk_empid = ? AND LTRIM(RTRIM(Status)) = 'F'
+            ORDER BY DateofJoinning ASC, pk_proincid ASC
         """, [emp_id])
         if not first_appt:
             first_appt = DB.fetch_all("""
                 SELECT
-                    ISNULL(PromotionTittle, 'First Appointment') as title,
-                    OrdeNo as OrderNo, NewDesignation as Designation,
-                    NewDepartment as Department, NewDDO as DDO,
-                    NewBasic as BasicPay, NewPayScale as PayScale, JoiningTime,
-                    CONVERT(varchar, DateofAppointment, 103) as appt_date,
-                    CONVERT(varchar, DateofJoinning, 103) as join_date,
-                    CONVERT(varchar, ProbationCompleted, 103) as prob_date,
-                    Remarks as remarks
-                FROM sal_emp_promotion_increment_payrevision_detail
-                WHERE fk_empid = ? AND LTRIM(RTRIM(Status)) = 'F'
-                ORDER BY pk_proincid ASC
+                    ISNULL(NULLIF(LTRIM(RTRIM(FA.title)), ''), 'First Appointment') as title,
+                    ISNULL(O.OrderNo, '') as OrderNo,
+                    ISNULL(DS.designation, '') as Designation,
+                    ISNULL(DP.description, '') as Department,
+                    ISNULL(DDO.Description, '') as DDO,
+                    NULL as BasicPay,
+                    '' as PayScale,
+                    ISNULL(O.AppointmentTime, '') as JoiningTime,
+                    CONVERT(varchar, O.dateofappointment, 103) as appt_date,
+                    CONVERT(varchar, O.dateofjoining, 103) as join_date,
+                    CONVERT(varchar, O.dateOfConfirmation, 103) as prob_date,
+                    ISNULL(NULLIF(LTRIM(RTRIM(FA.remarks)), ''), FA.description) as remarks
+                FROM SAL_FirstAppointment_Details FA
+                LEFT JOIN SAL_EmployeeOther_Details O ON FA.fk_empid = O.fk_empid
+                LEFT JOIN SAL_Designation_Mst DS ON O.fk_desgid_j = DS.pk_desgid
+                LEFT JOIN SAL_Employee_Mst E ON FA.fk_empid = E.pk_empid
+                LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+                LEFT JOIN DDO_Mst DDO ON COALESCE(O.fk_ddoid_j, O.joiningddo, E.fk_ddoid) = DDO.pk_ddoid
+                WHERE FA.fk_empid = ?
+                ORDER BY FA.pk_appointmentid ASC
             """, [emp_id])
 
         status_labels = {
@@ -364,13 +376,20 @@ class PortalExtModel:
 
     @staticmethod
     def save_ltc_application(form, emp_id):
+        edit_id = safe_int(form.get('edit_id'), 0, 1, 99999999)
         block_id = safe_int(form.get('block_id'), 0, 1, 9999)
         month_id = safe_int(form.get('month_id'), datetime.now().month, 1, 12)
-        year_id = safe_int(form.get('year_id'), datetime.now().year, 2000, 2100)
+        year_id = safe_int(form.get('year_id'), datetime.now().year, 1985, 2100)
         spouse = 'Y' if form.get('isspouse_working') == 'Y' else 'N'
         send_to = safe_str(form.get('send_to'), 50)
         if not block_id:
             raise ValueError("Please select an LTC Block Year.")
+        if edit_id:
+            return DB.execute("""
+                UPDATE SAL_LTCApply_Mst
+                SET fk_blockid = ?, fk_monthid = ?, fk_yearid = ?, isspouse_working = ?
+                WHERE Pk_applyid = ? AND fk_empid = ?
+            """, [block_id, month_id, year_id, spouse, edit_id, emp_id])
         emp = DB.fetch_one(
             "SELECT fk_ddoid, fk_locid, fk_deptid, fk_desgid FROM SAL_Employee_Mst WHERE pk_empid = ?",
             [emp_id]
@@ -1200,7 +1219,7 @@ class PortalExtModel:
         }
 
     @staticmethod
-    def get_assigned_courses(emp_id, session_id=None, degree_id=None, semester_id=None):
+    def get_assigned_courses(emp_id, session_id=None, degree_id=None, semester_id=None, active_only=False):
         """Exact live SMS_TeacherCourse_Dtl.aspx query with Theory/Practical, Batch Name, Regular & Back counts."""
         sql = """
             SELECT TOP 150
@@ -1229,6 +1248,11 @@ class PortalExtModel:
             WHERE M.fk_employeeid = ? AND ISNULL(D.Isactive, 1) = 1
         """
         params = [emp_id]
+        if active_only and not session_id:
+            act_sess = DB.fetch_scalar("SELECT TOP 1 pk_sessionid FROM SMS_AcademicSession_Mst ORDER BY ISNULL(isadmissionopen, 0) DESC, sessionorder DESC, pk_sessionid DESC")
+            if act_sess:
+                sql += " AND M.fk_sessionid = ? AND ISNULL(D.IsMainTeacher, 1) = 1"
+                params.append(int(act_sess))
         if session_id:
             sql += " AND M.fk_sessionid = ?"
             params.append(safe_int(session_id))
@@ -1433,7 +1457,7 @@ class PortalExtModel:
         sql = """
             SELECT DISTINCT TOP 250
                 S.pk_sid,
-                ISNULL(NULLIF(S.AdmissionNo, ''), ISNULL(NULLIF(S.enrollmentno, ''), S.provisionalno)) as admission_no,
+                ISNULL(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), ISNULL(NULLIF(LTRIM(RTRIM(S.AdmissionNo)), ''), S.provisionalno)) as admission_no,
                 S.fullname, S.fname,
                 ISNULL(DG.degreename, '-') as degreename,
                 ISNULL(CL.collegename, '-') as collegename,
@@ -1449,7 +1473,7 @@ class PortalExtModel:
             LEFT JOIN SMS_Semester_Mst SM ON DC.fk_semesterid = SM.pk_semesterid
             LEFT JOIN SMS_AdvisoryStatus_Mst AST ON ACD.fk_statusid = AST.pk_stid
             LEFT JOIN SMS_AcademicSession_Mst SES ON ACM.fk_sessionid = SES.pk_sessionid
-            WHERE ACD.fk_empid = ?
+            WHERE ACD.fk_empid = ? AND ISNULL(S.IsRegCancel, 0) = 0
         """
         params = [emp_id]
         if college_id:
@@ -1501,10 +1525,10 @@ class PortalExtModel:
         sql = """
             SELECT TOP 50
                 S.pk_sarid, S.fk_finid,
-                E.empcode, E.empname, DS.designation, DP.description as department,
-                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.JoiningDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 103) as doj_fmt,
+                E.empcode, E.empname, ISNULL(PDS.designation, DS.designation) as designation, DP.description as department,
+                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
                 ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) as basicpay,
-                ISNULL(S.gradepay, ISNULL(E.gradepay, 0)) as gradepay,
+                ISNULL(NULLIF(S.gradepay, 0), ISNULL(E.gradepay, 0)) as gradepay,
                 CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
                 ISNULL(C.description, 'General') as category_name,
                 CONVERT(varchar, S.dated, 103) as submit_date,
@@ -1520,6 +1544,7 @@ class PortalExtModel:
             LEFT JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
             LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
             LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
             LEFT JOIN SAR_Category_Mst C ON S.fk_categoryid = C.pk_categoryid
@@ -1541,10 +1566,10 @@ class PortalExtModel:
         return DB.fetch_all("""
             SELECT
                 S.pk_sarid, S.fk_finid,
-                E.empcode, E.empname, DS.designation,
-                ISNULL(DS_SAR.designation, DS.designation) as sar_designation,
+                E.empcode, E.empname, ISNULL(PDS.designation, DS.designation) as designation,
+                ISNULL(PDS.designation, ISNULL(DS_SAR.designation, DS.designation)) as sar_designation,
                 DP.description as department,
-                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.JoiningDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 103) as doj_fmt,
+                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
                 ISNULL(NULLIF(E.curbasic, 0), ISNULL(S.basicpay, 0)) as basicpay,
                 CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
                 CONVERT(varchar, S.dated, 103) as submit_date,
@@ -1554,6 +1579,7 @@ class PortalExtModel:
             LEFT JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
             LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
             LEFT JOIN SAL_Designation_Mst DS_SAR ON S.fk_desgid = DS_SAR.pk_desgid
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
             LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
@@ -1620,12 +1646,12 @@ class PortalExtModel:
                    DP.description as department,
                    ISNULL(BR.Branchname, '') as specialization,
                    CONVERT(varchar, S.dated, 103) as submit_date_fmt,
-                   CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.JoiningDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 103) as doj_fmt,
-                   CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.JoiningDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 106) as doj_long_fmt,
+                   CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
+                   CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 106) as doj_long_fmt,
                    CONVERT(varchar, S.JoiningPostDate, 103) as joining_post_fmt,
                    CONVERT(varchar, S.JoiningPostDate, 106) as joining_post_long_fmt,
                    ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) as eff_basic,
-                   ISNULL(S.gradepay, ISNULL(E.gradepay, 0)) as eff_gp,
+                   ISNULL(NULLIF(S.gradepay, 0), ISNULL(E.gradepay, 0)) as eff_gp,
                     CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
                     ISNULL(C.description, 'General') as category_name,
                     ISNULL(DDO.Description, '') as ddo_name,
@@ -2238,10 +2264,10 @@ class PortalExtModel:
         """Exact live SAR_ReviewedForm.aspx & ACR_Form.aspx query using SAR_Emp_Transaction_Details.fk_approverid."""
         sql = """
             SELECT DISTINCT TOP 150
-                S.pk_sarid, S.fk_empid, E.empcode, E.empname, DS.designation, DP.description as department,
-                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.JoiningDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 103) as doj_fmt,
+                S.pk_sarid, S.fk_empid, E.empcode, E.empname, ISNULL(PDS.designation, DS.designation) as designation, DP.description as department,
+                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
                 ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) as basicpay,
-                ISNULL(S.gradepay, ISNULL(E.gradepay, 0)) as gradepay,
+                ISNULL(NULLIF(S.gradepay, 0), ISNULL(E.gradepay, 0)) as gradepay,
                 S.fk_finid, S.fk_categoryid,
                 CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
                 CONVERT(varchar, S.dated, 103) as submit_date,
@@ -2257,6 +2283,7 @@ class PortalExtModel:
             INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
             LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
             LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
             LEFT JOIN SAR_Grade_Mst G1 ON S.fk_sgradeid1 = G1.pk_sgradeid

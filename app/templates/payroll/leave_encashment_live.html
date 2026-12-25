@@ -91,12 +91,12 @@
                 <tr>
                     <td class="vtext">Drawn Pay Amount</td><td class="colon">:</td>
                     <td class="required">
-                        <input type="text" name="drawn_pay" id="le_drawn_pay" class="textbox w-150" maxlength="10" required value="{{ '%.2f'|format(edit_row.drawn_pay) if edit_row else '0.00' }}">
+                        <input type="text" name="drawn_pay" id="le_drawn_pay" class="textbox w-150" maxlength="7" required value="{{ '%.2f'|format(edit_row.drawn_pay) if edit_row else '0.00' }}">
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Drawn DA Amount</td><td class="colon">:</td>
                     <td class="required">
-                        <input type="text" name="drawn_da" id="le_drawn_da" class="textbox w-150" maxlength="10" required value="{{ '%.2f'|format(edit_row.drawn_da) if edit_row else '0.00' }}">
+                        <input type="text" name="drawn_da" id="le_drawn_da" class="textbox w-150" maxlength="7" required value="{{ '%.2f'|format(edit_row.drawn_da) if edit_row else '0.00' }}">
                         <span class="required-star">*</span>
                     </td>
                 </tr>
@@ -303,21 +303,29 @@ document.addEventListener('DOMContentLoaded', function() {
     if (btnClose && modal) btnClose.addEventListener('click', function() { modal.style.display = 'none'; });
     if (btnSearch) btnSearch.addEventListener('click', async function() {
         const qs = new URLSearchParams({
-            manual_code: (document.getElementById('le_m_code') || {}).value || '',
+            emp_code: (document.getElementById('le_m_code') || {}).value || '',
             emp_name: (document.getElementById('le_m_name') || {}).value || '',
         });
-        const data = await fetch(LE_API_SEARCH + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : { items: [] });
+        const data = await fetch(LE_API_SEARCH + '?' + qs.toString(), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : { rows: [] });
+        const rows = data.rows || data.items || [];
         const tb = document.getElementById('tbLeModalRows');
         while (tb.firstChild) tb.removeChild(tb.firstChild);
-        (data.items || []).forEach(function(e, idx) {
+        if (!rows.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6; td.align = 'center'; td.style.padding = '8px'; td.textContent = 'Record not found!';
+            tr.appendChild(td); tb.appendChild(tr);
+            return;
+        }
+        rows.forEach(function(e, idx) {
             const tr = document.createElement('tr');
             tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
             const tdNo = document.createElement('td'); tdNo.align = 'center'; tdNo.textContent = String(idx + 1); tr.appendChild(tdNo);
             const tdSel = document.createElement('td'); tdSel.align = 'center';
-            const a = document.createElement('a'); a.href = LE_PAGE_URL + '?emp_id=' + encodeURIComponent(e.pk_empid);
+            const a = document.createElement('a'); a.href = LE_PAGE_URL + '?emp_id=' + encodeURIComponent(e.id || e.pk_empid || '');
             a.textContent = 'Select'; a.style.color = '#0b5394'; a.style.fontWeight = 'bold';
             tdSel.appendChild(a); tr.appendChild(tdSel);
-            [e.manualempcode || e.empcode, e.empname, e.ddo_name, e.desig_name].forEach(function(val) {
+            [e.manualempcode || e.empcode, e.empname, e.ddo_name, e.designation || e.desig_name].forEach(function(val) {
                 const td = document.createElement('td'); td.textContent = String(val || ''); tr.appendChild(td);
             });
             tb.appendChild(tr);

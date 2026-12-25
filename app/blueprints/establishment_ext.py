@@ -12,6 +12,7 @@ from app.models import NavModel, EmployeeModel
 from app.models.establishment_ext import EstablishmentExtModel, SAR_ACTIVITY_TYPES
 from app.models.portal_ext import PortalExtModel
 from app.security import safe_str, safe_int, safe_excel_cell, safe_filename
+from app.utils import get_pagination_range
 
 
 def _make_pagination(page, total, per_page=15):
@@ -307,6 +308,7 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
         return render_template('establishment/sar_grade_master.html', rows=rows, edit_data=edit_data, perm=perm)
 
     # ==========================================================================
+    # ==========================================================================
     # 7. SAR EMPLOYEE MASTER
     # ==========================================================================
     @establishment_bp.route('/sar_employee_master', methods=['GET', 'POST'])
@@ -318,47 +320,27 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
             act = (request.form.get('action') or 'SAVE').strip().upper()
             if act == 'RESET':
                 return redirect(url_for('establishment.sar_employee_master'))
+            redir_ddo = safe_str(request.form.get('fk_ddoid') or request.form.get('ret_ddo'), 30)
+            redir_fin = safe_str(request.form.get('fk_finid') or request.form.get('ret_fin'), 20)
+            redir_cat = safe_str(request.form.get('fk_categoryid') or request.form.get('ret_cat'), 10)
             if act == 'DELETE':
                 if not perm.get('AllowDelete'):
                     flash("Delete permission denied.", "danger")
                 else:
                     EstablishmentExtModel.delete_sar_employee(request.form.get('delete_id'))
                     flash("SAR Employee mapping deleted.", "success")
-                return redirect(url_for('establishment.sar_employee_master'))
+                return redirect(url_for('establishment.sar_employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
             if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
                 flash("Permission denied.", "danger")
-                return redirect(url_for('establishment.sar_employee_master'))
-            uploaded_filename = None
-            sar_file = request.files.get('sar_file')
-            if sar_file and sar_file.filename:
-                import os
-                uploaded_filename = safe_filename(f"SAR_{datetime.now().strftime('%Y%m%d%H%M%S')}_{sar_file.filename}")
-                upload_dir = os.path.join('app', 'static', 'uploads', 'sar_files')
-                os.makedirs(upload_dir, exist_ok=True)
-                sar_file.save(os.path.join(upload_dir, uploaded_filename))
+                return redirect(url_for('establishment.sar_employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
             try:
-                EstablishmentExtModel.save_sar_employee(request.form, user_id, uploaded_filename=uploaded_filename)
+                EstablishmentExtModel.save_sar_employee(request.form, user_id)
                 flash("SAR Employee Master saved successfully.", "success")
             except ValueError as ve:
                 flash(str(ve), "warning")
             except Exception as ex:
                 flash(f"Unable to save SAR Employee mapping: {str(ex)}", "danger")
-            return redirect(url_for('establishment.sar_employee_master'))
-
-        f_ddo = safe_str(request.args.get('f_ddo'), 30)
-        f_fin = safe_str(request.args.get('f_fin'), 20)
-        f_cat = safe_str(request.args.get('f_cat'), 10)
-        f_search = safe_str(request.args.get('f_search'), 100)
-        page = safe_int(request.args.get('page'), 1, 1, 1000)
-
-        rows, total = EstablishmentExtModel.get_sar_employees(
-            ddo_id=f_ddo or None, fin_id=f_fin or None, cat_id=f_cat or None,
-            search=f_search or None, page=page, per_page=15
-        )
-        pagination = _make_pagination(page, total, 15)
-
-        edit_id = safe_int(request.args.get('edit_id'), 0)
-        edit_data = EstablishmentExtModel.get_sar_employee_by_id(edit_id) if edit_id else None
+            return redirect(url_for('establishment.sar_employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
 
         ddos = DB.fetch_all("""
             SELECT pk_ddoid as id,
@@ -376,24 +358,48 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
         default_fin = next((fy['id'] for fy in fin_years if str(fy.get('active')).upper() == 'Y'), '')
         if not default_fin and fin_years:
             default_fin = fin_years[-1]['id']
+        default_ddo = 'VC-37'
+        sel_loc = (session.get('selected_loc') or '').strip()
+        if sel_loc:
+            loc_ddo = DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ?", [sel_loc])
+            if loc_ddo:
+                default_ddo = str(loc_ddo).strip()
+
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_data = EstablishmentExtModel.get_sar_employee_by_id(edit_id) if edit_id else None
+
+        sel_ddo = safe_str(request.args.get('ddo_id'), 30) or (str(edit_data['fk_ddoid']) if edit_data and edit_data.get('fk_ddoid') else default_ddo)
+        sel_fin = safe_str(request.args.get('fin_id'), 20) or (str(edit_data['fk_finid']) if edit_data and edit_data.get('fk_finid') else default_fin)
+        sel_cat = safe_str(request.args.get('cat_id'), 10) or (str(edit_data['fk_categoryid']) if edit_data and edit_data.get('fk_categoryid') else '')
+        page = safe_int(request.args.get('page'), 1, 1, 1000)
+
+        rows, total = EstablishmentExtModel.get_sar_employees(
+            ddo_id=sel_ddo or None, fin_id=sel_fin or None, cat_id=sel_cat or None,
+            page=page, per_page=10
+        )
+        pagination = _make_pagination(page, total, 10)
+        page_range = get_pagination_range(pagination['page'], pagination['total_pages'])
+
         categories = DB.fetch_all("SELECT pk_categoryid as id, description as name FROM SAR_Category_Mst ORDER BY description")
-        employees = DB.fetch_all("""
-            SELECT pk_empid as id, empname + ' | ' + empcode as name
-            FROM SAL_Employee_Mst
-            WHERE employeeleftstatus = 'N'
-            ORDER BY empname
-        """)
+        ddo_employees = EstablishmentExtModel.get_sar_ddo_employees(
+            ddo_id=sel_ddo, cat_id=sel_cat,
+            include_emp_id=edit_data['fk_empid'] if edit_data else None,
+        )
+        officers = EstablishmentExtModel.get_all_sar_officers()
         return render_template(
             'establishment/sar_employee_master.html',
             rows=rows,
             pagination=pagination,
+            page_range=page_range,
             edit_data=edit_data,
             ddos=ddos,
             fin_years=fin_years,
-            default_fin=default_fin,
             categories=categories,
-            employees=employees,
-            filters={'f_ddo': f_ddo, 'f_fin': f_fin, 'f_cat': f_cat, 'f_search': f_search},
+            ddo_employees=ddo_employees,
+            officers=officers,
+            sel_ddo=sel_ddo,
+            sel_fin=sel_fin,
+            sel_cat=sel_cat,
             perm=perm,
         )
 
@@ -401,12 +407,15 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
     def api_employee_meta(emp_id):
         eid = safe_str(emp_id, 30)
         row = DB.fetch_one("""
-            SELECT E.pk_empid, E.empcode, E.empname, E.fk_ddoid,
+            SELECT E.pk_empid, E.empcode, E.empname,
+                   E.fk_controllingid, E.fk_ddoid, E.fk_deptid, E.fk_desgid,
                    DS.designation, DC.description as desg_category, SEC.description as section_name,
                    DP.description as department, DDO.Description as ddo_name,
                    CTRL.description as ctrl_name,
                    CONVERT(varchar, O.dateofbirth, 103) as dob_fmt,
-                   CONVERT(varchar, O.dateofretirement, 103) as dor_fmt
+                   CONVERT(varchar, O.dateofretirement, 103) as dor_fmt,
+                   CONVERT(varchar, O.dateofbirth, 106) as dob_mon,
+                   CONVERT(varchar, O.dateofretirement, 106) as dor_mon
             FROM SAL_Employee_Mst E
             LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
@@ -419,6 +428,18 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
         """, [eid])
         return jsonify(row or {})
 
+    @establishment_bp.route('/api/checklist_employees')
+    def api_checklist_employees():
+        q = safe_str(request.args.get('q'), 250)
+        ctrl_id = safe_str(request.args.get('ctrl_id'), 30)
+        ddo_id = safe_str(request.args.get('ddo_id'), 30)
+        dept_id = safe_str(request.args.get('dept_id'), 30)
+        desg_id = safe_str(request.args.get('desg_id'), 30)
+        rows = EstablishmentExtModel.search_checklist_employees(
+            q=q, ctrl_id=ctrl_id, ddo_id=ddo_id, dept_id=dept_id, desg_id=desg_id
+        )
+        return jsonify(rows)
+
     # ==========================================================================
     # 8. CHECK LIST DETAILS
     # ==========================================================================
@@ -428,40 +449,61 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
         perm = request.page_perms
         user_id = session['user_id']
         emp_id = safe_str(request.form.get('fk_empid') or request.args.get('emp_id'), 30)
+        q_filter = safe_str(request.form.get('q') or request.args.get('q'), 250)
 
         if request.method == 'POST':
             act = (request.form.get('action') or 'SAVE').strip().upper()
             if act == 'RESET':
                 return redirect(url_for('establishment.checklist_details'))
+            if act == 'DELETE':
+                if not perm.get('AllowDelete'):
+                    flash("Permission denied.", "danger")
+                else:
+                    del_id = safe_int(request.form.get('del_id'))
+                    EstablishmentExtModel.delete_employee_checklist(del_id)
+                    flash("Record Deleted Successfully.", "success")
+                return redirect(url_for('establishment.checklist_details', emp_id=emp_id, view=1, q=q_filter))
             if not perm.get('AllowAdd') and not perm.get('AllowUpdate'):
                 flash("Permission denied.", "danger")
-                return redirect(url_for('establishment.checklist_details', emp_id=emp_id))
+                return redirect(url_for('establishment.checklist_details', emp_id=emp_id, view=1, q=q_filter))
             try:
                 EstablishmentExtModel.save_employee_checklist(request.form, user_id)
-                flash("Employee checklist saved successfully.", "success")
+                flash("Record Saved Successfully.", "success")
             except ValueError as ve:
                 flash(str(ve), "warning")
             except Exception as ex:
                 flash(f"Unable to save employee checklist: {str(ex)}", "danger")
-            return redirect(url_for('establishment.checklist_details', emp_id=emp_id))
+            return redirect(url_for('establishment.checklist_details', emp_id=emp_id, view=1, q=q_filter))
 
-        emp_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
-        mst, items = EstablishmentExtModel.get_employee_checklist(emp_id) if emp_id else (None, EstablishmentExtModel.get_checklists())
-        saved_list = EstablishmentExtModel.get_saved_checklists()
-        employees = DB.fetch_all("""
-            SELECT pk_empid as id, empcode + ' || ' + empname as name
-            FROM SAL_Employee_Mst
-            WHERE employeeleftstatus = 'N'
-            ORDER BY empname
-        """)
+        view_clicked = (request.args.get('view') == '1') and bool(emp_id)
+        lookups = EstablishmentExtModel.get_checklist_lookups()
+        emp_info = EstablishmentExtModel.get_checklist_employee_info(emp_id) if emp_id else None
+        mst, items = EstablishmentExtModel.get_employee_checklist(emp_id) if view_clicked else (None, [])
+        saved_list = EstablishmentExtModel.get_saved_checklists(emp_id) if view_clicked else []
+
+        sel_ctrl = safe_str(request.args.get('ctrl_id') or (emp_info.get('fk_controllingid') if emp_info else ''), 30)
+        sel_ddo = safe_str(request.args.get('ddo_id') or (emp_info.get('fk_ddoid') if emp_info else ''), 30)
+        sel_dept = safe_str(request.args.get('dept_id') or (emp_info.get('fk_deptid') if emp_info else ''), 30)
+        sel_desg = safe_str(request.args.get('desg_id') or (emp_info.get('fk_desgid') if emp_info else ''), 30)
+
         return render_template(
             'establishment/checklist_details.html',
             emp_id=emp_id,
+            q_filter=q_filter,
+            view_clicked=view_clicked,
             emp_info=emp_info,
             mst=mst,
             items=items,
             saved_list=saved_list,
-            employees=employees,
+            employees=lookups['employees'],
+            controlling_offices=lookups['controlling_offices'],
+            ddos=lookups['ddos'],
+            departments=lookups['departments'],
+            designations=lookups['designations'],
+            sel_ctrl=sel_ctrl,
+            sel_ddo=sel_ddo,
+            sel_dept=sel_dept,
+            sel_desg=sel_desg,
             perm=perm,
         )
 
@@ -551,62 +593,241 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
         )
 
     # ==========================================================================
-    # 10. ESTABLISHMENT OFFICE-WISE REPORT
+    # 10. ESTABLISHMENT OFFICE-WISE REPORT (Exact Live Submitted PDF Format)
     # ==========================================================================
+    def _build_office_wise_pdf(rows):
+        import io
+        import os
+        from collections import OrderedDict
+        from datetime import datetime
+        from xml.sax.saxutils import escape
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import ParagraphStyle
+        from reportlab.platypus import (
+            BaseDocTemplate, Frame, NextPageTemplate, PageBreak, PageTemplate,
+            Paragraph, Table, TableStyle,
+        )
+
+        buf = io.BytesIO()
+        page_w, page_h = A4  # 595.27 x 841.89 pt
+        margin_lr = 16
+        margin_bottom = 38
+        usable_w = page_w - 2 * margin_lr  # 563.27 pt
+
+        # Group rows by Office / DDO name preserving SQL order
+        grouped = OrderedDict()
+        for r in rows:
+            office = (r.get('ddo_name') or 'Unassigned Office').strip()
+            grouped.setdefault(office, []).append(r)
+
+        now = datetime.now()
+        date_str = now.strftime('%d/%m/%Y')
+        time_str = now.strftime('%I:%M:%S%p').lstrip('0')
+        logo_path = os.path.join(os.getcwd(), 'app', 'static', 'images', 'logo.png')
+
+        # Track active office name during build so onPage header draws the exact office on every page
+        state = {'office': next(iter(grouped.keys()), '')}
+
+        class _SetOffice(Table):
+            pass
+
+        from reportlab.platypus import Flowable
+
+        class _OfficeMarker(Flowable):
+            def __init__(self, office_name):
+                super().__init__()
+                self.office_name = office_name
+                self.width = 0
+                self.height = 0
+
+            def draw(self):
+                state['office'] = self.office_name
+
+        def _draw_page(canvas, doc, is_first_page=False):
+            canvas.saveState()
+            if is_first_page:
+                # Top-left CCS HAU circular logo
+                if os.path.exists(logo_path):
+                    try:
+                        canvas.drawImage(
+                            logo_path, 22, page_h - 82, width=58, height=58,
+                            preserveAspectRatio=True, mask='auto',
+                        )
+                    except Exception:
+                        pass
+                # Centered University Title
+                canvas.setFont('Helvetica-Bold', 11)
+                canvas.setFillColor(colors.black)
+                canvas.drawCentredString(page_w / 2.0 + 10, page_h - 46, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL')
+                canvas.drawCentredString(page_w / 2.0 + 10, page_h - 60, 'UNIVERSITY, HISAR')
+
+                # Top-right Date & Time
+                canvas.setFont('Helvetica-Bold', 7.5)
+                canvas.drawRightString(page_w - 64, page_h - 36, 'Date :')
+                canvas.drawRightString(page_w - 64, page_h - 48, 'Time :')
+                canvas.setFont('Helvetica', 7.5)
+                canvas.drawString(page_w - 60, page_h - 36, date_str)
+                canvas.drawString(page_w - 60, page_h - 48, time_str)
+
+                # Group Sub-header on Page 1
+                canvas.setFont('Helvetica-Bold', 9.5)
+                canvas.drawCentredString(page_w / 2.0, page_h - 102, f"Name Of Office : {state['office']}")
+            else:
+                # Group Sub-header on subsequent pages (no university banner, exact match to live PDF)
+                canvas.setFont('Helvetica-Bold', 9.5)
+                canvas.setFillColor(colors.black)
+                canvas.drawCentredString(page_w / 2.0, page_h - 34, f"Name Of Office : {state['office']}")
+
+            # Plain centered page number at bottom
+            canvas.setFont('Helvetica', 8.5)
+            canvas.setFillColor(colors.black)
+            canvas.drawCentredString(page_w / 2.0 + 16, 24, str(doc.page))
+            canvas.restoreState()
+
+        doc = BaseDocTemplate(
+            buf, pagesize=A4,
+            leftMargin=margin_lr, rightMargin=margin_lr,
+            topMargin=110, bottomMargin=margin_bottom,
+            title='Establishment Office-Wise Report',
+        )
+        frame_first = Frame(margin_lr, margin_bottom, usable_w, page_h - 110 - margin_bottom,
+                            leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id='first')
+        frame_later = Frame(margin_lr, margin_bottom, usable_w, page_h - 44 - margin_bottom,
+                            leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id='later')
+        doc.addPageTemplates([
+            PageTemplate(id='First', frames=[frame_first], onPage=lambda c, d: _draw_page(c, d, True)),
+            PageTemplate(id='Later', frames=[frame_later], onPage=lambda c, d: _draw_page(c, d, False)),
+        ])
+
+        hdr_style = ParagraphStyle(
+            'OffHdr', fontName='Helvetica-Bold', fontSize=7.3, leading=9.0,
+            textColor=colors.black, alignment=TA_LEFT,
+        )
+        hdr_sno_style = ParagraphStyle(
+            'OffHdrSno', parent=hdr_style, alignment=TA_RIGHT,
+        )
+        cell_style = ParagraphStyle(
+            'OffCell', fontName='Helvetica', fontSize=7.3, leading=9.3,
+            textColor=colors.black, alignment=TA_LEFT,
+        )
+        cell_sno_style = ParagraphStyle(
+            'OffCellSno', parent=cell_style, alignment=TA_RIGHT,
+        )
+
+        # 11 exact columns summing to usable_w (~563 pt)
+        col_widths = [23, 52, 50, 35, 58, 66, 65, 58, 52, 52, 52]
+        headers = [
+            Paragraph('S. No.', hdr_sno_style),
+            Paragraph('Head<br/>Description', hdr_style),
+            Paragraph('Type of<br/>Scheme / Plan /<br/>Non Plan /<br/>Other Agency /<br/>ICAR / KVI', hdr_style),
+            Paragraph('Budget<br/>Head', hdr_style),
+            Paragraph('Name of<br/>Employee', hdr_style),
+            Paragraph('Designation of<br/>the Sanction<br/>Post', hdr_style),
+            Paragraph('Department', hdr_style),
+            Paragraph('Location', hdr_style),
+            Paragraph('Date of<br/>Birth', hdr_style),
+            Paragraph('Date of<br/>Joining', hdr_style),
+            Paragraph('Category -<br/>GEN / OBC<br/>/ SC / ST', hdr_style),
+        ]
+
+        story = [NextPageTemplate('Later')]
+        offices = list(grouped.items())
+        for idx_o, (office_name, office_rows) in enumerate(offices):
+            if idx_o > 0:
+                story.append(_OfficeMarker(office_name))
+                story.append(PageBreak())
+            else:
+                state['office'] = office_name
+
+            table_data = [headers]
+            for s_no, r in enumerate(office_rows, 1):
+                table_data.append([
+                    Paragraph(str(s_no), cell_sno_style),
+                    Paragraph(escape(r.get('head_description') or ''), cell_style),
+                    Paragraph(escape(r.get('scheme_type') or ''), cell_style),
+                    Paragraph(escape(r.get('budget_head') or ''), cell_style),
+                    Paragraph(escape(r.get('empname') or ''), cell_style),
+                    Paragraph(escape(r.get('designation') or ''), cell_style),
+                    Paragraph(escape(r.get('department') or ''), cell_style),
+                    Paragraph(escape(r.get('location_name') or ''), cell_style),
+                    Paragraph(escape(r.get('dob_fmt') or ''), cell_style),
+                    Paragraph(escape(r.get('doj_fmt') or ''), cell_style),
+                    Paragraph(escape(r.get('category_name') or ''), cell_style),
+                ])
+
+            t = Table(table_data, colWidths=col_widths, repeatRows=1)
+            style_cmds = [
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 2.5),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 2.5),
+                ('TOPPADDING', (0, 0), (-1, 0), 2),
+                ('BOTTOMPADDING', (0, 0), (-1, 0), 6),
+                ('TOPPADDING', (0, 1), (-1, -1), 4),
+                ('BOTTOMPADDING', (0, 1), (-1, -1), 22),
+                # Dotted divider below column header row
+                ('LINEBELOW', (0, 0), (-1, 0), 0.7, colors.HexColor('#444444'), 1, (1.0, 2.5)),
+                # Dotted divider below every employee row
+                ('LINEBELOW', (0, 1), (-1, -1), 0.65, colors.HexColor('#555555'), 1, (1.0, 2.5)),
+            ]
+            t.setStyle(TableStyle(style_cmds))
+            story.append(t)
+
+        doc.build(story)
+        buf.seek(0)
+        return buf
+
     @establishment_bp.route('/report/office_wise', methods=['GET'])
     @permission_required('Establishment OfficeWise Report')
     def report_office_wise():
         from flask import make_response
-        from app.report_engine import generate_crystal_pdf
         perm = request.page_perms
-        ddos = EstablishmentExtModel.get_report_lookups()['ddos']
+        ddos = EstablishmentExtModel.get_office_wise_ddos()
+        has_query = bool(request.args)
+        default_ddo = '' if has_query else EstablishmentExtModel.get_default_ddo_for_location(session.get('selected_loc'))
         filters = {
             'emp_code': safe_str(request.args.get('emp_code'), 25),
             'manual_code': safe_str(request.args.get('manual_code'), 50),
             'emp_name': safe_str(request.args.get('emp_name'), 255),
-            'ddo_id': safe_str(request.args.get('ddo_id'), 30),
+            'ddo_id': safe_str(request.args.get('ddo_id'), 30) if has_query else default_ddo,
         }
-        summary, employees = EstablishmentExtModel.get_office_wise_report(filters)
 
         export_fmt = (request.args.get('export') or '').lower()
-        if export_fmt == 'pdf':
-            hdrs = ['S.No.', 'Office / DDO', 'Emp Code', 'Employee Name', 'Designation', 'Department', 'Cadre', 'DOJ', 'DOR', 'Basic Pay']
-            prows = [
-                [i + 1, r['ddo_name'], r['empcode'], r['empname'], r['designation'], r['department'],
-                 r['cadre'], r['doj_fmt'] or '-', r['dor_fmt'] or '-', f"{float(r['curbasic'] or 0):,.2f}"]
-                for i, r in enumerate(employees)
-            ]
-            buf = generate_crystal_pdf(
-                title='ESTABLISHMENT OFFICE-WISE REPORT',
-                subtitle='CCS HAU Establishment — DDO / Office Strength & Employee Roster',
-                filters_meta={'Offices': len(summary), 'Employees Listed': len(prows)},
-                headers=hdrs,
-                rows=prows,
-                landscape_mode=True,
-                right_align_cols={9},
-                signature_labels=['Prepared By', 'Verified By', 'DDO / Officer Incharge'],
-            )
-            resp = make_response(buf.getvalue())
-            resp.headers['Content-Type'] = 'application/pdf'
-            resp.headers['Content-Disposition'] = 'inline; filename="Establishment_OfficeWise_Report.pdf"'
-            return resp
-
-        if export_fmt == 'excel':
-            hdrs = ["S.No.", "Office / DDO", "Emp Code", "Manual Code", "Employee Name", "Designation", "Department", "Cadre", "DOJ", "DOR", "Basic Pay"]
-            xrows = [
-                [i + 1, r['ddo_name'], r['empcode'], r['manualempcode'] or '-', r['empname'],
-                 r['designation'], r['department'], r['cadre'], r['doj_fmt'] or '-', r['dor_fmt'] or '-',
-                 float(r['curbasic'] or 0)]
-                for i, r in enumerate(employees)
-            ]
-            return _export_excel_rows("Establishment Office-Wise Report", hdrs, xrows, "Establishment_OfficeWise_Report")
+        msg = ''
+        if export_fmt in ('pdf', 'excel'):
+            rows = EstablishmentExtModel.get_office_wise_report(filters)
+            if not rows:
+                msg = 'No record found!'
+            elif export_fmt == 'pdf':
+                buf = _build_office_wise_pdf(rows)
+                resp = make_response(buf.getvalue())
+                resp.headers['Content-Type'] = 'application/pdf'
+                resp.headers['Content-Disposition'] = 'inline; filename="Establishment_OfficeWise_Report.pdf"'
+                return resp
+            elif export_fmt == 'excel':
+                hdrs = [
+                    'S. No.', 'Name Of Office', 'Head Description',
+                    'Type of Scheme/Plan/Non Plan/Other Agency/ICAR/KVI',
+                    'Budget Head', 'Name of Employee', 'Designation of the Sanction Post',
+                    'Department', 'Location', 'Date of Birth', 'Date of Joining',
+                    'Category - GEN /OBC /SC / ST',
+                ]
+                xrows = [
+                    [
+                        i + 1, r['ddo_name'], r['head_description'], r['scheme_type'],
+                        r['budget_head'], r['empname'], r['designation'], r['department'],
+                        r['location_name'], r['dob_fmt'], r['doj_fmt'], r['category_name'],
+                    ]
+                    for i, r in enumerate(rows)
+                ]
+                return _export_excel_rows('Establishment Office-Wise Report', hdrs, xrows, 'Establishment_OfficeWise_Report')
 
         return render_template(
             'establishment/report_office_wise.html',
             ddos=ddos,
             filters=filters,
-            summary=summary,
-            employees=employees,
+            msg=msg,
             perm=perm,
         )
 
@@ -639,7 +860,7 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
             buf = generate_crystal_pdf(
                 title='ORGANISATION DATA',
                 subtitle='CCS HAU Organisational Hierarchy & Employee Posting Directory',
-                filters_meta={'Controlling Offices': totals['offices'], 'Departments': totals['depts'], 'Total Active': totals['active_emp']},
+                filters_meta={'Controlling Offices': totals['offices'], 'Departments': totals['depts'], 'Total Employees': totals['total_emp']},
                 headers=hdrs,
                 rows=prows,
                 landscape_mode=True,
@@ -671,22 +892,32 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
     # ==========================================================================
     # 12. GENERATE SENIORITY LIST / PROBATION PERIOD COMPLETE
     # ==========================================================================
+    @establishment_bp.route('/api/seniority_ddos/<ctrl_id>')
+    def api_seniority_ddos(ctrl_id):
+        from flask import jsonify
+        return jsonify(EstablishmentExtModel.get_seniority_ddos_by_ctrl(safe_str(ctrl_id, 30)))
+
+    @establishment_bp.route('/api/seniority_depts/<ddo_id>')
+    def api_seniority_depts(ddo_id):
+        from flask import jsonify
+        return jsonify(EstablishmentExtModel.get_seniority_depts_by_ddo(safe_str(ddo_id, 30)))
+
     @establishment_bp.route('/report/seniority_list', methods=['GET'])
     @permission_required('Generate Seniority List')
     def report_seniority_list():
         from flask import make_response
         from app.report_engine import generate_crystal_pdf
+        from app.blueprints.establishment import _paginate_list
         perm = request.page_perms
         lookups = EstablishmentExtModel.get_report_lookups()
-        raw_rt = safe_str(request.args.get('report_type') or 'PP', 40)
-        rt_norm = {
-            'PP': 'Probation Period',
-            'Probation Period': 'Probation Period',
-            'DE': 'Departmental Exam',
-            'Departmental Exam': 'Departmental Exam',
-            'SL': 'Seniority List',
-            'Seniority List': 'Seniority List',
-        }.get(raw_rt, 'Probation Period')
+
+        raw_rt = safe_str(request.args.get('report_type'), 20).upper()
+        if raw_rt not in ('PP', 'DE'):
+            raw_rt = ''
+        raw_det = safe_str(request.args.get('dept_exam_type'), 10).upper()
+        if raw_det not in ('C', 'NC'):
+            raw_det = ''
+
         filters = {
             'ctrl_id': safe_str(request.args.get('ctrl_id'), 30),
             'ddo_id': safe_str(request.args.get('ddo_id'), 30),
@@ -694,60 +925,87 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
             'desg_id': safe_str(request.args.get('desg_id'), 30),
             'from_date': safe_str(request.args.get('from_date'), 20),
             'to_date': safe_str(request.args.get('to_date'), 20),
-            'report_type': rt_norm,
+            'report_type': raw_rt,
+            'dept_exam_type': raw_det,
         }
+        searched = (request.args.get('searched') == '1') or bool(raw_rt)
+        show_all = (request.args.get('show_all') == '1')
+        page = safe_int(request.args.get('page'), 1, 1)
 
-        rows = EstablishmentExtModel.get_seniority_list(filters)
+        # Cascading dropdown options matching live Controlling Office -> DDO -> Department
+        ddos = EstablishmentExtModel.get_seniority_ddos_by_ctrl(filters['ctrl_id']) if filters['ctrl_id'] else []
+        depts = EstablishmentExtModel.get_seniority_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else []
 
-        if filters['report_type'] == 'Departmental Exam':
-            c1, c2, c3 = "Exam Name", "Passing Year", "Order No."
-        elif filters['report_type'] == 'Probation Period':
-            c1, c2, c3 = "Probation Date", "Due Date PP", "Order No."
-        else:
-            c1, c2, c3 = "Date of Retirement", "Seniority Level", "Category"
+        all_rows = []
+        msg = ''
+        if searched:
+            if not raw_rt:
+                msg = 'Please select Report Type.'
+            elif raw_rt == 'DE' and not raw_det:
+                msg = 'Please select Departmental Exam (Clear / Non Clear).'
+            else:
+                all_rows = EstablishmentExtModel.get_seniority_list(filters)
+                if not all_rows:
+                    msg = 'No record found!'
+
+        rt_label = 'Probation Period Completed' if raw_rt == 'PP' else (
+            f"Departmental Exam ({'Clear' if raw_det == 'C' else 'Non Clear'})" if raw_rt == 'DE' else 'Probation Period Complete'
+        )
 
         export_fmt = (request.args.get('export') or '').lower()
-        if export_fmt == 'pdf':
-            hdrs = ["Sr. No.", "Emp Code", "Employee Name", "Designation", "Department", "DDO", "DOJ", "DOB", c1, c2, c3]
+        if export_fmt == 'pdf' and all_rows:
+            hdrs = ['S. No.', 'Employee Code', 'Name', 'Designation', 'Department', 'Level']
             prows = [
-                [i + 1, r['empcode'], r['empname'], r['designation'], r['department'], r['ddo_name'],
-                 r['doj_fmt'] or '-', r['dob_fmt'] or '-', r['extra_col1'] or '-', r['extra_col2'] or '-', r['extra_col3'] or '-']
-                for i, r in enumerate(rows)
+                [r['sr_no'], r['empcode'], r['empname'], r['designation'], r['department'], r['level_type']]
+                for r in all_rows
             ]
             buf = generate_crystal_pdf(
-                title=f"GENERATE PROBATION PERIOD COMPLETE ({filters['report_type'].upper()})",
-                subtitle='CCS HAU Establishment — Probation / Departmental Exam / Seniority Register',
+                title=rt_label.upper(),
+                subtitle='CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR',
                 filters_meta={
-                    'Report Type': filters['report_type'],
+                    'Report Type': rt_label,
                     'From Date': filters['from_date'] or 'All',
                     'To Date': filters['to_date'] or 'All',
-                    'Records': len(prows),
+                    'Total Records': len(prows),
                 },
                 headers=hdrs,
                 rows=prows,
-                landscape_mode=True,
-                signature_labels=['Prepared By', 'Verified By', 'Registrar / Controlling Officer'],
+                landscape_mode=False,
+                col_width_ratios=[0.08, 0.14, 0.22, 0.22, 0.22, 0.12],
+                signature_labels=[],
             )
             resp = make_response(buf.getvalue())
             resp.headers['Content-Type'] = 'application/pdf'
-            resp.headers['Content-Disposition'] = 'inline; filename="Generate_Seniority_Probation_Report.pdf"'
+            resp.headers['Content-Disposition'] = 'inline; filename="Probation_Period_Completed.pdf"'
             return resp
 
-        if export_fmt == 'excel':
-            hdrs = ["Sr. No.", "Emp Code", "Manual Code", "Employee Name", "Designation", "Department", "DDO", "DOJ", "DOB", c1, c2, c3]
+        if export_fmt == 'excel' and all_rows:
+            hdrs = ['S. No.', 'Employee Code', 'Name', 'Designation', 'Department', 'Level']
             xrows = [
-                [i + 1, r['empcode'], r['manualempcode'] or '-', r['empname'], r['designation'],
-                 r['department'], r['ddo_name'], r['doj_fmt'] or '-', r['dob_fmt'] or '-',
-                 r['extra_col1'] or '-', r['extra_col2'] or '-', r['extra_col3'] or '-']
-                for i, r in enumerate(rows)
+                [r['sr_no'], r['empcode'], r['empname'], r['designation'], r['department'], r['level_type']]
+                for r in all_rows
             ]
-            return _export_excel_rows(f"Generate Probation Period Complete ({filters['report_type']})", hdrs, xrows, "Seniority_List")
+            return _export_excel_rows(rt_label, hdrs, xrows, 'Probation_Period_Completed')
+
+        if show_all:
+            rows = all_rows
+            pagination = None
+        else:
+            rows, pagination, _ = _paginate_list(all_rows, page, 10)
 
         return render_template(
             'establishment/report_seniority_list.html',
             lookups=lookups,
+            ddos=ddos,
+            depts=depts,
             filters=filters,
             rows=rows,
+            total_count=len(all_rows),
+            pagination=pagination,
+            searched=searched,
+            show_all=show_all,
+            rt_label=rt_label,
+            msg=msg,
             perm=perm,
         )
 

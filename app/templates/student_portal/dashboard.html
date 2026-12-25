@@ -1,302 +1,273 @@
 {% extends "student_portal/base.html" %}
 
-{% block title %}Dashboard{% endblock %}
+{% block title %}CCS HAU Portal{% endblock %}
 
 {% block extra_css %}
 <style>
-    .dashboard-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background: #fff;
-        padding: 15px 20px;
-        border-radius: 8px;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        margin-bottom: 20px;
-    }
-
-    .login-stats {
-        font-size: 14px;
-        color: #666;
-    }
-
-    .login-stats span {
-        margin-right: 20px;
-    }
-
-    .btn-outline {
-        border: 1px solid var(--primary-color);
-        color: var(--primary-color);
-        background: transparent;
-        padding: 6px 12px;
-        border-radius: 4px;
-        text-decoration: none;
-        font-size: 14px;
-        transition: all 0.3s;
-    }
-
-    .btn-outline:hover {
-        background: var(--primary-color);
-        color: #fff;
-    }
-
-    .modules-grid {
+    .ssp-dash-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-        gap: 16px;
+        grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+        gap: 22px;
+        align-items: start;
     }
-    @media (max-width: 480px) {
-        .modules-grid { grid-template-columns: 1fr; gap: 10px; }
-        .dashboard-header { flex-direction: column; align-items: flex-start; gap: 8px; }
-        .login-stats { font-size: 12px; }
-        .login-stats span { display: block; margin-bottom: 4px; }
+    @media (max-width: 980px) {
+        .ssp-dash-grid { grid-template-columns: 1fr; }
     }
 
-    .module-card {
-        background: #fff;
-        border-radius: 8px;
-        overflow: hidden;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
-        transition: transform 0.3s, box-shadow 0.3s;
+    .ssp-welcome h2 {
+        margin: 0 0 6px;
+        font-size: 22px;
+        font-weight: 500;
+        color: #222;
+    }
+    .ssp-welcome p {
+        margin: 0 0 18px;
+        font-size: 13px;
+        color: #555;
+        line-height: 1.5;
+    }
+
+    /* Exact 3x3 solid-color flat tiles matching ssp.hauiums.in/UMM/Default.aspx */
+    .moduleswrap {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+    }
+    @media (max-width: 680px) {
+        .moduleswrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 440px) {
+        .moduleswrap { grid-template-columns: 1fr; }
+    }
+
+    .moduleswrap li a {
         display: flex;
-        text-decoration: none;
-        color: inherit;
-        position: relative;
-    }
-
-    .module-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 8px 25px rgba(0,0,0,0.1);
-    }
-
-    .module-icon {
-        width: 80px;
-        display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
+        text-align: center;
+        text-decoration: none;
+        color: #ffffff;
+        padding: 20px 12px 18px;
+        min-height: 122px;
+        border-radius: 3px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.12);
+        transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    }
+    .moduleswrap li a:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 14px rgba(0,0,0,0.18);
+        filter: brightness(1.04);
+    }
+    .moduleswrap li a i {
         font-size: 32px;
-        color: #fff;
+        margin-bottom: 10px;
+        color: #ffffff;
     }
-
-    .c1 { background-color: #3498db; }
-    .c2 { background-color: #2ecc71; }
-    .c3 { background-color: #e74c3c; }
-    .c4 { background-color: #9b59b6; }
-    .c5 { background-color: #f1c40f; }
-    .c6 { background-color: #1abc9c; }
-    .c7 { background-color: #34495e; }
-    .c8 { background-color: #e67e22; }
-    .c9 { background-color: #16a085; }
-    .c10 { background-color: #8e44ad; }
-    .c11 { background-color: #2980b9; }
-
-    .module-content {
-        padding: 20px;
-        flex: 1;
+    .moduleswrap .tile-title {
+        font-size: 14.5px;
+        font-weight: 600;
+        margin: 0 0 3px;
+        color: #ffffff;
     }
-
-    .module-title {
-        font-size: 18px;
-        font-weight: 500;
-        margin: 0 0 5px 0;
-        color: #333;
-    }
-
-    .module-desc {
-        font-size: 13px;
-        color: #777;
+    .moduleswrap .tile-sub {
+        font-size: 11.5px;
+        color: rgba(255,255,255,0.92);
         margin: 0;
     }
 
-    /* ── Responsive additions ── */
-    @media (max-width: 768px) {
-        .module-card { min-width: 0; }
-        .module-title { font-size: 15px; }
-        .module-icon { width: 64px; font-size: 26px; }
-        .module-content { padding: 14px; }
+    /* Exact live c1..c9 tile palette */
+    .tile-c8 { background-color: #2e9e5b; } /* My Home - Green */
+    .tile-c6 { background-color: #7b4fa0; } /* My Profile - Purple */
+    .tile-c5 { background-color: #f39c12; } /* Attendance Details - Orange */
+    .tile-c4 { background-color: #8bc34a; } /* Fee Details - Lime Green */
+    .tile-c3 { background-color: #e05a47; } /* Course Details - Coral/Salmon Red */
+    .tile-c2 { background-color: #1abc9c; } /* Faculty Details - Bright Teal */
+    .tile-c7 { background-color: #d81b60; } /* Card Entry - Magenta/Pink */
+    .tile-c1 { background-color: #3498db; } /* Biodata - Sky Blue */
+    .tile-c9 { background-color: #b5a642; } /* Change Password - Olive/Mustard */
+
+    .facultyview {
+        margin-top: 14px;
+        padding: 6px 2px;
     }
-    @media (max-width: 480px) {
-        /* grid already collapses to 1-col at 480 via existing rule */
-        .module-card { max-width: 100%; overflow: hidden; }
-        .module-icon { width: 56px; font-size: 22px; flex-shrink: 0; }
-        .module-content { padding: 12px 10px; }
-        .module-title { font-size: 14px; }
-        .module-desc { font-size: 12px; }
-        .btn-outline { width: 100%; text-align: center; box-sizing: border-box; }
+    .facultyview a {
+        color: #0b66c3;
+        font-size: 13.5px;
+        font-weight: 500;
+        text-decoration: underline;
+    }
+    .facultyview a:hover { color: #014d4e; }
+
+    /* Right rail widgets (.noticemain) */
+    .quote-pill {
+        background: linear-gradient(90deg, #e86f51 0%, #f08a5d 100%);
+        color: #ffffff;
+        padding: 10px 14px;
+        border-radius: 18px;
+        font-size: 12.5px;
+        margin-bottom: 16px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    .quote-pill strong { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2px; opacity: 0.92; }
+
+    .ssp-widget {
+        border: 1px solid #c6d6d6;
+        border-radius: 3px;
+        margin-bottom: 16px;
+        background: #fff;
+        overflow: hidden;
+    }
+    .ssp-widget-head {
+        background: #014d4e;
+        color: #ffffff;
+        padding: 8px 12px;
+        font-size: 13.5px;
+        font-weight: 600;
+    }
+    .ssp-widget-body {
+        padding: 10px 12px;
+        font-size: 12.5px;
+        color: #333;
+    }
+    .ssp-notice-scroll {
+        height: 250px;
+        overflow-y: auto;
+    }
+    .ssp-notice-item {
+        padding: 7px 0;
+        border-bottom: 1px dashed #d7e2e2;
+    }
+    .ssp-notice-item:last-child { border-bottom: none; }
+    .ssp-notice-date {
+        font-size: 11px;
+        color: #014d4e;
+        font-weight: 600;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="dashboard-header">
-    <div class="login-stats">
-        <span><i class="fas fa-clock"></i> Last Login: {{ last_login or 'First Login' }}</span>
-        <span><i class="fas fa-sign-in-alt"></i> Current Login: {{ session.get('current_login', '') }}</span>
+<div class="ssp-dash-grid">
+    <!-- Left 2/3: Welcome + 3x3 Tile Grid + Time Table -->
+    <div>
+        <div class="ssp-welcome">
+            <h2>Welcome to the Student Portal</h2>
+            <p>Student Portal has been designed to easy out your work by offering you various services like viewing your profile, course details and several other features.</p>
+        </div>
+
+        <ul class="moduleswrap">
+            <li>
+                <a href="{{ url_for('student_portal.dashboard') }}" class="tile-c8">
+                    <i class="fas fa-home"></i>
+                    <div class="tile-title">My Home</div>
+                    <div class="tile-sub">View your personal details</div>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('student_portal.profile') }}" class="tile-c6">
+                    <i class="fas fa-user"></i>
+                    <div class="tile-title">My Profile</div>
+                    <div class="tile-sub">View your personal details</div>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('student_portal.attendance') }}" class="tile-c5">
+                    <i class="fas fa-calendar"></i>
+                    <div class="tile-title">Attendance Details</div>
+                    <div class="tile-sub">View your Attendance Details</div>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('student_portal.fee_details') }}" class="tile-c4">
+                    <i class="fas fa-credit-card"></i>
+                    <div class="tile-title">Fee Details</div>
+                    <div class="tile-sub">View your Fee details</div>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('student_portal.course_details') }}" class="tile-c3">
+                    <i class="fas fa-book"></i>
+                    <div class="tile-title">Course Details</div>
+                    <div class="tile-sub">View your Course details</div>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('student_portal.faculty_details') }}" class="tile-c2">
+                    <i class="fas fa-users"></i>
+                    <div class="tile-title">Faculty Details</div>
+                    <div class="tile-sub">View your Faculty details</div>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('student_portal.card_entry') }}" class="tile-c7">
+                    <i class="fas fa-book"></i>
+                    <div class="tile-title">Card Entry</div>
+                    <div class="tile-sub">Card Entry</div>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('student_portal.biodata') }}" class="tile-c1">
+                    <i class="fas fa-columns"></i>
+                    <div class="tile-title">Biodata</div>
+                    <div class="tile-sub">View your Biodata Detail</div>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('student_portal.change_password') }}" class="tile-c9">
+                    <i class="fas fa-key"></i>
+                    <div class="tile-title">Change Password</div>
+                    <div class="tile-sub">Change your Password</div>
+                </a>
+            </li>
+        </ul>
+
+        <div class="facultyview">
+            <a href="{{ url_for('student_portal.course_details') }}"><i class="fas fa-download"></i> Download Time Table</a>
+        </div>
     </div>
-    <a href="{{ url_for('student_portal.change_password') }}" class="btn-outline">
-        <i class="fas fa-key"></i> Change Password
-    </a>
-</div>
 
-<div class="modules-grid">
-    <a href="{{ url_for('student_portal.dashboard') }}" class="module-card">
-        <div class="module-icon c8">
-            <i class="fas fa-home"></i>
+    <!-- Right 1/3: Quote of the Day, Notice Board, Current Poll -->
+    <div>
+        <div class="quote-pill">
+            <strong>Quote of the Day</strong>
+            "Education is the most powerful weapon which you can use to change the world."
         </div>
-        <div class="module-content">
-            <h4 class="module-title">My Home</h4>
-            <p class="module-desc">Return to the dashboard</p>
-        </div>
-    </a>
 
-    <a href="{{ url_for('student_portal.profile') }}" class="module-card">
-        <div class="module-icon c6">
-            <i class="fas fa-user"></i>
+        <div class="ssp-widget">
+            <div class="ssp-widget-head">Notice Board</div>
+            <div class="ssp-widget-body ssp-notice-scroll">
+                {% if notices %}
+                    {% for n in notices %}
+                    <div class="ssp-notice-item">
+                        <div class="ssp-notice-date">{{ n.CreatedDate }}</div>
+                        <div><a href="{{ url_for('student_portal.notifications') }}" style="color:#0b66c3; text-decoration:none; font-weight:500;">{{ n.Title }}</a></div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div style="color:#777; text-align:center; padding-top:95px;">No active notices at present.</div>
+                {% endif %}
+            </div>
         </div>
-        <div class="module-content">
-            <h4 class="module-title">My Profile</h4>
-            <p class="module-desc">View your personal details</p>
-        </div>
-    </a>
 
-    <a href="{{ url_for('student_portal.card_entry') }}" class="module-card">
-        <div class="module-icon c7">
-            <i class="fas fa-id-card"></i>
+        <div class="ssp-widget">
+            <div class="ssp-widget-head">Current Poll</div>
+            <div class="ssp-widget-body" style="min-height:90px;">
+                {% if polls %}
+                    {% for p in polls %}
+                    <div style="margin-bottom:8px;">
+                        <div style="font-weight:600; color:#014d4e;">{{ p.pollname }}</div>
+                        <div>{{ p.question }}</div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div style="color:#777; text-align:center; padding:22px 0;">No active poll at present.</div>
+                {% endif %}
+            </div>
         </div>
-        <div class="module-content">
-            <h4 class="module-title">Card Entry</h4>
-            <p class="module-desc">Fill out your registration card</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.course_addition_withdrawal') }}" class="module-card">
-        <div class="module-icon c1">
-            <i class="fas fa-book"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Course Add/Withdrawal</h4>
-            <p class="module-desc">Manage your enrolled courses</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.igrade') }}" class="module-card">
-        <div class="module-icon c2">
-            <i class="fas fa-star"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">I-Grade</h4>
-            <p class="module-desc">Apply for Incomplete Grade</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.supplementary') }}" class="module-card">
-        <div class="module-icon c3">
-            <i class="fas fa-file-alt"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Supplementary</h4>
-            <p class="module-desc">Apply for Supplementary Exams</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.course_plan') }}" class="module-card">
-        <div class="module-icon c4">
-            <i class="fas fa-calendar-alt"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Course Plan</h4>
-            <p class="module-desc">View Programme of Work</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.course_details') }}" class="module-card">
-        <div class="module-icon c5">
-            <i class="fas fa-list"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Course Details</h4>
-            <p class="module-desc">View details of your courses</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.online_fee_payment') }}" class="module-card">
-        <div class="module-icon c6">
-            <i class="fas fa-credit-card"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Online Fee Payment</h4>
-            <p class="module-desc">Pay your semester fees online</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.fee_details') }}" class="module-card">
-        <div class="module-icon c7">
-            <i class="fas fa-receipt"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Fee Details</h4>
-            <p class="module-desc">View your fee payment history</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.faculty_details') }}" class="module-card">
-        <div class="module-icon c1">
-            <i class="fas fa-users"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Faculty Details</h4>
-            <p class="module-desc">View details of your faculty</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.results') }}" class="module-card">
-        <div class="module-icon c2">
-            <i class="fas fa-poll"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">View Marks</h4>
-            <p class="module-desc">Check your consolidated results</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.notifications') }}" class="module-card">
-        <div class="module-icon c9">
-            <i class="fas fa-bell"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Notifications</h4>
-            <p class="module-desc">View important notices and announcements</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.question_papers') }}" class="module-card">
-        <div class="module-icon c10">
-            <i class="fas fa-question-circle"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Question Papers</h4>
-            <p class="module-desc">Access previous year question papers</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.attendance') }}" class="module-card">
-        <div class="module-icon c9">
-            <i class="fas fa-clipboard-check"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Attendance</h4>
-            <p class="module-desc">View your course attendance details</p>
-        </div>
-    </a>
-
-    <a href="{{ url_for('student_portal.certificate_request') }}" class="module-card">
-        <div class="module-icon c11">
-            <i class="fas fa-certificate"></i>
-        </div>
-        <div class="module-content">
-            <h4 class="module-title">Certificate Request</h4>
-            <p class="module-desc">Request certificates and documents</p>
-        </div>
-    </a>
+    </div>
 </div>
 {% endblock %}

@@ -108,8 +108,8 @@
           <td class="vtext" width="16%">Location</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td>
         </tr>
         <tr>
-          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" class="dropdown w-200"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id') == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" class="dropdown w-250"><option value="">-Select Scheme-</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('anc_id') == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="cpFund" class="dropdown w-200" onchange="loadOpsSchemes('cpFund','cpSch','-Select Scheme-')"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id') == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="cpSch" class="dropdown w-250"><option value="">-Select Scheme-</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('anc_id') == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">Manual Voucher No.</td><td class="colon">:</td><td><input type="text" name="q" value="{{ filters.get('q', '') }}" class="textbox w-200"></td>
@@ -148,13 +148,13 @@
         <tr>
           <td class="vtext" width="16%">Department</td><td class="colon">:</td>
           <td width="34%">
-            <select name="ddo_id" class="dropdown w-250">
-              <option value="">{{ '--All Department--' if slug == 'bill_posting' else '--Select Department--' }}</option>
+            <select name="ddo_id" id="bpDdo" class="dropdown w-250" onchange="loadOpsSectors('bpDdo','bpSec')">
+              {% if default_ddo_id == 'VC-37' %}<option value="">{{ '--All Department--' if slug == 'bill_posting' else '--Select Department--' }}</option>{% endif %}
               {% for d in ddos %}<option value="{{ d.id }}" {% if (filters.get('ddo_id') == d.id) or (not searched and slug == 'bill_unposting' and d.id == default_ddo_id) %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
             </select>
           </td>
           <td class="vtext" width="16%">Sub-Department</td><td class="colon">:</td>
-          <td><select name="sector_id" class="dropdown w-200"><option value="">--Select Sub-Department--</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.get('sector_id') == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
+          <td><select name="sector_id" id="bpSec" class="dropdown w-200"><option value="">--Select Sub-Department--</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.get('sector_id') == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">From Date <span class="required">*</span></td><td class="colon">:</td>
@@ -164,9 +164,9 @@
         </tr>
         <tr>
           <td class="vtext">Fund Type</td><td class="colon">:</td>
-          <td><select name="fund_id" class="dropdown w-200"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id') == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td><select name="fund_id" id="bpFund" class="dropdown w-200" onchange="loadOpsSchemes('bpFund','bpSch','--Select Scheme--')"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id') == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
           <td class="vtext">Scheme</td><td class="colon">:</td>
-          <td><select name="anc_id" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('anc_id') == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+          <td><select name="anc_id" id="bpSch" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('anc_id') == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">SOE</td><td class="colon">:</td>
@@ -251,16 +251,16 @@
       <input type="hidden" name="searched" value="1">
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="16%">Department</td><td class="colon">:</td><td width="34%"><select name="ddo_id" class="dropdown w-250"><option value="">--Select Department--</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="16%">Sub-Department</td><td class="colon">:</td><td><select name="sector_id" class="dropdown w-200"><option value="">--Select Sub-Department--</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Department</td><td class="colon">:</td><td width="34%"><select name="ddo_id" id="vmDdo" class="dropdown w-250" onchange="loadOpsSectors('vmDdo','vmSec')">{% if default_ddo_id == 'VC-37' %}<option value="">--Select Department--</option>{% endif %}{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Sub-Department</td><td class="colon">:</td><td><select name="sector_id" id="vmSec" class="dropdown w-200"><option value="">--Select Sub-Department--</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.get('sector_id') == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">From Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" id="vmFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('vmFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
           <td class="vtext">To Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" id="vmTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('vmTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
         </tr>
         <tr>
-          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" class="dropdown w-200"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="vmFund" class="dropdown w-200" onchange="loadOpsSchemes('vmFund','vmSch','--Select Scheme--')"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id') == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="vmSch" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('anc_id') == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">SOE</td><td class="colon">:</td><td><select name="soe_id" class="dropdown w-250"><option value="">--Select SOE--</option>{% for s in soes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
@@ -312,7 +312,7 @@
       <input type="hidden" name="searched" value="1">
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="16%">DDO/Department</td><td class="colon">:</td><td width="34%"><select name="ddo_id" class="dropdown w-250"><option value="">-- ALL--</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">DDO/Department</td><td class="colon">:</td><td width="34%"><select name="ddo_id" class="dropdown w-250">{% if default_ddo_id == 'VC-37' %}<option value="">-- ALL--</option>{% endif %}{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
           <td class="vtext" width="16%">Year</td><td class="colon">:</td><td><select name="year" class="dropdown w-150">{% for y in range(2027, 2007, -1) %}<option value="{{ y }}" {% if filters.get('year', cur_year|string) == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
@@ -320,8 +320,8 @@
           <td class="vtext">Bill Type</td><td class="colon">:</td><td><select name="bill_type_id" class="dropdown w-200"><option value="7" selected>Salary</option><option value="8">Arrear</option></select></td>
         </tr>
         <tr>
-          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="spFund" class="dropdown w-200" onchange="loadOpsSchemes('spFund','spSch','--Select Scheme--')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id') == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="spSch" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('anc_id') == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><input type="submit" value="SEARCH" class="button-common"> <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a></td></tr>
       </table>
@@ -339,41 +339,143 @@
 
     {# ===== 9. RECEIPT CHALLAN ===== #}
     {% elif slug == 'receipt_challan' %}
-    <form method="GET">
+    <form method="GET" id="rcFilterForm">
       <input type="hidden" name="searched" value="1">
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td>
-          <td class="vtext" width="16%">Receipt Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fee_id" class="dropdown w-200" required><option value="">--Select Fee Type--</option>{% for ft in fee_types %}<option value="{{ ft.id }}">{{ ft.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td><td width="34%"><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select><input type="hidden" name="ddo_id" value="{{ default_ddo_id }}"></td>
+          <td class="vtext" width="16%">Receipt Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fee_id" class="dropdown w-200" required><option value="">--Select Fee Type--</option>{% for ft in fee_types %}<option value="{{ ft.id }}" {% if filters.get('fee_id') == ft.id|string %}selected{% endif %}>{{ ft.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
-          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for dp in depts %}<option value="{{ dp.id }}">{{ dp.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Section</td><td class="colon">:</td><td><select name="section_id" class="dropdown w-200"><option value="">-- Select Section --</option></select></td>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td><td><select name="dept_id" id="rcDept" class="dropdown w-250" required onchange="loadOpsSections('rcDept','rcSec')"><option value="">-- Select Department --</option>{% for dp in depts %}<option value="{{ dp.id }}" {% if filters.get('dept_id') == dp.id %}selected{% endif %}>{{ dp.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Section</td><td class="colon">:</td><td><select name="section_id" id="rcSec" class="dropdown w-200"><option value="">-- Select Section --</option>{% for s in sections %}<option value="{{ s.id }}" {% if filters.get('section_id') == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
-          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fund_id" class="dropdown w-200" required><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td><td><select name="anc_id" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}">{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fund_id" id="rcFund" class="dropdown w-200" required onchange="loadOpsSchemes('rcFund','rcSch','-- Select Scheme --')"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.get('fund_id') == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td><td><select name="anc_id" id="rcSch" class="dropdown w-250" required><option value="">-- Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.get('anc_id') == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
-          <td class="vtext">Upload Bills</td><td class="colon">:</td><td><input type="file" style="font-size:11px;"></td>
-          <td class="vtext">Challan No. <span class="required">*</span></td><td class="colon">:</td><td><b style="color:#c62828;">{{ auto_challan_no }}</b></td>
+          <td class="vtext">Upload Bills</td><td class="colon">:</td><td><input type="file" id="rcUploadBill" style="font-size:11px;"></td>
+          <td class="vtext">Challan No. <span class="required">*</span></td><td class="colon">:</td><td><input type="text" value="{{ auto_challan_no }}" class="textbox w-200" disabled></td>
         </tr>
         <tr>
-          <td class="vtext">Challan Date <span class="required">*</span></td><td class="colon">:</td><td colspan="4"><input type="text" id="rcDt" name="challan_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rcDt'); if(el && el._flatpickr) el._flatpickr.open();"> <span style="color:#c62828; font-size:10px; margin-left:8px;">File size should not be more than 10 MB</span></td>
+          <td class="vtext">Challan Date <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <input type="text" id="rcDt" name="challan_date" value="{{ filters.get('challan_date', today_dmy) }}" class="textbox datepicker w-150" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rcDt'); if(el && el._flatpickr) el._flatpickr.open();">
+            <div style="color:#c62828; font-size:11px; margin-top:2px;">File size should not be more than 10 MB</div>
+          </td>
         </tr>
         <tr>
-          <td colspan="2"></td>
-          <td colspan="4" style="padding-top:8px;">
+          <td colspan="2" style="padding-top:4px;"><a href="javascript:void(0)" onclick="alert('No uploaded files.')" style="color:#1565c0; font-style:italic; font-size:12px; text-decoration:underline;">Show Upload Files</a></td>
+          <td colspan="4" style="padding-top:6px;">
             <input type="submit" value="VIEW" class="button-common">
-            <label style="margin-left:10px;"><input type="checkbox" name="submit_rc" value="1"> Submit</label>
-            <button type="button" class="button-common" style="margin-left:8px;" disabled>SAVE</button>
-            <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
-            &nbsp;&nbsp;<a href="javascript:void(0)" onclick="alert('No uploaded files.')" style="color:#1565c0; font-style:italic; font-size:11px;">Show Upload Files</a>
           </td>
         </tr>
       </table>
     </form>
-    <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List Of Receipt Challan(s)</span></div>
+
+    {# ===== LIVE 18-COLUMN BLANK RECEIPT CHALLAN ENTRY GRID (OPENED ON VIEW) ===== #}
+    {% if searched %}
+      {% if rc_ledgers %}
+      <form method="POST" id="rcEntryForm" enctype="multipart/form-data" style="margin-top:10px;">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="ddo_id" value="{{ default_ddo_id }}">
+        <input type="hidden" name="fee_id" value="{{ filters.get('fee_id', '') }}">
+        <input type="hidden" name="dept_id" value="{{ filters.get('dept_id', '') }}">
+        <input type="hidden" name="section_id" value="{{ filters.get('section_id', '') }}">
+        <input type="hidden" name="fund_id" value="{{ filters.get('fund_id', '') }}">
+        <input type="hidden" name="anc_id" value="{{ filters.get('anc_id', '') }}">
+        <input type="hidden" name="challan_date" id="rcPostDate" value="{{ filters.get('challan_date', today_dmy) }}">
+
+        <div style="overflow-x:auto; border:1px solid #c5d6c5;">
+          <table class="table-grid-view" width="100%" id="gvRC_Details" style="margin:0; min-width:1320px;">
+            <thead>
+              <tr class="header-style">
+                <th width="3%">S.No.</th>
+                <th style="min-width:170px;">Details Of Income</th>
+                <th width="7%">Income Type</th>
+                <th width="7%">Cheque / DD No</th>
+                <th width="9%">Date</th>
+                <th width="5%">Book No</th>
+                <th width="5%">Receipt From</th>
+                <th width="5%">Receipt To</th>
+                <th width="5%">Quantity</th>
+                <th width="5%">Rate</th>
+                <th width="6%">Amount</th>
+                <th width="5%">SGST</th>
+                <th width="5%">CGST</th>
+                <th width="5%">IGST</th>
+                <th width="6%">Total GST Amount</th>
+                <th width="6%">Gross Amount</th>
+                <th width="9%">Remarks/Received By</th>
+                <th width="5%">ADD MORE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for led in rc_ledgers %}
+              <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <td class="rc-sno">{{ loop.index }}</td>
+                <td align="left" class="rc-led-name">{{ led.name }}<input type="hidden" name="row_ledger_id" value="{{ led.id }}"></td>
+                <td>
+                  <select name="row_pay_mode" class="dropdown rc-pm" style="width:92px;" onchange="rcToggleChq(this)">
+                    {% for pm in payment_modes %}
+                    <option value="{{ pm.id }}" {% if pm.id == 4 %}selected{% endif %}>{{ pm.name }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td><input type="text" name="row_chq_no" maxlength="15" class="textbox rc-chq" style="width:76px;" disabled></td>
+                <td style="white-space:nowrap;">
+                  <input type="text" name="row_rcpt_date" class="textbox datepicker rc-dt" style="width:76px;">
+                  <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=this.previousElementSibling; if(el && el._flatpickr) el._flatpickr.open();">
+                </td>
+                <td><input type="text" name="row_book_no" maxlength="8" class="textbox" style="width:48px;"></td>
+                <td><input type="text" name="row_rcpt_from" maxlength="8" class="textbox" style="width:48px;"></td>
+                <td><input type="text" name="row_rcpt_to" maxlength="8" class="textbox" style="width:48px;"></td>
+                <td><input type="text" name="row_qty" maxlength="7" class="textbox rc-qty" style="width:48px; text-align:right;" oninput="rcCalcRow(this)"></td>
+                <td><input type="text" name="row_rate" maxlength="8" class="textbox rc-rate" style="width:50px; text-align:right;" oninput="rcCalcRow(this)"></td>
+                <td><input type="text" name="row_amt" maxlength="9" class="textbox rc-amt" style="width:58px; text-align:right;" oninput="rcCalcGst(this)"></td>
+                <td><input type="text" name="row_sgst" maxlength="8" class="textbox rc-sgst" style="width:48px; text-align:right;" oninput="rcCalcGst(this)"></td>
+                <td><input type="text" name="row_cgst" maxlength="8" class="textbox rc-cgst" style="width:48px; text-align:right;" oninput="rcCalcGst(this)"></td>
+                <td><input type="text" name="row_igst" maxlength="8" class="textbox rc-igst" style="width:48px; text-align:right;" oninput="rcCalcGst(this)"></td>
+                <td><input type="text" name="row_tot_gst" maxlength="8" class="textbox rc-tgst" style="width:56px; text-align:right;" oninput="rcCalcTotal()"></td>
+                <td><input type="text" name="row_gross_amt" maxlength="8" class="textbox rc-gross" style="width:60px; text-align:right;" oninput="rcCalcTotal()"></td>
+                <td><input type="text" name="row_remarks" maxlength="250" class="textbox" style="width:98px;"></td>
+                <td><button type="button" class="button-common" style="padding:2px 8px;" onclick="rcAddMore(this)">ADD</button></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div style="text-align:right; font-weight:bold; font-size:12px; margin-top:8px; padding-right:4px;">
+          Total Amount : <span id="rcTotalAmount">0.00</span>
+        </div>
+        <div style="margin-top:8px; display:flex; align-items:center; gap:10px;">
+          <label style="font-weight:bold;">Submit : <input type="checkbox" name="submit_rc" value="1"></label>
+          <button type="submit" class="button-common" onclick="var d=document.getElementById('rcDt'); if(d) document.getElementById('rcPostDate').value=d.value;">SAVE</button>
+          <a href="{{ request.path }}" class="button-common" style="background:#6c757d; text-decoration:none; display:inline-block;">RESET</a>
+        </div>
+      </form>
+      {% else %}
+      <div style="margin-top:10px; padding:8px 12px; background:#fff8e1; border:1px solid #ffe082; color:#8d6e00; font-weight:bold;">
+        No Income Ledgers are configured in Receipt Configuration for the selected DDO, Receipt Type, Fund Type, and Scheme.
+      </div>
+      <div style="margin-top:8px; display:flex; align-items:center; gap:10px;">
+        <label style="font-weight:bold;">Submit : <input type="checkbox" disabled></label>
+        <button type="button" class="button-common" disabled>SAVE</button>
+        <a href="{{ request.path }}" class="button-common" style="background:#6c757d; text-decoration:none; display:inline-block;">RESET</a>
+      </div>
+      {% endif %}
+    {% else %}
+    <div style="margin-top:8px; display:flex; align-items:center; gap:10px;">
+      <label style="font-weight:bold;">Submit : <input type="checkbox" disabled></label>
+      <button type="button" class="button-common" disabled>SAVE</button>
+      <a href="{{ request.path }}" class="button-common" style="background:#6c757d; text-decoration:none; display:inline-block;">RESET</a>
+    </div>
+    {% endif %}
+
+    <div class="tablesubheading" style="margin-top:14px;"><span class="subheadingborderbottom">List Of Receipt Challan(s)</span></div>
     {% if searched %}
     <table class="table-grid-view" width="100%">
       <thead><tr class="header-style"><th>S.No.</th><th>Challan No.</th><th>Date</th><th>DDO</th><th>Fee Type</th><th>Fund / Scheme</th><th>Amount (Rs.)</th><th>Voucher</th><th>Status</th></tr></thead>
@@ -394,18 +496,20 @@
           <td class="vtext">DDO</td><td class="colon">:</td>
           <td>
             {% if slug == 'approve_receipt_challan' %}
-            <select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select>
+            <select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select><input type="hidden" name="ddo_id" value="{{ default_ddo_id }}">
+            {% elif slug == 'post_receipt_challan' %}
+            <select name="ddo_id" id="rcpDdo" class="dropdown w-250" onchange="loadOpsDepts('rcpDdo','rcpDept','rcpSec')"><option value="">--Select DDO--</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
             {% else %}
-            <select name="ddo_id" class="dropdown w-250"><option value="">--Select DDO--</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+            <select name="ddo_id" id="rcpDdo" class="dropdown w-250" onchange="loadOpsDepts('rcpDdo','rcpDept','rcpSec')">{% if default_ddo_id == 'VC-37' %}<option value="">--Select DDO--</option>{% endif %}{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id') == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
             {% endif %}
           </td>
           <td class="vtext">Fee Type</td><td class="colon">:</td>
-          <td><select name="fee_id" class="dropdown w-200"><option value="">--Select Fee Type--</option>{% for ft in fee_types %}<option value="{{ ft.id }}">{{ ft.name }}</option>{% endfor %}</select></td>
+          <td><select name="fee_id" class="dropdown w-200"><option value="">--Select Fee Type--</option>{% for ft in fee_types %}<option value="{{ ft.id }}" {% if filters.get('fee_id') == ft.id|string %}selected{% endif %}>{{ ft.name }}</option>{% endfor %}</select></td>
         </tr>
         {% if slug != 'verify_receipt_challan' %}
         <tr>
-          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for dp in depts %}<option value="{{ dp.id }}">{{ dp.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Section</td><td class="colon">:</td><td><select name="section_id" class="dropdown w-200"><option value="">-- Select Section --</option></select></td>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td><td><select name="dept_id" id="rcpDept" class="dropdown w-250" {% if slug != 'post_receipt_challan' %}required{% endif %} onchange="loadOpsSections('rcpDept','rcpSec')"><option value="">-- Select Department --</option>{% for dp in depts %}<option value="{{ dp.id }}" {% if filters.get('dept_id') == dp.id %}selected{% endif %}>{{ dp.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Section</td><td class="colon">:</td><td><select name="section_id" id="rcpSec" class="dropdown w-200"><option value="">-- Select Section --</option>{% for s in sections %}<option value="{{ s.id }}" {% if filters.get('section_id') == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">{{ 'Challan No.' if slug == 'approve_receipt_challan' else 'Excel No.' }}</td><td class="colon">:</td>
@@ -426,24 +530,222 @@
     {% if searched %}
     <form method="POST">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      {% if rows %}<div style="margin:6px 0;"><button type="submit" class="button-common">APPROVE SELECTED</button></div>{% endif %}
+      {% if rows and page_rights.update %}
+      <div style="margin:6px 0; display:flex; gap:6px;">
+        <button type="submit" name="rc_action" value="APPROVE" class="button-common">APPROVE SELECTED</button>
+        <button type="submit" name="rc_action" value="REJECT" class="button-common" style="background:#c62828; border-color:#b71c1c;" onclick="return confirm('Reject selected receipt challan(s)?');">REJECT SELECTED</button>
+      </div>
+      {% endif %}
       <table class="table-grid-view" width="100%">
-        <thead><tr class="header-style"><th width="3%"><input type="checkbox" onclick="document.querySelectorAll('.ochk').forEach(c=>c.checked=this.checked)"></th><th>S.No.</th><th>Challan No.</th><th>Date</th><th>DDO</th><th>Fee Type</th><th>Amount (Rs.)</th><th>Status</th></tr></thead>
-        <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td><input type="checkbox" class="ochk" name="challan_ids" value="{{ r.id }}"></td><td>{{ loop.index }}</td><td><b>{{ r.challan_no }}</b></td><td>{{ r.challan_date or '-' }}</td><td align="left">{{ r.ddo_name }}</td><td>{{ r.fee_type }}</td><td align="right"><b>{{ '%.2f'|format(r.total_amt or 0) }}</b></td><td>{{ 'Approved' if r.is_approved else 'Pending' }}</td></tr>{% else %}<tr><td colspan="8" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}</tbody>
+        <thead><tr class="header-style"><th width="3%"><input type="checkbox" onclick="document.querySelectorAll('.ochk').forEach(c=>c.checked=this.checked)"></th><th>S.No.</th><th>Challan No.</th><th>Date</th><th>DDO</th><th>Department</th><th>Fee Type</th><th>Fund / Scheme</th><th>Amount (Rs.)</th><th>Status</th></tr></thead>
+        <tbody>{% for r in rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td><input type="checkbox" class="ochk" name="challan_ids" value="{{ r.id }}"></td><td>{{ loop.index }}</td><td><b>{{ r.challan_no }}</b></td><td>{{ r.challan_date or '-' }}</td><td align="left">{{ r.ddo_name }}</td><td align="left">{{ r.dept_name or '-' }}</td><td>{{ r.fee_type }}</td><td align="left">{{ r.fund_type }} {{ r.scheme_name }}</td><td align="right"><b>{{ '%.2f'|format(r.total_amt or 0) }}</b></td><td>Pending</td></tr>{% else %}<tr><td colspan="10" align="center" style="padding:10px; color:#c62828;">No Record Found!</td></tr>{% endfor %}</tbody>
       </table>
     </form>
     {% endif %}
     <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Approved Receipt Challan(s)</span></div>
+    {% if searched %}
+    <table class="table-grid-view" width="100%">
+      <thead><tr class="header-style"><th>S.No.</th><th>Challan No.</th><th>Date</th><th>DDO</th><th>Department</th><th>Fee Type</th><th>Fund / Scheme</th><th>Amount (Rs.)</th><th>Voucher</th><th>Status</th></tr></thead>
+      <tbody>{% for r in approved_rc_rows %}<tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center"><td>{{ loop.index }}</td><td><b>{{ r.challan_no }}</b></td><td>{{ r.challan_date or '-' }}</td><td align="left">{{ r.ddo_name }}</td><td align="left">{{ r.dept_name or '-' }}</td><td>{{ r.fee_type }}</td><td align="left">{{ r.fund_type }} {{ r.scheme_name }}</td><td align="right"><b>{{ '%.2f'|format(r.total_amt or 0) }}</b></td><td>{{ r.voucher_id or '-' }}</td><td>Approved</td></tr>{% else %}<tr><td colspan="10" align="center" style="padding:10px; color:#c62828;">No Record Found!</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
     {% elif slug == 'post_receipt_challan' %}
+    {# ===== 7-COLUMN UNPOSTED RECEIPT CHALLAN SEARCH GRID (EXACT LIVE MATCH) ===== #}
+    {% if searched or post_detail %}
+    <div style="margin-top:12px; max-height:360px; overflow-y:auto;">
+      <table class="table-grid-view" width="100%">
+        <thead>
+          <tr class="header-style">
+            <th width="5%">S.No.</th>
+            <th>DDO</th>
+            <th width="16%">Fee Type</th>
+            <th width="14%">ExcelNo</th>
+            <th width="10%">Date</th>
+            <th width="12%">Total Amount</th>
+            <th width="10%">Post</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" {% if post_detail and post_detail.mst.id == r.id %}style="background:#d9edf7;"{% endif %}>
+            <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
+            <td align="left">{{ r.ddo_name }}</td>
+            <td>{{ r.fee_type }}</td>
+            <td><b>{{ r.challan_no }}</b></td>
+            <td>{{ r.challan_date or '-' }}</td>
+            <td align="right">{{ '%.2f'|format(r.total_amt or 0) }}</td>
+            <td>
+              <a href="{{ url_for('accounts.ops_page', slug='post_receipt_challan', searched='1', from_date=filters.get('from_date',''), to_date=filters.get('to_date',''), ddo_id=filters.get('ddo_id',''), fee_id=filters.get('fee_id',''), dept_id=filters.get('dept_id',''), section_id=filters.get('section_id',''), q=filters.get('q',''), page=pagination.page, view_id=r.id) }}" style="color:#1565c0; font-weight:bold; text-decoration:underline;">View Details</a>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" align="center" style="padding:10px; color:#c62828;">No Record found</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    {% endif %}
+
+    {# ===== OPENED POSTING DETAIL PANEL (ON CLICKING VIEW DETAILS) ===== #}
+    {% if post_detail %}
+    <form method="POST" style="margin-top:14px; padding-top:8px; border-top:2px solid #c5d6c5;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="challan_id" value="{{ post_detail.mst.id }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td width="34%"><select class="dropdown w-250" disabled><option selected>{{ post_detail.mst.fund_name or '--Select Fund Type--' }}</option></select></td>
+          <td class="vtext" width="16%">Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td><select class="dropdown w-250" disabled><option selected>{{ post_detail.mst.scheme_name or '-- Select Scheme --' }}</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Cash/Bank Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="bank_ledger_id" class="dropdown w-250" required>
+              <option value="">--Select Cash/Bank Name--</option>
+              {% for cb in cash_bank_ledgers %}<option value="{{ cb.id }}">{{ cb.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Manual No.</td><td class="colon">:</td>
+          <td><input type="text" name="manual_no" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Narration <span class="required">*</span></td><td class="colon">:</td>
+          <td><textarea name="narration" rows="2" class="textbox w-250" required></textarea></td>
+          <td class="vtext">Receipt No.</td><td class="colon">:</td>
+          <td><span>{{ post_detail.mst.voucher_id or '' }}</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Voucher Date <span class="required">*</span></td><td class="colon">:</td>
+          <td colspan="4">
+            <input type="text" id="rcPostVdt" name="voucher_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required>
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rcPostVdt'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+      </table>
+
+      <table class="table-grid-view" width="100%" style="margin-top:10px;">
+        <thead>
+          <tr class="header-style">
+            <th width="6%">S.No.</th>
+            <th width="25%">Cr Amount</th>
+            <th>Cr. Ledger Name</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for cr in post_detail.cr_rows %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td>
+            <td align="left">{{ '%.2f'|format(cr.amount or 0) }}</td>
+            <td align="left">{{ cr.ledger_name }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" align="center">No Credit Ledgers Found</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <div class="tablesubheading" style="margin-top:12px;"><span class="subheadingborderbottom">List of Uploaded Files</span></div>
+      {% if post_detail.files %}
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style"><th width="6%">S.No.</th><th>File Name</th></tr></thead>
+        <tbody>{% for f in post_detail.files %}<tr class="item-style"><td align="center">{{ loop.index }}</td><td>{{ f.name }}</td></tr>{% endfor %}</tbody>
+      </table>
+      {% else %}
+      <div style="text-align:center; padding:8px; font-size:12px;">No files have been Uploaded</div>
+      {% endif %}
+
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Instrument Details</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead>
+          <tr class="header-style">
+            <th width="5%">S.No.</th>
+            <th width="14%">Payment Mode</th>
+            <th width="13%">Instrument No.</th>
+            <th width="13%">Instrument Date</th>
+            <th width="18%">Instrument Bank Name</th>
+            <th width="12%">Amount</th>
+            <th>In Favour of</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ins in post_detail.instruments %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td>
+            <td>{{ ins.pay_mode }}</td>
+            <td>{{ ins.inst_no }}</td>
+            <td>{{ ins.inst_date or '' }}</td>
+            <td align="left">{{ ins.bank_name }}</td>
+            <td align="right">{{ '%.2f'|format(ins.amount or 0) }}</td>
+            <td align="left">{{ ins.in_favour_of }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" align="center">No Instrument Details Found</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div style="text-align:right; font-weight:bold; font-size:12px; margin-top:6px;">
+        Total Amount &nbsp;:&nbsp;&nbsp; {{ '%.2f'|format(post_detail.total_amt or 0) }}
+      </div>
+      <div style="margin-top:10px;">
+        <button type="submit" class="button-common">Save</button>
+        <a href="{{ url_for('accounts.ops_page', slug='post_receipt_challan', searched='1', from_date=filters.get('from_date',''), to_date=filters.get('to_date',''), ddo_id=filters.get('ddo_id',''), fee_id=filters.get('fee_id',''), dept_id=filters.get('dept_id',''), section_id=filters.get('section_id',''), q=filters.get('q','')) }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+      </div>
+    </form>
+    {% endif %}
+
+    {# ===== COLLAPSIBLE SHOW SEARCH -> SEARCH RECEIPT VOUCHER (EXACT LIVE MATCH) ===== #}
     <div style="margin-top:12px;">
-      <a href="javascript:void(0)" id="rcPostToggle" onclick="const b=document.getElementById('rcPostSearch'); const s=b.style.display==='none'; b.style.display=s?'block':'none'; this.textContent=s?'Hide Search':'Show Search';" style="color:#1565c0; font-weight:bold; font-size:12px; text-decoration:underline;">Show Search</a>
-      <div id="rcPostSearch" style="display:none; margin-top:8px;">
+      <a href="javascript:void(0)" id="rcPostToggle" onclick="const b=document.getElementById('rcPostSearch'); const s=b.style.display==='none'; b.style.display=s?'block':'none'; this.textContent=s?'Hide Search':'Show Search';" style="color:#1565c0; font-weight:bold; font-size:12px; text-decoration:underline;">{{ 'Hide Search' if rv_searched else 'Show Search' }}</a>
+      <div id="rcPostSearch" style="display:{{ 'block' if rv_searched else 'none' }}; margin-top:8px;">
         <div class="tablesubheading"><span class="subheadingborderbottom">Search Receipt Voucher</span></div>
-        <table class="form-table" width="100%">
-          <tr><td class="vtext" width="16%">From Date</td><td class="colon">:</td><td width="34%"><input type="text" class="textbox datepicker w-150"></td><td class="vtext" width="16%">To Date</td><td class="colon">:</td><td><input type="text" class="textbox datepicker w-150"></td></tr>
-          <tr><td class="vtext">Voucher No.</td><td class="colon">:</td><td><input type="text" class="textbox w-200"></td><td class="vtext">Manual Voucher No.</td><td class="colon">:</td><td><input type="text" class="textbox w-200"></td></tr>
-          <tr><td class="vtext">Amount</td><td class="colon">:</td><td colspan="4"><input type="text" class="textbox w-150"> <button type="button" class="button-common" style="margin-left:8px;">SEARCH</button></td></tr>
+        <form method="GET">
+          <input type="hidden" name="rv_searched" value="1">
+          <table class="form-table" width="100%">
+            <tr>
+              <td class="vtext" width="16%">From Date</td><td class="colon">:</td>
+              <td width="34%"><input type="text" id="rvFrom" name="rv_from" value="{{ filters.get('rv_from', fy.start_dmy) }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rvFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+              <td class="vtext" width="16%">To Date</td><td class="colon">:</td>
+              <td><input type="text" id="rvTo" name="rv_to" value="{{ filters.get('rv_to', fy.end_dmy) }}" class="textbox datepicker w-150"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rvTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+            </tr>
+            <tr>
+              <td class="vtext">Voucher No.</td><td class="colon">:</td><td><input type="text" name="rv_vno" value="{{ filters.get('rv_vno','') }}" class="textbox w-200"></td>
+              <td class="vtext">Manual Voucher No.</td><td class="colon">:</td><td><input type="text" name="rv_manual_vno" value="{{ filters.get('rv_manual_vno','') }}" class="textbox w-200"></td>
+            </tr>
+            <tr>
+              <td class="vtext">Amount</td><td class="colon">:</td>
+              <td colspan="4"><input type="text" name="rv_amount" value="{{ filters.get('rv_amount','') }}" class="textbox w-150"></td>
+            </tr>
+            <tr>
+              <td colspan="2"></td>
+              <td colspan="4" style="padding-top:6px;">
+                <input type="submit" value="SEARCH" class="button-common">
+                <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+              </td>
+            </tr>
+          </table>
+        </form>
+        {% if rv_searched %}
+        {% if rv_msg %}
+        <div style="margin-top:8px; padding:6px 10px; color:#c62828; font-weight:bold; font-size:12px;">{{ rv_msg }}</div>
+        {% endif %}
+        {% if rv_rows %}
+        <table class="table-grid-view" width="100%" style="margin-top:8px;">
+          <thead><tr class="header-style"><th width="5%">S.No.</th><th>Voucher No.</th><th>Manual Voucher No.</th><th>Voucher Date</th><th>Scheme</th><th>Narration</th><th>Amount</th><th width="8%">Print</th></tr></thead>
+          <tbody>
+            {% for vr in rv_rows %}
+            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+              <td>{{ loop.index }}</td><td><b>{{ vr.voucher_no }}</b></td><td>{{ vr.manual_vno or '' }}</td><td>{{ vr.voucher_date or '-' }}</td>
+              <td align="left">{{ vr.scheme_name }}</td><td align="left">{{ (vr.narration or '')[:80] }}</td>
+              <td align="right"><b>{{ '%.2f'|format(vr.amount or 0) }}</b></td>
+              <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=vr.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"> Print</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
         </table>
+        {% endif %}
+        {% endif %}
       </div>
     </div>
     {% elif searched %}
@@ -479,6 +781,106 @@
 </div>
 
 <script>
+function loadOpsSchemes(fundId, schId, placeholder) {
+  const f = document.getElementById(fundId)?.value || '', sc = document.getElementById(schId);
+  if (!sc) return;
+  sc.textContent = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = placeholder || '--Select Scheme--'; sc.appendChild(o0);
+  if (!f) return;
+  fetch('/accounts/api/schemes?fund_id=' + encodeURIComponent(f)).then(r => r.json()).then(list => {
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sc.appendChild(o); });
+  });
+}
+function loadOpsDepts(ddoId, deptId, secId) {
+  const ddo = document.getElementById(ddoId)?.value || '', dep = document.getElementById(deptId);
+  if (!dep) return;
+  dep.textContent = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Department --'; dep.appendChild(o0);
+  if (secId) {
+    const sec = document.getElementById(secId);
+    if (sec) { sec.textContent = ''; const s0 = document.createElement('option'); s0.value = ''; s0.textContent = '-- Select Section --'; sec.appendChild(s0); }
+  }
+  if (!ddo) return;
+  fetch('/accounts/api/departments?ddo_id=' + encodeURIComponent(ddo)).then(r => r.json()).then(list => {
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; dep.appendChild(o); });
+  });
+}
+function loadOpsSections(deptId, secId) {
+  const dep = document.getElementById(deptId)?.value || '', sec = document.getElementById(secId);
+  if (!sec) return;
+  sec.textContent = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Section --'; sec.appendChild(o0);
+  if (!dep) return;
+  fetch('/accounts/api/sections?dept_id=' + encodeURIComponent(dep)).then(r => r.json()).then(list => {
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sec.appendChild(o); });
+  });
+}
+function loadOpsSectors(ddoId, secId) {
+  const ddo = document.getElementById(ddoId)?.value || '', sec = document.getElementById(secId);
+  if (!sec) return;
+  fetch('/accounts/api/sectors?ddo_id=' + encodeURIComponent(ddo)).then(r => r.json()).then(list => {
+    sec.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Sub-Department--'; sec.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sec.appendChild(o); });
+  });
+}
+function rcToggleChq(sel) {
+  const tr = sel.closest('tr'), chq = tr ? tr.querySelector('.rc-chq') : null;
+  if (!chq) return;
+  const isCash = (String(sel.value) === '4');
+  chq.disabled = isCash;
+  if (isCash) chq.value = '';
+}
+function rcCalcRow(inp) {
+  const tr = inp.closest('tr'); if (!tr) return;
+  const q = parseFloat(tr.querySelector('.rc-qty')?.value || '') || 0;
+  const r = parseFloat(tr.querySelector('.rc-rate')?.value || '') || 0;
+  const amtEl = tr.querySelector('.rc-amt');
+  if (amtEl && (q > 0 || r > 0)) amtEl.value = (q * r).toFixed(2);
+  rcCalcGst(inp);
+}
+function rcCalcGst(inp) {
+  const tr = inp.closest('tr'); if (!tr) return;
+  const amt = parseFloat(tr.querySelector('.rc-amt')?.value || '') || 0;
+  const sg = parseFloat(tr.querySelector('.rc-sgst')?.value || '') || 0;
+  const cg = parseFloat(tr.querySelector('.rc-cgst')?.value || '') || 0;
+  const ig = parseFloat(tr.querySelector('.rc-igst')?.value || '') || 0;
+  const tgst = sg + cg + ig;
+  const tgstEl = tr.querySelector('.rc-tgst');
+  const grEl = tr.querySelector('.rc-gross');
+  if (tgstEl) tgstEl.value = (tgst > 0 || sg > 0 || cg > 0 || ig > 0) ? tgst.toFixed(2) : '';
+  if (grEl) grEl.value = (amt > 0 || tgst > 0) ? (amt + tgst).toFixed(2) : '';
+  rcCalcTotal();
+}
+function rcCalcTotal() {
+  let tot = 0;
+  document.querySelectorAll('#gvRC_Details tbody tr').forEach(tr => {
+    const gr = parseFloat(tr.querySelector('.rc-gross')?.value || '');
+    const amt = parseFloat(tr.querySelector('.rc-amt')?.value || '');
+    if (!isNaN(gr) && gr > 0) tot += gr;
+    else if (!isNaN(amt) && amt > 0) tot += amt;
+  });
+  const el = document.getElementById('rcTotalAmount');
+  if (el) el.textContent = tot.toFixed(2);
+}
+function rcAddMore(btn) {
+  const tr = btn.closest('tr'), tb = tr ? tr.parentElement : null;
+  if (!tr || !tb) return;
+  const clone = tr.cloneNode(true);
+  clone.querySelectorAll('input[type="text"]').forEach(i => { i.value = ''; });
+  const pm = clone.querySelector('.rc-pm'); if (pm) pm.value = '4';
+  const chq = clone.querySelector('.rc-chq'); if (chq) { chq.disabled = true; chq.value = ''; }
+  tr.after(clone);
+  const dtInp = clone.querySelector('.rc-dt');
+  if (dtInp && typeof flatpickr === 'function') {
+    dtInp.classList.remove('flatpickr-input');
+    flatpickr(dtInp, { dateFormat: 'd/m/Y', allowInput: true });
+  }
+  Array.from(tb.rows).forEach((row, idx) => {
+    const sno = row.querySelector('.rc-sno'); if (sno) sno.textContent = String(idx + 1);
+    row.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+  });
+}
 function addBrsLine() {
   const tb = document.querySelector('#brsLineTbl tbody'); if (!tb) return;
   const tr = document.createElement('tr'); tr.className = 'item-style'; tr.align = 'center';

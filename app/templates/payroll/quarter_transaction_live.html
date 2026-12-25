@@ -13,12 +13,13 @@
                 <tr>
                     <td class="vtext" width="18%">DDO</td><td class="colon" width="1%">:</td>
                     <td class="required" width="31%">
-                        <select name="ddo_id" id="qt_ddo_id" class="dropdown w-250" required>
+                        <select name="ddo_id" id="qt_ddo_id" class="dropdown w-250" {% if ddo_locked %}disabled{% else %}required{% endif %}>
                             <option value="">-- Select DDO --</option>
                             {% for d in lookups.ddos %}
                             <option value="{{ d.id }}" {% if ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if ddo_locked %}<input type="hidden" name="ddo_id" value="{{ ddo_id }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext" width="18%">Employee Code</td><td class="colon" width="1%">:</td>

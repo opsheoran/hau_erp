@@ -1,9 +1,9 @@
-from flask import render_template, session, redirect, url_for, flash
+from flask import render_template, session, redirect, url_for, flash, request
 from app.blueprints.student_portal import student_portal_bp, student_login_required
 from app.db import DB
 
 
-@student_portal_bp.route('/online_fee_payment')
+@student_portal_bp.route('/online_fee_payment', methods=['GET', 'POST'])
 @student_login_required
 def online_fee_payment():
     student_id = session.get('student_id')
@@ -11,7 +11,7 @@ def online_fee_payment():
     student = DB.fetch_one("""
         SELECT S.fullname, S.enrollmentno, S.AdmissionNo,
                D.degreename, B.Branchname AS branchname,
-               SM.semester_roman, S.fk_curr_session, S.fk_collegeid,
+               SM.semester_roman, DC.fk_semesterid, S.fk_curr_session, S.fk_collegeid,
                S.fk_degreeid, ISNULL(S.fk_seattypeid, 0) AS fk_seattypeid,
                SESS.sessionname
         FROM SMS_Student_Mst S
@@ -27,54 +27,60 @@ def online_fee_payment():
         flash('Student details not found.', 'danger')
         return redirect(url_for('student_portal.dashboard'))
 
-    # Online payments made (PayMode = 'O')
-    online_receipts = []
-    try:
-        online_receipts = DB.fetch_all("""
-            SELECT
-                FC.Pk_colId, FC.ReceptNo,
-                FC.Paydate, ISNULL(FC.Payamt, 0) AS Payamt,
-                ISNULL(FC.Dueamt, 0) AS Dueamt,
-                ISNULL(FC.TotalLateFine, 0) AS TotalLateFine,
-                ISNULL(SESS.sessionname, '') AS sessionname,
-                ISNULL(SEM.semester_roman, '') AS semester
-            FROM FMS_Feecollection_Mst FC
-            LEFT JOIN SMS_AcademicSession_Mst SESS ON FC.CsessionId = SESS.pk_sessionid
-            LEFT JOIN SMS_Semester_Mst SEM ON FC.SemesterId = SEM.pk_semesterid
-            WHERE FC.Fk_Sid = ? AND FC.PayMode = 'O' AND ISNULL(FC.Iscancel,0) = 0
-            ORDER BY FC.Paydate DESC
-        """, [student_id])
-    except Exception:
-        pass
+    is_hosteller = (request.form.get('ishostel') == '1') or (request.args.get('ishostel') == '1')
 
-    # Fee structure for student's degree/session (what they are supposed to pay)
-    fee_structure = []
+    # Calculate unpaid current-semester fees from FMS_FeeStructure_Dtls minus paid in FMS_Feecollection_Mst
+    sem_fee = 0.0
+    hostel_fee = 0.0
+    exam_fee = 0.0
+    fee_heads = []
     try:
-        if student.get('fk_degreeid') and student.get('fk_curr_session'):
-            fee_structure = DB.fetch_all("""
-                SELECT
-                    FH.HeadName,
-                    ISNULL(FT.FeeType,'') AS FeeType,
-                    ISNULL(SD.Amount, 0) AS Amount,
-                    SEM.semester_roman AS semester
+        if student.get('fk_degreeid') and student.get('fk_curr_session') and student.get('fk_semesterid'):
+            paid_curr = DB.fetch_scalar("""
+                SELECT ISNULL(SUM(ISNULL(Payamt, 0)), 0)
+                FROM FMS_Feecollection_Mst
+                WHERE Fk_Sid = ? AND CsessionId = ? AND SemesterId = ? AND ISNULL(Iscancel, 0) = 0
+            """, [student_id, student['fk_curr_session'], student['fk_semesterid']]) or 0
+            rows = DB.fetch_all("""
+                SELECT FH.HeadName, ISNULL(FT.FeeType, '') AS FeeType, ISNULL(SD.Amount, 0) AS Amount
                 FROM FMS_FeeStructure_Mst FS
                 INNER JOIN FMS_FeeStructure_Dtls SD ON FS.Pk_stid = SD.Fk_stId
                 INNER JOIN FMS_FeeHead_Mst FH ON SD.Headid = FH.Pk_headid
                 LEFT JOIN FMS_FeeType_Mst FT ON FH.fk_FeeTypeid = FT.Pk_FeeTypeid
-                LEFT JOIN SMS_Semester_Mst SEM ON SD.SemestereId = SEM.pk_semesterid
-                WHERE FS.DegreeId = ? AND FS.SsessionId = ?
-                  AND ISNULL(FH.IsActive, 1) = 1
-                  AND SD.Amount > 0
-                ORDER BY SEM.semesterorder, FH.ReportOrder, FH.HeadName
-            """, [student['fk_degreeid'], student['fk_curr_session']])
+                WHERE FS.DegreeId = ? AND FS.SsessionId = ? AND SD.SemestereId = ?
+                  AND ISNULL(FH.IsActive, 1) = 1 AND SD.Amount > 0
+                ORDER BY FH.ReportOrder, FH.HeadName
+            """, [student['fk_degreeid'], student['fk_curr_session'], student['fk_semesterid']])
+            if float(paid_curr) <= 0 and rows:
+                fee_heads = rows
+                for r in rows:
+                    amt = float(r['Amount'] or 0)
+                    hname = (r['HeadName'] or '').lower()
+                    if 'hostel' in hname:
+                        hostel_fee += amt
+                    else:
+                        sem_fee += amt
     except Exception:
         pass
 
-    # Total paid online so far
-    total_online_paid = sum(float(r['Payamt'] or 0) for r in online_receipts)
+    displayed_sem_fee = sem_fee + (hostel_fee if is_hosteller else 0.0)
+    total_fees = exam_fee + displayed_sem_fee
 
-    return render_template('student_portal/online_fee_payment.html',
-                           student=student,
-                           online_receipts=online_receipts,
-                           fee_structure=fee_structure,
-                           total_online_paid=total_online_paid)
+    if request.method == 'POST':
+        if total_fees <= 0:
+            flash('No pending fees due for online payment in the current semester.', 'info')
+        else:
+            flash(f'Online payment request of Rs. {total_fees:,.0f} is ready. Please complete payment through the University Payment Gateway.', 'info')
+        return redirect(url_for('student_portal.online_fee_payment', ishostel='1' if is_hosteller else '0'))
+
+    return render_template(
+        'student_portal/online_fee_payment.html',
+        student=student,
+        is_hosteller=is_hosteller,
+        exam_fee=exam_fee,
+        sem_fee=sem_fee,
+        hostel_fee=hostel_fee,
+        displayed_sem_fee=displayed_sem_fee,
+        total_fees=total_fees,
+        fee_heads=fee_heads,
+    )

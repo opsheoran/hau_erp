@@ -1,244 +1,142 @@
 {% extends "student_portal/base.html" %}
-{% block title %}Fee Details{% endblock %}
-
+{% block title %}Fee Details - CCS HAU Portal{% endblock %}
 {% block extra_css %}
 <style>
-.sp-heading { font-size:15px; font-weight:700; color:#1b3a5c; background:#dce8f5; border:1px solid #b8cde3; padding:7px 12px; border-radius:4px; margin-bottom:16px; }
-
-/* Summary cards */
-.summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:20px; }
-.sum-card { background:#fff; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.06); padding:14px; text-align:center; }
-.sum-card .sum-label { font-size:11px; color:#888; margin-bottom:6px; font-weight:500; text-transform:uppercase; letter-spacing:.4px; }
-.sum-card .sum-val   { font-size:19px; font-weight:700; }
-.sum-card.due  .sum-val { color:#e67e22; }
-.sum-card.paid .sum-val { color:#2ecc71; }
-.sum-card.exemp .sum-val{ color:#3498db; }
-.sum-card.fine .sum-val { color:#e74c3c; }
-.sum-card.bal  .sum-val { color:#8e44ad; }
-
-/* Table */
-.tbl-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-.sp-table { width:100%; border-collapse:collapse; font-size:13px; min-width:720px; }
-.sp-table thead th { background:#efefef; color:#333333; padding:9px 10px; text-align:left; white-space:nowrap; }
-.sp-table tbody tr.data-row { cursor:pointer; }
-.sp-table tbody tr.data-row:hover td { background:#f0f7ef; }
-.sp-table tbody td { padding:9px 10px; border-bottom:1px solid #eee; vertical-align:middle; }
-.sp-table tbody tr.cancelled td { color:#aaa; text-decoration:line-through; }
-.sp-table tbody tr.breakdown-row { cursor:default; background:#f9f9f9; }
-.sp-table tbody tr.breakdown-row:hover td { background:#f9f9f9; }
-.sp-table tbody tr.breakdown-row td { padding:0; border-bottom:2px solid #2d5a27; }
-
-/* Inner breakdown table */
-.inner-table { width:100%; border-collapse:collapse; font-size:12px; }
-.inner-table th { background:#e8f5e9; color:#2d5a27; padding:7px 10px; text-align:left; }
-.inner-table td { padding:7px 10px; border-bottom:1px solid #e0e0e0; }
-.inner-table tr:last-child td { border-bottom:none; }
-.inner-table tfoot td { background:#f0f7ef; font-weight:600; }
-
-/* Badges */
-.badge-mode { display:inline-block; font-size:11px; padding:2px 8px; border-radius:10px; background:#e3f2fd; color:#1565c0; }
-.badge-mode.cash   { background:#fff3e0; color:#e65100; }
-.badge-mode.draft  { background:#f3e5f5; color:#6a1b9a; }
-.badge-mode.neft   { background:#e8f5e9; color:#2e7d32; }
-.badge-cancel { display:inline-block; font-size:11px; padding:2px 8px; border-radius:10px; background:#ffebee; color:#c62828; }
-.arrow-icon { font-size:10px; color:#888; margin-left:4px; transition:transform .2s; }
-
-/* Buttons */
-.btn-dl { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:5px 12px; border-radius:4px; text-decoration:none; border:none; cursor:pointer; white-space:nowrap; }
-.btn-dl-green { background:#2d5a27; color:#fff; }
-.btn-dl-green:hover { background:#1e3d1a; color:#fff; }
-.btn-dl-blue  { background:#1565c0; color:#fff; }
-.btn-dl-blue:hover  { background:#0d47a1; color:#fff; }
-.sp-card { background:#fff; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:20px; margin-bottom:20px; }
-.no-data { text-align:center; color:#888; padding:40px 20px; font-size:14px; }
-
-@media (max-width:600px) { .sum-card .sum-val { font-size:15px; } }
+.fd-wrap{border:1px solid #c9d8d8;border-radius:3px;background:#fff;padding:16px 18px}
+.fd-banner{background:#014d4e;color:#fff;padding:9px 14px;font-size:16px;font-weight:600;border-radius:3px;margin-bottom:12px}
+.fd-topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 12px;background:#f5fafa;border:1px solid #d5e3e3;border-radius:3px;margin-bottom:14px;font-size:13.5px}
+.fd-sub{background:#e9f2f2;color:#014d4e;border-left:4px solid #014d4e;padding:6px 10px;font-size:13.5px;font-weight:700;margin:16px 0 8px}
+.fd-legend{color:#c0392b;font-size:12px;line-height:1.5;margin-bottom:10px;font-weight:500}
+.fd-inner{width:100%;border-collapse:collapse;font-size:12px;background:#f9fcfc}
+.fd-inner th{background:#dcebeb;color:#014d4e;padding:5px 8px;text-align:left;border:1px solid #c6d8d8}
+.fd-inner td{padding:5px 8px;border:1px solid #d9e5e5}
 </style>
 {% endblock %}
-
 {% block content %}
-<div class="sp-heading"><i class="fas fa-receipt"></i> Fee Details</div>
+<div class="fd-wrap">
+  <div class="fd-banner">Fee Details</div>
 
-<!-- Student Info + Download Structure -->
-<div class="sp-card" style="padding:12px 16px; margin-bottom:16px;">
-  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-    <span style="font-size:13px; color:#555;">
-      <strong>Student:</strong> {{ student.fullname }}
-      &nbsp;|&nbsp;
-      <strong>Enrollment:</strong> {{ student.enrollmentno }}
-      &nbsp;|&nbsp;
-      <strong>Degree:</strong> {{ student.degreename or 'N/A' }}
-      &nbsp;|&nbsp;
-      <strong>Session:</strong> {{ student.sessionname or 'N/A' }}
-    </span>
-    {% if has_structure %}
-    <a href="{{ url_for('student_portal.download_fee_structure') }}" class="btn-dl btn-dl-green">
-      <i class="fas fa-download"></i> Download Fee Structure
-    </a>
-    {% endif %}
+  <div class="fd-topbar">
+    <div>
+      {% if has_structure %}
+      <a href="{{ url_for('student_portal.download_fee_structure') }}" target="_blank" style="color:#0b66c3; font-weight:600; text-decoration:underline;">
+        <i class="fas fa-download"></i> Download Fee Structure
+      </a>
+      {% else %}
+      <span style="color:#555;">Download Fee Structure</span>
+      {% endif %}
+    </div>
+    <div><strong>Extra Fee :</strong> {{ '%.0f'|format(summary.extra_fee) }}</div>
   </div>
-</div>
 
-{% if not receipts %}
-<div class="sp-card">
-  <div class="no-data"><i class="fas fa-info-circle"></i> No fee records found for your account.</div>
-</div>
-{% else %}
+  <div class="fd-sub" style="margin-top:0;">List of Fee Receipts</div>
+  <div class="fd-legend">
+    (C) stands for the cancelled Fee Receipts.<br>
+    (R) stands for the Refunded Fee Receipts.<br>
+    Rest are normal Fee Receipts.
+  </div>
 
-<!-- Summary -->
-<div class="summary-grid">
-  <div class="sum-card due">
-    <div class="sum-label">Total Due</div>
-    <div class="sum-val">₹{{ "%.0f"|format(summary.total_due) }}</div>
-  </div>
-  <div class="sum-card paid">
-    <div class="sum-label">Total Paid</div>
-    <div class="sum-val">₹{{ "%.0f"|format(summary.total_paid) }}</div>
-  </div>
-  <div class="sum-card exemp">
-    <div class="sum-label">Exemption</div>
-    <div class="sum-val">₹{{ "%.0f"|format(summary.total_exemp) }}</div>
-  </div>
-  <div class="sum-card fine">
-    <div class="sum-label">Late Fine</div>
-    <div class="sum-val">₹{{ "%.0f"|format(summary.total_fine) }}</div>
-  </div>
-  <div class="sum-card bal">
-    <div class="sum-label">Balance</div>
-    <div class="sum-val">₹{{ "%.0f"|format(summary.balance) }}</div>
-  </div>
-</div>
-
-<!-- Receipt List -->
-<div class="sp-card" style="padding:0; overflow:hidden;">
-  <div style="padding:12px 16px; background:#f5f5f5; border-bottom:1px solid #ddd; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-    <strong style="font-size:14px; color:#2d5a27;"><i class="fas fa-list"></i> Fee Receipts</strong>
-    <span style="font-size:12px; color:#888;">Click a row to expand · Download button for receipt PDF</span>
-  </div>
-  <div class="tbl-wrap">
-    <table class="sp-table">
+  <div style="overflow-x:auto;">
+    <table class="sp-table" style="width:100%;">
       <thead>
         <tr>
-          <th>#</th>
-          <th>Receipt No.</th>
-          <th>Date</th>
-          <th>Session</th>
-          <th>Sem.</th>
-          <th style="text-align:right;">Due (₹)</th>
-          <th style="text-align:right;">Paid (₹)</th>
-          <th style="text-align:right;">Exemp. (₹)</th>
-          <th style="text-align:right;">Fine (₹)</th>
-          <th>Mode</th>
-          <th>Status</th>
-          <th>Receipt PDF</th>
+          <th style="width:7%; text-align:center;">S.No.</th>
+          <th style="width:22%;">Receipt No.</th>
+          <th style="width:20%; text-align:center;">Receipt Date</th>
+          <th style="width:22%;">Student Name</th>
+          <th style="width:17%; text-align:center;">Admission No./Application ID</th>
+          <th style="width:12%; text-align:right;">Amount</th>
         </tr>
       </thead>
       <tbody>
         {% for r in receipts %}
-        <!-- Main data row -->
-        <tr class="data-row {{ 'cancelled' if r.cancelled else '' }}"
-            onclick="toggleBreakdown({{ r.id }})"
-            title="{{ 'Cancelled' if r.cancelled else 'Click to expand fee head breakdown' }}">
-          <td>{{ loop.index }}</td>
+        <tr {% if r.cancelled %}style="color:#888;"{% endif %}>
+          <td style="text-align:center;">{{ loop.index }}</td>
           <td>
-            <strong>{{ r.receipt_no }}</strong>
-            <i class="fas fa-chevron-down arrow-icon" id="arrow-{{ r.id }}"></i>
-          </td>
-          <td style="white-space:nowrap;">{{ r.date }}</td>
-          <td>{{ r.session }}</td>
-          <td>{{ r.semester }}</td>
-          <td style="text-align:right;">{{ "%.0f"|format(r.due) }}</td>
-          <td style="text-align:right; font-weight:600; color:#2ecc71;">{{ "%.0f"|format(r.paid) }}</td>
-          <td style="text-align:right;">{{ "%.0f"|format(r.exemp) }}</td>
-          <td style="text-align:right;">{{ "%.0f"|format(r.fine) }}</td>
-          <td>
-            <span class="badge-mode {{ 'cash' if r.mode=='Cash' else ('draft' if 'Draft' in r.mode else ('neft' if r.mode=='NEFT' else '')) }}">
-              {{ r.mode }}
-            </span>
-          </td>
-          <td>
-            {% if r.cancelled %}
-              <span class="badge-cancel">Cancelled</span>
-            {% else %}
-              <span style="color:#2ecc71; font-size:12px;"><i class="fas fa-check-circle"></i> Paid</span>
-            {% endif %}
-          </td>
-          <td onclick="event.stopPropagation()">
-            {% if not r.cancelled %}
-            <a href="{{ url_for('student_portal.download_receipt', col_id=r.id) }}"
-               class="btn-dl btn-dl-blue" title="Download Duplicate Receipt PDF">
-              <i class="fas fa-file-pdf"></i> PDF
-            </a>
-            {% endif %}
-          </td>
-        </tr>
-        <!-- Expandable breakdown row -->
-        <tr class="breakdown-row" id="breakdown-{{ r.id }}" style="display:none;">
-          <td colspan="12">
+            <a href="{{ url_for('student_portal.download_receipt', col_id=r.id) }}" target="_blank" style="color:#0b66c3; font-weight:600; text-decoration:underline;" title="Download Receipt PDF">{{ r.receipt_no }}</a>
             {% if r.heads %}
-            <table class="inner-table">
-              <thead>
-                <tr>
-                  <th>Fee Head</th>
-                  <th>Type</th>
-                  <th style="text-align:right;">Due (₹)</th>
-                  <th style="text-align:right;">Paid (₹)</th>
-                  <th style="text-align:right;">Exemp. (₹)</th>
-                  <th style="text-align:right;">Late Fine (₹)</th>
-                </tr>
-              </thead>
+            <a href="javascript:void(0)" onclick="toggleFeeHeads({{ r.id }})" title="View Head Breakdown" style="margin-left:6px; color:#014d4e; font-size:11px; text-decoration:none;">[+]</a>
+            {% endif %}
+          </td>
+          <td style="text-align:center;">{{ r.date }}</td>
+          <td>{{ student.fullname or '' }}</td>
+          <td style="text-align:center;">{{ student.enrollmentno or student.AdmissionNo or '' }}</td>
+          <td style="text-align:right; font-weight:600;">{{ '%.0f'|format(r.paid) }}</td>
+        </tr>
+        {% if r.heads %}
+        <tr id="fh-{{ r.id }}" style="display:none;">
+          <td colspan="6" style="padding:6px 12px; background:#f6fbfb;">
+            <table class="fd-inner">
+              <thead><tr><th>Fee Head</th><th>Type</th><th style="text-align:right;">Due</th><th style="text-align:right;">Paid</th><th style="text-align:right;">Exemp.</th><th style="text-align:right;">Late Fine</th></tr></thead>
               <tbody>
                 {% for h in r.heads %}
                 <tr>
                   <td>{{ h.HeadName }}</td>
-                  <td style="color:#888; font-size:11px;">{{ h.FeeType }}</td>
-                  <td style="text-align:right;">{{ "%.0f"|format(h.Dueamt) }}</td>
-                  <td style="text-align:right; font-weight:600;">{{ "%.0f"|format(h.Payamt) }}</td>
-                  <td style="text-align:right;">{{ "%.0f"|format(h.ExempAmt) }}</td>
-                  <td style="text-align:right;">{{ "%.0f"|format(h.LateFine) }}</td>
+                  <td>{{ h.FeeType }}</td>
+                  <td style="text-align:right;">{{ '%.0f'|format(h.Dueamt) }}</td>
+                  <td style="text-align:right;">{{ '%.0f'|format(h.Payamt) }}</td>
+                  <td style="text-align:right;">{{ '%.0f'|format(h.ExempAmt) }}</td>
+                  <td style="text-align:right;">{{ '%.0f'|format(h.LateFine) }}</td>
                 </tr>
                 {% endfor %}
               </tbody>
-              <tfoot>
-                <tr>
-                  <td colspan="2"><strong>Total</strong></td>
-                  <td style="text-align:right;"><strong>{{ "%.0f"|format(r.heads|sum(attribute='Dueamt')) }}</strong></td>
-                  <td style="text-align:right;"><strong>{{ "%.0f"|format(r.heads|sum(attribute='Payamt')) }}</strong></td>
-                  <td style="text-align:right;"><strong>{{ "%.0f"|format(r.heads|sum(attribute='ExempAmt')) }}</strong></td>
-                  <td style="text-align:right;"><strong>{{ "%.0f"|format(r.heads|sum(attribute='LateFine')) }}</strong></td>
-                </tr>
-              </tfoot>
             </table>
-            {% else %}
-            <div style="padding:12px 16px; color:#888; font-size:12px;"><i class="fas fa-info-circle"></i> No detailed breakdown available.</div>
-            {% endif %}
           </td>
         </tr>
+        {% endif %}
+        {% else %}
+        <tr><td colspan="6" style="text-align:center; color:#777; padding:14px;">No fee receipts found.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if receipts %}
+      <tfoot>
+        <tr style="background:#e9f2f2; font-weight:700;">
+          <td colspan="5" style="text-align:right; padding:8px 10px; border:1px solid #d5dfdf;">Total Amount</td>
+          <td style="text-align:right; padding:8px 10px; border:1px solid #d5dfdf; color:#014d4e;">{{ '%.0f'|format(summary.total_paid) }}</td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+
+  <div class="fd-sub">Online Transaction History</div>
+  <div style="overflow-x:auto;">
+    <table class="sp-table" style="width:100%;">
+      <thead>
+        <tr>
+          <th style="width:6%; text-align:center;">S.No.</th>
+          <th style="width:10%; text-align:center;">URN</th>
+          <th style="width:19%; text-align:center;">Initiate Time</th>
+          <th style="width:11%; text-align:right;">Amount</th>
+          <th style="width:20%;">Status</th>
+          <th style="width:19%; text-align:center;">Respond Time</th>
+          <th style="width:15%; text-align:center;">Payment Id</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in online_txns %}
+        <tr>
+          <td style="text-align:center;">{{ loop.index }}</td>
+          <td style="text-align:center;">{{ t.urn }}</td>
+          <td style="text-align:center;">{{ t.init_time }}</td>
+          <td style="text-align:right;">{{ '%.2f'|format(t.amt) }}</td>
+          <td style="font-weight:600; color:{{ '#27ae60' if 'success' in t.status|lower else '#c0392b' }};">{{ t.status }}</td>
+          <td style="text-align:center;">{{ t.resp_time }}</td>
+          <td style="text-align:center;">{{ t.payment_id }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center; color:#777; padding:12px;">No online transactions found.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
-{% endif %}
 {% endblock %}
-
 {% block extra_js %}
 <script>
-var openId = null;
-function toggleBreakdown(id) {
-    var br = document.getElementById('breakdown-' + id);
-    var arrow = document.getElementById('arrow-' + id);
-    if (!br) return;
-    if (openId && openId !== id) {
-        var prev = document.getElementById('breakdown-' + openId);
-        var prevArrow = document.getElementById('arrow-' + openId);
-        if (prev) prev.style.display = 'none';
-        if (prevArrow) prevArrow.style.transform = 'rotate(0deg)';
-    }
-    var isOpen = br.style.display !== 'none';
-    br.style.display = isOpen ? 'none' : 'table-row';
-    if (arrow) arrow.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(180deg)';
-    openId = isOpen ? null : id;
+function toggleFeeHeads(id) {
+  var row = document.getElementById('fh-' + id);
+  if (row) row.style.display = (row.style.display === 'none' ? 'table-row' : 'none');
 }
 </script>
 {% endblock %}

@@ -1627,13 +1627,28 @@ class LeaveModel:
     @staticmethod
     def get_employee_full_details(emp_id):
         query = """
-            SELECT E.pk_empid, E.empcode, E.manualempcode, E.empname, E.cell_number, E.fk_locid,
-                   ISNULL(D.designation, '') AS designation,
+            SELECT E.pk_empid, E.empcode, E.manualempcode, E.empname,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''),
+                       NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''),
+                       NULLIF(LTRIM(RTRIM(E.permanentcontactno)), ''),
+                       ''
+                   ) AS cell_number,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''),
+                       NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''),
+                       NULLIF(LTRIM(RTRIM(E.permanentcontactno)), ''),
+                       ''
+                   ) AS contact_no,
+                   E.fk_locid,
+                   ISNULL(PD.designation, ISNULL(D.designation, '')) AS designation,
                    ISNULL(DEPT.description, '') AS department,
                    ISNULL(L.locname, '') AS collegename,
                    ISNULL(DDO.Description, '') AS ddo_name
             FROM SAL_Employee_Mst E
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
             LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PD ON E.fk_pdesgid = PD.pk_desgid
             LEFT JOIN Department_Mst DEPT ON E.fk_deptid = DEPT.pk_deptid
             LEFT JOIN Location_Mst L ON E.fk_locid = L.pk_locid
             LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
@@ -2308,11 +2323,14 @@ class LeaveModel:
             SELECT R.pk_leavereqid as RequestID, E.empname as EmployeeName, E.empcode,
                    CASE WHEN ISNULL(R.IsShortLeave, 0) = 1 THEN (L.leavetype + ' (Short Leave)') ELSE L.leavetype END as LeaveType,
                    CONVERT(varchar, R.reqdate, 103) as RequestDate,
-                   CASE
-                       WHEN R.submitdate IS NOT NULL AND CONVERT(varchar(5), R.submitdate, 108) <> '00:00' THEN CONVERT(varchar(5), R.submitdate, 108)
-                       WHEN R.responsedate IS NOT NULL AND CONVERT(varchar(5), R.responsedate, 108) <> '00:00' THEN CONVERT(varchar(5), R.responsedate, 108)
-                       ELSE ISNULL(R.StartTime, '')
-                   END as RequestTime,
+                   COALESCE(
+                       (SELECT CONVERT(varchar(5), MIN(RD.reassigndate), 108) FROM SAL_Leave_Response_Dtls RD WHERE RD.fk_leavereqid = R.pk_leavereqid AND RD.reassigndate IS NOT NULL),
+                       CASE
+                           WHEN R.submitdate IS NOT NULL AND CONVERT(varchar(5), R.submitdate, 108) <> '00:00' THEN CONVERT(varchar(5), R.submitdate, 108)
+                           WHEN R.responsedate IS NOT NULL AND CONVERT(varchar(5), R.responsedate, 108) <> '00:00' THEN CONVERT(varchar(5), R.responsedate, 108)
+                           ELSE ISNULL(R.StartTime, '')
+                       END
+                   ) as RequestTime,
                    CONVERT(varchar, R.fromdate, 103) as FromDate,
                    CONVERT(varchar, R.todate, 103) as ToDate,
                    CASE WHEN R.Stationfromdate IS NULL OR R.Stationfromdate = '1900-01-01' THEN ''
@@ -2327,7 +2345,7 @@ class LeaveModel:
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             WHERE {where}
-            ORDER BY R.responsedate DESC, R.pk_leavereqid DESC
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, params), total
@@ -2349,8 +2367,12 @@ class LeaveModel:
         )
         query = f"""
             SELECT R.pk_leavereqid as RequestID, E.empname as EmployeeName, E.empcode,
-                   L.leavetype as LeaveType, CONVERT(varchar, R.reqdate, 103) as RequestDate,
-                   R.StartTime as RequestTime, CONVERT(varchar, R.fromdate, 103) as FromDate,
+                   CASE WHEN ISNULL(R.IsShortLeave, 0) = 1 THEN (L.leavetype + ' (Short Leave)') ELSE L.leavetype END as LeaveType,
+                   CONVERT(varchar, R.reqdate, 103) as RequestDate,
+                   COALESCE(
+                       (SELECT CONVERT(varchar(5), MIN(RD.reassigndate), 108) FROM SAL_Leave_Response_Dtls RD WHERE RD.fk_leavereqid = R.pk_leavereqid AND RD.reassigndate IS NOT NULL),
+                       ISNULL(R.StartTime, '')
+                   ) as RequestTime, CONVERT(varchar, R.fromdate, 103) as FromDate,
                    CONVERT(varchar, R.todate, 103) as ToDate, R.totalleavedays as Days,
                    R.contactno,
                    CONVERT(varchar, R.responsedate, 103) as ActionDate, R.reasonforleave as Reason,
@@ -2359,7 +2381,7 @@ class LeaveModel:
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             WHERE {where}
-            ORDER BY R.responsedate DESC
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, params), total
@@ -2369,31 +2391,34 @@ class LeaveModel:
         offset = (page - 1) * per_page
         total = DB.fetch_scalar(
             """
-            SELECT COUNT(*) FROM SAL_Leave_Request_Mst R
-            WHERE (R.recommendEmpCode = ? OR R.recommendEmpCode2 = ? OR R.recommendEmpCode3 = ?)
-              AND R.leavestatus IN ('A', 'R')
+            SELECT COUNT(DISTINCT R.pk_leavereqid)
+            FROM SAL_Leave_Response_Dtls D_me
+            INNER JOIN SAL_Leave_Request_Mst R ON D_me.fk_leavereqid = R.pk_leavereqid
+            INNER JOIN SAL_Leave_Response_Dtls D_lo ON D_lo.fk_leavereqid = R.pk_leavereqid AND D_lo.approvelevel < D_me.approvelevel
+            WHERE D_me.fk_approverid = ? AND D_lo.leavestatus IN ('A', 'R')
             """,
-            [emp_id, emp_id, emp_id],
+            [emp_id],
         )
         if total == 0:
             return [], 0
         rows = DB.fetch_all(
             f"""
-            SELECT R.pk_leavereqid as RequestID, E.empname as EmployeeName, L.leavetype as LeaveType,
+            SELECT DISTINCT R.pk_leavereqid as RequestID, E.empname as EmployeeName, L.leavetype as LeaveType,
                    CONVERT(varchar, R.reqdate, 103) as RequestDate,
                    CONVERT(varchar, R.fromdate, 103) as FromDate,
                    CONVERT(varchar, R.todate, 103) as ToDate, R.totalleavedays as Days,
-                   CASE WHEN R.leavestatus='A' THEN 'Approved' ELSE 'Rejected' END AS Status,
-                   R.contactno, R.reasonforleave AS Comments
-            FROM SAL_Leave_Request_Mst R
+                   CASE WHEN D_lo.leavestatus='A' THEN 'Approved' ELSE 'Rejected' END AS Status,
+                   R.contactno, ISNULL(D_lo.appcomments, '') AS Comments, R.reqdate
+            FROM SAL_Leave_Response_Dtls D_me
+            INNER JOIN SAL_Leave_Request_Mst R ON D_me.fk_leavereqid = R.pk_leavereqid
+            INNER JOIN SAL_Leave_Response_Dtls D_lo ON D_lo.fk_leavereqid = R.pk_leavereqid AND D_lo.approvelevel < D_me.approvelevel
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
-            WHERE (R.recommendEmpCode = ? OR R.recommendEmpCode2 = ? OR R.recommendEmpCode3 = ?)
-              AND R.leavestatus IN ('A', 'R')
-            ORDER BY R.responsedate DESC
+            WHERE D_me.fk_approverid = ? AND D_lo.leavestatus IN ('A', 'R')
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
             """,
-            [emp_id, emp_id, emp_id],
+            [emp_id],
         )
         return rows, total
 
@@ -2401,22 +2426,32 @@ class LeaveModel:
     def get_upper_level_stats(emp_id, page=1, per_page=10):
         offset = (page - 1) * per_page
         total = DB.fetch_scalar(
-            "SELECT COUNT(*) FROM SAL_Leave_Request_Mst WHERE fk_reportingto = ? AND leavestatus IN ('A','R')",
+            """
+            SELECT COUNT(DISTINCT R.pk_leavereqid)
+            FROM SAL_Leave_Response_Dtls D_me
+            INNER JOIN SAL_Leave_Request_Mst R ON D_me.fk_leavereqid = R.pk_leavereqid
+            INNER JOIN SAL_Leave_Response_Dtls D_up ON D_up.fk_leavereqid = R.pk_leavereqid AND D_up.approvelevel > D_me.approvelevel
+            WHERE D_me.fk_approverid = ? AND D_me.leavestatus = 'M' AND D_up.leavestatus IN ('A', 'R')
+            """,
             [emp_id],
         )
+        if total == 0:
+            return [], 0
         query = f"""
-            SELECT R.pk_leavereqid as RequestID, E.empname as EmployeeName, L.leavetype as LeaveType,
+            SELECT DISTINCT R.pk_leavereqid as RequestID, E.empname as EmployeeName, L.leavetype as LeaveType,
                    CONVERT(varchar, R.reqdate, 103) as RequestDate,
                    CONVERT(varchar, R.fromdate, 103) as FromDate,
                    CONVERT(varchar, R.todate, 103) as ToDate, R.totalleavedays as Days,
-                   CASE WHEN R.leavestatus='A' THEN 'Approved' ELSE 'Rejected' END AS Status,
-                   ISNULL((SELECT TOP 1 appcomments FROM SAL_Leave_Response_Dtls WHERE fk_leavereqid = R.pk_leavereqid ORDER BY pk_leaverespid DESC), '') as Comments,
-                   R.contactno
-            FROM SAL_Leave_Request_Mst R
+                   CASE WHEN D_up.leavestatus='A' THEN 'Approved' ELSE 'Rejected' END AS Status,
+                   ISNULL(D_up.appcomments, '') as Comments,
+                   R.contactno, R.reqdate
+            FROM SAL_Leave_Response_Dtls D_me
+            INNER JOIN SAL_Leave_Request_Mst R ON D_me.fk_leavereqid = R.pk_leavereqid
+            INNER JOIN SAL_Leave_Response_Dtls D_up ON D_up.fk_leavereqid = R.pk_leavereqid AND D_up.approvelevel > D_me.approvelevel
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
-            WHERE R.fk_reportingto = ? AND R.leavestatus IN ('A','R')
-            ORDER BY R.responsedate DESC
+            WHERE D_me.fk_approverid = ? AND D_me.leavestatus = 'M' AND D_up.leavestatus IN ('A', 'R')
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, [emp_id]), total
@@ -2425,8 +2460,8 @@ class LeaveModel:
     def get_user_leaves(user_id, page=1, per_page=10, emp_id=None):
         offset = (page - 1) * per_page
         if emp_id:
-            where_sql = "(R.fk_reqempid = ? OR R.fk_requesterid = ?)"
-            w_params = [emp_id, user_id]
+            where_sql = "R.fk_reqempid = ?"
+            w_params = [emp_id]
         else:
             where_sql = "R.fk_requesterid = ?"
             w_params = [user_id]
@@ -2436,11 +2471,14 @@ class LeaveModel:
                    CASE WHEN ISNULL(DS.designation, '') <> '' THEN (E.empname + ' | ' + DS.designation) ELSE ISNULL(E.empname, '') END as ReportingTo,
                    CASE WHEN ISNULL(R.IsShortLeave, 0) = 1 THEN (L.leavetype + ' (Short Leave)') ELSE L.leavetype END as LeaveType,
                    CONVERT(varchar, R.reqdate, 103) as RequestDate,
-                   CASE
-                       WHEN R.submitdate IS NOT NULL AND CONVERT(varchar(5), R.submitdate, 108) <> '00:00' THEN CONVERT(varchar(5), R.submitdate, 108)
-                       WHEN R.responsedate IS NOT NULL AND CONVERT(varchar(5), R.responsedate, 108) <> '00:00' THEN CONVERT(varchar(5), R.responsedate, 108)
-                       ELSE ISNULL(R.StartTime, '')
-                   END as RequestTime,
+                   COALESCE(
+                       (SELECT CONVERT(varchar(5), MIN(RD.reassigndate), 108) FROM SAL_Leave_Response_Dtls RD WHERE RD.fk_leavereqid = R.pk_leavereqid AND RD.reassigndate IS NOT NULL),
+                       CASE
+                           WHEN R.submitdate IS NOT NULL AND CONVERT(varchar(5), R.submitdate, 108) <> '00:00' THEN CONVERT(varchar(5), R.submitdate, 108)
+                           WHEN R.responsedate IS NOT NULL AND CONVERT(varchar(5), R.responsedate, 108) <> '00:00' THEN CONVERT(varchar(5), R.responsedate, 108)
+                           ELSE ISNULL(R.StartTime, '')
+                       END
+                   ) as RequestTime,
                    CONVERT(varchar, R.fromdate, 103) as FromDate, CONVERT(varchar, R.todate, 103) as ToDate,
                    CASE WHEN R.Stationfromdate IS NULL OR R.Stationfromdate = '1900-01-01' THEN '' ELSE CONVERT(varchar, R.Stationfromdate, 103) END as SFrom,
                    CASE WHEN R.Stationtodate IS NULL OR R.Stationtodate = '1900-01-01' THEN '' ELSE CONVERT(varchar, R.Stationtodate, 103) END as STo,
@@ -2491,22 +2529,24 @@ class LeaveModel:
             [emp_id],
         )
         query = f"""
-            SELECT M.pk_leaveadjreqid as RequestID, L.leavetype as LeaveType,
+            SELECT M.pk_leaveadjreqid as RequestID,
+                   ISNULL(L.leavetype, '-') as LeaveType,
                    CONVERT(varchar, M.adjreqdate, 103) as RequestDate,
-                   CONVERT(varchar, T.fromdate, 103) as FromDate,
-                   CONVERT(varchar, T.todate, 103) as ToDate,
+                   CONVERT(varchar, COALESCE(T.fromdate, (SELECT MIN(D.leavedate) FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = M.pk_leaveadjreqid)), 103) as FromDate,
+                   CONVERT(varchar, COALESCE(T.todate, (SELECT MAX(D.leavedate) FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = M.pk_leaveadjreqid)), 103) as ToDate,
                    M.totaladjleave as Days, M.leaveadjstatus as StatusCode,
                    CASE WHEN M.leaveadjstatus = 'A' THEN 'Approved'
                         WHEN M.leaveadjstatus = 'R' THEN 'Rejected'
                         ELSE 'Pending' END as Status,
-                   ISNULL(E.empname, '') as ReportingTo,
+                   CASE WHEN ISNULL(DS.designation, '') <> '' THEN (ISNULL(E.empname, '') + ' | ' + DS.designation) ELSE ISNULL(E.empname, '') END as ReportingTo,
                    ISNULL(M.remarks, '') as Remarks
             FROM SAL_LeaveAdjustmentRequest_Mst M
-            INNER JOIN SAL_LeavesTaken_Mst T ON M.fk_leavetakenid = T.pk_leavetakenid
-            INNER JOIN SAL_Leavetype_Mst L ON T.fk_leaveid = L.pk_leaveid
+            LEFT JOIN SAL_LeavesTaken_Mst T ON M.fk_leavetakenid = T.pk_leavetakenid
+            LEFT JOIN SAL_Leavetype_Mst L ON COALESCE(T.fk_leaveid, (SELECT TOP 1 D.fk_leaveid FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = M.pk_leaveadjreqid)) = L.pk_leaveid
             LEFT JOIN SAL_Employee_Mst E ON M.fk_reportingto = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
             WHERE M.fk_reqempid = ? AND ISNULL(M.IsCancel, 0) = 0
-            ORDER BY M.adjreqdate DESC
+            ORDER BY M.adjreqdate DESC, M.pk_leaveadjreqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, [emp_id]), total
@@ -2522,26 +2562,28 @@ class LeaveModel:
     def get_cancel_requests(emp_id, page=1, per_page=10):
         offset = (page - 1) * per_page
         total = DB.fetch_scalar(
-            "SELECT COUNT(*) FROM SAL_LeaveAdjustmentRequest_Mst WHERE fk_reqempid = ? AND IsCancel = 1",
+            "SELECT COUNT(*) FROM SAL_LeaveAdjustmentRequest_Mst WHERE fk_reqempid = ?",
             [emp_id],
         )
         query = f"""
-            SELECT M.pk_leaveadjreqid as RequestID, L.leavetype as LeaveType,
+            SELECT M.pk_leaveadjreqid as RequestID,
+                   ISNULL(L.leavetype, '-') as LeaveType,
                    CONVERT(varchar, M.adjreqdate, 103) as RequestDate,
-                   CONVERT(varchar, T.fromdate, 103) as FromDate,
-                   CONVERT(varchar, T.todate, 103) as ToDate,
+                   CONVERT(varchar, COALESCE(T.fromdate, (SELECT MIN(D.leavedate) FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = M.pk_leaveadjreqid)), 103) as FromDate,
+                   CONVERT(varchar, COALESCE(T.todate, (SELECT MAX(D.leavedate) FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = M.pk_leaveadjreqid)), 103) as ToDate,
                    M.totaladjleave as Days, M.leaveadjstatus as StatusCode,
                    CASE WHEN M.leaveadjstatus = 'A' THEN 'Approved'
                         WHEN M.leaveadjstatus = 'R' THEN 'Rejected'
                         ELSE 'Pending' END as Status,
-                   ISNULL(E.empname, '') as ReportingTo,
+                   CASE WHEN ISNULL(DS.designation, '') <> '' THEN (ISNULL(E.empname, '') + ' | ' + DS.designation) ELSE ISNULL(E.empname, '') END as ReportingTo,
                    ISNULL(M.remarks, '') as Remarks
             FROM SAL_LeaveAdjustmentRequest_Mst M
-            INNER JOIN SAL_LeavesTaken_Mst T ON M.fk_leavetakenid = T.pk_leavetakenid
-            INNER JOIN SAL_Leavetype_Mst L ON T.fk_leaveid = L.pk_leaveid
+            LEFT JOIN SAL_LeavesTaken_Mst T ON M.fk_leavetakenid = T.pk_leavetakenid
+            LEFT JOIN SAL_Leavetype_Mst L ON COALESCE(T.fk_leaveid, (SELECT TOP 1 D.fk_leaveid FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = M.pk_leaveadjreqid)) = L.pk_leaveid
             LEFT JOIN SAL_Employee_Mst E ON M.fk_reportingto = E.pk_empid
-            WHERE M.fk_reqempid = ? AND M.IsCancel = 1
-            ORDER BY M.adjreqdate DESC
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            WHERE M.fk_reqempid = ?
+            ORDER BY M.adjreqdate DESC, M.pk_leaveadjreqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, [emp_id]), total
@@ -2555,10 +2597,11 @@ class LeaveModel:
                    T.totalleavedays as totaldays, A.leaveadjstatus,
                    CASE WHEN A.leaveadjstatus = 'S' THEN 'Assigned' ELSE A.leaveadjstatus END as CurrentStatus,
                    ISNULL(A.remarks, '') as remarks,
-                   ISNULL(NULLIF(T.contactno, ''), ISNULL(E.cell_number, '')) as contactno,
+                   ISNULL(NULLIF(T.contactno, ''), COALESCE(NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''), NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''), ISNULL(E.permanentcontactno, ''))) as contactno,
                    E.pk_empid as requester_empid
             FROM SAL_LeaveAdjustmentRequest_Mst A
             INNER JOIN SAL_Employee_Mst E ON A.fk_reqempid = E.pk_empid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
             INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
             INNER JOIN SAL_Leavetype_Mst L ON T.fk_leaveid = L.pk_leaveid
             WHERE A.fk_reportingto = ? AND A.leaveadjstatus = 'S' AND ISNULL(A.iscancelled, 'N') = 'N'
@@ -2585,9 +2628,27 @@ class LeaveModel:
                 cur_label = "Approved" if cur_st == "A" else "Rejected"
                 return False, "warning", f"This cancellation request is already {cur_label}."
             cursor.execute(
-                "UPDATE SAL_LeaveAdjustmentRequest_Mst SET leaveadjstatus = ?, fk_responseby = ?, responsedate = GETDATE(), remarks = ?, fk_updUserID = ?, fk_updDateID = ? WHERE pk_leaveadjreqid = ?",
-                [status, user_id, comments, user_id, dt_id, adj_id],
+                "UPDATE SAL_LeaveAdjustmentRequest_Mst SET leaveadjstatus = ?, fk_responseby = ?, responsedate = GETDATE(), fk_updUserID = ?, fk_updDateID = ? WHERE pk_leaveadjreqid = ?",
+                [status, emp_id, user_id, dt_id, adj_id],
             )
+            cursor.execute(
+                "SELECT TOP 1 pk_leaveadjrespid FROM SAL_LeaveAdjustment_Response_Dtls WHERE fk_leaveadjreqid = ? AND fk_approverid = ? ORDER BY pk_leaveadjrespid DESC",
+                [adj_id, emp_id],
+            )
+            resp_row = cursor.fetchone()
+            if resp_row:
+                cursor.execute(
+                    "UPDATE SAL_LeaveAdjustment_Response_Dtls SET leaveadjstatus = ?, appcomments = ?, approvedate = GETDATE() WHERE pk_leaveadjrespid = ?",
+                    [status, comments or '', resp_row[0]],
+                )
+            else:
+                adj_emp = DB.fetch_scalar("SELECT fk_reqempid FROM SAL_LeaveAdjustmentRequest_Mst WHERE pk_leaveadjreqid = ?", [adj_id])
+                cursor.execute(
+                    """INSERT INTO SAL_LeaveAdjustment_Response_Dtls
+                       (fk_reqempid, fk_leaveadjreqid, fk_approverid, appcomments, leaveadjstatus, approvelevel, reassigndate, duedate, approvedate)
+                       VALUES (?, ?, ?, ?, ?, 0, GETDATE(), DATEADD(day, 2, GETDATE()), GETDATE())""",
+                    [adj_emp, adj_id, emp_id, comments or '', status],
+                )
             if status == "A":
                 adj = DB.fetch_one(
                     "SELECT fk_leavetakenid, totaladjleave, fk_reqempid FROM SAL_LeaveAdjustmentRequest_Mst WHERE pk_leaveadjreqid = ?",
@@ -2596,19 +2657,12 @@ class LeaveModel:
                 taken = DB.fetch_one(
                     "SELECT fk_leaveid, leavetaken, fk_leavereqid FROM SAL_LeavesTaken_Mst WHERE pk_leavetakenid = ?",
                     [adj["fk_leavetakenid"]],
-                )
+                ) if adj and adj.get("fk_leavetakenid") else None
                 if taken:
                     cursor.execute(
                         "UPDATE SAL_EmployeeLeave_Details SET leaveavailed = CASE WHEN ISNULL(leaveavailed,0) >= ? THEN ISNULL(leaveavailed,0) - ? ELSE 0 END, fk_updUserID = ?, fk_updDateID = ? WHERE fk_empid = ? AND fk_leaveid = ?",
                         [taken["leavetaken"], taken["leavetaken"], user_id, dt_id, adj["fk_reqempid"], taken["fk_leaveid"]],
                     )
-                    cursor.execute("DELETE FROM SAL_LeavesTaken_Details WHERE fk_leavetakenid = ?", [adj["fk_leavetakenid"]])
-                    cursor.execute("DELETE FROM SAL_LeavesTaken_Mst WHERE pk_leavetakenid = ?", [adj["fk_leavetakenid"]])
-                    if taken.get("fk_leavereqid"):
-                        cursor.execute(
-                            "UPDATE SAL_Leave_Request_Mst SET iscancelled = 'Y' WHERE pk_leavereqid = ?",
-                            [taken["fk_leavereqid"]],
-                        )
             conn.commit()
             verb = "Approved" if status == "A" else "Rejected"
             return True, "success", f"Cancellation request {verb} successfully."
@@ -2627,10 +2681,11 @@ class LeaveModel:
                    CONVERT(varchar, A.adjreqdate, 103) as RequestDate, A.totaladjleave as Days,
                    CONVERT(varchar, T.fromdate, 103) as FromDate, CONVERT(varchar, T.todate, 103) as ToDate,
                    ISNULL(T.remarks, '') as OriginalReason,
-                   ISNULL(NULLIF(T.contactno, ''), ISNULL(E.cell_number, '')) as OriginalContact,
+                   ISNULL(NULLIF(T.contactno, ''), COALESCE(NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''), NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''), ISNULL(E.permanentcontactno, ''))) as OriginalContact,
                    ISNULL(A.remarks, '') as AdjRemarks
             FROM SAL_LeaveAdjustmentRequest_Mst A
             INNER JOIN SAL_Employee_Mst E ON A.fk_reqempid = E.pk_empid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
             INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
             INNER JOIN SAL_Leavetype_Mst L ON T.fk_leaveid = L.pk_leaveid
             WHERE A.fk_reportingto = ? AND A.leaveadjstatus = 'S'
@@ -2658,9 +2713,27 @@ class LeaveModel:
                 cur_label = "Approved" if cur_st == "A" else "Rejected"
                 return False, "warning", f"This leave adjustment request is already {cur_label}."
             cursor.execute(
-                "UPDATE SAL_LeaveAdjustmentRequest_Mst SET leaveadjstatus = ?, fk_responseby = ?, responsedate = GETDATE(), remarks = ?, fk_updUserID = ?, fk_updDateID = ? WHERE pk_leaveadjreqid = ?",
-                [status, user_id, comments, user_id, dt_id, adj_id],
+                "UPDATE SAL_LeaveAdjustmentRequest_Mst SET leaveadjstatus = ?, fk_responseby = ?, responsedate = GETDATE(), fk_updUserID = ?, fk_updDateID = ? WHERE pk_leaveadjreqid = ?",
+                [status, emp_id, user_id, dt_id, adj_id],
             )
+            cursor.execute(
+                "SELECT TOP 1 pk_leaveadjrespid FROM SAL_LeaveAdjustment_Response_Dtls WHERE fk_leaveadjreqid = ? AND fk_approverid = ? ORDER BY pk_leaveadjrespid DESC",
+                [adj_id, emp_id],
+            )
+            resp_row = cursor.fetchone()
+            if resp_row:
+                cursor.execute(
+                    "UPDATE SAL_LeaveAdjustment_Response_Dtls SET leaveadjstatus = ?, appcomments = ?, approvedate = GETDATE() WHERE pk_leaveadjrespid = ?",
+                    [status, comments or '', resp_row[0]],
+                )
+            else:
+                adj_emp = DB.fetch_scalar("SELECT fk_reqempid FROM SAL_LeaveAdjustmentRequest_Mst WHERE pk_leaveadjreqid = ?", [adj_id])
+                cursor.execute(
+                    """INSERT INTO SAL_LeaveAdjustment_Response_Dtls
+                       (fk_reqempid, fk_leaveadjreqid, fk_approverid, appcomments, leaveadjstatus, approvelevel, reassigndate, duedate, approvedate)
+                       VALUES (?, ?, ?, ?, ?, 0, GETDATE(), DATEADD(day, 2, GETDATE()), GETDATE())""",
+                    [adj_emp, adj_id, emp_id, comments or '', status],
+                )
             if status == "A":
                 adj = DB.fetch_one(
                     "SELECT fk_leavetakenid, totaladjleave, fk_reqempid FROM SAL_LeaveAdjustmentRequest_Mst WHERE pk_leaveadjreqid = ?",
@@ -2669,7 +2742,7 @@ class LeaveModel:
                 taken = DB.fetch_one(
                     "SELECT fk_leaveid, totalleavedays FROM SAL_LeavesTaken_Mst WHERE pk_leavetakenid = ?",
                     [adj["fk_leavetakenid"]],
-                )
+                ) if adj and adj.get("fk_leavetakenid") else None
                 if taken:
                     diff = float(adj["totaladjleave"] or 0) - float(taken["totalleavedays"] or 0)
                     fy = NavModel.get_current_fin_year()
@@ -2699,17 +2772,20 @@ class LeaveModel:
             [emp_id],
         )
         query = f"""
-            SELECT A.*, E.empname, E.empcode, ISNULL(E.cell_number, '') AS contactno, L.leavetype,
+            SELECT A.*, E.empname, E.empcode,
+                   COALESCE(NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''), NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''), ISNULL(E.permanentcontactno, '')) AS contactno,
+                   ISNULL(L.leavetype, '-') as leavetype,
                    CONVERT(varchar, A.adjreqdate, 103) as adjreqdate_fmt,
                    CONVERT(varchar, A.responsedate, 103) as responsedate_fmt,
-                   CONVERT(varchar, T.fromdate, 103) as from_fmt,
-                   CONVERT(varchar, T.todate, 103) as to_fmt
+                   CONVERT(varchar, COALESCE(T.fromdate, (SELECT MIN(D.leavedate) FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = A.pk_leaveadjreqid)), 103) as from_fmt,
+                   CONVERT(varchar, COALESCE(T.todate, (SELECT MAX(D.leavedate) FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = A.pk_leaveadjreqid)), 103) as to_fmt
             FROM SAL_LeaveAdjustmentRequest_Mst A
             INNER JOIN SAL_Employee_Mst E ON A.fk_reqempid = E.pk_empid
-            INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
-            INNER JOIN SAL_Leavetype_Mst L ON T.fk_leaveid = L.pk_leaveid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+            LEFT JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+            LEFT JOIN SAL_Leavetype_Mst L ON COALESCE(T.fk_leaveid, (SELECT TOP 1 D.fk_leaveid FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = A.pk_leaveadjreqid)) = L.pk_leaveid
             WHERE A.fk_reportingto = ? AND A.leaveadjstatus IN ('A','R') AND ISNULL(A.IsCancel, 0) = 0
-            ORDER BY A.responsedate DESC
+            ORDER BY ISNULL(A.responsedate, A.adjreqdate) DESC, A.pk_leaveadjreqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, [emp_id]), total
@@ -2722,18 +2798,20 @@ class LeaveModel:
             [emp_id],
         )
         query = f"""
-            SELECT A.*, E.empname, E.empcode, L.leavetype,
+            SELECT A.*, E.empname, E.empcode,
+                   ISNULL(L.leavetype, '-') as leavetype,
                    CONVERT(varchar, A.adjreqdate, 103) as adjreqdate_fmt,
                    CONVERT(varchar, A.responsedate, 103) as responsedate_fmt,
-                   CONVERT(varchar, T.fromdate, 103) as from_fmt,
-                   CONVERT(varchar, T.todate, 103) as to_fmt,
-                   ISNULL(NULLIF(T.contactno, ''), ISNULL(E.cell_number, '')) as contactno,
+                   CONVERT(varchar, COALESCE(T.fromdate, (SELECT MIN(D.leavedate) FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = A.pk_leaveadjreqid)), 103) as from_fmt,
+                   CONVERT(varchar, COALESCE(T.todate, (SELECT MAX(D.leavedate) FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = A.pk_leaveadjreqid)), 103) as to_fmt,
+                   ISNULL(NULLIF(T.contactno, ''), COALESCE(NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''), NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''), ISNULL(E.permanentcontactno, ''))) as contactno,
                    ISNULL((SELECT TOP 1 R.appcomments FROM SAL_LeaveAdjustment_Response_Dtls R
                            WHERE R.fk_leaveadjreqid = A.pk_leaveadjreqid ORDER BY R.pk_leaveadjrespid DESC), '') as resp_comments
             FROM SAL_LeaveAdjustmentRequest_Mst A
             INNER JOIN SAL_Employee_Mst E ON A.fk_reqempid = E.pk_empid
-            INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
-            INNER JOIN SAL_Leavetype_Mst L ON T.fk_leaveid = L.pk_leaveid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+            LEFT JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+            LEFT JOIN SAL_Leavetype_Mst L ON COALESCE(T.fk_leaveid, (SELECT TOP 1 D.fk_leaveid FROM SAL_LeaveAdjustmentRequest_Dtls D WHERE D.fk_leaveadjreqid = A.pk_leaveadjreqid)) = L.pk_leaveid
             WHERE A.fk_reportingto = ? AND A.leaveadjstatus IN ('A','R') AND ISNULL(A.iscancelled, 'N') = 'N'
             ORDER BY ISNULL(A.responsedate, A.adjreqdate) DESC, A.pk_leaveadjreqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
@@ -2815,17 +2893,24 @@ class LeaveModel:
     @staticmethod
     def get_approved_leaves_pending_joining(emp_id):
         query = """
-            SELECT R.pk_leavereqid as RequestID, L.leavetype as LeaveType,
+            SELECT R.pk_leavereqid as RequestID, E.empname as EmployeeName, L.leavetype as LeaveType,
                    CONVERT(varchar, R.reqdate, 103) as RequestedDate,
                    CONVERT(varchar, R.fromdate, 103) as FromDate,
                    CONVERT(varchar, R.todate, 103) as ToDate,
-                   R.totalleavedays as Days, R.reasonforleave as Reason, R.contactno
+                   R.totalleavedays as Days, R.reasonforleave as Reason, R.contactno,
+                   'Approved' as CurrentStatus
             FROM SAL_Leave_Request_Mst R
+            INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             WHERE R.fk_reqempid = ? AND R.leavestatus = 'A'
               AND R.JoiningDate IS NULL AND ISNULL(R.iscancelled,'N') = 'N'
               AND L.leavetype NOT IN ('Casual Leave', 'Restricted Holiday', 'Station Leave', 'Duty Leave')
-            ORDER BY R.fromdate DESC
+              AND NOT EXISTS (
+                  SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
+                  INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+                  WHERE T.fk_leavereqid = R.pk_leavereqid AND A.leaveadjstatus = 'A' AND ISNULL(A.iscancelled, 'N') = 'N'
+              )
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
         """
         return DB.fetch_all(query, [emp_id])
 
@@ -2840,8 +2925,15 @@ class LeaveModel:
     @staticmethod
     def get_joining_history(emp_id, page=1, per_page=10):
         offset = (page - 1) * per_page
+        adj_excl = """
+            AND NOT EXISTS (
+                SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
+                INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+                WHERE T.fk_leavereqid = R.pk_leavereqid AND A.leaveadjstatus = 'A' AND ISNULL(A.iscancelled, 'N') = 'N'
+            )
+        """
         total = DB.fetch_scalar(
-            "SELECT COUNT(*) FROM SAL_Leave_Request_Mst WHERE fk_reqempid = ? AND JoiningDate IS NOT NULL",
+            f"SELECT COUNT(*) FROM SAL_Leave_Request_Mst R WHERE R.fk_reqempid = ? AND R.JoiningDate IS NOT NULL AND ISNULL(R.iscancelled,'N') = 'N' {adj_excl}",
             [emp_id],
         )
         query = f"""
@@ -2853,12 +2945,12 @@ class LeaveModel:
                    CONVERT(varchar, R.JoiningDate, 103) as JoinedOn,
                    CASE WHEN R.ANFNJoining = '2' THEN 'AN' ELSE 'FN' END as JoiningPeriod,
                    ISNULL(R.JoiningRemark, '') as JoiningRemark,
-                   'Submitted' as Status
+                   'Approved' as Status
             FROM SAL_Leave_Request_Mst R
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
-            WHERE R.fk_reqempid = ? AND R.JoiningDate IS NOT NULL
-            ORDER BY R.JoiningDate DESC
+            WHERE R.fk_reqempid = ? AND R.JoiningDate IS NOT NULL AND ISNULL(R.iscancelled,'N') = 'N' {adj_excl}
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         data = DB.fetch_all(query, [emp_id])
@@ -2873,6 +2965,11 @@ class LeaveModel:
             "R.leavestatus = 'A'",
             "ISNULL(R.iscancelled,'N') = 'N'",
             "L.leavetype NOT IN ('Casual Leave', 'Restricted Holiday', 'Station Leave', 'Duty Leave')",
+            """NOT EXISTS (
+                SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
+                INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+                WHERE T.fk_leavereqid = R.pk_leavereqid AND A.leaveadjstatus IN ('S', 'A') AND ISNULL(A.iscancelled, 'N') = 'N'
+            )""",
         ]
         params = []
         if ro_emp_id:
@@ -2898,7 +2995,7 @@ class LeaveModel:
                    CONVERT(varchar, R.fromdate, 103) as FromDate, CONVERT(varchar, R.todate, 103) as ToDate,
                    CONVERT(varchar, R.todate, 23) as ToDateIso,
                    R.totalleavedays as Days, ISNULL(R.contactno, '') as contactno,
-                   CASE WHEN R.JoiningDate IS NOT NULL THEN 'Joined' ELSE 'Pending Joining' END as CurrentStatus,
+                   'Approved' as CurrentStatus,
                    CONVERT(varchar, R.JoiningDate, 103) as JoiningDateFmt,
                    CONVERT(varchar, R.JoiningDate, 23) as JoiningDateIso,
                    CASE WHEN R.ANFNJoining = '2' THEN 'AN' ELSE 'FN' END as JoiningSession,
@@ -2907,7 +3004,7 @@ class LeaveModel:
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             WHERE {w_sql}
-            ORDER BY R.fromdate DESC
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
             """,
             params,
@@ -2921,6 +3018,11 @@ class LeaveModel:
             "R.leavestatus = 'A'",
             "ISNULL(R.iscancelled,'N') = 'N'",
             "L.leavetype NOT IN ('Casual Leave', 'Restricted Holiday', 'Station Leave', 'Duty Leave')",
+            """NOT EXISTS (
+                SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
+                INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+                WHERE T.fk_leavereqid = R.pk_leavereqid AND A.leaveadjstatus = 'A' AND ISNULL(A.iscancelled, 'N') = 'N'
+            )""",
         ]
         params = []
         if ro_emp_id:
@@ -2946,25 +3048,56 @@ class LeaveModel:
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             WHERE {w_sql}
-            ORDER BY R.fromdate DESC
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, params), total
 
     @staticmethod
+    def get_ro_approved_leaves_for_cancel(ro_emp_id, page=1, per_page=10):
+        offset = (page - 1) * per_page
+        where = "R.fk_reportingto = ? AND R.leavestatus = 'A' AND ISNULL(R.iscancelled, 'N') = 'N' AND CONVERT(date, R.todate) >= CONVERT(date, GETDATE())"
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM SAL_Leave_Request_Mst R WHERE {where}", [ro_emp_id])
+        rows = DB.fetch_all(f"""
+            SELECT R.pk_leavereqid as RequestID, E.empname as EmployeeName, E.empcode,
+                   CASE WHEN ISNULL(R.IsShortLeave, 0) = 1 THEN (L.leavetype + ' (Short Leave)') ELSE L.leavetype END as LeaveType,
+                   CONVERT(varchar, R.reqdate, 103) as RequestedDate,
+                   CONVERT(varchar, R.fromdate, 103) as FromDate,
+                   CONVERT(varchar, R.todate, 103) as ToDate,
+                   R.totalleavedays as Days,
+                   'Approved' as CurrentStatus,
+                   ISNULL(R.contactno, '') as contactno,
+                   ISNULL(R.reasonforleave, '') as Reason
+            FROM SAL_Leave_Request_Mst R
+            INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
+            INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
+            WHERE {where}
+            ORDER BY R.reqdate DESC, R.fromdate ASC, R.pk_leavereqid DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, [ro_emp_id])
+        return rows, total
+
+    @staticmethod
     def get_approved_leaves_pending_departure(emp_id):
         query = """
-            SELECT R.pk_leavereqid as RequestID, L.leavetype as LeaveType,
+            SELECT R.pk_leavereqid as RequestID, E.empname as EmployeeName, L.leavetype as LeaveType,
                    CONVERT(varchar, R.reqdate, 103) as RequestedDate,
                    CONVERT(varchar, R.fromdate, 103) as FromDate,
                    CONVERT(varchar, R.todate, 103) as ToDate,
                    R.totalleavedays as Days, R.reasonforleave as Reason, R.contactno
             FROM SAL_Leave_Request_Mst R
+            INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             WHERE R.fk_reqempid = ? AND R.leavestatus = 'A'
               AND R.DepartureDate IS NULL AND ISNULL(R.iscancelled,'N') = 'N'
               AND L.leavetype NOT IN ('Casual Leave', 'Restricted Holiday', 'Station Leave', 'Duty Leave')
-            ORDER BY R.fromdate DESC
+              AND CONVERT(date, R.todate) >= CONVERT(date, GETDATE())
+              AND NOT EXISTS (
+                  SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
+                  INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+                  WHERE T.fk_leavereqid = R.pk_leavereqid AND A.leaveadjstatus = 'A' AND ISNULL(A.iscancelled, 'N') = 'N'
+              )
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
         """
         return DB.fetch_all(query, [emp_id])
 
@@ -2984,8 +3117,15 @@ class LeaveModel:
     @staticmethod
     def get_departure_history(emp_id, page=1, per_page=10):
         offset = (page - 1) * per_page
+        adj_excl = """
+            AND NOT EXISTS (
+                SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
+                INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+                WHERE T.fk_leavereqid = R.pk_leavereqid AND A.leaveadjstatus = 'A' AND ISNULL(A.iscancelled, 'N') = 'N'
+            )
+        """
         total = DB.fetch_scalar(
-            "SELECT COUNT(*) FROM SAL_Leave_Request_Mst WHERE fk_reqempid = ? AND DepartureDate IS NOT NULL",
+            f"SELECT COUNT(*) FROM SAL_Leave_Request_Mst R WHERE R.fk_reqempid = ? AND R.DepartureDate IS NOT NULL AND ISNULL(R.iscancelled,'N') = 'N' {adj_excl}",
             [emp_id],
         )
         query = f"""
@@ -3000,8 +3140,8 @@ class LeaveModel:
             FROM SAL_Leave_Request_Mst R
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
-            WHERE R.fk_reqempid = ? AND R.DepartureDate IS NOT NULL
-            ORDER BY R.DepartureDate DESC
+            WHERE R.fk_reqempid = ? AND R.DepartureDate IS NOT NULL AND ISNULL(R.iscancelled,'N') = 'N' {adj_excl}
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, [emp_id]), total
@@ -3013,6 +3153,11 @@ class LeaveModel:
             "R.leavestatus = 'A'",
             "ISNULL(R.iscancelled,'N') = 'N'",
             "L.leavetype NOT IN ('Casual Leave', 'Restricted Holiday', 'Station Leave', 'Duty Leave')",
+            """NOT EXISTS (
+                SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
+                INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+                WHERE T.fk_leavereqid = R.pk_leavereqid AND A.leaveadjstatus IN ('S', 'A') AND ISNULL(A.iscancelled, 'N') = 'N'
+            )""",
         ]
         params = []
         if ro_emp_id:
@@ -3038,7 +3183,7 @@ class LeaveModel:
                    CONVERT(varchar, R.fromdate, 103) as FromDate, CONVERT(varchar, R.todate, 103) as ToDate,
                    CONVERT(varchar, R.fromdate, 23) as FromDateIso,
                    R.totalleavedays, ISNULL(R.contactno, '') as contactno,
-                   CASE WHEN R.DepartureDate IS NOT NULL THEN 'Submitted' ELSE 'Pending Departure' END as leavestatus,
+                   'Approved' as leavestatus,
                    CASE WHEN R.ANFN = '2' THEN 'AN' WHEN R.ANFN = '1' THEN 'FN' ELSE '' END as ANFN,
                    ISNULL(R.DepartureRemarks, '') as DepartureRemarks,
                    CONVERT(varchar, R.DepartureDate, 103) as DepartureOn,
@@ -3047,7 +3192,7 @@ class LeaveModel:
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             WHERE {w_sql}
-            ORDER BY R.fromdate DESC
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
             """,
             params,
@@ -3061,6 +3206,11 @@ class LeaveModel:
             "R.leavestatus = 'A'",
             "ISNULL(R.iscancelled,'N') = 'N'",
             "L.leavetype NOT IN ('Casual Leave', 'Restricted Holiday', 'Station Leave', 'Duty Leave')",
+            """NOT EXISTS (
+                SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
+                INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
+                WHERE T.fk_leavereqid = R.pk_leavereqid AND A.leaveadjstatus IN ('S', 'A') AND ISNULL(A.iscancelled, 'N') = 'N'
+            )""",
         ]
         params = []
         if ro_emp_id:
@@ -3087,10 +3237,34 @@ class LeaveModel:
             INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
             INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
             WHERE {w_sql}
-            ORDER BY R.fromdate DESC
+            ORDER BY R.reqdate DESC, R.pk_leavereqid DESC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query, params), total
+
+    @staticmethod
+    def get_ro_approved_leaves_for_cancel(ro_emp_id, page=1, per_page=10):
+        offset = (page - 1) * per_page
+        where = "R.fk_reportingto = ? AND R.leavestatus = 'A' AND ISNULL(R.iscancelled, 'N') = 'N' AND CONVERT(date, R.todate) >= CONVERT(date, GETDATE())"
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM SAL_Leave_Request_Mst R WHERE {where}", [ro_emp_id])
+        rows = DB.fetch_all(f"""
+            SELECT R.pk_leavereqid as RequestID, E.empname as EmployeeName, E.empcode,
+                   CASE WHEN ISNULL(R.IsShortLeave, 0) = 1 THEN (L.leavetype + ' (Short Leave)') ELSE L.leavetype END as LeaveType,
+                   CONVERT(varchar, R.reqdate, 103) as RequestedDate,
+                   CONVERT(varchar, R.fromdate, 103) as FromDate,
+                   CONVERT(varchar, R.todate, 103) as ToDate,
+                   R.totalleavedays as Days,
+                   'Approved' as CurrentStatus,
+                   ISNULL(R.contactno, '') as contactno,
+                   ISNULL(R.reasonforleave, '') as Reason
+            FROM SAL_Leave_Request_Mst R
+            INNER JOIN SAL_Employee_Mst E ON R.fk_reqempid = E.pk_empid
+            INNER JOIN SAL_Leavetype_Mst L ON R.fk_leaveid = L.pk_leaveid
+            WHERE {where}
+            ORDER BY R.reqdate DESC, R.fromdate ASC, R.pk_leavereqid DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, [ro_emp_id])
+        return rows, total
 
     @staticmethod
     def get_leaves_taken(emp_id, page=1, per_page=10):

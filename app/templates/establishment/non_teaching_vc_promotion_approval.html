@@ -4,88 +4,94 @@
 <span>Transactions</span>&nbsp;&gt;&nbsp;<span>Increment/Promotion</span>&nbsp;&gt;&nbsp;<strong>Non Teaching VC Promotion Approval</strong>
 {% endblock %}
 
+{% block extra_head %}
+<style>
+    .vc-scroll-box {
+        width: 100%;
+        height: 300px;
+        overflow: auto;
+        border: 1px solid #4f81bd;
+        background: #ffffff;
+        margin-top: 10px;
+        box-sizing: border-box;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="hau-card">
     <form method="GET">
         <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
             <tbody>
                 <tr>
-                    <td colspan="7" class="tableheading">
+                    <td colspan="3" class="tableheading">
                         <span class="mainheadingborderbottom">Vice Chancellor Promotion Approval</span>
                     </td>
                 </tr>
-                <tr><td colspan="7" height="10"></td></tr>
+                <tr><td colspan="3" height="10"></td></tr>
                 <tr>
-                    <td class="vtext" width="15%">Status</td>
+                    <td class="vtext" width="18%">Status</td>
                     <td class="colon">:</td>
-                    <td width="30%">
+                    <td>
                         <select name="status_filter" class="dropdown w-200" onchange="this.form.submit()">
-                            <option value="" {% if not status_filter %}selected{% endif %}>-- Select Status --</option>
-                            <option value="P" {% if status_filter=='P' %}selected{% endif %}>Pending</option>
-                            <option value="A" {% if status_filter=='A' %}selected{% endif %}>Approved</option>
-                            <option value="R" {% if status_filter=='R' %}selected{% endif %}>Objection</option>
+                            <option value="0" {% if status_filter == '0' %}selected{% endif %}>-- Select Status --</option>
+                            <option value="P" {% if status_filter == 'P' %}selected{% endif %}>Pending</option>
+                            <option value="A" {% if status_filter == 'A' %}selected{% endif %}>Approved</option>
+                            <option value="R" {% if status_filter == 'R' %}selected{% endif %}>Objection</option>
                         </select>
-                    </td>
-                    <td colspan="4">
-                        <a href="{{ url_for('establishment.non_teaching_vc_promotion_approval') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px;">RESET</a>
                     </td>
                 </tr>
             </tbody>
         </table>
     </form>
 
-    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:12px;">
-        <thead>
-            <tr class="header-style">
-                <th width="4%">S.No.</th>
-                <th width="10%">Employee Code</th>
-                <th>Employee Name</th>
-                <th width="15%">Designation</th>
-                <th width="7%">Current</th>
-                <th width="18%">Set Status</th>
-                <th width="8%">ACR PRINT</th>
-                <th width="11%">BIODATA/CHECKLIST</th>
-                <th width="11%">SERVICE BOOK PRINT</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for r in rows %}
-            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                <td align="center">{{ loop.index }}</td>
-                <td align="center">{{ r.empcode or r.EmpCode or r.EmployeeCode or r.employee_code or r.employeecode or '-' }}</td>
-                <td>{{ r.empname or r.EmpName or r.employee_name or r.EmployeeName or '-' }}</td>
-                <td>{{ r.designation or r.Designation or '-' }}</td>
-                <td align="center">{{ r.Status or r.status or '-' }}</td>
-                <td align="center">
-                    {% if perm.AllowUpdate %}
-                    <form method="POST" style="margin:0; display:inline;">
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                        <input type="hidden" name="row_id" value="{{ r.row_id }}">
-                        <select name="new_status" class="dropdown w-120">
-                            <option value="P" {% if (r.Status or r.status) == 'P' %}selected{% endif %}>Pending</option>
-                            <option value="A" {% if (r.Status or r.status) == 'A' %}selected{% endif %}>Approved</option>
-                            <option value="R" {% if (r.Status or r.status) == 'R' %}selected{% endif %}>Objection</option>
-                        </select>
-                        <button type="submit" class="button-common" style="padding:2px 8px;">Update</button>
-                    </form>
-                    {% else %}
-                    -
-                    {% endif %}
-                </td>
-                <td align="center">
-                    {% if r.emp_id %}<a href="{{ url_for('establishment.sar_admin_transaction') }}" target="_blank" title="ACR Print"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="ACR"></a>{% else %}-{% endif %}
-                </td>
-                <td align="center">
-                    {% if r.emp_id %}<a href="{{ url_for('establishment.checklist_details', emp_id=r.emp_id) }}" target="_blank" title="Biodata/Checklist"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Checklist"></a>{% else %}-{% endif %}
-                </td>
-                <td align="center">
-                    {% if r.emp_id %}<a href="{{ url_for('establishment.report_service_book', view_emp_id=r.emp_id) }}" target="_blank" title="Service Book Print"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Service Book"></a>{% else %}-{% endif %}
-                </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="9" align="center" style="padding:10px;">No records found.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    <!-- Scrollable Grid Container matching live step_2551.png (empty on Pending, shows Approved/Objection rows when selected) -->
+    <div class="vc-scroll-box">
+        {% if rows %}
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th>
+                    <th width="11%">Employee Code</th>
+                    <th>Employee Name</th>
+                    <th width="16%">Designation</th>
+                    <th width="8%">Status</th>
+                    <th width="20%">Action</th>
+                    <th width="8%">ACR PRINT</th>
+                    <th width="10%">BIODATA</th>
+                    <th width="10%">SERVICE BOOK</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td align="center">{{ r.empcode or '' }}</td>
+                    <td>{{ r.empname or '' }}</td>
+                    <td>{{ r.designation or '' }}</td>
+                    <td align="center">{{ 'Approved' if r.Status == 'A' else ('Objection' if r.Status == 'R' else 'Pending') }}</td>
+                    <td align="center">
+                        {% if perm.AllowUpdate %}
+                        <form method="POST" style="margin:0; display:inline;">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="row_id" value="{{ r.row_id }}">
+                            <select name="new_status" class="dropdown" style="width:105px;">
+                                <option value="P" {% if r.Status == 'P' %}selected{% endif %}>Pending</option>
+                                <option value="A" {% if r.Status == 'A' %}selected{% endif %}>Approved</option>
+                                <option value="R" {% if r.Status == 'R' %}selected{% endif %}>Objection</option>
+                            </select>
+                            <button type="submit" class="button-common" style="padding:2px 8px;">Update</button>
+                        </form>
+                        {% else %}-{% endif %}
+                    </td>
+                    <td align="center">{% if r.emp_id %}<a href="{{ url_for('establishment.sar_admin_transaction') }}" target="_blank" title="ACR Print"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="ACR"></a>{% else %}-{% endif %}</td>
+                    <td align="center">{% if r.emp_id %}<a href="{{ url_for('establishment.checklist_details', emp_id=r.emp_id) }}" target="_blank" title="Checklist"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Checklist"></a>{% else %}-{% endif %}</td>
+                    <td align="center">{% if r.emp_id %}<a href="{{ url_for('establishment.report_service_book', view_emp_id=r.emp_id) }}" target="_blank" title="Service Book"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Service Book"></a>{% else %}-{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
 </div>
 {% endblock %}

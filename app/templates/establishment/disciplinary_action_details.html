@@ -21,23 +21,23 @@
                         <span class="mainheadingborderbottom">Disciplinary Action/Reward Details</span>
                     </td>
                 </tr>
-                <tr><td colspan="7" height="12"></td></tr>
+                <tr><td colspan="7" height="10"></td></tr>
 
                 <tr>
                     <td class="vtext" width="18%">Employee Code</td>
                     <td class="colon">:</td>
                     <td class="required" width="30%">
-                        <input name="empcode" type="text" class="textbox w-150" value="{{ emp.empcode if emp else '' }}" readonly>
+                        <input name="empcode" type="text" class="textbox w-200" value="{{ emp.empcode if emp else '' }}" readonly>
+                        <span class="required">*</span>
                         <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
                             <img src="{{ url_for('static', filename='images/srec.jpg') }}" alt="Search" border="0" style="vertical-align:middle; cursor:pointer;">
                         </a>
-                        <span class="required">*</span>
                     </td>
                     <td width="2%"></td>
                     <td class="vtext" width="18%">Order No.</td>
                     <td class="colon">:</td>
                     <td width="30%">
-                        <input name="orderno" type="text" class="textbox w-200" value="{{ edit_data.OrderNo if edit_data and edit_data.OrderNo is not none else '' }}">
+                        <input name="orderno" type="text" class="textbox w-200" value="{{ edit_data.OrderNo if edit_data and edit_data.OrderNo is not none else '' }}" onkeypress="return isNumberKey(event)">
                     </td>
                 </tr>
                 <tr>
@@ -66,14 +66,14 @@
                     <td class="vtext">Disciplinary Action/Reward</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <textarea name="discaction" maxlength="255" class="textboxmultiline w-250" rows="2" required>{{ edit_data.discaction if edit_data else '' }}</textarea>
+                        <textarea name="discaction" maxlength="255" class="textboxmultiline w-250" rows="2" required>{{ edit_data.discaction if edit_data and edit_data.discaction else '' }}</textarea>
                         <span class="required">*</span>
                     </td>
                     <td></td>
                     <td class="vtext">Remarks</td>
                     <td class="colon">:</td>
                     <td>
-                        <textarea name="remarks" maxlength="255" class="textboxmultiline w-250" rows="2">{{ edit_data.remarks if edit_data else '' }}</textarea>
+                        <textarea name="remarks" maxlength="255" class="textboxmultiline w-250" rows="2">{{ edit_data.remarks if edit_data and edit_data.remarks else '' }}</textarea>
                     </td>
                 </tr>
                 <tr>
@@ -92,23 +92,22 @@
                     <td>
                         <input type="file" name="document_file" id="discDocFile" class="textbox w-200">
                         <button type="button" class="button-common" style="margin-left:6px;" onclick="document.getElementById('discDocFile').value=''; document.getElementById('hdnDiscRemoveFile').value='1'; var el=document.getElementById('lblDiscFile'); if(el) el.textContent='';">Remove File</button>
-                        <div style="font-size:11px; font-weight:bold; color:#666; margin-top:4px;">(Size should not be greater than 20MB) (.jpg, .jpeg, .pjpeg, .bmp, .gif, .png, .doc, .xls, .pdf)</div>
+                        <div style="font-size:11px; color:#c0392b; margin-top:4px;">(Size should not be greater than 20MB)<br>(Supported file types are .jpg, .jpeg, .pjpeg, .bmp, .gif, .png, .doc, .xls and .pdf)</div>
                         {% if edit_data and edit_data.filename %}
-                        <div id="lblDiscFile" style="margin-top:5px;">
+                        <div id="lblDiscFile" style="margin-top:4px; font-size:11px;">
                             Currently: <a href="{{ url_for('static', filename='uploads/employee_disciplinary/' + edit_data.filename) }}" target="_blank">{{ edit_data.filename }}</a>
                         </div>
                         {% endif %}
                     </td>
                 </tr>
 
-                <tr><td colspan="7" height="14"></td></tr>
+                <tr><td colspan="7" height="12"></td></tr>
                 <tr>
-                    <td colspan="2"></td>
-                    <td colspan="5">
+                    <td colspan="7" align="center">
                         {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
                         <button type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
                         {% endif %}
-                        <a href="{{ url_for('establishment.employee_disciplinary_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_disciplinary_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                        <a href="{{ url_for('establishment.employee_disciplinary_details') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
                     </td>
                 </tr>
             </tbody>
@@ -116,16 +115,15 @@
     </form>
 
     {% if emp %}
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="background:#dce8f5; color:#1b3a5c; border:1px solid #b8cde3;">List of Disciplinary Action Details</div>
+    <div style="margin-top:16px;">
+        <div class="tablesubheading">List of Disciplinary Action Details</div>
         <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:6px;">
             <thead>
                 <tr class="header-style">
                     <th width="6%">S. No.</th>
                     <th width="14%">Dated</th>
-                    <th width="36%">Disciplinary Action/Reward</th>
-                    <th width="12%">Type</th>
-                    <th width="16%">File Name</th>
+                    <th width="44%">Disciplinary Action</th>
+                    <th width="20%">File Name</th>
                     <th width="8%">EDIT</th>
                     <th width="8%">DELETE</th>
                 </tr>
@@ -133,11 +131,10 @@
             <tbody>
                 {% for r in records %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td align="center">{{ r.dated_fmt }}</td>
-                    <td>{{ r.discaction }}</td>
-                    <td align="center">{% if r.ActionTypes|string == '2' %}Reward{% elif r.ActionTypes|string == '3' %}Action Pending{% else %}Action{% endif %}</td>
-                    <td>{% if r.filename %}<a href="{{ url_for('static', filename='uploads/employee_disciplinary/' + r.filename) }}" target="_blank">{{ r.filename }}</a>{% else %}-{% endif %}</td>
+                    <td align="center">{{ row_offset + loop.index }}</td>
+                    <td align="center">{{ r.dated_fmt or '' }}</td>
+                    <td>{{ r.discaction or '' }}</td>
+                    <td>{% if r.filename %}<a href="{{ url_for('static', filename='uploads/employee_disciplinary/' + r.filename) }}" target="_blank">{{ r.filename }}</a>{% else %}{% endif %}</td>
                     <td align="center">
                         <a href="{{ url_for('establishment.employee_disciplinary_details', emp_id=emp_id, edit_id=r.id) }}">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
@@ -158,10 +155,11 @@
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="7" align="center" style="padding:10px;">No records found.</td></tr>
+                <tr><td colspan="6" align="center" style="padding:10px;">No records found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        {% include 'includes/pagination.html' %}
     </div>
     {% endif %}
 </div>
@@ -171,6 +169,10 @@
 <script>
     function selectItem(id, name) {
         window.location.href = "{{ url_for('establishment.employee_disciplinary_details') }}?emp_id=" + encodeURIComponent(id);
+    }
+    function isNumberKey(evt) {
+        var charCode = (evt.which) ? evt.which : evt.keyCode;
+        return !(charCode > 31 && (charCode < 48 || charCode > 57));
     }
 </script>
 {% endblock %}

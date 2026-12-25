@@ -21,12 +21,13 @@
                     <td class="vtext" width="16%">Fund Type</td>
                     <td class="colon" width="2%">:</td>
                     <td class="required" width="32%">
-                        <select id="ddlFundType" name="fund_id" class="dropdown w-250" required>
+                        <select id="ddlFundType" name="fund_id" class="dropdown w-250" required {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Fund Type --</option>
                             {% for f in lookups.fund_types %}
                             <option value="{{ f.id }}" {{ 'selected' if filters.fund_id == f.id else '' }}>{{ f.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if fetched %}<input type="hidden" name="fund_id" value="{{ filters.fund_id }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                 </tr>
@@ -56,35 +57,38 @@
                     <td class="vtext">Month</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select id="ddlMonth" name="month" class="dropdown w-200" required>
+                        <select id="ddlMonth" name="month" class="dropdown w-200" required {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Month --</option>
                             {% for m in lookups.months %}
                             <option value="{{ m.id }}" {{ 'selected' if filters.month|string == m.id|string else '' }}>{{ m.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if fetched %}<input type="hidden" name="month" value="{{ filters.month }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Scheme</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select id="ddlSchemeCode" name="scheme_code_id" class="dropdown w-250">
+                        <select id="ddlSchemeCode" name="scheme_code_id" class="dropdown w-250" {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Scheme --</option>
                             {% for sc in lookups.scheme_codes %}
                             <option value="{{ sc.id }}" {{ 'selected' if filters.scheme_code_id|string == sc.id|string else '' }}>{{ sc.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if fetched %}<input type="hidden" name="scheme_code_id" value="{{ filters.scheme_code_id }}">{% endif %}
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Year</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select id="ddlYear" name="year" class="dropdown w-200" required>
+                        <select id="ddlYear" name="year" class="dropdown w-200" required {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Year --</option>
                             {% for y in lookups.years %}
                             <option value="{{ y.id }}" {{ 'selected' if filters.year|string == y.id|string else '' }}>{{ y.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if fetched %}<input type="hidden" name="year" value="{{ filters.year }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Bill Type</td>
@@ -100,12 +104,13 @@
                     <td class="vtext">Budget Department</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select id="ddlBudgetDept" name="budget_ddo_id" class="dropdown w-250">
+                        <select id="ddlBudgetDept" name="budget_ddo_id" class="dropdown w-250" disabled="disabled">
                             <option value="0">-- Select Department --</option>
                             {% for bd in lookups.budget_ddos %}
                             <option value="{{ bd.id }}" {{ 'selected' if filters.budget_ddo_id == bd.id else '' }}>{{ bd.name }}</option>
                             {% endfor %}
                         </select>
+                        <input type="hidden" name="budget_ddo_id" id="hdnBudgetDept" value="{{ filters.budget_ddo_id }}">
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Budget Fund Type</td>
@@ -446,7 +451,11 @@
         if (!cid && !fid) return;
         fetchJson('/payroll/api/salary_bill_budget_autofill?controlling_id=' + cid + '&ddo_id=' + did + '&fund_id=' + fid + '&scheme_code_id=' + sc, function(d) {
             if (!d || !d.found) return;
-            if (ddlBDept && d.budget_ddo_id) ddlBDept.value = d.budget_ddo_id;
+            if (ddlBDept && d.budget_ddo_id) {
+                ddlBDept.value = d.budget_ddo_id;
+                var hb = document.getElementById('hdnBudgetDept');
+                if (hb) hb.value = d.budget_ddo_id;
+            }
             if (ddlBFund && d.budget_fund_id) ddlBFund.value = d.budget_fund_id;
             if (ddlSubDept && d.sub_departments) {
                 populateSelect(ddlSubDept, d.sub_departments, '-- Select Sub-Department --', '0');

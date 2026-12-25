@@ -96,9 +96,8 @@
                         <th>To Date</th>
                         <th>Total Leave Days</th>
                         <th>Current Status</th>
-                        <th>Joining Date</th>
                         <th>Contact No.</th>
-                        <th style="width:90px;">Response</th>
+                        <th style="width:105px;">Response</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -113,24 +112,23 @@
                         <td align="center">{{ r.ToDate }}</td>
                         <td align="right">{{ "{:,.2f}".format(r.Days|float) }}</td>
                         <td align="center">
-                            <span class="status-badge {% if r.CurrentStatus == 'Joined' %}status-approved{% else %}status-pending{% endif %}">{{ r.CurrentStatus }}</span>
+                            <span class="status-badge status-approved">{{ r.CurrentStatus }}</span>
                         </td>
-                        <td align="center">{{ r.JoiningDateFmt or '-' }}{% if r.JoiningDateFmt %} ({{ r.JoiningSession }}){% endif %}</td>
                         <td align="center">{{ r.contactno }}</td>
                         <td align="center">
-                            <a href="{{ url_for('leave.service_joining_admin', req_id=r.RequestID, emp_code=filters.emp_code, status=filters.status, page=pagination.page) }}#admin_joining_panel" title="Add/Edit Joining Date">
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit" class="crud-icon">
+                            <a href="{{ url_for('leave.service_joining_admin', req_id=r.RequestID, emp_code=filters.emp_code, status=filters.status, page=pagination.page) }}#admin_joining_panel" title="View Request / Add Joining Date" style="color:#0055aa; text-decoration:underline; font-size:11px;">
+                                View Request
                             </a>
                             {% if r.JoiningDateFmt %}
                             &nbsp;
                             <a href="{{ url_for('leave.download_joining_report', req_id=r.RequestID) }}" title="Joining Report PDF">
-                                <img src="{{ url_for('static', filename='images/print.gif') }}" alt="PDF" class="crud-icon">
+                                <i class="fa fa-print" style="font-size:13px; color:#2b547e;"></i>
                             </a>
                             {% endif %}
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="12" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    <tr><td colspan="11" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

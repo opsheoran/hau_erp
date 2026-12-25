@@ -20,49 +20,44 @@
                         <span class="mainheadingborderbottom">Employee Details</span>
                     </td>
                 </tr>
-                <tr><td colspan="7" height="12"></td></tr>
+                <tr><td colspan="7" height="10"></td></tr>
 
                 <tr>
-                    <td class="vtext" width="16%">DDO</td>
+                    <td class="vtext" width="18%">DDO</td>
                     <td class="colon">:</td>
-                    <td class="required" width="32%">
-                        <select name="ddo_id" class="dropdown w-250" disabled>
+                    <td class="required" width="30%">
+                        <select name="ddo_id" class="dropdown w-250" disabled="disabled">
                             <option value="">-- Select DDO --</option>
                             {% for d in ddos %}
-                            <option value="{{ d.id }}" {% if emp and emp.fk_ddoid|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+                            <option value="{{ d.id }}" {% if selected_ddo_id == (d.id|string) %}selected{% endif %}>{{ d.name }}</option>
                             {% endfor %}
                         </select>
+                        <span class="required">*</span>
                     </td>
                     <td width="2%"></td>
-                    <td class="vtext" width="16%">Employee Code</td>
+                    <td class="vtext" width="18%">Employee Code</td>
                     <td class="colon">:</td>
-                    <td class="required" width="32%">
-                        <input name="empcode" type="text" class="textbox w-150" value="{{ emp.empcode if emp else '' }}" readonly>
+                    <td class="required" width="30%">
+                        <input name="empcode" type="text" class="textbox w-200" value="{{ emp.empcode if emp else '' }}" readonly>
+                        <span class="required">*</span>
                         <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
                             <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search Employee">
                         </a>
-                        <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Employee Name</td>
                     <td class="colon">:</td>
-                    <td>
-                        <input type="text" maxlength="100" class="textbox w-250" value="{{ emp.empname if emp else '' }}" readonly>
-                    </td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ emp.empname if emp else '' }}" readonly></td>
                     <td></td>
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
-                    <td>
-                        <input type="text" maxlength="100" class="textbox w-250" value="{{ emp.dept_name if emp else '' }}" readonly>
-                    </td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ emp.dept_name if emp else '' }}" readonly></td>
                 </tr>
                 <tr>
                     <td class="vtext">Designation</td>
                     <td class="colon">:</td>
-                    <td>
-                        <input type="text" maxlength="100" class="textbox w-250" value="{{ emp.designation if emp else '' }}" readonly>
-                    </td>
+                    <td><input type="text" maxlength="100" class="textbox w-250" value="{{ emp.designation if emp else '' }}" readonly></td>
                     <td></td>
                     <td class="vtext">Appointment Title</td>
                     <td class="colon">:</td>
@@ -74,15 +69,13 @@
                     <td class="vtext">Remarks</td>
                     <td class="colon">:</td>
                     <td colspan="5">
-                        <textarea name="remarks" maxlength="500" class="textboxmultiline w-500" rows="2">{{ record.remarks if record and record.remarks else '' }}</textarea>
+                        <textarea name="remarks" maxlength="200" class="textboxmultiline w-250" rows="2">{{ record.remarks if record and record.remarks else '' }}</textarea>
                     </td>
                 </tr>
 
-                <tr><td colspan="7" height="16"></td></tr>
+                <tr><td colspan="7" height="12"></td></tr>
                 <tr>
-                    <td colspan="7" class="tablesubheading">
-                        <span class="subheadingborderbottom">First Appointment Details</span>
-                    </td>
+                    <td colspan="7" class="tablesubheading">First Appointment Details</td>
                 </tr>
                 <tr><td colspan="7" height="10"></td></tr>
 
@@ -93,7 +86,7 @@
                         <input name="joining_date" id="txtFAJoinDate" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ (record.joining_date_fmt or '') if record else '' }}" required placeholder="DD/MM/YYYY">
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtFAJoinDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                         <span class="required">*</span>
-                        <select name="joining_time" class="dropdown w-100" style="margin-left:4px;">
+                        <select name="joining_time" class="dropdown" style="width:100px; margin-left:4px;">
                             <option value="Fore Noon" {% if not record or record.JoiningTime != 'After Noon' %}selected{% endif %}>Fore Noon</option>
                             <option value="After Noon" {% if record and record.JoiningTime == 'After Noon' %}selected{% endif %}>After Noon</option>
                         </select>
@@ -102,7 +95,7 @@
                     <td class="vtext">Order No.</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="order_no" type="text" maxlength="100" class="textbox w-200" value="{{ (record.OrderNo or '') if record else '' }}" required>
+                        <input name="order_no" type="text" maxlength="100" class="textbox w-250" value="{{ (record.OrderNo or '') if record else '' }}" required>
                         <span class="required">*</span>
                     </td>
                 </tr>
@@ -141,7 +134,7 @@
                     <td class="vtext">Basic</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="basic" type="text" maxlength="100" class="textbox w-150" value="{{ (record.BasicPay or '') if record else '' }}" required onkeypress="return isNumberKey(event)">
+                        <input name="basic" type="text" maxlength="100" class="textbox w-200" value="{{ (record.BasicPay or '') if record else '' }}" required onkeypress="return isNumberKey(event)">
                         <span class="required">*</span>
                     </td>
                     <td></td>
@@ -163,20 +156,19 @@
                     <td class="vtext">Sr. No</td>
                     <td class="colon">:</td>
                     <td>
-                        <input name="sr_no" type="text" maxlength="10" class="textbox w-150" value="{{ (record.SrNo or '') if record else '' }}">
+                        <input name="sr_no" type="text" maxlength="10" class="textbox w-200" value="{{ (record.SrNo or '') if record else '' }}">
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Due Date of Completion of PP</td>
                     <td class="colon">:</td>
-                    <td>
+                    <td colspan="5">
                         <input name="due_date_pp" id="txtFADueDatePP" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ (record.due_date_pp_fmt or '') if record else '' }}" placeholder="DD/MM/YYYY">
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtFADueDatePP'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                     </td>
-                    <td colspan="4"></td>
                 </tr>
 
-                <tr><td colspan="7" height="14"></td></tr>
+                <tr><td colspan="7" height="12"></td></tr>
                 <tr>
                     <td colspan="7">
                         <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="probationTermsGrid">
@@ -192,28 +184,16 @@
                                 {% for term in terms %}
                                 <tr class="{% if loop.index is odd %}item-style{% else %}item-style-alt{% endif %}">
                                     <td align="center" class="fa-sno">{{ loop.index }}</td>
-                                    <td align="center">
-                                        <textarea name="prob_term[]" class="textboxmultiline" rows="2" style="width:96%;">{{ term.description or '' }}</textarea>
-                                    </td>
-                                    <td align="center">
-                                        <textarea name="prob_fulfill[]" class="textboxmultiline" rows="2" style="width:96%;">{{ term.description2 or '' }}</textarea>
-                                    </td>
-                                    <td align="center">
-                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" style="cursor:pointer;" onclick="deleteRow(this)" alt="Delete">
-                                    </td>
+                                    <td align="center"><textarea name="prob_term[]" class="textboxmultiline" rows="2" style="width:96%;">{{ term.description or '' }}</textarea></td>
+                                    <td align="center"><textarea name="prob_fulfill[]" class="textboxmultiline" rows="2" style="width:96%;">{{ term.description2 or '' }}</textarea></td>
+                                    <td align="center"><img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" style="cursor:pointer;" onclick="deleteRow(this)" alt="Delete"></td>
                                 </tr>
                                 {% else %}
                                 <tr class="item-style">
                                     <td align="center" class="fa-sno">1</td>
-                                    <td align="center">
-                                        <textarea name="prob_term[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea>
-                                    </td>
-                                    <td align="center">
-                                        <textarea name="prob_fulfill[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea>
-                                    </td>
-                                    <td align="center">
-                                        <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" style="cursor:pointer;" onclick="deleteRow(this)" alt="Delete">
-                                    </td>
+                                    <td align="center"><textarea name="prob_term[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea></td>
+                                    <td align="center"><textarea name="prob_fulfill[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea></td>
+                                    <td align="center"><img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" style="cursor:pointer;" onclick="deleteRow(this)" alt="Delete"></td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
@@ -224,16 +204,12 @@
                     </td>
                 </tr>
 
-                <tr><td colspan="7" height="16"></td></tr>
+                <tr><td colspan="7" height="12"></td></tr>
                 <tr>
-                    <td colspan="2"></td>
-                    <td colspan="5">
+                    <td colspan="7" align="center">
                         {% set has_db_record = record and record.pk_appointmentid %}
                         {% if (has_db_record and perm.AllowUpdate) or (not has_db_record and perm.AllowAdd) %}
                         <input type="submit" name="action" value="{{ 'UPDATE' if has_db_record else 'SAVE' }}" class="button-common">
-                        {% endif %}
-                        {% if has_db_record and perm.AllowDelete %}
-                        <input type="submit" name="action" value="DELETE" class="button-common" style="margin-left:6px;" onclick="return confirm('Are you sure you want to delete this appointment record?')">
                         {% endif %}
                         <a href="{{ url_for('establishment.employee_first_appointment_details') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; margin-left:6px;">RESET</a>
                     </td>
@@ -243,19 +219,16 @@
     </form>
 
     {% if emp %}
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="margin-bottom:8px;">
-            <span class="subheadingborderbottom">List of First Appointment Details</span>
-        </div>
-        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+    <div style="margin-top:16px;">
+        <div class="tablesubheading">List of First Appointment Details</div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:6px;">
             <thead>
                 <tr class="header-style">
-                    <th width="8%">S.No.</th>
-                    <th width="34%">Appointment Title</th>
-                    <th width="20%">Order No.</th>
-                    <th width="18%">Joining Date</th>
-                    <th width="10%">EDIT</th>
-                    <th width="10%">DELETE</th>
+                    <th width="8%">S. No.</th>
+                    <th width="36%">Title</th>
+                    <th width="40%">Description</th>
+                    <th width="8%">EDIT</th>
+                    <th width="8%">DELETE</th>
                 </tr>
             </thead>
             <tbody>
@@ -263,8 +236,7 @@
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
                     <td>{{ a.title or '' }}</td>
-                    <td align="center">{{ a.OrderNo or '' }}</td>
-                    <td align="center">{{ a.joining_date_fmt or '' }}</td>
+                    <td>{{ a.description or a.remarks or '' }}</td>
                     <td align="center">
                         <a href="{{ url_for('establishment.employee_first_appointment_details', emp_id=emp.pk_empid, edit=a.id) }}" title="Edit">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
@@ -285,7 +257,7 @@
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="6" align="center" style="padding:10px;">No records found.</td></tr>
+                <tr><td colspan="5" align="center" style="padding:10px;">No records found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -302,10 +274,7 @@
     }
     function isNumberKey(evt) {
         var charCode = evt.which ? evt.which : evt.keyCode;
-        if (charCode > 31 && (charCode < 48 || charCode > 57) && charCode !== 46) {
-            return false;
-        }
-        return true;
+        return !(charCode > 31 && (charCode < 48 || charCode > 57) && charCode !== 46);
     }
     function addRow() {
         var tbody = document.getElementById('probationTermsBody');
@@ -313,44 +282,10 @@
         var rowCount = tbody.rows.length + 1;
         var tr = document.createElement('tr');
         tr.className = rowCount % 2 === 0 ? 'item-style-alt' : 'item-style';
-
-        var tdSno = document.createElement('td');
-        tdSno.setAttribute('align', 'center');
-        tdSno.className = 'fa-sno';
-        tdSno.textContent = String(rowCount);
-
-        var tdTerm = document.createElement('td');
-        tdTerm.setAttribute('align', 'center');
-        var taTerm = document.createElement('textarea');
-        taTerm.name = 'prob_term[]';
-        taTerm.className = 'textboxmultiline';
-        taTerm.rows = 2;
-        taTerm.style.width = '96%';
-        tdTerm.appendChild(taTerm);
-
-        var tdFulfill = document.createElement('td');
-        tdFulfill.setAttribute('align', 'center');
-        var taFulfill = document.createElement('textarea');
-        taFulfill.name = 'prob_fulfill[]';
-        taFulfill.className = 'textboxmultiline';
-        taFulfill.rows = 2;
-        taFulfill.style.width = '96%';
-        tdFulfill.appendChild(taFulfill);
-
-        var tdDel = document.createElement('td');
-        tdDel.setAttribute('align', 'center');
-        var img = document.createElement('img');
-        img.src = DELETE_ICON_SRC;
-        img.className = 'crud-icon';
-        img.style.cursor = 'pointer';
-        img.alt = 'Delete';
-        img.onclick = function() { deleteRow(img); };
-        tdDel.appendChild(img);
-
-        tr.appendChild(tdSno);
-        tr.appendChild(tdTerm);
-        tr.appendChild(tdFulfill);
-        tr.appendChild(tdDel);
+        tr.innerHTML = '<td align="center" class="fa-sno">' + rowCount + '</td>' +
+            '<td align="center"><textarea name="prob_term[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea></td>' +
+            '<td align="center"><textarea name="prob_fulfill[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea></td>' +
+            '<td align="center"><img src="' + DELETE_ICON_SRC + '" class="crud-icon" style="cursor:pointer;" onclick="deleteRow(this)" alt="Delete"></td>';
         tbody.appendChild(tr);
     }
     function deleteRow(btn) {
@@ -358,9 +293,7 @@
         if (!tbody || tbody.rows.length <= 1) return;
         var row = btn.closest('tr');
         if (row) { row.remove(); }
-        tbody.querySelectorAll('.fa-sno').forEach(function(cell, idx) {
-            cell.textContent = String(idx + 1);
-        });
+        tbody.querySelectorAll('.fa-sno').forEach(function(cell, idx) { cell.textContent = String(idx + 1); });
     }
 </script>
 {% endblock %}

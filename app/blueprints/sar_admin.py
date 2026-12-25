@@ -6,6 +6,7 @@ from app.db import DB
 from app.models import NavModel, SARModel
 from app.models.establishment_ext import EstablishmentExtModel, SAR_ACTIVITY_TYPES
 from app.security import is_portal_admin, safe_filename, safe_int, safe_str
+from app.utils import get_pagination_range
 
 sar_admin_bp = Blueprint('sar_admin', __name__)
 
@@ -191,45 +192,27 @@ def employee_master():
         act = (request.form.get('action') or 'SAVE').strip().upper()
         if act == 'RESET':
             return redirect(url_for('sar_admin.employee_master'))
+        redir_ddo = safe_str(request.form.get('fk_ddoid') or request.form.get('ret_ddo'), 30)
+        redir_fin = safe_str(request.form.get('fk_finid') or request.form.get('ret_fin'), 20)
+        redir_cat = safe_str(request.form.get('fk_categoryid') or request.form.get('ret_cat'), 10)
         if act == 'DELETE':
             if not perm.get('AllowDelete'):
                 flash('Delete permission denied.', 'danger')
             else:
                 EstablishmentExtModel.delete_sar_employee(request.form.get('delete_id'))
                 flash('SAR Employee mapping deleted.', 'success')
-            return redirect(url_for('sar_admin.employee_master'))
+            return redirect(url_for('sar_admin.employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
         if not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
             flash('Permission denied.', 'danger')
-            return redirect(url_for('sar_admin.employee_master'))
-        uploaded_filename = None
-        sar_file = request.files.get('sar_file')
-        if sar_file and sar_file.filename:
-            uploaded_filename = safe_filename(f"SAR_{datetime.now().strftime('%Y%m%d%H%M%S')}_{sar_file.filename}")
-            upload_dir = os.path.join('app', 'static', 'uploads', 'sar_files')
-            os.makedirs(upload_dir, exist_ok=True)
-            sar_file.save(os.path.join(upload_dir, uploaded_filename))
+            return redirect(url_for('sar_admin.employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
         try:
-            EstablishmentExtModel.save_sar_employee(request.form, user_id, uploaded_filename=uploaded_filename)
+            EstablishmentExtModel.save_sar_employee(request.form, user_id)
             flash('SAR Employee Master saved successfully.', 'success')
         except ValueError as ve:
             flash(str(ve), 'warning')
         except Exception as ex:
             flash(f'Unable to save SAR Employee mapping: {str(ex)}', 'danger')
-        return redirect(url_for('sar_admin.employee_master'))
-
-    f_ddo = safe_str(request.args.get('f_ddo'), 30)
-    f_fin = safe_str(request.args.get('f_fin'), 20)
-    f_cat = safe_str(request.args.get('f_cat'), 10)
-    f_search = safe_str(request.args.get('f_search'), 100)
-    page = safe_int(request.args.get('page'), 1, 1, 1000)
-
-    rows, total = EstablishmentExtModel.get_sar_employees(
-        ddo_id=f_ddo or None, fin_id=f_fin or None, cat_id=f_cat or None,
-        search=f_search or None, page=page, per_page=15
-    )
-    pagination = _make_pagination(page, total, 15)
-    edit_id = safe_int(request.args.get('edit_id'), 0)
-    edit_data = EstablishmentExtModel.get_sar_employee_by_id(edit_id) if edit_id else None
+        return redirect(url_for('sar_admin.employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
 
     ddos = DB.fetch_all("""
         SELECT pk_ddoid as id,
@@ -245,30 +228,61 @@ def employee_master():
     default_fin = next((fy['id'] for fy in fin_years if str(fy.get('active')).upper() == 'Y'), '')
     if not default_fin and fin_years:
         default_fin = fin_years[-1]['id']
+    default_ddo = 'VC-37'
+    sel_loc = (session.get('selected_loc') or '').strip()
+    if sel_loc:
+        loc_ddo = DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ?", [sel_loc])
+        if loc_ddo:
+            default_ddo = str(loc_ddo).strip()
+
+    edit_id = safe_int(request.args.get('edit_id'), 0)
+    edit_data = EstablishmentExtModel.get_sar_employee_by_id(edit_id) if edit_id else None
+
+    sel_ddo = safe_str(request.args.get('ddo_id'), 30) or (str(edit_data['fk_ddoid']) if edit_data and edit_data.get('fk_ddoid') else default_ddo)
+    sel_fin = safe_str(request.args.get('fin_id'), 20) or (str(edit_data['fk_finid']) if edit_data and edit_data.get('fk_finid') else default_fin)
+    sel_cat = safe_str(request.args.get('cat_id'), 10) or (str(edit_data['fk_categoryid']) if edit_data and edit_data.get('fk_categoryid') else '')
+    page = safe_int(request.args.get('page'), 1, 1, 1000)
+
+    rows, total = EstablishmentExtModel.get_sar_employees(
+        ddo_id=sel_ddo or None, fin_id=sel_fin or None, cat_id=sel_cat or None,
+        page=page, per_page=10
+    )
+    pagination = _make_pagination(page, total, 10)
+    page_range = get_pagination_range(pagination['page'], pagination['total_pages'])
     categories = DB.fetch_all("SELECT pk_categoryid as id, description as name FROM SAR_Category_Mst ORDER BY description")
-    employees = DB.fetch_all("""
-        SELECT pk_empid as id, empname + ' | ' + empcode as name
-        FROM SAL_Employee_Mst WHERE employeeleftstatus = 'N' ORDER BY empname
-    """)
+    ddo_employees = EstablishmentExtModel.get_sar_ddo_employees(
+        ddo_id=sel_ddo, cat_id=sel_cat,
+        include_emp_id=edit_data['fk_empid'] if edit_data else None,
+    )
+    officers = EstablishmentExtModel.get_all_sar_officers()
     return render_template('establishment/sar_employee_master.html',
-                           rows=rows, pagination=pagination, edit_data=edit_data,
-                           ddos=ddos, fin_years=fin_years, default_fin=default_fin,
-                           categories=categories, employees=employees,
-                           filters={'f_ddo': f_ddo, 'f_fin': f_fin, 'f_cat': f_cat, 'f_search': f_search},
-                           perm=perm)
+                           rows=rows, pagination=pagination, page_range=page_range,
+                           edit_data=edit_data, ddos=ddos, fin_years=fin_years,
+                           categories=categories, ddo_employees=ddo_employees, officers=officers,
+                           sel_ddo=sel_ddo, sel_fin=sel_fin, sel_cat=sel_cat, perm=perm)
 
 
 @sar_admin_bp.route('/admin_transaction', methods=['GET', 'POST'])
 @_sar_perm('SAR Admin Transaction', 'SAR/ACR Admin Transaction')
 def admin_transaction():
+    from app.security import safe_int
+    from app.blueprints.establishment import _paginate_list
     perm = request.page_perms
-    category = request.args.get('category', 'T')
+    category = (request.args.get('category') or '').strip().upper()
+    if category not in ('T', 'N', 'F'):
+        category = ''
     session_id = request.args.get('session_id')
     dept_id = request.args.get('dept_id')
-    sar_data = SARModel.get_sar_lists(category, fin_id=session_id, dept_id=dept_id)
+    sar_data = {'to_report': [], 'to_forward': [], 'to_accept': [], 'submitted': []}
+    pagers = {}
+    if category:
+        raw = SARModel.get_sar_lists(category, fin_id=session_id, dept_id=dept_id)
+        for key, param in [('to_report', 'page_r'), ('to_forward', 'page_f'), ('to_accept', 'page_a'), ('submitted', 'page_s')]:
+            pg = safe_int(request.args.get(param), 1, 1)
+            sliced, pag, offset = _paginate_list(raw.get(key, []), pg, 25)
+            sar_data[key] = sliced
+            pagers[key] = {'pagination': pag, 'offset': offset, 'param': param}
     lookups = {
-        'sessions': DB.fetch_all("SELECT pk_finid as id, CAST(YEAR(date1) AS varchar) + '-' + CAST(YEAR(date2) AS varchar) as name FROM SAL_Financial_Year ORDER BY date1 DESC"),
-        'departments': DB.fetch_all("SELECT pk_deptid, description as dept_name FROM Department_Mst ORDER BY description"),
         'categories': [
             {'id': 'T', 'name': 'Teaching'},
             {'id': 'N', 'name': 'Non Teaching'},
@@ -276,7 +290,7 @@ def admin_transaction():
         ]
     }
     return render_template('establishment/sar_admin_transaction.html',
-                           sar_data=sar_data, category=category, lookups=lookups, perm=perm)
+                           sar_data=sar_data, pagers=pagers, category=category, lookups=lookups, perm=perm)
 
 
 @sar_admin_bp.route('/details/<int:sar_id>')

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='leave_ui.css') }}">
+
+<div class="leave-page">
+    <div class="tableheading">Cancel Approved Leaves</div>
+
+    <div class="tablesubheading">Approved Leaves</div>
+    <div class="hau-card">
+        <div class="grid-scroll">
+            <table class="table-grid-view">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:48px;">S.No.</th>
+                        <th>Employee Name</th>
+                        <th>Leave Type</th>
+                        <th>Requested Date</th>
+                        <th>From Date</th>
+                        <th>To Date</th>
+                        <th>Total Leave Days</th>
+                        <th>Current Status</th>
+                        <th>Contact No.</th>
+                        <th style="width:90px;">Response</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                        <td>{{ r.EmployeeName }}</td>
+                        <td>{{ r.LeaveType }}</td>
+                        <td align="center">{{ r.RequestedDate }}</td>
+                        <td align="center">{{ r.FromDate }}</td>
+                        <td align="center">{{ r.ToDate }}</td>
+                        <td align="right">{{ "{:,.2f}".format((r.Days or 0)|float) }}</td>
+                        <td align="center">{{ r.CurrentStatus }}</td>
+                        <td align="center">{{ r.contactno or '' }}</td>
+                        <td align="center">
+                            <a href="{{ url_for('leave.cancel_approved', req_id=r.RequestID) }}#cancel_panel" title="View Request" style="color:#0055aa; text-decoration:underline; font-size:11px;">
+                                <i class="fa fa-search"></i> View Request
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" align="center" style="padding:14px; color:#777;">No Record Found!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "includes/pagination.html" %}
+    </div>
+
+    {% if selected_req and selected_req.master %}
+    {% set m = selected_req.master %}
+    <div id="cancel_panel">
+        <div class="tablesubheading">Leave Request Details &mdash; {{ m.RequesterName }} ({{ m.LeaveTypeName }})</div>
+        <div class="hau-card">
+            <form method="POST">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="req_id" value="{{ m.pk_leavereqid }}">
+                <table class="form-table" width="100%">
+                    <tr>
+                        <td class="vtext" width="18%">Employee Name</td><td class="colon">:</td>
+                        <td width="32%"><b>{{ m.RequesterName }} ({{ m.RequesterCode }})</b></td>
+                        <td class="vtext" width="18%">Leave Type</td><td class="colon">:</td>
+                        <td>{{ m.LeaveTypeName }}</td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Reason For Leave</td><td class="colon">:</td>
+                        <td>{{ m.reasonforleave or '-' }}</td>
+                        <td class="vtext">Total Leave Days</td><td class="colon">:</td>
+                        <td>{{ m.totalleavedays }}</td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Cancellation Remarks</td><td class="colon">:</td>
+                        <td colspan="4"><textarea name="remarks" class="textbox w-300" rows="2" required></textarea> <span class="required">*</span></td>
+                    </tr>
+                    <tr>
+                        <td colspan="2"></td>
+                        <td colspan="4" style="padding-top:8px;">
+                            <button type="submit" class="button-common button-danger" onclick="return confirm('Cancel this approved leave?')">CANCEL LEAVE</button>
+                            <a href="{{ url_for('leave.cancel_approved') }}" class="button-common button-secondary" style="margin-left:8px;">CLOSE</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

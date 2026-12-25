@@ -1,98 +1,95 @@
 {% extends "student_portal/base.html" %}
-{% block title %}Supplementary{% endblock %}
+{% block title %}Apply For Supplementary/Summer - CCS HAU Portal{% endblock %}
 {% block extra_css %}
 <style>
-.sp-card{background:#fff;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.05);padding:20px;margin-bottom:20px}
-.sp-heading{font-size:17px;font-weight:600;color:#2d5a27;border-bottom:2px solid #2d5a27;padding-bottom:8px;margin-bottom:14px}
-.sp-info-row{display:flex;gap:30px;margin-bottom:12px;font-size:13px;color:#555;flex-wrap:wrap}
-.sp-table{width:100%;border-collapse:collapse;font-size:13px}
-.sp-table th { background:#efefef; color:#333333;padding:8px 10px;text-align:center}
-.sp-table td{padding:7px 10px;border-bottom:1px solid #eee;text-align:center}
-.sp-table td.left{text-align:left}
-.note-box{background:#cce5ff;border-left:4px solid #004085;padding:12px 16px;border-radius:4px;font-size:13px;color:#004085;margin-bottom:16px}
-.btn-apply{background:#2d5a27;color:#fff;border:none;padding:8px 20px;border-radius:4px;cursor:pointer;font-size:13px;margin-top:10px}
-.type-radio{display:flex;gap:20px;margin-bottom:16px}
-.type-radio a{padding:8px 20px;border-radius:20px;text-decoration:none;font-size:13px;font-weight:600;border:2px solid #2d5a27}
-.type-radio a.active{background:#2d5a27;color:#fff}
-.type-radio a:not(.active){color:#2d5a27}
-.badge-suppl{background:#e2d9f3;color:#4a235a;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-.badge-summer{background:#cce5ff;color:#004085;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-
-/* ── Responsive additions ── */
-@media (max-width:600px){
-  .sp-info-row{flex-direction:column;gap:4px}
-  /* type-radio tabs: horizontal scroll instead of wrap */
-  .type-radio{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;gap:10px}
-  .type-radio a{flex-shrink:0;white-space:nowrap}
-  .btn-apply{width:100%;text-align:center;padding:10px 0;display:block}
-}
-@media (max-width:480px){
-  /* iOS zoom fix */
-  input,select,textarea{font-size:16px!important}
-  .sp-table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:11px}
-  .sp-table th,.sp-table td{padding:5px 6px;white-space:nowrap}
-}
+.sup-wrap{border:1px solid #c9d8d8;border-radius:3px;background:#fff;padding:16px 18px}
+.sup-banner{background:#014d4e;color:#fff;padding:9px 14px;font-size:16px;font-weight:600;border-radius:3px;margin-bottom:16px}
+.sup-radio-row{display:flex;gap:28px;align-items:center;padding:10px 14px;background:#f8fbfb;border:1px solid #dce6e6;border-radius:3px;margin-bottom:16px}
+.sup-radio-row label{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13.5px;color:#c0392b;margin:0}
+.sup-sub{background:#e9f2f2;color:#014d4e;border-left:4px solid #014d4e;padding:6px 10px;font-size:13.5px;font-weight:600;margin:16px 0 10px}
+.btn-orange{background:#e67e22;color:#fff;border:none;padding:8px 22px;border-radius:3px;font-size:13.5px;font-weight:600;cursor:pointer;margin-top:12px}
+.btn-orange:hover{background:#d35400}
 </style>
 {% endblock %}
 {% block content %}
-<div class="sp-card">
-  <div class="sp-heading">Supplementary / Summer Courses</div>
-  <div class="sp-info-row">
-    <span><strong>Student:</strong> {{student.fullname}} ({{student.enrollmentno}})</span>
-    <span><strong>Degree:</strong> {{student.degreename or '-'}}</span>
-    <span><strong>Semester:</strong> {{student.semester_roman or '-'}}</span>
-  </div>
-  <div class="type-radio">
-    <a href="?type=S" class="{% if selected_type=='S' %}active{% endif %}">Supplementary</a>
-    <a href="?type=U" class="{% if selected_type=='U' %}active{% endif %}">Summer</a>
-  </div>
-</div>
+<div class="sup-wrap">
+  <div class="sup-banner">Apply For Supplementary/Summer</div>
 
-<div class="sp-card">
-  <div class="sp-heading">Apply for {{'Summer' if selected_type=='U' else 'Supplementary'}}</div>
-  <div class="note-box">ℹ️ Only courses that you have failed are eligible for {{'Summer' if selected_type=='U' else 'Supplementary'}} examination.</div>
+  <div class="sup-radio-row">
+    <label>
+      <input type="radio" name="radiobuttonsuppsum" value="S" {% if selected_type == 'S' %}checked{% endif %} disabled>
+      SUPPLEMENTARY
+    </label>
+    <label>
+      <input type="radio" name="radiobuttonsuppsum" value="U" {% if selected_type == 'U' %}checked{% endif %} disabled>
+      SUMMER
+    </label>
+  </div>
+
   {% if eligible_courses %}
-  <form method="POST">
+  <div class="sup-sub">Eligible Courses</div>
+  <form method="POST" action="{{ url_for('student_portal.supplementary') }}">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="suppl_type" value="{{selected_type}}">
-    <table class="sp-table">
-      <thead><tr><th width="5%"><input type="checkbox" onclick="document.querySelectorAll('.chk').forEach(c=>c.checked=this.checked)"></th><th>Course Code</th><th style="text-align:left">Course Name</th><th>Credits (Th+Pr)</th></tr></thead>
+    <input type="hidden" name="suppl_type" value="{{ selected_type }}">
+    <table class="sp-table" style="width:100%;">
+      <thead>
+        <tr>
+          <th style="width:6%; text-align:center;">S.No.</th>
+          <th style="width:68%;">Course Title</th>
+          <th style="width:14%; text-align:center;">Course Code</th>
+          <th style="width:12%; text-align:center;">Credit Hours</th>
+        </tr>
+      </thead>
       <tbody>
         {% for c in eligible_courses %}
         <tr>
-          <td><input type="checkbox" name="apply_ids[]" value="{{c.Pk_stucourseallocid}}" class="chk"></td>
-          <td><strong>{{c.coursecode}}</strong></td>
-          <td class="left">{{c.coursename}}</td>
-          <td>{{c.crhr_th}}+{{c.crhr_pr}}</td>
+          <td style="text-align:center;">{{ loop.index }}</td>
+          <td>
+            <label style="display:flex; align-items:center; gap:8px; margin:0; cursor:pointer;">
+              <input type="checkbox" name="apply_ids[]" value="{{ c.pk_courseid }}">
+              <span>{{ c.coursename }}</span>
+            </label>
+          </td>
+          <td style="text-align:center;">{{ c.coursecode }}</td>
+          <td style="text-align:center;">{{ c.crhr_th }} + {{ c.crhr_pr }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
-    <button type="submit" class="btn-apply">Apply for Selected</button>
+    <button type="submit" class="btn-orange" onclick="return confirm('Confirm Supplementary/Summer submission?');">Apply</button>
   </form>
   {% else %}
-  <p style="color:#999;text-align:center;padding:20px">No courses eligible for {{'Summer' if selected_type=='U' else 'Supplementary'}} currently.</p>
+  <div style="text-align:center; color:#c0392b; font-weight:700; font-size:14px; padding:18px 0;">
+    No Courses Found!!
+  </div>
   {% endif %}
-</div>
 
-<div class="sp-card">
-  <div class="sp-heading">Applied Courses</div>
   {% if applied_courses %}
-  <table class="sp-table">
-    <thead><tr><th>#</th><th>Course Code</th><th style="text-align:left">Course Name</th><th>Session</th><th>Semester</th><th>Type</th></tr></thead>
-    <tbody>
-      {% for c in applied_courses %}
+  <div class="sup-sub">Applied Supplementary / Summer Courses</div>
+  <table class="sp-table" style="width:100%;">
+    <thead>
       <tr>
-        <td>{{loop.index}}</td><td><strong>{{c.coursecode}}</strong></td>
-        <td class="left">{{c.coursename}}</td>
-        <td>{{c.sessionname}}</td><td>{{c.semester_roman or '-'}}</td>
-        <td>{% if c.is_suppl %}<span class="badge-suppl">Supplementary</span>{% else %}<span class="badge-summer">Summer</span>{% endif %}</td>
+        <th style="width:6%; text-align:center;">S.No.</th>
+        <th>Course Name</th>
+        <th style="text-align:center;">Session</th>
+        <th style="text-align:center;">Semester</th>
+        <th style="text-align:center;">Date</th>
+        <th style="text-align:center;">College Dean Approval</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in applied_courses %}
+      <tr>
+        <td style="text-align:center;">{{ loop.index }}</td>
+        <td>{{ r.coursename }} [ {{ r.coursecode }} ]</td>
+        <td style="text-align:center;">{{ r.sessionname }}</td>
+        <td style="text-align:center;">{{ r.semester_roman }}</td>
+        <td style="text-align:center;">{{ r.apply_date }}</td>
+        <td style="text-align:center;">{{ 'Approved' if r.dean_approv in ('A', 1, True) else ('Rejected' if r.dean_approv == 'R' else 'Pending') }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p style="color:#999;text-align:center;padding:20px">No supplementary/summer applications found.</p>
   {% endif %}
 </div>
 {% endblock %}

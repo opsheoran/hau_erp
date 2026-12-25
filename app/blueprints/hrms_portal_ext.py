@@ -583,7 +583,7 @@ def register_portal_ext_routes(hrms_bp):
         selected_deg = safe_str(request.args.get('degree_id'), 20)
         selected_sem = safe_str(request.args.get('semester_id'), 20)
         courses = PortalExtModel.get_assigned_courses(
-            emp_id, degree_id=selected_deg or None, semester_id=selected_sem or None
+            emp_id, degree_id=selected_deg or None, semester_id=selected_sem or None, active_only=True
         )
         return render_template('hrms/portal_lms.html',
                                page_title="View Assigned Courses",
@@ -1170,7 +1170,21 @@ def register_portal_ext_routes(hrms_bp):
                 flash("Unable to submit SAR review.", "danger")
             return redirect(url_for('hrms.sar_reviewed', fin_year=request.form.get('fin_year') or ''))
         fin_years = NavModel.get_all_fin_years()
-        selected_fin = safe_str(request.args.get('fin_year'), 20)
+        if 'fin_year' in request.args:
+            selected_fin = safe_str(request.args.get('fin_year'), 20)
+        else:
+            latest_rev = DB.fetch_scalar("""
+                SELECT TOP 1 S.fk_finid
+                FROM SAR_Employee_Mst S
+                INNER JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
+                WHERE S.fk_categoryid = 1
+                  AND (
+                      EXISTS (SELECT 1 FROM SAR_Emp_Transaction_Details T WHERE T.fk_sarid = S.pk_sarid AND T.fk_approverid = ?)
+                      OR S.fk_empid1 = ? OR S.fk_empid2 = ? OR S.fk_empid3 = ?
+                  )
+                ORDER BY F.date1 DESC
+            """, [emp_id, emp_id, emp_id, emp_id])
+            selected_fin = str(latest_rev or '')
         records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), fin_id=selected_fin or None, category_id=1)
         grades = PortalExtModel.get_sar_grades()
         return render_template('hrms/portal_sar.html',

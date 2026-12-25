@@ -47,7 +47,7 @@
                 </thead>
                 <tbody>
                     {% for r in items %}
-                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
+                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" {% if edit_row and edit_row.id == r.id %}style="background-color:#E4EAFF;"{% endif %}>
                         <td align="center">{{ ((pagination.page - 1) * pagination.per_page) + loop.index }}</td>
                         <td align="left">{{ r.Remarks }}</td>
                         <td align="left">{{ r.Description }}</td>

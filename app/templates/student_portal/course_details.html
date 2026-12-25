@@ -1,113 +1,70 @@
 {% extends "student_portal/base.html" %}
-{% block title %}Course Details{% endblock %}
+{% block title %}Course Details - CCS HAU Portal{% endblock %}
 {% block extra_css %}
 <style>
-.sp-card { background:#fff; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:20px; margin-bottom:20px; }
-.sp-heading { font-size:15px; font-weight:700; color:#1b3a5c; background:#dce8f5; border:1px solid #b8cde3; padding:7px 12px; margin-bottom:12px; }
-.sp-info-row { display:flex; gap:24px; margin-bottom:14px; font-size:13px; color:#555; flex-wrap:wrap; }
-.sp-info-row span strong { color:#333; }
-.sp-table { width:100%; border-collapse:collapse; font-size:12.5px; border:1px solid #D4D4D4; }
-.sp-table th { background:#4a7c59; color:#fff; padding:7px 9px; text-align:center; border:1px solid #ccc; white-space:nowrap; }
-.sp-table td { padding:6px 9px; border:1px solid #ddd; vertical-align:middle; text-align:center; }
-.sp-table tr:nth-child(even) td { background:#f5f5f5; }
-.sp-table tr:nth-child(odd) td { background:#fff; }
-.sp-table td.left { text-align:left; }
-.badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; }
-.badge-approved { background:#d4edda; color:#155724; }
-.badge-pending  { background:#fff3cd; color:#856404; }
-.btn-download { background:#2d5a27; color:#fff; border:none; padding:7px 16px; border-radius:4px; cursor:pointer; font-size:13px; text-decoration:none; display:inline-block; }
-.btn-download:hover { background:#1e3d1a; color:#fff; }
-
-/* ── Responsive additions ── */
-@media (max-width:768px){
-  .sp-info-row{flex-direction:column;gap:4px}
-  .sp-table{font-size:11.5px}
-  .sp-table th,.sp-table td{padding:5px 7px}
-}
-@media (max-width:600px){
-  .sp-card{padding:12px}
-  .sp-heading{font-size:13px;padding:6px 10px}
-  /* Approval status table: let it scroll rather than overflow */
-  .sp-table th{white-space:nowrap}
-  /* Badge wrapping in small cells */
-  .badge{white-space:nowrap;display:inline-block}
-  .btn-download{width:100%;text-align:center;display:block;box-sizing:border-box;padding:10px 0}
-}
-@media (max-width:480px){
-  .sp-table{font-size:11px}
-  .sp-table th,.sp-table td{padding:4px 5px}
-  /* Ensure all overflow-x:auto wrappers are set (they already have style on divs, this is a safety net) */
-  div[style*="overflow-x:auto"]{-webkit-overflow-scrolling:touch}
-}
+.cd-wrap{border:1px solid #c9d8d8;border-radius:3px;background:#fff;padding:16px 18px}
+.cd-banner{background:#014d4e;color:#fff;padding:9px 14px;font-size:16px;font-weight:600;border-radius:3px;margin-bottom:14px}
+.cd-sub{background:#e9f2f2;color:#014d4e;border-left:4px solid #014d4e;padding:6px 10px;font-size:13.5px;font-weight:700;margin:18px 0 10px}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.badge-approved{background:#d4edda;color:#155724}
+.badge-pending{background:#fff3cd;color:#856404}
+.btn-orange{background:#e67e22;color:#fff;border:none;padding:8px 20px;border-radius:3px;font-size:13.5px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+.btn-orange:hover{background:#d35400;color:#fff}
+.syl-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:200;align-items:center;justify-content:center}
+.syl-box{background:#fff;border-radius:4px;max-width:520px;width:92%;padding:18px 20px;box-shadow:0 10px 30px rgba(0,0,0,0.25)}
 </style>
 {% endblock %}
 {% block content %}
+<div class="cd-wrap">
+  <div class="cd-banner">Course Details</div>
 
-<div class="sp-card">
-  <div class="sp-heading">Course Details</div>
-  <div class="sp-info-row">
-    <span><strong>Student:</strong> {{ student.fullname }} ({{ student.enrollmentno }})</span>
-    <span><strong>Degree:</strong> {{ student.degreename or '-' }}</span>
-    <span><strong>Branch:</strong> {{ student.branchname or '-' }}</span>
-    <span><strong>Semester:</strong> {{ (student.semester_roman or '-')|trim }}</span>
-    {% if curr_sess_name %}<span><strong>Session:</strong> {{ curr_sess_name|trim }}</span>{% endif %}
-  </div>
-</div>
-
-{# ─── Current Session Course Grid ─── #}
-<div class="sp-card">
-  <div class="sp-heading">Courses (Current Session)</div>
-  {% if courses %}
+  {# Table 1: Current Registered Courses (gvCourse) #}
   <div style="overflow-x:auto;">
-    <table class="sp-table">
+    <table class="sp-table" style="width:100%;">
       <thead>
         <tr>
-          <th>S.No.</th>
-          <th>Course Code</th>
-          <th style="text-align:left; min-width:250px;">Course Name (Click on link to view Course Plan)</th>
-          <th>Approval Status</th>
-          <th>Approved By</th>
-          <th>Remarks</th>
-          <th>Syllabus</th>
+          <th style="width:6%; text-align:center;">S.No.</th>
+          <th style="width:14%; text-align:center;">Course Code</th>
+          <th style="min-width:260px;">Course Name (Click on link to view Course Plan)</th>
+          <th style="width:12%; text-align:center;">Approval Status</th>
+          <th style="width:14%; text-align:center;">Approved By</th>
+          <th style="width:12%; text-align:center;">Remarks</th>
+          <th style="width:8%; text-align:center;">Syllabus</th>
         </tr>
       </thead>
       <tbody>
         {% for c in courses %}
         <tr>
-          <td>{{ loop.index }}</td>
-          <td>{{ c.coursecode }}</td>
-          <td class="left">
-            <a href="{{ url_for('student_portal.course_plan') }}" style="color:#2d5a27; text-decoration:none;">
+          <td style="text-align:center;">{{ loop.index }}</td>
+          <td style="text-align:center;">{{ c.coursecode }}</td>
+          <td>
+            <a href="{{ url_for('student_portal.course_plan') }}" style="color:#0b66c3; text-decoration:underline;">
               {{ c.coursename }} [ {{ c.crhr_th }} + {{ c.crhr_pr }} ]
             </a>
           </td>
-          <td>
-            {% if c.student_approved %}
+          <td style="text-align:center;">
+            {% if c.teacher_approved %}
               <span class="badge badge-approved">Approved</span>
             {% else %}
               <span class="badge badge-pending">Pending</span>
             {% endif %}
           </td>
-          <td>&nbsp;</td>
-          <td>{{ c.remarks or '' }}</td>
-          <td>
-            <a href="#" style="color:#2d5a27; font-size:12px;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a>
+          <td style="text-align:center;">{{ c.approved_by or '' }}</td>
+          <td style="text-align:center;">{{ c.remarks or '' }}</td>
+          <td style="text-align:center;">
+            <a href="javascript:void(0)" onclick="openSyllabus({{ c.coursecode|tojson }}, {{ c.coursename|tojson }}, {{ (c.crhr_th ~ ' + ' ~ c.crhr_pr)|tojson }}, {{ (c.course_type_name or 'Course')|tojson }})" style="color:#0b66c3; text-decoration:underline;">View</a>
           </td>
         </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center; color:#c0392b; padding:14px;">No courses found for current session.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  {% else %}
-  <p style="color:#999; text-align:center; padding:20px;">No courses found for current session.</p>
-  {% endif %}
-</div>
 
-{# ─── Approval Status Grid ─── #}
-<div class="sp-card">
-  <div class="sp-heading">Approval Status</div>
-  <div style="overflow-x:auto;">
-    <table class="sp-table">
+  {# Table 2: Multi-Authority Registration Approval Status (gvCourse1) #}
+  <div style="overflow-x:auto; margin-top:16px;">
+    <table class="sp-table" style="width:100%;">
       <thead>
         <tr>
           <th>S.No.</th>
@@ -122,62 +79,75 @@
       </thead>
       <tbody>
         <tr>
-          <td>1</td>
-          {% if approval %}
-            {% for key in ['advisor', 'dsw', 'library', 'fee', 'dean', 'dean_pgs', 'registrar'] %}
-              <td class="left">
-                <span class="badge {% if approval[key] == 'Approved' %}badge-approved{% else %}badge-pending{% endif %}">
-                  {{ approval[key] }}
-                </span>
-              </td>
-              <td>&nbsp;</td>
-            {% endfor %}
-          {% else %}
-            {% for _ in range(7) %}<td class="left"><span class="badge badge-pending">Pending</span></td><td>&nbsp;</td>{% endfor %}
-          {% endif %}
+          <td style="text-align:center;">1</td>
+          {% for key in ['advisor', 'dsw', 'library', 'fee', 'dean', 'dean_pgs', 'registrar'] %}
+            <td style="text-align:center;">
+              <span class="badge {% if approval[key] == 'Approved' %}badge-approved{% else %}badge-pending{% endif %}">
+                {{ approval[key] }}
+              </span>
+            </td>
+            <td>{{ approval[key ~ '_rem'] or '' }}</td>
+          {% endfor %}
         </tr>
       </tbody>
     </table>
   </div>
-</div>
 
-{# ─── Download Current Card ─── #}
-<div class="sp-card">
-  <a href="{{ url_for('student_portal.download_registration_card') }}" class="btn-download">
-    Download Registration Card
-  </a>
-</div>
+  <div style="margin:16px 0;">
+    <a href="{{ url_for('student_portal.download_registration_card') }}" class="btn-orange">Download Registration Card</a>
+  </div>
 
-{# ─── Previous Registration Cards ─── #}
-{% if prev_sems %}
-<div class="sp-card">
-  <div class="sp-heading">Previous Registration Card</div>
+  {# Table 3: Previous Registration Card (gvPreviousCard) #}
+  <div class="cd-sub">Previous Registration Card</div>
   <div style="overflow-x:auto;">
-    <table class="sp-table" style="width:auto; min-width:400px;">
+    <table class="sp-table" style="width:auto; min-width:420px;">
       <thead>
         <tr>
-          <th>S.No.</th>
-          <th>Semester</th>
-          <th>Session</th>
-          <th>Previous Report</th>
+          <th style="width:16%; text-align:center;">S.No.</th>
+          <th style="width:42%; text-align:center;">Semester</th>
+          <th style="width:42%; text-align:center;">Previous Report</th>
         </tr>
       </thead>
       <tbody>
         {% for s in prev_sems %}
         <tr>
-          <td>{{ loop.index }}</td>
-          <td>{{ s.semester_roman|trim }}</td>
-          <td class="left">{{ s.sessionname|trim }}</td>
-          <td>
-            <a href="{{ url_for('student_portal.download_registration_card', semester_id=s.pk_semesterid) }}"
-               class="btn-download" style="padding:4px 12px; font-size:12px;">Download</a>
+          <td style="text-align:center;">{{ loop.index }}</td>
+          <td style="text-align:center;">{{ s.semesterorder or s.semester_roman|trim }}</td>
+          <td style="text-align:center;">
+            <a href="{{ url_for('student_portal.download_registration_card', semester_id=s.pk_semesterid) }}" style="color:#0b66c3; text-decoration:underline; font-weight:600;">Download</a>
           </td>
         </tr>
+        {% else %}
+        <tr><td colspan="3" style="text-align:center; color:#777; padding:10px;">No previous registration cards available.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
-{% endif %}
 
+<div id="sylModal" class="syl-modal" onclick="if(event.target===this)this.style.display='none'">
+  <div class="syl-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #014d4e; padding-bottom:6px; margin-bottom:12px;">
+      <strong style="color:#014d4e; font-size:15px;">Course Syllabus Details</strong>
+      <button type="button" onclick="document.getElementById('sylModal').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;">&times;</button>
+    </div>
+    <table class="sp-table" style="width:100%;">
+      <tr><th style="width:34%;">Course Code</th><td id="sylCode"></td></tr>
+      <tr><th>Course Name</th><td id="sylName"></td></tr>
+      <tr><th>Credit Hours (Th+Pr)</th><td id="sylCr"></td></tr>
+      <tr><th>Course Type</th><td id="sylType"></td></tr>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+function openSyllabus(code, name, cr, typ) {
+  document.getElementById('sylCode').textContent = code || '';
+  document.getElementById('sylName').textContent = name || '';
+  document.getElementById('sylCr').textContent = cr || '';
+  document.getElementById('sylType').textContent = typ || '';
+  document.getElementById('sylModal').style.display = 'flex';
+}
+</script>
 {% endblock %}

@@ -1,90 +1,89 @@
 {% extends "student_portal/base.html" %}
-{% block title %}I-Grade{% endblock %}
+{% block title %}Apply For I-Grade - CCS HAU Portal{% endblock %}
 {% block extra_css %}
 <style>
-.sp-card{background:#fff;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.05);padding:20px;margin-bottom:20px}
-.sp-heading{font-size:17px;font-weight:600;color:#2d5a27;border-bottom:2px solid #2d5a27;padding-bottom:8px;margin-bottom:14px}
-.sp-info-row{display:flex;gap:30px;margin-bottom:12px;font-size:13px;color:#555;flex-wrap:wrap}
-.sp-table{width:100%;border-collapse:collapse;font-size:13px}
-.sp-table th { background:#efefef; color:#333333;padding:8px 10px;text-align:center}
-.sp-table td{padding:7px 10px;border-bottom:1px solid #eee;text-align:center}
-.sp-table td.left{text-align:left}
-.note-box{background:#fff3cd;border-left:4px solid #f39c12;padding:12px 16px;border-radius:4px;font-size:13px;color:#856404;margin-bottom:16px}
-.btn-apply{background:#2d5a27;color:#fff;border:none;padding:8px 20px;border-radius:4px;cursor:pointer;font-size:13px;margin-top:10px}
-.badge-applied{background:#fff3cd;color:#856404;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-
-/* ── Responsive additions ── */
-@media (max-width:600px){
-  .sp-info-row{flex-direction:column;gap:4px}
-  .sp-card{padding:14px}
-  .btn-apply{width:100%;text-align:center;padding:10px 0;display:block}
-}
-@media (max-width:480px){
-  /* iOS zoom fix */
-  input,select,textarea{font-size:16px!important}
-  .sp-table{font-size:11px}
-  .sp-table th,.sp-table td{padding:5px 6px;white-space:nowrap}
-  .sp-table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
-}
+.ig-wrap{border:1px solid #c9d8d8;border-radius:3px;background:#fff;padding:16px 18px}
+.ig-banner{background:#014d4e;color:#fff;padding:9px 14px;font-size:16px;font-weight:600;border-radius:3px;margin-bottom:14px}
+.ig-meta{background:#f5fafa;border:1px solid #d5e3e3;border-radius:3px;padding:10px 14px;margin-bottom:16px;font-size:13.5px;display:flex;gap:36px;flex-wrap:wrap}
+.ig-sub{background:#e9f2f2;color:#014d4e;border-left:4px solid #014d4e;padding:6px 10px;font-size:13.5px;font-weight:600;margin:16px 0 10px}
+.btn-orange{background:#e67e22;color:#fff;border:none;padding:8px 22px;border-radius:3px;font-size:13.5px;font-weight:600;cursor:pointer;margin-top:12px}
+.btn-orange:hover{background:#d35400}
 </style>
 {% endblock %}
 {% block content %}
-<div class="sp-card">
-  <div class="sp-heading">I-Grade (Incomplete Grade)</div>
-  <div class="sp-info-row">
-    <span><strong>Student:</strong> {{student.fullname}} ({{student.enrollmentno}})</span>
-    <span><strong>Degree:</strong> {{student.degreename or '-'}}</span>
-    <span><strong>Semester:</strong> {{student.semester_roman or '-'}}</span>
-  </div>
-</div>
+<div class="ig-wrap">
+  <div class="ig-banner">Apply For I-Grade</div>
 
-<div class="sp-card">
-  <div class="sp-heading">Apply for I-Grade</div>
-  <div class="note-box">ℹ️ I-Grade can be applied for courses where you are unable to complete due to valid reasons. Only current session courses with incomplete grades are listed.</div>
-  {% if eligible_courses %}
-  <form method="POST">
+  <div class="ig-meta">
+    <div><strong>Degree :</strong> {{ student.degreename or '' }}</div>
+    <div><strong>Semester :</strong> {{ student.semester_char or student.semester_roman or '' }}</div>
+  </div>
+
+  <div class="ig-sub">I-Grade Courses</div>
+  <form method="POST" action="{{ url_for('student_portal.igrade') }}">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-    <table class="sp-table">
-      <thead><tr><th width="5%"><input type="checkbox" id="chkAll" onclick="document.querySelectorAll('.chk').forEach(c=>c.checked=this.checked)"></th><th>Course Code</th><th style="text-align:left">Course Name</th><th>Credits (Th+Pr)</th></tr></thead>
-      <tbody>
-        {% for c in eligible_courses %}
+    <table class="sp-table" style="width:100%;">
+      <thead>
         <tr>
-          <td><input type="checkbox" name="apply_ids[]" value="{{c.Pk_stucourseallocid}}" class="chk"></td>
-          <td><strong>{{c.coursecode}}</strong></td>
-          <td class="left">{{c.coursename}}</td>
-          <td>{{c.crhr_th}}+{{c.crhr_pr}}</td>
+          <th style="width:8%; text-align:center;">S.No.</th>
+          <th style="width:72%;">Course Title</th>
+          <th style="width:20%; text-align:center;">Apply For IGrade</th>
         </tr>
+      </thead>
+      <tbody>
+        {% for c in current_courses %}
+        <tr>
+          <td style="text-align:center;">{{ loop.index }}</td>
+          <td>
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin:0;">
+              <input type="checkbox" name="chkcourse" value="{{ c.pk_courseid }}" {% if c.is_applied %}checked disabled{% endif %}>
+              <span>{{ c.coursename }} [ {{ c.coursecode }} ]</span>
+            </label>
+          </td>
+          <td style="text-align:center; font-weight:600; color:{{ '#27ae60' if c.is_applied else '#555' }};">
+            {{ 'Applied' if c.is_applied else 'Not Applied' }}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" style="text-align:center; color:#c0392b; padding:12px;">No Courses Available!!</td></tr>
         {% endfor %}
       </tbody>
     </table>
-    <button type="submit" class="btn-apply">Apply I-Grade for Selected</button>
+    <div style="margin-top:10px;">
+      <button type="submit" class="btn-orange" onclick="return confirm('Are you sure you want to apply for I-Grade for selected course(s)?');">Apply I-Grade</button>
+    </div>
   </form>
-  {% else %}
-  <p style="color:#999;text-align:center;padding:20px">No courses available to apply for I-Grade currently.</p>
-  {% endif %}
-</div>
 
-<div class="sp-card">
-  <div class="sp-heading">Courses with I-Grade Applied</div>
+  <div class="ig-sub">List of Courses applied for I-Grade</div>
   {% if applied_courses %}
-  <table class="sp-table">
-    <thead><tr><th>#</th><th>Course Code</th><th style="text-align:left">Course Name</th><th>Session</th><th>Semester</th><th>Grade Points</th><th>Status</th></tr></thead>
-    <tbody>
-      {% for c in applied_courses %}
+  <table class="sp-table" style="width:100%;">
+    <thead>
       <tr>
-        <td>{{loop.index}}</td>
-        <td><strong>{{c.coursecode}}</strong></td>
-        <td class="left">{{c.coursename}}</td>
-        <td>{{c.sessionname}}</td>
-        <td>{{c.semester_roman or '-'}}</td>
-        <td>{{c.gp if c.gp else '-'}}</td>
-        <td><span class="badge-applied">Applied</span></td>
+        <th style="width:6%; text-align:center;">S.No.</th>
+        <th>Course Name</th>
+        <th style="text-align:center;">Session</th>
+        <th style="text-align:center;">Semester</th>
+        <th style="text-align:center;">Date</th>
+        <th style="text-align:center;">Teacher</th>
+        <th style="text-align:center;">HOD</th>
+        <th style="text-align:center;">College Dean</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in applied_courses %}
+      <tr>
+        <td style="text-align:center;">{{ loop.index }}</td>
+        <td>{{ r.coursename }} [ {{ r.coursecode }} ]</td>
+        <td style="text-align:center;">{{ r.sessionname }}</td>
+        <td style="text-align:center;">{{ r.semester_roman }}</td>
+        <td style="text-align:center;">{{ r.apply_date or '' }}</td>
+        <td style="text-align:center;">{{ 'Approved' if r.Teach_approv in ('A', 1, True) else ('Rejected' if r.Teach_approv == 'R' else 'Pending') }}</td>
+        <td style="text-align:center;">{{ 'Approved' if r.Hod_approv in ('A', 1, True) else ('Rejected' if r.Hod_approv == 'R' else 'Pending') }}</td>
+        <td style="text-align:center;">{{ 'Approved' if r.dean_approv in ('A', 1, True) else ('Rejected' if r.dean_approv == 'R' else 'Pending') }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p style="color:#999;text-align:center;padding:20px">No I-Grade courses found.</p>
   {% endif %}
 </div>
 {% endblock %}

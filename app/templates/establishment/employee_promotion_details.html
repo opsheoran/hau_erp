@@ -20,17 +20,17 @@
                         <span class="mainheadingborderbottom">Employee Promotion/Financial Up-gradation Details</span>
                     </td>
                 </tr>
-                <tr><td colspan="7" height="12"></td></tr>
+                <tr><td colspan="7" height="10"></td></tr>
 
                 <tr>
-                    <td class="vtext" width="17%">Employee Code</td>
+                    <td class="vtext" width="18%">Employee Code</td>
                     <td class="colon">:</td>
-                    <td class="required" width="31%">
-                        <input name="empcode" type="text" class="textbox w-150" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
+                    <td class="required" width="30%">
+                        <input name="empcode" type="text" class="textbox w-200" value="{{ employee_info.empcode if employee_info else '' }}" readonly>
+                        <span class="required">*</span>
                         <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
                             <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search Employee">
                         </a>
-                        <span class="required">*</span>
                     </td>
                     <td width="2%"></td>
                     <td class="vtext" width="18%">Employee Name</td>
@@ -44,7 +44,7 @@
                     <td class="vtext">Status</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select name="status" class="dropdown w-200" required>
+                        <select name="status" class="dropdown w-250" required>
                             <option value="P" {% if not edit_data or edit_data.ptstatus == 'P' %}selected{% endif %}>Promotion</option>
                             <option value="H" {% if edit_data and edit_data.ptstatus == 'H' %}selected{% endif %}>Higher Grade</option>
                             <option value="T" {% if edit_data and edit_data.ptstatus == 'T' %}selected{% endif %}>Transfer</option>
@@ -60,9 +60,9 @@
                     <td class="vtext">Order Date</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="order_date" id="txtPromoOrderDate" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.order_date_fmt if edit_data and edit_data.order_date_fmt else '' }}" required placeholder="DD/MM/YYYY">
+                        <input name="order_date" id="txtPromoOrderDate" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.order_date_fmt if edit_data and edit_data.order_date_fmt else '' }}" required placeholder="dd/mm/yyyy">
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtPromoOrderDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
-                        <span class="required">*</span>
+                        <span class="required">* (dd/mm/yyyy)</span>
                     </td>
                 </tr>
 
@@ -70,7 +70,7 @@
                     <td class="vtext">Promotion Type</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="promo_type_sel" class="dropdown w-200">
+                        <select name="promo_type_sel" class="dropdown w-250">
                             <option value="">--Select Promotion Type--</option>
                             <option value="Re" {% if edit_data and edit_data.promo_type_sel in ('Re', 'Regular') %}selected{% endif %}>Regular</option>
                             <option value="Ad" {% if edit_data and edit_data.promo_type_sel in ('Ad', 'Adhoc') %}selected{% endif %}>Adhoc</option>
@@ -80,68 +80,78 @@
                     <td class="vtext">Probation Period Completed Date</td>
                     <td class="colon">:</td>
                     <td>
-                        <input name="prob_date" id="txtPromoProbDate" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.prob_date_fmt if edit_data and edit_data.prob_date_fmt else '' }}" placeholder="DD/MM/YYYY">
+                        <input name="prob_date" id="txtPromoProbDate" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.prob_date_fmt if edit_data and edit_data.prob_date_fmt else '' }}" placeholder="dd/mm/yyyy">
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtPromoProbDate'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                     </td>
                 </tr>
 
+                {% set cur_ddo = (latest_state.ddo_name if latest_state and latest_state.ddo_name else (employee_info.ddo_name if employee_info else '')) %}
+                {% set cur_dept = (latest_state.dept_name if latest_state and latest_state.dept_name else (employee_info.dept_name if employee_info else '')) %}
+                {% set cur_desg = (latest_state.designation if latest_state and latest_state.designation else (employee_info.designation if employee_info else '')) %}
+                {% set cur_basic = (latest_state.basic if latest_state and latest_state.basic else (employee_info.curbasic if employee_info else '')) %}
+                {% set cur_scale = (latest_state.pay_scale if latest_state and latest_state.pay_scale else (employee_info.grade_details if employee_info else '')) %}
                 <tr>
                     <td class="vtext">DDO</td>
                     <td class="colon">:</td>
-                    <td><input name="old_ddo" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.ddo_name if edit_data and edit_data.ddo_name else (employee_info.ddo_name if employee_info else '') }}" readonly></td>
+                    <td><input name="old_ddo" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.ddo_name if edit_data and edit_data.ddo_name else cur_ddo }}" readonly></td>
                     <td></td>
                     <td class="vtext">New DDO</td>
                     <td class="colon">:</td>
-                    <td><input name="new_ddo" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.Newpostingddo if edit_data and edit_data.Newpostingddo else (employee_info.ddo_name if employee_info else '') }}"></td>
+                    <td><input name="new_ddo" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.Newpostingddo if edit_data and edit_data.Newpostingddo else cur_ddo }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Department</td>
                     <td class="colon">:</td>
-                    <td><input name="old_dept" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.OldDepartment if edit_data and edit_data.OldDepartment else (employee_info.dept_name if employee_info else '') }}" readonly></td>
+                    <td><input name="old_dept" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.OldDepartment if edit_data and edit_data.OldDepartment else cur_dept }}" readonly></td>
                     <td></td>
                     <td class="vtext">New Department</td>
                     <td class="colon">:</td>
-                    <td><input name="new_dept" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.NewDepartment if edit_data and edit_data.NewDepartment else (employee_info.dept_name if employee_info else '') }}"></td>
+                    <td><input name="new_dept" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.NewDepartment if edit_data and edit_data.NewDepartment else cur_dept }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Designation</td>
                     <td class="colon">:</td>
-                    <td><input name="old_desg" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.OldDesignation if edit_data and edit_data.OldDesignation else (employee_info.designation if employee_info else '') }}" readonly></td>
+                    <td><input name="old_desg" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.OldDesignation if edit_data and edit_data.OldDesignation else cur_desg }}" readonly></td>
                     <td></td>
                     <td class="vtext">New Designation</td>
                     <td class="colon">:</td>
-                    <td><input name="new_desg" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.NewDesignation if edit_data and edit_data.NewDesignation else (employee_info.designation if employee_info else '') }}"></td>
+                    <td><input name="new_desg" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.NewDesignation if edit_data and edit_data.NewDesignation else cur_desg }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Basic</td>
                     <td class="colon">:</td>
-                    <td><input name="old_basic" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.earlierbasic if edit_data else (employee_info.curbasic if employee_info else '0') }}" readonly></td>
+                    <td><input name="old_basic" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.earlierbasic if edit_data else cur_basic }}" readonly></td>
                     <td></td>
                     <td class="vtext">New Basic</td>
                     <td class="colon">:</td>
-                    <td><input name="new_basic" type="text" maxlength="100" class="textbox w-150" value="{{ edit_data.newbasic if edit_data else (employee_info.curbasic if employee_info else '0') }}"></td>
+                    <td><input name="new_basic" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.newbasic if edit_data else cur_basic }}"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Pay Scale</td>
                     <td class="colon">:</td>
-                    <td><input name="old_scale" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.leveltype if edit_data else (employee_info.grade_details if employee_info else '') }}" readonly></td>
+                    <td><input name="old_scale" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.leveltype if edit_data else cur_scale }}" readonly></td>
                     <td></td>
                     <td class="vtext">New Pay Scale</td>
                     <td class="colon">:</td>
-                    <td><input name="new_scale" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.levelname if edit_data else (employee_info.grade_details if employee_info else '') }}"></td>
+                    <td><input name="new_scale" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.levelname if edit_data else cur_scale }}"></td>
                 </tr>
                 <tr>
+                    <td class="vtext">Remarks</td>
+                    <td class="colon">:</td>
+                    <td><textarea name="remarks" maxlength="255" class="textboxmultiline w-250" rows="2">{{ edit_data.remarks if edit_data and edit_data.remarks else '' }}</textarea></td>
+                    <td></td>
                     <td class="vtext">Order No.</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="order_no" type="text" maxlength="100" class="textbox w-200" value="{{ edit_data.promotioncode if edit_data else '' }}" required>
+                        <input name="order_no" type="text" maxlength="100" class="textbox w-250" value="{{ edit_data.promotioncode if edit_data else '' }}" required>
                         <span class="required">*</span>
                     </td>
-                    <td></td>
+                </tr>
+                <tr>
                     <td class="vtext">Mode Of Appointment</td>
                     <td class="colon">:</td>
-                    <td class="required">
-                        <select name="app_mode" class="dropdown w-200">
+                    <td class="required" colspan="5">
+                        <select name="app_mode" class="dropdown w-250" required>
                             <option value="">--Select Mode of Appointment--</option>
                             <option value="Promotion" {% if edit_data and edit_data.title == 'Promotion' %}selected{% endif %}>Promotion</option>
                             <option value="Direct" {% if edit_data and edit_data.title == 'Direct' %}selected{% endif %}>Direct</option>
@@ -153,28 +163,28 @@
                     <td class="vtext">Date of Joining</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="doj" id="txtPromoDoj" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.doj_fmt if edit_data and edit_data.doj_fmt else '' }}" placeholder="DD/MM/YYYY">
+                        <input name="doj" id="txtPromoDoj" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.doj_fmt if edit_data and edit_data.doj_fmt else '' }}" placeholder="dd/mm/yyyy">
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtPromoDoj'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
-                        <span class="required">*</span>
+                        <span class="required">* (dd/mm/yyyy)</span>
                     </td>
                     <td></td>
                     <td class="vtext">Seniority No</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="sr_no" type="text" maxlength="10" class="textbox w-150" value="{{ edit_data.SrNo if edit_data and edit_data.SrNo else '' }}">
+                        <input name="sr_no" type="text" maxlength="10" class="textbox w-200" value="{{ edit_data.SrNo if edit_data and edit_data.SrNo else '' }}">
                         <span class="required">*</span>
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Due Date of Completion of PP</td>
                     <td class="colon">:</td>
-                    <td class="required">
-                        <input name="due_date_pp" id="txtPromoDuePP" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.due_date_pp_fmt if edit_data and edit_data.due_date_pp_fmt else '' }}" placeholder="DD/MM/YYYY">
+                    <td class="required" colspan="5">
+                        <input name="due_date_pp" id="txtPromoDuePP" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.due_date_pp_fmt if edit_data and edit_data.due_date_pp_fmt else '' }}" placeholder="dd/mm/yyyy">
                         <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtPromoDuePP'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                         <span class="required">*</span>
                     </td>
-                    <td colspan="4"></td>
                 </tr>
+
                 <tr>
                     <td colspan="7" style="padding-top:10px;">
                         <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="gvPromoTerms">
@@ -187,16 +197,29 @@
                                 </tr>
                             </thead>
                             <tbody id="promoTermsBody">
-                                <tr class="item-style">
-                                    <td align="center" class="pt-sno">1</td>
-                                    <td align="center"><textarea name="promo_term[]" class="textboxmultiline" rows="1" style="width:96%;"></textarea></td>
-                                    <td align="center"><textarea name="promo_fulfill[]" class="textboxmultiline" rows="1" style="width:96%;"></textarea></td>
+                                {% for pt in promo_terms %}
+                                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                                    <td align="center" class="pt-sno">{{ loop.index }}</td>
+                                    <td align="center"><textarea name="promo_term[]" class="textboxmultiline" rows="2" style="width:96%;">{{ pt.TermAndCondition or '' }}</textarea></td>
+                                    <td align="center"><textarea name="promo_fulfill[]" class="textboxmultiline" rows="2" style="width:96%;">{{ pt.WhenAndHow or '' }}</textarea></td>
                                     <td align="center">
                                         <button type="button" style="background:none; border:none; padding:0; cursor:pointer;" onclick="removePromoTerm(this)" title="Delete">
                                             <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
                                         </button>
                                     </td>
                                 </tr>
+                                {% else %}
+                                <tr class="item-style">
+                                    <td align="center" class="pt-sno">1</td>
+                                    <td align="center"><textarea name="promo_term[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea></td>
+                                    <td align="center"><textarea name="promo_fulfill[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea></td>
+                                    <td align="center">
+                                        <button type="button" style="background:none; border:none; padding:0; cursor:pointer;" onclick="removePromoTerm(this)" title="Delete">
+                                            <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% endfor %}
                             </tbody>
                         </table>
                         <div style="margin-top:6px;">
@@ -205,18 +228,9 @@
                     </td>
                 </tr>
 
+                <tr><td colspan="7" height="12"></td></tr>
                 <tr>
-                    <td class="vtext">Remarks</td>
-                    <td class="colon">:</td>
-                    <td colspan="5">
-                        <textarea name="remarks" maxlength="255" class="textboxmultiline w-500" rows="2">{{ edit_data.remarks if edit_data and edit_data.remarks else '' }}</textarea>
-                    </td>
-                </tr>
-
-                <tr><td colspan="7" height="16"></td></tr>
-                <tr>
-                    <td colspan="2"></td>
-                    <td colspan="5">
+                    <td colspan="7" align="center">
                         {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
                         <input type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">
                         {% endif %}
@@ -228,32 +242,28 @@
     </form>
 
     {% if employee_info %}
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="margin-bottom:8px;">
-            <span class="subheadingborderbottom">List of Employee Promotion Details</span>
-        </div>
-        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+    <div style="margin-top:16px;">
+        <div class="tablesubheading">List of Employee Promotion Details</div>
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-top:6px;">
             <thead>
                 <tr class="header-style">
                     <th width="6%">S.No.</th>
-                    <th width="10%">Status</th>
-                    <th width="22%">Order No.</th>
-                    <th width="14%">Date</th>
-                    <th width="14%">Old Basic</th>
-                    <th width="14%">New Basic</th>
-                    <th width="10%">EDIT</th>
-                    <th width="10%">DELETE</th>
+                    <th width="26%">Prom./Trans. Code</th>
+                    <th width="14%">Employee Code</th>
+                    <th width="26%">Employee Name</th>
+                    <th width="12%">Dated</th>
+                    <th width="8%">EDIT</th>
+                    <th width="8%">DELETE</th>
                 </tr>
             </thead>
             <tbody>
                 {% for p in promotions %}
                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td align="center">{{ p.ptstatus or '' }}</td>
+                    <td align="center">{{ row_offset + loop.index }}</td>
                     <td>{{ p.promotioncode or '' }}</td>
+                    <td align="center">{{ p.empcode or employee_info.empcode }}</td>
+                    <td>{{ p.empname or employee_info.empname }}</td>
                     <td align="center">{{ p.dated_fmt or '' }}</td>
-                    <td align="right">{{ p.earlierbasic }}</td>
-                    <td align="right">{{ p.newbasic }}</td>
                     <td align="center">
                         <a href="{{ url_for('establishment.employee_promotion_details', emp_id=emp_id, edit_id=p.id) }}" title="Edit">
                             <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
@@ -274,10 +284,11 @@
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="8" align="center" style="padding:10px;">No records found.</td></tr>
+                <tr><td colspan="7" align="center" style="padding:10px;">No records found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+        {% include 'includes/pagination.html' %}
     </div>
     {% endif %}
 </div>
@@ -295,51 +306,10 @@
         var n = tbody.querySelectorAll('tr').length + 1;
         var tr = document.createElement('tr');
         tr.className = n % 2 === 0 ? 'item-style-alt' : 'item-style';
-
-        var tdSno = document.createElement('td');
-        tdSno.setAttribute('align', 'center');
-        tdSno.className = 'pt-sno';
-        tdSno.textContent = String(n);
-
-        var tdTerm = document.createElement('td');
-        tdTerm.setAttribute('align', 'center');
-        var taTerm = document.createElement('textarea');
-        taTerm.name = 'promo_term[]';
-        taTerm.className = 'textboxmultiline';
-        taTerm.rows = 1;
-        taTerm.style.width = '96%';
-        tdTerm.appendChild(taTerm);
-
-        var tdFul = document.createElement('td');
-        tdFul.setAttribute('align', 'center');
-        var taFul = document.createElement('textarea');
-        taFul.name = 'promo_fulfill[]';
-        taFul.className = 'textboxmultiline';
-        taFul.rows = 1;
-        taFul.style.width = '96%';
-        tdFul.appendChild(taFul);
-
-        var tdDel = document.createElement('td');
-        tdDel.setAttribute('align', 'center');
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.style.background = 'none';
-        btn.style.border = 'none';
-        btn.style.padding = '0';
-        btn.style.cursor = 'pointer';
-        btn.title = 'Delete';
-        btn.onclick = function() { removePromoTerm(btn); };
-        var img = document.createElement('img');
-        img.src = PROMO_DEL_ICON;
-        img.className = 'crud-icon';
-        img.alt = 'Delete';
-        btn.appendChild(img);
-        tdDel.appendChild(btn);
-
-        tr.appendChild(tdSno);
-        tr.appendChild(tdTerm);
-        tr.appendChild(tdFul);
-        tr.appendChild(tdDel);
+        tr.innerHTML = '<td align="center" class="pt-sno">' + n + '</td>' +
+            '<td align="center"><textarea name="promo_term[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea></td>' +
+            '<td align="center"><textarea name="promo_fulfill[]" class="textboxmultiline" rows="2" style="width:96%;"></textarea></td>' +
+            '<td align="center"><button type="button" style="background:none; border:none; padding:0; cursor:pointer;" onclick="removePromoTerm(this)" title="Delete"><img src="' + PROMO_DEL_ICON + '" class="crud-icon" alt="Delete"></button></td>';
         tbody.appendChild(tr);
     }
     function removePromoTerm(btn) {

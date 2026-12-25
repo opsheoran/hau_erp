@@ -153,36 +153,23 @@
 
 {% block content %}
 <div class="card-entry-container">
-    <h2 style="margin-top: 0; color: #333; font-size: 20px; border-bottom: 2px solid #eee; padding-bottom: 15px; margin-bottom: 20px;">Card Entry</h2>
+    <div class="sp-section-heading" style="background:#014d4e; color:#fff; border-left:none; border-radius:3px;">Card Entry</div>
 
-    {% if is_submitted %}
-    <div class="status-banner">
-        <i class="fas fa-lock"></i> Your Card Entry has been submitted and is currently locked.
-    </div>
-    {% endif %}
-
-    <div style="background: #f8f9fa; padding: 15px; border-radius: 6px; border: 1px solid #eee; margin-bottom: 20px; font-size: 14px;">
+    <div style="background: #f8f9fa; padding: 14px 16px; border-radius: 4px; border: 1px solid #d5dfdf; margin-bottom: 18px; font-size: 13.5px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="5">
             <tr>
-                <td width="15%"><strong>Degree</strong></td>
+                <td width="16%"><strong>Degree</strong></td>
                 <td width="2%"><strong>:</strong></td>
-                <td width="45%">{{ student.degreename or '' }} {% if student.branchname %}[ {{ student.branchname }} ]{% endif %}</td>
-                <td width="15%"><strong>Semester</strong></td>
+                <td width="44%">{{ student.degreename or '' }} {% if student.branchname %}[ {{ student.branchname }} ]{% endif %}</td>
+                <td width="16%"><strong>Semester</strong></td>
                 <td width="2%"><strong>:</strong></td>
-                <td width="21%">{{ student.semester_roman or '' }}</td>
+                <td width="20%">{{ student.semester_char or student.semester_roman or '' }}</td>
             </tr>
             <tr>
                 <td><strong>Min. Credit Hrs</strong></td>
                 <td><strong>:</strong></td>
-                <td>9</td>
-                <td><strong>Max. Credit Hrs</strong></td>
-                <td><strong>:</strong></td>
-                <td>22</td>
-            </tr>
-            <tr>
-                <td><strong>Selected Credit Hrs</strong></td>
-                <td><strong>:</strong></td>
-                <td colspan="4"><span id="lbl_crhr" style="font-weight:bold; color:var(--primary-color);">0</span></td>
+                <td>9 &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Max. Credit Hrs :</strong> 22 &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Selected Credit Hrs :</strong> <span id="lbl_crhr" style="font-weight:bold; color:#014d4e;">0</span></td>
+                <td colspan="3"></td>
             </tr>
         </table>
     </div>
@@ -211,7 +198,7 @@
                         </label>
                     </td>
                     <td>{{ c.coursecode }}</td>
-                    <td>{{ c.cr_text }}</td>
+                    <td><input type="text" value="{{ c.cr_text }}" style="width:72px; text-align:center; min-height:26px; padding:2px 4px;" {% if is_submitted %}disabled{% endif %}></td>
                 </tr>
                 {% endfor %}
             {% else %}
@@ -361,7 +348,11 @@
             {% endif %}
         </table>
 
-        {% if not is_submitted %}
+        {% if is_submitted %}
+        <div style="text-align:center; color:#c0392b; font-weight:700; font-size:14px; margin-top:16px;">
+            Card Entry has already been done!!
+        </div>
+        {% else %}
         <div class="button-group">
             <button type="button" class="btn btn-save" onclick="submitForm('SAVE')">Save</button>
             <button type="button" class="btn btn-submit" onclick="submitForm('SUBMIT')">Submit</button>

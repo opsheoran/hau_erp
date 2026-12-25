@@ -10,7 +10,7 @@
                     <td class="vtext" width="18%">Employee Code</td><td class="colon">:</td>
                     <td width="32%"><b>{{ b.empcode or (emp.empcode if emp else '-') }}</b></td>
                     <td class="vtext" width="18%">Controlling Officer</td><td class="colon">:</td>
-                    <td>{{ b.ctrl_name or (emp.controlling_officer if emp else '-') or '-' }}</td>
+                    <td>{{ b.actual_ddo_name or b.ctrl_name or (emp.controlling_officer if emp else '-') or '-' }}</td>
                 </tr>
                 <tr>
                     <td class="vtext">Name</td><td class="colon">:</td>
@@ -28,7 +28,7 @@
                     <td class="vtext">PAN Number</td><td class="colon">:</td>
                     <td>{{ b.panno or '-' }}</td>
                     <td class="vtext">Contact No.</td><td class="colon">:</td>
-                    <td>{{ b.cell_number or b.phoneno or '-' }}</td>
+                    <td>{{ b.contact_no or b.phoneno or '-' }}</td>
                 </tr>
                 <tr>
                     <td class="vtext">Joining Date</td><td class="colon">:</td>
@@ -38,8 +38,13 @@
                 </tr>
             </table>
 
+            {% set sel_month = (edit_rec.fk_monthid|int) if edit_rec else current_month %}
+            {% set sel_year = (edit_rec.fk_yearid|int) if edit_rec else current_year %}
+            {% set sel_block = (edit_rec.fk_blockid|int) if edit_rec else (active_block|int if active_block else 0) %}
+            {% set sel_spouse = 'Y' if (edit_rec and edit_rec.spouse_working == 'Yes') else 'N' %}
             <form method="POST" action="{{ url_for('hrms.ltc_apply') }}">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                {% if edit_rec %}<input type="hidden" name="edit_id" value="{{ edit_rec.Pk_applyid }}">{% endif %}
                 <table class="form-table" width="100%">
                     <tr>
                         <td class="vtext" width="18%">Month <span class="required">*</span></td>
@@ -48,7 +53,7 @@
                             <select name="month_id" class="dropdown w-200" required>
                                 <option value="">-- Select Month --</option>
                                 {% for m in months %}
-                                <option value="{{ m.id }}" {% if m.id == current_month %}selected{% endif %}>{{ m.name|upper }}</option>
+                                <option value="{{ m.id }}" {% if m.id == sel_month %}selected{% endif %}>{{ m.name|upper }}</option>
                                 {% endfor %}
                             </select>
                         </td>
@@ -58,7 +63,7 @@
                             <select name="year_id" class="dropdown w-150" required>
                                 <option value="">-- Select Year --</option>
                                 {% for yr in years %}
-                                <option value="{{ yr }}" {% if yr == current_year %}selected{% endif %}>{{ yr }}</option>
+                                <option value="{{ yr }}" {% if yr == sel_year %}selected{% endif %}>{{ yr }}</option>
                                 {% endfor %}
                             </select>
                         </td>
@@ -70,21 +75,25 @@
                             <select name="block_id" class="dropdown w-250" required>
                                 <option value="">-- Select Block Year --</option>
                                 {% for blk in blocks %}
-                                <option value="{{ blk.id }}">{{ blk.description or (blk.FromYear|string + ' - ' + blk.ToYear|string) }}</option>
+                                <option value="{{ blk.id }}" {% if blk.id|int == sel_block %}selected{% endif %}>{{ blk.description or (blk.FromYear|string + ' - ' + blk.ToYear|string) }}</option>
                                 {% endfor %}
                             </select>
                         </td>
                         <td class="vtext">Whether the spouse is working or not</td>
                         <td class="colon">:</td>
                         <td>
-                            <label style="font-size:11px; margin-right:12px; cursor:pointer;"><input type="radio" name="isspouse_working" value="N" checked> No</label>
-                            <label style="font-size:11px; cursor:pointer;"><input type="radio" name="isspouse_working" value="Y"> Yes</label>
+                            <label style="font-size:11px; margin-right:12px; cursor:pointer;"><input type="radio" name="isspouse_working" value="N" {% if sel_spouse != 'Y' %}checked{% endif %}> No</label>
+                            <label style="font-size:11px; cursor:pointer;"><input type="radio" name="isspouse_working" value="Y" {% if sel_spouse == 'Y' %}checked{% endif %}> Yes</label>
                         </td>
                     </tr>
                     <tr>
                         <td colspan="6" class="text-center pt-3">
-                            <button type="submit" class="button-common">SAVE</button>
+                            <button type="submit" class="button-common">{{ 'UPDATE' if edit_rec else 'SAVE' }}</button>
+                            {% if edit_rec %}
+                            <a href="{{ url_for('hrms.ltc_apply') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                            {% else %}
                             <button type="reset" class="button-common portal-btn-muted ms-2">RESET</button>
+                            {% endif %}
                         </td>
                     </tr>
                 </table>
@@ -101,6 +110,7 @@
                             <th>Block year</th>
                             <th>Requested Date</th>
                             <th>Is spouse working</th>
+                            <th style="width:65px;">EDIT</th>
                             <th style="width:70px;">PRINT</th>
                         </tr>
                     </thead>
@@ -115,45 +125,22 @@
                             <td align="center">{{ a.apply_date or '-' }}</td>
                             <td align="center">{{ a.spouse_working }}</td>
                             <td align="center">
+                                <a href="{{ url_for('hrms.ltc_apply', edit_id=a.Pk_applyid) }}" title="Edit LTC Application">
+                                    <img src="{{ url_for('static', filename='images/Edit.gif') }}" border="0" alt="Edit">
+                                </a>
+                            </td>
+                            <td align="center">
                                 <a href="{{ url_for('hrms.ltc_print', apply_id=a.Pk_applyid) }}" target="_blank" title="Print LTC Application">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">
+                                    <i class="fa fa-print" style="font-size:14px; color:#2b547e;"></i>
                                 </a>
                             </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="7" class="portal-empty">No LTC applications submitted yet.</td></tr>
+                        <tr><td colspan="8" class="portal-empty">No LTC applications submitted yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-
-            {% if history %}
-            <div class="tablesubheading mt-3">Availed LTC Service History</div>
-            <div class="portal-table-wrap">
-                <table class="table-grid-view">
-                    <thead>
-                        <tr class="header-style">
-                            <th>S.No.</th>
-                            <th>From Date</th>
-                            <th>To Date</th>
-                            <th>Paid Amount (Rs.)</th>
-                            <th>Remarks</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for h in history %}
-                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
-                            <td align="center">{{ loop.index }}</td>
-                            <td align="center">{{ h.fromdate or '-' }}</td>
-                            <td align="center">{{ h.todate or '-' }}</td>
-                            <td align="right">{{ "{:,.2f}".format(h.paid_amount|float) }}</td>
-                            <td>{{ h.remarks or '-' }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% endif %}
         </div>
     </div>
 </div>

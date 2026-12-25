@@ -56,14 +56,14 @@
                 <tbody>
                 {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr id="fyRow_{{ r.id }}" class="fy-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ sno_base + loop.index }}</td>
                     <td>{{ r.date1_disp }}</td>
                     <td>{{ r.date2_disp }}</td>
                     <td>{{ 'YES' if r.active == 'Y' else 'NO' }}</td>
                     <td>
                         <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
-                             onclick="editFy('{{ r.id }}', '{{ r.start_year }}', '{{ r.date1_dmy }}', '{{ r.date2_dmy }}', '{{ r.date1 }}', '{{ r.date2 }}');">
+                             onclick="editFy('{{ r.id }}', '{{ r.start_year }}', '{{ r.date1_dmy }}', '{{ r.date2_dmy }}', '{{ r.date1 }}', '{{ r.date2 }}', this);">
                     </td>
                     <td>
                         <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this Financial Year?');">
@@ -108,10 +108,10 @@
                         <td class="vtext" width="12%">Year</td>
                         <td class="colon" width="2%">:</td>
                         <td class="required">
-                            <select name="leave_year" id="f_leave_yr" class="dropdown w-200" required>
+                            <select name="leave_year" id="f_leave_yr" class="dropdown w-200">
                                 <option value="">-- Select Year --</option>
                                 {% for y in lookups.years %}
-                                <option value="{{ y.id }}" {{ 'selected' if active_fy and active_fy.Lyear|string == y.id|string else '' }}>{{ y.year_name }}</option>
+                                <option value="{{ y.id }}">{{ y.year_name }}</option>
                                 {% endfor %}
                             </select>
                             <span class="required-star">*</span>
@@ -142,7 +142,7 @@
             document.getElementById('h_from').value = y + '-04-01';
             document.getElementById('h_to').value = (y + 1) + '-03-31';
         }
-        function editFy(id, yr, d1dmy, d2dmy, d1iso, d2iso) {
+        function editFy(id, yr, d1dmy, d2dmy, d1iso, d2iso, el) {
             document.getElementById('pk_id').value = id;
             document.getElementById('f_yr').value = yr;
             document.getElementById('f_from').value = d1dmy;
@@ -150,6 +150,9 @@
             document.getElementById('h_from').value = d1iso;
             document.getElementById('h_to').value = d2iso;
             document.getElementById('btnSave').value = 'UPDATE';
+            document.querySelectorAll('.fy-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+            var row = el ? el.closest('tr') : document.getElementById('fyRow_' + id);
+            if (row) row.style.backgroundColor = '#E4EAFF';
             window.scrollTo(0, 0);
         }
         function resetFyForm() {
@@ -159,6 +162,7 @@
             document.getElementById('h_from').value = '';
             document.getElementById('h_to').value = '';
             document.getElementById('btnSave').value = 'SAVE';
+            document.querySelectorAll('.fy-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         }
         </script>
 
@@ -271,7 +275,7 @@
                 tr.style.backgroundColor = '';
             });
             const row = document.getElementById('yr_row_' + id);
-            if (row) row.style.backgroundColor = '#fff9d7';
+            if (row) row.style.backgroundColor = '#E4EAFF';
             inp.focus();
             window.scrollTo(0, 0);
         }
@@ -339,7 +343,7 @@
                 <tbody>
                 {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr class="ltc-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ sno_base + loop.index }}</td>
                     <td>{{ r.FromYear }}</td>
                     <td>{{ r.ToYear }}</td>
@@ -395,7 +399,12 @@
             document.getElementById('ltc_pk_id').value = el.getAttribute('data-id') || '';
             document.getElementById('ltc_year').value = el.getAttribute('data-fy') || '';
             syncLtcDates();
-            document.getElementById('btnLtcSave').value = 'UPDATE';
+            var btn = document.getElementById('btnLtcSave');
+            btn.value = 'UPDATE';
+            btn.disabled = true;
+            document.querySelectorAll('.ltc-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+            var tr = el.closest('tr');
+            if (tr) tr.style.backgroundColor = '#E4EAFF';
             window.scrollTo(0, 0);
         }
         function resetLtcForm() {
@@ -403,28 +412,51 @@
             document.getElementById('ltc_pk_id').value = '';
             document.getElementById('ltc_year').value = '';
             syncLtcDates();
-            document.getElementById('btnLtcSave').value = 'SAVE';
+            var btn = document.getElementById('btnLtcSave');
+            btn.value = 'SAVE';
+            btn.disabled = false;
+            document.querySelectorAll('.ltc-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         }
         </script>
 
         {% elif mode == 'association' %}
-        <form method="POST">
+        <form method="POST" id="assoForm">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="pk_id" id="pk_id" value="">
             <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                    <td class="vtext" width="18%">Association Name</td><td class="colon">:</td><td class="required" width="32%"><input type="text" name="name" id="f_name" class="textbox w-250" required> <span class="required-star">*</span></td>
-                    <td class="vtext" width="18%">Fees</td><td class="colon">:</td><td width="32%"><input type="number" name="fees" id="f_fees" class="textbox w-150" value="0"></td>
+                    <td class="vtext" width="18%">Association Name</td>
+                    <td class="colon" width="2%">:</td>
+                    <td class="required" width="80%">
+                        <input type="text" name="name" id="f_name" class="textbox w-250" maxlength="50" required>
+                        <span class="required-star">*</span>
+                    </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" id="f_rem" class="textbox w-250"></td>
-                    <td class="vtext">Used in Pension</td><td class="colon">:</td><td><label><input type="checkbox" name="pension" id="f_pen" value="1"> Yes</label></td>
+                    <td class="vtext">Fees</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="text" name="fees" id="f_fees" class="textbox w-150" maxlength="9" inputmode="numeric" onkeypress="return (event.charCode >= 48 && event.charCode <= 57);" required>
+                        <span class="required-star">*</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext" style="vertical-align:top; padding-top:4px;">Remarks</td>
+                    <td class="colon" style="vertical-align:top; padding-top:4px;">:</td>
+                    <td>
+                        <textarea name="remarks" id="f_rem" rows="2" cols="20" maxlength="250" class="textboxmultiline w-250"></textarea>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Used in Pension</td>
+                    <td class="colon">:</td>
+                    <td><input type="checkbox" name="pension" id="f_pen" value="1"></td>
                 </tr>
                 <tr>
                     <td colspan="2"></td>
-                    <td colspan="4" style="padding-top:10px;">
+                    <td style="padding-top:10px;">
                         <input type="submit" id="btnSave" value="SAVE" class="button-common">
-                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="document.getElementById('pk_id').value='';document.getElementById('btnSave').value='SAVE';">
+                        <input type="reset" value="RESET" class="button-common" style="margin-left:8px;" onclick="resetAssoForm();">
                     </td>
                 </tr>
             </table>
@@ -435,16 +467,42 @@
                 <thead><tr class="header-style"><th width="6%">S.No.</th><th>Association Name</th><th width="12%">Fees</th><th>Remarks</th><th width="14%">Used in Pension</th><th width="6%">EDIT</th><th width="6%">DELETE</th></tr></thead>
                 <tbody>
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
-                    <td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td align="right">{{ r.Fees }}</td><td align="left">{{ r.Remarks }}</td>
+                <tr class="asso-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td><td align="left">{{ r.name }}</td><td align="right">{{ r.Fees }}</td><td align="left">{{ r.Remarks or '' }}</td>
                     <td>{{ 'Yes' if r.Pension else 'No' }}</td>
-                    <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" onclick="document.getElementById('pk_id').value='{{ r.id }}';document.getElementById('f_name').value='{{ r.name|e }}';document.getElementById('f_fees').value='{{ r.Fees }}';document.getElementById('f_rem').value='{{ r.Remarks|e }}';document.getElementById('f_pen').checked={{ 'true' if r.Pension else 'false' }};document.getElementById('btnSave').value='UPDATE';window.scrollTo(0,0);"></td>
+                    <td>
+                        <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
+                             data-id="{{ r.id }}" data-name="{{ r.name or '' }}" data-fees="{{ r.Fees if r.Fees is not none else '' }}"
+                             data-rem="{{ r.Remarks or '' }}" data-pen="{{ '1' if r.Pension else '0' }}"
+                             onclick="editAsso(this);">
+                    </td>
                     <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete this association?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></form></td>
                 </tr>
+                {% else %}
+                <tr class="item-style"><td colspan="7" align="center" style="padding:12px; color:#666;">No associations found.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
         </div>
+        <script>
+        function editAsso(el) {
+            document.getElementById('pk_id').value = el.getAttribute('data-id') || '';
+            document.getElementById('f_name').value = el.getAttribute('data-name') || '';
+            document.getElementById('f_fees').value = el.getAttribute('data-fees') || '';
+            document.getElementById('f_rem').value = el.getAttribute('data-rem') || '';
+            document.getElementById('f_pen').checked = (el.getAttribute('data-pen') === '1');
+            document.getElementById('btnSave').value = 'UPDATE';
+            document.querySelectorAll('.asso-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+            var tr = el.closest('tr');
+            if (tr) tr.style.backgroundColor = '#E4EAFF';
+            window.scrollTo(0, 0);
+        }
+        function resetAssoForm() {
+            document.getElementById('pk_id').value = '';
+            document.getElementById('btnSave').value = 'SAVE';
+            document.querySelectorAll('.asso-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+        }
+        </script>
 
         {% elif mode == 'nature' %}
         <form method="POST" id="natureForm">
@@ -482,7 +540,7 @@
                 <tbody>
                 {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr class="nat-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ sno_base + loop.index }}</td>
                     <td align="left">{{ r.name }}</td>
                     <td>
@@ -510,11 +568,15 @@
             document.getElementById('nat_pk_id').value = el.getAttribute('data-id') || '';
             document.getElementById('f_nat_name').value = el.getAttribute('data-name') || '';
             document.getElementById('btnNatSave').value = 'UPDATE';
+            document.querySelectorAll('.nat-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+            var tr = el.closest('tr');
+            if (tr) tr.style.backgroundColor = '#E4EAFF';
             window.scrollTo(0, 0);
         }
         function resetNatureForm() {
             document.getElementById('nat_pk_id').value = '';
             document.getElementById('btnNatSave').value = 'SAVE';
+            document.querySelectorAll('.nat-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         }
         </script>
 
@@ -645,14 +707,14 @@
                 <tbody>
                 {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr class="form-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ sno_base + loop.index }}</td>
                     <td align="left"><b>{{ r.formula_desc }}</b></td>
                     <td align="left"><code>{{ r.formula }}</code></td>
                     <td>{{ r.orderlevel }}</td>
                     <td>
                         <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
-                             onclick="editFormula('{{ r.id }}', '{{ r.formula_desc|e }}', '{{ r.formula|e }}', '{{ r.orderlevel }}');">
+                             onclick="editFormula('{{ r.id }}', '{{ r.formula_desc|e }}', '{{ r.formula|e }}', '{{ r.orderlevel }}', this);">
                     </td>
                     <td>
                         <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this formula?');">
@@ -695,18 +757,22 @@
             var el = document.getElementById('f_form');
             if (el) el.value = '';
         }
-        function editFormula(id, desc, form, ord) {
+        function editFormula(id, desc, form, ord, el) {
             document.getElementById('pk_id').value = id;
             document.getElementById('f_desc').value = desc;
             document.getElementById('f_form').value = form;
             document.getElementById('f_ord').value = ord;
             document.getElementById('btnSave').value = 'UPDATE';
+            document.querySelectorAll('.form-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+            var tr = el ? el.closest('tr') : null;
+            if (tr) tr.style.backgroundColor = '#E4EAFF';
             window.scrollTo(0, 0);
         }
         function resetFormulaForm() {
             document.getElementById('pk_id').value = '';
             document.getElementById('f_form').value = '';
             document.getElementById('btnSave').value = 'SAVE';
+            document.querySelectorAll('.form-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         }
         </script>
 
@@ -754,7 +820,7 @@
                 <tbody>
                 {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr class="ln-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ sno_base + loop.index }}</td>
                     <td align="left">{{ r.name }}</td>
                     <td>{{ 'YES' if (r.refundable or '')|upper == 'Y' else 'NO' }}</td>
@@ -785,12 +851,16 @@
             document.getElementById('f_ln_name').value = el.getAttribute('data-name') || '';
             document.getElementById('f_ln_ref').checked = (el.getAttribute('data-ref') === 'Y');
             document.getElementById('btnLnSave').value = 'UPDATE';
+            document.querySelectorAll('.ln-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+            var tr = el.closest('tr');
+            if (tr) tr.style.backgroundColor = '#E4EAFF';
             window.scrollTo(0, 0);
         }
         function resetLoanNatureForm() {
             document.getElementById('ln_pk_id').value = '';
             document.getElementById('f_ln_ref').checked = false;
             document.getElementById('btnLnSave').value = 'SAVE';
+            document.querySelectorAll('.ln-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         }
         </script>
 
@@ -830,12 +900,14 @@
                     <td class="colon">:</td>
                     <td class="required">
                         <input type="text" name="fromdate" id="f_da_from" class="textbox datepicker w-150" maxlength="10" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('f_da_from'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Effective To Date</td>
                     <td class="colon">:</td>
                     <td class="required">
                         <input type="text" name="todate" id="f_da_to" class="textbox datepicker w-150" maxlength="10" required>
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('f_da_to'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                         <span class="required-star">*</span>
                     </td>
                 </tr>
@@ -893,7 +965,7 @@
                 <tbody>
                 {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr class="da-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ sno_base + loop.index }}</td>
                     <td align="left">{{ r.rate_label }}</td>
                     <td>{{ r.paidrate_disp }}</td>
@@ -951,6 +1023,9 @@
             document.getElementById('f_da_ft').value = el.getAttribute('data-ft') || '0';
             document.getElementById('f_da_pen').checked = (el.getAttribute('data-pen') === '1');
             document.getElementById('btnDaSave').value = 'UPDATE';
+            document.querySelectorAll('.da-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+            var tr = el.closest('tr');
+            if (tr) tr.style.backgroundColor = '#E4EAFF';
             window.scrollTo(0, 0);
         }
         function resetDaForm() {
@@ -959,6 +1034,7 @@
             setFpDate('f_da_to', '');
             document.getElementById('f_da_pen').checked = false;
             document.getElementById('btnDaSave').value = 'SAVE';
+            document.querySelectorAll('.da-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         }
         </script>
 
@@ -1041,7 +1117,7 @@
                 </thead>
                 <tbody>
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr class="bank-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
                     <td align="left">{{ r.bankname }}</td>
                     <td align="left">{{ r.branch_name }}</td>
@@ -1050,7 +1126,7 @@
                     <td align="left">{{ r.ifsc_code }}</td>
                     <td>
                         <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
-                             onclick="editBank('{{ r.id }}');">
+                             onclick="editBank('{{ r.id }}', this);">
                     </td>
                     <td>
                         <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this bank?');">
@@ -1069,7 +1145,7 @@
             {% include "includes/pagination.html" %}
         </div>
         <script>
-        function editBank(pkId) {
+        function editBank(pkId, el) {
             fetch('/payroll/api/bank_detail/' + encodeURIComponent(pkId), { credentials: 'same-origin' })
                 .then(function(r) { return r.ok ? r.json() : null; })
                 .then(function(d) {
@@ -1089,6 +1165,9 @@
                     document.getElementById('f_addr').value = r.address || '';
                     document.getElementById('f_rem').value = r.remarks || '';
                     document.getElementById('btnBankSave').value = 'UPDATE';
+                    document.querySelectorAll('.bank-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+                    var tr = el ? el.closest('tr') : null;
+                    if (tr) tr.style.backgroundColor = '#E4EAFF';
                     window.scrollTo(0, 0);
                 })
                 .catch(function() {});
@@ -1096,6 +1175,7 @@
         function resetBankForm() {
             document.getElementById('bk_pk_id').value = '';
             document.getElementById('btnBankSave').value = 'SAVE';
+            document.querySelectorAll('.bank-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         }
         </script>
 
@@ -1595,7 +1675,8 @@
                     <td class="vtext" width="16%">DDO Name</td>
                     <td class="colon" width="2%">:</td>
                     <td class="required">
-                        <select name="ddo_id" id="ddoDeptSel" class="dropdown w-250" required onchange="loadDdoMappedDepts(this.value);">
+                        <input type="hidden" name="ddo_id" id="ddoDeptHid" value="">
+                        <select name="ddo_id_ui" id="ddoDeptSel" class="dropdown w-250" required onchange="document.getElementById('ddoDeptHid').value=this.value; loadDdoMappedDepts(this.value);">
                             <option value="">-- Select DDO Name --</option>
                             {% for d in lookups.ddos %}
                             <option value="{{ d.id }}">{{ d.name }}</option>
@@ -1648,12 +1729,12 @@
                 <tbody>
                 {% set sno_base = ((pagination.page - 1) * pagination.per_page) if pagination else 0 %}
                 {% for r in items %}
-                <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                <tr class="ddo-row {{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
                     <td>{{ sno_base + loop.index }}</td>
                     <td align="left" title="{{ r.dept_names }}"><b>{{ r.ddo_name }}</b></td>
                     <td>
                         <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" title="Edit"
-                             onclick="editDdoDept('{{ r.fk_ddoid }}', '{{ r.dept_ids_csv }}');">
+                             onclick="editDdoDept('{{ r.fk_ddoid }}', '{{ r.dept_ids_csv }}', this);">
                     </td>
                     <td>
                         <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this mapping?');">
@@ -1698,16 +1779,26 @@
                 })
                 .catch(function() {});
         }
-        function editDdoDept(ddoId, csv) {
+        function editDdoDept(ddoId, csv, el) {
             var sel = document.getElementById('ddoDeptSel');
-            if (sel) sel.value = ddoId;
+            var hid = document.getElementById('ddoDeptHid');
+            if (sel) { sel.value = ddoId; sel.disabled = true; }
+            if (hid) hid.value = ddoId;
             applyDeptSelection(csv ? csv.split(',') : []);
             document.getElementById('btnSaveDdoDept').value = 'UPDATE';
+            document.querySelectorAll('.ddo-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
+            var tr = el ? el.closest('tr') : null;
+            if (tr) tr.style.backgroundColor = '#E4EAFF';
             window.scrollTo(0, 0);
         }
         function resetDdoDeptForm() {
+            var sel = document.getElementById('ddoDeptSel');
+            var hid = document.getElementById('ddoDeptHid');
+            if (sel) { sel.disabled = false; sel.value = ''; }
+            if (hid) hid.value = '';
             applyDeptSelection([]);
             document.getElementById('btnSaveDdoDept').value = 'SAVE';
+            document.querySelectorAll('.ddo-row').forEach(function(tr) { tr.style.backgroundColor = ''; });
         }
         </script>
 
@@ -1796,7 +1887,7 @@
                         <select name="level_name" id="df_hl" class="dropdown w-250">
                             <option value="">-- Select Level Number --</option>
                             <option value="0">DL</option>
-                            {% for lvl in range(1, 26) %}<option value="{{ lvl }}">L{{ lvl }}</option>{% endfor %}
+                            {% for lvl in range(1, 25) %}<option value="{{ lvl }}">L{{ lvl }}</option>{% endfor %}
                         </select> <span class="required-star">*</span>
                     </td>
                 </tr>
@@ -1830,7 +1921,8 @@
                 <tr>
                     <td class="vtext">Nature Type</td><td class="colon">:</td>
                     <td class="required">
-                        <select name="nature_id" id="df_nature" class="dropdown w-250" required>
+                        <input type="hidden" name="nature_id" id="df_nature_hid" value="KG-2">
+                        <select name="nature_id_ui" id="df_nature" class="dropdown w-250" disabled="disabled">
                             <option value="">-- Select Nature Type --</option>
                             {% for n in lookups.natures %}<option value="{{ n.id }}" {{ 'selected' if n.id == 'KG-2' else '' }}>{{ n.name }}</option>{% endfor %}
                         </select> <span class="required-star">*</span>
@@ -2376,7 +2468,7 @@
                 </tr>
                 <tr>
                     <td class="vtext">Fan Charge</td><td class="colon">:</td>
-                    <td><input type="text" name="fan_charge" id="f_fan" class="textbox w-250" maxlength="255" value="0.00"></td>
+                    <td><input type="text" name="fan_charge" id="f_fan" class="textbox w-250" maxlength="255" value=""></td>
                     <td colspan="3"></td>
                 </tr>
                 <tr>
@@ -2451,7 +2543,7 @@
             document.getElementById('f_area').value = '';
             document.getElementById('f_cond').value = 'G';
             document.getElementById('f_rem').value = '';
-            document.getElementById('f_fan').value = '0.00';
+            document.getElementById('f_fan').value = '';
             document.getElementById('btnSave').value = 'SAVE';
             refreshQuartersGrid(1);
         }

@@ -18,6 +18,7 @@ LOGO_PATH = os.path.join(os.path.dirname(__file__), '..', '..', 'static', 'image
 def _get_student(student_id):
     return DB.fetch_one("""
         SELECT S.fullname, S.enrollmentno,
+               COALESCE(S.photoimage, S.photobind) AS photo_blob,
                D.degreename, B.Branchname AS branchname,
                SM.semester_roman, SM.semester_char, SM.pk_semesterid,
                S.fk_curr_session, S.fk_degreeid, DC.fk_semesterid AS cur_semid,
@@ -36,20 +37,22 @@ def _get_student(student_id):
 
 def _get_semester_courses(student_id, semester_id):
     """
-    Courses for a specific semester, identified via fk_degreecycleid_alloc.
-    This is what the registration card shows.
+    Courses for a specific semester, identified via fk_degreecycleid_alloc,
+    joined with SMS_StuCourseAllocation_Approval_staffwise for real teacher approval status.
     """
     return DB.fetch_all("""
-        SELECT C.coursecode, C.coursename,
+        SELECT C.pk_courseid, C.coursecode, C.coursename,
                COALESCE(SCA.crhrth1, C.crhr_theory, 0)    AS crhr_th,
                COALESCE(SCA.crhrpr1, C.crhr_practical, 0) AS crhr_pr,
                ISNULL(C.isNC, 0)                           AS isNC,
                ISNULL(SCA.isstudentApproved, 0)            AS student_approved,
-               SCA.Remarks                                 AS remarks,
+               ISNULL(STF.Teacher_AprrovalStatus, 0)       AS teacher_approved,
+               ISNULL(E.empname, '')                       AS approved_by,
+               COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_teach, ''))), ''), ISNULL(SCA.Remarks, '')) AS remarks,
                CT.coursetype                               AS course_type_name,
                ISNULL(CT.coursetypeorderid, 99)            AS type_order,
                SESS.sessionname,
-               SM.pk_semesterid, SM.semester_roman, SM.semester_char
+               SM.pk_semesterid, SM.semester_roman, SM.semester_char, SM.semesterorder
         FROM SMS_StuCourseAllocation SCA
         INNER JOIN SMS_Course_Mst C
                ON SCA.fk_courseid = C.pk_courseid
@@ -61,6 +64,10 @@ def _get_semester_courses(student_id, semester_id):
                ON SCA.fk_dgacasessionid = SESS.pk_sessionid
         LEFT JOIN SMS_CourseType_Mst CT
                ON SCA.fk_coursetypeid = CT.pk_coursetypeid
+        LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise STF
+               ON STF.fk_stucourseallocid = SCA.Pk_stucourseallocid
+        LEFT JOIN SAL_Employee_Mst E
+               ON STF.fk_Teaid = E.pk_empid
         WHERE SCA.fk_sturegid = ? AND DC.fk_semesterid = ?
         ORDER BY CT.coursetypeorderid, C.coursecode
     """, [student_id, semester_id])
@@ -78,24 +85,42 @@ def _get_submit_date(student_id, semester_id):
     return row['submit_date'] if row else None
 
 
-def _get_advisory_approval(student_id):
-    adv = DB.fetch_one("""
-        SELECT issubmitted, approvalstatus, app_advstatus,
-               hod_approval, college_deanapproval
-        FROM SMS_Advisory_Committee_Mst WHERE fk_stid = ?
-    """, [student_id])
-    if not adv:
-        return None
+def _get_advisory_approval(student_id, session_id=None, degcycle_id=None):
+    row = DB.fetch_one("""
+        SELECT TOP 1
+               Adv_AprrovalStatus, Remarks_by_Adv,
+               DSW_AprrovalStatus, Remarks_by_DSW,
+               Lib_AprrovalStatus, Remarks_by_Lib,
+               fee_AprrovalStatus, Remarks_by_fee,
+               Dean_AprrovalStatus, Remarks_by_Dean,
+               Deanpgs_AprrovalStatus, Remarks_by_Deanpgs,
+               Registrar_AprrovalStatus, Remarks_by_Registrar
+        FROM SMS_StuCourseAllocation_Approval_staffwise
+        WHERE fk_sturegid = ?
+          AND (? IS NULL OR fk_dgacasessionid = ?)
+          AND (? IS NULL OR fk_degreecycleid_alloc = ?)
+        ORDER BY Pk_stucoursealloc_staffid DESC
+    """, [student_id, session_id, session_id, degcycle_id, degcycle_id])
     def _s(v):
-        return 'Approved' if v == 'A' else 'Pending'
+        return 'Approved' if v in (True, 1, 'A', '1') else 'Pending'
+    if not row:
+        return {
+            'advisor': 'Pending', 'advisor_rem': '',
+            'dsw': 'Pending', 'dsw_rem': '',
+            'library': 'Pending', 'library_rem': '',
+            'fee': 'Pending', 'fee_rem': '',
+            'dean': 'Pending', 'dean_rem': '',
+            'dean_pgs': 'Pending', 'dean_pgs_rem': '',
+            'registrar': 'Pending', 'registrar_rem': '',
+        }
     return {
-        'advisor':   _s(adv['app_advstatus']),
-        'dsw':       'Pending',
-        'library':   'Pending',
-        'fee':       'Pending',
-        'dean':      _s(adv['hod_approval']),
-        'dean_pgs':  _s(adv['approvalstatus']),
-        'registrar': 'Pending',
+        'advisor': _s(row.get('Adv_AprrovalStatus')), 'advisor_rem': (row.get('Remarks_by_Adv') or '').strip(),
+        'dsw': _s(row.get('DSW_AprrovalStatus')), 'dsw_rem': (row.get('Remarks_by_DSW') or '').strip(),
+        'library': _s(row.get('Lib_AprrovalStatus')), 'library_rem': (row.get('Remarks_by_Lib') or '').strip(),
+        'fee': _s(row.get('fee_AprrovalStatus')), 'fee_rem': (row.get('Remarks_by_fee') or '').strip(),
+        'dean': _s(row.get('Dean_AprrovalStatus')), 'dean_rem': (row.get('Remarks_by_Dean') or '').strip(),
+        'dean_pgs': _s(row.get('Deanpgs_AprrovalStatus')), 'dean_pgs_rem': (row.get('Remarks_by_Deanpgs') or '').strip(),
+        'registrar': _s(row.get('Registrar_AprrovalStatus')), 'registrar_rem': (row.get('Remarks_by_Registrar') or '').strip(),
     }
 
 
@@ -132,7 +157,7 @@ def course_details():
 
     cur_semid = student['cur_semid']
     courses   = _get_semester_courses(student_id, cur_semid)
-    approval  = _get_advisory_approval(student_id)
+    approval  = _get_advisory_approval(student_id, student.get('fk_curr_session'), student.get('cur_degreecycleid'))
     prev_sems = _get_prev_semesters(student_id, cur_semid)
 
     curr_sess = DB.fetch_one(
@@ -235,13 +260,20 @@ def _build_registration_card(student, semester_id, courses, submit_date):
     logo_cell = ''
     if os.path.exists(LOGO_PATH):
         logo_cell = Image(LOGO_PATH, width=logo_w, height=logo_h)
+    photo_cell = ''
+    pblob = student.get('photo_blob')
+    if pblob and isinstance(pblob, (bytes, bytearray)) and len(pblob) > 20:
+        try:
+            photo_cell = Image(io.BytesIO(bytes(pblob)), width=1.65 * cm, height=1.95 * cm)
+        except Exception:
+            photo_cell = ''
 
     hdr_tbl = Table(
         [[logo_cell,
           [P(college_name, ST_COL),
            Spacer(1, 2),
            P('CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR', ST_UNI)],
-          '']],
+          photo_cell]],
         colWidths=[logo_w + 4, USABLE - (logo_w + 4) - (logo_w + 4), logo_w + 4],
         rowHeights=[None],
     )

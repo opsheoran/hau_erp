@@ -109,12 +109,13 @@
                     <td class="vtext">Month</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select id="ddlMonth" name="month" class="dropdown w-200" required>
+                        <select id="ddlMonth" name="month" class="dropdown w-200" required {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Month --</option>
                             {% for m in lookups.months %}
                             <option value="{{ m.id }}" {{ 'selected' if filters.month|string == m.id|string else '' }}>{{ m.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if fetched %}<input type="hidden" name="month" value="{{ filters.month }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">{{ 'Scheme' if schemewise else 'Scheme Group' }}</td>
@@ -133,12 +134,13 @@
                     <td class="vtext">Year</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select id="ddlYear" name="year" class="dropdown w-200" required>
+                        <select id="ddlYear" name="year" class="dropdown w-200" required {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="">-- Select Year --</option>
                             {% for y in lookups.years %}
                             <option value="{{ y.id }}" {{ 'selected' if filters.year|string == y.id|string else '' }}>{{ y.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if fetched %}<input type="hidden" name="year" value="{{ filters.year }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext">Scheme Code</td>
@@ -164,23 +166,37 @@
                             {% endfor %}
                         </select>
                     </td>
-                    {% else %}
-                    <td colspan="3"><input type="hidden" name="salary_no" value="1"></td>
-                    {% endif %}
                     <td class="vtext">Salary Type</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <select id="ddlSalaryType" name="salary_type" class="dropdown w-250">
+                        <select id="ddlSalaryType" name="salary_type" class="dropdown w-250" {% if fetched %}disabled="disabled"{% endif %}>
                             <option value="R" {{ 'selected' if filters.salary_type != 'S' else '' }}>Regular Salary</option>
                             <option value="S" {{ 'selected' if filters.salary_type == 'S' else '' }}>Stop Salary</option>
                         </select>
+                        {% if fetched %}<input type="hidden" name="salary_type" value="{{ filters.salary_type }}">{% endif %}
                     </td>
+                    {% else %}
+                    <td class="vtext">Salary Type</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input type="hidden" name="salary_no" value="1">
+                        <select id="ddlSalaryType" name="salary_type" class="dropdown w-250" {% if fetched %}disabled="disabled"{% endif %}>
+                            <option value="R" {{ 'selected' if filters.salary_type != 'S' else '' }}>Regular Salary</option>
+                            <option value="S" {{ 'selected' if filters.salary_type == 'S' else '' }}>Stop Salary</option>
+                        </select>
+                        {% if fetched %}<input type="hidden" name="salary_type" value="{{ filters.salary_type }}">{% endif %}
+                    </td>
+                    <td colspan="3"></td>
+                    {% endif %}
                 </tr>
                 <tr>
                     <td colspan="2"></td>
                     <td colspan="4" style="padding-top:10px;">
                         <input type="submit" value="VIEW" class="button-common">
                         <a href="{{ request.path }}" class="button-common" style="margin-left:8px;">RESET</a>
+                        {% if status_msg %}
+                        <span id="lblMsg" style="margin-left:12px; color:#c00000; font-weight:bold;">{{ status_msg }}</span>
+                        {% endif %}
                     </td>
                 </tr>
             </table>
@@ -313,7 +329,7 @@
                             <td align="left">{{ r.designation }}</td>
                             <td>{{ r.salary_scale_type }}</td>
                             <td align="right"><b>{{ "%.2f"|format(r.net_pay or 0) }}</b></td>
-                            <td>Locked</td>
+                            <td>Process</td>
                             <td>
                                 <a href="{{ url_for('payroll.salary_slip', sal_id=r.pk_salid) }}" target="_blank" title="Print Salary Slip">
                                     <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Slip">

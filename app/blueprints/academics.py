@@ -1249,7 +1249,7 @@ def student_registration():
         details = StudentModel.get_student_all_details(sid)
         if details and details.get('basic'):
             sd = dict(details['basic'])
-            sd['has_photo'] = bool(sd.get('photobind'))
+            sd['has_photo'] = bool(sd.get('photoimage') or sd.get('photobind'))
             sd['has_sign'] = bool(sd.get('imgattach_s'))
             for k, v in list(sd.items()):
                 if hasattr(v, 'strftime'):
@@ -1295,13 +1295,18 @@ def api_state_districts(state_id):
 @permission_required('Student Registration')
 def student_media(sid, kind):
     if kind == 'photo':
-        row = DB.fetch_one("SELECT photobind AS blob, contenttype_p AS ct FROM SMS_Student_Mst WHERE pk_sid = ?", [sid])
+        row = DB.fetch_one("SELECT COALESCE(photoimage, photobind) AS blob, contenttype_p AS ct FROM SMS_Student_Mst WHERE pk_sid = ?", [sid])
     else:
         row = DB.fetch_one("SELECT imgattach_s AS blob, contenttype_s AS ct FROM SMS_Student_Mst WHERE pk_sid = ?", [sid])
     if not row or not row.get('blob'):
         abort(404)
-    resp = make_response(bytes(row['blob']))
-    resp.headers['Content-Type'] = (row.get('ct') or 'image/jpeg').strip()
+    b = bytes(row['blob'])
+    ct = (row.get('ct') or '').strip()
+    if not ct:
+        ct = 'image/png' if b[:4] == b'\x89PNG' else ('image/gif' if b[:3] == b'GIF' else 'image/jpeg')
+    resp = make_response(b)
+    resp.headers['Content-Type'] = ct
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, private, max-age=0'
     return resp
 
 @academics_bp.route('/student_password', methods=['GET', 'POST'])

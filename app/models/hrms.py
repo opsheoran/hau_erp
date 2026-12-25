@@ -101,9 +101,10 @@ class EmployeeLoanModel:
     @staticmethod
     def get_employee_loans(emp_id):
         return DB.fetch_all("""
-            SELECT pk_loanId as id, *, 
-                   CONVERT(varchar, Date, 103) as date_fmt 
+            SELECT pk_loanId as id, *,
+                   CONVERT(varchar, Date, 103) as date_fmt
             FROM SAL_EmployeeLoan_Details WHERE fk_empid = ?
+            ORDER BY Date ASC, pk_loanId ASC
         """, [emp_id])
 
     @staticmethod
@@ -418,7 +419,9 @@ class EmployeePortalModel:
                  THEN CAST(YEAR(FY.date1) AS varchar) + '-' + CAST(YEAR(FY.date2) AS varchar)
                  ELSE CAST(FY.Lyear - 1 AS varchar) + '-' + CAST(FY.Lyear AS varchar)
             END as fy_name,
-            FY.pk_finid, ISNULL(BM.OpningBalEmp, 0) as OpeningBalance
+            FY.pk_finid, ISNULL(BM.OpningBalEmp, 0) as OpeningBalance,
+            ISNULL(BM.ClosingBalEmp, 0) as ClosingBalance,
+            YEAR(FY.date1) as fy_start_year, YEAR(FY.date2) as fy_end_year
             FROM SAL_Employee_Mst E
             LEFT JOIN gpf_employee_details G ON E.pk_empid = G.fk_empid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
@@ -448,16 +451,37 @@ class EmployeePortalModel:
         
         grid = []
         for row in details_raw:
+            m_name = month_names.get(row['fk_monthId'], 'N/A')
+            yr_val = row.get('fk_yearId')
+            yr_short = str(yr_val)[-2:] if yr_val else ''
+            month_label = f"{m_name} {yr_short}".strip()
+            op_bal = float(row.get('OpningBalEmp') or 0)
+            sub = float(row.get('ContributionAmtEmp') or 0)
+            opt = float(row.get('cpfoptional') or 0)
+            rec = float(row.get('RefundAmt') or 0)
+            arr = float(row.get('arrearemp') or 0)
+            tot = float(row.get('TotalAmtEmp') or 0)
+            wit = float(row.get('WithdrawllAmtEmp') or 0) + float(row.get('NRAmt') or 0)
+            intr = float(row.get('IntAmountEmp') or 0)
+            if row.get('TotBalanceAmtEmp') is not None:
+                closing = float(row.get('TotBalanceAmtEmp') or 0)
+            elif row.get('BalanceAmtEmp') is not None:
+                closing = float(row.get('BalanceAmtEmp') or 0) + intr
+            else:
+                closing = op_bal + tot - wit + intr
             grid.append({
-                'month': month_names.get(row['fk_monthId'], 'N/A'),
-                'op_bal': row['OpningBalEmp'],
-                'sub': row['ContributionAmtEmp'],
-                'opt': row['cpfoptional'],
-                'recovery': row['RefundAmt'],
-                'arrear': row['arrearemp'],
-                'total': row['TotalAmtEmp'],
-                'withdrawal': row['WithdrawllAmtEmp'],
-                'interest': row['IntAmountEmp']
+                'month': month_label,
+                'month_name': m_name,
+                'year': yr_val,
+                'op_bal': op_bal,
+                'sub': sub,
+                'opt': opt,
+                'recovery': rec,
+                'arrear': arr,
+                'total': tot,
+                'withdrawal': wit,
+                'interest': intr,
+                'closing': closing,
             })
             
         return {'header': header, 'grid': grid}
@@ -488,11 +512,17 @@ class EmployeePortalModel:
         GPF.gpfno,
         CASE WHEN GPF.PFType = 'G' THEN 'GPF' WHEN GPF.PFType = 'C' THEN 'CPF' WHEN GPF.PFType = 'P' THEN 'NPS' ELSE ISNULL(GPF.PFType, '') END as pftype_desc,
         CONVERT(varchar, O.dateofbirth, 103) as dob_fmt,
-        CONVERT(varchar, COALESCE(O.dateofappointment, (SELECT TOP 1 FA.AppointmentDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 103) as doa_fmt,
-        CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.JoiningDate FROM SAL_FirstAppointment_Details FA WHERE FA.fk_empid = E.pk_empid ORDER BY FA.JoiningDate ASC)), 103) as doj_fmt,
+        CONVERT(varchar, COALESCE(O.dateofappointment, (SELECT TOP 1 FA.DateofAppointment FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doa_fmt,
+        CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
         CONVERT(varchar, O.dateOfConfirmation, 103) as doc_fmt,
         CONVERT(varchar, COALESCE(O.dateofretirement, (SELECT TOP 1 BM.Retirement FROM BMS_BM10_Details BM WHERE BM.fk_empid = E.pk_empid ORDER BY BM.pk_GADetail DESC), EOMONTH(DATEADD(year, 60, O.dateofbirth))), 103) as dor_fmt,
         (SELECT TOP 1 filename FROM SAL_EmployeeDocument_Details WHERE fk_empid = E.pk_empid AND fk_doccatid = 1 AND ISNULL(isactive, 1) = 1) as photo,
+        COALESCE(
+            NULLIF(LTRIM(RTRIM(O.corresContactNo)), ''),
+            NULLIF(LTRIM(RTRIM(O.permanentContactNo)), ''),
+            NULLIF(LTRIM(RTRIM(E.permanentcontactno)), ''),
+            NULLIF(LTRIM(RTRIM(O.econtactnum)), '')
+        ) as contact_no,
         CTRL.description as ctrl_name, PCTRL.description as posted_ctrl_name,
         P_DEPT.description as posted_dept_name
         FROM SAL_Employee_Mst E
@@ -541,12 +571,18 @@ class EmployeePortalModel:
         """, [empid])
         quals = DB.fetch_all("SELECT * FROM SAL_EmployeeQualification_Details WHERE fk_empid = ?", [empid])
         loans = DB.fetch_all("""
-        SELECT H.description as loan_type, SL.lamount, SL.balAmount, SL.noOfInstalments, SL.InstalmentAmount, SL.leftInstalments
-        FROM SAL_SalaryLoan_Details SL
-        INNER JOIN SAL_Salary_Master SM ON SL.fk_salid = SM.pk_salid
-        INNER JOIN SAL_Head_Mst H ON SL.fk_headid = H.pk_headid
-        WHERE SM.fk_empid = ? AND SM.pk_salid = (SELECT TOP 1 pk_salid FROM SAL_Salary_Master WHERE fk_empid=? ORDER BY fk_yearId DESC, fk_monthId DESC)
-        """, [empid, empid])
+        SELECT H.description as loan_type,
+               ISNULL(LD.lamount, 0) as lamount,
+               ISNULL(LD.balAmount, 0) as balAmount,
+               ISNULL(LD.noOfInstalments, 0) as noOfInstalments,
+               ISNULL(LD.InstalmentAmount, 0) as InstalmentAmount,
+               ISNULL(LD.leftInstalments, 0) as leftInstalments
+        FROM SAL_LoanTransaction_Mst M
+        INNER JOIN SAL_LoanTransaction_Details LD ON M.pk_lid = LD.fk_lid
+        INNER JOIN SAL_Head_Mst H ON LD.fk_headid = H.pk_headid
+        WHERE M.fk_empid = ?
+        ORDER BY M.ldated ASC, M.pk_lid ASC
+        """, [empid])
         prev_jobs = DB.fetch_all("SELECT *, CONVERT(varchar, fromdate, 103) as from_fmt, CONVERT(varchar, todate, 103) as to_fmt FROM SAL_EmployeePreviousJob_Details WHERE fk_empid = ?", [empid])
         nominees = DB.fetch_all("SELECT * FROM SAL_Salary_Nominee WHERE fk_empid = ?", [empid])
         if not nominees:
@@ -589,7 +625,7 @@ class EmployeeModel:
                COALESCE(BAL.ClosingBal, GPF.gpfbal, 0) as gpf_balance,
                LD.InstalmentAmount as gpf_adv_inst,
                SAL.IT as income_tax,
-               SHARE.SharePerc as gpf_share_pct,
+               COALESCE(SHARE.SharePerc, 0) as gpf_share_pct,
                CONVERT(varchar, O.dateofbirth, 23) as dob_fmt,
                CONVERT(varchar, O.dateofbirth, 103) as dob_dmy,
                CONVERT(varchar, O.dateofappointment, 23) as doa_fmt,
@@ -627,9 +663,15 @@ class EmployeeModel:
                    FROM SAL_LoanTransaction_Mst M 
                    JOIN SAL_LoanTransaction_Details D ON M.pk_lid = D.fk_lid 
                    WHERE M.fk_headid = 27 AND D.balAmount > 0) LD ON E.pk_empid = LD.fk_empid AND LD.rn = 1
-        LEFT JOIN (SELECT fk_empid, IT, ROW_NUMBER() OVER(PARTITION BY fk_empid ORDER BY fk_yearId DESC, fk_monthId DESC) as rn FROM SAL_Salary_Master) SAL ON E.pk_empid = SAL.fk_empid AND SAL.rn = 1
+        LEFT JOIN (SELECT fk_empid, IT, ROW_NUMBER() OVER(PARTITION BY fk_empid ORDER BY fk_yearId DESC, fk_monthId DESC, CASE WHEN ISNULL(IT, 0) > 0 THEN 0 ELSE 1 END, pk_salid DESC) as rn FROM SAL_Salary_Master) SAL ON E.pk_empid = SAL.fk_empid AND SAL.rn = 1
         LEFT JOIN (SELECT fk_empid, Retirement, ROW_NUMBER() OVER(PARTITION BY fk_empid ORDER BY pk_GADetail DESC) as rn FROM BMS_BM10_Details) BM ON E.pk_empid = BM.fk_empid AND BM.rn = 1
-        LEFT JOIN (SELECT fk_empid, SharePerc, ROW_NUMBER() OVER(PARTITION BY fk_empid ORDER BY InsDate DESC) as rn FROM Employee_GPF_Optional_Share) SHARE ON E.pk_empid = SHARE.fk_empid AND SHARE.rn = 1
+        LEFT JOIN (
+            SELECT fk_empid, SharePerc,
+                   ROW_NUMBER() OVER(PARTITION BY fk_empid ORDER BY pk_Id DESC) as rn
+            FROM Employee_GPF_Optional_Share
+            WHERE fk_finid = (SELECT TOP 1 pk_finid FROM SAL_Financial_Year WHERE active = 'Y' ORDER BY date1 DESC)
+              AND ISNULL(Status, 0) = 1
+        ) SHARE ON E.pk_empid = SHARE.fk_empid AND SHARE.rn = 1
         WHERE E.pk_empid = ?
         """
         record = DB.fetch_one(query, [emp_id])
@@ -1160,24 +1202,116 @@ class EmployeeModel:
         return DB.fetch_all(query, params)
 
     @staticmethod
+    def _apply_emp_deduction_overlays_and_totals(emp_id, earning_heads, deduction_heads, edit_data=None, is_primary_scheme=True):
+        """
+        Overlay active non-suppressed Loan instalments (SAL_LoanTransaction_Mst/Details)
+        and Insurance instalments (SAL_InsuranceTransaction_Details) onto deduction_heads,
+        filter Loan/Advance/Insurance heads (deductiontype IN ('A', 'L', 'I')) so ONLY
+        those active for the employee appear (matching live SAL_Employee_Mst.aspx: 20
+        standard heads + active loans/insurances, e.g. 22 rows for HAU00212), and compute
+        Total Earnings, Income Tax, Total Deductions, and Net Pay matching live:
+          - Heads with SAL_Head_Mst.blocksummation = 1 (GPF/CPF/NPS Contribution) are
+            displayed in the grid but EXCLUDED from summation.
+          - Income Tax (from SAL_Salary_Master.IT) is INCLUDED in Total Deductions and
+            subtracted in Net Pay.
+        """
+        loan_map = {}
+        ins_map = {}
+        if emp_id and is_primary_scheme:
+            loan_rows = DB.fetch_all('''
+                SELECT COALESCE(D.fk_headid, M.fk_headid) AS head_id,
+                       M.pk_lid AS ref_id,
+                       CASE WHEN D.balAmount < D.InstalmentAmount THEN D.balAmount ELSE D.InstalmentAmount END AS inst_amt,
+                       CONVERT(varchar, M.ldated, 23) AS eff_dt
+                FROM SAL_LoanTransaction_Mst M
+                INNER JOIN SAL_LoanTransaction_Details D ON M.pk_lid = D.fk_lid
+                WHERE M.fk_empid = ?
+                  AND ISNULL(D.suppress, 0) = 0
+                  AND ISNULL(D.balAmount, 0) > 0
+                  AND ISNULL(D.InstalmentAmount, 0) > 0
+                ORDER BY M.ldated ASC, M.pk_lid ASC
+            ''', [emp_id])
+            for r in loan_rows:
+                if r.get('head_id') is not None:
+                    loan_map.setdefault(int(r['head_id']), []).append(r)
+
+            ins_rows = DB.fetch_all('''
+                SELECT I.fk_headid AS head_id,
+                       I.pk_insid AS ref_id,
+                       ISNULL(I.monthlyInstalment, 0) AS inst_amt,
+                       CONVERT(varchar, I.LastInsDate, 23) AS eff_dt
+                FROM SAL_InsuranceTransaction_Details I
+                WHERE I.fk_empid = ?
+                  AND ISNULL(I.suppress, 0) = 0
+                  AND ISNULL(I.monthlyInstalment, 0) > 0
+                  AND (I.LastInsDate IS NULL OR I.LastInsDate >= GETDATE())
+                ORDER BY I.dated ASC, I.pk_insid ASC
+            ''', [emp_id])
+            for r in ins_rows:
+                if r.get('head_id') is not None:
+                    ins_map.setdefault(int(r['head_id']), []).append(r)
+
+        filtered_deductions = []
+        for h in deduction_heads:
+            hid = int(h.get('head_id') or 0)
+            dtype = (h.get('deductiontype') or '').strip().upper()
+            if hid in loan_map:
+                for lr in loan_map[hid]:
+                    row_h = dict(h)
+                    row_h['amount'] = lr['inst_amt']
+                    if lr.get('eff_dt'):
+                        row_h['effect_date'] = lr['eff_dt']
+                    filtered_deductions.append(row_h)
+            elif hid in ins_map:
+                for ir in ins_map[hid]:
+                    row_h = dict(h)
+                    row_h['amount'] = ir['inst_amt']
+                    if ir.get('eff_dt'):
+                        row_h['effect_date'] = ir['eff_dt']
+                    filtered_deductions.append(row_h)
+            elif dtype in ('A', 'L', 'I'):
+                # Only include Advance/Loan/Insurance heads when employee has an active loan/insurance
+                # (or an explicit non-zero saved row in SAL_EmployeeHead_Details)
+                if h.get('has_emp_row') and float(h.get('amount') or 0) > 0:
+                    filtered_deductions.append(h)
+            else:
+                filtered_deductions.append(h)
+
+        total_earnings = sum(float(h.get('amount') or 0) for h in earning_heads if not h.get('blocksummation'))
+        ded_heads_total = sum(float(h.get('amount') or 0) for h in filtered_deductions if not h.get('blocksummation'))
+        income_tax = float((edit_data or {}).get('income_tax') or 0.0) if is_primary_scheme else 0.0
+        # Include Income Tax in Total Deductions unless head_id 130 is already summed in deduction_heads
+        has_active_it_head = any(int(h.get('head_id') or 0) == 130 and not h.get('blocksummation') for h in filtered_deductions)
+        total_deductions = ded_heads_total if has_active_it_head else (ded_heads_total + income_tax)
+        net_pay = total_earnings - total_deductions
+        return filtered_deductions, total_earnings, total_deductions, income_tax, net_pay
+
+    @staticmethod
     def get_employee_salary_heads(emp_id=None, edit_data=None):
         if emp_id:
             all_heads = DB.fetch_all('''
                 SELECT H.pk_headid as head_id, H.description, H.headtype, H.mapping,
+                       ISNULL(H.deductiontype, '') as deductiontype,
+                       ISNULL(H.blocksummation, 0) as blocksummation,
+                       CASE WHEN EH.fk_headid IS NOT NULL THEN 1 ELSE 0 END as has_emp_row,
                        EH.amount, CONVERT(varchar, EH.effectdate, 23) as effect_date,
-                       EH.ismanual
+                       EH.ismanual, EH.fk_anc
                 FROM SAL_Head_Mst H
                 LEFT JOIN SAL_EmployeeHead_Details EH
                   ON EH.fk_headid = H.pk_headid AND EH.fk_empid = ?
                 WHERE H.headtype IN ('E', 'D') AND ISNULL(H.active, 'Y') = 'Y'
-                ORDER BY H.headtype DESC, H.displayorder, H.description
+                ORDER BY H.headtype DESC, H.displayorder, H.description, EH.Pk_EmpHeadId ASC
             ''', [emp_id])
         else:
             all_heads = DB.fetch_all('''
                 SELECT H.pk_headid as head_id, H.description, H.headtype, H.mapping,
+                       ISNULL(H.deductiontype, '') as deductiontype,
+                       ISNULL(H.blocksummation, 0) as blocksummation,
+                       0 as has_emp_row,
                        CAST(NULL AS DECIMAL(18,2)) as amount,
                        CAST(NULL AS VARCHAR(20)) as effect_date,
-                       CAST(0 AS BIT) as ismanual
+                       CAST(0 AS BIT) as ismanual,
+                       CAST(NULL AS INT) as fk_anc
                 FROM SAL_Head_Mst H
                 WHERE H.headtype IN ('E', 'D') AND ISNULL(H.active, 'Y') = 'Y'
                 ORDER BY H.headtype DESC, H.displayorder, H.description
@@ -1185,20 +1319,11 @@ class EmployeeModel:
         earning_heads = [h for h in all_heads if h.get('headtype') == 'E']
         deduction_heads = [h for h in all_heads if h.get('headtype') == 'D']
 
-        if edit_data:
-            if edit_data.get('gpf_adv_inst'):
-                for h in deduction_heads:
-                    if int(h.get('head_id') or 0) == 27:
-                        h['amount'] = edit_data['gpf_adv_inst']
-            if edit_data.get('income_tax'):
-                for h in deduction_heads:
-                    if int(h.get('head_id') or 0) == 130:
-                        h['amount'] = edit_data['income_tax']
-
-        total_earnings = sum(float(h.get('amount') or 0) for h in earning_heads)
-        total_deductions = sum(float(h.get('amount') or 0) for h in deduction_heads)
-        income_tax = float((edit_data or {}).get('income_tax') or 0.0)
-        net_pay = total_earnings - total_deductions
+        deduction_heads, total_earnings, total_deductions, income_tax, net_pay = (
+            EmployeeModel._apply_emp_deduction_overlays_and_totals(
+                emp_id, earning_heads, deduction_heads, edit_data=edit_data, is_primary_scheme=True
+            )
+        )
         return earning_heads, deduction_heads, total_earnings, total_deductions, income_tax, net_pay
 
     @staticmethod
@@ -1302,7 +1427,7 @@ class EmployeeModel:
         row_where, row_params = EmployeeModel._scheme_wise_row_filters(filters)
 
         if two_scheme_only:
-            base_cond = emp_where + " AND E.fk_anc_child IS NOT NULL AND E.fk_anc_child <> 0 "
+            base_cond = emp_where + " AND E.fk_anc IS NOT NULL AND E.fk_anc <> 0 AND E.fk_anc_child IS NOT NULL AND E.fk_anc_child <> 0 "
             union_sql = f"""
                 SELECT E.pk_empid as id, E.empcode, E.manualempcode,
                        LTRIM(RTRIM(ISNULL(S.Salutation_Name, '') + ' ' + ISNULL(E.empname, ''))) as empname,
@@ -1368,11 +1493,7 @@ class EmployeeModel:
     @staticmethod
     def count_employees_scheme_wise(filters):
         union_sql, row_where, params = EmployeeModel._build_scheme_wise_source_sql(filters, two_scheme_only=True)
-        cnt = DB.fetch_scalar(f"SELECT COUNT(*) FROM ({union_sql}) T {row_where}", params) or 0
-        if cnt == 0 and any(filters.get(k) for k in ('empcode', 'manual_empcode', 'empname')):
-            union_sql, row_where, params = EmployeeModel._build_scheme_wise_source_sql(filters, two_scheme_only=False)
-            cnt = DB.fetch_scalar(f"SELECT COUNT(*) FROM ({union_sql}) T {row_where}", params) or 0
-        return cnt
+        return DB.fetch_scalar(f"SELECT COUNT(*) FROM ({union_sql}) T {row_where}", params) or 0
 
     @staticmethod
     def search_employees_scheme_wise(filters, sql_limit=""):
@@ -1382,17 +1503,10 @@ class EmployeeModel:
             sort_col = 'manualempcode'
 
         union_sql, row_where, params = EmployeeModel._build_scheme_wise_source_sql(filters, two_scheme_only=True)
-        rows = DB.fetch_all(
+        return DB.fetch_all(
             f"SELECT * FROM ({union_sql}) T {row_where} ORDER BY T.{sort_col}, T.id, T.scheme_slot {sql_limit}",
             params,
         )
-        if not rows and any(filters.get(k) for k in ('empcode', 'manual_empcode', 'empname')):
-            union_sql, row_where, params = EmployeeModel._build_scheme_wise_source_sql(filters, two_scheme_only=False)
-            rows = DB.fetch_all(
-                f"SELECT * FROM ({union_sql}) T {row_where} ORDER BY T.{sort_col}, T.id, T.scheme_slot {sql_limit}",
-                params,
-            )
-        return rows
 
     @staticmethod
     def get_employee_scheme_heads(emp_id=None, scheme_anc=None, edit_data=None):
@@ -1408,26 +1522,65 @@ class EmployeeModel:
             except (TypeError, ValueError):
                 anc_int = None
 
+        # Determine if editing primary scheme (only apply loan/IT overlays on primary scheme, never double-charge secondary)
+        primary_anc = None
+        if edit_data and edit_data.get('fk_anc') not in (None, ''):
+            try:
+                primary_anc = int(str(edit_data['fk_anc']).strip())
+            except (TypeError, ValueError):
+                primary_anc = None
+        is_primary_scheme = (anc_int is None) or (primary_anc is None) or (anc_int == primary_anc)
+
         if emp_id and anc_int:
-            all_heads = DB.fetch_all('''
-                ;WITH ScopedHeads AS (
-                    SELECT fk_headid, amount, effectdate, ismanual,
-                           ROW_NUMBER() OVER (PARTITION BY fk_headid ORDER BY Pk_EmpHeadId DESC) as rn
-                    FROM SAL_EmployeeHead_Details
-                    WHERE fk_empid = ? AND fk_anc = ?
-                )
-                SELECT H.pk_headid as head_id,
-                       COALESCE(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) as short_desc,
-                       H.description, H.headtype,
-                       CASE WHEN UPPER(ISNULL(H.mapping, '')) IN ('Y', 'YES', '1', 'TRUE') THEN 'YES' ELSE 'NO' END as mapping,
-                       EH.amount, CONVERT(varchar, EH.effectdate, 23) as effect_date,
-                       EH.ismanual
-                FROM SAL_Head_Mst H
-                LEFT JOIN ScopedHeads EH
-                  ON EH.fk_headid = H.pk_headid AND EH.rn = 1
-                WHERE H.headtype IN ('E', 'D') AND ISNULL(H.active, 'Y') = 'Y'
-                ORDER BY H.headtype DESC, H.displayorder, H.description
-            ''', [emp_id, anc_int])
+            if is_primary_scheme:
+                all_heads = DB.fetch_all('''
+                    ;WITH ScopedHeads AS (
+                        SELECT fk_headid, amount, effectdate, ismanual,
+                               ROW_NUMBER() OVER (
+                                   PARTITION BY fk_headid
+                                   ORDER BY CASE WHEN fk_anc = ? THEN 0 ELSE 1 END, Pk_EmpHeadId DESC
+                               ) as rn
+                        FROM SAL_EmployeeHead_Details
+                        WHERE fk_empid = ? AND (fk_anc = ? OR fk_anc IS NULL)
+                    )
+                    SELECT H.pk_headid as head_id,
+                           COALESCE(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) as short_desc,
+                           H.description, H.headtype,
+                           ISNULL(H.deductiontype, '') as deductiontype,
+                           ISNULL(H.blocksummation, 0) as blocksummation,
+                           CASE WHEN EH.fk_headid IS NOT NULL THEN 1 ELSE 0 END as has_emp_row,
+                           CASE WHEN UPPER(ISNULL(H.mapping, '')) IN ('Y', 'YES', '1', 'TRUE') THEN 'YES' ELSE 'NO' END as mapping,
+                           EH.amount, CONVERT(varchar, EH.effectdate, 23) as effect_date,
+                           EH.ismanual
+                    FROM SAL_Head_Mst H
+                    LEFT JOIN ScopedHeads EH
+                      ON EH.fk_headid = H.pk_headid AND EH.rn = 1
+                    WHERE H.headtype IN ('E', 'D') AND ISNULL(H.active, 'Y') = 'Y'
+                    ORDER BY H.headtype DESC, H.displayorder, H.description
+                ''', [anc_int, emp_id, anc_int])
+            else:
+                all_heads = DB.fetch_all('''
+                    ;WITH ScopedHeads AS (
+                        SELECT fk_headid, amount, effectdate, ismanual,
+                               ROW_NUMBER() OVER (PARTITION BY fk_headid ORDER BY Pk_EmpHeadId DESC) as rn
+                        FROM SAL_EmployeeHead_Details
+                        WHERE fk_empid = ? AND fk_anc = ?
+                    )
+                    SELECT H.pk_headid as head_id,
+                           COALESCE(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) as short_desc,
+                           H.description, H.headtype,
+                           ISNULL(H.deductiontype, '') as deductiontype,
+                           ISNULL(H.blocksummation, 0) as blocksummation,
+                           CASE WHEN EH.fk_headid IS NOT NULL THEN 1 ELSE 0 END as has_emp_row,
+                           CASE WHEN UPPER(ISNULL(H.mapping, '')) IN ('Y', 'YES', '1', 'TRUE') THEN 'YES' ELSE 'NO' END as mapping,
+                           EH.amount, CONVERT(varchar, EH.effectdate, 23) as effect_date,
+                           EH.ismanual
+                    FROM SAL_Head_Mst H
+                    LEFT JOIN ScopedHeads EH
+                      ON EH.fk_headid = H.pk_headid AND EH.rn = 1
+                    WHERE H.headtype IN ('E', 'D') AND ISNULL(H.active, 'Y') = 'Y'
+                    ORDER BY H.headtype DESC, H.displayorder, H.description
+                ''', [emp_id, anc_int])
         elif emp_id:
             all_heads = DB.fetch_all('''
                 ;WITH ScopedHeads AS (
@@ -1439,6 +1592,9 @@ class EmployeeModel:
                 SELECT H.pk_headid as head_id,
                        COALESCE(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) as short_desc,
                        H.description, H.headtype,
+                       ISNULL(H.deductiontype, '') as deductiontype,
+                       ISNULL(H.blocksummation, 0) as blocksummation,
+                       CASE WHEN EH.fk_headid IS NOT NULL THEN 1 ELSE 0 END as has_emp_row,
                        CASE WHEN UPPER(ISNULL(H.mapping, '')) IN ('Y', 'YES', '1', 'TRUE') THEN 'YES' ELSE 'NO' END as mapping,
                        EH.amount, CONVERT(varchar, EH.effectdate, 23) as effect_date,
                        EH.ismanual
@@ -1453,6 +1609,9 @@ class EmployeeModel:
                 SELECT H.pk_headid as head_id,
                        COALESCE(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) as short_desc,
                        H.description, H.headtype,
+                       ISNULL(H.deductiontype, '') as deductiontype,
+                       ISNULL(H.blocksummation, 0) as blocksummation,
+                       0 as has_emp_row,
                        CASE WHEN UPPER(ISNULL(H.mapping, '')) IN ('Y', 'YES', '1', 'TRUE') THEN 'YES' ELSE 'NO' END as mapping,
                        CAST(NULL AS DECIMAL(18,2)) as amount,
                        CAST(NULL AS VARCHAR(20)) as effect_date,
@@ -1465,35 +1624,17 @@ class EmployeeModel:
         earning_heads = [h for h in all_heads if h.get('headtype') == 'E']
         deduction_heads = [h for h in all_heads if h.get('headtype') == 'D']
 
-        # Determine if editing primary scheme (only apply loan/IT overlays on primary scheme, never double-charge secondary)
-        primary_anc = None
-        if edit_data and edit_data.get('fk_anc') not in (None, ''):
-            try:
-                primary_anc = int(str(edit_data['fk_anc']).strip())
-            except (TypeError, ValueError):
-                primary_anc = None
-        is_primary_scheme = (anc_int is None) or (primary_anc is None) or (anc_int == primary_anc)
-
         scheme_basic = None
         for h in earning_heads:
             if int(h.get('head_id') or 0) == 1 and h.get('amount') is not None:
                 scheme_basic = float(h['amount'])
                 break
 
-        if edit_data and is_primary_scheme:
-            if edit_data.get('gpf_adv_inst'):
-                for h in deduction_heads:
-                    if int(h.get('head_id') or 0) == 27:
-                        h['amount'] = edit_data['gpf_adv_inst']
-            if edit_data.get('income_tax'):
-                for h in deduction_heads:
-                    if int(h.get('head_id') or 0) == 130:
-                        h['amount'] = edit_data['income_tax']
-
-        total_earnings = sum(float(h.get('amount') or 0) for h in earning_heads)
-        total_deductions = sum(float(h.get('amount') or 0) for h in deduction_heads)
-        income_tax = float((edit_data or {}).get('income_tax') or 0.0) if is_primary_scheme else 0.0
-        net_pay = total_earnings - total_deductions
+        deduction_heads, total_earnings, total_deductions, income_tax, net_pay = (
+            EmployeeModel._apply_emp_deduction_overlays_and_totals(
+                emp_id, earning_heads, deduction_heads, edit_data=edit_data, is_primary_scheme=is_primary_scheme
+            )
+        )
         return earning_heads, deduction_heads, total_earnings, total_deductions, income_tax, net_pay, scheme_basic
 
     @staticmethod
@@ -1664,20 +1805,45 @@ class EmployeeDocumentModel:
 class EmployeeQualificationModel:
     @staticmethod
     def get_employee_qualifications(emp_id):
-        return DB.fetch_all("SELECT pk_qualiid as id, fk_finid as passing_year, * FROM SAL_EmployeeQualification_Details WHERE fk_empid = ?", [emp_id])
+        return DB.fetch_all("""
+            SELECT pk_qualiid as id,
+                   exampassed as passing_year,
+                   examiningbody as exam_passed,
+                   subject as university,
+                   specilization as institution,
+                   division as roll_no,
+                   *
+            FROM SAL_EmployeeQualification_Details
+            WHERE fk_empid = ?
+            ORDER BY pk_qualiid ASC
+        """, [emp_id])
 
     @staticmethod
     def get_by_id(quali_id):
-        return DB.fetch_one("SELECT pk_qualiid as id, fk_finid as passing_year, * FROM SAL_EmployeeQualification_Details WHERE pk_qualiid = ?", [quali_id])
+        return DB.fetch_one("""
+            SELECT pk_qualiid as id,
+                   exampassed as passing_year,
+                   examiningbody as exam_passed,
+                   subject as university,
+                   specilization as institution,
+                   division as roll_no,
+                   *
+            FROM SAL_EmployeeQualification_Details
+            WHERE pk_qualiid = ?
+        """, [quali_id])
 
     @staticmethod
     def save(data, user_id):
         from app.security import date_id_15, next_prefixed_id, safe_float
         quali_id = (data.get('quali_id') or '').strip()
         dt_id = date_id_15()
+        # Exact live SAL_EmployeeQualification_Details.aspx column mapping:
+        # exampassed=Year of passing, examiningbody=Examination Passed,
+        # subject=University/Board, specilization=School/institution/college,
+        # division=Roll No., fk_finid stays NULL.
         base = [
             data['emp_id'], data.get('passing_year') or '', data.get('exam_passed') or '',
-            data.get('university') or '', data.get('subject') or '', data.get('institution') or '',
+            data.get('university') or '', data.get('institution') or '',
             data.get('roll_no') or '', safe_float(data.get('marks_obtained'), 0.0),
             safe_float(data.get('percentage'), 0.0),
             1 if data.get('in_service') else 0,
@@ -1689,7 +1855,7 @@ class EmployeeQualificationModel:
             if remove_file and not data.get('filename'):
                 sql = """
                     UPDATE SAL_EmployeeQualification_Details SET
-                    fk_empid = ?, fk_finid = ?, exampassed = ?, examiningbody = ?,
+                    fk_empid = ?, exampassed = ?, examiningbody = ?,
                     subject = ?, specilization = ?, division = ?, marksobtained = ?,
                     percentage = ?, inservice = ?, istechnical = ?,
                     filename = NULL, fk_updUserID = ?, fk_updDateID = ?
@@ -1698,9 +1864,9 @@ class EmployeeQualificationModel:
                 return DB.execute(sql, base[:-1] + [user_id, dt_id, quali_id])
             sql = """
                 UPDATE SAL_EmployeeQualification_Details SET
-                fk_empid = ?, fk_finid = ?, exampassed = ?, examiningbody = ?, 
-                subject = ?, specilization = ?, division = ?, marksobtained = ?, 
-                percentage = ?, inservice = ?, istechnical = ?, 
+                fk_empid = ?, exampassed = ?, examiningbody = ?,
+                subject = ?, specilization = ?, division = ?, marksobtained = ?,
+                percentage = ?, inservice = ?, istechnical = ?,
                 filename = ISNULL(?, filename), fk_updUserID = ?, fk_updDateID = ?
                 WHERE pk_qualiid = ?
             """
@@ -1709,11 +1875,11 @@ class EmployeeQualificationModel:
             new_id = next_prefixed_id('SAL_EmployeeQualification_Details', 'pk_qualiid', 'EQ-')
             sql = """
                 INSERT INTO SAL_EmployeeQualification_Details (
-                    pk_qualiid, fk_empid, fk_finid, exampassed, examiningbody, 
-                    subject, specilization, division, marksobtained, 
-                    percentage, inservice, istechnical, filename, 
+                    pk_qualiid, fk_empid, exampassed, examiningbody,
+                    subject, specilization, division, marksobtained,
+                    percentage, inservice, istechnical, filename,
                     fk_insUserID, fk_insDateID, fk_updUserID, fk_updDateID
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
             return DB.execute(sql, [new_id] + base + [user_id, dt_id, user_id, dt_id])
 
@@ -1962,7 +2128,7 @@ class LTCModel:
             SELECT pk_ltcid as id, fromdate as blockyear, todate as ltc_date_fmt,
                    PaidAmount as totalamount, remarks
             FROM SAL_LTC_Detail WHERE fk_empid = ?
-            ORDER BY pk_ltcid DESC
+            ORDER BY pk_ltcid ASC
         """, [emp_id])
 
     @staticmethod
@@ -2283,17 +2449,26 @@ class ServiceVerificationModel:
 class SARModel:
     @staticmethod
     def get_sar_lists(category='T', fin_id=None, dept_id=None):
+        """Match live SAR_Admin_Transaction.aspx?Mwpid=5054 bit-by-bit:
+        Queries ALL financial years on SAR_Employee_Mst using the live legacy workflow columns
+        (IsSubmit='Y', fk_empid2, dated2, Dated3).
+        For Teaching (cat=1): All SAR Forms To Report = 3,570 rows (ordered by empname ASC, pk_sarid ASC),
+        and To Forward / To Accept / Submitted = 0 rows (since fk_empid2, dated2, Dated3 are NULL in live DB).
+        """
         cat_map = {'T': 1, 'N': 2, 'F': 3}
         cat_id = cat_map.get(category, 1)
 
-        where = " WHERE S.fk_categoryid = ? "
+        where_parts = ["S.fk_categoryid = ?", "S.IsSubmit = 'Y'"]
         params = [cat_id]
+
         if fin_id:
-            where += " AND S.fk_finid = ? "
+            where_parts.append("S.fk_finid = ?")
             params.append(fin_id)
         if dept_id:
-            where += " AND E.fk_deptid = ? "
+            where_parts.append("E.fk_deptid = ?")
             params.append(dept_id)
+
+        where = " WHERE " + " AND ".join(where_parts)
 
         base_query = '''
             SELECT S.pk_sarid,
@@ -2302,8 +2477,8 @@ class SARModel:
                    D.description as dept_name,
                    CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
                    CONVERT(varchar, O.dateofjoining, 103) as doj_fmt,
-                   ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) as basic,
-                   ISNULL(S.gradepay, ISNULL(E.gradepay, 0)) as gp
+                   CAST(CAST(ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) AS bigint) AS varchar) as basic,
+                   CAST(CAST(ISNULL(NULLIF(S.gradepay, 0), ISNULL(E.gradepay, 0)) AS decimal(18, 2)) AS varchar) as gp
             FROM SAR_Employee_Mst S
             INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
@@ -2312,10 +2487,22 @@ class SARModel:
             LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
         '''
 
-        to_report = DB.fetch_all(base_query + where + " AND ISNULL(S.FinalApproval, 0) = 0 AND (ISNULL(S.IsSubmit, 'N') <> 'Y' OR EXISTS (SELECT 1 FROM SAR_Emp_Transaction_Details T WHERE T.fk_sarid = S.pk_sarid AND T.Status = 'Pending' AND ISNULL(T.ApprovalLevel, ISNULL(T.Level, 1)) = 1)) ORDER BY E.empname, F.date1 DESC", params)
-        to_forward = DB.fetch_all(base_query + where + " AND ISNULL(S.FinalApproval, 0) = 0 AND EXISTS (SELECT 1 FROM SAR_Emp_Transaction_Details T WHERE T.fk_sarid = S.pk_sarid AND T.Status = 'Pending' AND ISNULL(T.ApprovalLevel, ISNULL(T.Level, 0)) = 2) ORDER BY E.empname, F.date1 DESC", params)
-        to_accept = DB.fetch_all(base_query + where + " AND ISNULL(S.FinalApproval, 0) = 0 AND EXISTS (SELECT 1 FROM SAR_Emp_Transaction_Details T WHERE T.fk_sarid = S.pk_sarid AND T.Status = 'Pending' AND ISNULL(T.ApprovalLevel, ISNULL(T.Level, 0)) >= 3) ORDER BY E.empname, F.date1 DESC", params)
-        submitted = DB.fetch_all(base_query + where + " AND ISNULL(S.FinalApproval, 0) = 1 ORDER BY E.empname, F.date1 DESC", params)
+        to_report = DB.fetch_all(
+            base_query + where + " AND S.dated2 IS NULL AND S.Dated3 IS NULL ORDER BY E.empname ASC, S.pk_sarid ASC",
+            params,
+        )
+        to_forward = DB.fetch_all(
+            base_query + where + " AND S.fk_empid2 IS NOT NULL AND S.dated2 IS NULL ORDER BY E.empname ASC, S.pk_sarid ASC",
+            params,
+        )
+        to_accept = DB.fetch_all(
+            base_query + where + " AND S.dated2 IS NOT NULL AND S.Dated3 IS NULL ORDER BY E.empname ASC, S.pk_sarid ASC",
+            params,
+        )
+        submitted = DB.fetch_all(
+            base_query + where + " AND S.Dated3 IS NOT NULL ORDER BY E.empname ASC, S.pk_sarid ASC",
+            params,
+        )
         return {'to_report': to_report, 'to_forward': to_forward, 'to_accept': to_accept, 'submitted': submitted}
     @staticmethod
     def get_sar_details(sar_id):
@@ -2384,7 +2571,7 @@ class FirstAppointmentModel:
             cols,
             ['OrderNo', 'OrderNO', 'Order_No', 'OrderNumber', 'orderno'],
         )
-        select_parts = ["pk_appointmentid as id", "title"]
+        select_parts = ["pk_appointmentid as id", "title", "ISNULL(description, '') as description", "ISNULL(remarks, '') as remarks"]
         if order_col:
             safe_col = order_col.replace(']', ']]')
             select_parts.append(f"[{safe_col}] as OrderNo")
@@ -2404,6 +2591,74 @@ class FirstAppointmentModel:
             raw = r.pop('_joining_date_raw', None)
             r['joining_date_fmt'] = FirstAppointmentModel._fmt_date(raw)
         return rows
+
+    @staticmethod
+    def get_first_appointment_proinc(emp_id):
+        if not emp_id:
+            return None
+        return DB.fetch_one("""
+            SELECT TOP 1
+                pk_proincid,
+                CONVERT(varchar, DateofJoinning, 103) as joining_date_fmt,
+                CONVERT(varchar, DateofAppointment, 103) as appointment_date_fmt,
+                OrdeNo as OrderNo,
+                NewDDO as DDO,
+                NewDepartment as Department,
+                NewDesignation as Designation,
+                NewBasic as BasicPay,
+                NewPayScale as PayScale,
+                CONVERT(varchar, ProbationCompleted, 103) as probation_date_fmt,
+                CONVERT(varchar, DueDatePP, 103) as due_date_pp_fmt,
+                SrNo,
+                JoiningTime
+            FROM sal_emp_promotion_increment_payrevision_detail
+            WHERE fk_empid = ? AND LTRIM(RTRIM(Status)) = 'F'
+            ORDER BY pk_proincid DESC
+        """, [emp_id])
+
+    @staticmethod
+    def sync_first_appointment_proinc(data, user_id):
+        from app.security import safe_date_iso, safe_str
+        emp_id = safe_str(data.get('emp_id'), 20)
+        if not emp_id:
+            return
+        existing = DB.fetch_one(
+            "SELECT TOP 1 pk_proincid FROM sal_emp_promotion_increment_payrevision_detail WHERE fk_empid = ? AND LTRIM(RTRIM(Status)) = 'F' ORDER BY pk_proincid DESC",
+            [emp_id],
+        )
+        params = [
+            safe_date_iso(data.get('joining_date')),
+            safe_date_iso(data.get('appointment_date')),
+            safe_str(data.get('order_no'), 100),
+            safe_str(data.get('ddo'), 100),
+            safe_str(data.get('department'), 100),
+            safe_str(data.get('designation'), 100),
+            safe_str(data.get('basic'), 50),
+            safe_str(data.get('pay_scale'), 100),
+            safe_date_iso(data.get('probation_date')),
+            safe_date_iso(data.get('due_date_pp')),
+            safe_str(data.get('sr_no'), 50),
+            safe_str(data.get('joining_time'), 20) or 'Fore Noon',
+            safe_str(data.get('remarks'), 255),
+            safe_str(user_id, 20),
+        ]
+        if existing:
+            DB.execute("""
+                UPDATE sal_emp_promotion_increment_payrevision_detail SET
+                    DateofJoinning = ?, DateofAppointment = ?, OrdeNo = ?,
+                    NewDDO = ?, NewDepartment = ?, NewDesignation = ?,
+                    NewBasic = ?, NewPayScale = ?, ProbationCompleted = ?,
+                    DueDatePP = ?, SrNo = ?, JoiningTime = ?, Remarks = ?, fk_insUserID = ?
+                WHERE pk_proincid = ?
+            """, params + [existing['pk_proincid']])
+        else:
+            DB.execute("""
+                INSERT INTO sal_emp_promotion_increment_payrevision_detail (
+                    fk_empid, Status, DateofJoinning, DateofAppointment, OrdeNo,
+                    NewDDO, NewDepartment, NewDesignation, NewBasic, NewPayScale,
+                    ProbationCompleted, DueDatePP, SrNo, JoiningTime, Remarks, fk_insUserID
+                ) VALUES (?, 'F', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, [emp_id] + params)
 
     @staticmethod
     def get_appointment_by_id(app_id):
@@ -2468,52 +2723,71 @@ class FirstAppointmentModel:
         
         from app.security import date_id_15, safe_date_iso
         dt_id = date_id_15()
+        table_cols = FirstAppointmentModel._table_cols()
 
-        sql = """
-            INSERT INTO SAL_FirstAppointment_Details (
-                pk_appointmentid, fk_empid, title, remarks, JoiningDate, OrderNo, 
-                AppointmentDate, DDO, Designation, Department, BasicPay, PayScale, 
-                ProbationDate, DueDatePP, JoiningTime, SrNo,
-                fk_insUserID, fk_insDateID, fk_updUserID, fk_updDateID
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
-        DB.execute(sql, [
-            new_id, data['emp_id'], data.get('title'), data.get('remarks'),
-            safe_date_iso(data.get('joining_date')), data.get('order_no'), 
-            safe_date_iso(data.get('appointment_date')),
-            data.get('ddo'), data.get('designation'), data.get('department'),
-            data.get('basic') or None, data.get('pay_scale'), 
-            safe_date_iso(data.get('probation_date')),
-            safe_date_iso(data.get('due_date_pp')), 
-            data.get('joining_time'), data.get('sr_no'),
-            user_id, dt_id, user_id, dt_id
-        ])
+        all_fields = [
+            ('pk_appointmentid', new_id),
+            ('fk_empid', data['emp_id']),
+            ('title', data.get('title')),
+            ('description', data.get('description') or data.get('remarks')),
+            ('remarks', data.get('remarks')),
+            ('JoiningDate', safe_date_iso(data.get('joining_date'))),
+            ('OrderNo', data.get('order_no')),
+            ('AppointmentDate', safe_date_iso(data.get('appointment_date'))),
+            ('DDO', data.get('ddo')),
+            ('Designation', data.get('designation')),
+            ('Department', data.get('department')),
+            ('BasicPay', data.get('basic') or None),
+            ('PayScale', data.get('pay_scale')),
+            ('ProbationDate', safe_date_iso(data.get('probation_date'))),
+            ('DueDatePP', safe_date_iso(data.get('due_date_pp'))),
+            ('JoiningTime', data.get('joining_time')),
+            ('SrNo', data.get('sr_no')),
+            ('fk_insUserID', user_id),
+            ('fk_insDateID', dt_id),
+            ('fk_updUserID', user_id),
+            ('fk_updDateID', dt_id),
+        ]
+        use_fields = [(col, val) for col, val in all_fields if not table_cols or col in table_cols]
+        col_sql = ', '.join(f'[{c}]' for c, _ in use_fields)
+        ph_sql = ', '.join('?' for _ in use_fields)
+        DB.execute(
+            f"INSERT INTO SAL_FirstAppointment_Details ({col_sql}) VALUES ({ph_sql})",
+            [v for _, v in use_fields],
+        )
         return new_id
 
     @staticmethod
     def update(app_id, data, user_id):
         from app.security import date_id_15, safe_date_iso
         dt_id = date_id_15()
+        table_cols = FirstAppointmentModel._table_cols()
 
-        sql = """
-            UPDATE SAL_FirstAppointment_Details
-            SET title = ?, remarks = ?, JoiningDate = ?, OrderNo = ?,
-                AppointmentDate = ?, DDO = ?, Designation = ?, Department = ?, 
-                BasicPay = ?, PayScale = ?, ProbationDate = ?, DueDatePP = ?,
-                JoiningTime = ?, SrNo = ?, fk_updUserID = ?, fk_updDateID = ?
-            WHERE pk_appointmentid = ?
-        """
-        DB.execute(sql, [
-            data.get('title'), data.get('remarks'),
-            safe_date_iso(data.get('joining_date')), data.get('order_no'), 
-            safe_date_iso(data.get('appointment_date')),
-            data.get('ddo'), data.get('designation'), data.get('department'),
-            data.get('basic') or None, data.get('pay_scale'), 
-            safe_date_iso(data.get('probation_date')),
-            safe_date_iso(data.get('due_date_pp')), 
-            data.get('joining_time'), data.get('sr_no'),
-            user_id, dt_id, app_id
-        ])
+        all_fields = [
+            ('title', data.get('title')),
+            ('description', data.get('description') or data.get('remarks')),
+            ('remarks', data.get('remarks')),
+            ('JoiningDate', safe_date_iso(data.get('joining_date'))),
+            ('OrderNo', data.get('order_no')),
+            ('AppointmentDate', safe_date_iso(data.get('appointment_date'))),
+            ('DDO', data.get('ddo')),
+            ('Designation', data.get('designation')),
+            ('Department', data.get('department')),
+            ('BasicPay', data.get('basic') or None),
+            ('PayScale', data.get('pay_scale')),
+            ('ProbationDate', safe_date_iso(data.get('probation_date'))),
+            ('DueDatePP', safe_date_iso(data.get('due_date_pp'))),
+            ('JoiningTime', data.get('joining_time')),
+            ('SrNo', data.get('sr_no')),
+            ('fk_updUserID', user_id),
+            ('fk_updDateID', dt_id),
+        ]
+        use_fields = [(col, val) for col, val in all_fields if not table_cols or col in table_cols]
+        set_sql = ', '.join(f'[{c}] = ?' for c, _ in use_fields)
+        DB.execute(
+            f"UPDATE SAL_FirstAppointment_Details SET {set_sql} WHERE pk_appointmentid = ?",
+            [v for _, v in use_fields] + [app_id],
+        )
         return app_id
 
     @staticmethod
@@ -2532,8 +2806,58 @@ class FirstAppointmentModel:
 class IncrementModel:
     """Mapped to live HAU Establishment table `sal_emp_promotion_increment_payrevision_detail`."""
 
-    INC_STATUSES = ('I', 'A', 'D', 'N', 'O', 'R', 'S', 'U', 'V', 'SR', 'SA', 'SB', 'PP', 'AI', 'RC', 'RV')
+    INC_STATUSES = ('A', 'D', 'I', 'N', 'O', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'SR', 'SA', 'SB', 'PP', 'AI', 'RC', 'RV')
     PROMO_STATUSES = ('P', 'H', 'T', 'S2', 'S3', 'RD', 'CC', 'AD')
+
+    @staticmethod
+    def get_latest_career_state(emp_id):
+        """Match live sal_emp_increment_payrevision_detailt.aspx and sal_emp_promotion_detail.aspx:
+        Pre-fill DDO, Department, Designation, Basic, Pay Scale from the employee's latest row
+        in sal_emp_promotion_increment_payrevision_detail (ORDER BY pk_proincid DESC).
+        """
+        if not emp_id:
+            return None
+        return DB.fetch_one("""
+            SELECT TOP 1
+                pk_proincid,
+                NULLIF(LTRIM(RTRIM(ISNULL(NewDDO, ''))), '') as ddo_name,
+                NULLIF(LTRIM(RTRIM(ISNULL(NewDepartment, ''))), '') as dept_name,
+                NULLIF(LTRIM(RTRIM(ISNULL(NewDesignation, ''))), '') as designation,
+                NULLIF(LTRIM(RTRIM(ISNULL(NewBasic, ''))), '') as basic,
+                NULLIF(LTRIM(RTRIM(ISNULL(NewPayScale, ''))), '') as pay_scale
+            FROM sal_emp_promotion_increment_payrevision_detail
+            WHERE fk_empid = ?
+            ORDER BY pk_proincid DESC
+        """, [emp_id])
+
+    @staticmethod
+    def get_promotion_terms(proinc_id):
+        from app.security import safe_int
+        pk = safe_int(proinc_id, 0)
+        if not pk:
+            return []
+        return DB.fetch_all("""
+            SELECT pk_pcwdid, TermAndCondition, WhenAndHow
+            FROM sal_emp_promotion_condition_when_detail
+            WHERE fk_proincid = ?
+            ORDER BY pk_pcwdid ASC
+        """, [pk])
+
+    @staticmethod
+    def save_promotion_terms(proinc_id, emp_id, terms, fulfills):
+        from app.security import safe_int, safe_str
+        pk = safe_int(proinc_id, 0)
+        if not pk:
+            return
+        DB.execute("DELETE FROM sal_emp_promotion_condition_when_detail WHERE fk_proincid = ?", [pk])
+        for t, f in zip(terms or [], fulfills or []):
+            ts = safe_str(t, 500)
+            fs = safe_str(f, 500)
+            if ts or fs:
+                DB.execute("""
+                    INSERT INTO sal_emp_promotion_condition_when_detail (fk_proincid, fk_empid, TermAndCondition, WhenAndHow)
+                    VALUES (?, ?, ?, ?)
+                """, [pk, safe_str(emp_id, 20), ts, fs])
 
     @staticmethod
     def get_employee_increments(emp_id, promo_type='I'):
@@ -2592,8 +2916,8 @@ class IncrementModel:
                    ISNULL(P.NewBasic, '') as newbasic,
                    ISNULL(P.PreviousPayScale, '') as leveltype,
                    ISNULL(P.NewPayScale, '') as levelname,
-                   ISNULL(P.GradePay_GP, '0') as earliergradepay,
-                   ISNULL(P.NewGradePay_GP, '0') as newgradepay,
+                   ISNULL(P.GradePay_GP, '') as earliergradepay,
+                   ISNULL(P.NewGradePay_GP, '') as newgradepay,
                    ISNULL(P.AnnualIncrement, '') as annual_inc,
                    ISNULL(P.PayBand, '') as earlierincamt,
                    ISNULL(P.NewPayBand, '') as newincamt,
@@ -2678,7 +3002,7 @@ class IncrementModel:
         ]
 
         if pid:
-            return DB.execute("""
+            DB.execute("""
                 UPDATE sal_emp_promotion_increment_payrevision_detail SET
                     fk_empid = ?, DateofJoinning = ?, DateofPromotion = ?, DateofPromotionOther = ?,
                     OrdeNo = ?, OldDDO = ?, NewDDO = ?, OldDepartment = ?, NewDepartment = ?,
@@ -2690,8 +3014,9 @@ class IncrementModel:
                     DueDatePP = ?, SrNo = ?, ModeOfAppointment = ?, fk_insLocrID = ?, fk_insUserID = ?
                 WHERE pk_proincid = ?
             """, params + [pid])
+            return pid
         else:
-            return DB.execute("""
+            DB.execute("""
                 INSERT INTO sal_emp_promotion_increment_payrevision_detail (
                     fk_empid, DateofJoinning, DateofPromotion, DateofPromotionOther,
                     OrdeNo, OldDDO, NewDDO, OldDepartment, NewDepartment,
@@ -2712,11 +3037,14 @@ class IncrementModel:
                     ?, ?, ?, ?, ?
                 )
             """, params)
+            return DB.fetch_scalar("SELECT MAX(pk_proincid) FROM sal_emp_promotion_increment_payrevision_detail WHERE fk_empid = ?", [emp_id])
 
     @staticmethod
     def delete(pid):
         from app.security import safe_int
-        return DB.execute("DELETE FROM sal_emp_promotion_increment_payrevision_detail WHERE pk_proincid = ?", [safe_int(pid, 0)])
+        pk = safe_int(pid, 0)
+        DB.execute("DELETE FROM sal_emp_promotion_condition_when_detail WHERE fk_proincid = ?", [pk])
+        return DB.execute("DELETE FROM sal_emp_promotion_increment_payrevision_detail WHERE pk_proincid = ?", [pk])
 
 class NoDuesModel:
     @staticmethod
@@ -2764,21 +3092,51 @@ class NoDuesModel:
 
 class EarnedLeaveModel:
     @staticmethod
-    def get_employee_el_details(emp_id):
-        return DB.fetch_all("""
+    def search_employees_dropdown(q='', limit=200):
+        from app.security import safe_str
+        qs = safe_str(q, 80)
+        if qs:
+            like = f"%{qs}%"
+            return DB.fetch_all(f"""
+                SELECT TOP {int(limit)} E.pk_empid AS id,
+                       LTRIM(RTRIM(ISNULL(E.empname, ''))) + ' | ' + LTRIM(RTRIM(ISNULL(E.empcode, ''))) AS name,
+                       E.empcode, E.empname
+                FROM SAL_Employee_Mst E
+                WHERE ISNULL(E.empcode, '') LIKE ? OR ISNULL(E.empname, '') LIKE ?
+                ORDER BY E.empname ASC, E.empcode ASC
+            """, [like, like])
+        return DB.fetch_all(f"""
+            SELECT TOP {int(limit)} E.pk_empid AS id,
+                   LTRIM(RTRIM(ISNULL(E.empname, ''))) + ' | ' + LTRIM(RTRIM(ISNULL(E.empcode, ''))) AS name,
+                   E.empcode, E.empname
+            FROM SAL_Employee_Mst E
+            WHERE ISNULL(E.employeeleftstatus, 'N') = 'N'
+            ORDER BY E.empname ASC, E.empcode ASC
+        """)
+
+    @staticmethod
+    def get_employee_el_details(emp_id, page=None, per_page=10):
+        base_sql = """
             SELECT EL.pk_elid as id, EL.*, E.empname, E.empcode,
                    ISNULL(EL.dutydays, EL.totaldays) as display_days,
                    CONVERT(varchar, EL.dutyfrom_date, 103) as duty_from_fmt,
                    CONVERT(varchar, EL.dytyto_date, 103) as duty_to_fmt,
                    CONVERT(varchar, EL.leavefrom_date, 103) as leave_from_fmt,
-                   CONVERT(varchar, EL.leaveto_date, 103) as leave_to_fmt,
-                   LR.fk_leaveid as fk_leavetypeid
-            FROM SAL_EarnedLeave_Details EL
+                   CONVERT(varchar, EL.leaveto_date, 103) as leave_to_fmt
+            FROM SAL_EarnedLeave_Details_Old EL
             LEFT JOIN SAL_Employee_Mst E ON EL.fk_empid = E.pk_empid
-            LEFT JOIN SAL_Leave_Request_Mst LR ON EL.fk_leavereqid = LR.pk_leavereqid
             WHERE EL.fk_empid = ?
             ORDER BY EL.sno_for_emp ASC, EL.pk_elid ASC
-        """, [emp_id])
+        """
+        if page is None:
+            return DB.fetch_all(base_sql, [emp_id])
+        total = DB.fetch_scalar("SELECT COUNT(*) FROM SAL_EarnedLeave_Details_Old WHERE fk_empid = ?", [emp_id]) or 0
+        offset = max(0, (int(page) - 1) * int(per_page))
+        rows = DB.fetch_all(
+            base_sql + f" OFFSET {offset} ROWS FETCH NEXT {int(per_page)} ROWS ONLY",
+            [emp_id],
+        )
+        return rows, int(total)
 
     @staticmethod
     def get_by_id(el_id):
@@ -2787,62 +3145,89 @@ class EarnedLeaveModel:
                    CONVERT(varchar, EL.dutyfrom_date, 103) as duty_from_fmt,
                    CONVERT(varchar, EL.dytyto_date, 103) as duty_to_fmt,
                    CONVERT(varchar, EL.leavefrom_date, 103) as leave_from_fmt,
-                   CONVERT(varchar, EL.leaveto_date, 103) as leave_to_fmt,
-                   CONVERT(varchar, EL.dutyfrom_date, 23) as duty_from_iso,
-                   CONVERT(varchar, EL.dytyto_date, 23) as duty_to_iso,
-                   CONVERT(varchar, EL.leavefrom_date, 23) as leave_from_iso,
-                   CONVERT(varchar, EL.leaveto_date, 23) as leave_to_iso,
-                   LR.fk_leaveid as fk_leavetypeid
-            FROM SAL_EarnedLeave_Details EL
-            LEFT JOIN SAL_Leave_Request_Mst LR ON EL.fk_leavereqid = LR.pk_leavereqid
+                   CONVERT(varchar, EL.leaveto_date, 103) as leave_to_fmt
+            FROM SAL_EarnedLeave_Details_Old EL
             WHERE EL.pk_elid = ?
         """, [el_id])
 
     @staticmethod
     def save(data, user_id):
-        from app.security import safe_date_iso, safe_float
-        el_id = (data.get('el_id') or '').strip()
-        d_from = safe_date_iso(data.get('duty_from'))
-        d_to = safe_date_iso(data.get('duty_to'))
-        l_from = safe_date_iso(data.get('leave_from'))
-        l_to = safe_date_iso(data.get('leave_to'))
-        duty_days = safe_float(data.get('total_days') or data.get('duty_days'), 0.0)
-        earned = safe_float(data.get('earned'), 0.0)
-        credit = safe_float(data.get('credit'), 0.0)
-        leave_days = safe_float(data.get('leave_days'), 0.0)
-        balance = safe_float(data.get('balance'), 0.0)
-        if el_id:
-            sql = """
-                UPDATE SAL_EarnedLeave_Details SET
-                fk_empid = ?, dutyfrom_date = ?, dytyto_date = ?, 
-                totaldays = ?, dutydays = ?, el_earned = ?, el_total = ?, 
-                leavefrom_date = ?, leaveto_date = ?, 
-                leave_days = ?, el_balance = ?
-                WHERE pk_elid = ?
-            """
-            return DB.execute(sql, [data['emp_id'], d_from, d_to, duty_days, duty_days, earned, credit, l_from, l_to, leave_days, balance, el_id])
+        from datetime import datetime, timedelta
+        from app.security import safe_date_iso, safe_int
+        emp_id = (data.get('emp_id') or '').strip()
+        l_from_s = safe_date_iso(data.get('leave_from') or data.get('from_date'))
+        l_to_s = safe_date_iso(data.get('leave_to') or data.get('to_date'))
+        lt_id = safe_int(data.get('leave_type_id'), 0)
+        if not (emp_id and l_from_s and l_to_s and lt_id):
+            raise ValueError('Employee, From Date, To Date, and Leave Type are required.')
+        l_from = datetime.strptime(l_from_s, '%Y-%m-%d').date()
+        l_to = datetime.strptime(l_to_s, '%Y-%m-%d').date()
+        if l_to < l_from:
+            raise ValueError('To Date cannot be earlier than From Date.')
+
+        # Auto-calculate Duty From / Duty To / Duty Days / Leave Earned / Leave at Credit / Balance (matches live 1/11 rule)
+        prev = DB.fetch_one("""
+            SELECT TOP 1 sno_for_emp, leaveto_date, el_balance
+            FROM SAL_EarnedLeave_Details_Old
+            WHERE fk_empid = ?
+            ORDER BY sno_for_emp DESC, pk_elid DESC
+        """, [emp_id])
+        if prev and prev.get('leaveto_date'):
+            prev_lt = prev['leaveto_date'].date() if hasattr(prev['leaveto_date'], 'date') else prev['leaveto_date']
+            d_from = prev_lt + timedelta(days=1)
+            prev_bal = float(prev.get('el_balance') or 0.0)
+            next_sno = int(prev.get('sno_for_emp') or 0) + 1
         else:
-            next_sno = int(DB.fetch_scalar("SELECT ISNULL(MAX(sno_for_emp), 0) + 1 FROM SAL_EarnedLeave_Details WHERE fk_empid = ?", [data['emp_id']]) or 1)
-            sql = """
-                INSERT INTO SAL_EarnedLeave_Details (
-                    fk_empid, sno_for_emp, dutyfrom_date, dytyto_date, totaldays, dutydays,
-                    el_earned, el_total, leavefrom_date, leaveto_date, 
-                    leave_days, el_balance
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """
-            return DB.execute(sql, [data['emp_id'], next_sno, d_from, d_to, duty_days, duty_days, earned, credit, l_from, l_to, leave_days, balance])
+            doj_row = DB.fetch_one("SELECT COALESCE(dateofjoining, dateofappointment) AS doj FROM SAL_EmployeeOther_Details WHERE fk_empid = ?", [emp_id])
+            if doj_row and doj_row.get('doj'):
+                d_from = doj_row['doj'].date() if hasattr(doj_row['doj'], 'date') else doj_row['doj']
+            else:
+                d_from = l_from
+            prev_bal = 0.0
+            next_sno = 1
+
+        d_to = l_from - timedelta(days=1)
+        duty_days = max(0, (d_to - d_from).days + 1) if d_to >= d_from else 0
+        el_earned = round(duty_days / 11.0, 2)
+        el_total = round(prev_bal + el_earned, 2)
+
+        taken_days = (l_to - l_from).days + 1
+        leave_days = float(taken_days) if lt_id == 2 else 0.0
+        ml = float(taken_days) if lt_id == 46 else 0.0
+        eol = float(taken_days) if lt_id == 17 else 0.0
+        hpl = float(taken_days) if lt_id == 12 else 0.0
+        mtl = float(taken_days) if lt_id in (14, 15, 43) else 0.0
+        ccl = float(taken_days) if lt_id == 8 else 0.0
+        sl = float(taken_days) if lt_id == 16 else 0.0
+        el_balance = round(el_total - leave_days, 2)
+
+        sql = """
+            INSERT INTO SAL_EarnedLeave_Details_Old (
+                fk_empid, sno_for_emp, dutyfrom_date, dytyto_date, totaldays, dutydays,
+                el_earned, el_total, leavefrom_date, leaveto_date, leave_days, el_balance,
+                ML, EOL, HPL, MTL, fk_leaveid, CCL, SL, LeaveTypeNature
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+        """
+        return DB.execute(sql, [
+            emp_id, next_sno, d_from.strftime('%Y-%m-%d'), d_to.strftime('%Y-%m-%d'),
+            float(duty_days), float(duty_days), el_earned, el_total,
+            l_from_s, l_to_s, leave_days, el_balance,
+            ml, eol, hpl, mtl, lt_id, ccl, sl,
+        ])
 
     @staticmethod
     def delete(el_id):
-        return DB.execute("DELETE FROM SAL_EarnedLeave_Details WHERE pk_elid = ?", [el_id])
+        return DB.execute("DELETE FROM SAL_EarnedLeave_Details_Old WHERE pk_elid = ?", [el_id])
 
 class DisciplinaryModel:
     @staticmethod
     def get_employee_records(emp_id):
         return DB.fetch_all("""
-            SELECT pk_discid as id, *, 
-                   CONVERT(varchar, dated, 103) as dated_fmt 
-            FROM EST_Disciplinary_Action_Details WHERE fk_empid = ? AND IsDeleted = 0
+            SELECT pk_discid as id, *,
+                   CONVERT(varchar, dated, 103) as dated_fmt
+            FROM EST_Disciplinary_Action_Details
+            WHERE fk_empid = ? AND ISNULL(IsDeleted, 0) = 0
+            ORDER BY dated DESC, pk_discid DESC
         """, [emp_id])
 
     @staticmethod
@@ -3015,7 +3400,7 @@ class PropertyReturnModel:
             LEFT JOIN SAL_Financial_Year f ON r.Fk_Finid = f.pk_finid
             LEFT JOIN SAL_Employee_Mst E ON r.Fk_empid = E.pk_empid
             WHERE r.Fk_empid = ?
-            ORDER BY r.PkAnnualID DESC
+            ORDER BY f.date1 ASC, r.PkAnnualID ASC
         """, [emp_id])
 
     @staticmethod

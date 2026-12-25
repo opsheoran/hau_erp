@@ -4,16 +4,27 @@
 <span>Transactions</span>&nbsp;&gt;&nbsp;<span>Increment/Promotion</span>&nbsp;&gt;&nbsp;<strong>Employee No-Dues Detail</strong>
 {% endblock %}
 
+{% block extra_head %}
+<style>
+    .nodues-scroll {
+        width: 100%;
+        height: 170px;
+        overflow: auto;
+        border: 1px solid #4f81bd;
+        background: #fff;
+        box-sizing: border-box;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="hau-card">
-    {% include 'establishment/_search_modal.html' %}
-
-    <div class="tableheading" style="margin-bottom:10px;">
+    <div class="tableheading" style="margin-bottom:8px;">
         <span class="mainheadingborderbottom">Employee No - Dues Details</span>
     </div>
 
-    <!-- Retiring Employees Quick Selector Grid -->
-    <div style="overflow-y:auto; max-height:170px; border:1px solid #d4ddd4; margin-bottom:14px;">
+    <!-- Top Retiring Employees Grid (6th month ahead, matching live dgDetailsRetire) -->
+    <div class="nodues-scroll" style="margin-bottom:14px;">
         <table class="table-grid-view" width="100%" border="1" cellspacing="1" cellpadding="1">
             <thead>
                 <tr class="header-style">
@@ -36,18 +47,19 @@
                     <td>{{ re.dept_name or '' }}</td>
                     <td align="center">{{ re.dor_fmt or '' }}</td>
                     <td align="center">
-                        <a href="{{ url_for('establishment.employee_no_dues_details', emp_id=re.pk_empid) }}" title="Select">
-                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Select">
+                        <a href="{{ url_for('establishment.employee_no_dues_details', emp_id=re.pk_empid) }}" title="Edit">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
                         </a>
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="7" align="center" style="padding:10px;">No retiring employees found in next 6 months.</td></tr>
+                <tr><td colspan="7" align="center" style="padding:10px;">No retiring employees found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 
+    <!-- Exact Live 4-Row Form (NO Reporting Department dropdown, NO Employee Search popup) -->
     <form method="POST">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="target_emp_id" value="{{ employee_info.pk_empid if employee_info else '' }}">
@@ -56,20 +68,12 @@
         <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
             <tbody>
                 <tr>
-                    <td class="vtext" width="16%">Employee Name</td>
+                    <td class="vtext" width="18%">Employee Name</td>
                     <td class="colon">:</td>
-                    <td width="32%">
+                    <td width="30%">
                         <input type="text" class="textbox w-250" value="{{ employee_info.empname if employee_info else '' }}" readonly>
-                        <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
-                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search Employee">
-                        </a>
                     </td>
-                    <td width="2%"></td>
-                    <td class="vtext" width="16%">Department</td>
-                    <td class="colon">:</td>
-                    <td width="32%">
-                        <input type="text" class="textbox w-250" value="{{ employee_info.dept_name if employee_info else '' }}" readonly>
-                    </td>
+                    <td colspan="4"></td>
                 </tr>
                 <tr>
                     <td class="vtext">Designation</td>
@@ -77,14 +81,20 @@
                     <td>
                         <input type="text" class="textbox w-250" value="{{ employee_info.designation if employee_info else '' }}" readonly>
                     </td>
-                    <td></td>
+                    <td width="2%"></td>
+                    <td class="vtext" width="18%">Department</td>
+                    <td class="colon">:</td>
+                    <td width="30%">
+                        <input type="text" class="textbox w-250" value="{{ employee_info.dept_name if employee_info else '' }}" readonly>
+                    </td>
+                </tr>
+                <tr>
                     <td class="vtext">Date of Retirement</td>
                     <td class="colon">:</td>
                     <td>
                         <input type="text" maxlength="10" class="textbox w-150" value="{{ (employee_info.dor_dmy or employee_info.dor_fmt or '') if employee_info else '' }}" readonly>
                     </td>
-                </tr>
-                <tr>
+                    <td></td>
                     <td class="vtext">Due Pending</td>
                     <td class="colon">:</td>
                     <td>
@@ -92,31 +102,18 @@
                         <label style="margin-right:16px;"><input type="radio" name="due_pending" value="Y" id="due_yes" {% if cur_due in ('Y', 'Yes') %}checked{% endif %}> Yes</label>
                         <label><input type="radio" name="due_pending" value="N" id="due_no" {% if cur_due in ('N', 'No') %}checked{% endif %}> No</label>
                     </td>
-                    <td></td>
-                    <td class="vtext">Reporting Department</td>
-                    <td class="colon">:</td>
-                    <td class="required">
-                        <select name="dept_id" class="dropdown w-250" required>
-                            <option value="">-- Select Department --</option>
-                            {% for d in lookups.departments %}
-                            <option value="{{ d.id }}" {% if edit_data and edit_data.fk_deptid|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
-                            {% endfor %}
-                        </select>
-                        <span class="required">*</span>
-                    </td>
                 </tr>
                 <tr>
                     <td class="vtext">Remarks</td>
                     <td class="colon">:</td>
                     <td colspan="5">
-                        <textarea name="remarks" maxlength="500" class="textboxmultiline w-500" rows="2">{{ edit_data.Remarks if edit_data and edit_data.Remarks else '' }}</textarea>
+                        <textarea name="remarks" maxlength="255" class="textboxmultiline w-250" rows="2">{{ edit_data.Remarks if edit_data and edit_data.Remarks else '' }}</textarea>
                     </td>
                 </tr>
 
-                <tr><td colspan="7" height="16"></td></tr>
+                <tr><td colspan="7" height="12"></td></tr>
                 <tr>
-                    <td colspan="2"></td>
-                    <td colspan="5">
+                    <td colspan="7" align="center">
                         {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
                         <input type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SUBMIT' }}" class="button-common">
                         {% endif %}
@@ -127,62 +124,39 @@
         </table>
     </form>
 
-    {% if employee_info %}
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="margin-bottom:8px;">
-            <span class="subheadingborderbottom">Employee No-Dues Details</span>
+    <!-- Bottom Always-Visible Scrollable Grid (exact 6 live columns matching step_2512.png) -->
+    <div style="margin-top:16px;">
+        <div class="tablesubheading">Employee No-Dues Details</div>
+        <div class="nodues-scroll" style="margin-top:6px;">
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+                <thead>
+                    <tr class="header-style">
+                        <th width="14%">Employee Code</th>
+                        <th width="22%">Employee Name</th>
+                        <th width="20%">Designation</th>
+                        <th width="22%">Department</th>
+                        <th width="12%">Due Pending</th>
+                        <th width="10%">Preview</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in dues %}
+                    <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                        <td align="center">{{ employee_info.empcode if employee_info else '' }}</td>
+                        <td>{{ employee_info.empname if employee_info else '' }}</td>
+                        <td>{{ employee_info.designation if employee_info else '' }}</td>
+                        <td>{{ d.dept_name or (employee_info.dept_name if employee_info else '') }}</td>
+                        <td align="center">{{ 'Yes' if d.DuePending in ('Y', 'Yes') else 'No' }}</td>
+                        <td align="center">
+                            <a href="{{ url_for('establishment.employee_no_dues_details', emp_id=emp_id, preview=1) }}" target="_blank" title="Preview PDF">
+                                <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Preview">
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
-        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
-            <thead>
-                <tr class="header-style">
-                    <th width="6%">S.No.</th>
-                    <th width="30%">Department</th>
-                    <th width="14%">Due Pending</th>
-                    <th>Remarks</th>
-                    <th width="8%">EDIT</th>
-                    <th width="8%">DELETE</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for d in dues %}
-                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                    <td align="center">{{ loop.index }}</td>
-                    <td>{{ d.dept_name or '' }}</td>
-                    <td align="center">{{ 'YES' if d.DuePending in ('Y', 'Yes') else 'NO' }}</td>
-                    <td>{{ d.Remarks or '' }}</td>
-                    <td align="center">
-                        <a href="{{ url_for('establishment.employee_no_dues_details', emp_id=emp_id, edit_id=d.id) }}" title="Edit">
-                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
-                        </a>
-                    </td>
-                    <td align="center">
-                        {% if perm.AllowDelete %}
-                        <form method="POST" style="display:inline; margin:0;" onsubmit="return confirm('Are you sure you want to delete this record?');">
-                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                            <input type="hidden" name="action" value="DELETE">
-                            <input type="hidden" name="target_emp_id" value="{{ emp_id }}">
-                            <input type="hidden" name="delete_id" value="{{ d.id }}">
-                            <button type="submit" style="background:none; border:none; padding:0; cursor:pointer;" title="Delete">
-                                <img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete">
-                            </button>
-                        </form>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% else %}
-                <tr><td colspan="6" align="center" style="padding:10px;">No details found.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
     </div>
-    {% endif %}
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-    function selectItem(id, name) {
-        window.location.href = "{{ url_for('establishment.employee_no_dues_details') }}?emp_id=" + encodeURIComponent(id);
-    }
-</script>
 {% endblock %}

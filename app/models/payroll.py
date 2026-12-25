@@ -453,14 +453,14 @@ class PayrollModel:
         rent_map = {int(r['fk_monthId']): r for r in existing if r.get('fk_monthId')}
 
         month_order = [
-            (4, 'April'), (5, 'May'), (6, 'June'), (7, 'July'),
-            (8, 'August'), (9, 'September'), (10, 'October'), (11, 'November'),
-            (12, 'December'), (1, 'January'), (2, 'February'), (3, 'March')
+            (3, 'MARCH'), (4, 'APRIL'), (5, 'MAY'), (6, 'JUNE'),
+            (7, 'JULY'), (8, 'AUGUST'), (9, 'SEPTEMBER'), (10, 'OCTOBER'),
+            (11, 'NOVEMBER'), (12, 'DECEMBER'), (1, 'JANUARY'), (2, 'FEBRUARY')
         ]
         result = []
         for m_id, m_name in month_order:
             rec = rent_map.get(m_id)
-            yr = int(rec['fk_yearId']) if rec and rec.get('fk_yearId') else (y2 if m_id <= 3 else y1)
+            yr = int(rec['fk_yearId']) if rec and rec.get('fk_yearId') else (y2 if m_id <= 2 else y1)
             amt = float(rec['amount']) if rec else 0.0
             result.append({
                 'pk_MonthId': m_id,

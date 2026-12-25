@@ -214,7 +214,7 @@
         </select>
       </div>
       <table class="table-grid-view" width="100%">
-        <thead><tr class="header-style"><th width="4%">S.No.</th><th width="12%">Voucher No.</th><th width="10%">Manual Voucher No.</th><th>Scheme</th><th width="9%">Voucher Date</th><th>Narration</th><th width="10%">Voucher Total</th><th width="10%">Voucher Status</th><th width="8%">Voucher Print</th></tr></thead>
+        <thead><tr class="header-style"><th width="4%">S.No.</th><th width="12%">Voucher No.</th><th width="10%">Manual Voucher No.</th><th>Scheme</th><th width="9%">Voucher Date</th><th>Narration</th><th width="10%">Voucher Total</th><th width="10%">Voucher Status</th><th width="8%">Voucher Print</th>{% if slug == 'payment' %}<th width="8%">Bank Scroll</th>{% endif %}</tr></thead>
         <tbody>
           {% for r in rows %}
           <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
@@ -223,9 +223,12 @@
             <td>{{ r.manual_vno or '' }}</td><td align="left">{{ r.scheme_name }}</td><td>{{ r.voucher_date or '-' }}</td>
             <td align="left">{{ (r.narration or '')[:100] }}</td><td align="right"><b>{{ '%.2f'|format(r.amount or 0) }}</b></td>
             <td>{% if r.is_cancel %}Cancelled{% elif r.is_approved %}Approved{% else %}Un-Approved{% endif %}</td>
-            <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;"> Print</a></td>
+            <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" title="Print Voucher"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;"></a></td>
+            {% if slug == 'payment' %}
+            <td><a href="{{ url_for('accounts.voucher_bank_scroll_pdf', voucher_id=r.id) }}" target="_blank" title="Print Bank Scroll"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Bank Scroll" style="border:none; vertical-align:middle;"></a></td>
+            {% endif %}
           </tr>
-          {% else %}<tr><td colspan="9" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+          {% else %}<tr><td colspan="{{ 10 if slug == 'payment' else 9 }}" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
         </tbody>
       </table>
       {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
@@ -247,9 +250,9 @@
         </tr>
         <tr>
           <td class="vtext">DDO <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="ddo_id" class="dropdown w-250" required>{% for d in ddos %}<option value="{{ d.id }}" {% if d.name == ddo_name %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td><select name="ddo_id" id="faDdo" class="dropdown w-250" required onchange="loadFaDepts()">{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
           <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="dept_id" class="dropdown w-250" required><option value="">--Select Department--</option>{% for dp in depts %}<option value="{{ dp.id }}">{{ dp.name }}</option>{% endfor %}</select></td>
+          <td><select name="dept_id" id="faDept" class="dropdown w-250" required><option value="">--Select Department--</option>{% for dp in depts %}<option value="{{ dp.id }}">{{ dp.name }}</option>{% endfor %}</select></td>
         </tr>
       </table>
 
@@ -258,12 +261,12 @@
         <table class="table-grid-view" width="100%" style="margin:0;">
           <thead><tr class="header-style"><th width="6%">S.No.</th><th>Fixed Asset</th><th width="18%">Addition During The Year</th><th width="18%">Deduction During The Year</th><th width="15%">Depreciation Rate %</th></tr></thead>
           <tbody>
-            {% for fa_name in ['Land','Site Development','Buildings','Roads & Bridges','Tubewells & Water Supply','Sewerage & Drainage','Electrical Installation & Equipment','Plant & Machinery','Scientific & Laboratory Equipment','Office Equipment','Audio Visual Equipment','Computers & Peripherals','Vehicles','Tube Wells & Water Supply','Sports Equipment','Funiture & Fixture','Library Books & Scientific Journals','Socks','LivestLibrary Book','Others'] %}
+            {% for fa in fixed_assets_mst %}
             <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
-              <td>{{ loop.index }}</td><td align="left">{{ fa_name }}</td>
-              <td><input type="number" step="0.01" name="fa_add_{{ loop.index }}" value="0" class="textbox" style="width:110px; text-align:right;"></td>
-              <td><input type="number" step="0.01" name="fa_ded_{{ loop.index }}" value="0" class="textbox" style="width:110px; text-align:right;"></td>
-              <td><input type="number" step="0.01" name="fa_dep_{{ loop.index }}" value="0.00" class="textbox" style="width:85px; text-align:right;"></td>
+              <td>{{ loop.index }}</td><td align="left">{{ fa.name }}</td>
+              <td><input type="number" step="0.01" name="fa_add_{{ fa.id }}" value="0" class="textbox" style="width:110px; text-align:right;"></td>
+              <td><input type="number" step="0.01" name="fa_ded_{{ fa.id }}" value="0" class="textbox" style="width:110px; text-align:right;"></td>
+              <td><input type="number" step="0.01" name="fa_dep_{{ fa.id }}" value="0.00" class="textbox" style="width:85px; text-align:right;"></td>
             </tr>
             {% endfor %}
           </tbody>
@@ -276,12 +279,12 @@
           <thead><tr class="header-style"><th width="6%">S.No.</th><th>Current Asset</th><th width="18%">Addition during the year {{ fy.name }}</th><th width="22%">Deduction Adjustment/Set of transfer during the year {{ fy.name }}</th><th width="18%">Closing balance as on 31/03/{{ fy.name.split('-')[-1] }}</th></tr></thead>
           <tbody>
             <tr style="background:#e8f5e9; font-weight:bold;"><td colspan="5">LOAN &amp; ADVANCES OUTSTANDING</td></tr>
-            {% for ca_name in ['Marriage Loan','Festival/Wheat Loan etc.','Computer Advance','House Building Advance','Car/Scooter/Motor Cycle Advance','Temporary Advance','Imprest Advance','Other Advances'] %}
+            {% for ca in current_assets_mst %}
             <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
-              <td>{{ loop.index }}</td><td align="left">{{ ca_name }}</td>
-              <td><input type="number" step="0.01" value="0.00" class="textbox" style="width:105px; text-align:right;"></td>
-              <td><input type="number" step="0.01" value="0.00" class="textbox" style="width:105px; text-align:right;"></td>
-              <td><input type="number" step="0.01" value="0.00" class="textbox" style="width:105px; text-align:right;"></td>
+              <td>{{ loop.index }}</td><td align="left">{{ ca.name }}</td>
+              <td><input type="number" step="0.01" name="ca_add_{{ ca.id }}" value="0.00" class="textbox" style="width:105px; text-align:right;"></td>
+              <td><input type="number" step="0.01" name="ca_ded_{{ ca.id }}" value="0.00" class="textbox" style="width:105px; text-align:right;"></td>
+              <td><input type="number" step="0.01" name="ca_cls_{{ ca.id }}" value="0.00" class="textbox" style="width:105px; text-align:right;"></td>
             </tr>
             {% endfor %}
           </tbody>
@@ -296,7 +299,7 @@
       <tbody>
         {% for r in rows %}
         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
-          <td>{{ loop.index }}</td><td>{{ r.fin_year }}</td><td align="left">{{ loc_name }}</td><td align="left">{{ r.ddo_name }}</td><td align="left">{{ r.asset_name }}</td>
+          <td>{{ loop.index }}</td><td>{{ r.fin_year }}</td><td align="left">{{ r.loc_name or loc_name }}</td><td align="left">{{ r.ddo_name }}</td><td align="left">{{ r.dept_name ~ (' - ' if r.dept_name and r.asset_name else '') ~ r.asset_name }}</td>
           <td><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></td>
           <td><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></td>
         </tr>
@@ -372,7 +375,7 @@
               <th width="4%">S.No.</th><th width="12%">Auto Voucher No.</th><th width="10%">Manual Voucher No.</th>
               <th width="9%">Voucher Date</th><th width="8%">Fund Type</th><th>Scheme</th>
               <th width="10%">Voucher Amount</th><th width="11%">Voucher Type</th><th>Narration</th>
-              <th width="8%">View</th><th width="6%">Print</th>
+              <th width="8%">View</th><th width="6%">Print</th><th width="7%">Bank Scroll</th>
             </tr>
           </thead>
           <tbody>
@@ -385,9 +388,10 @@
               <td align="left">{{ r.scheme_name }}</td><td align="right"><b>{{ '%.2f'|format(r.amount or 0) }}</b></td>
               <td>{{ r.voucher_type }}</td><td align="left">{{ (r.narration or '')[:80] }}</td>
               <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" style="color:#1b5e20;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a></td>
-              <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"> Print</a></td>
+              <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" title="Print Voucher"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"></a></td>
+              <td><a href="{{ url_for('accounts.voucher_bank_scroll_pdf', voucher_id=r.id) }}" target="_blank" title="Print Bank Scroll"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Bank Scroll" style="border:none;"></a></td>
             </tr>
-            {% else %}<tr><td colspan="12" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+            {% else %}<tr><td colspan="13" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
           </tbody>
         </table>
       </div>
@@ -409,10 +413,21 @@ function toggleVSearch() {
 function loadVSchemes() {
   const f = document.getElementById('vFund')?.value || '', sc = document.getElementById('vScheme');
   if (!sc) return;
+  const placeholder = sc.options[0] ? sc.options[0].textContent : '- Select Scheme -';
+  sc.textContent = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = placeholder; sc.appendChild(o0);
+  if (!f) return;
   fetch('/accounts/api/schemes?fund_id=' + encodeURIComponent(f)).then(r => r.json()).then(list => {
-    sc.textContent = '';
-    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '- Select Scheme -'; sc.appendChild(o0);
     (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sc.appendChild(o); });
+  });
+}
+function loadFaDepts() {
+  const ddo = document.getElementById('faDdo')?.value || '', dep = document.getElementById('faDept');
+  if (!dep) return;
+  fetch('/accounts/api/departments?ddo_id=' + encodeURIComponent(ddo)).then(r => r.json()).then(list => {
+    dep.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Department--'; dep.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; dep.appendChild(o); });
   });
 }
 function loadVRowLedgers(grpSel) {

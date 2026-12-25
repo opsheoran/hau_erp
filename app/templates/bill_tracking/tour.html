@@ -46,9 +46,9 @@
       <table class="form-table" width="100%">
         <tr>
           <td>From Station <input type="text" name="from_station" id="td_from_st" class="textbox w-150" required></td>
-          <td>Date <input type="text" id="tdDepDt" name="from_date" value="{{ today_dmy }}" class="textbox datepicker w-100"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('tdDepDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td>Date <input type="text" id="tdDepDt" name="from_date" maxlength="10" value="{{ today_dmy }}" class="textbox datepicker w-100"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('tdDepDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
           <td>Hour <select class="dropdown" style="width:95px;"><option value="">--Select Hour--</option>{% for h in range(1,13) %}<option>{{ '%02d'|format(h) }}</option>{% endfor %}</select></td>
-          <td>Minute <select class="dropdown" style="width:105px;"><option value="">--Select Minutes--</option>{% for m in range(0,60,5) %}<option>{{ '%02d'|format(m) }}</option>{% endfor %}</select></td>
+          <td>Minute <select class="dropdown" style="width:105px;"><option value="">--Select Minutes--</option>{% for m in range(0,60) %}<option>{{ '%02d'|format(m) }}</option>{% endfor %}</select></td>
           <td>Time Type <select class="dropdown" style="width:70px;"><option value="">Select</option><option>AM</option><option>PM</option></select></td>
         </tr>
       </table>
@@ -57,9 +57,9 @@
       <table class="form-table" width="100%">
         <tr>
           <td>To Station <input type="text" name="to_station" id="td_to_st" class="textbox w-150" required></td>
-          <td>Date <input type="text" id="tdArrDt" name="to_date" value="{{ today_dmy }}" class="textbox datepicker w-100"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('tdArrDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td>Date <input type="text" id="tdArrDt" name="to_date" maxlength="10" value="{{ today_dmy }}" class="textbox datepicker w-100"> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('tdArrDt'); if(el && el._flatpickr) el._flatpickr.open();"></td>
           <td>Hour <select class="dropdown" style="width:95px;"><option value="">--Select Hour--</option>{% for h in range(1,13) %}<option>{{ '%02d'|format(h) }}</option>{% endfor %}</select></td>
-          <td>Minute <select class="dropdown" style="width:105px;"><option value="">--Select Minutes--</option>{% for m in range(0,60,5) %}<option>{{ '%02d'|format(m) }}</option>{% endfor %}</select></td>
+          <td>Minute <select class="dropdown" style="width:105px;"><option value="">--Select Minutes--</option>{% for m in range(0,60) %}<option>{{ '%02d'|format(m) }}</option>{% endfor %}</select></td>
           <td>Time Type <select class="dropdown" style="width:70px;"><option value="">Select</option><option>AM</option><option>PM</option></select></td>
         </tr>
       </table>
@@ -108,12 +108,11 @@
       <input type="hidden" name="pk_id" id="td_pk" value="">
       <table class="form-table" width="100%">
         <tr><td class="vtext" width="18%">Department <span class="required">*</span></td><td class="colon">:</td><td><select name="dept_id" id="td_dept" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for d in depts %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td></tr>
-        <tr><td class="vtext">Level Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="level_name" id="td_lname" class="textbox w-200" required></td></tr>
-        <tr><td class="vtext">Level Order <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="level_order" id="td_lord" class="textbox w-100" min="1" value="1" required></td></tr>
+        <tr><td class="vtext">Level Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="level_name" id="td_lname" maxlength="50" class="textbox w-200" required></td></tr>
+        <tr><td class="vtext">Level Order <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="level_order" id="td_lord" maxlength="4" class="textbox w-100" value="1" required></td></tr>
         <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnTdSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelTdEdit()">RESET</button></td></tr>
       </table>
     </form>
-    <div id="tdEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:10px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelTdEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
     <div class="tablesubheading" style="margin-top:14px;"><span class="subheadingborderbottom">List of Approval Level(s)</span></div>
     <table class="table-grid-view" width="100%" id="tdGrid">
       <thead><tr class="header-style"><th width="6%">S.No.</th><th>Department</th><th>Level Name</th><th width="12%">Level Order</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
@@ -141,15 +140,13 @@
         <tr>
           <td class="vtext">User Name <span class="required">*</span></td><td class="colon">:</td>
           <td>
-            <select name="map_user_id" id="td_uid" class="dropdown w-200" required><option value="">-- Select User Name --</option>{% for u in users %}<option value="{{ u.id }}">{{ u.loginname }}</option>{% endfor %}</select>
-            <input type="text" placeholder="Search user..." class="textbox" style="width:120px; margin-left:4px;" oninput="searchTdUsers(this.value)">
+            <select name="map_user_id" id="td_uid" class="dropdown w-250" required onchange="syncTdEmpFromUser()"><option value="">-- Select User Name --</option>{% for u in users %}<option value="{{ u.id }}" data-empid="{{ u.fk_empId }}">{{ u.loginname }}</option>{% endfor %}</select>
           </td>
         </tr>
-        <tr><td class="vtext">Employee Name</td><td class="colon">:</td><td><select name="emp_id" class="dropdown w-250"><option value="">-- Select Employee Name --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.empname }} ({{ e.empcode }})</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Employee Name</td><td class="colon">:</td><td><select name="emp_id" id="td_emp" class="dropdown w-250" onchange="syncTdUserFromEmp()"><option value="">-- Select Emplyee Name --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td></tr>
         <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnTdSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelTdEdit()">RESET</button></td></tr>
       </table>
     </form>
-    <div id="tdEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-top:10px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelTdEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
     <div class="tablesubheading" style="margin-top:14px;"><span class="subheadingborderbottom">List of Mapped Employee(s)</span></div>
     <table class="table-grid-view" width="100%" id="tdGrid">
       <thead><tr class="header-style"><th width="6%">S.No.</th><th>Department</th><th>Approval Level</th><th>User Name</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
@@ -171,13 +168,13 @@
       <input type="hidden" name="action" value="SAVE">
       <table class="form-table" width="100%">
         <tr><td class="vtext" width="18%">Specialization <span class="required">*</span></td><td class="colon">:</td><td><select name="spec_id" id="ad_spec" class="dropdown w-250" required><option value="">--Select Specialization--</option>{% for sp in specializations %}<option value="{{ sp.id }}">{{ sp.name }}</option>{% endfor %}</select></td></tr>
-        <tr><td class="vtext">Employee <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_id" id="ad_emp" class="dropdown w-250" required><option value="">--Select Employee--</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.empname }} ({{ e.empcode }})</option>{% endfor %}</select></td></tr>
+        <tr><td class="vtext">Employee <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_id" id="ad_emp" class="dropdown w-250" required><option value="">--Select Employee--</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td></tr>
         <tr>
           <td class="vtext" style="vertical-align:top;">Department <span class="required">*</span></td><td class="colon" style="vertical-align:top;">:</td>
           <td>
             <div style="max-height:170px; width:340px; overflow-y:auto; border:1px solid #b5c7b5; padding:6px; background:#fff; font-size:11px;">
               {% for d in depts %}
-              <label style="display:block; margin-bottom:2px;"><input type="checkbox" name="dept_ids" value="{{ d.id }}"> {{ d.name }}</label>
+              <label style="display:block; margin-bottom:2px;"><input type="checkbox" class="ad-dept-chk" name="dept_ids" value="{{ d.id }}"> {{ d.name }}</label>
               {% endfor %}
             </div>
           </td>
@@ -185,7 +182,7 @@
         <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" id="btnTdSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="cancelTdEdit()">RESET</button></td></tr>
       </table>
     </form>
-    <div style="margin-top:14px; max-height:300px; overflow-y:auto; border:1px solid #c5d6c5;">
+    <div style="margin-top:14px; max-height:320px; overflow-y:auto; border:1px solid #c5d6c5;">
       <table class="table-grid-view" width="100%" id="tdGrid" style="margin:0;">
         <thead><tr class="header-style"><th width="6%">S.No.</th><th>Branch Name</th><th>Employee</th><th width="7%">EDIT</th><th width="7%">DELETE</th></tr></thead>
         <tbody>
@@ -207,9 +204,9 @@
       <table class="form-table" width="100%">
         <tr>
           <td class="vtext" width="16%">From Date <span class="required">*</span></td><td class="colon">:</td>
-          <td width="34%"><input type="text" id="taFrom" name="from_date" value="{{ filters.from_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('taFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td width="34%"><input type="text" id="taFrom" name="from_date" maxlength="10" value="{{ filters.from_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('taFrom'); if(el && el._flatpickr) el._flatpickr.open();"></td>
           <td class="vtext" width="16%">To Date <span class="required">*</span></td><td class="colon">:</td>
-          <td><input type="text" id="taTo" name="to_date" value="{{ filters.to_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('taTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td><input type="text" id="taTo" name="to_date" maxlength="10" value="{{ filters.to_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('taTo'); if(el && el._flatpickr) el._flatpickr.open();"></td>
         </tr>
         <tr>
           <td class="vtext">Department {% if slug in ('approve_assistant', 'approve_hod') %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
@@ -230,7 +227,7 @@
         {% elif slug == 'approve_hod' %}
         <tr>
           <td class="vtext">Search Employee</td><td class="colon">:</td>
-          <td colspan="4"><select name="emp_id" class="dropdown w-250"><option value="">--Select Employee--</option>{% for e in employees %}<option value="{{ e.id }}" {% if filters.emp_id == e.id %}selected{% endif %}>{{ e.empname }} ({{ e.empcode }})</option>{% endfor %}</select></td>
+          <td colspan="4"><select name="emp_id" class="dropdown w-250"><option value="">--Select Employee--</option>{% for e in employees %}<option value="{{ e.id }}" {% if filters.emp_id == e.id %}selected{% endif %}>{{ e.label }}</option>{% endfor %}</select></td>
         </tr>
         {% endif %}
         <tr>
@@ -243,50 +240,71 @@
       </table>
     </form>
 
-    <div style="margin-top:12px; min-height:85px; max-height:320px; overflow:auto; border:1px solid #c5d6c5; background:#fff;">
+    <div style="margin-top:12px; min-height:85px; max-height:360px; overflow:auto; border:1px solid #c5d6c5; background:#fff;">
       {% if searched %}
       <table class="table-grid-view" width="100%" style="margin:0;">
-        <thead><tr class="header-style"><th width="5%">S.No.</th><th width="14%">Tour No.</th><th>Employee</th><th>Department</th><th>Route</th><th width="9%">Month/Yr</th><th width="10%">Status</th><th width="18%">Action</th></tr></thead>
+        <thead>
+          <tr class="header-style">
+            <th width="5%">S.No.</th><th>Controlling Office / Department</th><th width="11%">Tour Month</th>
+            <th>Employee Name</th><th width="11%">Approved Date</th><th width="10%">Tour Type</th>
+            <th width="9%">Set Status</th><th width="7%">PRINT</th>
+          </tr>
+        </thead>
         <tbody>
           {% for r in rows %}
           <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
             <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
-            <td><b>{{ r.tour_no }}</b></td><td align="left">{{ r.empname }} ({{ r.empcode }})</td><td align="left">{{ r.dept_name }}</td>
-            <td align="left">{{ r.route_summary or '-' }}</td><td>{{ r.Month or '-' }}/{{ r.Year or '-' }}</td>
-            <td>{% if r.is_reject %}Objection{% elif r.is_approved %}Approved{% elif r.is_submit %}Submitted{% else %}Pending{% endif %}</td>
-            <td>
-              <form method="POST" style="display:inline;">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                <input type="hidden" name="tour_id" value="{{ r.id }}">
-                <button type="submit" name="action_status" value="A" class="button-common">Approve</button>
-                <button type="submit" name="action_status" value="R" class="button-common" style="background:#c62828; margin-left:3px;">Objection</button>
-              </form>
-            </td>
+            <td align="left">{{ r.ctrl_dept }}</td>
+            <td>{{ r.tour_month }}</td>
+            <td align="left">{{ r.empname }}</td>
+            <td>{{ r.approved_date or '' }}</td>
+            <td>{{ r.tour_type }}</td>
+            <td><a href="javascript:void(0)" onclick="openTourStatus('{{ r.id }}', '{{ r.empname|e }}')" style="color:#1b5e20; font-weight:bold;">Set Status</a></td>
+            <td><a href="{{ url_for('bill_tracking.tour_print_pdf', tour_id=r.id) }}" target="_blank" title="Print"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"></a></td>
           </tr>
-          {% else %}<tr><td colspan="8" align="center" style="padding:16px; color:#666;">No Record Found!</td></tr>{% endfor %}
+          {% else %}<tr><td colspan="8" align="center" style="padding:16px; color:#c62828;">No Record Found!</td></tr>{% endfor %}
         </tbody>
       </table>
       {% endif %}
     </div>
+    <form method="POST" id="tourStatusPanel" style="display:none; margin-top:10px; padding:10px; border:1px solid #c5d6c5; background:#f8fbf8;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="tour_id" id="ts_tour_id" value="">
+      <div id="ts_title" style="font-weight:bold; color:#1b5e20; margin-bottom:6px;">Set Tour Status</div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="14%">Status</td><td class="colon">:</td>
+          <td width="25%"><select name="action_status" class="dropdown w-150"><option value="A">Approved</option><option value="R">Objection</option></select></td>
+          <td class="vtext" width="12%">Remarks</td><td class="colon">:</td>
+          <td><input type="text" name="remarks" class="textbox w-250"> <button type="submit" class="button-common" style="margin-left:6px;">SUBMIT</button> <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="document.getElementById('tourStatusPanel').style.display='none';">CLOSE</button></td>
+        </tr>
+      </table>
+    </form>
     {% endif %}
 
-    {% if slug in ('level_master', 'rtp', 'ttp') and pagination and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+    {% if (slug in ('level_master', 'rtp', 'ttp') or (slug.startswith('approve_') and searched)) and pagination and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
   </div>
 </div>
 
 <script>
 const TD_SLUG = {{ slug | tojson }};
-let _tdUT = null;
-function searchTdUsers(q) {
-  clearTimeout(_tdUT);
-  _tdUT = setTimeout(() => {
-    const sel = document.getElementById('td_uid'); if (!sel) return;
-    fetch('/bill_tracking/api/users?q=' + encodeURIComponent((q || '').trim())).then(r => r.json()).then(list => {
-      sel.textContent = '';
-      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select User Name --'; sel.appendChild(o0);
-      (list || []).forEach(u => { const o = document.createElement('option'); o.value = String(u.id); o.textContent = u.loginname; sel.appendChild(o); });
-    });
-  }, 200);
+function syncTdEmpFromUser() {
+  const u = document.getElementById('td_uid'), e = document.getElementById('td_emp');
+  if (!u || !e) return;
+  const eid = u.options[u.selectedIndex]?.getAttribute('data-empid') || '';
+  e.value = eid;
+}
+function syncTdUserFromEmp() {
+  const u = document.getElementById('td_uid'), e = document.getElementById('td_emp');
+  if (!u || !e || !e.value) return;
+  for (let i = 0; i < u.options.length; i++) {
+    if (u.options[i].getAttribute('data-empid') === e.value) { u.selectedIndex = i; break; }
+  }
+}
+function openTourStatus(tid, empName) {
+  document.getElementById('ts_tour_id').value = tid;
+  document.getElementById('ts_title').textContent = 'Set Status for Tour #' + tid + ' (' + empName + ')';
+  document.getElementById('tourStatusPanel').style.display = 'block';
 }
 function editTdRow(btn) {
   const r = JSON.parse(btn.getAttribute('data-row') || '{}');
@@ -294,22 +312,25 @@ function editTdRow(btn) {
   setV('td_pk', r.id);
   const b = document.getElementById('btnTdSave'); if (b) b.textContent = 'UPDATE';
   if (TD_SLUG === 'level_master') { setV('td_dept', r.dept_id); setV('td_lname', r.LevelName); setV('td_lord', r.LevelOrder); }
-  else if (TD_SLUG === 'user_map') { setV('td_dept', r.dept_id); setV('td_app', r.app_id); setV('td_uid', r.user_id); }
-  else if (TD_SLUG === 'adfas_map') { setV('ad_spec', r.spec_id); setV('ad_emp', r.emp_id); }
+  else if (TD_SLUG === 'user_map') { setV('td_dept', r.dept_id); setV('td_app', r.app_id); setV('td_uid', r.user_id); syncTdEmpFromUser(); }
+  else if (TD_SLUG === 'adfas_map') {
+    setV('ad_spec', r.spec_id); setV('ad_emp', r.emp_id);
+    const setIds = new Set((r.dept_ids || []).map(String));
+    document.querySelectorAll('.ad-dept-chk').forEach(chk => { chk.checked = setIds.has(String(chk.value)); });
+  }
   const rowTr = btn.closest('tr');
   if (rowTr) {
     document.querySelectorAll('#tdGrid tbody tr').forEach(tr => {
-      if (tr === rowTr) { tr.style.display = ''; tr.style.backgroundColor = '#e3f2fd'; } else tr.style.display = 'none';
+      tr.style.backgroundColor = (tr === rowTr) ? '#E4EAFF' : '';
     });
-    const ban = document.getElementById('tdEditBanner'); if (ban) ban.style.display = 'block';
   }
 }
 function cancelTdEdit() {
   const pk = document.getElementById('td_pk'); if (pk) pk.value = '';
   const f = document.getElementById('tdMasterForm'); if (f) f.reset();
   const b = document.getElementById('btnTdSave'); if (b) b.textContent = 'SAVE';
-  const ban = document.getElementById('tdEditBanner'); if (ban) ban.style.display = 'none';
-  document.querySelectorAll('#tdGrid tbody tr').forEach(tr => { tr.style.display = ''; tr.style.backgroundColor = ''; });
+  document.querySelectorAll('.ad-dept-chk').forEach(chk => { chk.checked = false; });
+  document.querySelectorAll('#tdGrid tbody tr').forEach(tr => { tr.style.backgroundColor = ''; });
 }
 function addTourLeg() {
   const tb = document.querySelector('#tdLegsTbl tbody'); if (!tb) return;

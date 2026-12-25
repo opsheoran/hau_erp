@@ -13,12 +13,13 @@
                 <tr>
                     <td class="vtext" width="18%">DDO</td><td class="colon" width="1%">:</td>
                     <td class="required" width="31%">
-                        <select name="ddo_id" id="r_ddo_id" class="dropdown w-250" required>
+                        <select name="ddo_id" id="r_ddo_id" class="dropdown w-250" required {% if locked_ddo %}disabled="disabled"{% endif %}>
                             <option value="">-- Select DDO --</option>
                             {% for d in lookups.ddos %}
                             <option value="{{ d.id }}" {% if ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>
                             {% endfor %}
                         </select>
+                        {% if locked_ddo %}<input type="hidden" name="ddo_id" value="{{ ddo_id }}">{% endif %}
                         <span class="required-star">*</span>
                     </td>
                     <td class="vtext" width="18%">Employee Code</td><td class="colon" width="1%">:</td>
@@ -345,7 +346,7 @@ function renderRecoveryGrid(items, pag, pageRange) {
         const tr = document.createElement('tr');
         tr.id = 'rec_row_' + r.id;
         tr.className = ((idx + 1) % 2 === 0) ? 'item-style-alt' : 'item-style';
-        if (activeRecEditId && activeRecEditId === r.id) tr.style.backgroundColor = '#fff9d7';
+        if (activeRecEditId && activeRecEditId === r.id) tr.style.backgroundColor = '#E4EAFF';
 
         const cols = [
             { t: String(snoBase + idx + 1), a: 'center' },

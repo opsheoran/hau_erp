@@ -3,18 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Student Portal{% endblock %} - CCS HAU</title>
+    <title>{% block title %}CCS HAU Portal{% endblock %}</title>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
         :root {
-            --primary-color: #2d5a27;
-            --secondary-color: #1e3d1a;
+            --primary-color: #014d4e;
+            --secondary-color: #01393a;
             --accent-color: #f39c12;
-            --bg-color: #f4f7f6;
-            --text-color: #333;
-            --sidebar-width: 250px;
-            --header-height: 60px;
+            --bg-color: #ffffff;
+            --text-color: #333333;
+            --sidebar-width: 215px;
+            --header-height: 76px;
         }
 
         *, *::before, *::after { box-sizing: border-box; }
@@ -22,10 +22,104 @@
         body {
             margin: 0;
             padding: 0;
-            font-family: 'Roboto', sans-serif;
+            font-family: 'Roboto', Arial, sans-serif;
             background-color: var(--bg-color);
             color: var(--text-color);
+            min-height: 100vh;
             display: flex;
+            flex-direction: column;
+            line-height: 1.5;
+            font-size: 13.5px;
+        }
+
+        /* ===== TOP HEADER BAR (.studentheader — exact ssp.hauiums.in deepblue) ===== */
+        .studentheader {
+            background-color: #014d4e;
+            color: #ffffff;
+            min-height: var(--header-height);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 18px;
+            position: sticky;
+            top: 0;
+            z-index: 110;
+            border-bottom: 2px solid #01393a;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .header-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .hamburger-btn {
+            display: none;
+            background: rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.25);
+            font-size: 18px;
+            color: #fff;
+            cursor: pointer;
+            padding: 5px 9px;
+            border-radius: 4px;
+            line-height: 1;
+        }
+
+        .header-brand img {
+            height: 54px;
+            width: 54px;
+            object-fit: contain;
+            background: #fff;
+            border-radius: 50%;
+            padding: 2px;
+        }
+
+        .header-uni-title {
+            font-family: Georgia, 'Times New Roman', serif;
+            font-size: 17px;
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: 0.3px;
+            line-height: 1.25;
+        }
+
+        .secondmaintab {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-wrap: wrap;
+            font-size: 12.5px;
+            color: #e6f5f5;
+        }
+
+        .secondmaintab li {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .secondmaintab a {
+            color: #ffffff;
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .secondmaintab a:hover {
+            color: #f9d57e;
+            text-decoration: underline;
+        }
+
+        /* ===== BODY WRAPPER ===== */
+        .ssp-body-wrap {
+            display: flex;
+            flex: 1;
+            min-height: calc(100vh - var(--header-height));
         }
 
         /* ===== OVERLAY (mobile) ===== */
@@ -38,379 +132,324 @@
         }
         .sidebar-overlay.active { display: block; }
 
-        /* ===== SIDEBAR ===== */
+        /* ===== LEFT SIDEBAR (.leftwrap-n) ===== */
         .sidebar {
             width: var(--sidebar-width);
-            background-color: var(--primary-color);
-            color: #fff;
-            height: 100vh;
-            position: fixed;
-            top: 0;
-            left: 0;
-            overflow-y: auto;
-            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+            min-width: var(--sidebar-width);
+            background-color: #014d4e;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.08);
             z-index: 100;
-            transition: transform 0.3s ease;
+            transition: transform 0.25s ease;
         }
 
-        .sidebar-header {
-            padding: 20px;
+        .profileimage {
+            padding: 16px 12px 12px;
             text-align: center;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
+            border-bottom: 1px solid rgba(255,255,255,0.14);
         }
 
-        .sidebar-header h3 {
-            margin: 0;
-            font-size: 20px;
-            font-weight: 500;
+        .profileimage img {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid rgba(255,255,255,0.75);
+            background: #fff;
+            display: block;
+            margin: 0 auto 8px;
+        }
+
+        .profileimage .username {
+            font-size: 12px;
+            color: #ffffff;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+
+        .profileimage .welcome-lbl {
+            color: #cde8e8;
+            font-size: 11.5px;
+        }
+
+        .profileimage .logout-link {
+            display: inline-block;
+            margin-top: 6px;
+            color: #ffd166;
+            font-weight: 600;
+            font-size: 12.5px;
+            text-decoration: none;
+        }
+
+        .profileimage .logout-link:hover {
+            color: #ffffff;
+            text-decoration: underline;
         }
 
         .nav-menu {
             list-style: none;
             padding: 0;
             margin: 0;
+            flex: 1;
         }
 
         .nav-menu li {
-            border-bottom: 1px solid rgba(255,255,255,0.05);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
         }
 
         .nav-menu li a {
             display: flex;
             align-items: center;
-            padding: 13px 20px;
-            color: #ecf0f1;
+            padding: 9px 12px;
+            color: #f0f9f9;
             text-decoration: none;
-            font-size: 14px;
-            transition: all 0.3s ease;
+            font-size: 12.5px;
+            transition: background 0.18s ease;
         }
 
         .nav-menu li a:hover, .nav-menu li.active a {
-            background-color: var(--secondary-color);
-            color: #fff;
-            border-left: 4px solid var(--accent-color);
+            background-color: #013637;
+            color: #ffffff;
+            border-left: 3px solid #f39c12;
+            padding-left: 9px;
         }
 
         .nav-menu li a i {
-            width: 22px;
-            font-size: 15px;
-            margin-right: 10px;
+            width: 20px;
+            font-size: 13px;
+            margin-right: 7px;
+            text-align: center;
             flex-shrink: 0;
         }
 
-        /* ===== MAIN CONTENT ===== */
+        /* ===== MAIN CONTENT (.rightwrap) ===== */
         .main-content {
-            margin-left: var(--sidebar-width);
-            width: calc(100% - var(--sidebar-width));
-            min-height: 100vh;
+            flex: 1;
+            min-width: 0;
+            background: #ffffff;
             display: flex;
             flex-direction: column;
-            transition: margin-left 0.3s ease, width 0.3s ease;
         }
 
-        /* ===== TOP HEADER ===== */
-        .top-header {
-            height: var(--header-height);
-            background-color: #fff;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0 16px;
-            position: sticky;
-            top: 0;
-            z-index: 98;
-        }
-
-        .header-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        /* Hamburger button — hidden on desktop */
-        .hamburger-btn {
-            display: none;
-            background: none;
-            border: none;
-            font-size: 20px;
-            color: var(--primary-color);
-            cursor: pointer;
-            padding: 4px 8px;
-            border-radius: 4px;
-            line-height: 1;
-        }
-        .hamburger-btn:hover { background: #f0f7ef; }
-
-        .header-title {
-            font-size: 17px;
-            font-weight: 500;
-            color: var(--primary-color);
-            white-space: nowrap;
-        }
-
-        .user-info {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .user-name {
-            font-weight: 500;
-            color: #333;
-            font-size: 14px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            max-width: 200px;
-        }
-
-        .logout-btn {
-            background-color: #e74c3c;
-            color: white;
-            padding: 6px 12px;
-            border-radius: 4px;
-            text-decoration: none;
-            font-size: 13px;
-            transition: background 0.3s;
-            white-space: nowrap;
-        }
-        .logout-btn:hover { background-color: #c0392b; }
-
-        /* ===== CONTENT AREA ===== */
         .content-area {
-            padding: 20px;
+            padding: 18px 22px;
             flex: 1;
         }
 
-        /* ===== CARDS ===== */
+        /* ===== CARDS & LEGACY PAGE COMPAT ===== */
         .card {
             background: #fff;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-            padding: 20px;
-            margin-bottom: 20px;
+            border: 1px solid #dce4e4;
+            border-radius: 5px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+            padding: 16px 18px;
+            margin-bottom: 16px;
+        }
+
+        .sp-section-heading {
+            background: #e9f2f2;
+            color: #014d4e;
+            border-left: 4px solid #014d4e;
+            padding: 7px 12px;
+            font-size: 15px;
+            font-weight: 600;
+            margin: 0 0 14px;
         }
 
         /* ===== ALERTS ===== */
         .alert {
-            padding: 12px 16px;
+            padding: 10px 14px;
             border-radius: 4px;
-            margin-bottom: 16px;
-            font-size: 14px;
+            margin-bottom: 14px;
+            font-size: 13.5px;
         }
-        .alert-success { background-color: #d4edda; color: #155724; }
-        .alert-danger  { background-color: #f8d7da; color: #721c24; }
-        .alert-warning { background-color: #fff3cd; color: #856404; }
-        .alert-info    { background-color: #d1ecf1; color: #0c5460; }
+        .alert-success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .alert-danger  { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .alert-warning { background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        .alert-info    { background-color: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
 
-        /* ===== TABLE RESPONSIVE WRAPPER ===== */
-        .table-responsive {
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        /* ===== RESPONSIVE BREAKPOINTS ===== */
-
-        /* Tablet: 768px - 1024px */
-        @media (max-width: 1024px) {
-            :root { --sidebar-width: 220px; }
-            .user-name { max-width: 140px; }
-        }
-
-        /* Mobile: ≤ 768px */
-        @media (max-width: 768px) {
-            .sidebar {
-                transform: translateX(-100%);
-            }
-            .sidebar.open {
-                transform: translateX(0);
-            }
-            .main-content {
-                margin-left: 0;
-                width: 100%;
-            }
-            .hamburger-btn {
-                display: block;
-            }
-            .header-title {
-                font-size: 15px;
-            }
-            .user-name {
-                display: none; /* hide on very small screens */
-            }
-            .content-area {
-                padding: 12px;
-            }
-        }
-
-        /* Extra small: ≤ 480px */
-        @media (max-width: 480px) {
-            .logout-btn span { display: none; }
-            .card { padding: 14px; }
-        }
-    </style>
-    <style>
-        /* ===== UNIFIED COMFORTABLE TABLES & CONTROLS ===== */
-        body { line-height: 1.55; font-size: 13.5px; }
-        table { border-collapse: collapse; line-height: 1.55; }
+        /* ===== UNIFIED TABLES & CONTROLS ===== */
+        table { border-collapse: collapse; line-height: 1.5; }
         table.sp-table th, table.table-grid-view th {
-            background: linear-gradient(to bottom, #f6f6f6 0%, #e9e9e9 100%);
-            background-color: #efefef;
-            color: #333333;
-            padding: 8px 10px;
-            font-size: 12px;
-            line-height: 1.4;
-            border: 1px solid #d0d0d0;
-        }
-        table.sp-table td, table.table-grid-view td {
+            background: #014d4e;
+            color: #ffffff;
             padding: 7px 10px;
             font-size: 12.5px;
-            line-height: 1.5;
-            border: 1px solid #dcdcdc;
+            font-weight: 600;
+            border: 1px solid #0b5d5e;
+            text-align: left;
+        }
+        table.sp-table td, table.table-grid-view td {
+            padding: 6px 10px;
+            font-size: 12.5px;
+            border: 1px solid #d5dfdf;
             vertical-align: middle;
         }
         table.sp-table tbody tr:nth-child(even),
-        table.table-grid-view tbody tr:nth-child(even) { background-color: #fafafa; }
+        table.table-grid-view tbody tr:nth-child(even) { background-color: #f7fbfb; }
         table.sp-table tbody tr:hover td,
-        table.table-grid-view tbody tr:hover td { background-color: #f2f7fc; }
-        input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="date"], select {
+        table.table-grid-view tbody tr:hover td { background-color: #edf6f6; }
+
+        input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="date"], select, textarea {
             font-size: 13px;
             line-height: 1.4;
-            min-height: 34px;
-            padding: 5px 10px;
-            border: 1px solid #b5c0ca;
+            min-height: 32px;
+            padding: 5px 9px;
+            border: 1px solid #b2c2c2;
             border-radius: 4px;
         }
         input[type="checkbox"], input[type="radio"] {
-            font-size: inherit;
             width: 15px; height: 15px;
-            accent-color: #2d5a27;
+            accent-color: #014d4e;
             flex-shrink: 0;
         }
-        /* Mobile iOS zoom prevention & touch targets */
-        @media (max-width: 768px) {
-            input, select, textarea, button { font-size: 16px; }
-            button, a.btn-dl, a.logout-btn, .btn { min-height: 40px; }
+        .btn-ssp {
+            background: #014d4e;
+            color: #fff;
+            border: none;
+            padding: 7px 16px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
         }
-        /* Utility: horizontal scroll wrapper */
-        .tbl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; display: block; }
+        .btn-ssp:hover { background: #013637; color: #fff; }
+        .table-responsive, .tbl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 900px) {
+            .sidebar {
+                position: fixed;
+                top: var(--header-height);
+                left: 0;
+                bottom: 0;
+                overflow-y: auto;
+                transform: translateX(-100%);
+            }
+            .sidebar.open { transform: translateX(0); }
+            .hamburger-btn { display: inline-block; }
+            .header-uni-title { font-size: 14px; }
+            .secondmaintab { font-size: 11.5px; gap: 10px; }
+            .content-area { padding: 12px; }
+        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
 <body>
 
-    <!-- Mobile overlay -->
+    <header class="studentheader">
+        <div class="header-brand">
+            <button class="hamburger-btn" id="hamburgerBtn" onclick="openSidebar()" aria-label="Open menu">
+                <i class="fas fa-bars"></i>
+            </button>
+            <a href="{{ url_for('student_portal.dashboard') }}" style="display:flex;align-items:center;gap:12px;text-decoration:none;">
+                <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" onerror="this.style.display='none'">
+                <div class="header-uni-title">CCS HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
+            </a>
+        </div>
+        <ul class="secondmaintab">
+            <li><i class="fas fa-clock"></i> Current Login - {{ session.get('current_login', '') }}</li>
+            <li><i class="fas fa-history"></i> Last Login - {{ session.get('last_login') or 'First Login' }}</li>
+            <li><a href="{{ url_for('student_portal.change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+        </ul>
+    </header>
+
     <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
 
-    <aside class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            {% set _photo = session.get('student_photo') %}
-            <img src="{{ '/static/uploads/students/' ~ _photo if _photo else '/static/images/inside-pg-logo.png' }}"
-                 alt="Student Photo"
-                 style="width:60px; height:60px; border-radius:50%; object-fit:cover; border:2px solid rgba(255,255,255,0.4); margin-bottom:8px;"
-                 onerror="this.src='/static/images/inside-pg-logo.png'">
-            <h3>CCS HAU</h3>
-            <p style="margin:2px 0 0; font-size:12px; color:rgba(255,255,255,0.7); word-break:break-word;">
-                {{ session.get('student_name','') }}
-            </p>
-        </div>
-        <ul class="nav-menu">
-            <li class="{% if request.endpoint == 'student_portal.dashboard' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.dashboard') }}" onclick="closeSidebar()"><i class="fas fa-home"></i> Home</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.profile' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.profile') }}" onclick="closeSidebar()"><i class="fas fa-user"></i> My Profile</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.card_entry' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.card_entry') }}" onclick="closeSidebar()"><i class="fas fa-id-card"></i> Card Entry</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.course_addition_withdrawal' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.course_addition_withdrawal') }}" onclick="closeSidebar()"><i class="fas fa-book"></i> Course Add/Drop</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.course_plan' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.course_plan') }}" onclick="closeSidebar()"><i class="fas fa-calendar-alt"></i> Course Plan (POW)</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.course_details' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.course_details') }}" onclick="closeSidebar()"><i class="fas fa-list"></i> Course Details</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.faculty_details' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.faculty_details') }}" onclick="closeSidebar()"><i class="fas fa-users"></i> Faculty Details</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.igrade' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.igrade') }}" onclick="closeSidebar()"><i class="fas fa-star"></i> I-Grade</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.supplementary' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.supplementary') }}" onclick="closeSidebar()"><i class="fas fa-file-alt"></i> Supplementary</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.results' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.results') }}" onclick="closeSidebar()"><i class="fas fa-poll"></i> View Marks</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.attendance' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.attendance') }}" onclick="closeSidebar()"><i class="fas fa-clipboard-check"></i> Attendance</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.online_fee_payment' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.online_fee_payment') }}" onclick="closeSidebar()"><i class="fas fa-credit-card"></i> Online Fee Payment</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.fee_details' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.fee_details') }}" onclick="closeSidebar()"><i class="fas fa-receipt"></i> Fee Details</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.notifications' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.notifications') }}" onclick="closeSidebar()"><i class="fas fa-bell"></i> Notifications</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.question_papers' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.question_papers') }}" onclick="closeSidebar()"><i class="fas fa-question-circle"></i> Question Papers</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.certificate_request' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.certificate_request') }}" onclick="closeSidebar()"><i class="fas fa-certificate"></i> Certificate Request</a>
-            </li>
-            <li class="{% if request.endpoint == 'student_portal.change_password' %}active{% endif %}">
-                <a href="{{ url_for('student_portal.change_password') }}" onclick="closeSidebar()"><i class="fas fa-key"></i> Change Password</a>
-            </li>
-        </ul>
-    </aside>
-
-    <main class="main-content">
-        <header class="top-header">
-            <div class="header-left">
-                <button class="hamburger-btn" id="hamburgerBtn" onclick="openSidebar()" aria-label="Open menu">
-                    <i class="fas fa-bars"></i>
-                </button>
-                <div class="header-title">Student Portal</div>
-            </div>
-            <div class="user-info">
-                <span class="user-name">
-                    <i class="fas fa-user-circle"></i>
-                    {{ session.get('student_name', 'Student') }}
-                    ({{ session.get('student_enrollment', '') }})
-                </span>
-                <a href="{{ url_for('student_portal.logout') }}" class="logout-btn">
-                    <i class="fas fa-sign-out-alt"></i> <span>Logout</span>
+    <div class="ssp-body-wrap">
+        <aside class="sidebar" id="sidebar">
+            <div class="profileimage">
+                <a href="{{ url_for('student_portal.dashboard') }}">
+                    <img src="{{ url_for('student_portal.student_photo', sid=session.get('student_id'), t=session.get('student_login_nonce', '')) }}"
+                         alt="Student Photo"
+                         onerror="this.src='/static/images/inside-pg-logo.png'">
                 </a>
+                <div class="username">
+                    <div class="welcome-lbl">Welcome:</div>
+                    <strong>{{ session.get('student_name', '') }}</strong>
+                    {% if session.get('student_enrollment') %}
+                    <div>({{ session.get('student_enrollment', '') }})</div>
+                    {% endif %}
+                    <a href="{{ url_for('student_portal.logout') }}" class="logout-link">
+                        <i class="fas fa-sign-out-alt"></i> Logout
+                    </a>
+                </div>
             </div>
-        </header>
+            <ul class="nav-menu">
+                <li class="{% if request.endpoint == 'student_portal.dashboard' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.dashboard') }}" onclick="closeSidebar()"><i class="fas fa-home"></i> Home</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.profile' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.profile') }}" onclick="closeSidebar()"><i class="fas fa-user"></i> My Profile</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.card_entry' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.card_entry') }}" onclick="closeSidebar()"><i class="fas fa-book"></i> Card Entry</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.course_addition_withdrawal' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.course_addition_withdrawal') }}" onclick="closeSidebar()"><i class="fas fa-book"></i> Course Add Withdrawal</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.igrade' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.igrade') }}" onclick="closeSidebar()"><i class="fas fa-book"></i> I-Grade</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.supplementary' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.supplementary') }}" onclick="closeSidebar()"><i class="fas fa-book"></i> Apply For Supplimentary</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.course_plan' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.course_plan') }}" onclick="closeSidebar()"><i class="fas fa-book"></i> Course Plan</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.course_details' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.course_details') }}" onclick="closeSidebar()"><i class="fas fa-book"></i> Course Details</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.online_fee_payment' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.online_fee_payment') }}" onclick="closeSidebar()"><i class="fas fa-credit-card"></i> Online Fee Payment</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.fee_details' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.fee_details') }}" onclick="closeSidebar()"><i class="fas fa-credit-card"></i> Fee Details</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.faculty_details' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.faculty_details') }}" onclick="closeSidebar()"><i class="fas fa-users"></i> Faculty Details</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.results' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.results') }}" onclick="closeSidebar()"><i class="fas fa-copy"></i> View Marks</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.certificate_request' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.certificate_request') }}" onclick="closeSidebar()"><i class="fas fa-credit-card"></i> Apply For Documents</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.question_papers' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.question_papers') }}" onclick="closeSidebar()"><i class="fas fa-copy"></i> Previous Year Question Paper</a>
+                </li>
+                <li class="{% if request.endpoint == 'student_portal.notifications' %}active{% endif %}">
+                    <a href="{{ url_for('student_portal.notifications') }}" onclick="closeSidebar()"><i class="fas fa-copy"></i> Information</a>
+                </li>
+            </ul>
+        </aside>
 
-        <div class="content-area">
-            {% with messages = get_flashed_messages(with_categories=true) %}
-                {% if messages %}
-                    {% for category, message in messages %}
-                        <div class="alert alert-{{ category }}">{{ message }}</div>
-                    {% endfor %}
-                {% endif %}
-            {% endwith %}
+        <main class="main-content">
+            <div class="content-area">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }}">{{ message }}</div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
 
-            {% block content %}{% endblock %}
-        </div>
-    </main>
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
 
     <script>
-    // Auto-wrap ALL tables in horizontal-scroll containers (for mobile)
     document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('table').forEach(function(tbl) {
             var parent = tbl.parentElement;
             if (!parent) return;
             var ox = getComputedStyle(parent).overflowX;
-            if (ox === 'auto' || ox === 'scroll') return; // already wrapped
+            if (ox === 'auto' || ox === 'scroll') return;
             if (parent.classList.contains('tbl-wrap') || parent.classList.contains('tbl-scroll') ||
                 parent.classList.contains('table-responsive')) return;
             var wrap = document.createElement('div');
@@ -429,12 +468,10 @@
         document.getElementById('sidebarOverlay').classList.remove('active');
         document.body.style.overflow = '';
     }
-    // Close sidebar on resize to desktop
     window.addEventListener('resize', function() {
-        if (window.innerWidth > 768) closeSidebar();
+        if (window.innerWidth > 900) closeSidebar();
     });
     </script>
-
     {% block extra_js %}{% endblock %}
 </body>
 </html>

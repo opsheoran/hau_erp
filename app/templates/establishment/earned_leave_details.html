@@ -5,13 +5,10 @@
 {% endblock %}
 
 {% block content %}
-{% include 'establishment/_search_modal.html' %}
-
 <div class="hau-card">
-    <form method="POST" action="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_earned_leave_details') }}">
+    <form method="POST" action="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp_id, q=emp_search) if emp_id else url_for('establishment.employee_earned_leave_details') }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="target_emp_id" value="{{ emp.pk_empid if emp else '' }}">
-        <input type="hidden" name="el_id" value="{{ edit_data.id if edit_data else '' }}">
 
         <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
             <tbody>
@@ -20,126 +17,97 @@
                         <span class="mainheadingborderbottom">Earned Leave Details</span>
                     </td>
                 </tr>
-                <tr><td colspan="7" height="12"></td></tr>
+                <tr><td colspan="7" height="10"></td></tr>
 
                 <tr>
-                    <td class="vtext" width="18%">Employee Code</td>
+                    <td class="vtext" width="18%">Employee Code/Name</td>
                     <td class="colon">:</td>
-                    <td class="required" width="30%">
-                        <input name="empcode" type="text" class="textbox w-150" value="{{ emp.empcode if emp else '' }}" readonly>
-                        <a href="javascript:void(0);" onclick="openEmpSearch('emp_id', '')">
-                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" style="vertical-align:middle; cursor:pointer;" alt="Search">
-                        </a>
-                        <span class="required">*</span>
+                    <td width="30%">
+                        <input name="emp_search" id="txtElEmpSearch" type="text" class="textbox w-250" value="{{ emp_search or '' }}" placeholder="Type Emp Code or Name..." oninput="filterElEmployees(this.value)">
                     </td>
                     <td width="2%"></td>
                     <td class="vtext" width="18%">Employee Name</td>
                     <td class="colon">:</td>
                     <td width="30%">
-                        <input type="text" class="textbox w-250" value="{{ emp.empname if emp else '' }}" readonly>
+                        <input type="text" class="textbox w-250" value="{{ emp.empname if emp else '' }}" readonly style="background:#f8f9fa;">
                     </td>
                 </tr>
                 <tr>
+                    <td class="vtext">Employee</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <select name="emp_id" id="ddlElEmp" class="dropdown w-250" required onchange="selectElEmployee(this.value)">
+                            <option value="">-- Select Employee --</option>
+                            {% for e in employees_list %}
+                            <option value="{{ e.id }}" {% if emp and emp.pk_empid == e.id %}selected{% endif %}>{{ e.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="required">*</span>
+                    </td>
+                    <td></td>
                     <td class="vtext">Designation</td>
                     <td class="colon">:</td>
-                    <td><input type="text" class="textbox w-250" value="{{ emp.designation if emp else '' }}" readonly></td>
-                    <td></td>
-                    <td class="vtext">Department</td>
-                    <td class="colon">:</td>
-                    <td><input type="text" class="textbox w-250" value="{{ emp.dept_name if emp else '' }}" readonly></td>
+                    <td><input type="text" class="textbox w-250" value="{{ emp.designation if emp else '' }}" readonly style="background:#f8f9fa;"></td>
                 </tr>
                 <tr>
+                    <td class="vtext">Department</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" class="textbox w-250" value="{{ emp.dept_name if emp else '' }}" readonly style="background:#f8f9fa;"></td>
+                    <td></td>
                     <td class="vtext">Date of Joining</td>
                     <td class="colon">:</td>
-                    <td><input type="text" class="textbox w-150" value="{{ emp.doj_dmy if emp and emp.doj_dmy else '' }}" readonly></td>
+                    <td><input type="text" class="textbox w-150" value="{{ (emp.doj_dmy or emp.doa_dmy) if emp else '' }}" readonly style="background:#f8f9fa;"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Date</td>
+                    <td class="colon">:</td>
+                    <td class="required">
+                        <input name="from_date" id="txtElFrom" type="text" maxlength="10" class="textbox datepicker w-150" required placeholder="DD/MM/YYYY">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtElFrom'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
+                        <span class="required">*</span>
+                    </td>
                     <td></td>
                     <td class="vtext">Leave Type</td>
                     <td class="colon">:</td>
-                    <td>
-                        <select name="leave_type_id" class="dropdown w-250">
-                            <option value="0">-- Select Leave Type --</option>
-                            <option value="2" {% if edit_data and edit_data.fk_leavetypeid|string == '2' %}selected{% endif %}>Earned Leave</option>
-                            <option value="8" {% if edit_data and edit_data.fk_leavetypeid|string == '8' %}selected{% endif %}>Child Care Leave</option>
-                            <option value="12" {% if edit_data and edit_data.fk_leavetypeid|string == '12' %}selected{% endif %}>Half Pay Leave</option>
-                            <option value="14" {% if edit_data and edit_data.fk_leavetypeid|string == '14' %}selected{% endif %}>Maternity Leave</option>
-                            <option value="15" {% if edit_data and edit_data.fk_leavetypeid|string == '15' %}selected{% endif %}>Paternity Leave</option>
-                            <option value="16" {% if edit_data and edit_data.fk_leavetypeid|string == '16' %}selected{% endif %}>Study Leave</option>
-                            <option value="17" {% if edit_data and edit_data.fk_leavetypeid|string == '17' %}selected{% endif %}>Leave Without Allowance(EOL)</option>
-                            <option value="43" {% if edit_data and edit_data.fk_leavetypeid|string == '43' %}selected{% endif %}>Maternity Leave(Abortion/Miscarriage)</option>
-                            <option value="46" {% if edit_data and edit_data.fk_leavetypeid|string == '46' %}selected{% endif %}>Medical Leave</option>
+                    <td class="required">
+                        <select name="leave_type_id" id="ddlElLeaveType" class="dropdown w-250" required>
+                            <option value="">-- Select Leave Type --</option>
+                            <option value="2">Earned Leave</option>
+                            <option value="8">Child Care Leave</option>
+                            <option value="12">Half Pay Leave</option>
+                            <option value="14">Maternity Leave</option>
+                            <option value="15">Paternity Leave</option>
+                            <option value="16">Study Leave</option>
+                            <option value="17">Leave Without Allowance(EOL)</option>
+                            <option value="43">Maternity Leave(Abortion/Miscarriage)</option>
+                            <option value="46">Medical Leave</option>
                         </select>
                         <span class="required">*</span>
                     </td>
                 </tr>
-
-                <tr><td colspan="7" height="8"></td></tr>
                 <tr>
-                    <td class="vtext">From Date (Duty From)</td>
+                    <td class="vtext">To Date</td>
                     <td class="colon">:</td>
                     <td class="required">
-                        <input name="duty_from" id="txtDutyFrom" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.duty_from_fmt if edit_data and edit_data.duty_from_fmt else '' }}" required placeholder="DD/MM/YYYY">
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtDutyFrom'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
+                        <input name="to_date" id="txtElTo" type="text" maxlength="10" class="textbox datepicker w-150" required placeholder="DD/MM/YYYY">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtElTo'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
                         <span class="required">*</span>
                     </td>
-                    <td></td>
-                    <td class="vtext">To Date (Duty To)</td>
-                    <td class="colon">:</td>
-                    <td class="required">
-                        <input name="duty_to" id="txtDutyTo" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.duty_to_fmt if edit_data and edit_data.duty_to_fmt else '' }}" required placeholder="DD/MM/YYYY">
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtDutyTo'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
-                        <span class="required">*</span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="vtext">No. of Days (Duty)</td>
-                    <td class="colon">:</td>
-                    <td><input name="total_days" type="text" class="textbox w-120" value="{{ (edit_data.dutydays if edit_data.dutydays is not none else edit_data.totaldays) if edit_data else '0' }}"></td>
-                    <td></td>
-                    <td class="vtext">Leave Earned</td>
-                    <td class="colon">:</td>
-                    <td><input name="earned" type="text" class="textbox w-120" value="{{ edit_data.el_earned if edit_data else '0' }}"></td>
-                </tr>
-                <tr>
-                    <td class="vtext">Leave at Credit</td>
-                    <td class="colon">:</td>
-                    <td><input name="credit" type="text" class="textbox w-120" value="{{ edit_data.el_total if edit_data else '0' }}"></td>
-                    <td></td>
-                    <td class="vtext">Balance on Return</td>
-                    <td class="colon">:</td>
-                    <td><input name="balance" type="text" class="textbox w-120" value="{{ edit_data.el_balance if edit_data else '0' }}"></td>
-                </tr>
-                <tr>
-                    <td class="vtext">Leave Taken From</td>
-                    <td class="colon">:</td>
-                    <td>
-                        <input name="leave_from" id="txtLeaveFrom" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.leave_from_fmt if edit_data and edit_data.leave_from_fmt else '' }}" placeholder="DD/MM/YYYY">
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtLeaveFrom'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
-                    </td>
-                    <td></td>
-                    <td class="vtext">Leave Taken To</td>
-                    <td class="colon">:</td>
-                    <td>
-                        <input name="leave_to" id="txtLeaveTo" type="text" maxlength="10" class="textbox datepicker w-150" value="{{ edit_data.leave_to_fmt if edit_data and edit_data.leave_to_fmt else '' }}" placeholder="DD/MM/YYYY">
-                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" class="cal-trigger" style="cursor:pointer; vertical-align:middle; margin-left:3px;" onclick="var el=document.getElementById('txtLeaveTo'); if(el && el._flatpickr){el._flatpickr.open();} else if(el){el.focus();}">
-                    </td>
-                </tr>
-                <tr>
-                    <td class="vtext">Leave Days</td>
-                    <td class="colon">:</td>
-                    <td><input name="leave_days" type="text" class="textbox w-120" value="{{ edit_data.leave_days if edit_data else '0' }}"></td>
                     <td colspan="4"></td>
                 </tr>
 
-                <tr><td colspan="7" height="14"></td></tr>
+                <tr><td colspan="7" height="10"></td></tr>
                 <tr>
                     <td colspan="2"></td>
                     <td colspan="5">
-                        {% if (edit_data and perm.AllowUpdate) or (not edit_data and perm.AllowAdd) %}
-                        <button type="submit" name="action" value="{{ 'UPDATE' if edit_data else 'SAVE' }}" class="button-common">{{ 'UPDATE' if edit_data else 'SAVE' }}</button>
+                        {% if perm.AllowAdd or perm.AllowUpdate %}
+                        <button type="submit" name="action" value="SAVE" class="button-common">SAVE</button>
                         {% endif %}
-                        <a href="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp_id) if emp_id else url_for('establishment.employee_earned_leave_details') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
+                        <a href="{{ url_for('establishment.employee_earned_leave_details') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
                         {% if emp %}
-                        <a href="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp.pk_empid, export='excel') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">PREVIEW</a>
+                        <a href="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp.pk_empid, export='pdf') }}" target="_blank" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">PREVIEW</a>
+                        {% else %}
+                        <button type="button" class="button-common" style="margin-left:6px;" onclick="alert('Please select an employee first.');">PREVIEW</button>
                         {% endif %}
                     </td>
                 </tr>
@@ -147,10 +115,10 @@
         </table>
     </form>
 
-    <div style="margin-top:20px;">
-        <div class="tablesubheading" style="background:#dce8f5; color:#1b3a5c; border:1px solid #b8cde3;">List of Leave Request / Earned Leave Account Ledger</div>
-        <div style="overflow-x:auto; margin-top:6px;">
-            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="gvELDetails">
+    <div style="margin-top:16px;">
+        <div class="tablesubheading">List of Leave Request</div>
+        <div style="overflow-x:auto; margin-top:4px;">
+            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="gv_ELDetails">
                 <thead>
                     <tr class="header-style">
                         <th>S.NO.</th>
@@ -160,7 +128,7 @@
                         <th>No. of Days</th>
                         <th>Leave Earned</th>
                         <th>Leave at Credit</th>
-                        <th>Leave Taken From</th>
+                        <th>Leave Taken Form</th>
                         <th>Leave Taken To</th>
                         <th>No. of Days</th>
                         <th>Balance on Return from Leave</th>
@@ -170,38 +138,32 @@
                         <th>MT.L/PL</th>
                         <th>CCL</th>
                         <th>SL</th>
-                        <th>EDIT</th>
                         <th>DELETE</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for r in el_records %}
                     <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                        <td align="center">{{ loop.index }}</td>
+                        <td align="center">{{ ((pagination.page - 1) * pagination.per_page) + loop.index }}</td>
                         <td>{{ r.empname or (emp.empname if emp else '') }}</td>
                         <td align="center">{{ r.duty_from_fmt or '' }}</td>
                         <td align="center">{{ r.duty_to_fmt or '' }}</td>
-                        <td align="center">{{ r.display_days if r.display_days is not none else '' }}</td>
-                        <td align="center">{{ r.el_earned if r.el_earned is not none else '' }}</td>
-                        <td align="center">{{ r.el_total if r.el_total is not none else '' }}</td>
+                        <td align="center">{{ '%.2f'|format(r.display_days or 0) }}</td>
+                        <td align="center">{{ '%.2f'|format(r.el_earned or 0) }}</td>
+                        <td align="center">{{ '%.2f'|format(r.el_total or 0) }}</td>
                         <td align="center">{{ r.leave_from_fmt or '' }}</td>
                         <td align="center">{{ r.leave_to_fmt or '' }}</td>
-                        <td align="center">{{ r.leave_days if r.leave_days is not none else '0' }}</td>
-                        <td align="center"><b>{{ r.el_balance if r.el_balance is not none else '0' }}</b></td>
-                        <td align="center">{{ r.leave_days if r.fk_leavetypeid == 46 else '0' }}</td>
-                        <td align="center">{{ r.leave_days if r.fk_leavetypeid == 17 else '0' }}</td>
-                        <td align="center">{{ r.leave_days if r.fk_leavetypeid == 12 else '0' }}</td>
-                        <td align="center">{{ r.leave_days if r.fk_leavetypeid in (14, 15, 43) else '0' }}</td>
-                        <td align="center">{{ r.leave_days if r.fk_leavetypeid == 8 else '0' }}</td>
-                        <td align="center">{{ r.leave_days if r.fk_leavetypeid == 16 else '0' }}</td>
-                        <td align="center">
-                            <a href="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp.pk_empid if emp else r.fk_empid, edit_id=r.id) }}">
-                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit">
-                            </a>
-                        </td>
+                        <td align="center">{{ '%.2f'|format(r.leave_days or 0) }}</td>
+                        <td align="center"><b>{{ '%.2f'|format(r.el_balance or 0) }}</b></td>
+                        <td align="center">{{ '%.2f'|format(r.ML or 0) }}</td>
+                        <td align="center">{{ '%.2f'|format(r.EOL or 0) }}</td>
+                        <td align="center">{{ '%.2f'|format(r.HPL or 0) }}</td>
+                        <td align="center">{{ '%.2f'|format(r.MTL or 0) }}</td>
+                        <td align="center">{{ '%.2f'|format(r.CCL or 0) }}</td>
+                        <td align="center">{{ '%.2f'|format(r.SL or 0) }}</td>
                         <td align="center">
                             {% if perm.AllowDelete %}
-                            <form method="POST" action="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp.pk_empid if emp else r.fk_empid) }}" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');">
+                            <form method="POST" action="{{ url_for('establishment.employee_earned_leave_details', emp_id=emp.pk_empid if emp else r.fk_empid, q=emp_search) }}" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this record?');">
                                 <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                 <input type="hidden" name="target_emp_id" value="{{ emp.pk_empid if emp else r.fk_empid }}">
                                 <input type="hidden" name="action" value="DELETE">
@@ -213,20 +175,49 @@
                             {% else %}-{% endif %}
                         </td>
                     </tr>
-                    {% else %}
-                    <tr><td colspan="19" align="center" style="padding:12px;">{% if emp %}No earned leave ledger entries found for this employee.{% else %}Select an employee using the search icon to view their Earned Leave ledger.{% endif %}</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+        {% include "includes/pagination.html" %}
     </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-    function selectItem(id, name) {
-        window.location.href = "{{ url_for('establishment.employee_earned_leave_details') }}?emp_id=" + encodeURIComponent(id);
+var _elTimer = null;
+function filterElEmployees(q) {
+    clearTimeout(_elTimer);
+    _elTimer = setTimeout(function() {
+        var sel = document.getElementById('ddlElEmp');
+        if (!sel) return;
+        fetch('/establishment/api/el_employees?q=' + encodeURIComponent(q || ''))
+            .then(function(r) { return r.json(); })
+            .then(function(list) {
+                var cur = sel.value;
+                sel.textContent = '';
+                var o0 = document.createElement('option');
+                o0.value = '';
+                o0.textContent = '-- Select Employee --';
+                sel.appendChild(o0);
+                (list || []).forEach(function(item) {
+                    var o = document.createElement('option');
+                    o.value = item.id;
+                    o.textContent = item.name;
+                    if (item.id === cur) o.selected = true;
+                    sel.appendChild(o);
+                });
+            }).catch(function() {});
+    }, 250);
+}
+function selectElEmployee(empId) {
+    var q = document.getElementById('txtElEmpSearch')?.value || '';
+    if (!empId) {
+        window.location.href = "{{ url_for('establishment.employee_earned_leave_details') }}";
+        return;
     }
+    window.location.href = "{{ url_for('establishment.employee_earned_leave_details') }}?emp_id=" + encodeURIComponent(empId) + "&q=" + encodeURIComponent(q);
+}
 </script>
 {% endblock %}
