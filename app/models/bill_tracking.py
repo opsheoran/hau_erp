@@ -140,7 +140,121 @@ class BillTrackingModel:
         """)
 
     @staticmethod
-    def get_approval_levels_filtered(ddo_id='', sector_id='', bill_type_id='', with_order=True):
+    def get_user_approval_level_ids(user_id):
+        uid = safe_str(user_id, 25)
+        if not uid:
+            return []
+        return [
+            int(r['Fk_appId']) for r in DB.fetch_all("""
+                SELECT DISTINCT UM.Fk_appId
+                FROM Acct_ApprovalLevel_UserMapping UM
+                INNER JOIN Acct_ApprovalLevel_Master AM ON UM.Fk_appId = AM.Pk_Id
+                WHERE UM.Fk_UserId = ? AND ISNULL(UM.IsActive, 1) = 1 AND ISNULL(AM.IsActive, 1) = 1
+            """, [uid]) if r.get('Fk_appId') is not None
+        ]
+
+    @staticmethod
+    def get_user_auditor_ids(user_id, auditor_type=None):
+        uid = safe_str(user_id, 25)
+        if not uid:
+            return []
+        if auditor_type:
+            rows = DB.fetch_all(
+                "SELECT Pk_auditorId FROM Acct_Auditor_Mst WHERE Fk_userId = ? AND AuditorType = ? AND ISNULL(IsActive, 1) = 1",
+                [uid, safe_str(auditor_type, 2).upper()],
+            )
+        else:
+            rows = DB.fetch_all(
+                "SELECT Pk_auditorId FROM Acct_Auditor_Mst WHERE Fk_userId = ? AND ISNULL(IsActive, 1) = 1",
+                [uid],
+            )
+        return [int(r['Pk_auditorId']) for r in rows if r.get('Pk_auditorId') is not None]
+
+    @staticmethod
+    def get_user_paycell_ids(user_id):
+        uid = safe_str(user_id, 25)
+        if not uid:
+            return []
+        ids = [
+            int(r['Pk_PayId']) for r in DB.fetch_all(
+                "SELECT Pk_PayId FROM Acct_PayCell_Mst WHERE Fk_userId = ? AND ISNULL(IsActive, 1) = 1", [uid]
+            ) if r.get('Pk_PayId') is not None
+        ]
+        if not ids:
+            # Accounts PayCell logins (e.g. acc_paycell) share PayCell ID 1
+            login = (DB.fetch_scalar("SELECT LOWER(ISNULL(loginname, '')) FROM UM_Users_Mst WHERE pk_userId = ?", [uid]) or '')
+            if 'paycell' in login or 'pay_' in login:
+                ids = [
+                    int(r['Pk_PayId']) for r in DB.fetch_all(
+                        "SELECT Pk_PayId FROM Acct_PayCell_Mst WHERE ISNULL(IsActive, 1) = 1"
+                    ) if r.get('Pk_PayId') is not None
+                ]
+        return ids
+
+    @staticmethod
+    def is_central_bill_officer(user_id):
+        uid = safe_str(user_id, 25)
+        if not uid:
+            return False
+        if BillTrackingModel.get_user_paycell_ids(uid):
+            return True
+        if BillTrackingModel.get_user_auditor_ids(uid, 'E'):
+            return True
+        if DB.fetch_scalar("""
+            SELECT TOP 1 1
+            FROM Acct_ApprovalLevel_UserMapping UM
+            INNER JOIN Acct_ApprovalLevel_Master AM ON UM.Fk_appId = AM.Pk_Id
+            WHERE UM.Fk_UserId = ? AND ISNULL(UM.IsActive, 1) = 1
+              AND (AM.LevelOrder >= 3 OR UPPER(ISNULL(AM.LevelName, '')) LIKE '%RSA%'
+                   OR UPPER(ISNULL(AM.LevelName, '')) LIKE '%JD%'
+                   OR UPPER(ISNULL(AM.LevelName, '')) LIKE '%GOV%'
+                   OR UPPER(ISNULL(AM.LevelName, '')) LIKE '%HAU%')
+        """, [uid]):
+            return True
+        login = (DB.fetch_scalar("SELECT LOWER(ISNULL(loginname, '')) FROM UM_Users_Mst WHERE pk_userId = ?", [uid]) or '')
+        return 'comptroller' in login or login in ('hauadmin', 'admin')
+
+    @staticmethod
+    def can_user_access_bill(bill_id, user_id, default_ddo_id='', is_admin=False):
+        """OWASP A01 / IDOR Guard: Verify logged-in user belongs to this bill's DDO, Creator, or Approval/Audit/PayCell chain."""
+        bid = safe_str(bill_id, 40)
+        if not bid:
+            return False
+        if is_admin:
+            return True
+        uid = safe_str(user_id, 25)
+        if not uid:
+            return False
+        if BillTrackingModel.is_central_bill_officer(uid):
+            return True
+        b = DB.fetch_one("SELECT Fk_ddoId, fk_APPDDOID, Fk_InsUserId, AuditorId FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
+        if not b:
+            return False
+        if default_ddo_id and (str(b['Fk_ddoId'] or '') == str(default_ddo_id) or str(b['fk_APPDDOID'] or '') == str(default_ddo_id)):
+            return True
+        if str(b['Fk_InsUserId'] or '') == uid or str(b['AuditorId'] or '') == uid:
+            return True
+        if DB.fetch_scalar("SELECT TOP 1 1 FROM Acct_BillApproval_Detail WHERE fk_billId = ? AND fk_userId = ?", [bid, uid]):
+            return True
+        lvl_ids = BillTrackingModel.get_user_approval_level_ids(uid)
+        if lvl_ids:
+            ph = ','.join('?' for _ in lvl_ids)
+            if DB.fetch_scalar(f"SELECT TOP 1 1 FROM Acct_BillApproval_Detail WHERE fk_billId = ? AND fk_appId IN ({ph})", [bid] + lvl_ids):
+                return True
+        aud_ids = BillTrackingModel.get_user_auditor_ids(uid)
+        if aud_ids:
+            ph = ','.join('?' for _ in aud_ids)
+            if DB.fetch_scalar(f"SELECT TOP 1 1 FROM Acct_AuditorApproval_Details WHERE Fk_BillId = ? AND Fk_AuditorId IN ({ph})", [bid] + aud_ids):
+                return True
+        pc_ids = BillTrackingModel.get_user_paycell_ids(uid)
+        if pc_ids:
+            ph = ','.join('?' for _ in pc_ids)
+            if DB.fetch_scalar(f"SELECT TOP 1 1 FROM Acct_PayCellApproval_Details WHERE Fk_BillId = ? AND fk_PayId IN ({ph})", [bid] + pc_ids):
+                return True
+        return False
+
+    @staticmethod
+    def get_approval_levels_filtered(ddo_id='', sector_id='', bill_type_id='', with_order=True, user_id=None, is_admin=True):
         where, params = "WHERE ISNULL(A.IsActive, 1) = 1", []
         if ddo_id:
             where += " AND A.Fk_ddoId = ?"
@@ -151,6 +265,9 @@ class BillTrackingModel:
         if bill_type_id:
             where += " AND A.Fk_billTypeId = ?"
             params.append(safe_int(bill_type_id, 0))
+        if user_id and not is_admin:
+            where += " AND EXISTS (SELECT 1 FROM Acct_ApprovalLevel_UserMapping UM WHERE UM.Fk_appId = A.Pk_Id AND UM.Fk_UserId = ? AND ISNULL(UM.IsActive, 1) = 1)"
+            params.append(safe_str(user_id, 25))
         return DB.fetch_all(f"""
             SELECT A.Pk_Id AS id,
                    CAST(A.LevelOrder AS VARCHAR(5)) + '-' + ISNULL(A.LevelName, '') AS name,
@@ -1547,7 +1664,7 @@ class BillTrackingModel:
     # BILL TRANSACTIONS (ALL 21 LIVE BILL TYPES)
     # ------------------------------------------------------------------
     @staticmethod
-    def get_bills(filters, bill_type_ids=None, page=1, per_page=15, sort_asc=False):
+    def get_bills(filters, bill_type_ids=None, page=1, per_page=15, sort_asc=False, sort_mode=None):
         offset = max(0, (page - 1) * per_page)
         where = "WHERE 1=1"
         params = []
@@ -1559,8 +1676,8 @@ class BillTrackingModel:
             where += " AND M.Fk_FinId = ?"
             params.append(filters['fin_id'])
         if filters.get('ddo_id'):
-            where += " AND (M.Fk_ddoId = ? OR M.fk_APPDDOID = ?)"
-            params.extend([filters['ddo_id'], filters['ddo_id']])
+            where += " AND ISNULL(NULLIF(LTRIM(RTRIM(M.fk_APPDDOID)), ''), M.Fk_ddoId) = ?"
+            params.append(filters['ddo_id'])
         if filters.get('sector_id'):
             where += " AND M.Fk_SectorId = ?"
             params.append(safe_int(filters['sector_id'], 0))
@@ -1628,6 +1745,15 @@ class BillTrackingModel:
         elif filters.get('status') == 'R':
             where += " AND ISNULL(M.IsReject, 0) = 1"
 
+        if sort_mode == 'bill_no_asc':
+            order_sql = 'M.BillDate ASC, M.AutogenerateBillNo ASC, M.SNo ASC'
+        elif sort_mode == 'pk_asc':
+            order_sql = 'M.BillDate ASC, M.Pk_BillId ASC'
+        elif sort_mode == 'date_desc':
+            order_sql = 'M.BillDate DESC, M.SNo DESC, M.Pk_BillId DESC'
+        else:
+            order_sql = 'M.BillDate ASC, M.SNo ASC, M.Pk_BillId ASC' if sort_asc else 'M.BillDate DESC, M.SNo DESC, M.Pk_BillId DESC'
+
         total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Bill_Master M {where}", params) or 0
         rows = DB.fetch_all(f"""
             SELECT M.Pk_BillId AS id,
@@ -1660,14 +1786,163 @@ class BillTrackingModel:
             LEFT JOIN Acct_HeadCode H ON M.Fk_Anc = H.pk_anc
             LEFT JOIN BMS_BudgetHead_Mst BH ON M.Fk_BudgetHeadId = BH.Pk_BudgetHeadId
             {where}
-            ORDER BY {'M.BillDate ASC, M.SNo ASC, M.Pk_BillId ASC' if sort_asc else 'M.BillDate DESC, M.SNo ASC, M.Pk_BillId ASC'}
+            ORDER BY {order_sql}
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """, params)
         return rows, int(total)
 
     @staticmethod
-    def save_bill(data, bill_type_id, user_id, loc_id=''):
-        ddo_id = safe_str(data.get('ddo_id'), 20)
+    def _resolve_bill_hierarchy_steps(ddo_id, sector_id, bill_type_id, is_external=False, bill_auditor_uid=None, loc_id=''):
+        """
+        Resolve exact ordered live Bill Tracking approval chain:
+        1. Explicit Acct_BillApproval_Hierarchy (Salary, Arrear, Leave Encashment, Gratuity, LTC, Loans, Stipend, etc.)
+        2. Standard Acct_ApprovalLevel_Master + Acct_Auditor_Mst (Contingent, GST, TA, Medical, Imprest, etc.):
+           L1 (DDO/HOD) -> Internal Auditor -> L2 (RAO) -> [External Auditor -> L3 RSA -> L4 RAO_Govt -> L5 JD] -> Accounts
+        """
+        sec = safe_int(sector_id, 1) or 1
+        bt = safe_int(bill_type_id, 1) or 1
+
+        # Path 1: Explicit Acct_BillApproval_Hierarchy
+        h_rows = DB.fetch_all("""
+            SELECT LevelOrder, fk_appid, fk_auditorid, fk_paycellid, ISNULL(IsSentToAcct, 0) AS sent
+            FROM Acct_BillApproval_Hierarchy
+            WHERE fk_ddoid = ? AND ISNULL(fk_sectorid, 1) = ? AND fk_billtypeid = ?
+            ORDER BY LevelOrder ASC, pkid ASC
+        """, [ddo_id, sec, bt])
+        if not h_rows and sec != 1:
+            h_rows = DB.fetch_all("""
+                SELECT LevelOrder, fk_appid, fk_auditorid, fk_paycellid, ISNULL(IsSentToAcct, 0) AS sent
+                FROM Acct_BillApproval_Hierarchy
+                WHERE fk_ddoid = ? AND ISNULL(fk_sectorid, 1) = 1 AND fk_billtypeid = ?
+                ORDER BY LevelOrder ASC, pkid ASC
+            """, [ddo_id, bt])
+        if h_rows:
+            steps = []
+            for r in h_rows:
+                if r.get('fk_appid'):
+                    steps.append({'kind': 'app', 'ref_id': int(r['fk_appid']), 'is_sent_to_acct': bool(r['sent'])})
+                elif r.get('fk_auditorid'):
+                    steps.append({'kind': 'aud', 'ref_id': int(r['fk_auditorid']), 'is_sent_to_acct': bool(r['sent'])})
+                elif r.get('fk_paycellid'):
+                    steps.append({'kind': 'paycell', 'ref_id': int(r['fk_paycellid']), 'is_sent_to_acct': bool(r['sent'])})
+            if steps:
+                steps[-1]['is_sent_to_acct'] = True
+                return steps
+
+        # Path 2: Standard Acct_ApprovalLevel_Master + Internal/External Auditor
+        lvls = DB.fetch_all("""
+            SELECT A.Pk_Id, A.LevelOrder, A.LevelName
+            FROM Acct_ApprovalLevel_Master A
+            WHERE ISNULL(A.IsActive, 1) = 1 AND A.Fk_ddoId = ? AND ISNULL(A.Fk_sectorId, 1) = ? AND A.Fk_billTypeId = ?
+              AND EXISTS (SELECT 1 FROM Acct_ApprovalLevel_UserMapping UM WHERE UM.Fk_appId = A.Pk_Id AND ISNULL(UM.IsActive, 1) = 1)
+            ORDER BY A.LevelOrder ASC, A.Pk_Id ASC
+        """, [ddo_id, sec, bt])
+        if not lvls and sec != 1:
+            lvls = DB.fetch_all("""
+                SELECT A.Pk_Id, A.LevelOrder, A.LevelName
+                FROM Acct_ApprovalLevel_Master A
+                WHERE ISNULL(A.IsActive, 1) = 1 AND A.Fk_ddoId = ? AND ISNULL(A.Fk_sectorId, 1) = 1 AND A.Fk_billTypeId = ?
+                  AND EXISTS (SELECT 1 FROM Acct_ApprovalLevel_UserMapping UM WHERE UM.Fk_appId = A.Pk_Id AND ISNULL(UM.IsActive, 1) = 1)
+                ORDER BY A.LevelOrder ASC, A.Pk_Id ASC
+            """, [ddo_id, bt])
+
+        # Resolve Internal Auditor Pk_auditorId for this bill/location
+        int_aud_id = None
+        if bill_auditor_uid:
+            int_aud_id = DB.fetch_scalar(
+                "SELECT TOP 1 Pk_auditorId FROM Acct_Auditor_Mst WHERE Fk_userId = ? AND AuditorType = 'I' AND ISNULL(IsActive, 1) = 1",
+                [safe_str(bill_auditor_uid, 25)],
+            )
+            if not int_aud_id and str(bill_auditor_uid).isdigit():
+                int_aud_id = DB.fetch_scalar(
+                    "SELECT TOP 1 Pk_auditorId FROM Acct_Auditor_Mst WHERE Pk_auditorId = ? AND AuditorType = 'I' AND ISNULL(IsActive, 1) = 1",
+                    [safe_int(bill_auditor_uid, 0)],
+                )
+        if not int_aud_id and loc_id:
+            int_aud_id = DB.fetch_scalar(
+                "SELECT TOP 1 Pk_auditorId FROM Acct_Auditor_Mst WHERE fk_locid = ? AND AuditorType = 'I' AND ISNULL(IsActive, 1) = 1",
+                [safe_str(loc_id, 25)],
+            )
+        if not int_aud_id and ddo_id:
+            ddo_loc = DB.fetch_scalar("SELECT TOP 1 fk_locid FROM DDO_Loc_Mapping WHERE fk_ddoid = ?", [ddo_id])
+            if ddo_loc:
+                int_aud_id = DB.fetch_scalar(
+                    "SELECT TOP 1 Pk_auditorId FROM Acct_Auditor_Mst WHERE fk_locid = ? AND AuditorType = 'I' AND ISNULL(IsActive, 1) = 1",
+                    [ddo_loc],
+                )
+        ext_aud_id = DB.fetch_scalar("SELECT TOP 1 Pk_auditorId FROM Acct_Auditor_Mst WHERE AuditorType = 'E' AND ISNULL(IsActive, 1) = 1 ORDER BY Pk_auditorId ASC")
+
+        steps = []
+        seen_ord = set()
+        for lv in lvls:
+            ord_no = int(lv['LevelOrder'] or 0)
+            if ord_no in seen_ord:
+                continue
+            seen_ord.add(ord_no)
+            if ord_no == 1:
+                steps.append({'kind': 'app', 'ref_id': int(lv['Pk_Id']), 'is_sent_to_acct': False})
+                if int_aud_id:
+                    steps.append({'kind': 'aud', 'ref_id': int(int_aud_id), 'is_sent_to_acct': False})
+            elif ord_no == 2:
+                steps.append({'kind': 'app', 'ref_id': int(lv['Pk_Id']), 'is_sent_to_acct': not bool(is_external)})
+                if is_external and ext_aud_id:
+                    steps.append({'kind': 'aud', 'ref_id': int(ext_aud_id), 'is_sent_to_acct': False})
+            elif is_external and ord_no >= 3:
+                steps.append({'kind': 'app', 'ref_id': int(lv['Pk_Id']), 'is_sent_to_acct': False})
+        if steps:
+            steps[-1]['is_sent_to_acct'] = True
+        return steps
+
+    @staticmethod
+    def _seed_bill_step(bill_id, step):
+        """Insert a Pending ('P') workflow row into the target approval/auditor/paycell table (idempotent)."""
+        if not step:
+            return
+        kind = step['kind']
+        ref_id = int(step['ref_id'])
+        if kind == 'app':
+            exists = DB.fetch_scalar(
+                "SELECT TOP 1 1 FROM Acct_BillApproval_Detail WHERE fk_billId = ? AND fk_appId = ? AND ApprovedStatus = 'P'",
+                [bill_id, ref_id],
+            )
+            if not exists:
+                DB.execute(
+                    "INSERT INTO Acct_BillApproval_Detail (fk_billId, fk_appId, ApprovedStatus, fk_userId) VALUES (?, ?, 'P', NULL)",
+                    [bill_id, ref_id],
+                )
+        elif kind == 'aud':
+            exists = DB.fetch_scalar(
+                "SELECT TOP 1 1 FROM Acct_AuditorApproval_Details WHERE Fk_BillId = ? AND Fk_AuditorId = ? AND BillStatus = 'P'",
+                [bill_id, ref_id],
+            )
+            if not exists:
+                DB.execute(
+                    "INSERT INTO Acct_AuditorApproval_Details (Fk_BillId, BillStatus, Fk_AuditorId) VALUES (?, 'P', ?)",
+                    [bill_id, ref_id],
+                )
+        elif kind == 'paycell':
+            exists = DB.fetch_scalar(
+                "SELECT TOP 1 1 FROM Acct_PayCellApproval_Details WHERE Fk_BillId = ? AND fk_PayId = ? AND BillStatus = 'P'",
+                [bill_id, ref_id],
+            )
+            if not exists:
+                DB.execute(
+                    "INSERT INTO Acct_PayCellApproval_Details (Fk_BillId, BillStatus, fk_PayId) VALUES (?, 'P', ?)",
+                    [bill_id, ref_id],
+                )
+
+    @staticmethod
+    def save_bill(data, bill_type_id, user_id, loc_id='', enforce_ddo_id=None, lock_budget_ddo=False):
+        import json as _json
+        pk_bill_id = safe_str(data.get('pk_bill_id'), 40)
+        # Live ERP parity: Bill DDO (fk_APPDDOID) is always locked to user's DDO for non-admins,
+        # while Budget Department (Fk_ddoId) remains selectable on cross-DDO forms (e.g. Medical/Contingent)
+        # unless lock_budget_ddo=True (Imprest/Security/Income Transfer).
+        raw_ddo = safe_str(data.get('ddo_id'), 20)
+        if enforce_ddo_id and (lock_budget_ddo or not raw_ddo):
+            ddo_id = safe_str(enforce_ddo_id, 20)
+        else:
+            ddo_id = raw_ddo
         fin_id = safe_str(data.get('fin_id'), 20)
         sector_id = safe_int(data.get('sector_id'), 0) or None
         fund_id = safe_str(data.get('fund_id'), 20) or None
@@ -1675,15 +1950,44 @@ class BillTrackingModel:
         soe_id = safe_int(data.get('soe_id'), 0) or None
         bill_dt = safe_date_iso(data.get('bill_date')) or datetime.now().strftime('%Y-%m-%d')
         manual_no = safe_str(data.get('manual_bill_no'), 80)
-        gross_amt = safe_float(data.get('gross_amt') or data.get('bill_amount'), 0.0, 0.0)
-        tax_amt = safe_float(data.get('tax_amt'), 0.0, 0.0)
+
+        # Parse multi-line party detail rows & deduction rows if submitted from UI grid
+        detail_lines = []
+        raw_dtl = data.get('detail_lines_json') or ''
+        if raw_dtl:
+            try:
+                parsed = _json.loads(raw_dtl)
+                if isinstance(parsed, list):
+                    detail_lines = [x for x in parsed if isinstance(x, dict)]
+            except Exception:
+                detail_lines = []
+        ded_lines = []
+        raw_ded = data.get('ded_lines_json') or ''
+        if raw_ded:
+            try:
+                parsed = _json.loads(raw_ded)
+                if isinstance(parsed, list):
+                    ded_lines = [x for x in parsed if isinstance(x, dict)]
+            except Exception:
+                ded_lines = []
+
+        gross_amt = safe_float(data.get('gross_amt') or data.get('bill_amount'), 0.0, 0.0, 1e12)
+        if detail_lines:
+            lines_sum = round(sum(safe_float(x.get('amount'), 0.0, 0.0, 1e12) for x in detail_lines), 2)
+            if lines_sum > 0:
+                gross_amt = lines_sum
+        tax_amt = safe_float(data.get('tax_amt'), 0.0, 0.0, 1e12)
+        if ded_lines:
+            ded_sum = round(sum(safe_float(x.get('amount'), 0.0, 0.0, 1e12) for x in ded_lines), 2)
+            if ded_sum > 0:
+                tax_amt = ded_sum
         net_amt = max(0.0, round(gross_amt - tax_amt, 2))
         remarks = safe_str(data.get('remarks'), 500)
         in_favour = safe_str(data.get('in_favour_of'), 200)
         accorded = safe_str(data.get('accorded_by'), 150)
         vide_no = safe_str(data.get('vide_no'), 80)
         vide_dt = safe_date_iso(data.get('vide_date'))
-        auditor_id = safe_int(data.get('auditor_id'), 0) or None
+        auditor_raw = safe_str(data.get('auditor_id'), 30) or None
         is_ext = 1 if safe_str(data.get('auditor_type'), 20).lower() == 'external' else 0
         is_submit = 1 if data.get('submit_bill') else 0
         is_bank_scroll = 1 if safe_str(data.get('payment_type'), 20).lower() == 'bank scroll' else 0
@@ -1693,15 +1997,8 @@ class BillTrackingModel:
         if not (ddo_id and gross_amt > 0):
             return False, 'Budget Department/DDO and non-zero Bill Amount are required.', None
 
-        bt = DB.fetch_one("SELECT Alias FROM Acct_BillType_Mst WHERE pk_billTypeId = ?", [bill_type_id]) or {}
-        alias = (bt.get('Alias') or 'BIL').strip()
-        seq = (DB.fetch_scalar("SELECT COUNT(*) + 1 FROM Acct_Bill_Master") or 1)
-        yr_tag = datetime.now().strftime('%y%m')
-        new_bill_id = f"BT-{datetime.now().strftime('%y%m%d%H%M%S')}"
-        auto_no = f"{alias}/{yr_tag}/{seq}"
-        if not manual_no:
-            manual_no = auto_no
-        bill_ddo_id = safe_str(data.get('bill_ddo_id') or ddo_id, 20)
+        bill_ddo_id = safe_str(enforce_ddo_id or data.get('bill_ddo_id') or ddo_id, 20)
+        wf_ddo_id = bill_ddo_id or ddo_id
         bill_dept_id = safe_str(data.get('bill_dept_id'), 25) or None
         bill_sec_id = safe_str(data.get('bill_sector_id'), 25) or None
         sub_voucher = safe_str(data.get('sub_voucher_no'), 50)
@@ -1710,6 +2007,78 @@ class BillTrackingModel:
         page_no = safe_str(data.get('page_no'), 50)
         is_temp_adv = 1 if bill_type_id in (2, 5, 6) else 0
         uid = safe_str(user_id, 20)
+
+        def _persist_children(target_bid):
+            if soe_id:
+                DB.execute("DELETE FROM Acct_BillBudgetHead_Trn WHERE fk_billid = ?", [target_bid])
+                DB.execute("INSERT INTO Acct_BillBudgetHead_Trn (fk_billid, fk_budgetheadid, Amount, Is_CalCulate) VALUES (?, ?, ?, 1)", [target_bid, soe_id, gross_amt])
+            if detail_lines:
+                DB.execute("DELETE FROM Acct_Fvc_Bill WHERE fk_billId = ?", [target_bid])
+                for ln in detail_lines:
+                    lp = safe_int(ln.get('party_id'), 0) or party_id
+                    if not lp:
+                        continue
+                    lamt = safe_float(ln.get('amount'), 0.0, 0.0, 1e12)
+                    lrem = safe_str(ln.get('remarks'), 300) or remarks or 'Bill Details'
+                    lfno = safe_str(ln.get('firm_bill_no'), 60) or firm_bill_no
+                    lfdt = safe_date_iso(ln.get('firm_bill_date')) or firm_bill_dt
+                    DB.execute("""
+                        INSERT INTO Acct_Fvc_Bill (fk_billId, fk_partyId, Description, FarmBillNo, FarmBillDate, Amount, InFavourOf)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, [target_bid, lp, lrem, lfno, lfdt, lamt, in_favour])
+            elif party_id:
+                DB.execute("DELETE FROM Acct_Fvc_Bill WHERE fk_billId = ?", [target_bid])
+                DB.execute("""
+                    INSERT INTO Acct_Fvc_Bill (fk_billId, fk_partyId, Description, FarmBillNo, FarmBillDate, Amount, InFavourOf)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, [target_bid, party_id, remarks or 'Bill Details', firm_bill_no, firm_bill_dt, gross_amt, in_favour])
+            if ded_lines:
+                DB.execute("DELETE FROM Acct_Bill_Mst_Tax WHERE fk_billId = ?", [target_bid])
+                for dl in ded_lines:
+                    tid = safe_int(dl.get('tax_id'), 0) or None
+                    damt = safe_float(dl.get('amount'), 0.0, 0.0, 1e12)
+                    dpct = safe_float(dl.get('pct'), 0.0, 0.0, 100.0)
+                    if damt <= 0:
+                        continue
+                    DB.execute("""
+                        INSERT INTO Acct_Bill_Mst_Tax (fk_billId, fk_taxId, amount, Percentage, Party_Amount)
+                        VALUES (?, ?, ?, ?, ?)
+                    """, [target_bid, tid, damt, dpct, damt])
+
+        if pk_bill_id:
+            ex = DB.fetch_one("SELECT Pk_BillId, AutogenerateBillNo, ISNULL(IsBillSubmit, 0) AS sub, ISNULL(IsFinalApproved, 0) AS fin FROM Acct_Bill_Master WHERE Pk_BillId = ?", [pk_bill_id])
+            if not ex:
+                return False, 'Bill record not found.', None
+            if enforce_ddo_id and not BillTrackingModel.can_user_access_bill(pk_bill_id, uid, default_ddo_id=enforce_ddo_id, is_admin=False):
+                return False, 'Unauthorized: You cannot modify another department bill.', None
+            if ex['sub'] or ex['fin']:
+                return False, 'Submitted or approved bills cannot be modified. Undo Submit first.', None
+            DB.execute("""
+                UPDATE Acct_Bill_Master
+                SET Fk_FundId=?, Fk_Anc=?, Fk_FinId=?, Fk_SectorId=?, Fk_ddoId=?, Fk_BudgetHeadId=?,
+                    Remarks=?, ManualVoucherNo=?, ManualBillNo=?, BillDate=?, BillAmount=?, GrossBillAmount=?, TaxTotal=?,
+                    Fk_UpdUserId=?, ModifiedTime=GETDATE(), IsBillSubmit=?, IsExternalAuditor=?, AuditorId=?,
+                    AccordedBy=?, VideDate=?, VideNo=?, InFavourOf=?, IsBankScroll=?,
+                    fk_APPDDOID=?, fk_BillBepartment_Id=?, fk_BillSectorid=?, fk_provisionId=?, PlaceOfSupply=?, PageNo=?
+                WHERE Pk_BillId = ?
+            """, [fund_id, anc_id, fin_id, sector_id, ddo_id, soe_id, remarks, sub_voucher, manual_no or ex['AutogenerateBillNo'],
+                  bill_dt, net_amt, gross_amt, tax_amt, uid, is_submit, is_ext, auditor_raw, accorded, vide_dt, vide_no,
+                  in_favour, is_bank_scroll, bill_ddo_id, bill_dept_id, bill_sec_id, prov_id, place_sup, page_no, pk_bill_id])
+            _persist_children(pk_bill_id)
+            if is_submit:
+                steps = BillTrackingModel._resolve_bill_hierarchy_steps(wf_ddo_id, sector_id, bill_type_id, bool(is_ext), auditor_raw, loc_id)
+                if steps:
+                    BillTrackingModel._seed_bill_step(pk_bill_id, steps[0])
+            return True, f"Bill {'updated & submitted' if is_submit else 'updated'} successfully. Bill No: {ex['AutogenerateBillNo']}", pk_bill_id
+
+        bt = DB.fetch_one("SELECT Alias FROM Acct_BillType_Mst WHERE pk_billTypeId = ?", [bill_type_id]) or {}
+        alias = (bt.get('Alias') or 'BIL').strip()
+        seq = (DB.fetch_scalar("SELECT COUNT(*) + 1 FROM Acct_Bill_Master") or 1)
+        yr_tag = datetime.now().strftime('%y%m')
+        new_bill_id = f"BT-{datetime.now().strftime('%y%m%d%H%M%S')}"
+        auto_no = f"{alias}/{yr_tag}/{seq}"
+        if not manual_no:
+            manual_no = auto_no
         DB.execute("""
             INSERT INTO Acct_Bill_Master
                 (Pk_BillId, Fk_BillTypeId, Fk_FundId, Fk_Anc, fk_locid, Fk_FinId, Fk_SectorId, Fk_ddoId, Fk_BudgetHeadId,
@@ -1720,28 +2089,32 @@ class BillTrackingModel:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, ?, ?, ?, GETDATE(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?, ?)
         """, [new_bill_id, bill_type_id, fund_id, anc_id, safe_str(loc_id, 20), fin_id, sector_id, ddo_id, soe_id,
               remarks, sub_voucher, manual_no, bill_dt, net_amt, gross_amt, tax_amt, uid, auto_no, is_submit,
-              is_temp_adv, is_ext, auditor_id, accorded, vide_dt, vide_no, in_favour, is_bank_scroll,
+              is_temp_adv, is_ext, auditor_raw, accorded, vide_dt, vide_no, in_favour, is_bank_scroll,
               bill_ddo_id, bill_dept_id, bill_sec_id, prov_id, place_sup, page_no])
         bill_id = new_bill_id
-        if bill_id and soe_id:
-            DB.execute("INSERT INTO Acct_BillBudgetHead_Trn (fk_billid, fk_budgetheadid, Amount, Is_CalCulate) VALUES (?, ?, ?, 1)", [bill_id, soe_id, gross_amt])
-        if bill_id and party_id:
-            DB.execute("""
-                INSERT INTO Acct_Fvc_Bill (fk_billId, fk_partyId, Description, FarmBillNo, FarmBillDate, Amount, InFavourOf)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, [bill_id, party_id, remarks or 'Bill Details', firm_bill_no, firm_bill_dt, gross_amt, in_favour])
-        return True, f"Bill saved successfully. Bill No: {auto_no}", bill_id
+        if bill_id:
+            _persist_children(bill_id)
+        if bill_id and is_submit:
+            steps = BillTrackingModel._resolve_bill_hierarchy_steps(wf_ddo_id, sector_id, bill_type_id, bool(is_ext), auditor_raw, loc_id)
+            if steps:
+                BillTrackingModel._seed_bill_step(bill_id, steps[0])
+        return True, f"Bill {'saved & submitted' if is_submit else 'saved'} successfully. Bill No: {auto_no}", bill_id
 
     @staticmethod
-    def delete_bill(bill_id):
+    def delete_bill(bill_id, user_id=None, default_ddo_id='', is_admin=False):
         bid = safe_str(bill_id, 40)
         if not bid:
             return False, 'Invalid Bill ID.'
+        if user_id and not BillTrackingModel.can_user_access_bill(bid, user_id, default_ddo_id=default_ddo_id, is_admin=is_admin):
+            return False, 'Unauthorized: You cannot delete another department bill.'
         row = DB.fetch_one("SELECT ISNULL(IsBillSubmit, 0) AS sub, ISNULL(IsFinalApproved, 0) AS fin FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
         if not row:
             return False, 'Bill not found.'
         if row['fin'] or row['sub']:
             return False, 'Cannot delete a submitted or approved bill. Undo Submit first.'
+        DB.execute("DELETE FROM Acct_BillApproval_Detail WHERE fk_billId = ?", [bid])
+        DB.execute("DELETE FROM Acct_AuditorApproval_Details WHERE Fk_BillId = ?", [bid])
+        DB.execute("DELETE FROM Acct_PayCellApproval_Details WHERE Fk_BillId = ?", [bid])
         DB.execute("DELETE FROM Acct_Bill_Mst_Tax WHERE fk_billId = ?", [bid])
         DB.execute("DELETE FROM Acct_Fvc_Bill WHERE fk_billId = ?", [bid])
         DB.execute("DELETE FROM Acct_BillBudgetHead_Trn WHERE fk_billid = ?", [bid])
@@ -1749,10 +2122,12 @@ class BillTrackingModel:
         return True, 'Bill deleted successfully.'
 
     @staticmethod
-    def undo_submit_bill(bill_id):
+    def undo_submit_bill(bill_id, user_id=None, default_ddo_id='', is_admin=False):
         bid = safe_str(bill_id, 40)
         if not bid:
             return False, 'Invalid Bill ID.'
+        if user_id and not BillTrackingModel.can_user_access_bill(bid, user_id, default_ddo_id=default_ddo_id, is_admin=is_admin):
+            return False, 'Unauthorized: You cannot undo submit on another department bill.'
         row = DB.fetch_one("SELECT ISNULL(IsBillSubmit, 0) AS sub, ISNULL(IsFinalApproved, 0) AS fin, ISNULL(IsSenttoAcc, 0) AS acc FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
         if not row:
             return False, 'Bill not found.'
@@ -1760,7 +2135,17 @@ class BillTrackingModel:
             return False, 'Cannot undo submit on an already approved or accounts-posted bill.'
         if not row['sub']:
             return False, 'Bill is not currently submitted.'
+        has_acted = (
+            DB.fetch_scalar("SELECT TOP 1 1 FROM Acct_BillApproval_Detail WHERE fk_billId = ? AND ApprovedStatus IN ('A', 'R')", [bid])
+            or DB.fetch_scalar("SELECT TOP 1 1 FROM Acct_AuditorApproval_Details WHERE Fk_BillId = ? AND BillStatus IN ('A', 'R')", [bid])
+            or DB.fetch_scalar("SELECT TOP 1 1 FROM Acct_PayCellApproval_Details WHERE Fk_BillId = ? AND BillStatus IN ('A', 'R')", [bid])
+        )
+        if has_acted:
+            return False, 'Cannot undo submit after an approver or auditor has already acted on this bill.'
         DB.execute("UPDATE Acct_Bill_Master SET IsBillSubmit = 0 WHERE Pk_BillId = ?", [bid])
+        DB.execute("DELETE FROM Acct_BillApproval_Detail WHERE fk_billId = ? AND ApprovedStatus = 'P'", [bid])
+        DB.execute("DELETE FROM Acct_AuditorApproval_Details WHERE Fk_BillId = ? AND BillStatus = 'P'", [bid])
+        DB.execute("DELETE FROM Acct_PayCellApproval_Details WHERE Fk_BillId = ? AND BillStatus = 'P'", [bid])
         return True, 'Bill submission undone successfully.'
 
     @staticmethod
@@ -2921,6 +3306,14 @@ class BillTrackingModel:
     # ------------------------------------------------------------------
     @staticmethod
     def get_reject_reasons():
+        rows = DB.fetch_all("""
+            SELECT pk_id AS id, LTRIM(RTRIM(DescriptionEnglish)) AS name
+            FROM Acct_Reject_Reason
+            WHERE ISNULL(LTRIM(RTRIM(DescriptionEnglish)), '') <> ''
+            ORDER BY pk_id ASC
+        """)
+        if rows:
+            return [r['name'] for r in rows]
         return [
             'In Complete Information',
             'Totals are Incorrect',
@@ -2929,52 +3322,315 @@ class BillTrackingModel:
             'Bill is not in prescribed Format',
             'Wrong DDO Bill No',
             'Budget Insufficient',
-            'Supporting Vouchers Not Attached',
         ]
 
     @staticmethod
-    def get_approval_bills_paginated(filters, stage='bills', page=1, per_page=10):
+    def get_approval_ddos(user_id=None, is_admin=False):
+        """Return DDOs mapped to the user's Approval Levels (e.g., 51 for RSA_HAU, 1 for HOD_MATH)."""
+        if is_admin or not user_id:
+            return BillTrackingModel.get_ddos()
+        rows = DB.fetch_all("""
+            SELECT DISTINCT D.pk_ddoid AS id,
+                   CASE WHEN ISNULL(D.Code, '') <> '' THEN '[' + LTRIM(RTRIM(D.Code)) + '] ' + D.Description ELSE D.Description END AS name,
+                   D.Description AS short_name
+            FROM Acct_ApprovalLevel_UserMapping UM
+            INNER JOIN Acct_ApprovalLevel_Master AM ON UM.Fk_appId = AM.Pk_Id
+            INNER JOIN DDO_Mst D ON AM.Fk_ddoId = D.pk_ddoid
+            WHERE UM.Fk_UserId = ? AND ISNULL(UM.IsActive, 1) = 1 AND ISNULL(AM.IsActive, 1) = 1
+            ORDER BY D.Description ASC
+        """, [safe_str(user_id, 25)])
+        return rows if rows else BillTrackingModel.get_ddos()
+
+    @staticmethod
+    def get_approval_bill_types(ddo_id='', sector_id='', user_id=None, is_admin=False):
+        """Return Bill Types mapped to the user's Approval Levels for DDO/Sub-Department (exact live cascade)."""
+        if is_admin or not user_id:
+            return BillTrackingModel.get_bill_types(True)
+        where = (
+            "WHERE ISNULL(A.IsActive, 1) = 1 "
+            "AND EXISTS (SELECT 1 FROM Acct_ApprovalLevel_UserMapping UM "
+            "            WHERE UM.Fk_appId = A.Pk_Id AND UM.Fk_UserId = ? AND ISNULL(UM.IsActive, 1) = 1)"
+        )
+        params = [safe_str(user_id, 25)]
+        if ddo_id:
+            where += " AND A.Fk_ddoId = ?"
+            params.append(safe_str(ddo_id, 25))
+        if sector_id:
+            where += " AND ISNULL(A.Fk_sectorId, 1) = ?"
+            params.append(safe_int(sector_id, 1))
+        rows = DB.fetch_all(f"""
+            SELECT DISTINCT BT.pk_billTypeId AS id, BT.Billtype AS name
+            FROM Acct_ApprovalLevel_Master A
+            INNER JOIN Acct_BillType_Mst BT ON A.Fk_billTypeId = BT.pk_billTypeId
+            {where}
+            ORDER BY BT.Billtype ASC
+        """, params)
+        if not rows and sector_id:
+            # Live Acct_Approve_SentBills populates user's mapped Bill Types across their DDO even if sector differs
+            rows = DB.fetch_all("""
+                SELECT DISTINCT BT.pk_billTypeId AS id, BT.Billtype AS name
+                FROM Acct_ApprovalLevel_Master A
+                INNER JOIN Acct_BillType_Mst BT ON A.Fk_billTypeId = BT.pk_billTypeId
+                WHERE ISNULL(A.IsActive, 1) = 1
+                  AND EXISTS (SELECT 1 FROM Acct_ApprovalLevel_UserMapping UM
+                              WHERE UM.Fk_appId = A.Pk_Id AND UM.Fk_UserId = ? AND ISNULL(UM.IsActive, 1) = 1)
+                ORDER BY BT.Billtype ASC
+            """, [safe_str(user_id, 25)])
+        return rows
+
+    @staticmethod
+    def get_bill_approval_summary(bill_id, stage='bills', user_id=None, is_admin=False):
+        """Exact live 'List of Uploaded Files' + 10-field 'Bill Details' payload for Set Status panel."""
+        bid = safe_str(bill_id, 40)
+        if not bid:
+            return None
+        m = DB.fetch_one("""
+            SELECT M.Pk_BillId, M.Fk_ddoId, M.fk_APPDDOID, M.Fk_SectorId, M.Fk_BillTypeId, M.fk_locid,
+                   ISNULL(D.Description, M.Fk_ddoId) AS ddo_name,
+                   ISNULL(S.Description, '-') AS sector_name,
+                   ISNULL(F.fundtype, '') AS fund_type,
+                   CASE WHEN ISNULL(H.Headcode, '') <> '' THEN H.Headcode + '-' + ISNULL(H.HeadDescription, '') ELSE ISNULL(H.HeadDescription, '') END AS scheme_name,
+                   ISNULL(BH.Description, '') AS soe_name,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   ISNULL(M.AutogenerateBillNo, M.ManualBillNo) AS bill_no,
+                   ISNULL(M.BillAmount, 0) AS net_amt,
+                   ISNULL(M.GrossBillAmount, M.BillAmount) AS gross_amt,
+                   ISNULL(M.IsExternalAuditor, 0) AS is_ext,
+                   ISNULL(M.IsSenttoAcc, 0) AS is_sent_acct,
+                   CONVERT(VARCHAR(10), M.SentToAccDate, 103) AS sent_acct_date,
+                   ISNULL(M.scroll_no, '') AS scroll_no,
+                   ISNULL(M.InFavourOf, '') AS in_favour_of,
+                   ISNULL(M.Remarks, '') AS bill_remarks,
+                   M.AuditorId
+            FROM Acct_Bill_Master M
+            LEFT JOIN DDO_Mst D ON M.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN BMS_Sector_Mst S ON M.Fk_SectorId = S.Pk_SectorId
+            LEFT JOIN fundtype_master F ON M.Fk_FundId = F.pk_fundid
+            LEFT JOIN Acct_HeadCode H ON M.Fk_Anc = H.pk_anc
+            LEFT JOIN BMS_BudgetHead_Mst BH ON M.Fk_BudgetHeadId = BH.Pk_BudgetHeadId
+            LEFT JOIN Acct_BillType_Mst BT ON M.Fk_BillTypeId = BT.pk_billTypeId
+            WHERE M.Pk_BillId = ?
+        """, [bid])
+        if not m:
+            return None
+        # Collect ALL SOEs via Acct_BillBudgetHead_Trn (e.g. Salary bills have (Pay), (DA), (CPF/GPF/NPS))
+        soe_rows = DB.fetch_all("""
+            SELECT DISTINCT LTRIM(RTRIM(BH.Description)) AS soe
+            FROM Acct_BillBudgetHead_Trn T
+            INNER JOIN BMS_BudgetHead_Mst BH ON T.fk_budgetheadid = BH.Pk_BudgetHeadId
+            WHERE T.fk_billid = ? AND ISNULL(LTRIM(RTRIM(BH.Description)), '') <> ''
+            ORDER BY soe ASC
+        """, [bid])
+        soe_list = [r['soe'] for r in soe_rows]
+        if not soe_list and m['soe_name']:
+            soe_list = [m['soe_name'].strip()]
+        soe_str = ', '.join(f"({x})" for x in soe_list)
+        # Party names from Acct_Fvc_Bill or InFavourOf fallback
+        parties = [r['pname'] for r in DB.fetch_all("""
+            SELECT DISTINCT ISNULL(P.[Party Name], '') AS pname
+            FROM Acct_Fvc_Bill FB
+            INNER JOIN Acct_Party_Mst P ON FB.fk_partyId = P.pk_partyid
+            WHERE FB.fk_billId = ? AND ISNULL(P.[Party Name], '') <> ''
+        """, [bid])]
+        party_str = '(' + ', '.join(parties) + ')' if parties else (m['in_favour_of'] or '')
+        # Current user's / stage's approval row status, level label, remarks
+        uid = safe_str(user_id, 25)
+        st_code, st_remarks, lvl_label, cur_app_id = 'P', '', '', None
+        if stage in ('bills', 'rsa'):
+            ap_row = None
+            if uid and not is_admin:
+                ap_row = DB.fetch_one("""
+                    SELECT TOP 1 AD.fk_appId, AD.ApprovedStatus, ISNULL(AD.ApprovedRemark, '') AS rem,
+                           CAST(AM.LevelOrder AS VARCHAR(5)) + '/' + ISNULL(AM.LevelName, '') AS lvl
+                    FROM Acct_BillApproval_Detail AD
+                    LEFT JOIN Acct_ApprovalLevel_Master AM ON AD.fk_appId = AM.Pk_Id
+                    WHERE AD.fk_billId = ?
+                      AND (EXISTS (SELECT 1 FROM Acct_ApprovalLevel_UserMapping UM WHERE UM.Fk_appId = AD.fk_appId AND UM.Fk_UserId = ? AND ISNULL(UM.IsActive, 1) = 1)
+                           OR AD.fk_userId = ?)
+                    ORDER BY CASE WHEN AD.ApprovedStatus = 'P' THEN 0 ELSE 1 END, AD.pkId DESC
+                """, [bid, uid, uid])
+            if not ap_row:
+                ap_row = DB.fetch_one("""
+                    SELECT TOP 1 AD.fk_appId, AD.ApprovedStatus, ISNULL(AD.ApprovedRemark, '') AS rem,
+                           CAST(AM.LevelOrder AS VARCHAR(5)) + '/' + ISNULL(AM.LevelName, '') AS lvl
+                    FROM Acct_BillApproval_Detail AD
+                    LEFT JOIN Acct_ApprovalLevel_Master AM ON AD.fk_appId = AM.Pk_Id
+                    WHERE AD.fk_billId = ?
+                    ORDER BY CASE WHEN AD.ApprovedStatus = 'P' THEN 0 ELSE 1 END, AD.pkId DESC
+                """, [bid])
+            if ap_row:
+                cur_app_id = ap_row.get('fk_appId')
+                st_code = (ap_row.get('ApprovedStatus') or 'P').strip().upper()[:1]
+                st_remarks = ap_row.get('rem') or ''
+                lvl_label = ap_row.get('lvl') or ''
+        elif stage in ('internal', 'external'):
+            at = 'E' if stage == 'external' else 'I'
+            au = DB.fetch_one("""
+                SELECT TOP 1 AU.BillStatus, ISNULL(AU.Auditor_Remarks, '') AS rem, ISNULL(AM.LevelName, '') AS lvl
+                FROM Acct_AuditorApproval_Details AU
+                INNER JOIN Acct_Auditor_Mst AM ON AU.Fk_AuditorId = AM.Pk_auditorId
+                WHERE AU.Fk_BillId = ? AND AM.AuditorType = ?
+                ORDER BY CASE WHEN AU.BillStatus = 'P' THEN 0 ELSE 1 END, AU.Pk_Id DESC
+            """, [bid, at])
+            if au:
+                st_code = (au.get('BillStatus') or 'P').strip().upper()[:1]
+                st_remarks = au.get('rem') or ''
+                lvl_label = au.get('lvl') or ''
+        elif stage == 'paycell':
+            pc = DB.fetch_one("""
+                SELECT TOP 1 PC.BillStatus, ISNULL(PC.Remarks, '') AS rem, ISNULL(PM.LevelName, 'Pay Cell') AS lvl
+                FROM Acct_PayCellApproval_Details PC
+                LEFT JOIN Acct_PayCell_Mst PM ON PC.fk_PayId = PM.Pk_PayId
+                WHERE PC.Fk_BillId = ?
+                ORDER BY CASE WHEN PC.BillStatus = 'P' THEN 0 ELSE 1 END, PC.Pk_Id DESC
+            """, [bid])
+            if pc:
+                st_code = (pc.get('BillStatus') or 'P').strip().upper()[:1]
+                st_remarks = pc.get('rem') or ''
+                lvl_label = pc.get('lvl') or 'Pay Cell'
+
+        # Auditor display string matching live
+        aud_name = ''
+        if m.get('AuditorId'):
+            ar = DB.fetch_one("""
+                SELECT TOP 1 ISNULL(U.loginname, '') AS uname, ISNULL(A.LevelName, '') AS lvl
+                FROM Acct_Auditor_Mst A
+                LEFT JOIN UM_Users_Mst U ON A.Fk_userId = U.pk_userId
+                WHERE A.Fk_userId = ? OR CAST(A.Pk_auditorId AS VARCHAR(20)) = ?
+            """, [safe_str(m['AuditorId'], 30), safe_str(m['AuditorId'], 30)])
+            if ar:
+                aud_name = f"{ar['uname']} ({ar['lvl']}) ({'External' if m['is_ext'] else 'Internal'})"
+        if not aud_name:
+            aud_name = 'External' if m['is_ext'] else 'Internal'
+
+        # Uploaded files from Acct_Bill_FileUpload_Dtls
+        files = DB.fetch_all("""
+            SELECT Pk_FileId AS id, ISNULL(Files_Name, Files_Unique_Name) AS name
+            FROM Acct_Bill_FileUpload_Dtls
+            WHERE Fk_BillId = ?
+            ORDER BY Pk_FileId ASC
+        """, [bid])
+        # Check if this stage is the final approval level (shows Bill Receipt No + Send To Account on live!)
+        is_final_level = False
+        if stage in ('bills', 'rsa') and cur_app_id:
+            eff_ddo = m.get('fk_APPDDOID') or m['Fk_ddoId']
+            steps = BillTrackingModel._resolve_bill_hierarchy_steps(
+                eff_ddo, m['Fk_SectorId'], m['Fk_BillTypeId'],
+                bool(m.get('is_ext')), m.get('AuditorId'), m.get('fk_locid') or '',
+            )
+            for s in steps:
+                if s['kind'] == 'app' and int(s['ref_id']) == int(cur_app_id) and s.get('is_sent_to_acct'):
+                    is_final_level = True
+                    break
+
+        return {
+            'bill_id': bid,
+            'ddo_name': m['ddo_name'],
+            'sector_name': m['sector_name'],
+            'fund_type': m['fund_type'],
+            'scheme_name': m['scheme_name'],
+            'soe_name': soe_str,
+            'bill_type': m['bill_type'],
+            'bill_no': m['bill_no'],
+            'level_label': lvl_label,
+            'party_name': party_str,
+            'net_amt': f"{float(m['net_amt'] or 0):.2f}",
+            'auditor_label': aud_name,
+            'status_code': st_code,
+            'remarks': st_remarks,
+            'is_editable': (st_code == 'P'),
+            'is_final_level': is_final_level,
+            'is_sent_acct': bool(m.get('is_sent_acct')),
+            'sent_acct_date': m.get('sent_acct_date') or datetime.now().strftime('%d/%m/%Y'),
+            'scroll_no': m.get('scroll_no') or '',
+            'files': files,
+        }
+
+    @staticmethod
+    def get_approval_bills_paginated(filters, stage='bills', page=1, per_page=10, user_id=None, is_admin=False):
         offset = max(0, (page - 1) * per_page)
         where, params = "WHERE 1=1", []
         joins = ""
         app_dt_expr = "CONVERT(VARCHAR(10), ISNULL(M.AuditorApprovedTime, M.ModifiedTime), 103)"
+        lvl_expr = "''"
         order_by = "M.BillDate DESC, M.Pk_BillId DESC"
+        uid = safe_str(user_id, 25)
 
-        if stage == 'bills':
-            joins = " INNER JOIN Acct_BillApproval_Detail AD ON AD.fk_billId = M.Pk_BillId "
+        if stage in ('bills', 'rsa'):
+            joins = (
+                " INNER JOIN Acct_BillApproval_Detail AD ON AD.fk_billId = M.Pk_BillId "
+                " LEFT JOIN Acct_ApprovalLevel_Master AM ON AD.fk_appId = AM.Pk_Id "
+            )
             app_dt_expr = "CONVERT(VARCHAR(10), AD.ApprovalDate, 103)"
-            order_by = "M.AutogenerateBillNo ASC, M.Pk_BillId ASC"
+            lvl_expr = "ISNULL(CAST(AM.LevelOrder AS VARCHAR(5)) + '-' + ISNULL(AM.LevelName, ''), '')"
+            order_by = "M.BillDate ASC, M.AutogenerateBillNo ASC, M.Pk_BillId ASC" if stage == 'bills' else "M.BillDate DESC, M.AutogenerateBillNo ASC, M.Pk_BillId DESC"
+            st = (filters.get('status') or 'P').strip().upper()[:1]
+            where += " AND AD.ApprovedStatus = ?"
+            params.append(st)
             if filters.get('approval_level_id'):
                 where += " AND AD.fk_appId = ?"
                 params.append(safe_int(filters['approval_level_id'], 0))
-            st = (filters.get('status') or 'A').strip().upper()[:1]
-            where += " AND AD.ApprovedStatus = ?"
-            params.append(st)
+            if uid and not is_admin:
+                # Strict live scoping: approver only sees rows for their mapped Acct_ApprovalLevel_UserMapping levels (or rows they personally acted on)
+                where += (
+                    " AND (EXISTS (SELECT 1 FROM Acct_ApprovalLevel_UserMapping UM "
+                    "              WHERE UM.Fk_appId = AD.fk_appId AND UM.Fk_UserId = ? AND ISNULL(UM.IsActive, 1) = 1) "
+                    "      OR AD.fk_userId = ?)"
+                )
+                params.extend([uid, uid])
+            elif stage == 'rsa':
+                where += (
+                    " AND (ISNULL(AM.LevelOrder, 0) >= 3 OR UPPER(ISNULL(AM.LevelName, '')) LIKE '%RSA%' "
+                    "      OR UPPER(ISNULL(AM.LevelName, '')) LIKE '%JD%' OR UPPER(ISNULL(AM.LevelName, '')) LIKE '%GOV%' "
+                    "      OR UPPER(ISNULL(AM.LevelName, '')) LIKE '%HAU%')"
+                )
         elif stage == 'paycell':
-            joins = " INNER JOIN Acct_PayCellApproval_Details PC ON PC.Fk_BillId = M.Pk_BillId "
+            joins = (
+                " INNER JOIN Acct_PayCellApproval_Details PC ON PC.Fk_BillId = M.Pk_BillId "
+                " LEFT JOIN Acct_PayCell_Mst PM ON PC.fk_PayId = PM.Pk_PayId "
+            )
             app_dt_expr = "CONVERT(VARCHAR(10), PC.Status_Date, 103)"
-            order_by = "M.BillDate ASC, M.SNo ASC, M.Pk_BillId ASC"
+            lvl_expr = "ISNULL(PM.LevelName, 'Pay Cell')"
+            order_by = "(SELECT MAX(AD2.ApprovalDate) FROM Acct_BillApproval_Detail AD2 WHERE AD2.fk_billId = M.Pk_BillId AND AD2.ApprovedStatus = 'A') ASC, M.BillDate ASC, M.Pk_BillId ASC"
             if filters.get('pay_cell_id'):
                 where += " AND PC.fk_PayId = ?"
                 params.append(safe_int(filters['pay_cell_id'], 0))
+            elif uid and not is_admin:
+                pc_ids = BillTrackingModel.get_user_paycell_ids(uid)
+                if not pc_ids:
+                    return [], 0
+                ph = ','.join('?' for _ in pc_ids)
+                where += f" AND PC.fk_PayId IN ({ph})"
+                params.extend(pc_ids)
             st = (filters.get('status') or 'P').strip().upper()[:1]
             where += " AND PC.BillStatus = ?"
             params.append(st)
         else:
-            if stage == 'external':
-                where += " AND ISNULL(M.IsExternalAuditor, 0) = 1"
-            else:
-                where += " AND ISNULL(M.IsExternalAuditor, 0) = 0"
+            # Exact live Acct_Internal_Auditor.aspx ('internal', AuditorType='I') & Acct_External_Auditor.aspx ('external', AuditorType='E')
+            aud_type = 'E' if stage == 'external' else 'I'
+            joins = (
+                " INNER JOIN Acct_AuditorApproval_Details AU ON AU.Fk_BillId = M.Pk_BillId "
+                " INNER JOIN Acct_Auditor_Mst AM ON AU.Fk_AuditorId = AM.Pk_auditorId "
+            )
+            app_dt_expr = "CONVERT(VARCHAR(10), AU.Status_Date, 103)"
+            lvl_expr = "ISNULL(AM.LevelName, '')"
+            order_by = "M.AutogenerateBillNo ASC, M.BillDate ASC, M.Pk_BillId ASC"
+            where += " AND AM.AuditorType = ?"
+            params.append(aud_type)
+            if uid and not is_admin:
+                aud_ids = BillTrackingModel.get_user_auditor_ids(uid, aud_type)
+                if not aud_ids:
+                    return [], 0
+                ph = ','.join('?' for _ in aud_ids)
+                where += f" AND AU.Fk_AuditorId IN ({ph})"
+                params.extend(aud_ids)
             st = (filters.get('status') or 'P').strip().upper()[:1]
-            if st == 'A':
-                where += " AND M.AuditorStatus = 'A'"
-            elif st == 'R':
-                where += " AND (M.AuditorStatus = 'R' OR ISNULL(M.IsReject, 0) = 1)"
-            elif st == 'T':
-                where += " AND M.AuditorStatus = 'T'"
-            else:
-                where += " AND ISNULL(M.IsBillSubmit, 0) = 1 AND ISNULL(M.AuditorStatus, 'P') IN ('', 'P') AND ISNULL(M.IsReject, 0) = 0"
+            where += " AND AU.BillStatus = ?"
+            params.append(st)
 
+        if filters.get('fin_id'):
+            where += " AND M.Fk_FinId = ?"
+            params.append(filters['fin_id'])
         if filters.get('ddo_id'):
             where += " AND (M.Fk_ddoId = ? OR M.fk_APPDDOID = ?)"
             params.extend([filters['ddo_id'], filters['ddo_id']])
@@ -3030,16 +3686,35 @@ class BillTrackingModel:
                    CONVERT(VARCHAR(10), ISNULL(M.CreateBillDate, M.CreatedTime), 103) AS create_date,
                    CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
                    {app_dt_expr} AS approved_date,
+                   {lvl_expr} AS level_name,
                    ISNULL(M.AutogenerateBillNo, '') AS bill_no,
                    ISNULL(M.ManualBillNo, '') AS manual_bill_no,
+                   M.Fk_BillTypeId AS bill_type_id,
                    ISNULL(BT.Billtype, '') AS bill_type,
+                   ISNULL(M.IsBankScroll, 0) AS is_bank_scroll,
+                   ISNULL(
+                       (SELECT TOP 1 '(' + P.[Party Name] + ')'
+                        FROM Acct_Fvc_Bill FB INNER JOIN Acct_Party_Mst P ON FB.fk_partyId = P.pk_partyid
+                        WHERE FB.fk_billId = M.Pk_BillId AND ISNULL(P.[Party Name], '') <> ''),
+                       ISNULL(
+                           (SELECT TOP 1 '(' + P.[Party Name] + ')'
+                            FROM Acct_DeductionBillParty_Mapp DM INNER JOIN Acct_Party_Mst P ON DM.fk_partyid = P.pk_partyid
+                            WHERE DM.fk_Billid = M.Pk_BillId AND ISNULL(P.[Party Name], '') <> ''),
+                           CASE WHEN ISNULL(M.InFavourOf, '') <> '' THEN '(' + M.InFavourOf + ')' ELSE '' END
+                       )
+                   ) AS party_name,
                    ISNULL(D.Description, M.Fk_ddoId) AS ddo_name,
+                   ISNULL(D2.Description, ISNULL(D.Description, M.Fk_ddoId)) AS sal_ddo_name,
+                   ISNULL((SELECT TOP 1 CONVERT(VARCHAR(20), AD3.ApprovalDate, 100) FROM Acct_BillApproval_Detail AD3 WHERE AD3.fk_billId = M.Pk_BillId AND AD3.ApprovedStatus = 'A' ORDER BY AD3.ApprovalDate DESC), '') AS rao_sub_date,
+                   ISNULL(S.Description, '-') AS sector_name,
                    ISNULL(M.GrossBillAmount, M.BillAmount) AS gross_amt,
                    ISNULL(M.BillAmount, 0) AS net_amt
             FROM Acct_Bill_Master M
             {joins}
             LEFT JOIN Acct_BillType_Mst BT ON M.Fk_BillTypeId = BT.pk_billTypeId
             LEFT JOIN DDO_Mst D ON M.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN DDO_Mst D2 ON M.fk_APPDDOID = D2.pk_ddoid
+            LEFT JOIN BMS_Sector_Mst S ON M.Fk_SectorId = S.Pk_SectorId
             {where}
             ORDER BY {order_by}
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
@@ -3047,53 +3722,178 @@ class BillTrackingModel:
         return rows, int(total)
 
     @staticmethod
-    def approve_bill(bill_id, stage, status, remarks, user_id, send_to_acct=False):
+    def _advance_bill_after_step(bill_row, cur_kind, cur_ref_id, force_send_acct=False, scroll_no='', send_acct_date=None):
+        """Advance a bill to the next step in Acct_BillApproval_Hierarchy / Acct_ApprovalLevel_Master, or mark Sent to Accounts."""
+        bid = bill_row['Pk_BillId']
+        eff_ddo = bill_row.get('fk_APPDDOID') or bill_row['Fk_ddoId']
+        steps = BillTrackingModel._resolve_bill_hierarchy_steps(
+            eff_ddo, bill_row['Fk_SectorId'], bill_row['Fk_BillTypeId'],
+            bool(bill_row.get('IsExternalAuditor')), bill_row.get('AuditorId'), bill_row.get('fk_locid') or '',
+        )
+        cur_idx = -1
+        for i, s in enumerate(steps):
+            if s['kind'] == cur_kind and int(s['ref_id']) == int(cur_ref_id or 0):
+                cur_idx = i
+                break
+        if cur_idx == -1:
+            # Fallback match by kind only if ref_id differed (e.g. admin acting on behalf of a level)
+            for i, s in enumerate(steps):
+                if s['kind'] == cur_kind:
+                    cur_idx = i
+                    break
+
+        next_step = steps[cur_idx + 1] if (cur_idx >= 0 and cur_idx + 1 < len(steps)) else None
+        cur_marks_acct = (cur_idx >= 0 and steps[cur_idx].get('is_sent_to_acct'))
+        if next_step:
+            BillTrackingModel._seed_bill_step(bid, next_step)
+        if force_send_acct or cur_marks_acct or not next_step:
+            dt_iso = safe_date_iso(send_acct_date)
+            sc = safe_str(scroll_no, 30)
+            if dt_iso:
+                DB.execute(
+                    "UPDATE Acct_Bill_Master SET IsSenttoAcc = 1, SentToAccDate = ?, scroll_no = CASE WHEN ? <> '' THEN ? ELSE scroll_no END, IsReject = 0 WHERE Pk_BillId = ?",
+                    [dt_iso, sc, sc, bid],
+                )
+            else:
+                DB.execute(
+                    "UPDATE Acct_Bill_Master SET IsSenttoAcc = 1, SentToAccDate = ISNULL(SentToAccDate, GETDATE()), scroll_no = CASE WHEN ? <> '' THEN ? ELSE scroll_no END, IsReject = 0 WHERE Pk_BillId = ?",
+                    [sc, sc, bid],
+                )
+            if not next_step:
+                DB.execute("UPDATE Acct_Bill_Master SET IsFinalApproved = 1, isapproved = 1, approvedstatus = 'A' WHERE Pk_BillId = ?", [bid])
+        return next_step
+
+    @staticmethod
+    def approve_bill(bill_id, stage, status, remarks, user_id, send_to_acct=False, default_ddo_id='', is_admin=False, reject_reasons=None, scroll_no='', send_acct_date=None):
         bid = safe_str(bill_id, 40)
         if not bid:
             return False, 'warning', 'Invalid Bill ID.'
-        st = (safe_str(status, 2) or 'A').upper()[:1]
-        if st not in ('A', 'R', 'P'):
-            st = 'A'
-        rem = safe_str(remarks, 300)
         uid = safe_str(user_id, 25)
-        bill = DB.fetch_one("SELECT Pk_BillId, ISNULL(IsFinalApproved, 0) AS fin, ISNULL(IsReject, 0) AS rej, ISNULL(IsSenttoAcc, 0) AS sent FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
+        if not BillTrackingModel.can_user_access_bill(bid, uid, default_ddo_id=default_ddo_id, is_admin=is_admin):
+            return False, 'danger', 'Unauthorized: You do not have permission to act on this bill.'
+        st = (safe_str(status, 2) or 'A').upper()[:1]
+        if st not in ('A', 'R', 'P', 'T'):
+            st = 'A'
+        rem_parts = [safe_str(remarks, 250)] if remarks else []
+        if reject_reasons:
+            rem_parts.extend([safe_str(x, 120) for x in reject_reasons if x])
+        rem = '; '.join([p for p in rem_parts if p])[:300]
+
+        bill = DB.fetch_one("""
+            SELECT Pk_BillId, Fk_ddoId, fk_APPDDOID, Fk_SectorId, Fk_BillTypeId, fk_locid, AuditorId,
+                   ISNULL(IsExternalAuditor, 0) AS IsExternalAuditor,
+                   ISNULL(IsFinalApproved, 0) AS fin, ISNULL(IsReject, 0) AS rej, ISNULL(IsSenttoAcc, 0) AS sent
+            FROM Acct_Bill_Master WHERE Pk_BillId = ?
+        """, [bid])
         if not bill:
             return False, 'warning', 'Bill not found.'
-        if st == 'A' and bill['fin'] and stage != 'paycell':
-            return False, 'warning', 'This bill is already finally approved.'
         if st == 'R' and bill['rej']:
             return False, 'warning', 'This bill is already marked as Objection/Rejected.'
 
         if stage == 'paycell':
-            DB.execute("""
-                INSERT INTO Acct_PayCellApproval_Details (Fk_BillId, BillStatus, Remarks, Status_Date, fk_PayId)
-                VALUES (?, ?, ?, GETDATE(), (SELECT TOP 1 Pk_PayId FROM Acct_PayCell_Mst WHERE ISNULL(IsActive, 1) = 1))
-            """, [bid, st, rem])
-            if send_to_acct or st == 'A':
-                DB.execute("UPDATE Acct_Bill_Master SET IsSenttoAcc = 1, SentToAccDate = GETDATE(), IsFinalApproved = 1, IsReject = 0 WHERE Pk_BillId = ?", [bid])
-            elif st == 'R':
-                DB.execute("UPDATE Acct_Bill_Master SET IsReject = 1, Remarks = ? WHERE Pk_BillId = ?", [rem, bid])
-            return True, 'success', f"Pay Cell action ({'Approved & Sent to Accounts' if st == 'A' else 'Objection'}) saved for Bill #{bid}."
+            pc_ids = BillTrackingModel.get_user_paycell_ids(uid) if not is_admin else []
+            if not is_admin and not pc_ids:
+                return False, 'danger', 'Unauthorized: You are not assigned to Pay Cell.'
+            pend = DB.fetch_one("""
+                SELECT TOP 1 Pk_Id, fk_PayId FROM Acct_PayCellApproval_Details
+                WHERE Fk_BillId = ? AND BillStatus = 'P'
+                ORDER BY Pk_Id ASC
+            """, [bid])
+            pay_id = pend['fk_PayId'] if pend else (pc_ids[0] if pc_ids else (DB.fetch_scalar("SELECT TOP 1 Pk_PayId FROM Acct_PayCell_Mst WHERE ISNULL(IsActive, 1) = 1") or 1))
+            if pend:
+                DB.execute("UPDATE Acct_PayCellApproval_Details SET BillStatus = ?, Remarks = ?, Status_Date = GETDATE() WHERE Pk_Id = ?", [st, rem, pend['Pk_Id']])
+            else:
+                DB.execute("INSERT INTO Acct_PayCellApproval_Details (Fk_BillId, BillStatus, Remarks, Status_Date, fk_PayId) VALUES (?, ?, ?, GETDATE(), ?)", [bid, st, rem, pay_id])
+            if st == 'A':
+                nxt = BillTrackingModel._advance_bill_after_step(bill, 'paycell', pay_id, force_send_acct=send_to_acct, scroll_no=scroll_no, send_acct_date=send_acct_date)
+                return True, 'success', f"Pay Cell approved Bill #{bid}" + (" & forwarded to next stage." if nxt else " & Sent to Accounts.")
+            if st == 'R':
+                DB.execute("UPDATE Acct_Bill_Master SET IsReject = 1, Remarks = ? WHERE Pk_BillId = ?", [rem or bill.get('Remarks'), bid])
+                if reject_reasons:
+                    for rsn in reject_reasons:
+                        rid = DB.fetch_scalar("SELECT TOP 1 pk_id FROM Acct_Reject_Reason WHERE LTRIM(RTRIM(DescriptionEnglish)) = ?", [safe_str(rsn, 200)])
+                        if rid:
+                            DB.execute("INSERT INTO Acct_BillApproval_RejectReasons (fk_rejectReasonId, fk_billId) VALUES (?, ?)", [int(rid), bid])
+                return True, 'success', f"Pay Cell Objection recorded for Bill #{bid}."
+            return True, 'success', f"Pay Cell status updated to Pending for Bill #{bid}."
 
-        if stage in ('internal', 'rsa', 'external'):
-            DB.execute("""
-                INSERT INTO Acct_AuditorApproval_Details (Fk_BillId, BillStatus, Auditor_Remarks, Status_Date)
-                VALUES (?, ?, ?, GETDATE())
-            """, [bid, st, rem])
-            DB.execute("UPDATE Acct_Bill_Master SET AuditorStatus = ?, AuditorRemarks = ?, AuditorApprovedTime = GETDATE(), IsReject = ? WHERE Pk_BillId = ?",
-                       [st, rem, 1 if st == 'R' else 0, bid])
-            return True, 'success', f"Auditor status ({'Approved' if st == 'A' else 'Objection'}) updated for Bill #{bid}."
+        if stage in ('internal', 'external'):
+            aud_type = 'E' if stage == 'external' else 'I'
+            aud_ids = BillTrackingModel.get_user_auditor_ids(uid, aud_type) if not is_admin else []
+            if not is_admin and not aud_ids:
+                return False, 'danger', f"Unauthorized: You are not assigned as an {'External' if aud_type == 'E' else 'Internal'} Auditor."
+            if aud_ids:
+                ph = ','.join('?' for _ in aud_ids)
+                pend = DB.fetch_one(f"SELECT TOP 1 Pk_Id, Fk_AuditorId FROM Acct_AuditorApproval_Details WHERE Fk_BillId = ? AND BillStatus = 'P' AND Fk_AuditorId IN ({ph}) ORDER BY Pk_Id ASC", [bid] + aud_ids)
+            else:
+                pend = DB.fetch_one("""
+                    SELECT TOP 1 AU.Pk_Id, AU.Fk_AuditorId
+                    FROM Acct_AuditorApproval_Details AU
+                    INNER JOIN Acct_Auditor_Mst AM ON AU.Fk_AuditorId = AM.Pk_auditorId
+                    WHERE AU.Fk_BillId = ? AND AU.BillStatus = 'P' AND AM.AuditorType = ?
+                    ORDER BY AU.Pk_Id ASC
+                """, [bid, aud_type])
+            aud_id = pend['Fk_AuditorId'] if pend else (aud_ids[0] if aud_ids else DB.fetch_scalar("SELECT TOP 1 Pk_auditorId FROM Acct_Auditor_Mst WHERE AuditorType = ? AND ISNULL(IsActive, 1) = 1", [aud_type]))
+            if pend:
+                DB.execute("UPDATE Acct_AuditorApproval_Details SET BillStatus = ?, Auditor_Remarks = ?, Status_Date = GETDATE() WHERE Pk_Id = ?", [st, rem, pend['Pk_Id']])
+            else:
+                DB.execute("INSERT INTO Acct_AuditorApproval_Details (Fk_BillId, BillStatus, Auditor_Remarks, Status_Date, Fk_AuditorId) VALUES (?, ?, ?, GETDATE(), ?)", [bid, st, rem, aud_id])
+            DB.execute("UPDATE Acct_Bill_Master SET AuditorStatus = ?, AuditorRemarks = ?, AuditorId = ?, AuditorApprovedTime = GETDATE(), IsReject = ? WHERE Pk_BillId = ?",
+                       [st, rem, uid, 1 if st == 'R' else 0, bid])
+            if st == 'T':
+                # Transfer Auditor -> Any target Auditor (Internal or External, exact live pnlAuditor behavior)
+                chosen_aud = safe_int(reject_reasons[0], 0) if (reject_reasons and str(reject_reasons[0]).isdigit()) else 0
+                target = None
+                if chosen_aud:
+                    target = DB.fetch_one("SELECT Pk_auditorId, AuditorType FROM Acct_Auditor_Mst WHERE Pk_auditorId = ? AND ISNULL(IsActive, 1) = 1", [chosen_aud])
+                if not target:
+                    target_type = 'E' if aud_type == 'I' else 'I'
+                    target = DB.fetch_one("SELECT TOP 1 Pk_auditorId, AuditorType FROM Acct_Auditor_Mst WHERE AuditorType = ? AND ISNULL(IsActive, 1) = 1 ORDER BY Pk_auditorId ASC", [target_type])
+                if target:
+                    is_tgt_ext = 1 if (target.get('AuditorType') or '').strip().upper() == 'E' else 0
+                    DB.execute("UPDATE Acct_Bill_Master SET IsExternalAuditor = ? WHERE Pk_BillId = ?", [is_tgt_ext, bid])
+                    BillTrackingModel._seed_bill_step(bid, {'kind': 'aud', 'ref_id': int(target['Pk_auditorId']), 'is_sent_to_acct': False})
+                return True, 'success', f"Bill #{bid} transferred to selected Auditor."
+            if st == 'R' and reject_reasons:
+                for rsn in reject_reasons:
+                    rid = DB.fetch_scalar("SELECT TOP 1 pk_id FROM Acct_Reject_Reason WHERE LTRIM(RTRIM(DescriptionEnglish)) = ?", [safe_str(rsn, 200)])
+                    if rid:
+                        DB.execute("INSERT INTO Acct_BillApproval_RejectReasons (fk_rejectReasonId, fk_billId) VALUES (?, ?)", [int(rid), bid])
+            if st == 'A':
+                nxt = BillTrackingModel._advance_bill_after_step(bill, 'aud', aud_id, force_send_acct=send_to_acct)
+                return True, 'success', f"Auditor approved Bill #{bid}" + (" & forwarded to next level." if nxt else " & Sent to Accounts.")
+            return True, 'success', f"Auditor status ({'Objection' if st == 'R' else 'Pending'}) updated for Bill #{bid}."
 
-        # Standard Approval Bills
-        DB.execute("""
-            INSERT INTO Acct_BillApproval_Detail (fk_billId, ApprovedStatus, ApprovedRemark, fk_userId, ApprovalDate)
-            VALUES (?, ?, ?, ?, GETDATE())
-        """, [bid, st, rem, uid])
+        # Standard Approval Bills ('bills') & RSA/RAO_HAU/JD Auditor ('rsa') -> Acct_BillApproval_Detail
+        lvl_ids = BillTrackingModel.get_user_approval_level_ids(uid) if not is_admin else []
+        if not is_admin and not lvl_ids:
+            return False, 'danger', 'Unauthorized: You are not mapped to any Bill Approval Level.'
+        if lvl_ids:
+            ph = ','.join('?' for _ in lvl_ids)
+            pend = DB.fetch_one(f"SELECT TOP 1 pkId, fk_appId FROM Acct_BillApproval_Detail WHERE fk_billId = ? AND ApprovedStatus = 'P' AND fk_appId IN ({ph}) ORDER BY pkId ASC", [bid] + lvl_ids)
+            if not pend:
+                return False, 'warning', 'No pending approval found at your assigned level for this bill.'
+        else:
+            pend = DB.fetch_one("SELECT TOP 1 pkId, fk_appId FROM Acct_BillApproval_Detail WHERE fk_billId = ? AND ApprovedStatus = 'P' ORDER BY pkId ASC", [bid])
+
+        app_id = pend['fk_appId'] if pend else (lvl_ids[0] if lvl_ids else None)
+        if pend:
+            DB.execute(
+                "UPDATE Acct_BillApproval_Detail SET ApprovedStatus = ?, ApprovedRemark = ?, fk_userId = ?, ApprovalDate = GETDATE() WHERE pkId = ?",
+                [st, rem, uid, pend['pkId']],
+            )
+        else:
+            DB.execute(
+                "INSERT INTO Acct_BillApproval_Detail (fk_billId, fk_appId, ApprovedStatus, ApprovedRemark, fk_userId, ApprovalDate) VALUES (?, ?, ?, ?, ?, GETDATE())",
+                [bid, app_id, st, rem, uid],
+            )
         if st == 'A':
-            DB.execute("UPDATE Acct_Bill_Master SET isapproved = 1, approvedstatus = 'A', IsFinalApproved = 1, IsReject = 0 WHERE Pk_BillId = ?", [bid])
-        elif st == 'R':
+            nxt = BillTrackingModel._advance_bill_after_step(bill, 'app', app_id, force_send_acct=send_to_acct, scroll_no=scroll_no, send_acct_date=send_acct_date)
+            return True, 'success', f"Bill #{bid} Approved" + (" & forwarded to next stage." if nxt else " & Sent to Accounts.")
+        if st == 'R':
             DB.execute("UPDATE Acct_Bill_Master SET approvedstatus = 'R', IsReject = 1 WHERE Pk_BillId = ?", [bid])
-        return True, 'success', f"Bill #{bid} {'Approved' if st == 'A' else 'marked Objection'} successfully."
+            return True, 'success', f"Bill #{bid} marked Objection successfully."
+        return True, 'success', f"Bill #{bid} status updated to Pending."
 
     # ------------------------------------------------------------------
     # BILL TRACKING REPORTS (ALL 7 LIVE PAGES)
@@ -3402,8 +4202,8 @@ class BillTrackingModel:
             where += " AND M.Fk_FinId = ?"
             params.append(filters['fin_id'])
         if filters.get('ddo_id'):
-            where += " AND (M.Fk_ddoId = ? OR M.fk_APPDDOID = ?)"
-            params.extend([filters['ddo_id'], filters['ddo_id']])
+            where += " AND ISNULL(NULLIF(LTRIM(RTRIM(M.fk_APPDDOID)), ''), M.Fk_ddoId) = ?"
+            params.append(filters['ddo_id'])
         if filters.get('sector_id'):
             where += " AND M.Fk_SectorId = ?"
             params.append(safe_int(filters['sector_id'], 0))
@@ -3420,6 +4220,9 @@ class BillTrackingModel:
         if filters.get('bill_type_id'):
             where += " AND M.Fk_BillTypeId = ?"
             params.append(safe_int(filters['bill_type_id'], 0))
+        else:
+            # Live Acct_MasterBill_Report excludes child Salary Deduction bills (Fk_BillTypeId=15) unless explicitly selected
+            where += " AND M.Fk_BillTypeId <> 15"
         if filters.get('party_id'):
             where += " AND EXISTS (SELECT 1 FROM Acct_Fvc_Bill FB WHERE FB.fk_billId = M.Pk_BillId AND FB.fk_partyId = ?)"
             params.append(safe_int(filters['party_id'], 0))

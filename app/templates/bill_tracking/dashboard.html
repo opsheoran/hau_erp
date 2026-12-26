@@ -6,7 +6,7 @@
     <table class="form-table" style="margin-bottom:10px;">
       <tr>
         <td class="vtext" style="width:12%;">Department</td><td class="colon">:</td>
-        <td style="width:24%;"><select id="c1_ddo" class="dropdown w-200">{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+        <td style="width:24%;"><select id="c1_ddo" class="dropdown w-200" onchange="cascadeDashSectors('c1_ddo','c1_sec','c1_fin')">{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
         <td class="vtext" style="width:13%;">Sub-Department</td><td class="colon">:</td>
         <td style="width:20%;"><select id="c1_sec" class="dropdown w-150"><option value="">-- All --</option>{% for s in sectors %}<option value="{{ s.id }}" {% if s.id == 1 %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
         <td class="vtext" style="width:8%;">Month</td><td class="colon">:</td>
@@ -39,7 +39,7 @@
     <table class="form-table" style="margin-bottom:10px;">
       <tr>
         <td class="vtext" style="width:12%;">Department</td><td class="colon">:</td>
-        <td style="width:24%;"><select id="c2_ddo" class="dropdown w-200">{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
+        <td style="width:24%;"><select id="c2_ddo" class="dropdown w-200" onchange="cascadeDashSectors('c2_ddo','c2_sec','c2_fin')">{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}</select></td>
         <td class="vtext" style="width:13%;">Sub-Department</td><td class="colon">:</td>
         <td style="width:20%;"><select id="c2_sec" class="dropdown w-150"><option value="">-- All --</option>{% for s in sectors %}<option value="{{ s.id }}" {% if s.id == 1 %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
         <td class="vtext" style="width:10%;">Bill Type</td><td class="colon">:</td>
@@ -93,6 +93,18 @@ function renderBillProcess(d) {
     legend: { enabled: false },
     plotOptions: { column: { colorByPoint: true, colors: colors, borderRadius: 2, dataLabels: { enabled: true } } },
     series: [{ name: 'Count', data: d.counts || [] }]
+  });
+}
+
+function cascadeDashSectors(ddoId, secId, finId) {
+  const ddo = document.getElementById(ddoId)?.value || '';
+  const fin = document.getElementById(finId)?.value || '';
+  const sec = document.getElementById(secId);
+  if (!sec) return;
+  fetch('/bill_tracking/api/sectors?ddo_id=' + encodeURIComponent(ddo) + '&fin_id=' + encodeURIComponent(fin)).then(r => r.json()).then(list => {
+    sec.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- All --'; sec.appendChild(o0);
+    (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; if (String(x.id) === '1') o.selected = true; sec.appendChild(o); });
   });
 }
 

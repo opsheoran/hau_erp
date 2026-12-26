@@ -353,8 +353,11 @@
     <form method="POST" id="btBillForm" enctype="multipart/form-data">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="pk_bill_id" value="{{ em.Pk_BillId if is_bill_edit else '' }}">
       <input type="hidden" name="fin_id" value="{{ fy.id }}">
       <input type="hidden" name="bill_type_id" id="hidBtId" value="{{ default_bt_id }}">
+      <input type="hidden" name="detail_lines_json" id="hidDetailLines" value="">
+      <input type="hidden" name="ded_lines_json" id="hidDedLines" value="">
       {% if mode in ('imprest', 'security', 'income_transfer') %}<input type="hidden" name="ddo_id" value="{{ default_ddo_id }}">{% endif %}
 
       <table class="form-table" width="100%">
@@ -1126,13 +1129,13 @@
         {% elif mode == 'gst' %}
         <tr>
           <td class="vtext">IGST Amount <span class="required">*</span></td><td class="colon">:</td>
-          <td colspan="4"><input type="text" id="gst_igst" maxlength="9" value="" class="textbox w-150" readonly oninput="syncGstTotal()"></td>
+          <td colspan="4"><input type="text" id="gst_igst" maxlength="9" value="" class="textbox w-150" oninput="syncGstTotal()"></td>
         </tr>
         <tr>
           <td class="vtext">SGST Amount <span class="required">*</span></td><td class="colon">:</td>
-          <td><input type="text" id="gst_sgst" maxlength="9" value="" class="textbox w-150" readonly oninput="syncGstTotal()"></td>
+          <td><input type="text" id="gst_sgst" maxlength="9" value="" class="textbox w-150" oninput="syncGstTotal()"></td>
           <td class="vtext">CGST Amount <span class="required">*</span></td><td class="colon">:</td>
-          <td><input type="text" id="gst_cgst" maxlength="9" value="" class="textbox w-150" readonly oninput="syncGstTotal()"><input type="hidden" name="gross_amt" id="ia_amt" value="0"></td>
+          <td><input type="text" id="gst_cgst" maxlength="9" value="" class="textbox w-150" oninput="syncGstTotal()"><input type="hidden" name="gross_amt" id="ia_amt" value="0"></td>
         </tr>
         {% else %}
         <tr>
@@ -1163,8 +1166,8 @@
           <td width="34%">
             <select id="ded_type" class="dropdown w-250">
               <option value="">{{ '-- Select Deduction Type --' if mode == 'advance' else '-- Select Tax Type --' }}</option>
-              {% if mode == 'advance' %}<option value="GST">GST</option>
-              {% else %}{% for t in taxes %}<option value="{{ t.name }}">{{ t.name }}</option>{% endfor %}{% endif %}
+              {% if mode == 'advance' %}<option value="3" data-name="GST" data-pct="0">GST</option>
+              {% else %}{% for t in taxes %}<option value="{{ t.id }}" data-name="{{ t.name }}" data-pct="{{ t.pct or 0 }}">{{ t.name }}</option>{% endfor %}{% endif %}
             </select>
           </td>
           <td class="vtext" width="16%">Deduction Amount</td><td class="colon">:</td>
@@ -1335,7 +1338,7 @@
             </thead>
             <tbody>
               {% for r in rows %}
-              <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" {% if is_bill_edit and em.Pk_BillId == r.id %}style="background-color:#E4EAFF;"{% endif %}>
+              <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" style="{% if is_bill_edit and em.Pk_BillId == r.id %}background-color:#E4EAFF;{% endif %}{% if r.is_reject %}color:#c62828;{% elif r.is_final %}color:#008000;{% endif %}">
                 <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
                 <td>{{ r.bill_date }}</td>
                 <td align="left">{{ r.bill_no }}</td>
@@ -1537,29 +1540,65 @@ function syncGstTotal() {
 function addDetailLine() {
   const tb = document.querySelector('#detailLinesTbl tbody');
   if (!tb) return;
+  const catSel = document.getElementById('btPcat') || document.getElementById('ia_pcat');
+  const catTxt = catSel && catSel.selectedIndex > 0 ? catSel.options[catSel.selectedIndex].textContent : '';
   const pSel = document.getElementById('btParty') || document.getElementById('ia_party');
+  const partyId = pSel ? pSel.value : '';
   const pTxt = pSel && pSel.selectedIndex > 0 ? pSel.options[pSel.selectedIndex].textContent : 'Party';
-  const amt = parseFloat(document.getElementById('ia_amt')?.value || 0) || 0;
+  const fNo = document.getElementById('dtFirmNo')?.value || '';
+  const fDt = document.getElementById('dtFirmDt')?.value || '';
+  let igst = 0, sgst = 0, cgst = 0, amt = 0;
+  if (BT_MODE === 'gst') {
+    igst = parseFloat(document.getElementById('gst_igst')?.value || 0) || 0;
+    sgst = parseFloat(document.getElementById('gst_sgst')?.value || 0) || 0;
+    cgst = parseFloat(document.getElementById('gst_cgst')?.value || 0) || 0;
+    amt = igst + sgst + cgst;
+    syncGstTotal();
+  } else {
+    amt = parseFloat(document.getElementById('ia_amt')?.value || 0) || 0;
+  }
   if (amt <= 0) { alert('Please enter Amount > 0'); return; }
   const rem = document.getElementById('ia_rem')?.value || '';
   const tr = document.createElement('tr'); tr.className = 'item-style'; tr.align = 'center';
-  const td1 = document.createElement('td'); td1.textContent = String(tb.children.length + 1);
-  const td2 = document.createElement('td'); td2.align = 'left'; td2.textContent = pTxt;
-  const td3 = document.createElement('td'); td3.align = 'right'; td3.textContent = amt.toFixed(2);
-  const td4 = document.createElement('td'); td4.align = 'left'; td4.textContent = rem;
-  const td5 = document.createElement('td');
-  const del = document.createElement('a'); del.href = 'javascript:void(0)'; del.textContent = 'Remove'; del.onclick = () => { tr.remove(); recalcDetailTotals(); };
-  td5.appendChild(del);
-  tr.append(td1, td2, td3, td4, td5); tb.appendChild(tr);
+  tr.dataset.amt = amt.toFixed(2);
+  tr.dataset.payload = JSON.stringify({ party_id: partyId, firm_bill_no: fNo, firm_bill_date: fDt, amount: amt.toFixed(2), igst: igst.toFixed(2), sgst: sgst.toFixed(2), cgst: cgst.toFixed(2), remarks: rem });
+
+  const mk = (txt, al) => { const td = document.createElement('td'); if (al) td.align = al; td.textContent = txt; return td; };
+  const mkDel = () => {
+    const td = document.createElement('td');
+    const del = document.createElement('a'); del.href = 'javascript:void(0)'; del.textContent = 'Remove';
+    del.onclick = () => { tr.remove(); renumberDetailTable(); recalcDetailTotals(); };
+    td.appendChild(del); return td;
+  };
+  tr.appendChild(mk(String(tb.children.length + 1)));
+  if (BT_MODE === 'gst') {
+    tr.append(mk(catTxt, 'left'), mk(pTxt, 'left'), mk(igst.toFixed(2), 'right'), mk(sgst.toFixed(2), 'right'), mk(cgst.toFixed(2), 'right'), mk(rem, 'left'), mk('-'), mkDel());
+  } else if (BT_MODE === 'deduction') {
+    tr.append(mk(catTxt, 'left'), mk(pTxt, 'left'), mk(amt.toFixed(2), 'right'), mk(rem, 'left'), mk('-'), mkDel());
+  } else if (BT_MODE === 'contingent' || BT_MODE === 'imprest') {
+    tr.append(mk(catTxt, 'left'), mk(pTxt, 'left'), mk(fNo || '-', 'left'), mk(amt.toFixed(2), 'right'), mk(rem, 'left'), mkDel());
+  } else {
+    tr.append(mk(pTxt, 'left'), mk(amt.toFixed(2), 'right'), mk(rem, 'left'), mkDel());
+  }
+  tb.appendChild(tr);
   recalcDetailTotals();
 }
+function renumberDetailTable() {
+  const tb = document.querySelector('#detailLinesTbl tbody'); if (!tb) return;
+  Array.from(tb.rows).forEach((r, idx) => { if (r.cells[0]) r.cells[0].textContent = String(idx + 1); });
+}
 function clearDetailLine() {
-  const a = document.getElementById('ia_amt'), r = document.getElementById('ia_rem');
-  if (a) a.value = ''; if (r) r.value = '';
+  ['ia_amt', 'ia_rem', 'dtFirmNo', 'dtFirmDt', 'gst_igst', 'gst_sgst', 'gst_cgst'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
 }
 function recalcDetailTotals() {
   const tb = document.querySelector('#detailLinesTbl tbody'); if (!tb) return;
-  let tot = 0; Array.from(tb.rows).forEach(r => { tot += parseFloat(r.cells[2]?.textContent || 0) || 0; });
+  let tot = 0; const items = [];
+  Array.from(tb.rows).forEach(r => {
+    const a = parseFloat(r.dataset.amt || 0) || 0;
+    tot += a;
+    if (r.dataset.payload) { try { items.push(JSON.parse(r.dataset.payload)); } catch(e) {} }
+  });
+  const hidL = document.getElementById('hidDetailLines'); if (hidL) hidL.value = items.length ? JSON.stringify(items) : '';
   const ded = parseFloat(document.getElementById('hidTaxAmt')?.value || 0) || 0;
   const lt = document.getElementById('lineTotal'), lg = document.getElementById('lineGrandTotal');
   if (lt) lt.textContent = tot.toFixed(2);
@@ -1568,10 +1607,16 @@ function recalcDetailTotals() {
 
 function addDedLine() {
   const tb = document.querySelector('#dedLinesTbl tbody'); if (!tb) return;
-  const dt = document.getElementById('ded_type')?.value || '';
+  const sel = document.getElementById('ded_type');
+  const taxId = sel?.value || '';
+  const opt = sel && sel.selectedIndex > 0 ? sel.options[sel.selectedIndex] : null;
+  const dt = opt ? (opt.getAttribute('data-name') || opt.textContent) : '';
+  const pct = opt ? (opt.getAttribute('data-pct') || '0') : '0';
   const da = parseFloat(document.getElementById('ded_amt')?.value || 0) || 0;
-  if (!dt || da <= 0) { alert('Select Deduction Type and positive Amount'); return; }
+  if (!taxId || da <= 0) { alert('Select Deduction Type and positive Amount'); return; }
   const tr = document.createElement('tr'); tr.className = 'item-style'; tr.align = 'center';
+  tr.dataset.amt = da.toFixed(2);
+  tr.dataset.payload = JSON.stringify({ tax_id: taxId, name: dt, pct: pct, amount: da.toFixed(2) });
   const td1 = document.createElement('td'); td1.textContent = String(tb.children.length + 1);
   const td2 = document.createElement('td'); td2.align = 'left'; td2.textContent = dt;
   const td3 = document.createElement('td'); td3.align = 'right'; td3.textContent = da.toFixed(2);
@@ -1582,8 +1627,14 @@ function addDedLine() {
 }
 function syncDedTotal() {
   const tb = document.querySelector('#dedLinesTbl tbody'); if (!tb) return;
-  let tot = 0; Array.from(tb.rows).forEach(r => { tot += parseFloat(r.cells[2]?.textContent || 0) || 0; });
+  let tot = 0; const items = [];
+  Array.from(tb.rows).forEach((r, idx) => {
+    if (r.cells[0]) r.cells[0].textContent = String(idx + 1);
+    tot += parseFloat(r.dataset.amt || r.cells[2]?.textContent || 0) || 0;
+    if (r.dataset.payload) { try { items.push(JSON.parse(r.dataset.payload)); } catch(e) {} }
+  });
   const h = document.getElementById('hidTaxAmt'); if (h) h.value = tot.toFixed(2);
+  const hd = document.getElementById('hidDedLines'); if (hd) hd.value = items.length ? JSON.stringify(items) : '';
   recalcDetailTotals();
 }
 

@@ -14,7 +14,7 @@
       <table class="form-table" width="100%">
         <tr><td class="vtext" width="22%">DDO</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td></tr>
         <tr><td class="vtext">Location</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td></tr>
-        <tr><td class="vtext">Current Financial Year</td><td class="colon">:</td><td><strong style="color:#1b5e20;">{{ fy.name }} ( Customized )</strong></td></tr>
+        <tr><td class="vtext">Current Financial Year</td><td class="colon">:</td><td><strong style="color:#1b5e20;">{{ fy.name }} ( {{ fy_mode_label or 'Default' }} )</strong></td></tr>
         <tr>
           <td class="vtext">Change Financial Year To</td><td class="colon">:</td>
           <td>
@@ -447,7 +447,7 @@
           <td colspan="2"></td>
           <td colspan="4" style="padding-top:6px;">
             <button type="submit" class="button-common">SEARCH</button>
-            <a href="{{ request.path if slug == 'party_search' else (request.path ~ '?searched=1') }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+            <a href="{{ request.path }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
           </td>
         </tr>
       </table>
@@ -489,7 +489,7 @@
     }
     function resetPartyEmpSearch() {
       ['es_code','es_name','es_loc','es_dept','es_desig'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-      const res = document.getElementById('partyEmpSearchResults'); if (res) res.innerHTML = '';
+      const res = document.getElementById('partyEmpSearchResults'); if (res) res.textContent = '';
     }
     function runPartyEmpSearch() {
       const p = new URLSearchParams({
@@ -502,17 +502,41 @@
       fetch('/bill_tracking/api/employees?' + p.toString()).then(r => r.json()).then(list => {
         const res = document.getElementById('partyEmpSearchResults');
         if (!res) return;
-        if (!list || !list.length) { res.innerHTML = '<div style="padding:6px;color:#666;">No matching employees found.</div>'; return; }
-        let html = '<table class="table-grid-view" width="100%"><thead><tr class="header-style"><th>Code</th><th>Name</th><th>Designation</th><th>Department</th><th>Location</th><th>Select</th></tr></thead><tbody>';
-        list.forEach((e, idx) => {
-          html += '<tr class="' + (idx % 2 ? 'item-style-alt' : 'item-style') + '"><td>' + (e.empcode||'') + '</td><td>' + (e.empname||'') + '</td><td>' + (e.designation||'') + '</td><td>' + (e.dept_name||'') + '</td><td>' + (e.loc_name||'') + '</td><td align="center"><a href="javascript:void(0)" data-emp=\'' + JSON.stringify(e).replace(/'/g, '&#39;') + '\' onclick="pickPartyEmployee(this)">Select</a></td></tr>';
+        res.textContent = '';
+        if (!list || !list.length) {
+          const d = document.createElement('div');
+          d.style.padding = '6px'; d.style.color = '#666';
+          d.textContent = 'No matching employees found.';
+          res.appendChild(d);
+          return;
+        }
+        const tbl = document.createElement('table');
+        tbl.className = 'table-grid-view'; tbl.setAttribute('width', '100%');
+        const thead = document.createElement('thead');
+        const htr = document.createElement('tr'); htr.className = 'header-style';
+        ['Code', 'Name', 'Designation', 'Department', 'Location', 'Select'].forEach(lbl => {
+          const th = document.createElement('th'); th.textContent = lbl; htr.appendChild(th);
         });
-        html += '</tbody></table>';
-        res.innerHTML = html;
+        thead.appendChild(htr); tbl.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        list.forEach((e, idx) => {
+          const tr = document.createElement('tr');
+          tr.className = (idx % 2) ? 'item-style-alt' : 'item-style';
+          [e.empcode, e.empname, e.designation, e.dept_name, e.loc_name].forEach(val => {
+            const td = document.createElement('td'); td.textContent = val || ''; tr.appendChild(td);
+          });
+          const tdSel = document.createElement('td'); tdSel.align = 'center';
+          const a = document.createElement('a');
+          a.href = 'javascript:void(0)'; a.textContent = 'Select';
+          a.addEventListener('click', () => fillPartyEmployee(e));
+          tdSel.appendChild(a); tr.appendChild(tdSel);
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        res.appendChild(tbl);
       });
     }
-    function pickPartyEmployee(a) {
-      const e = JSON.parse(a.getAttribute('data-emp') || '{}');
+    function fillPartyEmployee(e) {
       const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
       setV('bt_pname', ((e.empname || '') + (e.empcode ? ' - ' + e.empcode : '')).toUpperCase());
       setV('bt_paddr', e.address || '');

@@ -24,15 +24,15 @@
         <tr>
           <td class="vtext">DDO/Department {% if stage == 'bills' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
           <td>
-            {% if stage == 'bills' %}<input type="hidden" name="ddo_id" id="ap_ddo" value="{{ filters.ddo_id }}">{% endif %}
-            <select {% if stage != 'bills' %}name="ddo_id" id="ap_ddo"{% endif %} class="dropdown w-250" {% if stage == 'bills' %}disabled{% else %}onchange="cascadeApSectors()"{% endif %}>
+            {% if ddo_locked %}<input type="hidden" name="ddo_id" id="ap_ddo" value="{{ filters.ddo_id }}">{% endif %}
+            <select {% if not ddo_locked %}name="ddo_id" id="ap_ddo"{% endif %} class="dropdown w-250" {% if ddo_locked %}disabled{% else %}onchange="cascadeApSectors()"{% endif %}>
               <option value="">-- Select DDO --</option>
               {% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id == d.id %}selected{% endif %}>{{ d.short_name or d.name }}</option>{% endfor %}
             </select>
           </td>
           <td class="vtext">Sub-Department {% if stage == 'bills' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
           <td>
-            <select name="sector_id" id="ap_sec" class="dropdown w-200" {% if stage == 'bills' %}required onchange="cascadeApLevels(); cascadeApSchemes();"{% else %}onchange="cascadeApSchemes()"{% endif %}>
+            <select name="sector_id" id="ap_sec" class="dropdown w-200" onchange="cascadeApBillTypes(); cascadeApLevels(); cascadeApSchemes();">
               <option value="">-- Select Sub-Department --</option>
               {% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
             </select>
@@ -64,7 +64,7 @@
           </td>
           <td class="vtext">Bill Type {% if stage in ('bills', 'internal') %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
           <td>
-            <select name="bill_type_id" id="ap_bt" class="dropdown w-200" {% if stage in ('bills', 'internal') %}required{% endif %} {% if stage == 'bills' %}onchange="cascadeApLevels()"{% endif %}>
+            <select name="bill_type_id" id="ap_bt" class="dropdown w-200" {% if stage in ('bills', 'rsa') %}onchange="cascadeApLevels()"{% endif %}>
               <option value="">-- Select Bill Type --</option>
               {% for b in bill_types %}<option value="{{ b.id }}" {% if filters.bill_type_id|string == b.id|string %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
             </select>
@@ -73,23 +73,16 @@
         <tr>
           <td class="vtext">Status</td><td class="colon">:</td>
           <td>
-            {% if stage == 'bills' %}
-            <select name="status_disp" id="ap_st" class="dropdown w-150" disabled>
-              <option value="A" selected>Approved</option>
-              <option value="P">Pending</option>
-              <option value="R">Objection</option>
-            </select>
-            <input type="hidden" name="status" value="A">
-            {% elif stage == 'paycell' %}
+            {% if stage in ('bills', 'paycell') %}
             <select name="status" id="ap_st" class="dropdown w-150">
-              <option value="A" {% if filters.status == 'A' %}selected{% endif %}>Approved</option>
               <option value="P" {% if filters.status == 'P' %}selected{% endif %}>Pending</option>
+              <option value="A" {% if filters.status == 'A' %}selected{% endif %}>Approved</option>
               <option value="R" {% if filters.status == 'R' %}selected{% endif %}>Objection</option>
             </select>
             {% else %}
             <select name="status" id="ap_st" class="dropdown w-150">
-              <option value="A" {% if filters.status == 'A' %}selected{% endif %}>Approved</option>
               <option value="P" {% if filters.status == 'P' %}selected{% endif %}>Pending</option>
+              <option value="A" {% if filters.status == 'A' %}selected{% endif %}>Approved</option>
               <option value="R" {% if filters.status == 'R' %}selected{% endif %}>Reject</option>
               <option value="T" {% if filters.status == 'T' %}selected{% endif %}>Transfer</option>
             </select>
@@ -98,7 +91,7 @@
           {% if stage == 'bills' %}
           <td class="vtext">Approval Level <span class="required">*</span></td><td class="colon">:</td>
           <td>
-            <select name="approval_level_id" id="ap_lvl" class="dropdown w-200" required>
+            <select name="approval_level_id" id="ap_lvl" class="dropdown w-200">
               <option value="">-- Select Approval Level --</option>
               {% for lv in levels %}<option value="{{ lv.id }}" {% if filters.approval_level_id|string == lv.id|string %}selected{% endif %}>{{ lv.name }}</option>{% endfor %}
             </select>
@@ -106,7 +99,7 @@
           {% elif stage == 'paycell' %}
           <td class="vtext">Pay Cell <span class="required">*</span></td><td class="colon">:</td>
           <td>
-            <select name="pay_cell_id" id="ap_pc" class="dropdown w-200" required>
+            <select name="pay_cell_id" id="ap_pc" class="dropdown w-200">
               <option value="">-- Select Pay Cell --</option>
               {% for pc in paycells %}<option value="{{ pc.id }}" {% if filters.pay_cell_id|string == pc.id|string %}selected{% endif %}>{{ pc.name }}</option>{% endfor %}
             </select>
@@ -159,78 +152,277 @@
       <input type="hidden" name="bill_id" id="singleBillId" value="">
       <div style="min-height:90px; max-height:360px; overflow:auto; border:1px solid #c5d6c5; background:#fff;">
         {% if searched %}
+        {% set show_app_dt = (stage == 'bills' and filters.status != 'P') or (stage == 'internal') or (stage in ('external', 'rsa') and filters.status == 'R') %}
+        {% set is_aud_stage = stage in ('internal', 'external', 'rsa') %}
+        {% set is_pc_stage = (stage == 'paycell') %}
+        {% set show_bills_bank = (stage == 'bills') and (filters.bill_type_id|string in ('7', '8', '15', '34', '39', '41')) %}
         <table class="table-grid-view" width="100%" style="margin:0;">
           <thead>
             <tr class="header-style">
-              {% if stage != 'bills' %}<th width="3%"><input type="checkbox" onclick="document.querySelectorAll('.chk-bill').forEach(c=>c.checked=this.checked)"></th>{% endif %}
               <th width="4%">S.No.</th>
               <th>DDO/Department</th>
+              {% if is_pc_stage %}
+              <th>Salary Department</th>
+              <th width="10%">RAO Submission Date</th>
+              <th width="8%">Bill Date</th>
+              <th width="9%">Bill Type</th>
+              <th>Deduction Name/Party Name</th>
+              <th width="12%">Bill No.</th>
+              <th width="8%">Gross Amount</th>
+              <th width="8%">Net Amount</th>
+              <th width="4%">Select</th>
+              <th width="6%">PREVIEW</th>
+              <th width="6%">PRINT DETAILS</th>
+              <th width="5%">PRINT IT</th>
+              {% else %}
+              {% if stage == 'bills' %}
               <th width="9%">Bill Creation Date</th>
-              <th width="9%">Bill Date</th>
-              <th width="9%">Approved Date</th>
+              <th width="8%">Bill Date</th>
+              {% if show_app_dt %}<th width="8%">Approved Date</th>{% endif %}
               <th width="14%">Bill No.</th>
               <th width="10%">Bill Type</th>
               <th width="12%">Manual Bill No.</th>
-              <th width="9%">Gross Amount</th>
-              <th width="9%">Net Amount</th>
-              <th width="8%">Set Status</th>
-              <th width="7%">PRINT</th>
+              {% elif is_aud_stage %}
+              <th width="8%">Bill Date</th>
+              <th width="13%">Bill No.</th>
+              {% if show_app_dt %}<th width="8%">{{ 'Rejected Date' if filters.status == 'R' else 'Approved Date' }}</th>{% endif %}
+              <th width="9%">Bill Type</th>
+              <th>Deduction Name/Party Name</th>
+              <th width="11%">Manual Bill No.</th>
+              {% else %}
+              <th>Sub-Department</th>
+              <th width="9%">Level / Stage</th>
+              <th width="8%">Bill Date</th>
+              <th width="8%">Approved Date</th>
+              <th width="13%">Bill No.</th>
+              <th width="9%">Bill Type</th>
+              <th width="10%">Manual Bill No.</th>
+              {% endif %}
+              <th width="8%">Gross Amount</th>
+              <th width="8%">Net Amount</th>
+              <th width="7%">Set Status</th>
+              <th width="5%">PRINT</th>
+              {% if show_bills_bank %}<th width="7%">BANK SHEET</th>{% endif %}
+              {% if is_aud_stage %}
+              <th width="6%">PRINT DETAILS</th>
+              <th width="6%">BANK SHEET</th>
+              <th width="5%">PRINT IT</th>
+              {% endif %}
+              {% endif %}
             </tr>
           </thead>
           <tbody>
             {% for r in rows %}
             <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
-              {% if stage != 'bills' %}<td><input type="checkbox" class="chk-bill" name="bill_ids" value="{{ r.id }}"></td>{% endif %}
               <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
               <td align="left">{{ r.ddo_name }}</td>
+              {% if is_pc_stage %}
+              <td align="left">{{ r.sal_ddo_name or r.ddo_name }}</td>
+              <td>{{ r.rao_sub_date or '' }}</td>
+              <td>{{ r.bill_date }}</td>
+              <td>{{ r.bill_type }}</td>
+              <td align="left">{{ r.party_name or '' }}</td>
+              <td><b>{{ r.bill_no or r.manual_bill_no }}</b></td>
+              <td align="right">{{ '%.2f'|format(r.gross_amt or 0) }}</td>
+              <td align="right"><b>{{ '%.2f'|format(r.net_amt or 0) }}</b></td>
+              <td><input type="checkbox" class="chk-bill" name="bill_ids" value="{{ r.id }}" {% if filters.status != 'P' %}disabled{% endif %}></td>
+              <td>
+                <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id) }}" target="_blank" title="Preview Bill" style="text-decoration:none; color:#1565c0; font-weight:bold;">
+                  <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
+                </a>
+              </td>
+              <td>
+                {% if r.bill_type_id == 4 %}
+                <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id, mode='details') }}" target="_blank" title="Print Details"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Details"></a>
+                {% endif %}
+              </td>
+              <td>
+                {% if r.bill_type_id == 15 %}
+                <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id) }}" target="_blank" title="Print IT"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print IT"></a>
+                {% endif %}
+              </td>
+              {% else %}
+              {% if stage == 'bills' %}
               <td>{{ r.create_date or r.bill_date }}</td>
               <td>{{ r.bill_date }}</td>
-              <td>{{ r.approved_date or r.bill_date }}</td>
+              {% if show_app_dt %}<td>{{ r.approved_date or '-' }}</td>{% endif %}
               <td><b>{{ r.bill_no or r.manual_bill_no }}</b></td>
               <td>{{ r.bill_type }}</td>
               <td>{{ r.manual_bill_no or '' }}</td>
+              {% elif is_aud_stage %}
+              <td>{{ r.bill_date }}</td>
+              <td><b>{{ r.bill_no or r.manual_bill_no }}</b></td>
+              {% if show_app_dt %}<td>{{ r.approved_date or '' }}</td>{% endif %}
+              <td>{{ r.bill_type }}</td>
+              <td align="left">{{ r.party_name or '' }}</td>
+              <td>{{ r.manual_bill_no or '' }}</td>
+              {% else %}
+              <td align="left">{{ r.sector_name or '-' }}</td>
+              <td>{{ r.level_name or '-' }}</td>
+              <td>{{ r.bill_date }}</td>
+              <td>{{ r.approved_date or '-' }}</td>
+              <td><b>{{ r.bill_no or r.manual_bill_no }}</b></td>
+              <td>{{ r.bill_type }}</td>
+              <td>{{ r.manual_bill_no or '' }}</td>
+              {% endif %}
               <td align="right">{{ '%.2f'|format(r.gross_amt or 0) }}</td>
               <td align="right"><b>{{ '%.2f'|format(r.net_amt or 0) }}</b></td>
-              <td><a href="javascript:void(0)" onclick="openSetStatus('{{ r.id }}', '{{ (r.bill_no or r.manual_bill_no)|e }}')" style="color:#1b5e20; font-weight:bold;">Set Status</a></td>
+              <td><a href="javascript:void(0)" onclick="openSetStatus('{{ r.id }}', '{{ (r.bill_no or r.manual_bill_no)|e }}')" style="color:#1565c0; font-weight:bold;">Set Status</a></td>
               <td>
                 <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id) }}" target="_blank" title="Print Bill" style="text-decoration:none; color:#1b5e20;">
                   <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print" title="Print">
                 </a>
               </td>
+              {% if show_bills_bank %}
+              <td>
+                <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id, mode='bank_scroll') }}" target="_blank" title="Bank Sheet">
+                  <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Bank Sheet">
+                </a>
+              </td>
+              {% endif %}
+              {% if is_aud_stage %}
+              <td>
+                {% if r.bill_type_id == 4 %}
+                <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id, mode='details') }}" target="_blank" title="Print Details"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Details"></a>
+                {% endif %}
+              </td>
+              <td>
+                {% if r.bill_type_id in (7, 8, 9, 15, 25, 32, 33, 34, 39, 41) or r.is_bank_scroll %}
+                <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id, mode='bank_scroll') }}" target="_blank" title="Bank Sheet"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Bank Sheet"></a>
+                {% endif %}
+              </td>
+              <td>
+                {% if r.bill_type_id == 15 %}
+                <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id) }}" target="_blank" title="Print IT"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print IT"></a>
+                {% endif %}
+              </td>
+              {% endif %}
+              {% endif %}
             </tr>
             {% else %}
-            <tr><td colspan="13" align="center" style="padding:18px; color:#666;">No record found!</td></tr>
+            <tr><td colspan="16" align="center" style="padding:18px; color:#666;">No record found!</td></tr>
             {% endfor %}
           </tbody>
         </table>
         {% endif %}
       </div>
 
-      {# ===== INLINE SET STATUS BOX (FOR APPROVAL BILLS / AUDITORS) ===== #}
+      {# ===== EXACT LIVE SET STATUS PANEL (LIST OF UPLOADED FILES + BILL DETAILS) ===== #}
       {% if stage != 'paycell' %}
-      <div id="setStatusPanel" style="display:{{ 'block' if (searched and rows and stage != 'bills') else 'none' }}; margin-top:10px; background:#f8fbf8; padding:10px; border:1px solid #c5d6c5;">
-        <div id="setStatusTitle" style="font-weight:bold; color:#1b5e20; margin-bottom:6px;">Update Bill Status</div>
-        <table class="form-table" width="100%">
-          <tr>
-            <td class="vtext" width="14%">Status</td><td class="colon">:</td>
-            <td width="30%">
-              <select name="action_status" class="dropdown w-150">
-                <option value="A">Approved</option>
-                <option value="R">Objection</option>
-                <option value="P">Pending</option>
-              </select>
-            </td>
-            <td class="vtext" width="14%">Remarks</td><td class="colon">:</td>
-            <td><input type="text" name="remarks" class="textbox w-250" placeholder="Remarks"></td>
-          </tr>
-          <tr>
-            <td colspan="2"></td>
-            <td colspan="4" style="padding-top:6px;">
-              <input type="submit" value="SUBMIT" class="button-common">
-              <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="document.getElementById('setStatusPanel').style.display='none'; document.getElementById('singleBillId').value='';">CLOSE</button>
-            </td>
-          </tr>
-        </table>
+      <div id="setStatusPanel" style="display:none; margin-top:12px;">
+        <div class="tablesubheading"><span class="subheadingborderbottom">List of Uploaded Files</span></div>
+        <div id="bdFilesBox" style="padding:8px; text-align:center; font-style:italic; color:#555; border:1px solid #d4e2d4; background:#fff; margin-bottom:10px;">
+          No files have been Uploaded
+        </div>
+
+        <div class="tablesubheading"><span class="subheadingborderbottom">Bill Details</span></div>
+        <div style="background:#fff; padding:8px 10px; border:1px solid #d4e2d4;">
+          <table class="form-table" width="100%">
+            <tr>
+              <td class="vtext" width="16%">Department</td><td class="colon">:</td>
+              <td width="34%"><span id="bd_ddo" style="color:#c62828; font-weight:bold;"></span></td>
+              <td class="vtext" width="16%">Sub-Department</td><td class="colon">:</td>
+              <td width="34%"><span id="bd_sec" style="color:#c62828; font-weight:bold;"></span></td>
+            </tr>
+            <tr>
+              <td class="vtext">Fund Type</td><td class="colon">:</td>
+              <td><span id="bd_fund" style="color:#c62828; font-weight:bold;"></span></td>
+              <td class="vtext">Scheme</td><td class="colon">:</td>
+              <td><span id="bd_scheme" style="color:#c62828; font-weight:bold;"></span></td>
+            </tr>
+            <tr>
+              <td class="vtext">SOE</td><td class="colon">:</td>
+              <td><span id="bd_soe" style="color:#c62828; font-weight:bold;"></span></td>
+              <td class="vtext">Bill Type</td><td class="colon">:</td>
+              <td><span id="bd_bt" style="color:#c62828; font-weight:bold;"></span></td>
+            </tr>
+            <tr>
+              <td class="vtext">Bill No</td><td class="colon">:</td>
+              <td><span id="bd_billno" style="color:#c62828; font-weight:bold;"></span></td>
+              {% if stage in ('bills', 'rsa') %}
+              <td class="vtext">Approval Level</td><td class="colon">:</td>
+              <td><span id="bd_lvl" style="color:#c62828; font-weight:bold;"></span></td>
+              {% else %}
+              <td colspan="3"></td>
+              {% endif %}
+            </tr>
+            {% if stage in ('bills', 'rsa') %}
+            <tr>
+              <td class="vtext">Party Name</td><td class="colon">:</td>
+              <td><span id="bd_party" style="color:#c62828; font-weight:bold;"></span></td>
+              <td class="vtext">Net Amount</td><td class="colon">:</td>
+              <td><span id="bd_net" style="color:#c62828; font-weight:bold;"></span></td>
+            </tr>
+            <tr>
+              <td class="vtext">Auditor</td><td class="colon">:</td>
+              <td colspan="4"><span id="bd_aud" style="color:#c62828; font-weight:bold;"></span></td>
+            </tr>
+            {% endif %}
+            <tr>
+              <td class="vtext" style="vertical-align:top;">Remarks</td><td class="colon" style="vertical-align:top;">:</td>
+              <td colspan="4"><textarea name="remarks" id="bd_remarks" rows="2" class="textbox" style="width:460px;"></textarea></td>
+            </tr>
+            <tr>
+              <td class="vtext">Status</td><td class="colon">:</td>
+              <td colspan="4">
+                <select name="action_status" id="bd_status" class="dropdown w-200" onchange="toggleBdStatusExtras(this.value)">
+                  <option value="A">Approved</option>
+                  <option value="P">Pending</option>
+                  <option value="R">Objection</option>
+                  {% if stage == 'bills' %}<option value="RE">Reject</option>{% endif %}
+                  {% if stage in ('internal', 'external') %}<option value="T">Transfer</option>{% endif %}
+                </select>
+              </td>
+            </tr>
+            {% if stage in ('internal', 'external') %}
+            <tr id="bdTransferRow" style="display:none;">
+              <td class="vtext">Auditor <span class="required">*</span></td><td class="colon">:</td>
+              <td>
+                <select name="ext_auditor_id" id="bd_ext_aud" class="dropdown w-250">
+                  <option value="">-- Select Auditor --</option>
+                  {% for ea in ext_auditors %}<option value="{{ ea.id }}">{{ ea.name }}</option>{% endfor %}
+                </select>
+              </td>
+              <td class="vtext">Remarks <span class="required">*</span></td><td class="colon">:</td>
+              <td><input type="text" name="transfer_remarks" id="bd_trf_rem" maxlength="250" class="textbox w-250"></td>
+            </tr>
+            {% endif %}
+            {% if stage in ('internal', 'external') %}
+            <tr id="bdReasonRow" style="display:none;">
+              <td class="vtext" style="vertical-align:top;">Select Reason</td><td class="colon" style="vertical-align:top;">:</td>
+              <td colspan="4">
+                <div style="max-height:120px; width:460px; overflow-y:auto; border:1px solid #b5c7b5; padding:6px; background:#fff; font-size:11px;">
+                  {% for rsn in reject_reasons %}
+                  <label style="display:block; margin-bottom:2px;"><input type="checkbox" name="reject_reasons" value="{{ rsn }}"> {{ rsn }}</label>
+                  {% endfor %}
+                </div>
+              </td>
+            </tr>
+            {% endif %}
+            {% if stage in ('bills', 'rsa') %}
+            <tr id="bdReceiptRow" style="display:none;">
+              <td class="vtext">Bill Receipt No</td><td class="colon">:</td>
+              <td colspan="4"><input type="text" name="bill_receipt_no" id="bd_receipt_no" maxlength="25" class="textbox w-200"></td>
+            </tr>
+            <tr id="bdSendAcctRow" style="display:none;">
+              <td class="vtext">Send To Account</td><td class="colon">:</td>
+              <td width="34%"><input type="checkbox" name="send_to_acct" id="bd_send_acct" value="1"></td>
+              <td class="vtext">Send To Account Date</td><td class="colon">:</td>
+              <td>
+                <input type="text" id="bd_send_dt" name="send_to_acct_date" maxlength="10" value="{{ today_dmy }}" class="textbox datepicker w-150">
+                <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('bd_send_dt'); if(el && el._flatpickr) el._flatpickr.open();">
+              </td>
+            </tr>
+            {% endif %}
+            <tr id="bdActionRow">
+              <td colspan="2"></td>
+              <td colspan="4" style="padding-top:8px;">
+                <input type="submit" value="SUBMIT" class="button-common">
+                <button type="button" class="button-common" style="background:#6c757d; margin-left:4px;" onclick="document.getElementById('bd_remarks').value=''; document.getElementById('bd_status').value='A';">RESET</button>
+              </td>
+            </tr>
+          </table>
+        </div>
       </div>
       {% endif %}
 
@@ -338,6 +530,23 @@ function cascadeApSoes() {
     (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; soe.appendChild(o); });
   });
 }
+function cascadeApBillTypes() {
+  const bt = document.getElementById('ap_bt');
+  if (!bt || '{{ stage }}' !== 'bills') return;
+  const ddo = document.getElementById('ap_ddo')?.value || '';
+  const sec = document.getElementById('ap_sec')?.value || '';
+  const cur = bt.value;
+  bt.textContent = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Bill Type --'; bt.appendChild(o0);
+  const p = new URLSearchParams({ ddo_id: ddo, sector_id: sec });
+  fetch('/bill_tracking/api/approval_bill_types?' + p.toString()).then(r => r.json()).then(list => {
+    (list || []).forEach(x => {
+      const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name;
+      if (String(x.id) === cur) o.selected = true;
+      bt.appendChild(o);
+    });
+  });
+}
 function cascadeApLevels() {
   const lv = document.getElementById('ap_lvl');
   if (!lv) return;
@@ -350,15 +559,74 @@ function cascadeApLevels() {
   const p = new URLSearchParams({ ddo_id: ddo, sector_id: sec, bill_type_id: bt, with_order: '1' });
   fetch('/bill_tracking/api/approval_levels?' + p.toString()).then(r => r.json()).then(list => {
     (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; lv.appendChild(o); });
+    if (list && list.length === 1) { lv.value = String(list[0].id); }
   });
 }
 function openSetStatus(billId, billNo) {
   const p = document.getElementById('setStatusPanel');
   const hid = document.getElementById('singleBillId');
-  const tit = document.getElementById('setStatusTitle');
   if (hid) hid.value = billId;
-  if (tit) tit.textContent = 'Set Status for Bill: ' + billNo;
+  const setT = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val || ''; };
+  setT('bd_billno', billNo || '');
   if (p) { p.style.display = 'block'; p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  fetch('/bill_tracking/api/bill_approval_detail/' + encodeURIComponent(billId) + '?stage={{ stage }}')
+    .then(r => r.json())
+    .then(d => {
+      if (!d || d.error) return;
+      setT('bd_ddo', d.ddo_name);
+      setT('bd_sec', d.sector_name);
+      setT('bd_fund', d.fund_type);
+      setT('bd_scheme', d.scheme_name);
+      setT('bd_soe', d.soe_name);
+      setT('bd_bt', d.bill_type);
+      setT('bd_billno', d.bill_no);
+      setT('bd_lvl', d.level_label);
+      setT('bd_party', d.party_name);
+      setT('bd_net', d.net_amt);
+      setT('bd_aud', d.auditor_label);
+
+      const fbox = document.getElementById('bdFilesBox');
+      if (fbox) {
+        fbox.textContent = '';
+        if (d.files && d.files.length) {
+          d.files.forEach((f, idx) => {
+            const sp = document.createElement('div');
+            sp.style.fontStyle = 'normal';
+            sp.style.textAlign = 'left';
+            sp.textContent = `${idx + 1}. ${f.name}`;
+            fbox.appendChild(sp);
+          });
+        } else {
+          fbox.textContent = 'No files have been Uploaded';
+        }
+      }
+
+      const rem = document.getElementById('bd_remarks');
+      const st = document.getElementById('bd_status');
+      const actRow = document.getElementById('bdActionRow');
+      const editable = !!d.is_editable;
+      if (rem) { rem.value = d.remarks || ''; rem.disabled = !editable; }
+      if (st) { st.value = editable ? 'A' : (d.status_code || 'A'); st.disabled = !editable; }
+      if (actRow) { actRow.style.display = editable ? '' : 'none'; }
+      const showAcct = !!d.is_final_level;
+      const rRow = document.getElementById('bdReceiptRow');
+      const sRow = document.getElementById('bdSendAcctRow');
+      if (rRow) rRow.style.display = showAcct ? '' : 'none';
+      if (sRow) sRow.style.display = showAcct ? '' : 'none';
+      const rNo = document.getElementById('bd_receipt_no');
+      const sChk = document.getElementById('bd_send_acct');
+      const sDt = document.getElementById('bd_send_dt');
+      if (rNo) rNo.value = d.scroll_no || '';
+      if (sChk) sChk.checked = editable ? true : !!d.is_sent_acct;
+      if (sDt && d.sent_acct_date) sDt.value = d.sent_acct_date;
+      toggleBdStatusExtras(editable ? 'A' : (d.status_code || 'A'));
+    });
+}
+function toggleBdStatusExtras(val) {
+  const trf = document.getElementById('bdTransferRow');
+  const rsn = document.getElementById('bdReasonRow');
+  if (trf) trf.style.display = (val === 'T') ? '' : 'none';
+  if (rsn) rsn.style.display = (val === 'R') ? '' : 'none';
 }
 </script>
 {% endblock %}

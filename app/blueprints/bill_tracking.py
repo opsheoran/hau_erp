@@ -1,11 +1,12 @@
 import io
 import math
 from datetime import datetime
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from flask import Blueprint, current_app, g, render_template, request, jsonify, session, redirect, url_for, flash, make_response
 from openpyxl import Workbook
 from app.db import DB
 from app.models import NavModel
 from app.models.bill_tracking import BillTrackingModel
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.bill_tracking_reports import (
     build_temporary_advance_bill_pdf,
     build_imprest_bill_pdf,
@@ -23,7 +24,7 @@ from app.bill_tracking_reports import (
     build_bill_approval_report_pdf,
 )
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_excel_cell, safe_float, safe_int, safe_str
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_float, safe_int, safe_str
 from app.utils import get_pagination_range
 
 bill_tracking_bp = Blueprint('bill_tracking', __name__, template_folder='../templates/bill_tracking')
@@ -152,6 +153,103 @@ BILL_PAGE_SPECS = {
 }
 
 
+# Exact UM_WebPage_Mst caption mapping for OWASP A01 per-page RBAC enforcement (Module 82)
+BT_PAGE_CAPTION_MAP = {
+    ('master', 'approval_level'): 'Approval Level Master',
+    ('master', 'approval_emp_map'): 'Approval Level & Employee Mapping',
+    ('master', 'party_category'): 'Party Category Master',
+    ('master', 'party_master'): 'Party Master',
+    ('master', 'party_ledger_map'): 'Party Ledger Mapping',
+    ('master', 'auditor_master'): 'Auditor Master',
+    ('master', 'party_search'): 'Party Search',
+    ('master', 'station_master'): 'Station Master',
+    ('master', 'change_fin_year'): 'Change Financial Year',
+    ('master', 'tax_master'): 'Tax/Other Deduction Master',
+    ('master', 'approval_hierarchy'): 'Approval Level Hierarchy',
+    ('master', 'metacon_hierarchy'): 'METACON Approval Hierarchy',
+    ('master', 'da_rate'): 'DA Rate Master',
+    ('master', 'stipend_marking'): 'Student Stipend Marking',
+    ('master', 'bill_config'): 'Bill Configuration',
+    ('bill', 'temporary_advance'): 'Temporary Advance Bill',
+    ('bill', 'imprest_advance'): 'Imprest Advance Bill',
+    ('bill', 'imprest_bill'): 'Imprest Bill',
+    ('bill', 'contingent_bill'): 'Contingent Bill',
+    ('bill', 'refund_security'): 'Refund Security Bill',
+    ('bill', 'medical_bill'): 'Medical Bill',
+    ('bill', 'travelling_allowance'): 'Travelling Allowance',
+    ('bill', 'salary_deduction_tax'): 'Salary Deduction/Tax Bill',
+    ('bill', 'hrms_bill'): 'HRMS Bill',
+    ('bill', 'transfer_bill'): 'Transfer Bill',
+    ('bill', 'income_transfer'): 'Income Transfer Bill',
+    ('bill', 'expenditure_provision'): 'Expenditure Provision',
+    ('bill', 'expenditure_transfer'): 'Budget Expenditure Transfer',
+    ('bill', 'gst_deduction'): 'GST Deduction Bill',
+    ('bill', 'tds_deduction'): 'TDS/TCS Deduction Bill',
+    ('bill', 'water_deduction'): 'Water Deduction Bill',
+    ('bill', 'electricity_deduction'): 'Electricity Deduction Bill',
+    ('bill', 'security_deduction'): 'Security Deduction Bill',
+    ('bill', 'labour_cess_deduction'): 'Labour Cess Deduction Bill',
+    ('bill', 'student_stipend'): 'Student Stipend/Scholorship Bill',
+    ('bill', 'recovery_deduction'): 'Recovery Deduction Bill',
+    ('approval', 'bills'): 'Approval Bills',
+    ('approval', 'internal'): 'Approve Internal Auditor',
+    ('approval', 'rsa'): 'Approve RSA/JD Auditor',
+    ('approval', 'external'): 'Approve External Auditor',
+    ('approval', 'paycell'): 'Pay Cell Approval',
+    ('report', 'budget_register'): 'Budget Register',
+    ('report', 'salary_slip'): 'Salary Slip / Pay Sheet',
+    ('report', 'bill_cycle'): 'Bill Cycle Report',
+    ('report', 'deductions_pay_sheet'): 'Deductions Pay Sheet',
+    ('report', 'bill_receipt_register'): 'Bill Receipt Register',
+    ('report', 'medical_register'): 'Medical Bill Register (Employee Wise)',
+    ('report', 'bill_approval_report'): 'Bill Approval Report',
+    ('tour', 'rtp'): 'RTP',
+    ('tour', 'ttp'): 'TTP',
+    ('tour', 'level_master'): 'TTP/RTP Approval Level Master',
+    ('tour', 'user_map'): 'TTP/RTP Approval Level User Mapping',
+    ('tour', 'adfas_map'): 'AD(FAS) Mapping With Subject',
+    ('tour', 'approve_assistant'): 'TTP/RTP Assistant Approval',
+    ('tour', 'approve_hod'): 'TTP/RTP HOD Approval',
+    ('tour', 'approve_controlling'): 'TTP/RTP Controlling Officer Approval',
+    ('tour', 'approve_vc'): 'TTP/RTP VC Approval',
+}
+
+_BT_ALL_TRUE = {'view': True, 'add': True, 'update': True, 'delete': True}
+_BT_ALL_FALSE = {'view': False, 'add': False, 'update': False, 'delete': False}
+
+
+def _bt_norm(txt):
+    return " ".join(str(txt or '').strip().split()).lower()
+
+
+def _get_bt_page_right(caption):
+    uid = session.get('user_id')
+    if not uid:
+        return dict(_BT_ALL_FALSE)
+    if is_portal_admin(uid):
+        return dict(_BT_ALL_TRUE)
+    loc = session.get('selected_loc') or ''
+    rows = NavModel.get_user_page_rights(uid, loc) or []
+    target = _bt_norm(caption)
+    out = dict(_BT_ALL_FALSE)
+    for r in rows:
+        if str(r.get('fk_moduleId')) != '82':
+            continue
+        if _bt_norm(r.get('PageName') or r.get('menucaption')) == target:
+            out['view'] = bool(out['view'] or r.get('AllowView'))
+            out['add'] = bool(out['add'] or r.get('AllowAdd'))
+            out['update'] = bool(out['update'] or r.get('AllowUpdate'))
+            out['delete'] = bool(out['delete'] or r.get('AllowDelete'))
+    return out
+
+
+def _deny_bt(is_api=False, msg='You do not have permission to access this Bill Tracking page.'):
+    if is_api:
+        return jsonify({'error': 'Forbidden'}), 403
+    flash(msg, 'danger')
+    return redirect(url_for('bill_tracking.dashboard'))
+
+
 def _has_bt_access():
     uid = session.get('user_id')
     if not uid:
@@ -181,6 +279,52 @@ def ensure_bt_module():
         return redirect(url_for('main.index'))
     session['current_module_id'] = 82
     session['ui_mode'] = 'standard'
+    g.bt_page_right = dict(_BT_ALL_TRUE)
+
+    # OWASP A01: Strict per-page UM_UserPageRights enforcement (Module 82)
+    uid = session.get('user_id')
+    if is_portal_admin(uid):
+        return None
+    ep = request.endpoint or ''
+    va = request.view_args or {}
+    req_caption = None
+    if ep == 'bill_tracking.master_page':
+        req_caption = BT_PAGE_CAPTION_MAP.get(('master', va.get('slug', '')))
+        if not req_caption:
+            return _deny_bt(is_api)
+    elif ep == 'bill_tracking.bill_entry':
+        req_caption = BT_PAGE_CAPTION_MAP.get(('bill', va.get('slug', '')))
+        if not req_caption:
+            return _deny_bt(is_api)
+    elif ep == 'bill_tracking.approval_page':
+        req_caption = BT_PAGE_CAPTION_MAP.get(('approval', va.get('stage', '')))
+        if not req_caption:
+            return _deny_bt(is_api)
+    elif ep == 'bill_tracking.report_page':
+        req_caption = BT_PAGE_CAPTION_MAP.get(('report', va.get('slug', '')))
+        if not req_caption:
+            return _deny_bt(is_api)
+    elif ep == 'bill_tracking.tour_page':
+        req_caption = BT_PAGE_CAPTION_MAP.get(('tour', va.get('slug', '')))
+        if not req_caption:
+            return _deny_bt(is_api)
+    elif ep == 'bill_tracking.medical_emp_pdf':
+        req_caption = 'Medical Bill Register (Employee Wise)'
+
+    if req_caption:
+        pr = _get_bt_page_right(req_caption)
+        g.bt_page_right = pr
+        if not pr['view']:
+            return _deny_bt(is_api)
+    return None
+
+
+@bill_tracking_bp.context_processor
+def inject_bt_page_right():
+    return {
+        'page_right': getattr(g, 'bt_page_right', dict(_BT_ALL_TRUE)),
+        'is_admin': is_portal_admin(session.get('user_id')),
+    }
 
 
 def _paginate(page, per_page, total):
@@ -192,18 +336,14 @@ def _paginate(page, per_page, total):
     )
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+def _export_excel(filename, headers, rows, title='BILL TRACKING REPORT', subtitle=''):
+    xls_bytes = build_styled_excel_bytes(
+        headers, rows, title=title, subtitle=subtitle, sheet_name='Bill Tracking', freeze_col=2
+    )
+    resp = make_response(xls_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    safe_fn = safe_filename(filename, default='Bill_Tracking_Report', ext='.xlsx')
+    resp.headers['Content-Disposition'] = f'attachment; filename="{safe_fn}"'
     return resp
 
 
@@ -224,7 +364,7 @@ def dashboard():
         selected_fin_id=selected_fin_id,
         default_ddo_id=default_ddo_id,
         ddos=BillTrackingModel.get_ddos(),
-        sectors=BillTrackingModel.get_sectors(),
+        sectors=BillTrackingModel.get_sectors_by_ddo(default_ddo_id, selected_fin_id),
         bill_types=BillTrackingModel.get_bill_types(False),
         c1_data=c1_data,
         c2_data=c2_data,
@@ -254,10 +394,35 @@ def api_dashboard_stats():
 # ------------------------------------------------------------------
 @bill_tracking_bp.route('/api/approval_levels')
 def api_approval_levels():
+    uid = session.get('user_id')
     return jsonify(BillTrackingModel.get_approval_levels_filtered(
         request.args.get('ddo_id', ''), request.args.get('sector_id', ''), request.args.get('bill_type_id', ''),
         with_order=(request.args.get('with_order') == '1'),
+        user_id=uid, is_admin=is_portal_admin(uid),
     ))
+
+
+@bill_tracking_bp.route('/api/approval_bill_types')
+def api_approval_bill_types():
+    uid = session.get('user_id')
+    return jsonify(BillTrackingModel.get_approval_bill_types(
+        request.args.get('ddo_id', ''), request.args.get('sector_id', ''),
+        user_id=uid, is_admin=is_portal_admin(uid),
+    ))
+
+
+@bill_tracking_bp.route('/api/bill_approval_detail/<bill_id>')
+def api_bill_approval_detail(bill_id):
+    uid = session.get('user_id')
+    is_adm = is_portal_admin(uid)
+    def_ddo = BillTrackingModel.get_user_default_ddo(uid)
+    if not BillTrackingModel.can_user_access_bill(bill_id, uid, default_ddo_id=def_ddo, is_admin=is_adm):
+        return jsonify({'error': 'Forbidden'}), 403
+    stage = (request.args.get('stage') or 'bills').strip().lower()
+    summary = BillTrackingModel.get_bill_approval_summary(bill_id, stage=stage, user_id=uid, is_admin=is_adm)
+    if not summary:
+        return jsonify({'error': 'Not found'}), 404
+    return jsonify(summary)
 
 
 @bill_tracking_bp.route('/api/sectors')
@@ -311,9 +476,10 @@ def api_parties():
     unmapped = request.args.get('unmapped') == '1'
     inc_id = safe_int(request.args.get('include_id'), 0) or None
     cat_id = request.args.get('cat_id') or None
+    # Load all parties for selected category (live FIRM category has ~6,400 rows)
     return jsonify(BillTrackingModel.get_parties(
         cat_id=cat_id,
-        limit=0 if unmapped else 300,
+        limit=0 if (unmapped or cat_id) else 500,
         unmapped_only=unmapped and bool(cat_id),
         include_party_id=inc_id,
         order_by_pk=unmapped,
@@ -402,6 +568,13 @@ def master_page(slug):
 
     if request.method == 'POST':
         act = (request.form.get('action') or 'SAVE').strip().upper()
+        pr = getattr(g, 'bt_page_right', _BT_ALL_TRUE)
+        if act == 'DELETE' and not pr.get('delete'):
+            flash('You do not have delete permission on this page.', 'danger')
+            return redirect(url_for('bill_tracking.master_page', slug=slug, **request.args.to_dict()))
+        if act != 'DELETE' and not (pr.get('add') or pr.get('update')):
+            flash('You do not have permission to save or modify records on this page.', 'danger')
+            return redirect(url_for('bill_tracking.master_page', slug=slug, **request.args.to_dict()))
         ok, msg = False, 'Unsupported action.'
         try:
             if slug == 'approval_level':
@@ -469,8 +642,9 @@ def master_page(slug):
                     ok, msg = BillTrackingModel.save_stipend_markings(request.form.getlist('student_ids'), uid)
             elif slug == 'bill_config':
                 ok, msg = (True, 'Configuration deleted.') if act == 'DELETE' and BillTrackingModel.delete_bill_config(request.form.get('id')) else BillTrackingModel.save_bill_config(request.form, fy['id'])
-        except Exception as ex:
-            ok, msg = False, f'Error: {ex}'
+        except Exception:
+            current_app.logger.exception('Bill Tracking master_page error slug=%s act=%s', slug, act)
+            ok, msg = False, 'Unable to complete the operation. Please verify your input or contact the administrator.'
         flash(msg, 'success' if ok else 'danger')
         redir_args = request.args.to_dict()
         redir_args.pop('edit_id', None)
@@ -628,9 +802,10 @@ def master_page(slug):
     elif slug == 'change_fin_year':
         loc_name = DB.fetch_scalar("SELECT locname FROM Location_Mst WHERE pk_locid = ?", [loc_id]) or 'Comptroller, Hisar'
         ddo_name = DB.fetch_scalar("SELECT Description FROM DDO_Mst WHERE pk_ddoid = ?", [default_ddo_id]) or 'Comptroller'
+        is_custom_fy = bool(DB.fetch_scalar("SELECT TOP 1 1 FROM Acct_User_Configuration WHERE userid = ?", [safe_str(uid, 30)]))
         all_fys = list(reversed(BillTrackingModel.get_fin_years()))
         target_fys = [f for f in all_fys if f['id'] != fy['id']]
-        ctx.update(fin_years=target_fys, loc_name=loc_name, ddo_name=ddo_name)
+        ctx.update(fin_years=target_fys, loc_name=loc_name, ddo_name=ddo_name, fy_mode_label='Customized' if is_custom_fy else 'Default')
     elif slug == 'tax_master':
         edit_id = safe_int(request.args.get('edit_id'), 0)
         edit_row = BillTrackingModel.get_tax_by_id(edit_id) if edit_id else None
@@ -751,6 +926,15 @@ def bill_entry(slug):
 
     if request.method == 'POST':
         act = (request.form.get('action') or 'SAVE').strip().upper()
+        is_adm = is_portal_admin(uid)
+        enf_ddo = None if is_adm else (default_ddo_id or None)
+        pr = getattr(g, 'bt_page_right', _BT_ALL_TRUE)
+        if act == 'DELETE' and not pr.get('delete'):
+            flash('You do not have delete permission on this page.', 'danger')
+            return redirect(url_for('bill_tracking.bill_entry', slug=slug, **request.args.to_dict()))
+        if act != 'DELETE' and not (pr.get('add') or pr.get('update')):
+            flash('You do not have permission to save or modify bills on this page.', 'danger')
+            return redirect(url_for('bill_tracking.bill_entry', slug=slug, **request.args.to_dict()))
         ok, msg = False, 'Unsupported action.'
         try:
             if mode == 'imprest_adv':
@@ -763,14 +947,19 @@ def bill_entry(slug):
             elif mode in ('transfer', 'exp_transfer'):
                 ok, msg = BillTrackingModel.save_bill_transfer(request.form, uid, loc_id, fy['id'])
             elif act == 'DELETE':
-                ok, msg = BillTrackingModel.delete_bill(request.form.get('id'))
+                ok, msg = BillTrackingModel.delete_bill(request.form.get('id'), user_id=uid, default_ddo_id=default_ddo_id, is_admin=is_adm)
             elif act == 'UNDO_SUBMIT':
-                ok, msg = BillTrackingModel.undo_submit_bill(request.form.get('id'))
+                ok, msg = BillTrackingModel.undo_submit_bill(request.form.get('id'), user_id=uid, default_ddo_id=default_ddo_id, is_admin=is_adm)
             else:
                 bt_id = safe_int(request.form.get('bill_type_id'), default_bt_id) or default_bt_id
-                ok, msg, _ = BillTrackingModel.save_bill(request.form, bt_id, uid, loc_id)
-        except Exception as ex:
-            ok, msg = False, f'Error: {ex}'
+                ok, msg, _ = BillTrackingModel.save_bill(
+                    request.form, bt_id, uid, loc_id,
+                    enforce_ddo_id=enf_ddo,
+                    lock_budget_ddo=(mode in ('imprest', 'security', 'income_transfer')),
+                )
+        except Exception:
+            current_app.logger.exception('Bill Tracking bill_entry error slug=%s act=%s', slug, act)
+            ok, msg = False, 'Unable to save bill. Please check your input or contact the administrator.'
         flash(msg, 'success' if ok else 'danger')
         redir_args = request.args.to_dict()
         redir_args.pop('edit_id', None)
@@ -811,13 +1000,22 @@ def bill_entry(slug):
             rows, total = prov_rows, prov_total
     else:
         if edit_id:
-            edit_bill = BillTrackingModel.get_bill_full_detail(edit_id)
-            if edit_bill:
-                searched = True
+            if BillTrackingModel.can_user_access_bill(edit_id, uid, default_ddo_id=default_ddo_id, is_admin=is_portal_admin(uid)):
+                edit_bill = BillTrackingModel.get_bill_full_detail(edit_id)
+                if edit_bill:
+                    searched = True
+            else:
+                flash('You do not have permission to edit that bill.', 'danger')
         if searched:
+            if mode in ('contingent', 'gst', 'deduction', 'imprest', 'security', 'stipend'):
+                sm = 'bill_no_asc'
+            elif mode in ('sal_ded', 'hrms'):
+                sm = 'pk_asc'
+            else:
+                sm = 'date_desc'
             rows, total = BillTrackingModel.get_bills(
                 filters, bill_type_ids=filter_bt_ids, page=page, per_page=10,
-                sort_asc=(mode in ('imprest', 'contingent', 'security', 'sal_ded', 'hrms', 'gst', 'deduction', 'stipend')),
+                sort_asc=(sm != 'date_desc'), sort_mode=sm,
             )
 
     pagination, page_range = _paginate(page, 10, total)
@@ -895,6 +1093,11 @@ def bill_entry(slug):
 
 @bill_tracking_bp.route('/bill_print/<bill_id>')
 def bill_print_pdf(bill_id):
+    uid = session.get('user_id')
+    def_ddo = BillTrackingModel.get_user_default_ddo(uid)
+    if not BillTrackingModel.can_user_access_bill(bill_id, uid, default_ddo_id=def_ddo, is_admin=is_portal_admin(uid)):
+        flash('You do not have permission to view or print this bill.', 'danger')
+        return redirect(url_for('bill_tracking.dashboard'))
     detail = BillTrackingModel.get_bill_full_detail(bill_id)
     if not detail:
         flash('Bill record not found.', 'warning')
@@ -949,7 +1152,8 @@ def bill_print_pdf(bill_id):
         if buf is not None:
             resp = make_response(buf.getvalue())
             resp.headers['Content-Type'] = 'application/pdf'
-            resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+            safe_fn = safe_filename(fname, default='Bill', ext='.pdf')
+            resp.headers['Content-Disposition'] = f'inline; filename="{safe_fn}"'
             return resp
     if pmode == 'details' and detail.get('ta_details'):
         headers = ['S.No.', 'Departure (From / Date)', 'Arrival (To / Date)', 'Mode / KM', 'Fare', 'Mileage', 'DA', 'Total (Rs.)']
@@ -987,7 +1191,8 @@ def bill_print_pdf(bill_id):
     )
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="Bill_{bill_id}.pdf"'
+    safe_fn = safe_filename(f"Bill_{bill_id}", default='Bill', ext='.pdf')
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_fn}"'
     return resp
 
 
@@ -1005,10 +1210,15 @@ def approval_page(stage):
     }
     heading = titles.get(stage, 'Approval Bills')
     uid = session.get('user_id')
+    is_adm = is_portal_admin(uid)
     fy = BillTrackingModel.get_active_fin_year(uid)
     default_ddo_id = BillTrackingModel.get_user_default_ddo(uid)
 
     if request.method == 'POST':
+        pr = getattr(g, 'bt_page_right', _BT_ALL_TRUE)
+        if not (pr.get('add') or pr.get('update')):
+            flash('You do not have permission to approve or update bills on this page.', 'danger')
+            return redirect(url_for('bill_tracking.approval_page', stage=stage, **request.args.to_dict()))
         bill_ids = [b.strip() for b in request.form.getlist('bill_ids') if (b or '').strip()]
         single_id = (request.form.get('bill_id') or '').strip()
         if single_id and single_id not in bill_ids:
@@ -1019,9 +1229,23 @@ def approval_page(stage):
             st = request.form.get('action_status') or 'A'
             rem = request.form.get('remarks') or ''
             sent = bool(request.form.get('send_to_acct'))
+            rej_rsns = request.form.getlist('reject_reasons')
+            ext_aud = (request.form.get('ext_auditor_id') or '').strip()
+            trf_rem = (request.form.get('transfer_remarks') or '').strip()
+            if st == 'T':
+                if ext_aud:
+                    rej_rsns = [ext_aud]
+                if trf_rem and not rem:
+                    rem = trf_rem
+            scroll_no = (request.form.get('bill_receipt_no') or '').strip()
+            send_acct_dt = (request.form.get('send_to_acct_date') or '').strip()
             ok_cnt, msgs = 0, []
             for bid in bill_ids:
-                ok, cat, msg = BillTrackingModel.approve_bill(bid, stage, st, rem, uid, send_to_acct=sent)
+                ok, cat, msg = BillTrackingModel.approve_bill(
+                    bid, stage, st, rem, uid, send_to_acct=sent,
+                    default_ddo_id=default_ddo_id, is_admin=is_adm, reject_reasons=rej_rsns,
+                    scroll_no=scroll_no, send_acct_date=send_acct_dt,
+                )
                 if ok:
                     ok_cnt += 1
                 else:
@@ -1032,20 +1256,22 @@ def approval_page(stage):
                 flash(msgs[0], 'warning')
         return redirect(url_for('bill_tracking.approval_page', stage=stage, **request.args.to_dict()))
 
-    searched = request.args.get('searched') == '1'
-    default_ddo_val = default_ddo_id if stage == 'bills' else ('VC-37' if stage == 'paycell' else '')
-    default_status = 'A' if stage == 'bills' else 'P'
+    searched = (request.args.get('searched') == '1') or (stage in ('paycell', 'external') and not request.args)
+    is_central = is_adm or BillTrackingModel.is_central_bill_officer(uid)
+    default_ddo_val = (default_ddo_id if stage in ('bills', 'paycell') else '')
+    pc_ids = BillTrackingModel.get_user_paycell_ids(uid) if stage == 'paycell' else []
+    default_pc_val = '' if stage == 'paycell' else (str(pc_ids[0]) if pc_ids else '')
     filters = {
         'fin_id': request.args.get('fin_id', ''),
-        'ddo_id': default_ddo_id if stage == 'bills' else (request.args.get('ddo_id', default_ddo_val) if not searched else request.args.get('ddo_id', '')),
+        'ddo_id': request.args.get('ddo_id', default_ddo_val) if request.args else default_ddo_val,
         'sector_id': request.args.get('sector_id', ''),
         'fund_id': request.args.get('fund_id', ''),
         'anc_id': request.args.get('anc_id', ''),
         'soe_id': request.args.get('soe_id', ''),
         'bill_type_id': request.args.get('bill_type_id', ''),
         'approval_level_id': request.args.get('approval_level_id', ''),
-        'pay_cell_id': request.args.get('pay_cell_id', ''),
-        'status': default_status if stage == 'bills' else request.args.get('status', default_status),
+        'pay_cell_id': request.args.get('pay_cell_id', default_pc_val) if request.args else default_pc_val,
+        'status': request.args.get('status', 'P'),
         'from_date': request.args.get('from_date', fy.get('from_dmy', '01/04/2026')),
         'to_date': request.args.get('to_date', fy.get('to_dmy', '31/03/2027')),
         'bill_no': request.args.get('bill_no', ''),
@@ -1055,26 +1281,37 @@ def approval_page(stage):
         'net_amt': request.args.get('net_amt', ''),
     }
     page = max(1, safe_int(request.args.get('page'), 1))
+    per_page = 60 if stage == 'paycell' else 10
     rows, total = ([], 0)
     if searched:
-        rows, total = BillTrackingModel.get_approval_bills_paginated(filters, stage=stage, page=page, per_page=10)
-    pagination, page_range = _paginate(page, 10, total)
+        rows, total = BillTrackingModel.get_approval_bills_paginated(
+            filters, stage=stage, page=page, per_page=per_page, user_id=uid, is_admin=is_adm,
+        )
+    pagination, page_range = _paginate(page, per_page, total)
     levels = BillTrackingModel.get_approval_levels_filtered(
-        filters['ddo_id'], filters['sector_id'], filters['bill_type_id'], with_order=True
-    ) if (stage == 'bills' and filters['sector_id'] and filters['bill_type_id']) else []
+        filters['ddo_id'], filters['sector_id'], filters['bill_type_id'],
+        with_order=True, user_id=uid, is_admin=is_adm,
+    ) if stage in ('bills', 'rsa') else []
+    bt_list = (
+        BillTrackingModel.get_approval_bill_types(filters['ddo_id'], filters['sector_id'], user_id=uid, is_admin=is_adm)
+        if stage == 'bills' else BillTrackingModel.get_bill_types(True)
+    )
     sectors_list = BillTrackingModel.get_sectors_by_ddo(filters['ddo_id'], fy['id']) if filters['ddo_id'] else []
     schemes_list = BillTrackingModel.get_schemes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], fy['id']) if filters['fund_id'] else []
     soes_list = BillTrackingModel.get_soes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], filters['anc_id'], fy['id']) if filters['anc_id'] else []
+    ddo_list = BillTrackingModel.get_approval_ddos(uid, is_adm) if stage == 'bills' else BillTrackingModel.get_ddos()
     return render_template(
         'bill_tracking/approval.html',
         stage=stage, heading=heading, fy=fy, filters=filters, searched=searched,
+        ddo_locked=(stage == 'bills' and not is_central),
         today_dmy=datetime.now().strftime('%d/%m/%Y'),
         rows=rows, pagination=pagination, page_range=page_range,
-        ddos=BillTrackingModel.get_ddos(), sectors=sectors_list,
+        ddos=ddo_list, sectors=sectors_list,
         fund_types=BillTrackingModel.get_fund_types(), schemes=schemes_list,
-        soes=soes_list, bill_types=BillTrackingModel.get_bill_types(True),
+        soes=soes_list, bill_types=bt_list,
         levels=levels, paycells=BillTrackingModel.get_paycells(),
-        reject_reasons=BillTrackingModel.get_reject_reasons() if stage == 'paycell' else [],
+        ext_auditors=(BillTrackingModel.get_bill_auditors('I') + BillTrackingModel.get_bill_auditors('E')) if stage in ('internal', 'external', 'rsa') else [],
+        reject_reasons=BillTrackingModel.get_reject_reasons() if stage in ('paycell', 'internal', 'external', 'rsa') else [],
     )
 
 
@@ -1111,12 +1348,18 @@ def medical_emp_pdf(emp_id):
     buf = build_medical_emp_register_pdf(rows, meta)
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="Medical_Register_{emp_id}.pdf"'
+    safe_fn = safe_filename(f"Medical_Register_{emp_id}", default='Medical_Register', ext='.pdf')
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_fn}"'
     return resp
 
 
 @bill_tracking_bp.route('/bill_cycle_pdf/<bill_id>')
 def bill_cycle_pdf(bill_id):
+    uid = session.get('user_id')
+    def_ddo = BillTrackingModel.get_user_default_ddo(uid)
+    if not BillTrackingModel.can_user_access_bill(bill_id, uid, default_ddo_id=def_ddo, is_admin=is_portal_admin(uid)):
+        flash('You do not have permission to view this bill cycle report.', 'danger')
+        return redirect(url_for('bill_tracking.dashboard'))
     cycle_data = BillTrackingModel.get_bill_cycle_report_data(bill_id)
     if not cycle_data:
         flash('Bill not found.', 'warning')
@@ -1124,7 +1367,8 @@ def bill_cycle_pdf(bill_id):
     buf = build_bill_cycle_report_pdf(cycle_data)
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="Bill_Cycle_Report_{bill_id}.pdf"'
+    safe_fn = safe_filename(f"Bill_Cycle_Report_{bill_id}", default='Bill_Cycle_Report', ext='.pdf')
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_fn}"'
     return resp
 
 
@@ -1148,10 +1392,12 @@ def report_page(slug):
     default_ddo_id = BillTrackingModel.get_user_default_ddo(uid)
     fetched = request.args.get('fetch') == '1'
     page = max(1, safe_int(request.args.get('page'), 1))
-    ddo_locked = slug in ('budget_register', 'bill_cycle', 'medical_register', 'bill_approval_report')
+    is_central = is_portal_admin(uid) or BillTrackingModel.is_central_bill_officer(uid)
+    ddo_locked = (slug in ('budget_register', 'bill_cycle', 'medical_register', 'bill_approval_report')) and not is_central
+    default_rpt_ddo = '' if (is_central and slug in ('medical_register', 'bill_approval_report')) else default_ddo_id
     filters = {
         'fin_id': request.args.get('fin_id', fy['id'] if slug == 'budget_register' else ''),
-        'ddo_id': default_ddo_id if ddo_locked else (request.args.get('ddo_id', default_ddo_id) if not fetched else request.args.get('ddo_id', '')),
+        'ddo_id': default_ddo_id if ddo_locked else (request.args.get('ddo_id', default_rpt_ddo) if not fetched else request.args.get('ddo_id', '')),
         'sector_id': request.args.get('sector_id', ''),
         'fund_id': request.args.get('fund_id', ''),
         'anc_id': request.args.get('anc_id', ''),
@@ -1228,15 +1474,15 @@ def report_page(slug):
             return resp
         else:
             rows, total = BillTrackingModel.get_bills(
-                filters, page=1 if exp else page, per_page=300 if exp else 10, sort_asc=True,
+                filters, page=1 if exp else page, per_page=300 if exp else 10, sort_asc=True, sort_mode='pk_asc',
             )
             headers = ['S.No.', 'Bill Date', 'Bill No.', 'Manual Bill No', 'Bill Type', 'DDO/Department', 'Gross Amount', 'Net Amount']
             data = [[i + 1, r['bill_date'], r['bill_no'], r['manual_bill_no'], r['bill_type'], r['ddo_name'], f"{float(r['gross_amt'] or 0):.2f}", f"{float(r['net_amt'] or 0):.2f}"] for i, r in enumerate(rows)]
 
     if exp == 'excel':
-        return _export_excel(f'bill_tracking_{slug}.xlsx', headers, data)
+        return _export_excel(f'bill_tracking_{slug}.xlsx', headers, data, title=heading.upper(), subtitle=f"Period: {filters['from_date']} to {filters['to_date']} | F.Y.: {fy['name']}")
     if exp == 'pdf':
-        fname = 'ExportedReport.pdf' if slug == 'bill_receipt_register' else f'bill_tracking_{slug}.pdf'
+        fname = safe_filename('ExportedReport.pdf' if slug == 'bill_receipt_register' else f'bill_tracking_{slug}.pdf', default='Bill_Report', ext='.pdf')
         buf = generate_crystal_pdf(
             title=heading.upper(),
             subtitle=f"Period: {filters['from_date']} to {filters['to_date']} | F.Y.: {fy['name']} | Records: {len(data)}",
@@ -1293,6 +1539,13 @@ def tour_page(slug):
 
     if request.method == 'POST':
         act = (request.form.get('action') or 'SAVE').strip().upper()
+        pr = getattr(g, 'bt_page_right', _BT_ALL_TRUE)
+        if act == 'DELETE' and not pr.get('delete'):
+            flash('You do not have delete permission on this page.', 'danger')
+            return redirect(url_for('bill_tracking.tour_page', slug=slug, **request.args.to_dict()))
+        if act != 'DELETE' and not (pr.get('add') or pr.get('update')):
+            flash('You do not have permission to save or update on this page.', 'danger')
+            return redirect(url_for('bill_tracking.tour_page', slug=slug, **request.args.to_dict()))
         ok, cat, msg = False, 'danger', 'Unsupported action.'
         try:
             if slug in ('rtp', 'ttp'):
@@ -1324,8 +1577,9 @@ def tour_page(slug):
                 st = request.form.get('action_status') or 'A'
                 rem = request.form.get('remarks') or ''
                 ok, cat, msg = BillTrackingModel.approve_tour_program(tid, heading, st, rem, uid)
-        except Exception as ex:
-            msg = f'Error: {ex}'
+        except Exception:
+            current_app.logger.exception('Bill Tracking tour_page error slug=%s act=%s', slug, act)
+            msg = 'Unable to complete the operation. Please check your input or contact the administrator.'
         flash(msg, cat)
         redir_args = request.args.to_dict()
         redir_args.pop('edit_id', None)
@@ -1419,5 +1673,6 @@ def tour_print_pdf(tour_id):
     )
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="Tour_{tour_id}.pdf"'
+    safe_fn = safe_filename(f"Tour_{tour_id}", default='Tour', ext='.pdf')
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_fn}"'
     return resp
