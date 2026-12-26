@@ -22,23 +22,13 @@
         <tr>
           <td class="vtext" width="16%">From Date <span class="required">*</span></td><td class="colon">:</td>
           <td width="34%">
-            {% if slug == 'bill_receipt_register' %}
-            <input type="hidden" name="from_date" value="{{ filters.from_date }}">
-            <input type="text" id="rptFrom" value="{{ filters.from_date }}" maxlength="10" class="textbox w-150" disabled>
-            {% else %}
             <input type="text" id="rptFrom" name="from_date" maxlength="10" value="{{ filters.from_date }}" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" required>
             <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rptFrom'); if(el && el._flatpickr) el._flatpickr.open();">
-            {% endif %}
           </td>
           <td class="vtext" width="16%">To Date <span class="required">*</span></td><td class="colon">:</td>
           <td width="34%">
-            {% if slug == 'bill_receipt_register' %}
-            <input type="hidden" name="to_date" value="{{ filters.to_date }}">
-            <input type="text" id="rptTo" value="{{ filters.to_date }}" maxlength="10" class="textbox w-150" disabled>
-            {% else %}
             <input type="text" id="rptTo" name="to_date" maxlength="10" value="{{ filters.to_date }}" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" required>
             <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rptTo'); if(el && el._flatpickr) el._flatpickr.open();">
-            {% endif %}
           </td>
         </tr>
         <tr>
@@ -291,7 +281,7 @@
             <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td><td>{{ r.bill_date }}</td><td><b>{{ r.bill_no }}</b></td><td>{{ r.manual_bill_no }}</td>
             <td align="right">{{ '%.2f'|format(r.gross_amt or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.net_amt or 0) }}</b></td>
             <td>
-              <a href="{{ url_for('bill_tracking.bill_print_pdf', bill_id=r.id) }}" target="_blank" title="Print Bill">
+              <a href="{{ url_for('bill_tracking.bill_cycle_pdf', bill_id=r.id) }}" target="_blank" title="Print Bill Cycle Report">
                 <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;">
               </a>
             </td>
@@ -329,6 +319,7 @@ function cascadeRptSchemes() {
     ddo_id: document.getElementById('rpt_ddo')?.value || '',
     sector_id: document.getElementById('rpt_sec')?.value || '',
     fund_id: f,
+    from_date: document.getElementById('rptFrom')?.value || '',
   });
   fetch('/bill_tracking/api/schemes?' + p.toString()).then(r => r.json()).then(list => {
     (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; sc.appendChild(o); });
@@ -346,6 +337,7 @@ function cascadeRptSoes() {
     sector_id: document.getElementById('rpt_sec')?.value || '',
     fund_id: document.getElementById('rpt_fund')?.value || '',
     anc_id: anc,
+    from_date: document.getElementById('rptFrom')?.value || '',
   });
   fetch('/bill_tracking/api/soes?' + p.toString()).then(r => r.json()).then(list => {
     (list || []).forEach(x => { const o = document.createElement('option'); o.value = String(x.id); o.textContent = x.name; soe.appendChild(o); });

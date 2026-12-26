@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hau-card">
+  <div class="tableheading">Budget Tracking Report</div>
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('budget.budget_tracking_report') }}" style="margin-bottom:12px;">
+      <table class="form-table">
+        <tr>
+          <td class="vtext">Budget Type <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="btype_id" class="dropdown w-200">
+              <option value="1" {% if filters.btype_id=='1' %}selected{% endif %}>Estimated</option>
+              <option value="3" {% if filters.btype_id=='3' %}selected{% endif %}>Revised</option>
+              <option value="7" {% if filters.btype_id=='7' %}selected{% endif %}>Actual</option>
+            </select>
+          </td>
+          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fin_id" class="dropdown w-200">
+              <option value="">-- Select Financial Year --</option>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Controlling Office</td><td class="colon">:</td>
+          <td>
+            <select name="co_id" class="dropdown w-250">
+              <option value="">-- All Controlling Offices --</option>
+              {% for co in controlling_offices %}<option value="{{ co.id }}" {% if filters.co_id==co.id %}selected{% endif %}>{{ co.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Department</td><td class="colon">:</td>
+          <td>
+            <select name="ddo_id" class="dropdown w-250">
+              <option value="">-- All Departments --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td>
+          <td>
+            <select name="fund_id" class="dropdown w-200">
+              <option value="">-- All Fund Types --</option>
+              {% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id==f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Pending At Level</td><td class="colon">:</td>
+          <td>
+            <select name="pending_lvl" class="dropdown w-250">
+              <option value="">-- All Statuses --</option>
+              <option value="draft" {% if filters.pending_lvl=='draft' %}selected{% endif %}>Pending @Department (Draft)</option>
+              <option value="pend_dept" {% if filters.pending_lvl=='pend_dept' %}selected{% endif %}>Pending @Department Approval</option>
+              <option value="pend_co" {% if filters.pending_lvl=='pend_co' %}selected{% endif %}>Pending @Controlling Officer</option>
+              <option value="pend_aao" {% if filters.pending_lvl=='pend_aao' %}selected{% endif %}>Pending @AAO</option>
+              <option value="pend_compt" {% if filters.pending_lvl=='pend_compt' %}selected{% endif %}>Pending @Comptroller Cons.</option>
+              <option value="pend_sanc" {% if filters.pending_lvl=='pend_sanc' %}selected{% endif %}>Pending @Sanction / VC</option>
+              <option value="sanctioned" {% if filters.pending_lvl=='sanctioned' %}selected{% endif %}>Sanctioned</option>
+              <option value="rejected" {% if filters.pending_lvl=='rejected' %}selected{% endif %}>Rejected</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:6px;">
+            <button type="submit" class="button-common">VIEW</button>
+            <button type="submit" name="fmt" value="excel" class="button-common" style="margin-left:4px; background:#1e6b34;">EXPORT EXCEL</button>
+            <a href="{{ url_for('budget.budget_tracking_report') }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; font-size:11.5px;">
+      <span style="padding:4px 10px; background:#eef5ee; border:1px solid #c5dcc5; border-radius:4px;"><strong>Total:</strong> {{ summary.total }}</span>
+      <span style="padding:4px 10px; background:#fff8e1; border:1px solid #f0d58c; border-radius:4px;"><strong>Draft:</strong> {{ summary.draft }}</span>
+      <span style="padding:4px 10px; background:#fff3e0; border:1px solid #f5c68a; border-radius:4px;"><strong>Pending @Dept:</strong> {{ summary.pend_dept }}</span>
+      <span style="padding:4px 10px; background:#e3f2fd; border:1px solid #90caf9; border-radius:4px;"><strong>Pending @CO:</strong> {{ summary.pend_co }}</span>
+      <span style="padding:4px 10px; background:#e8eaf6; border:1px solid #9fa8da; border-radius:4px;"><strong>Pending @AAO:</strong> {{ summary.pend_aao }}</span>
+      <span style="padding:4px 10px; background:#f3e5f5; border:1px solid #ce93d8; border-radius:4px;"><strong>Pending @Compt:</strong> {{ summary.pend_compt }}</span>
+      <span style="padding:4px 10px; background:#e0f2f1; border:1px solid #80cbc4; border-radius:4px;"><strong>Pending @Sanc:</strong> {{ summary.pend_sanc }}</span>
+      <span style="padding:4px 10px; background:#e8f5e9; border:1px solid #81c784; border-radius:4px; color:#1b5e20;"><strong>Sanctioned:</strong> {{ summary.sanctioned }}</span>
+    </div>
+
+    <div class="tablesubheading">Budget Approval Level Tracking List ({{ pagination.total }} Records)</div>
+    <div style="overflow-x:auto;">
+      <table class="table-grid-view">
+        <thead>
+          <tr>
+            <th style="width:42px;">S.No.</th>
+            <th>Budget Code</th>
+            <th>Controlling Office</th>
+            <th>Department</th>
+            <th>Fund Type</th>
+            <th>Sub-Dept</th>
+            <th>Scheme</th>
+            <th style="text-align:right;">Proposed (Rs.)</th>
+            <th style="text-align:center;">Submit</th>
+            <th style="text-align:center;">Dept</th>
+            <th style="text-align:center;">CO</th>
+            <th style="text-align:center;">AAO</th>
+            <th style="text-align:center;">Compt.</th>
+            <th style="text-align:center;">Sanc.</th>
+            <th>Pending Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+            <td><strong>{{ r.budget_code or r.id }}</strong></td>
+            <td>{{ r.co_name }}</td>
+            <td>{{ r.ddo_name }}</td>
+            <td>{{ r.fund_type }}</td>
+            <td>{{ r.sector_name }}</td>
+            <td>{{ r.scheme_name }}</td>
+            <td align="right">{{ '%.2f'|format(r.req_amt or 0) }}</td>
+            <td align="center">{{ 'Yes' if r.is_submit else 'No' }}</td>
+            <td align="center">{{ 'Yes' if r.is_approve else 'No' }}</td>
+            <td align="center">{{ 'Yes' if r.is_co_cons else 'No' }}</td>
+            <td align="center">{{ 'Yes' if r.is_aao else 'No' }}</td>
+            <td align="center">{{ 'Yes' if r.is_compt else 'No' }}</td>
+            <td align="center">{{ 'Yes' if r.is_sanction else 'No' }}</td>
+            <td><strong>{{ r.pending_level }}</strong></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="15" align="center" style="color:#777;padding:12px;">No records found for selected filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "includes/pagination.html" %}
+  </div>
+</div>
+{% endblock %}

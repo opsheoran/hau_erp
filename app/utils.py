@@ -524,6 +524,8 @@ def get_page_url(page_name):
                 'Revise Budget Allocation Sanction @Department': 'rev_exp_sanc_dept',
                 'Update Budget Sanction Amount': 'update_sanction',
             }
+            if norm_page == 'Budget Tracking Report':
+                return url_for('budget.budget_tracking_report')
             if norm_page in bms_txns:
                 return url_for('budget.transaction_page', slug=bms_txns[norm_page])
             bms_reapp = {

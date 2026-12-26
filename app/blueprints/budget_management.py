@@ -1,6 +1,6 @@
 import io
 import math
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from flask import Blueprint, current_app, g, render_template, request, jsonify, session, redirect, url_for, flash, make_response
 from openpyxl import Workbook
 from app.models import NavModel
 from app.models.budget_management import BudgetManagementModel
@@ -8,22 +8,35 @@ from app.blueprints.budget_reports_pdf import (
     bm10_excel_headers_and_rows,
     build_actual_income_pdf,
     build_auc_docx_bytes,
+    build_bm10_excel_bytes,
+    build_bm10_report_pdf,
     build_bm2_report_pdf,
     build_bm3_report_pdf,
+    build_budget_control_register_pdf,
+    build_consolidated_all_controlling_pdf,
     build_consolidated_exp_pdf,
+    build_ddo_level_report_pdf,
+    build_ddo_soe_pivot_pdf,
+    build_dept_soe_draft_pdf,
     build_estimated_income_pdf,
     build_exp_allocation_pdf,
+    build_revised_exp_pdf,
+    build_scheme_wise_expense_pdf,
     build_sne_report_pdf,
     build_soe_report_pdf,
+    build_styled_excel_bytes,
     fetch_auc_summary,
     fetch_bm2_rows,
     fetch_bm3_blocks,
+    fetch_budget_control_register,
     fetch_consolidated_exp_rows,
+    fetch_ddo_level_report,
+    fetch_scheme_wise_expense,
     fetch_sne_data,
     fetch_soe_grouped,
 )
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_excel_cell, safe_int
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_int
 from app.utils import get_pagination_range
 
 budget_bp = Blueprint('budget', __name__, template_folder='../templates/budget_management')
@@ -74,6 +87,7 @@ BUDGET_MENU_CONFIG = {
                 'Estimated Budget Allocation Approval @Department',
                 'Estimated Budget Allocation Approval @Controlling Officer',
                 'Estimated Budget Allocation Approval @AAO',
+                'Budget Tracking Report',
                 'Estimated Budget Allocation Approval @ Comptroller Cons.',
                 'Estimated Budget Allocation Approval @Consolidated',
                 'Estimated Budget Allocation Sanction @Department',
@@ -158,7 +172,7 @@ EXP_PAGE_CONFIG = {
         'rejected_heading': 'List of Rejected Estimated Expense Budget',
         'status_label': 'Status', 'status_disabled': False, 'status_only_approve': False,
         'submit_checked': True, 'show_search': False, 'suppress_zero': True,
-        'approved_cols': 11, 'cons_panel': None,
+        'approved_cols': 10, 'cons_panel': None,
     },
     'est_exp_app_co': {
         'layout': 'app_dept', 'form_heading': 'Estimated Budget Allocation Approval @Controlling Officer',
@@ -167,7 +181,7 @@ EXP_PAGE_CONFIG = {
         'rejected_heading': 'List of Rejected Estimated Expense Budget',
         'status_label': 'Status', 'status_disabled': False, 'status_only_approve': False,
         'submit_checked': False, 'show_search': False, 'suppress_zero': True,
-        'approved_cols': 11,
+        'approved_cols': 10,
         'cons_panel': {'fields': 6, 'btype_disabled': False, 'has_undo': True, 'undo_disabled': True, 'draft_reports': True},
     },
     'est_exp_app_aao': {
@@ -185,7 +199,7 @@ EXP_PAGE_CONFIG = {
         'approved_heading': 'List of Approved Estimated Expense Budget',
         'rejected_heading': '',
         'status_label': 'Status', 'status_disabled': True, 'status_only_approve': False,
-        'submit_checked': False, 'show_search': 'fy_fund_co', 'suppress_zero': False,
+        'submit_checked': False, 'show_search': 'fy_fund', 'suppress_zero': False,
         'approved_cols': 11,
         'cons_panel': {'fields': 6, 'btype_disabled': False, 'has_undo': False, 'draft_reports': False},
     },
@@ -220,7 +234,7 @@ EXP_PAGE_CONFIG = {
         'rejected_heading': 'List of Rejected Revised Expense Budget',
         'status_label': 'STATUS', 'status_disabled': False, 'status_only_approve': False,
         'submit_checked': True, 'show_search': False, 'suppress_zero': True,
-        'approved_cols': 11, 'cons_panel': None,
+        'approved_cols': 10, 'cons_panel': None,
     },
     'rev_exp_app_co': {
         'layout': 'app_dept', 'form_heading': 'Revise Budget Allocation Approval @Department',
@@ -229,7 +243,7 @@ EXP_PAGE_CONFIG = {
         'rejected_heading': 'List of Rejected Revised Expense Budget',
         'status_label': 'STATUS', 'status_disabled': False, 'status_only_approve': False,
         'submit_checked': True, 'show_search': False, 'suppress_zero': True,
-        'approved_cols': 11,
+        'approved_cols': 10,
         'cons_panel': {'fields': 4, 'btype_disabled': True, 'has_undo': True, 'undo_disabled': False, 'draft_reports': False},
     },
     'rev_exp_app_aao': {
@@ -276,6 +290,126 @@ EXP_PAGE_CONFIG = {
 }
 
 
+# Exact UM_WebPage_Mst caption mapping for OWASP A01 per-page RBAC enforcement
+BUDGET_PAGE_CAPTION_MAP = {
+    # Masters (19)
+    ('master', 'sub_department'): 'Sub-Department Master',
+    ('master', 'fund_category'): 'Fund Category Master',
+    ('master', 'fund_type'): 'Fund Type Master',
+    ('master', 'scheme_group'): 'Scheme Group Master',
+    ('master', 'approval_level'): 'Approval Level Master',
+    ('master', 'approval_emp_map'): 'Budget Approval Level Employee Mapping',
+    ('master', 'da_rate'): 'DA Rate Master',
+    ('master', 'approval_process_map'): 'Approval Process Mapping',
+    ('master', 'major_head'): 'Major Head',
+    ('master', 'minor_head'): 'Minor Head',
+    ('master', 'sub_major_head'): 'Sub Major Head',
+    ('master', 'sub_minor_head'): 'Sub Minor Head',
+    ('master', 'govt_head_code'): 'Govt. Head Code',
+    ('master', 'scheme_master'): 'Scheme Master',
+    ('master', 'source_of_income'): 'Source Of Income Master',
+    ('master', 'soe_group'): 'SOE Group Master',
+    ('master', 'soe_master'): 'SOE Master',
+    ('master', 'dept_scheme_map_inc'): 'Department & Scheme Mapping (Income)',
+    ('master', 'dept_soe_map_exp'): 'Department & SOE Mapping (Expenditure)',
+    # Transactions (23)
+    ('transaction', 'actual_income'): 'Create Actual Income Budget Allocation',
+    ('transaction', 'est_income'): 'Create Estimated Income Budget Allocation',
+    ('transaction', 'est_income_app_dept'): 'Estimated Income Budget Allocation Approval @ Department',
+    ('transaction', 'est_income_sanc_dept'): 'Estimated Income Budget Allocation Sanction @Department',
+    ('transaction', 'rev_income'): 'Revise Estimated Income Budget Allocation',
+    ('transaction', 'rev_income_app_dept'): 'Revise Income Budget Allocation Approval @Department',
+    ('transaction', 'rev_income_sanc_dept'): 'Revise Income Budget Allocation Sanction @Department',
+    ('transaction', 'actual_exp'): 'Create Actual Budget Allocation',
+    ('transaction', 'est_exp'): 'Create Estimated Budget Allocation',
+    ('transaction', 'est_exp_app_dept'): 'Estimated Budget Allocation Approval @Department',
+    ('transaction', 'est_exp_app_co'): 'Estimated Budget Allocation Approval @Controlling Officer',
+    ('transaction', 'est_exp_app_aao'): 'Estimated Budget Allocation Approval @AAO',
+    ('transaction', 'est_exp_app_compt'): 'Estimated Budget Allocation Approval @ Comptroller Cons.',
+    ('transaction', 'est_exp_app_cons'): 'Estimated Budget Allocation Approval @Consolidated',
+    ('transaction', 'est_exp_sanc_dept'): 'Estimated Budget Allocation Sanction @Department',
+    ('transaction', 'rev_exp'): 'Revise Estimated Budget Allocation',
+    ('transaction', 'rev_exp_app_dept'): 'Revise Budget Allocation Approval @Department',
+    ('transaction', 'rev_exp_app_co'): 'Revised Budget Allocation Approval @Controlling',
+    ('transaction', 'rev_exp_app_aao'): 'Revised Budget Allocation Approval @AAO',
+    ('transaction', 'rev_exp_app_compt'): 'Revised Budget Allocation Approval @ Comptroller Cons.',
+    ('transaction', 'rev_exp_app_cons'): 'Revised Budget Allocation Approval @Consolidated',
+    ('transaction', 'rev_exp_sanc_dept'): 'Revise Budget Allocation Sanction @Department',
+    ('transaction', 'update_sanction'): 'Update Budget Sanction Amount',
+    # Reappropriation / Sub-Dept / Reallocation (3)
+    ('reappropriation', 'reappropriation'): 'Budget Reappropriation',
+    ('reappropriation', 'sub_dept_allocation'): 'Budget Sub-Department Allocation',
+    ('reappropriation', 'reallocation'): 'Budget Reallocation',
+    # Reports (14) + Budget Tracking (1)
+    ('report', 'soe_report'): 'SOE Report',
+    ('report', 'bm2_report'): 'BM2 Report',
+    ('report', 'auc_report'): 'AUC Report',
+    ('report', 'bm3_report'): 'BM3 Report',
+    ('report', 'ddo_level_report'): 'DDO Level Report',
+    ('report', 'bm10_report'): 'BM 10 Report',
+    ('report', 'consolidated_report'): 'Consolidated Report',
+    ('report', 'ddo_soe_report'): 'DDO Wise SOE Wise Report',
+    ('report', 'scheme_wise_report'): 'Scheme Wise Budget Report',
+    ('report', 'budget_control_register'): 'Budget Control Register',
+    ('report', 'sne_reports'): 'SNE Reports',
+    ('report', 'bm10_consolidated'): 'BM10 Consolidated',
+    ('report', 'sne_consolidated'): 'SNE Report Consolidated',
+    ('report', 'consolidated_all_controlling'): 'Consolidated_Scheme_AllControllingReport',
+    ('budget_tracking', ''): 'Budget Tracking Report',
+}
+
+_ALL_RIGHTS_TRUE = {'view': True, 'add': True, 'update': True, 'delete': True}
+_ALL_RIGHTS_FALSE = {'view': False, 'add': False, 'update': False, 'delete': False}
+
+
+def _norm_caption(txt):
+    return " ".join(str(txt or '').strip().split()).lower()
+
+
+def _get_budget_rights_map():
+    """Return normalized {caption_lower: {view, add, update, delete}} for Module 47."""
+    uid = session.get('user_id')
+    if not uid:
+        return {}
+    loc = session.get('selected_loc') or ''
+    rows = NavModel.get_user_page_rights(uid, loc) or []
+    out = {}
+    for r in rows:
+        if str(r.get('fk_moduleId')) != '47':
+            continue
+        k = _norm_caption(r.get('PageName') or r.get('menucaption'))
+        if not k:
+            continue
+        prev = out.get(k, _ALL_RIGHTS_FALSE)
+        out[k] = {
+            'view': bool(prev['view'] or r.get('AllowView')),
+            'add': bool(prev['add'] or r.get('AllowAdd')),
+            'update': bool(prev['update'] or r.get('AllowUpdate')),
+            'delete': bool(prev['delete'] or r.get('AllowDelete')),
+        }
+    return out
+
+
+def _get_page_right(caption):
+    uid = session.get('user_id')
+    if not uid:
+        return dict(_ALL_RIGHTS_FALSE)
+    if is_portal_admin(uid):
+        return dict(_ALL_RIGHTS_TRUE)
+    rmap = _get_budget_rights_map()
+    return dict(rmap.get(_norm_caption(caption), _ALL_RIGHTS_FALSE))
+
+
+def _has_any_page_right(captions):
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    if is_portal_admin(uid):
+        return True
+    rmap = _get_budget_rights_map()
+    return any(rmap.get(_norm_caption(c), _ALL_RIGHTS_FALSE)['view'] for c in captions)
+
+
 def _has_budget_access():
     uid = session.get('user_id')
     if not uid:
@@ -289,6 +423,13 @@ def _has_budget_access():
         return False
 
 
+def _deny_budget_access(is_api=False, msg='You do not have permission to access this Budget page.'):
+    if is_api:
+        return jsonify({'error': 'Forbidden'}), 403
+    flash(msg, 'danger')
+    return redirect(url_for('budget.dashboard'))
+
+
 @budget_bp.before_request
 def ensure_budget_module():
     is_api = request.path.startswith('/budget/api/') or request.is_json
@@ -298,6 +439,72 @@ def ensure_budget_module():
         return (jsonify({'error': 'Forbidden'}), 403) if is_api else redirect(url_for('main.index'))
     session['current_module_id'] = 47
     session['ui_mode'] = 'standard'
+    g.budget_page_right = dict(_ALL_RIGHTS_TRUE)
+
+    # OWASP A01: Strict per-page UM_UserPageRights enforcement (matching live ERP)
+    uid = session.get('user_id')
+    if is_portal_admin(uid):
+        return None
+    ep = request.endpoint or ''
+    va = request.view_args or {}
+    req_caption = None
+    if ep == 'budget.master_page':
+        req_caption = BUDGET_PAGE_CAPTION_MAP.get(('master', va.get('slug', '')))
+        if not req_caption:
+            return _deny_budget_access(is_api)
+    elif ep == 'budget.transaction_page':
+        req_caption = BUDGET_PAGE_CAPTION_MAP.get(('transaction', va.get('slug', '')))
+        if not req_caption:
+            return _deny_budget_access(is_api)
+    elif ep == 'budget.reappropriation_page':
+        req_caption = BUDGET_PAGE_CAPTION_MAP.get(('reappropriation', va.get('slug', '')))
+        if not req_caption:
+            return _deny_budget_access(is_api)
+    elif ep == 'budget.report_page':
+        req_caption = BUDGET_PAGE_CAPTION_MAP.get(('report', va.get('slug', '')))
+        if not req_caption:
+            return _deny_budget_access(is_api)
+    elif ep == 'budget.budget_tracking_report':
+        req_caption = BUDGET_PAGE_CAPTION_MAP.get(('budget_tracking', ''))
+    elif ep in ('budget.aao_pivot_excel', 'budget.api_aao_pivot_lines'):
+        if not _has_any_page_right([
+            'Estimated Budget Allocation Approval @AAO',
+            'Revised Budget Allocation Approval @AAO',
+            'Estimated Budget Allocation Approval @ Comptroller Cons.',
+            'Revised Budget Allocation Approval @ Comptroller Cons.',
+        ]):
+            return _deny_budget_access(is_api)
+        return None
+    elif ep == 'budget.da_consolidated_excel':
+        if not _has_any_page_right([
+            'Estimated Budget Allocation Approval @Consolidated',
+            'Revised Budget Allocation Approval @Consolidated',
+        ]):
+            return _deny_budget_access(is_api)
+        return None
+    elif ep == 'budget.budget_draft_report_pdf':
+        if not _has_any_page_right([
+            'Estimated Budget Allocation Approval @Controlling Officer',
+            'Revised Budget Allocation Approval @Controlling',
+            'Estimated Budget Allocation Approval @ Comptroller Cons.',
+            'Revised Budget Allocation Approval @ Comptroller Cons.',
+            'Estimated Budget Allocation Approval @AAO',
+            'Revised Budget Allocation Approval @AAO',
+        ]):
+            return _deny_budget_access(is_api)
+        return None
+
+    if req_caption:
+        pr = _get_page_right(req_caption)
+        g.budget_page_right = pr
+        if not pr['view']:
+            return _deny_budget_access(is_api)
+    return None
+
+
+@budget_bp.context_processor
+def inject_budget_page_right():
+    return {'page_right': getattr(g, 'budget_page_right', dict(_ALL_RIGHTS_TRUE))}
 
 
 def _paginate(page, per_page, total):
@@ -308,18 +515,14 @@ def _paginate(page, per_page, total):
     )
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+def _export_excel(filename, headers, rows, title='BUDGET MANAGEMENT REPORT', subtitle='', sheet_name='Report', freeze_col=1):
+    xls_bytes = build_styled_excel_bytes(
+        headers, rows, title=title, subtitle=subtitle, sheet_name=sheet_name, freeze_col=freeze_col
+    )
+    resp = make_response(xls_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    safe_fn = safe_filename(filename, default='Budget_Report', ext='.xlsx')
+    resp.headers['Content-Disposition'] = f'attachment; filename="{safe_fn}"'
     return resp
 
 
@@ -371,6 +574,17 @@ def api_ddo_cascaded_schemes():
     ))
 
 
+@budget_bp.route('/api/ddo_cascaded_soes')
+def api_ddo_cascaded_soes():
+    return jsonify(BudgetManagementModel.get_ddo_cascaded_soes(
+        ddo_id=request.args.get('ddo_id', ''),
+        fin_id=request.args.get('fin_id', ''),
+        fund_id=request.args.get('fund_id', ''),
+        sector_id=request.args.get('sector_id', 0),
+        anc_id=request.args.get('anc_id', 0),
+    ))
+
+
 @budget_bp.route('/api/fund_types_by_cat')
 def api_fund_types_by_cat():
     return jsonify(BudgetManagementModel.get_fund_types_by_category(request.args.get('fund_cat_id', '')))
@@ -379,6 +593,38 @@ def api_fund_types_by_cat():
 @budget_bp.route('/api/ddo_departments')
 def api_ddo_departments():
     return jsonify(BudgetManagementModel.get_ddo_departments(request.args.get('ddo_id', '')))
+
+
+@budget_bp.route('/api/soe_budget_balance')
+def api_soe_budget_balance():
+    return jsonify(BudgetManagementModel.get_soe_budget_balance(
+        fin_id=request.args.get('fin_id', ''),
+        ddo_id=request.args.get('ddo_id', ''),
+        fund_id=request.args.get('fund_id', ''),
+        sector_id=request.args.get('sector_id', 0),
+        anc_id=request.args.get('anc_id', 0),
+        soe_id=request.args.get('soe_id', 0),
+    ))
+
+
+@budget_bp.route('/api/reapp_create_soes')
+def api_reapp_create_soes():
+    fin_id = request.args.get('fin_id', '')
+    from_soes = BudgetManagementModel.get_sanctioned_budget_soes(
+        fin_id=fin_id,
+        ddo_id=request.args.get('from_ddo_id', ''),
+        fund_id=request.args.get('from_fund_id', ''),
+        sector_id=request.args.get('from_sector_id', 0),
+        anc_id=request.args.get('from_anc_id', 0),
+    )
+    to_ddo = request.args.get('to_ddo_id', '') or request.args.get('from_ddo_id', '')
+    to_fund = request.args.get('to_fund_id', '') or request.args.get('from_fund_id', '')
+    to_sec = request.args.get('to_sector_id', 0) or request.args.get('from_sector_id', 0)
+    to_anc = request.args.get('to_anc_id', 0) or request.args.get('from_anc_id', 0)
+    to_soes = BudgetManagementModel.get_sanctioned_budget_soes(
+        fin_id=fin_id, ddo_id=to_ddo, fund_id=to_fund, sector_id=to_sec, anc_id=to_anc,
+    )
+    return jsonify({'from_soes': from_soes, 'to_soes': to_soes})
 
 
 @budget_bp.route('/api/bm10_worksheet')
@@ -393,22 +639,43 @@ def api_bm10_worksheet():
 
 @budget_bp.route('/api/exp_soe_lines')
 def api_exp_soe_lines():
+    uid = session.get('user_id')
+    is_adm = is_portal_admin(uid)
+    def_ddo = BudgetManagementModel.get_user_default_ddo(uid)
+    bid_arg = safe_int(request.args.get('budget_id'), 0)
+    is_cons = request.args.get('is_cons')
+    if is_cons == '2':
+        if bid_arg and not BudgetManagementModel.can_user_access_consolidated(bid_arg, uid, is_da=True, default_ddo_id=def_ddo, is_admin=is_adm):
+            return jsonify({'error': 'Forbidden'}), 403
+        return jsonify(BudgetManagementModel.get_consolidate_da_soe_lines(bid_arg))
+    if is_cons == '1':
+        if bid_arg and not BudgetManagementModel.can_user_access_consolidated(bid_arg, uid, is_da=False, default_ddo_id=def_ddo, is_admin=is_adm):
+            return jsonify({'error': 'Forbidden'}), 403
+        return jsonify(BudgetManagementModel.get_consolidate_soe_lines(bid_arg))
+    if bid_arg and not BudgetManagementModel.can_user_access_budget(bid_arg, uid, default_ddo_id=def_ddo, is_admin=is_adm):
+        return jsonify({'error': 'Forbidden'}), 403
+    req_ddo = request.args.get('ddo_id', '') if is_adm else (def_ddo or request.args.get('ddo_id', ''))
     return jsonify(BudgetManagementModel.get_exp_soe_entry_lines(
-        budget_id=request.args.get('budget_id'),
+        budget_id=bid_arg or None,
         fin_id=request.args.get('fin_id', ''),
-        ddo_id=request.args.get('ddo_id', ''),
+        ddo_id=req_ddo,
         fund_id=request.args.get('fund_id', ''),
         sector_id=request.args.get('sector_id', 1),
         anc_id=request.args.get('anc_id'),
         budget_type_id=safe_int(request.args.get('btype_id'), 1),
+        sort_mode=(request.args.get('mode') or '').strip(),
     ))
 
 
 @budget_bp.route('/api/exp_sanction_update_lines')
 def api_exp_sanction_update_lines():
+    uid = session.get('user_id')
+    is_adm = is_portal_admin(uid)
+    def_ddo = BudgetManagementModel.get_user_default_ddo(uid)
+    req_ddo = request.args.get('ddo_id', '') if is_adm else (def_ddo or request.args.get('ddo_id', ''))
     return jsonify(BudgetManagementModel.get_sanction_update_budget(
         fin_id=request.args.get('fin_id', ''),
-        ddo_id=request.args.get('ddo_id', ''),
+        ddo_id=req_ddo,
         fund_id=request.args.get('fund_id', ''),
         sector_id=request.args.get('sector_id', 1),
         anc_id=request.args.get('anc_id', 0),
@@ -417,29 +684,46 @@ def api_exp_sanction_update_lines():
 
 @budget_bp.route('/api/budget_lines/<int:budget_id>')
 def api_budget_lines(budget_id):
+    uid = session.get('user_id')
+    def_ddo = BudgetManagementModel.get_user_default_ddo(uid)
+    if not BudgetManagementModel.can_user_access_budget(budget_id, uid, default_ddo_id=def_ddo, is_admin=is_portal_admin(uid)):
+        return jsonify({'error': 'Forbidden'}), 403
     return jsonify(BudgetManagementModel.get_budget_lines(budget_id))
 
 
 @budget_bp.route('/api/income_budget_lines')
 def api_income_budget_lines():
+    uid = session.get('user_id')
+    is_adm = is_portal_admin(uid)
+    def_ddo = BudgetManagementModel.get_user_default_ddo(uid)
+    bid_arg = safe_int(request.args.get('budget_id'), 0)
+    if bid_arg and not BudgetManagementModel.can_user_access_budget(bid_arg, uid, default_ddo_id=def_ddo, is_admin=is_adm):
+        return jsonify({'error': 'Forbidden'}), 403
+    req_ddo = request.args.get('ddo_id', '') if is_adm else (def_ddo or request.args.get('ddo_id', ''))
     return jsonify(BudgetManagementModel.get_income_budget_lines(
-        budget_id=request.args.get('budget_id'),
+        budget_id=bid_arg or None,
         fin_id=request.args.get('fin_id', ''),
-        ddo_id=request.args.get('ddo_id', ''),
+        ddo_id=req_ddo,
+        fund_id=request.args.get('fund_id', ''),
         sector_id=request.args.get('sector_id', 1),
+        budget_type_id=request.args.get('btype_id'),
     ))
 
 
 @budget_bp.route('/api/income_pending_approvals')
 def api_income_pending_approvals():
+    uid = session.get('user_id')
+    is_adm = is_portal_admin(uid) or BudgetManagementModel._is_central_budget_officer(uid)
+    def_ddo = BudgetManagementModel.get_user_default_ddo(uid)
+    req_ddo = request.args.get('ddo_id', '') if is_adm else (def_ddo or request.args.get('ddo_id', ''))
     return jsonify(BudgetManagementModel.get_income_pending_approvals(
         budget_type_id=safe_int(request.args.get('btype_id'), 1),
         mode=(request.args.get('mode') or 'dept').strip(),
         fin_id=request.args.get('fin_id', ''),
-        ddo_id=request.args.get('ddo_id', ''),
+        ddo_id=req_ddo,
         fund_id=request.args.get('fund_id', ''),
         sector_id=request.args.get('sector_id', ''),
-        consolidated=(request.args.get('consolidated') == '1'),
+        consolidated=(request.args.get('consolidated') == '1') and is_adm,
     ))
 
 
@@ -479,6 +763,15 @@ def master_page(slug):
 
     if request.method == 'POST':
         act = (request.form.get('action') or 'SAVE').strip().upper()
+        pr = getattr(g, 'budget_page_right', _ALL_RIGHTS_TRUE)
+        if act == 'DELETE' and not pr.get('delete'):
+            flash('You do not have delete permission on this page.', 'danger')
+            return redirect(url_for('budget.master_page', slug=slug, **request.args.to_dict()))
+        if act != 'DELETE':
+            is_upd = bool(safe_int(request.form.get('pk_id'), 0) or (request.form.get('pk_id') or '').strip())
+            if (is_upd and not (pr.get('update') or pr.get('add'))) or (not is_upd and not pr.get('add')):
+                flash('You do not have permission to save or modify records on this page.', 'danger')
+                return redirect(url_for('budget.master_page', slug=slug, **request.args.to_dict()))
         ok, msg = False, 'Unsupported action.'
         try:
             if slug == 'sub_department':
@@ -509,8 +802,9 @@ def master_page(slug):
                 ok, msg = (True, 'SOE Master deleted.') if act == 'DELETE' and BudgetManagementModel.delete_soe(request.form.get('id')) else BudgetManagementModel.save_soe(request.form)
             elif slug in ('dept_scheme_map_inc', 'dept_soe_map_exp'):
                 ok, msg = (True, 'Mapping deleted.') if act == 'DELETE' and BudgetManagementModel.delete_ddo_soe_mapping(request.form.get('id')) else BudgetManagementModel.save_ddo_soe_mapping(request.form, 1 if slug == 'dept_scheme_map_inc' else 2, uid)
-        except Exception as ex:
-            ok, msg = False, f'Error: {ex}'
+        except Exception:
+            current_app.logger.exception('Budget master_page error for slug=%s action=%s', slug, act)
+            ok, msg = False, 'Unable to complete the operation. Please check your input or contact the administrator.'
         flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('budget.master_page', slug=slug, **request.args.to_dict()))
 
@@ -623,7 +917,7 @@ def master_page(slug):
                    sectors=BudgetManagementModel.get_sectors(), fund_types=BudgetManagementModel.get_fund_types(),
                    schemes=BudgetManagementModel.get_schemes(),
                    map_schemes=BudgetManagementModel.get_all_schemes_for_mapping() if cat_id == 1 else [],
-                   soes=BudgetManagementModel.get_soes(), natures=BudgetManagementModel.get_budget_natures())
+                   soes=(BudgetManagementModel.get_ddo_cascaded_soes(filters['ddo_id'] or default_ddo_id, filters['fin_id'] or fy['id'], filters['fund_id'], filters['sector_id'], filters['anc_id']) if slug == 'budget_control_register' else BudgetManagementModel.get_soes()), natures=BudgetManagementModel.get_budget_natures())
 
     pagination, page_range = _paginate(page, per_page, total)
     ctx.update(rows=rows, pagination=pagination, page_range=page_range)
@@ -645,20 +939,44 @@ def transaction_page(slug):
 
     if request.method == 'POST':
         act = (request.form.get('action') or 'SAVE').strip().upper()
+        is_adm = is_portal_admin(uid)
+        enf_ddo = None if is_adm else (default_ddo_id or None)
+        pr = getattr(g, 'budget_page_right', _ALL_RIGHTS_TRUE)
+        if act == 'DELETE' and not pr.get('delete'):
+            flash('You do not have delete permission on this page.', 'danger')
+            return redirect(url_for('budget.transaction_page', slug=slug, **request.args.to_dict()))
+        if act != 'DELETE' and not (pr.get('add') or pr.get('update')):
+            flash('You do not have permission to perform this action on this page.', 'danger')
+            return redirect(url_for('budget.transaction_page', slug=slug, **request.args.to_dict()))
         if act == 'DELETE':
-            ok, msg = BudgetManagementModel.delete_budget_proposal(request.form.get('id'))
+            ok, msg = BudgetManagementModel.delete_budget_proposal(request.form.get('id'), user_id=uid, default_ddo_id=default_ddo_id, is_admin=is_adm)
             flash(msg, 'success' if ok else 'warning')
         elif act == 'UNDO_SUBMIT':
-            ok, msg = BudgetManagementModel.undo_submit_budget(request.form.get('id'))
+            ok, msg = BudgetManagementModel.undo_submit_budget(request.form.get('id'), user_id=uid, default_ddo_id=default_ddo_id, is_admin=is_adm)
+            flash(msg, 'success' if ok else 'warning')
+        elif act == 'UNDO_SUBMIT_FILTER':
+            ok, msg = BudgetManagementModel.undo_submit_budget_by_filter(
+                cat_id, btype_id,
+                request.form.get('fin_id') or request.form.get('fin_id_hid') or '',
+                request.form.get('ddo_id') or request.form.get('ddo_id_hid') or '',
+                request.form.get('fund_id') or request.form.get('fund_id_hid') or '',
+                request.form.get('sector_id') or request.form.get('sector_id_hid') or 1,
+                request.form.get('anc_id') or request.form.get('anc_id_hid') or 0,
+                enforce_ddo_id=enf_ddo,
+            )
             flash(msg, 'success' if ok else 'warning')
         elif act == 'SANCTION_UPDATE_SOE':
-            ok, msg = BudgetManagementModel.save_sanction_amount_update(request.form, uid)
+            ok, msg = BudgetManagementModel.save_sanction_amount_update(request.form, uid, default_ddo_id=default_ddo_id, is_admin=is_adm)
             flash(msg, 'success' if ok else 'danger')
         elif act in ('FINALIZE_CONS', 'UNDO_FINALIZE_CONS'):
-            ok, msg = BudgetManagementModel.finalize_consolidated_budget(request.form, btype_id, uid, undo=(act == 'UNDO_FINALIZE_CONS'))
+            ok, msg = BudgetManagementModel.finalize_consolidated_budget(
+                request.form, btype_id, uid, undo=(act == 'UNDO_FINALIZE_CONS'), stage=mode, default_ddo_id=default_ddo_id
+            )
             flash(msg, 'success' if ok else 'warning')
         elif act == 'APPROVE_EXP':
-            ok, cat, msg = BudgetManagementModel.process_exp_approval(request.form, mode, uid)
+            ok, cat, msg = BudgetManagementModel.process_exp_approval(
+                request.form, mode, uid, btype_id=btype_id, default_ddo_id=default_ddo_id, is_admin=is_adm
+            )
             flash(msg, cat)
         elif act == 'APPROVE_INCOME':
             ids = [safe_int(x, 0) for x in request.form.getlist('budget_ids') if safe_int(x, 0)]
@@ -669,7 +987,9 @@ def transaction_page(slug):
                 rem = request.form.get('remarks') or ''
                 ok_cnt, msgs = 0, []
                 for bid in ids:
-                    ok, cat, msg = BudgetManagementModel.process_income_approval(bid, mode, st, rem, uid, request.form)
+                    ok, cat, msg = BudgetManagementModel.process_income_approval(
+                        bid, mode, st, rem, uid, request.form, default_ddo_id=default_ddo_id, is_admin=is_adm
+                    )
                     if ok:
                         ok_cnt += 1
                     else:
@@ -679,7 +999,9 @@ def transaction_page(slug):
                 elif msgs:
                     flash(msgs[0], 'warning')
         elif mode == 'entry' and act == 'SAVE':
-            ok, msg = BudgetManagementModel.save_budget_proposal(request.form, cat_id, btype_id, uid)
+            ok, msg = BudgetManagementModel.save_budget_proposal(
+                request.form, cat_id, btype_id, uid, enforce_ddo_id=enf_ddo
+            )
             flash(msg, 'success' if ok else 'danger')
         else:
             ids = [safe_int(x, 0) for x in request.form.getlist('budget_ids') if safe_int(x, 0)]
@@ -695,6 +1017,9 @@ def transaction_page(slug):
                 letter_no = request.form.get('letter_no') or ''
                 ok_cnt, msgs = 0, []
                 for bid in ids:
+                    if not BudgetManagementModel.can_user_access_budget(bid, uid, default_ddo_id=default_ddo_id, is_admin=is_adm):
+                        msgs.append('Unauthorized: You do not have access to this budget proposal.')
+                        continue
                     ok, cat, msg = BudgetManagementModel.approve_or_sanction_budget(bid, mode, st, rem, uid, new_amt, letter_no)
                     if ok:
                         ok_cnt += 1
@@ -707,6 +1032,7 @@ def transaction_page(slug):
         return redirect(url_for('budget.transaction_page', slug=slug, **request.args.to_dict()))
 
     page = max(1, safe_int(request.args.get('page'), 1))
+    page_u = max(1, safe_int(request.args.get('page_u'), 1))
     filters = {
         'fin_id': request.args.get('fin_id', ''),
         'ddo_id': request.args.get('ddo_id', ''),
@@ -723,27 +1049,34 @@ def transaction_page(slug):
         fin_years = BudgetManagementModel.get_fin_years()
         ddos = BudgetManagementModel.get_ddos()
         sectors = BudgetManagementModel.get_ddo_sectors(default_ddo_id, fy['id'])
-        fund_types = BudgetManagementModel.get_fund_types(include_dash=True)
-        controlling_offices = BudgetManagementModel.get_controlling_offices() if cfg.get('show_search') == 'fy_fund_co' else []
-        unapproved_rows, rejected_rows, undo_submit_rows = [], [], []
+        fund_types = BudgetManagementModel.get_fund_types(include_dash=True, order_by_id=True)
+        controlling_offices = BudgetManagementModel.get_sal_controlling_offices() if cfg.get('show_search') == 'fy_fund_co' else []
+        unapproved_rows, unapp_total, rejected_rows, undo_submit_rows = [], 0, [], []
         if cfg['layout'] == 'entry':
-            rows, total = BudgetManagementModel.get_budget_proposals(filters, cat_id=2, budget_type_id=btype_id, page=page, per_page=10)
+            entry_filters = dict(filters)
+            if slug != 'rev_exp' and not entry_filters.get('ddo_id') and default_ddo_id:
+                entry_filters['ddo_id'] = default_ddo_id
+            rows, total = BudgetManagementModel.get_budget_proposals(entry_filters, cat_id=2, budget_type_id=btype_id, page=page, per_page=10)
             if cfg.get('has_undo_btn'):
                 undo_submit_rows = BudgetManagementModel.get_undo_submit_exp_budgets(btype_id)
         elif cfg['layout'] == 'update_sanction':
             rows, total = [], 0
         else:
-            unapproved_rows, rows, total, rejected_rows = BudgetManagementModel.get_exp_approval_queues(
+            unapproved_rows, unapp_total, rows, total, rejected_rows = BudgetManagementModel.get_exp_approval_queues(
                 btype_id, mode, filters, page=page, per_page=10,
-                user_id=uid, default_ddo_id=default_ddo_id, active_fin_id=fy['id'],
+                user_id=uid, default_ddo_id=default_ddo_id, active_fin_id=fy['id'], page_u=page_u,
             )
         pagination, page_range = _paginate(page, 10, total)
+        unapp_pagination, unapp_page_range = _paginate(page_u, 10, unapp_total)
+        has_pending_cons = BudgetManagementModel.has_pending_co_consolidation(uid, btype_id, default_ddo_id) if mode == 'co' else False
         return render_template(
             'budget_management/exp_transaction.html',
             slug=slug, heading=heading, cfg=cfg, cat_id=cat_id, btype_id=btype_id,
-            mode=mode, fy=fy, default_ddo_id=default_ddo_id,
+            mode=mode, fy=fy, default_ddo_id=default_ddo_id, is_admin=is_portal_admin(uid),
+            has_pending_cons=has_pending_cons,
             filters=filters, rows=rows, unapproved_rows=unapproved_rows, rejected_rows=rejected_rows,
             undo_submit_rows=undo_submit_rows, pagination=pagination, page_range=page_range,
+            unapp_pagination=unapp_pagination, unapp_page_range=unapp_page_range,
             fin_years=fin_years, ddos=ddos, sectors=sectors, fund_types=fund_types,
             controlling_offices=controlling_offices,
         )
@@ -758,19 +1091,87 @@ def transaction_page(slug):
     return render_template(
         'budget_management/transaction.html',
         slug=slug, heading=heading, grid_heading=grid_heading, cat_id=cat_id, btype_id=btype_id,
-        mode=mode, has_undo=has_undo, fy=fy, default_ddo_id=default_ddo_id,
+        mode=mode, has_undo=has_undo, fy=fy, default_ddo_id=default_ddo_id, is_admin=is_portal_admin(uid),
         filters=filters, rows=rows, pagination=pagination, page_range=page_range,
         fin_years=BudgetManagementModel.get_fin_years(), ddos=BudgetManagementModel.get_ddos(),
         sectors=BudgetManagementModel.get_ddo_sectors(default_ddo_id, fy['id']) if cat_id == 1 else BudgetManagementModel.get_sectors(),
-        fund_types=BudgetManagementModel.get_fund_types(include_dash=(cat_id == 1)),
+        fund_types=BudgetManagementModel.get_fund_types(include_dash=(cat_id == 1), order_by_id=(cat_id == 1)),
         schemes=BudgetManagementModel.get_schemes(filters['fund_id'] or None), soes=BudgetManagementModel.get_soes(),
         sources_of_income=BudgetManagementModel.get_sources_of_income() if cat_id == 1 else [],
         undo_submit_rows=BudgetManagementModel.get_undo_submit_income_budgets(btype_id) if slug == 'est_income' else [],
     )
 
 
+@budget_bp.route('/budget_tracking')
+def budget_tracking_report():
+    uid = session.get('user_id')
+    fy = BudgetManagementModel.get_budget_fin_year()
+    fin_id = (request.args.get('fin_id') or fy['id']).strip()
+    btype_id = safe_int(request.args.get('btype_id'), 1)
+    fund_id = (request.args.get('fund_id') or '').strip()
+    co_id = (request.args.get('co_id') or '').strip()
+    ddo_id = (request.args.get('ddo_id') or '').strip()
+    pending_lvl = (request.args.get('pending_lvl') or '').strip()
+    fmt = (request.args.get('fmt') or '').strip().lower()
+    page = max(1, safe_int(request.args.get('page'), 1))
+
+    rows, summary = BudgetManagementModel.get_budget_tracking_report(
+        fin_id=fin_id, btype_id=btype_id, fund_id=fund_id,
+        co_id=co_id, ddo_id=ddo_id, pending_lvl=pending_lvl,
+    )
+    if fmt == 'excel':
+        headers = [
+            'S.No.', 'Budget Code', 'Financial Year', 'Controlling Office', 'Department',
+            'Fund Type', 'Sub-Department', 'Scheme', 'Proposed Amount (Rs.)',
+            'Dept Submit', 'Dept Approve', 'CO Cons.', 'AAO Approve',
+            'Comptroller Approve', 'Sanctioned', 'Pending Level',
+        ]
+        xrows = [
+            [
+                i, r['budget_code'], r['fin_year'], r['co_name'], r['ddo_name'],
+                r['fund_type'], r['sector_name'], r['scheme_name'], round(float(r['req_amt'] or 0), 2),
+                'Yes' if r['is_submit'] else 'No',
+                'Yes' if r['is_approve'] else 'No',
+                'Yes' if r['is_co_cons'] else 'No',
+                'Yes' if r['is_aao'] else 'No',
+                'Yes' if r['is_compt'] else 'No',
+                'Yes' if r['is_sanction'] else 'No',
+                r['pending_level'],
+            ]
+            for i, r in enumerate(rows, 1)
+        ]
+        return _export_excel(
+            'Budget_Tracking_Report.xlsx', headers, xrows,
+            title='BUDGET TRACKING LEVEL PENDING REPORT',
+            subtitle=f'Financial Year: {fin_id} | Records: {len(rows)}',
+            sheet_name='Budget Tracking',
+        )
+
+    per_page = 25
+    total = len(rows)
+    pagination, page_range = _paginate(page, per_page, total)
+    page_rows = rows[(page - 1) * per_page : page * per_page]
+    return render_template(
+        'budget_management/budget_tracking.html',
+        fin_years=BudgetManagementModel.get_fin_years(),
+        fund_types=BudgetManagementModel.get_fund_types(include_dash=True, order_by_id=True),
+        controlling_offices=BudgetManagementModel.get_sal_controlling_offices(),
+        ddos=BudgetManagementModel.get_ddos(),
+        filters={
+            'fin_id': fin_id, 'btype_id': str(btype_id), 'fund_id': fund_id,
+            'co_id': co_id, 'ddo_id': ddo_id, 'pending_lvl': pending_lvl,
+        },
+        rows=page_rows, summary=summary, pagination=pagination, page_range=page_range,
+    )
+
+
 @budget_bp.route('/print/<int:budget_id>')
 def budget_print_pdf(budget_id):
+    uid = session.get('user_id')
+    def_ddo = BudgetManagementModel.get_user_default_ddo(uid)
+    if not BudgetManagementModel.can_user_access_budget(budget_id, uid, default_ddo_id=def_ddo, is_admin=is_portal_admin(uid)):
+        flash('You do not have permission to view or print this budget proposal.', 'danger')
+        return redirect(url_for('budget.dashboard'))
     hdr = BudgetManagementModel.get_budget_header(budget_id)
     if not hdr:
         flash('Budget proposal not found.', 'warning')
@@ -804,13 +1205,138 @@ def budget_print_pdf(budget_id):
             report_title=f"Consolidated {hdr.get('budget_type') or 'Estimated'},Approved (Expenditure) {hdr.get('fin_year') or ''}",
             suppress_zero=suppress_zero,
         )
+    elif 'REV' in btype_upper:
+        exp_data = BudgetManagementModel.get_exp_soe_entry_lines(budget_id=budget_id)
+        buf = build_revised_exp_pdf(hdr, exp_data, suppress_zero=suppress_zero)
     else:
         exp_data = BudgetManagementModel.get_exp_soe_entry_lines(budget_id=budget_id)
         buf = build_exp_allocation_pdf(hdr, exp_data, suppress_zero=suppress_zero)
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="Budget_{budget_id}.pdf"'
+    if int(hdr.get('cat_id') or 2) == 1 and 'ACT' in btype_upper:
+        pdf_name = 'Actual Income Report.pdf'
+    elif int(hdr.get('cat_id') or 2) == 1:
+        pdf_name = f"{hdr.get('budget_type') or 'Estimated'} Income Report.pdf"
+    else:
+        pdf_name = f"Budget_{budget_id}.pdf"
+    pdf_name = safe_filename(pdf_name, default=f'Budget_{budget_id}', ext='.pdf')
+    resp.headers['Content-Disposition'] = f'inline; filename="{pdf_name}"'
     return resp
+
+
+@budget_bp.route('/draft_report/<kind>')
+def budget_draft_report_pdf(kind):
+    uid = session.get('user_id')
+    default_ddo_id = BudgetManagementModel.get_user_default_ddo(uid)
+    fy = BudgetManagementModel.get_budget_fin_year()
+    fin_id = (request.args.get('fin_id') or fy['id']).strip()
+    fund_id = (request.args.get('fund_id') or '').strip()
+    anc_id = safe_int(request.args.get('anc_id'), 0)
+    btype_id = safe_int(request.args.get('btype_id'), 1)
+    if not fund_id:
+        flash('Please select Financial Year and Fund Type under Approve Consolidated Budget to view Draft Report.', 'warning')
+        return redirect(request.referrer or url_for('budget.transaction_page', slug='est_exp_app_co'))
+    data = BudgetManagementModel.get_draft_report_data(kind, fin_id, fund_id, anc_id, uid, default_ddo_id, btype_id)
+    if kind == 'dept_soe':
+        buf = build_dept_soe_draft_pdf(data)
+        fname = safe_filename(f"Draft_Dept_SOE_{data['fy']}", default='Draft_Dept_SOE', ext='.pdf')
+    else:
+        buf = build_consolidated_exp_pdf(
+            data['fy'], data['fund'], data['scheme'], data['rows'],
+            report_title=f"Consolidated Draft SOE Wise Report ({data['ctrl_name'] or 'Controlling Office'}) {data['fy']}",
+            suppress_zero=False,
+        )
+        fname = safe_filename(f"Draft_Consolidated_SOE_{data['fy']}", default='Draft_Consolidated_SOE', ext='.pdf')
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+    return resp
+
+
+@budget_bp.route('/api/aao_pivot_lines')
+def api_aao_pivot_lines():
+    uid = session.get('user_id')
+    mode = (request.args.get('mode') or 'aao').strip()
+    if mode not in ('aao', 'compt_cons'):
+        mode = 'aao'
+    if not BudgetManagementModel.can_user_access_stage(mode, uid, is_admin=is_portal_admin(uid)):
+        return jsonify({'error': 'Forbidden'}), 403
+    fin_id = (request.args.get('fin_id') or '').strip()
+    fund_id = (request.args.get('fund_id') or '').strip()
+    co_id = (request.args.get('co_id') or '').strip()
+    btype_id = safe_int(request.args.get('btype_id'), 1)
+    only_app = (request.args.get('approved') == '1')
+    return jsonify(BudgetManagementModel.get_aao_pivot_matrix(fin_id, fund_id, co_id, btype_id=btype_id, mode=mode, only_approved=only_app))
+
+
+@budget_bp.route('/aao_excel')
+def aao_pivot_excel():
+    uid = session.get('user_id')
+    mode = (request.args.get('mode') or 'aao').strip()
+    if mode not in ('aao', 'compt_cons'):
+        mode = 'aao'
+    if not BudgetManagementModel.can_user_access_stage(mode, uid, is_admin=is_portal_admin(uid)):
+        return _deny_budget_access(is_api=False)
+    fin_id = (request.args.get('fin_id') or '').strip()
+    fund_id = (request.args.get('fund_id') or '').strip()
+    co_id = (request.args.get('co_id') or '').strip()
+    btype_id = safe_int(request.args.get('btype_id'), 1)
+    data = BudgetManagementModel.get_aao_pivot_matrix(fin_id, fund_id, co_id, btype_id=btype_id, mode=mode, only_approved=True)
+    soes = data['soes']
+    meta = data['meta']
+    headers = ['Sr. No.', 'Department', 'Sub-Department', 'Scheme Name'] + [s['name'] for s in soes] + ['Total']
+    xrows = []
+    soe_sums = [0.0] * len(soes)
+    for idx, r in enumerate(data['rows'], 1):
+        row_vals = []
+        for si, s in enumerate(soes):
+            v = float(r['vals'].get(str(s['id']), 0.0))
+            soe_sums[si] += v
+            row_vals.append(round(v, 2))
+        xrows.append([idx, r['ddo_name'], r['sector_name'], r['scheme_name']] + row_vals + [round(float(r['total'] or 0), 2)])
+    xrows.append(['', '', '', 'Grand Total'] + [round(v, 2) for v in soe_sums] + [round(float(data['grand_total'] or 0), 2)])
+    safe_co = ''.join(ch if ch.isalnum() or ch in ('_', '-') else '_' for ch in (meta.get('co') or co_id))[:30]
+    fname = f"Approved_SOE_Matrix_{meta.get('fy', fin_id)}_{safe_co}.xlsx"
+    return _export_excel(
+        fname, headers, xrows,
+        title=f"CONSOLIDATED APPROVED SOE MATRIX ({meta.get('fy', fin_id)})",
+        subtitle=f"Controlling Office: {meta.get('co', co_id)} | Fund Type: {meta.get('fund', fund_id)}",
+        sheet_name='SOE Matrix', freeze_col=4,
+    )
+
+
+@budget_bp.route('/da_excel/<int:da_id>')
+def da_consolidated_excel(da_id):
+    uid = session.get('user_id')
+    def_ddo = BudgetManagementModel.get_user_default_ddo(uid)
+    if not BudgetManagementModel.can_user_access_consolidated(da_id, uid, is_da=True, default_ddo_id=def_ddo, is_admin=is_portal_admin(uid)):
+        return _deny_budget_access(is_api=False)
+    from app.db import DB
+    hdr = DB.fetch_one("""
+        SELECT C.pk_budgetIdDA, C.fk_finid, C.fk_fundType,
+               ISNULL(CAST(YEAR(FY.date1) AS VARCHAR(4)) + '-' + CAST(YEAR(FY.date2) AS VARCHAR(4)), C.fk_finid) AS fy,
+               ISNULL(F.fundtype, '') AS fund_type
+        FROM BMS_Budget_Mst_ConsolidateDA C
+        LEFT JOIN SAL_Financial_Year FY ON C.fk_finid = FY.pk_finid
+        LEFT JOIN fundtype_master F ON C.fk_fundType = F.pk_fundid
+        WHERE C.pk_budgetIdDA = ?
+    """, [da_id])
+    data = BudgetManagementModel.get_consolidate_da_soe_lines(da_id)
+    headers = ['S.No.', 'SOE Group Code', 'SOE Group', 'SOE Code', 'SOE', 'Consolidated Amount (Rs.)', 'VC Approved Amount (Rs.)']
+    xrows = [
+        [i, r['group_code'], r['group_name'], r['soe_code'], r['soe_name'], round(float(r['amount'] or 0), 2), round(float(r['app_amt'] or 0), 2)]
+        for i, r in enumerate(data['rows'], 1)
+    ]
+    xrows.append(['', '', '', '', 'Grand Total', round(sum(float(r['amount'] or 0) for r in data['rows']), 2), round(sum(float(r['app_amt'] or 0) for r in data['rows']), 2)])
+    fy_lbl = hdr['fy'] if hdr else str(da_id)
+    fund_lbl = hdr['fund_type'] if hdr else ''
+    return _export_excel(
+        f"University_Consolidated_{fy_lbl}_{fund_lbl}.xlsx".replace(' ', '_'),
+        headers, xrows,
+        title=f"UNIVERSITY CONSOLIDATED BUDGET ({fy_lbl})",
+        subtitle=f"Fund Type: {fund_lbl}",
+        sheet_name='Consolidated SOE', freeze_col=2,
+    )
 
 
 # ------------------------------------------------------------------
@@ -829,12 +1355,30 @@ def reappropriation_page(slug):
     default_ddo_id = BudgetManagementModel.get_user_default_ddo(uid)
 
     if request.method == 'POST':
-        ok, msg = BudgetManagementModel.save_reappropriation(request.form, uid, ttype)
+        pr = getattr(g, 'budget_page_right', _ALL_RIGHTS_TRUE)
+        if not (pr.get('add') or pr.get('update')):
+            flash('You do not have permission to save transfers on this page.', 'danger')
+            return redirect(url_for('budget.reappropriation_page', slug=slug))
+        enf_ddo = None if is_portal_admin(uid) else (default_ddo_id or None)
+        if mode == 'subdept':
+            ok, msg = BudgetManagementModel.save_sub_dept_allocation(
+                request.form, uid, loc_id=session.get('selected_loc') or '', enforce_ddo_id=enf_ddo
+            )
+        else:
+            ok, msg = BudgetManagementModel.save_reappropriation(
+                request.form, uid, 'A' if mode == 'realloc' else 'R', enforce_ddo_id=enf_ddo
+            )
         flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('budget.reappropriation_page', slug=slug))
 
     page = max(1, safe_int(request.args.get('page'), 1))
-    filters = {'fin_id': request.args.get('fin_id', ''), 'ddo_id': request.args.get('ddo_id', ''), 'fund_id': request.args.get('fund_id', '')}
+    filters = {
+        'fin_id': request.args.get('fin_id', fy['id']),
+        'ddo_id': request.args.get('ddo_id', ''),
+        'fund_id': request.args.get('fund_id', ''),
+    }
+    if mode == 'realloc':
+        filters['from_ddo_id'] = default_ddo_id
     rows, total = BudgetManagementModel.get_reappropriations(filters, transfer_mode=mode, page=page, per_page=10)
     pagination, page_range = _paginate(page, 10, total)
     from datetime import datetime
@@ -847,7 +1391,7 @@ def reappropriation_page(slug):
         fin_years=BudgetManagementModel.get_fin_years(), ddos=BudgetManagementModel.get_ddos(),
         sectors=BudgetManagementModel.get_ddo_sectors(default_ddo_id, fy['id']),
         fund_types=BudgetManagementModel.get_fund_types(include_dash=True),
-        schemes=[], soes=BudgetManagementModel.get_soes(),
+        schemes=[], soes=BudgetManagementModel.get_expenditure_soes(),
     )
 
 
@@ -897,12 +1441,16 @@ def report_page(slug):
         'as_on_date': request.args.get('as_on_date', ''),
         'report_type': request.args.get('report_type', ''),
         'fund_cat_id': request.args.get('fund_cat_id', ''),
+        'co_id': request.args.get('co_id', ''),
         'suppress_zero': request.args.get('suppress_zero', ''),
     }
 
     headers, data, pivot, bm10_ws = [], [], None, None
+    _direct_export_slugs = {'soe_report', 'bm2_report', 'bm3_report', 'ddo_level_report', 'bm10_report', 'bm10_consolidated', 'ddo_soe_report', 'scheme_wise_report', 'budget_control_register', 'auc_report', 'consolidated_report', 'sne_reports', 'sne_consolidated'}
     if viewed or exp:
-        if slug == 'ddo_soe_report' and not exp:
+        if exp in ('pdf', 'doc', 'docx', 'html') and slug in _direct_export_slugs:
+            pass
+        elif slug == 'ddo_soe_report' and not exp:
             pivot = BudgetManagementModel.get_ddo_soe_pivot(
                 fin_id=filters['fin_id'], fund_cat_id=filters['fund_cat_id'],
                 btype_id=filters['budget_type_id'], fund_id=filters['fund_id'],
@@ -916,6 +1464,13 @@ def report_page(slug):
         else:
             headers, data = BudgetManagementModel.get_report_data(slug, filters)
 
+    if exp == 'html' and slug == 'bm10_report':
+        ws_obj = BudgetManagementModel.get_bm10_worksheet(
+            fin_id=filters['fin_id'], ddo_id=filters['ddo_id'],
+            dept_id=filters['dept_id'], anc_id=filters['anc_id'],
+        )
+        return render_template('budget_management/bm10_html_report.html', bm10_ws=ws_obj, filters=filters)
+
     if exp == 'excel':
         if slug in ('bm10_report', 'bm10_consolidated'):
             is_cons = (slug == 'bm10_consolidated')
@@ -924,20 +1479,93 @@ def report_page(slug):
                 dept_id=filters['dept_id'], anc_id=filters['anc_id'],
                 consolidated=is_cons,
             )
-            headers, data = bm10_excel_headers_and_rows(ws_obj, consolidated=is_cons)
-        fname = 'BM10Reports.xlsx' if slug in ('bm10_report', 'bm10_consolidated') else f'budget_{slug}.xlsx'
-        return _export_excel(fname, headers, data)
+            xls_bytes = build_bm10_excel_bytes(ws_obj, consolidated=is_cons)
+            resp = make_response(xls_bytes)
+            resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            resp.headers['Content-Disposition'] = 'attachment; filename="BM10Reports.xlsx"'
+            return resp
+        if slug == 'ddo_soe_report':
+            pv = BudgetManagementModel.get_ddo_soe_pivot(
+                fin_id=filters['fin_id'] or fy['id'], fund_cat_id=filters['fund_cat_id'],
+                btype_id=filters['budget_type_id'], fund_id=filters['fund_id'],
+                suppress_zero=bool(filters['suppress_zero']),
+            )
+            headers = ['Sr. No.', 'Scheme No.', 'Department'] + pv['soe_names'] + ['Total']
+            data = [
+                [pr['sno'], pr['scheme_no'], pr['ddo_name']] + [round(float(v or 0), 2) for v in pr['vals']] + [round(float(pr['total'] or 0), 2)]
+                for pr in pv['rows']
+            ]
+            data.append(['Total Amount', '', ''] + [round(float(ct or 0), 2) for ct in pv['col_totals']] + [round(float(pv['grand_total'] or 0), 2)])
+            sub = f"Fund Type: {pv['fund_name'] or 'All'}  |  Schemes/DDOs: {len(pv['rows'])}  |  Amount In Rs."
+            return _export_excel(
+                'DDO_Wise_SOE_Wise_Report.xlsx', headers, data,
+                title=f"SOE WISE DEMAND OF FUNDS RAISED BY DEPARTMENTS FOR THE YEAR {pv['fy_name']}",
+                subtitle=sub, sheet_name='DDO Wise SOE Wise', freeze_col=4,
+            )
+        if slug == 'scheme_wise_report':
+            sw_meta, sw_rows, sw_tot = fetch_scheme_wise_expense(
+                filters['fin_id'] or fy['id'],
+                fund_cat_id=filters['fund_cat_id'],
+                fund_id=filters['fund_id'],
+                suppress_zero=bool(filters['suppress_zero']),
+            )
+            headers = [
+                'Sr. No.', 'Scheme',
+                f"Actual {sw_meta['prev_fy']}",
+                f"Budget Provision {sw_meta['curr_fy']}",
+                f"Revised Estimates {sw_meta['curr_fy']}",
+                f"Budget Estimates {sw_meta['next_fy']}",
+            ]
+            data = [
+                [
+                    r['sno'], r['scheme'],
+                    None if r['actual'] is None else float(r['actual']),
+                    None if r['bp'] is None else float(r['bp']),
+                    None if r['re'] is None else float(r['re']),
+                    None if r['be'] is None else float(r['be']),
+                ]
+                for r in sw_rows
+            ]
+            data.append([
+                '', 'Total',
+                round(float(sw_tot['actual']), 2),
+                round(float(sw_tot['bp']), 4),
+                round(float(sw_tot['re']), 2),
+                round(float(sw_tot['be']), 4),
+            ])
+            return _export_excel(
+                'Scheme_Wise_Budget_Report_Expense.xlsx', headers, data,
+                title=f"SUMMARY OF BUDGET ALLOCATION FOR {sw_meta['curr_fy']} IN RESPECT OF {sw_meta['fund_name']}",
+                subtitle=f"Financial Year: {sw_meta['curr_fy']}  |  Schemes: {len(sw_rows)}  |  Rs. In Lacs",
+                sheet_name='Scheme Wise Budget', freeze_col=3,
+            )
+        if slug == 'budget_control_register':
+            bcr_meta, bcr_rows = fetch_budget_control_register(
+                filters['fin_id'] or fy['id'], filters['ddo_id'] or default_ddo_id,
+                filters['fund_id'], filters['sector_id'], filters['anc_id'], filters['soe_id'],
+                criteria=filters['report_criteria'] or 'SU', as_on_date=filters['as_on_date'],
+            )
+            headers = ['SR. No.', 'BILL No.', 'DATE', 'AMOUNT (Rs.)', 'PROGRESSIVE AMOUNT', 'BALANCE AMOUNT', 'TREASURY No.', 'TREASURY DATE', 'Cheque No.', 'Cheque Date']
+            data = [[r['sno'], r['bill_no'], r['bill_date'], r['amount'], r['progressive'], r['balance'], r['treasury_no'], r['treasury_date'], r['cheque_no'], r['cheque_date']] for r in bcr_rows]
+            return _export_excel(
+                'Budget_Control_Register.xlsx', headers, data,
+                title=f"BUDGET CONTROL REGISTER ({bcr_meta['criteria_label'].upper()}) — {bcr_meta['fin_year']}",
+                subtitle=f"DDO: {bcr_meta['ddo_name']} | Scheme: {bcr_meta['scheme_name']} | SOE: {bcr_meta['soe_name']} | Original: {bcr_meta['orig_budget']:.2f} | Revised: {bcr_meta['rev_budget']:.2f} | Re-App: {bcr_meta['reapp_budget']:.2f} | As On: {bcr_meta['as_on_date']}",
+                sheet_name='Budget Control Register', freeze_col=4,
+            )
+        fname = f'budget_{slug}.xlsx'
+        return _export_excel(fname, headers, data, title=heading.upper(), sheet_name=heading[:31])
     if exp in ('doc', 'docx'):
         fin_nm, ddo_nm, sc_code, sc_desc, auc_info = fetch_auc_summary(
-            filters['fin_id'] or fy['id'], filters['ddo_id'], filters['fund_id'], filters['anc_id']
+            filters['fin_id'] or fy['id'], filters['ddo_id'], filters['fund_id'], filters['anc_id'], filters['sector_id']
         )
-        docx_bytes = build_auc_docx_bytes(
+        doc_bytes = build_auc_docx_bytes(
             filters['report_type'] or 'AUC', fin_nm, ddo_nm, sc_code, sc_desc, auc_info
         )
-        rt_slug = (filters['report_type'] or 'AUC').replace(' ', '_')
-        resp = make_response(docx_bytes)
-        resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        resp.headers['Content-Disposition'] = f'attachment; filename="{rt_slug}_Report.docx"'
+        rt_slug = safe_filename(f"{(filters['report_type'] or 'AUC').replace(' ', '_')}_Report", default='AUC_Report', ext='.doc')
+        resp = make_response(doc_bytes)
+        resp.headers['Content-Type'] = 'application/msword'
+        resp.headers['Content-Disposition'] = f'attachment; filename="{rt_slug}"'
         return resp
     if exp == 'pdf':
         from app.db import DB as _DB
@@ -948,6 +1576,8 @@ def report_page(slug):
         sc_code = _DB.fetch_scalar("SELECT Headcode FROM Acct_HeadCode WHERE pk_anc = ?", [safe_int(filters['anc_id'], 0)]) if safe_int(filters['anc_id'], 0) else 'ALL'
         pdf_name = {
             'bm3_report': 'BM3 Report.pdf',
+            'bm10_report': 'BM10_Report.pdf',
+            'ddo_soe_report': 'DDO_Wise_SOE_Wise_Report.pdf',
             'sne_consolidated': 'VacantPostConsolidated.pdf',
         }.get(slug, 'ExportedReport.pdf')
 
@@ -958,8 +1588,64 @@ def report_page(slug):
             fy_nm2, bm2_rows = fetch_bm2_rows(fin_id_eff, filters['fund_id'], filters['anc_id'])
             buf = build_bm2_report_pdf(fy_nm2 or fin_nm, fund_nm, sc_code, bm2_rows, suppress_zero=sup_z)
         elif slug == 'bm3_report':
-            fy_nm3, blocks = fetch_bm3_blocks(fin_id_eff, filters['ddo_id'], filters['fund_id'], filters['sector_id'], filters['based_on'] or 'Requested')
+            fy_nm3, blocks = fetch_bm3_blocks(
+                fin_id_eff, filters['ddo_id'], filters['fund_id'],
+                filters['sector_id'], filters['based_on'] or 'Requested',
+                filters['dept_id'],
+            )
             buf = build_bm3_report_pdf(fy_nm3 or fin_nm, blocks, suppress_zero=sup_z)
+        elif slug == 'ddo_level_report':
+            bcat_v = safe_int(filters.get('budget_cat_id'), 2) or 2
+            btype_v = safe_int(filters.get('budget_type_id'), 1) or 1
+            rt_nm = filters.get('report_type') or 'Requested'
+            ddo_meta, ddo_rows = fetch_ddo_level_report(
+                fin_id_eff, filters['ddo_id'], filters['fund_id'],
+                filters['sector_id'], filters['anc_id'],
+                report_type=rt_nm, budget_cat_id=bcat_v, budget_type_id=btype_v,
+            )
+            if not ddo_rows:
+                flash('No Data to Print!', 'warning')
+                return redirect(url_for('budget.report_page', slug=slug, **{k: v for k, v in filters.items() if v}))
+            buf = build_ddo_level_report_pdf(ddo_meta, ddo_rows, suppress_zero=sup_z)
+        elif slug in ('bm10_report', 'bm10_consolidated'):
+            is_cons_bm10 = (slug == 'bm10_consolidated')
+            ws_obj = BudgetManagementModel.get_bm10_worksheet(
+                fin_id=fin_id_eff, ddo_id=filters['ddo_id'],
+                dept_id=filters['dept_id'], anc_id=filters['anc_id'],
+                consolidated=is_cons_bm10,
+            )
+            buf = build_bm10_report_pdf(ws_obj, consolidated=is_cons_bm10)
+            if is_cons_bm10:
+                pdf_name = 'BM10_Consolidated_Report.pdf'
+        elif slug == 'consolidated_all_controlling':
+            co_nm = _DB.fetch_scalar("SELECT Description FROM Sal_ControllingOffice_Mst WHERE pk_Controllid = ?", [filters['co_id']]) if filters.get('co_id') else ''
+            buf = build_consolidated_all_controlling_pdf(fin_nm, fund_nm, co_nm, headers or [], data or [])
+            pdf_name = 'Consolidated_Scheme_AllControllingReport.pdf'
+        elif slug == 'ddo_soe_report':
+            pv = BudgetManagementModel.get_ddo_soe_pivot(
+                fin_id=fin_id_eff, fund_cat_id=filters['fund_cat_id'],
+                btype_id=filters['budget_type_id'], fund_id=filters['fund_id'],
+                suppress_zero=sup_z,
+            )
+            buf = build_ddo_soe_pivot_pdf(pv)
+        elif slug == 'scheme_wise_report':
+            sw_meta, sw_rows, sw_tot = fetch_scheme_wise_expense(
+                fin_id_eff,
+                fund_cat_id=filters['fund_cat_id'],
+                fund_id=filters['fund_id'],
+                suppress_zero=sup_z,
+            )
+            buf = build_scheme_wise_expense_pdf(sw_meta, sw_rows, sw_tot)
+        elif slug == 'budget_control_register':
+            bcr_meta, bcr_rows = fetch_budget_control_register(
+                fin_id_eff, filters['ddo_id'] or default_ddo_id,
+                filters['fund_id'], filters['sector_id'], filters['anc_id'], filters['soe_id'],
+                criteria=filters['report_criteria'] or 'SU', as_on_date=filters['as_on_date'],
+            )
+            if not bcr_rows:
+                flash('Record Not Found!', 'warning')
+                return redirect(url_for('budget.report_page', slug=slug, **{k: v for k, v in filters.items() if v}))
+            buf = build_budget_control_register_pdf(bcr_meta, bcr_rows)
         elif slug == 'consolidated_report':
             bt_id = safe_int(filters.get('budget_type_id'), 1) or 1
             bt_nm = _DB.fetch_scalar("SELECT Description FROM BMS_BudgetType WHERE Pk_BudgetType = ?", [bt_id]) or 'Estimated'
@@ -972,8 +1658,21 @@ def report_page(slug):
             )
         elif slug in ('sne_reports', 'sne_consolidated'):
             rt_sne = filters.get('report_type') or 'Vacant Post'
-            fy_sne, sne_rows = fetch_sne_data(rt_sne, fin_id_eff, filters['ddo_id'], filters['dept_id'], filters['anc_id'])
-            buf = build_sne_report_pdf(rt_sne, fy_sne or fin_nm, sne_rows)
+            is_cons_sne = (slug == 'sne_consolidated')
+            sne_meta, sne_rows = fetch_sne_data(
+                rt_sne, fin_id_eff, filters['ddo_id'], filters['dept_id'], filters['anc_id'],
+                consolidated=is_cons_sne,
+            )
+            buf = build_sne_report_pdf(rt_sne, sne_meta, sne_rows)
+            sne_fname_map = {
+                'Vacant Post': 'VacantPostConsolidated.pdf' if is_cons_sne else 'VacantPost.pdf',
+                'Gratuity': 'GratuityReportConsolidated.pdf' if is_cons_sne else 'GratuityReport.pdf',
+                'Leave Encashment': 'LeaveEncashment_Report_Consolidated.pdf' if is_cons_sne else 'LeaveEncashment_Report.pdf',
+                'Fixed Medical Allowance': 'Fixed_Medical_Allowance_Report_Consolidated.pdf' if is_cons_sne else 'Fixed_Medical_Allowance_Report.pdf',
+                'LTC': 'LTC_Report_Consolidated.pdf' if is_cons_sne else 'LTC_Report.pdf',
+                'Total Post': 'Total_Post_Consolidated.pdf' if is_cons_sne else 'Total_Post.pdf',
+            }
+            pdf_name = sne_fname_map.get(rt_sne, pdf_name)
         else:
             buf = generate_crystal_pdf(
                 title=f'BUDGET MANAGEMENT — {heading.upper()}',
@@ -984,6 +1683,7 @@ def report_page(slug):
             )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
+        pdf_name = safe_filename(pdf_name, default='ExportedReport', ext='.pdf')
         resp.headers['Content-Disposition'] = f'inline; filename="{pdf_name}"'
         return resp
 
@@ -993,10 +1693,11 @@ def report_page(slug):
         filters=filters, viewed=viewed, headers=headers, data=data, pivot=pivot, bm10_ws=bm10_ws,
         fin_years=BudgetManagementModel.get_fin_years(), ddos=BudgetManagementModel.get_ddos(),
         sectors=BudgetManagementModel.get_ddo_sectors(filters['ddo_id'] or default_ddo_id, filters['fin_id'] or fy['id']),
-        departments=BudgetManagementModel.get_ddo_departments(filters['ddo_id'] or default_ddo_id),
-        fund_types=BudgetManagementModel.get_fund_types_by_category(filters['fund_cat_id']) if slug in ('ddo_soe_report', 'scheme_wise_report') else BudgetManagementModel.get_fund_types(include_dash=True),
-        schemes=BudgetManagementModel.get_schemes(filters['fund_id'] or None) if slug in ('bm10_report', 'sne_reports', 'bm10_consolidated', 'sne_consolidated', 'auc_report') else BudgetManagementModel.get_ddo_cascaded_schemes(filters['ddo_id'], filters['fin_id'], filters['fund_id'], filters['sector_id']),
-        soes=BudgetManagementModel.get_soes(),
+        departments=([] if (slug in ('bm10_report', 'sne_reports', 'bm10_consolidated') and not filters['ddo_id']) else BudgetManagementModel.get_ddo_departments(filters['ddo_id'] or default_ddo_id)),
+        fund_types=([] if (slug == 'scheme_wise_report' and not filters['fund_cat_id']) else (BudgetManagementModel.get_fund_types_by_category(filters['fund_cat_id']) if slug in ('ddo_soe_report', 'scheme_wise_report') else BudgetManagementModel.get_fund_types(include_dash=True))),
+        schemes=BudgetManagementModel.get_schemes(filters['fund_id'] or None) if slug in ('bm10_report', 'sne_reports', 'bm10_consolidated', 'sne_consolidated', 'auc_report', 'consolidated_all_controlling') else BudgetManagementModel.get_ddo_cascaded_schemes(filters['ddo_id'], filters['fin_id'], filters['fund_id'], filters['sector_id']),
+        soes=(BudgetManagementModel.get_ddo_cascaded_soes(filters['ddo_id'] or default_ddo_id, filters['fin_id'] or fy['id'], filters['fund_id'], filters['sector_id'], filters['anc_id']) if slug == 'budget_control_register' else BudgetManagementModel.get_soes()),
         budget_types=BudgetManagementModel.get_budget_types(),
         fund_cats=BudgetManagementModel.get_fund_categories(),
+        controlling_offices=BudgetManagementModel.get_sal_controlling_offices() if slug == 'consolidated_all_controlling' else [],
     )

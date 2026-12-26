@@ -313,6 +313,8 @@ def apply_owasp_headers(response, path=''):
         '/hrms/', '/leave/', '/payroll/', '/auth/', '/establishment/', '/umm/',
         '/attendance/', '/fee/', '/research/', '/tax/', '/rti/', '/farm/',
         '/student/', '/academics/', '/examination/', '/pre_exam/',
+        '/budget/', '/accounts/', '/pension/', '/pf/', '/bill_tracking/',
+        '/sar_admin/', '/preadmission/',
     )
     if (
         (any(path.startswith(p) for p in sensitive_prefixes) or path == '/' or response.mimetype == 'application/pdf')

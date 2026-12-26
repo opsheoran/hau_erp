@@ -1,0 +1,278 @@
+/* ============================================================================
+ * CCS HAU ERP — Live PopCalendar-Exact Date Picker Stylesheet
+ * Pixel-for-pixel match to live ERP PopCalendarXP (hauiums.in)
+ * - 176px compact width, #bcd8e5 ridge outer panel, #5ac0f0 sky-blue inner grid
+ * - Monday-first 7-column layout (Mo Tu We Th Fr Sa Su) — Sat & Sun always visible
+ * - White workday cells, #5ac0f0 Sat/Sun columns, #DB5141 red box selected date,
+ *   white Today highlight, silver hover, and clickable "Today : Mon D, YYYY" footer
+ * ============================================================================ */
+
+.hau-popcal {
+    position: fixed;
+    z-index: 99999;
+    width: 176px;
+    box-sizing: border-box;
+    background: #bcd8e5;
+    border: 2px ridge #ffffff;
+    padding: 1px;
+    box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.24);
+    font-family: Tahoma, Verdana, Arial, sans-serif;
+    user-select: none;
+    display: none;
+    line-height: normal;
+}
+
+.hau-popcal.open {
+    display: block;
+}
+
+.hau-popcal * {
+    box-sizing: border-box;
+}
+
+.hau-popcal-outer {
+    width: 100%;
+    border-collapse: collapse;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: #bcd8e5;
+}
+
+.hau-popcal-outer > tbody > tr > td {
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+/* Top Bar: < [Mon v] [Year v] > */
+.hau-popcal-top {
+    padding: 2px 2px 3px 2px !important;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.hau-popcal-top-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+}
+
+.hau-popcal-nav {
+    width: 18px !important;
+    min-width: 18px !important;
+    max-width: 18px !important;
+    height: 21px !important;
+    min-height: 21px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font: bold 10pt Arial, sans-serif !important;
+    line-height: 18px !important;
+    color: #000000 !important;
+    background: #efefef !important;
+    border: 1px outset #cccccc !important;
+    border-radius: 1px !important;
+    cursor: pointer;
+    text-align: center;
+}
+
+.hau-popcal-nav:hover {
+    background: #dcebf3 !important;
+    color: #000000 !important;
+}
+
+.hau-popcal-nav:active {
+    border-style: inset !important;
+    color: #cc0000 !important;
+}
+
+.hau-popcal select.hau-popcal-select,
+.hau-popcal select.hau-popcal-select:hover,
+.hau-popcal select.hau-popcal-select:focus {
+    appearance: auto !important;
+    -webkit-appearance: menulist !important;
+    -moz-appearance: menulist !important;
+    background-image: none !important;
+    height: 21px !important;
+    min-height: 21px !important;
+    padding: 0 1px !important;
+    margin: 0 !important;
+    font: 9.5pt Arial, sans-serif !important;
+    line-height: normal !important;
+    color: #000000 !important;
+    background-color: #ffffff !important;
+    border: 1px solid #7f9db9 !important;
+    border-radius: 1px !important;
+    cursor: pointer;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    box-shadow: none !important;
+}
+
+.hau-popcal select.hau-popcal-mon {
+    width: 54px !important;
+}
+
+.hau-popcal select.hau-popcal-yr {
+    width: 66px !important;
+}
+
+/* Middle Grid Container */
+.hau-popcal-mid {
+    padding: 0 1px !important;
+}
+
+.hau-popcal-inner {
+    background: #5ac0f0;
+    border: 1px solid #dcdcdc;
+    padding: 0;
+}
+
+.hau-popcal-grid {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 1px;
+    border: 0;
+    margin: 0;
+    table-layout: fixed;
+    background: #5ac0f0;
+}
+
+.hau-popcal-grid th {
+    background: #5ac0f0 !important;
+    color: #ffffff !important;
+    font: bold 7.5pt Tahoma, Verdana, sans-serif !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+    height: 16px;
+    padding: 1px 0 !important;
+    border: 0 !important;
+    width: 14.2857%;
+}
+
+.hau-popcal-grid td {
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+    height: 18px;
+    background: #ffffff;
+    cursor: pointer;
+}
+
+/* Saturday & Sunday sky-blue columns matching live PopCalendarXP */
+.hau-popcal-grid td.hau-wknd {
+    background: #5ac0f0;
+}
+
+.hau-popcal-day {
+    display: block;
+    width: 100%;
+    height: 18px;
+    line-height: 17px;
+    font: 8.5pt Verdana, Arial, sans-serif;
+    color: #000000;
+    text-decoration: none;
+    text-align: center;
+    border: 1px solid transparent;
+}
+
+/* Leading / trailing other-month days */
+.hau-popcal-grid td.hau-other .hau-popcal-day {
+    color: #c8c8c8;
+}
+
+.hau-popcal-grid td.hau-wknd.hau-other .hau-popcal-day {
+    color: #b8e4f9;
+}
+
+/* Today cell (white fill, crisp dark text — exact live gcBGToday="white") */
+.hau-popcal-grid td.hau-today {
+    background: #ffffff !important;
+}
+
+.hau-popcal-grid td.hau-today .hau-popcal-day {
+    color: #000000 !important;
+    font-weight: bold;
+    border: 1px solid #5ac0f0;
+}
+
+/* Selected cell (#DB5141 red box around white inner cell — exact live gcBGSelected) */
+.hau-popcal-grid td.hau-selected {
+    background: #db5141 !important;
+    padding: 1px !important;
+}
+
+.hau-popcal-grid td.hau-selected .hau-popcal-day {
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: 16px;
+    line-height: 15px;
+    border: 0;
+}
+
+/* Hover highlight (exact live gcToggle="silver") */
+.hau-popcal-grid td:not(.hau-disabled):hover {
+    background: #c0c0c0 !important;
+}
+
+.hau-popcal-grid td.hau-selected:hover {
+    background: #db5141 !important;
+}
+
+.hau-popcal-grid td.hau-selected:hover .hau-popcal-day {
+    background: #d9d9d9 !important;
+}
+
+.hau-popcal-grid td.hau-disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+/* Bottom "Today : Dec 26, 2026" Footer Bar */
+.hau-popcal-bottom {
+    padding: 3px 2px 2px 2px !important;
+    text-align: center !important;
+    background: #bcd8e5;
+}
+
+.hau-popcal-today-link {
+    display: inline-block;
+    font: bold 8.5pt Tahoma, Verdana, sans-serif;
+    color: #ffffff;
+    text-decoration: none;
+    cursor: pointer;
+    letter-spacing: 0.1px;
+}
+
+.hau-popcal-today-link:hover {
+    color: #ffff00;
+    text-decoration: none;
+}
+
+.hau-popcal-today-link:active {
+    color: #ff0000;
+}
+
+/* Input & trigger icon container */
+.date-container {
+    display: inline-flex !important;
+    align-items: center;
+    vertical-align: middle;
+}
+
+.date-icon {
+    cursor: pointer;
+    height: 20px;
+    margin-left: 3px;
+    vertical-align: middle;
+}
+
+.flatpickr-input[readonly],
+.flatpickr-alt-input[readonly] {
+    background-color: #ffffff !important;
+    color: #222222 !important;
+    cursor: pointer;
+}

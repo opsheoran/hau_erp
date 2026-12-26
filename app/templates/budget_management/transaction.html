@@ -10,8 +10,8 @@
       <input type="hidden" name="action" value="SAVE">
       <input type="hidden" name="pk_id" id="txn_pk_id" value="">
       <input type="hidden" name="submit_mode" id="txn_submit_mode" value="SAVE">
-      <input type="hidden" name="fin_id_hid" id="t_fin_hid" value="">
-      <input type="hidden" name="ddo_id_hid" id="t_ddo_hid" value="">
+      <input type="hidden" name="fin_id_hid" id="t_fin_hid" value="{{ fy.id }}">
+      <input type="hidden" name="ddo_id_hid" id="t_ddo_hid" value="{{ default_ddo_id }}">
       <input type="hidden" name="fund_id_hid" id="t_fund_hid" value="">
       <input type="hidden" name="sector_id_hid" id="t_sec_hid" value="">
       <table class="form-table">
@@ -35,26 +35,29 @@
         <tr>
           <td class="vtext">Budget Code <span class="required">*</span></td><td class="colon">:</td>
           <td>
+            {% set _default_alias = namespace(val='CU') %}
+            {% for d in ddos %}{% if d.id == default_ddo_id %}{% set _default_alias.val = d.alias or 'CU' %}{% endif %}{% endfor %}
+            {% set _init_bcode = _default_alias.val ~ '/' ~ ('ACT' if btype_id == 7 else ('REV' if btype_id == 3 else 'EST')) ~ ' ' ~ fy.name %}
             {% if cat_id == 1 %}
-            <span id="t_bcode_lbl" style="color:#c62828; font-weight:bold;">CU/{{ 'ACT' if btype_id == 7 else ('REV' if btype_id == 3 else 'EST') }} {{ fy.name }}</span> <span class="required">*</span>
-            <input type="hidden" id="t_bcode" value="CU/{{ 'ACT' if btype_id == 7 else ('REV' if btype_id == 3 else 'EST') }} {{ fy.name }}">
+            <span id="t_bcode_lbl" style="color:#c62828; font-weight:bold;">{{ _init_bcode }}</span> <span class="required">*</span>
+            <input type="hidden" id="t_bcode" value="{{ _init_bcode }}">
             {% else %}
-            <input type="text" id="t_bcode" class="textbox w-200" value="CU/{{ 'ACT' if btype_id == 7 else ('REV' if btype_id == 3 else 'EST') }} {{ fy.name }}" readonly style="background:#f5f5f5;font-weight:bold;">
+            <input type="text" id="t_bcode" class="textbox w-200" value="{{ _init_bcode }}" readonly style="background:#f5f5f5;font-weight:bold;">
             {% endif %}
           </td>
           <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="ddo_id" id="t_ddo" class="dropdown w-250" required onchange="if(TXN_CAT_ID===1) cascadeIncomeSectors('t_ddo','t_fin','t_sec');"><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if cat_id == 1 and d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td><select name="ddo_id" id="t_ddo" class="dropdown w-250" {% if not is_admin %}disabled{% else %}required{% endif %} onchange="syncAutoBudgetCode(); if(TXN_CAT_ID===1) cascadeIncomeSectors('t_ddo','t_fin','t_sec');"><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" data-alias="{{ d.alias or 'CU' }}" {% if cat_id == 1 and d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fund_id" id="bms_fund_id" class="dropdown w-200" required><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td><select name="fund_id" id="bms_fund_id" class="dropdown w-200" required onchange="if(TXN_CAT_ID===1){ var s=document.getElementById('t_sec'); if(s) s.value=''; }"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
           <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
           <td><select name="sector_id" id="t_sec" class="dropdown w-250" required><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
         </tr>
         {% if cat_id == 1 %}
         <tr>
           <td class="vtext">Manual Budget Code</td><td class="colon">:</td>
-          <td colspan="4"><input type="text" name="manual_code" id="t_mcode" class="textbox w-200"></td>
+          <td colspan="4"><input type="text" name="manual_code" id="t_mcode" maxlength="15" class="textbox w-200"></td>
         </tr>
         <tr>
           <td colspan="2"></td>
@@ -62,7 +65,7 @@
             <button type="button" id="btnIncCreate" class="button-common" onclick="loadIncomeSchemesForNew()">CREATE</button>
             <a href="{{ url_for('budget.transaction_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
             {% if slug == 'est_income' %}
-            <button type="button" id="btnUndoSubmitTop" class="button-common" style="margin-left:4px;" onclick="toggleUndoSubmitPanel()">UNDO SUBMIT</button>
+            <button type="button" id="btnUndoSubmitTop" class="button-common" style="margin-left:4px;" onclick="submitIncomeUndoByFilter()">UNDO SUBMIT</button>
             {% endif %}
           </td>
         </tr>
@@ -100,20 +103,31 @@
                 <thead>
                   <tr>
                     <th style="width:45px;text-align:center;">S.No.</th>
+                    {% if btype_id == 3 %}
+                    <th style="width:85px;">Scheme Code</th>
+                    <th>Scheme Name</th>
+                    <th id="thRevBud" style="text-align:right;width:115px;">Budgeted income (In Rs.)</th>
+                    <th id="thRevAct" style="text-align:right;width:125px;">Actual income upto 31/08 (In Rs.)</th>
+                    <th id="thRevExp" style="text-align:right;width:130px;">Anticipated income (In Rs.)</th>
+                    <th id="thRevTot" style="text-align:right;width:120px;">Total Anticipated income (In Rs.)</th>
+                    <th style="width:185px;">Source Of Income <span class="required">*</span></th>
+                    <th style="width:170px;">Detailed Reasons for Increase/Shortfall</th>
+                    {% elif btype_id != 7 %}
                     <th style="width:90px;">Scheme Name</th>
                     <th>Scheme Description</th>
-                    {% if btype_id != 7 %}
                     <th id="thIncAct" style="text-align:right;width:110px;">Actual Income (in Rs.)</th>
                     <th id="thIncRev" style="text-align:right;width:110px;">Revised Income (in Rs.)</th>
                     <th id="thIncBud" style="text-align:right;width:110px;">Budgeted Income (in Rs.)</th>
                     <th id="thIncAnt" style="text-align:right;width:130px;">Anticipated Income (in Rs.)</th>
                     <th style="text-align:center;width:120px;">Variation,if any.</th>
                     <th style="width:170px;">Detailed Reason for Increase/Shortfall</th>
-                    {% else %}
-                    <th id="thIncAnt" style="text-align:right;width:140px;">Actual Income (in Rs.)</th>
-                    <th style="width:180px;">Remarks</th>
-                    {% endif %}
                     <th style="width:185px;">Source Of Income <span class="required">*</span></th>
+                    {% else %}
+                    <th style="width:90px;">Scheme Name</th>
+                    <th>Scheme Description</th>
+                    <th id="thIncAnt" style="text-align:right;width:155px;">Actual Amount (In Rs.)</th>
+                    <th style="width:185px;">Source Of Income <span class="required">*</span></th>
+                    {% endif %}
                   </tr>
                 </thead>
                 <tbody id="incSchemeEntryBody"></tbody>
@@ -122,6 +136,9 @@
             <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
               <button type="submit" id="btnTxnSave" class="button-common" onclick="document.getElementById('txn_submit_mode').value='SAVE';">SAVE</button>
               <button type="submit" id="btnTxnSaveSubmit" class="button-common" onclick="document.getElementById('txn_submit_mode').value='SUBMIT';">SAVE &amp; SUBMIT</button>
+              {% if slug in ('actual_income', 'rev_income') %}
+              <button type="button" id="btnTxnResetAll" class="button-common" style="background:#6c757d;" onclick="cancelTxnEdit()">RESET</button>
+              {% endif %}
             </div>
           </td>
         </tr>
@@ -156,7 +173,11 @@
       </table>
     </form>
     {% elif cat_id == 1 %}
-    <div style="margin-bottom:12px;">
+    <form method="POST" id="incInlineApprovalForm" action="{{ url_for('budget.transaction_page', slug=slug) }}" style="margin-bottom:12px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="APPROVE_INCOME">
+      <input type="hidden" name="action_status" value="A">
+      <div id="incInlineBudgetIds"></div>
       <table class="form-table">
         <tr>
           <td class="vtext">Budget Type <span class="required">*</span></td><td class="colon">:</td>
@@ -175,38 +196,66 @@
           <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
           <td><select id="ia_ddo" class="dropdown w-250" onchange="cascadeIncomeSectors('ia_ddo','ia_fin','ia_sec')"><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
           <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
-          <td><select id="ia_fund" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td><select id="ia_fund" class="dropdown w-200" onchange="var s=document.getElementById('ia_sec'); if(s) s.value='';"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
           <td><select id="ia_sec" class="dropdown w-250"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
           <td class="vtext">Manual Budget Code</td><td class="colon">:</td>
-          <td><input type="text" id="ia_mcode" class="textbox w-200"></td>
+          <td><input type="text" id="ia_mcode" maxlength="15" class="textbox w-200"></td>
         </tr>
         <tr>
           <td colspan="2"></td>
           <td colspan="4" style="padding-top:6px;">
-            <button type="button" class="button-common" onclick="loadIncomePendingApprovals(false)">CREATE</button>
+            <button type="button" id="btnIncAppCreate" class="button-common" onclick="loadIncomePendingApprovals(false)">CREATE</button>
             <a href="{{ url_for('budget.transaction_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
           </td>
         </tr>
+        <tr id="incInlineAppGridRow" style="display:none;">
+          <td colspan="6" style="padding-top:8px;">
+            <div style="overflow-x:auto;">
+              <table class="table-grid-view" id="incInlineAppTable" style="margin:0;">
+                <thead>
+                  <tr>
+                    <th style="width:45px;text-align:center;">S.No.</th>
+                    <th style="width:85px;">Scheme Name</th>
+                    <th>Scheme Description</th>
+                    <th id="thIaAct" style="text-align:right;width:105px;">Actual Income (In Rs.)</th>
+                    <th id="thIaRev" style="text-align:right;width:105px;">Revised Income (In Rs.)</th>
+                    <th id="thIaBud" style="text-align:right;width:105px;">Budgeted Income (In Rs.)</th>
+                    <th id="thIaAnt" style="text-align:right;width:110px;">Anticipated Income (In Rs.)</th>
+                    <th id="thIaApp" style="text-align:right;width:120px;">{{ 'Sanctioned Income' if mode == 'sanction' else 'Approved Income' }} (In Rs.)</th>
+                    <th style="text-align:center;width:115px;">Variation,if any</th>
+                    <th style="width:155px;">Reason for variation,if any</th>
+                    <th style="width:175px;">Source Of Income <span class="required">*</span></th>
+                  </tr>
+                </thead>
+                <tbody id="incInlineAppBody"></tbody>
+              </table>
+            </div>
+            <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
+              <button type="submit" id="btnIncAppSave" class="button-common">SAVE</button>
+              <button type="button" id="btnIncAppResetAll" class="button-common" style="background:#6c757d;" onclick="resetIncomeInlineApproval()">RESET</button>
+            </div>
+          </td>
+        </tr>
       </table>
-    </div>
+    </form>
     {% endif %}
 
     {% if cat_id == 1 %}
       {% if slug == 'actual_income' %}
-      <div class="tablesubheading">{{ grid_heading }} ({{ pagination.total }} Records)</div>
+      <div class="tablesubheading">{{ grid_heading }}</div>
       <div style="margin:6px 0 6px 0; font-size:12px; text-align:right;">
         <label style="cursor:pointer; font-weight:bold;">Suppress Zero : <input type="checkbox" id="chkSuppressZero" onchange="syncPrintLinks()"></label>
       </div>
       {% elif slug == 'rev_income' %}
-      <div class="tablesubheading">{{ grid_heading }}{% if pagination.total %} ({{ pagination.total }} Records){% endif %}</div>
+      <div class="tablesubheading">{{ grid_heading }}</div>
       {% else %}
       <div style="margin:6px 0 6px 0; font-size:12px; text-align:right;">
         <label style="cursor:pointer; font-weight:bold;">Suppress Zero : <input type="checkbox" id="chkSuppressZero" onchange="syncPrintLinks()"></label>
       </div>
-      <div class="tablesubheading">{{ grid_heading }} ({{ pagination.total }} Records)</div>
+      <div class="tablesubheading">{{ grid_heading }}</div>
       {% endif %}
     {% else %}
     <form method="GET" style="margin-bottom:12px; padding:8px; background:#f4f7f4; border:1px solid #d5e2d5; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -295,8 +344,8 @@
               <td>{{ r.remarks or ('SUBMITTED' if r.is_submit else '') }}</td>
               {% endif %}
               <td align="center" style="white-space:nowrap;">
-                <a class="bms-print-link" data-base-href="{{ url_for('budget.budget_print_pdf', budget_id=r.id) }}" href="{{ url_for('budget.budget_print_pdf', budget_id=r.id) }}" target="_blank" title="Print Budget Statement" {% if cat_id != 1 %}style="margin-right:6px;"{% endif %}>
-                  <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;">
+                <a class="bms-print-link" data-base-href="{{ url_for('budget.budget_print_pdf', budget_id=r.id) }}" href="{{ url_for('budget.budget_print_pdf', budget_id=r.id) }}" target="_blank" title="Print" style="text-decoration:none; color:#0b3d7a; font-weight:bold;{% if cat_id != 1 %} margin-right:6px;{% endif %}">
+                  <img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;">{% if cat_id == 1 %} <span style="vertical-align:middle; font-size:11px;">Print</span>{% endif %}
                 </a>
                 {% if cat_id != 1 %}
                 <a href="javascript:void(0)" onclick="loadSoeLines({{ r.id }}, '{{ (r.budget_code or r.id)|e }}')" title="View SOE Breakup" style="color:#2d5a27; font-size:13px; vertical-align:middle;">
@@ -324,14 +373,18 @@
               </td>
             </tr>
             {% else %}
+            {% if cat_id != 1 %}
             <tr><td colspan="14" align="center" style="color:#777;padding:12px;">No records found.</td></tr>
+            {% endif %}
             {% endfor %}
           </tbody>
         </table>
       </div>
       {% endif %}
     </form>
+    {% if not (slug == 'rev_income' and not rows) %}
     {% include "includes/pagination.html" %}
+    {% endif %}
 
     {% if cat_id == 1 and mode != 'entry' %}
     <div class="tablesubheading" style="margin-top:14px; cursor:pointer;" onclick="loadIncomePendingApprovals(true)" title="Click to check consolidated pending Income proposals">
@@ -381,16 +434,22 @@ const TXN_BTYPE_ID = {{ btype_id | tojson }};
 const TXN_MODE = {{ mode | tojson }};
 const TXN_BTYPE_TAG = {{ ('ACT' if btype_id == 7 else ('REV' if btype_id == 3 else 'EST')) | tojson }};
 const SOURCES_OF_INCOME = {{ sources_of_income | tojson }};
+const TXN_IS_ADMIN = {{ is_admin | tojson }};
+const TXN_DEFAULT_DDO = {{ default_ddo_id | tojson }};
+const TXN_DEFAULT_FIN = {{ fy.id | tojson }};
 
 function syncAutoBudgetCode() {
   const sel = document.getElementById('t_fin');
+  const ddoSel = document.getElementById('t_ddo');
   const bc = document.getElementById('t_bcode');
   const lbl = document.getElementById('t_bcode_lbl');
   const pk = document.getElementById('txn_pk_id')?.value || '';
   if (!sel || !bc || pk) return;
   const opt = sel.options[sel.selectedIndex];
   const fyName = opt ? (opt.getAttribute('data-name') || opt.textContent) : '';
-  const code = fyName && !fyName.startsWith('--') ? ('CU/' + TXN_BTYPE_TAG + ' ' + fyName) : '';
+  const ddoOpt = ddoSel && ddoSel.selectedIndex >= 0 ? ddoSel.options[ddoSel.selectedIndex] : null;
+  const alias = (ddoOpt && ddoOpt.getAttribute('data-alias')) ? ddoOpt.getAttribute('data-alias') : 'CU';
+  const code = fyName && !fyName.startsWith('--') ? (alias + '/' + TXN_BTYPE_TAG + ' ' + fyName) : '';
   bc.value = code;
   if (lbl) lbl.textContent = code;
 }
@@ -417,9 +476,25 @@ function cascadeIncomeSectors(ddoSelId, finSelId, secSelId, preserveVal) {
     });
 }
 
-function toggleUndoSubmitPanel() {
-  const row = document.getElementById('undoSubmitPanelRow');
-  if (row) row.style.display = (row.style.display === 'none' || !row.style.display) ? '' : 'none';
+function submitIncomeUndoByFilter() {
+  const finId = document.getElementById('t_fin')?.value || document.getElementById('t_fin_hid')?.value || '';
+  const ddoId = document.getElementById('t_ddo')?.value || document.getElementById('t_ddo_hid')?.value || '';
+  const fundId = document.getElementById('bms_fund_id')?.value || document.getElementById('t_fund_hid')?.value || '';
+  const secId = document.getElementById('t_sec')?.value || document.getElementById('t_sec_hid')?.value || '';
+  if (!finId) { alert('Financial Year is Required!'); return; }
+  if (!ddoId) { alert('Department is Required!'); return; }
+  if (!fundId) { alert('Fund Type is Required!'); return; }
+  if (!secId) { alert('Sub-Department is Required!'); return; }
+  if (!confirm('Are you sure to undo submit ?')) return;
+  const form = document.getElementById('bmsTxnForm');
+  if (!form) return;
+  document.getElementById('t_fin_hid').value = finId;
+  document.getElementById('t_ddo_hid').value = ddoId;
+  document.getElementById('t_fund_hid').value = fundId;
+  document.getElementById('t_sec_hid').value = secId;
+  const actInp = form.querySelector('input[name="action"]');
+  if (actInp) actInp.value = 'UNDO_SUBMIT_FILTER';
+  form.submit();
 }
 
 function syncPrintLinks() {
@@ -436,26 +511,63 @@ function renderIncomeSchemeGrid(payload) {
   const lbl = (payload && payload.labels) || {};
   const rows = (payload && payload.rows) || [];
   const isActual = (TXN_BTYPE_ID === 7);
+  const isRevised = (TXN_BTYPE_ID === 3);
   const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
-  if (!isActual) {
+  if (isRevised) {
+    const y1 = Number(lbl.y1 || new Date().getFullYear());
+    const yy1 = String(y1).slice(-2);
+    const yy2 = String(y1 + 1).slice(-2);
+    setTxt('thRevBud', 'Budgeted income ' + (lbl.fy_curr || '') + ' (In Rs.)');
+    setTxt('thRevAct', 'Actual income upto 31/08/' + y1 + ' (In Rs.)');
+    setTxt('thRevExp', 'Anticipated income (09/' + yy1 + ' to 31/03/' + yy2 + ') (In Rs.)');
+    setTxt('thRevTot', 'Total Anticipated income ' + (lbl.fy_curr || '') + ' (In Rs.)');
+  } else if (!isActual) {
     setTxt('thIncAct', 'Actual Income for ' + (lbl.fy_prev3 || '') + '(in Rs.)');
     setTxt('thIncRev', 'Revised Income for ' + (lbl.fy_prev2 || '') + '(in Rs.)');
     setTxt('thIncBud', 'Budgeted Income for ' + (lbl.fy_prev1 || '') + '(in Rs.)');
     setTxt('thIncAnt', 'Anticipated Income ' + (lbl.fy_curr || '') + '(in Rs.)');
   } else {
-    setTxt('thIncAnt', 'Actual Income ' + (lbl.fy_curr || '') + '(in Rs.)');
+    setTxt('thIncAnt', 'Actual Amount (In Rs.)');
   }
 
   tbody.textContent = '';
-  rowWrap.style.display = '';
   if (!rows.length) {
-    const tr = document.createElement('tr');
-    const td = document.createElement('td');
-    td.colSpan = isActual ? 6 : 10; td.align = 'center'; td.style.color = '#777'; td.style.padding = '10px';
-    td.textContent = 'No mapped Income schemes found for this Financial Year / Department / Sub-Department.';
-    tr.appendChild(td); tbody.appendChild(tr);
+    rowWrap.style.display = 'none';
+    alert('No Record Found!');
     return;
   }
+  rowWrap.style.display = '';
+
+  const btnSave = document.getElementById('btnTxnSave');
+  const btnSaveSub = document.getElementById('btnTxnSaveSubmit');
+  if (payload && payload.existing_budget_id) {
+    const pkEl = document.getElementById('txn_pk_id');
+    if (pkEl) pkEl.value = String(payload.existing_budget_id);
+    if (payload.existing_budget_code) {
+      const lblEl = document.getElementById('t_bcode_lbl');
+      const bcEl = document.getElementById('t_bcode');
+      if (lblEl) lblEl.textContent = payload.existing_budget_code;
+      if (bcEl) bcEl.value = payload.existing_budget_code;
+    }
+    const mcEl = document.getElementById('t_mcode');
+    if (mcEl && payload.existing_manual_code !== undefined) mcEl.value = payload.existing_manual_code || '';
+    if (btnSave) { btnSave.textContent = 'UPDATE'; btnSave.disabled = !!payload.is_submitted; }
+    if (btnSaveSub) { btnSaveSub.textContent = 'UPDATE & SUBMIT'; btnSaveSub.disabled = !!payload.is_submitted; }
+  } else {
+    if (btnSave) { btnSave.textContent = 'SAVE'; btnSave.disabled = false; }
+    if (btnSaveSub) { btnSaveSub.textContent = 'SAVE & SUBMIT'; btnSaveSub.disabled = false; }
+  }
+
+  // Lock top 4 dropdowns while entry grid is active (matching live Anthem CREATE behavior)
+  ['t_fin', 't_ddo', 'bms_fund_id', 't_sec'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      const hidMap = { t_fin: 't_fin_hid', t_ddo: 't_ddo_hid', bms_fund_id: 't_fund_hid', t_sec: 't_sec_hid' };
+      const hidEl = document.getElementById(hidMap[id]);
+      if (hidEl) hidEl.value = el.value || '';
+      el.disabled = true;
+    }
+  });
 
   rows.forEach((x, idx) => {
     const tr = document.createElement('tr');
@@ -497,8 +609,36 @@ function renderIncomeSchemeGrid(payload) {
     const reqSpan = document.createElement('span'); reqSpan.className = 'required'; reqSpan.textContent = ' *';
     tdSoi.appendChild(reqSpan);
 
-    if (isActual) {
-      tr.append(tdSno, tdCode, tdDesc, tdAnt, tdRem, tdSoi);
+    if (isRevised) {
+      const tdBudC = document.createElement('td'); tdBudC.align = 'right'; tdBudC.textContent = Number(x.budgeted_curr || 0).toFixed(2);
+      const tdActU = document.createElement('td'); tdActU.align = 'right';
+      const inpAct = document.createElement('input');
+      inpAct.type = 'number'; inpAct.step = '0.01'; inpAct.min = '0';
+      inpAct.name = 'inc_act_' + x.anc_id;
+      inpAct.className = 'textbox'; inpAct.style.width = '105px'; inpAct.style.textAlign = 'right';
+      inpAct.value = Number(x.actual_upto || 0).toFixed(2);
+      tdActU.appendChild(inpAct);
+
+      const tdExpM = document.createElement('td'); tdExpM.align = 'right';
+      const inpExp = document.createElement('input');
+      inpExp.type = 'number'; inpExp.step = '0.01'; inpExp.min = '0';
+      inpExp.name = 'inc_exp_' + x.anc_id;
+      inpExp.className = 'textbox'; inpExp.style.width = '105px'; inpExp.style.textAlign = 'right';
+      inpExp.value = Number(x.exp_upto_march || 0).toFixed(2);
+      tdExpM.appendChild(inpExp);
+
+      const tdTotR = document.createElement('td'); tdTotR.align = 'right'; tdTotR.style.fontWeight = 'bold';
+      const syncRevTot = () => {
+        const s = (parseFloat(inpAct.value || '0') || 0) + (parseFloat(inpExp.value || '0') || 0);
+        tdTotR.textContent = s.toFixed(2);
+      };
+      syncRevTot();
+      inpAct.addEventListener('input', syncRevTot);
+      inpExp.addEventListener('input', syncRevTot);
+
+      tr.append(tdSno, tdCode, tdDesc, tdBudC, tdActU, tdExpM, tdTotR, tdSoi, tdRem);
+    } else if (isActual) {
+      tr.append(tdSno, tdCode, tdDesc, tdAnt, tdSoi);
     } else {
       const tdAct = document.createElement('td'); tdAct.align = 'right'; tdAct.textContent = Number(x.actual_prev3 || 0).toFixed(2);
       const tdRev = document.createElement('td'); tdRev.align = 'right'; tdRev.textContent = Number(x.revised_prev2 || 0).toFixed(2);
@@ -523,20 +663,134 @@ function loadIncomeSchemesForNew() {
   const ddoId = document.getElementById('t_ddo')?.value || '';
   const fundId = document.getElementById('bms_fund_id')?.value || '';
   const secId = document.getElementById('t_sec')?.value || '';
-  if (!finId || !ddoId || !fundId || !secId) {
-    alert('Please select Financial Year, Department, Fund Type, and Sub-Department first.');
-    return;
-  }
-  const btnSave = document.getElementById('btnTxnSave');
-  const btnSaveSub = document.getElementById('btnTxnSaveSubmit');
-  if (btnSave) btnSave.textContent = 'SAVE';
-  if (btnSaveSub) btnSaveSub.textContent = 'SAVE & SUBMIT';
-  fetch('/budget/api/income_budget_lines?fin_id=' + encodeURIComponent(finId) + '&ddo_id=' + encodeURIComponent(ddoId) + '&sector_id=' + encodeURIComponent(secId))
+  if (!finId) { alert('Financial Year is required'); return; }
+  if (!ddoId) { alert('Department is required'); return; }
+  if (!fundId) { alert('Fund Type is required'); return; }
+  if (!secId) { alert('Sub-Department is required'); return; }
+  const pkEl = document.getElementById('txn_pk_id');
+  if (pkEl) pkEl.value = '';
+  const qs = new URLSearchParams({
+    fin_id: finId, ddo_id: ddoId, fund_id: fundId, sector_id: secId, btype_id: String(TXN_BTYPE_ID)
+  });
+  fetch('/budget/api/income_budget_lines?' + qs.toString())
     .then(r => r.json())
     .then(renderIncomeSchemeGrid);
 }
 
+function resetIncomeInlineApproval() {
+  const rowWrap = document.getElementById('incInlineAppGridRow');
+  if (rowWrap) rowWrap.style.display = 'none';
+  const tb = document.getElementById('incInlineAppBody');
+  if (tb) tb.textContent = '';
+  const idsBox = document.getElementById('incInlineBudgetIds');
+  if (idsBox) idsBox.textContent = '';
+  ['ia_fin', 'ia_ddo', 'ia_fund', 'ia_sec', 'btnIncAppCreate'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.disabled = false;
+  });
+}
+
 function loadIncomePendingApprovals(consolidated) {
+  if (!consolidated) {
+    const finId = document.getElementById('ia_fin')?.value || '';
+    const ddoId = document.getElementById('ia_ddo')?.value || '';
+    const fundId = document.getElementById('ia_fund')?.value || '';
+    const secId = document.getElementById('ia_sec')?.value || '';
+    if (!finId) { alert('Financial Year is required'); return; }
+    if (!ddoId) { alert('Department is required'); return; }
+    if (!fundId) { alert('Fund Type is required'); return; }
+    if (!secId) { alert('Sub-Department is required'); return; }
+    const params = new URLSearchParams({
+      btype_id: String(TXN_BTYPE_ID), mode: String(TXN_MODE), consolidated: '0',
+      fin_id: finId, ddo_id: ddoId, fund_id: fundId, sector_id: secId,
+    });
+    fetch('/budget/api/income_pending_approvals?' + params.toString())
+      .then(r => r.json())
+      .then(list => {
+        if (!list || !list.length) {
+          alert('No Record Found!');
+          resetIncomeInlineApproval();
+          return;
+        }
+        const b = list[0];
+        const lbl = b.labels || {};
+        const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+        setTxt('thIaAct', 'Actual Income for ' + (lbl.fy_prev3 || '') + '(In Rs.)');
+        setTxt('thIaRev', 'Revised Income For ' + (lbl.fy_prev2 || '') + '(In Rs.)');
+        setTxt('thIaBud', 'Budgeted Income for ' + (lbl.fy_prev1 || '') + '(In Rs.)');
+        setTxt('thIaAnt', 'Anticipated Income For ' + (lbl.fy_curr || '') + '(In Rs.)');
+        setTxt('thIaApp', (TXN_MODE === 'sanction' ? 'Sanctioned Income For ' : 'Approved Income For ') + (lbl.fy_curr || '') + '(In Rs.)');
+
+        const idsBox = document.getElementById('incInlineBudgetIds');
+        if (idsBox) {
+          idsBox.textContent = '';
+          const h = document.createElement('input');
+          h.type = 'hidden'; h.name = 'budget_ids'; h.value = String(b.id);
+          idsBox.appendChild(h);
+        }
+        const tb = document.getElementById('incInlineAppBody');
+        tb.textContent = '';
+        (b.schemes || []).forEach((sc, idx) => {
+          const tr = document.createElement('tr');
+          const tdSno = document.createElement('td'); tdSno.align = 'center'; tdSno.textContent = String(idx + 1);
+          const tdCode = document.createElement('td'); tdCode.style.fontWeight = 'bold'; tdCode.textContent = sc.scheme_code || '';
+          const tdDesc = document.createElement('td'); tdDesc.style.fontWeight = 'bold'; tdDesc.textContent = sc.scheme_desc || '';
+          const tdAct = document.createElement('td'); tdAct.align = 'right'; tdAct.textContent = Number(sc.actual_prev3 || 0).toFixed(2);
+          const tdRev = document.createElement('td'); tdRev.align = 'right'; tdRev.textContent = Number(sc.revised_prev2 || 0).toFixed(2);
+          const tdBud = document.createElement('td'); tdBud.align = 'right'; tdBud.textContent = Number(sc.budgeted_prev1 || 0).toFixed(2);
+          const tdAnt = document.createElement('td'); tdAnt.align = 'right'; tdAnt.textContent = Number(sc.anticipated || 0).toFixed(2);
+
+          const tdApp = document.createElement('td'); tdApp.align = 'right';
+          const inpApp = document.createElement('input');
+          inpApp.type = 'number'; inpApp.step = '0.01'; inpApp.min = '0';
+          inpApp.name = 'inc_app_amt_' + sc.sid;
+          inpApp.className = 'textbox'; inpApp.style.width = '105px'; inpApp.style.textAlign = 'right';
+          inpApp.value = Number(sc.anticipated || 0).toFixed(2);
+          tdApp.appendChild(inpApp);
+
+          const tdVar = document.createElement('td'); tdVar.align = 'center'; tdVar.style.whiteSpace = 'nowrap';
+          const v1 = Number(sc.budgeted_prev1 || 0) - Number(sc.revised_prev2 || 0);
+          const updateVar = () => {
+            const av = parseFloat(inpApp.value || '0') || 0;
+            const v2 = av - Number(sc.budgeted_prev1 || 0);
+            tdVar.textContent = v1.toFixed(2) + ' , ' + v2.toFixed(2);
+          };
+          updateVar();
+          inpApp.addEventListener('input', updateVar);
+
+          const tdRem = document.createElement('td');
+          const inpRem = document.createElement('input');
+          inpRem.type = 'text'; inpRem.maxLength = 255;
+          inpRem.name = 'inc_app_rem_' + sc.sid;
+          inpRem.className = 'textbox'; inpRem.style.width = '145px';
+          inpRem.value = sc.remarks || '';
+          tdRem.appendChild(inpRem);
+
+          const tdSoi = document.createElement('td');
+          const selSoi = document.createElement('select');
+          selSoi.className = 'dropdown'; selSoi.style.width = '155px'; selSoi.disabled = true;
+          const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select SOI --';
+          selSoi.appendChild(o0);
+          (SOURCES_OF_INCOME || []).forEach(s => {
+            const o = document.createElement('option');
+            o.value = String(s.id); o.textContent = s.name;
+            if (sc.soi_id !== null && sc.soi_id !== undefined && String(s.id) === String(sc.soi_id)) o.selected = true;
+            selSoi.appendChild(o);
+          });
+          tdSoi.appendChild(selSoi);
+          const req = document.createElement('span'); req.className = 'required'; req.textContent = ' *';
+          tdSoi.appendChild(req);
+
+          tr.append(tdSno, tdCode, tdDesc, tdAct, tdRev, tdBud, tdAnt, tdApp, tdVar, tdRem, tdSoi);
+          tb.appendChild(tr);
+        });
+        document.getElementById('incInlineAppGridRow').style.display = '';
+        ['ia_fin', 'ia_ddo', 'ia_fund', 'ia_sec', 'btnIncAppCreate'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.disabled = true;
+        });
+      });
+    return;
+  }
+
   const panel = document.getElementById('incApprovalPanel');
   const body = document.getElementById('incApprovalBody');
   const ctrl = document.getElementById('incApprovalControls');
@@ -544,7 +798,7 @@ function loadIncomePendingApprovals(consolidated) {
   const params = new URLSearchParams({
     btype_id: String(TXN_BTYPE_ID),
     mode: String(TXN_MODE),
-    consolidated: consolidated ? '1' : '0',
+    consolidated: '1',
     fin_id: document.getElementById('ia_fin')?.value || '',
     ddo_id: document.getElementById('ia_ddo')?.value || '',
     fund_id: document.getElementById('ia_fund')?.value || '',
@@ -615,24 +869,28 @@ function postTxnAction(act, id) {
 function cancelTxnEdit() {
   document.getElementById('txn_pk_id').value = '';
   ['t_fin', 't_ddo', 'bms_fund_id', 't_sec', 'btnIncCreate'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.disabled = false;
+    const el = document.getElementById(id);
+    if (el) el.disabled = (id === 't_ddo' && !TXN_IS_ADMIN);
   });
   ['t_fin_hid', 't_ddo_hid', 't_fund_hid', 't_sec_hid'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
+  const fh = document.getElementById('t_fin_hid'); if (fh) fh.value = TXN_DEFAULT_FIN || '';
+  const dh = document.getElementById('t_ddo_hid'); if (dh) dh.value = TXN_DEFAULT_DDO || '';
   const form = document.getElementById('bmsTxnForm');
   if (form) form.reset();
   syncAutoBudgetCode();
   const incRow = document.getElementById('incSchemeGridRow');
   if (incRow) incRow.style.display = 'none';
   const btnSave = document.getElementById('btnTxnSave');
-  if (btnSave) btnSave.textContent = (TXN_CAT_ID === 1 ? 'SAVE' : 'CREATE');
+  if (btnSave) { btnSave.textContent = (TXN_CAT_ID === 1 ? 'SAVE' : 'CREATE'); btnSave.disabled = false; }
   const btnSaveSub = document.getElementById('btnTxnSaveSubmit');
-  if (btnSaveSub) btnSaveSub.textContent = 'SAVE & SUBMIT';
+  if (btnSaveSub) { btnSaveSub.textContent = 'SAVE & SUBMIT'; btnSaveSub.disabled = false; }
   const banner = document.getElementById('txnEditingSingleBanner');
   if (banner) banner.style.display = 'none';
   document.querySelectorAll('#bmsTxnGrid tbody tr').forEach(tr => {
     tr.style.display = ''; tr.style.backgroundColor = '';
+    tr.querySelectorAll('a[title="Edit"], a[title="Delete"]').forEach(a => { a.style.visibility = ''; });
   });
 }
 function editProposalRow(btn) {
@@ -663,11 +921,11 @@ function editProposalRow(btn) {
   const rowTr = btn.closest('tr');
   if (rowTr) {
     document.querySelectorAll('#bmsTxnGrid tbody tr').forEach(tr => {
-      if (tr === rowTr) { tr.style.display = ''; tr.style.backgroundColor = '#fffde7'; }
-      else { tr.style.display = 'none'; }
+      tr.style.backgroundColor = (tr === rowTr) ? '#fffde7' : '';
+      tr.querySelectorAll('a[title="Edit"], a[title="Delete"]').forEach(a => {
+        a.style.visibility = (tr === rowTr) ? 'hidden' : '';
+      });
     });
-    const banner = document.getElementById('txnEditingSingleBanner');
-    if (banner) banner.style.display = 'block';
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }

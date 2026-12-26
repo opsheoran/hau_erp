@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <title>REVISED FORM BM-10 — {{ bm10_ws.meta.fin_year }}</title>
+  <style>
+    @page { size: A4 landscape; margin: 6mm; }
+    body {
+      font-family: Verdana, Arial, sans-serif;
+      font-size: 11px;
+      color: #000;
+      margin: 8px;
+      background: #fff;
+    }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      margin-bottom: 10px;
+      background: #f3f7f2;
+      border: 1px solid #c5d6c5;
+      border-radius: 4px;
+    }
+    .toolbar-meta {
+      font-size: 11px;
+      color: #1b5e20;
+      font-weight: bold;
+    }
+    .toolbar-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .btn {
+      background: #2d5a27;
+      color: #fff;
+      border: none;
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: bold;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .btn-sec { background: #1f5c87; }
+    .btn-gray { background: #5a6268; }
+    .hdr-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 4px;
+    }
+    .uni-title {
+      font-size: 15px;
+      font-weight: bold;
+      text-align: center;
+      text-decoration: underline;
+      letter-spacing: 0.2px;
+    }
+    .meta-strip {
+      font-size: 11px;
+      text-align: center;
+      margin-top: 4px;
+      color: #111;
+    }
+    .bm10-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid #000;
+      font-size: 10.5px;
+    }
+    .bm10-table th, .bm10-table td {
+      border: 1px solid #000;
+      padding: 3px 4px;
+      vertical-align: middle;
+    }
+    .bm10-title-cell {
+      font-size: 13px;
+      font-weight: bold;
+      text-align: center;
+      padding: 4px !important;
+    }
+    .bm10-hdr {
+      font-weight: bold;
+      font-size: 10.5px;
+      text-align: center;
+      background: #f8f9fa;
+    }
+    .bm10-colno {
+      font-weight: bold;
+      font-size: 10px;
+      text-align: center;
+      background: #f1f3f5;
+    }
+    .num { text-align: right; white-space: nowrap; }
+    .ctr { text-align: center; }
+    .grand-row td {
+      font-weight: bold;
+      font-size: 12px;
+      background: #f4f7f4;
+      padding: 4px;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { margin: 0; font-size: 8px; }
+      .bm10-table { font-size: 7.5px; }
+      .bm10-hdr { font-size: 7.5px; background: #fff !important; }
+      .bm10-colno { font-size: 7px; background: #fff !important; }
+      .grand-row td { font-size: 8px; background: #fff !important; }
+      .bm10-table th, .bm10-table td { padding: 1.5px 2px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div class="toolbar-meta">
+      BM-10 HTML Report &nbsp;|&nbsp;
+      {{ bm10_ws.meta.ddo_name }}{% if bm10_ws.meta.dept_name %} / {{ bm10_ws.meta.dept_name }}{% endif %}{% if bm10_ws.meta.scheme_code %} / {{ bm10_ws.meta.scheme_code }} [{{ bm10_ws.meta.scheme_desc }}]{% endif %} ({{ bm10_ws.meta.fin_year }})
+    </div>
+    <div class="toolbar-btns">
+      <button type="button" class="btn" onclick="window.print()">PRINT</button>
+      <a class="btn btn-sec" href="{{ url_for('budget.report_page', slug='bm10_report', view='1', export='pdf', fin_id=filters.fin_id, ddo_id=filters.ddo_id, dept_id=filters.dept_id, anc_id=filters.anc_id, budget_type_id=filters.budget_type_id) }}">DOWNLOAD LANDSCAPE PDF</a>
+      <a class="btn btn-gray" href="{{ url_for('budget.report_page', slug='bm10_report', view='1', export='excel', fin_id=filters.fin_id, ddo_id=filters.ddo_id, dept_id=filters.dept_id, anc_id=filters.anc_id, budget_type_id=filters.budget_type_id) }}">EXPORT EXCEL</a>
+    </div>
+  </div>
+
+  <table class="hdr-table">
+    <tr>
+      <td style="width:90px; text-align:center; vertical-align:middle;">
+        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" width="76" height="76">
+      </td>
+      <td style="vertical-align:middle; text-align:center;">
+        <div class="uni-title">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
+        {% if bm10_ws.meta.ddo_name or bm10_ws.meta.scheme_code %}
+        <div class="meta-strip">
+          <strong>DDO:</strong> {{ bm10_ws.meta.ddo_name }}
+          {% if bm10_ws.meta.dept_name %} &nbsp;|&nbsp; <strong>Department:</strong> {{ bm10_ws.meta.dept_name }}{% endif %}
+          {% if bm10_ws.meta.scheme_code %} &nbsp;|&nbsp; <strong>Scheme:</strong> {{ bm10_ws.meta.scheme_code }} [{{ bm10_ws.meta.scheme_desc }}]{% endif %}
+        </div>
+        {% endif %}
+      </td>
+      <td style="width:90px;"></td>
+    </tr>
+  </table>
+
+  <table class="bm10-table">
+    <thead>
+      <tr>
+        <td colspan="23" class="bm10-title-cell">REVISED FORM BM-10</td>
+      </tr>
+      <tr>
+        <th rowspan="3" class="bm10-hdr">S.No.</th>
+        <th rowspan="3" class="bm10-hdr">POST</th>
+        <th rowspan="3" class="bm10-hdr">Name of the Official</th>
+        <th colspan="6" class="bm10-hdr">Total Post</th>
+        <th colspan="14" class="bm10-hdr">Budgetary Provision for the whole year {{ bm10_ws.meta.fin_year }}</th>
+      </tr>
+      <tr>
+        <th colspan="2" class="bm10-hdr">Sanction</th>
+        <th colspan="2" class="bm10-hdr">Filled Up</th>
+        <th colspan="2" class="bm10-hdr">Vacant</th>
+        <th rowspan="2" class="bm10-hdr">PB+GradePay+NPA+SpecialPay</th>
+        <th rowspan="2" class="bm10-hdr">Basic Pay + GP</th>
+        <th rowspan="2" class="bm10-hdr">Provision of Pay excluding HRA/FMA *12 Months</th>
+        <th rowspan="2" class="bm10-hdr">Amount Of Increment</th>
+        <th rowspan="2" class="bm10-hdr">HRA</th>
+        <th rowspan="2" class="bm10-hdr">FMA</th>
+        <th rowspan="2" class="bm10-hdr">Honorarium and misc. allowances</th>
+        <th rowspan="2" class="bm10-hdr">Edu.Allowance</th>
+        <th rowspan="2" class="bm10-hdr">Total Provision of Pay</th>
+        <th rowspan="2" class="bm10-hdr">DA</th>
+        <th rowspan="2" class="bm10-hdr">CPF/GPF/NPS</th>
+        <th rowspan="2" class="bm10-hdr">Grand Total</th>
+        <th rowspan="2" class="bm10-hdr">Date Of Retirement</th>
+        <th rowspan="2" class="bm10-hdr">Remarks</th>
+      </tr>
+      <tr>
+        <th class="bm10-hdr">P</th>
+        <th class="bm10-hdr">T</th>
+        <th class="bm10-hdr">P</th>
+        <th class="bm10-hdr">T</th>
+        <th class="bm10-hdr">P</th>
+        <th class="bm10-hdr">T</th>
+      </tr>
+      <tr>
+        {% for n in range(1, 24) %}
+        <td class="bm10-colno">{{ n }}</td>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in bm10_ws.rows %}
+      <tr>
+        <td class="ctr">{{ loop.index }}</td>
+        <td>{{ r.post_name }}</td>
+        <td>{{ r.official_display }}</td>
+        <td class="ctr">{{ r.sanc_perm }}</td>
+        <td class="ctr">{{ r.sanc_temp }}</td>
+        <td class="ctr">{{ r.fill_perm }}</td>
+        <td class="ctr">{{ r.fill_temp }}</td>
+        <td class="ctr">{{ r.vac_perm }}</td>
+        <td class="ctr">{{ r.vac_temp }}</td>
+        <td>{{ r.pay_band }}</td>
+        <td class="num">{{ '%.2f'|format(r.basic_gp_sp) }}</td>
+        <td class="num">{{ '%.2f'|format(r.prov_pay_12m) }}</td>
+        <td class="num">{{ '%.2f'|format(r.inc_amt) }}</td>
+        <td class="num">{{ '%.2f'|format(r.hra) }}</td>
+        <td class="num">{{ '%.2f'|format(r.fma) }}</td>
+        <td class="num">{{ '%.2f'|format(r.honorarium) }}</td>
+        <td class="num">{{ '%.2f'|format(r.edu_allow) }}</td>
+        <td class="num">{{ '%.2f'|format(r.total_prov_r10) }}</td>
+        <td class="num">{{ '%.2f'|format(r.da_r10) }}</td>
+        <td class="num">{{ '%.2f'|format(r.cpf_r10) }}</td>
+        <td class="num">{{ '%.2f'|format(r.grand_total_r10) }}</td>
+        <td class="ctr" style="white-space:nowrap;">{{ r.retire_dt }}</td>
+        <td>{{ r.remarks }}</td>
+      </tr>
+      {% endfor %}
+      {% set t = bm10_ws.totals %}
+      <tr class="grand-row">
+        <td colspan="3" class="ctr">Grand Total</td>
+        <td class="ctr">{{ t.sanc_perm }}</td>
+        <td class="ctr">{{ t.sanc_temp }}</td>
+        <td class="ctr">{{ t.fill_perm }}</td>
+        <td class="ctr">{{ t.fill_temp }}</td>
+        <td class="ctr">{{ t.vac_perm }}</td>
+        <td class="ctr">{{ t.vac_temp }}</td>
+        <td></td>
+        <td></td>
+        <td class="num">{{ '%.2f'|format(t.prov_pay_12m) }}</td>
+        <td class="num">{{ '%.2f'|format(t.inc_amt) }}</td>
+        <td class="num">{{ '%.2f'|format(t.hra) }}</td>
+        <td class="num">{{ '%.2f'|format(t.fma) }}</td>
+        <td class="num">{{ '%.2f'|format(t.honorarium) }}</td>
+        <td class="num">{{ '%.2f'|format(t.edu_allow) }}</td>
+        <td class="num">{{ '%.2f'|format(t.total_prov) }}</td>
+        <td class="num">{{ '%.2f'|format(t.da) }}</td>
+        <td class="num">{{ '%.2f'|format(t.cpf_gpf_nps) }}</td>
+        <td class="num">{{ '%.2f'|format(t.grand_total) }}</td>
+        <td></td>
+        <td></td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>

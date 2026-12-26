@@ -2,8 +2,10 @@ import io
 import os
 from datetime import datetime
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.pagesizes import A4, letter, landscape
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph
 from reportlab.lib.styles import ParagraphStyle
@@ -2862,3 +2864,802 @@ def build_hrms_bill_pdf(detail, hrms_payload, include_budget=True):
     merged_buf = io.BytesIO()
     writer.write(merged_buf)
     return _stamp_page_numbers(merged_buf.getvalue())
+
+
+# ==============================================================================
+# 11. BILL CYCLE REPORT PDF (EXACT LIVE AcctBillCycle.aspx CRYSTAL REPORT)
+# ==============================================================================
+def build_bill_cycle_report_pdf(cycle_data):
+    """Exact live Bill Cycle Report PDF matching AcctBillCycle.aspx (A4 Portrait, Logo, 6 cols, green active-stage arrow)."""
+    buf = io.BytesIO()
+    page_w, page_h = A4
+    c = canvas.Canvas(buf, pagesize=A4)
+
+    hdr = cycle_data['hdr']
+    steps = cycle_data.get('steps') or []
+
+    ml = 14 * mm
+    mr = page_w - 10 * mm
+    uw = mr - ml
+
+    # Column boundaries (clean spacing with zero DDO/LevelName overlap)
+    x_sn = ml
+    x_ddo = ml + 14 * mm
+    x_lvl = ml + 52 * mm
+    x_st = ml + 109 * mm
+    x_dt = ml + 137 * mm
+    x_rm = ml + 163 * mm
+
+    def _draw_header():
+        top_y = page_h - 10 * mm
+        lp = _logo_path()
+        if os.path.exists(lp):
+            c.drawImage(lp, ml - 5 * mm, top_y - 21 * mm, width=22 * mm, height=22 * mm, preserveAspectRatio=True, mask='auto')
+
+        cx = ml + uw * 0.52
+        c.setFillColor(colors.black)
+        c.setFont('Helvetica-Bold', 12.2)
+        c.drawCentredString(cx, top_y - 5.5 * mm, 'CHAUDHARY CHARAN SINGH HARYANA')
+        c.drawCentredString(cx, top_y - 11.8 * mm, 'AGRICULTURAL UNIVERSITY, HISAR')
+        c.setFont('Helvetica-Bold', 11.2)
+        c.drawCentredString(cx, top_y - 18.2 * mm, 'Bill Cycle Report')
+
+        y = top_y - 28.0 * mm
+        mid_x = ml + 91 * mm
+
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawString(ml, y, 'Bill No. :')
+        c.setFont('Helvetica', 8.6)
+        c.drawString(ml + 15.5 * mm, y, (hdr.get('bill_no') or '')[:42])
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawString(mid_x, y, 'Manual Bill No. :')
+        c.setFont('Helvetica', 8.6)
+        c.drawString(mid_x + 28 * mm, y, (hdr.get('manual_bill_no') or '')[:34])
+
+        y -= 6.0 * mm
+        scheme_str = f"{hdr.get('scheme_code') or ''}/{hdr.get('scheme_desc') or ''}".strip('/')
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawString(ml, y, 'Scheme Code :')
+        c.setFont('Helvetica', 8.6)
+        c.drawString(ml + 26 * mm, y, scheme_str)
+
+        y -= 6.8 * mm
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawString(ml, y, 'SOE :')
+        c.setFont('Helvetica', 8.6)
+        c.drawString(ml + 12 * mm, y, (hdr.get('soe_list') or '')[:105])
+
+        y -= 5.8 * mm
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawString(ml, y, 'Bill Date :')
+        c.setFont('Helvetica', 8.6)
+        c.drawString(ml + 17 * mm, y, hdr.get('bill_date') or '')
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawString(mid_x - 3 * mm, y, 'Gross Amount :')
+        c.setFont('Helvetica', 8.6)
+        c.drawString(mid_x + 23 * mm, y, f"{float(hdr.get('gross_amt') or 0):.2f}")
+
+        y -= 4.8 * mm
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawString(ml, y, 'Bill Type :')
+        c.setFont('Helvetica', 8.6)
+        c.drawString(ml + 17.5 * mm, y, hdr.get('bill_type') or '')
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawString(mid_x + 1 * mm, y, 'Net Amount :')
+        c.setFont('Helvetica', 8.6)
+        c.drawString(mid_x + 23 * mm, y, f"{float(hdr.get('net_amt') or 0):.2f}")
+
+        y -= 3.0 * mm
+        c.setStrokeColor(colors.black)
+        c.setLineWidth(0.75)
+        c.line(ml - 4 * mm, y, mr, y)
+
+        hy = y - 5.0 * mm
+        c.setFont('Helvetica-Bold', 8.6)
+        c.drawCentredString((x_sn + x_ddo) / 2, hy, 'S.No.')
+        c.drawString(x_ddo + 1 * mm, hy, 'DDO')
+        c.drawString(x_lvl + 1 * mm, hy, 'Level Order/Name')
+        c.drawCentredString((x_st + x_dt) / 2, hy, 'Status')
+        c.drawCentredString((x_dt + x_rm) / 2, hy, 'Status Date')
+        c.drawString(x_rm + 2 * mm, hy, 'Remark')
+
+        y2 = hy - 2.6 * mm
+        c.line(ml - 4 * mm, y2, mr, y2)
+        return y2 - 5.2 * mm
+
+    def _draw_green_arrow(ax, ay):
+        c.saveState()
+        c.setStrokeColor(colors.HexColor('#2e7d32'))
+        c.setFillColor(colors.HexColor('#2e7d32'))
+        c.setLineWidth(1.3)
+        c.line(ax, ay + 1.2 * mm, ax + 5.2 * mm, ay + 1.2 * mm)
+        p = c.beginPath()
+        p.moveTo(ax + 6.4 * mm, ay + 1.2 * mm)
+        p.lineTo(ax + 4.4 * mm, ay + 2.3 * mm)
+        p.lineTo(ax + 4.4 * mm, ay + 0.1 * mm)
+        p.close()
+        c.drawPath(p, stroke=0, fill=1)
+        c.restoreState()
+
+    cur_y = _draw_header()
+    if not steps:
+        c.setFont('Helvetica-Oblique', 9)
+        c.drawCentredString(page_w / 2, cur_y - 6 * mm, 'No bill cycle approval history found for this bill.')
+    else:
+        for idx, s in enumerate(steps, 1):
+            ddo_lines = _wrap_text(c, s.get('ddo') or '', 'Helvetica', 8.4, (x_lvl - x_ddo) - 3 * mm)
+            lvl_lines = _wrap_text(c, s.get('level_name') or '', 'Helvetica', 8.4, (x_st - x_lvl) - 3 * mm)
+            st_lines = _wrap_text(c, s.get('status_display') or '', 'Helvetica', 8.4, (x_dt - x_st) - 2 * mm)
+            dt_lines = _wrap_text(c, s.get('status_date') or '', 'Helvetica', 8.2, (x_rm - x_dt) - 2 * mm)
+            rm_lines = _wrap_text(c, s.get('remark') or '', 'Helvetica', 8.2, (mr - x_rm) - 2 * mm)
+
+            max_l = max(len(ddo_lines), len(lvl_lines), len(st_lines), len(dt_lines), len(rm_lines), 1)
+            row_h = max(11.5 * mm, max_l * 4.2 * mm + 5.5 * mm)
+
+            if cur_y - row_h < 18 * mm:
+                c.showPage()
+                cur_y = _draw_header()
+
+            if s.get('is_current'):
+                _draw_green_arrow(ml - 7.5 * mm, cur_y - 0.5 * mm)
+
+            c.setFillColor(colors.black)
+            c.setFont('Helvetica', 8.5)
+            c.drawCentredString((x_sn + x_ddo) / 2, cur_y, str(idx))
+
+            ty = cur_y
+            for ln in ddo_lines:
+                c.drawString(x_ddo + 1 * mm, ty, ln)
+                ty -= 4.1 * mm
+
+            ty = cur_y
+            for ln in lvl_lines:
+                c.drawString(x_lvl + 1 * mm, ty, ln)
+                ty -= 4.1 * mm
+
+            ty = cur_y
+            for ln in st_lines:
+                c.drawCentredString((x_st + x_dt) / 2, ty, ln)
+                ty -= 4.1 * mm
+
+            c.setFont('Helvetica', 8.2)
+            ty = cur_y
+            for ln in dt_lines:
+                c.drawCentredString((x_dt + x_rm) / 2, ty, ln)
+                ty -= 4.1 * mm
+
+            ty = cur_y
+            for ln in rm_lines:
+                if ln:
+                    c.drawString(x_rm + 2 * mm, ty, ln)
+                    ty -= 4.1 * mm
+
+            cur_y -= row_h
+
+    c.showPage()
+    c.save()
+    buf.seek(0)
+    return buf
+
+
+# ==============================================================================
+# 12. BILL RECEIPT REPORT PDF (EXACT LIVE Bill Receipt Register CRYSTAL REPORT)
+# ==============================================================================
+def build_bill_receipt_register_pdf(rows, meta):
+    """Exact live BILL RECEIPT REPORT PDF (A4 Landscape, Logo, 4-col filter bar, 11 cols, dotted row lines, Page X of N)."""
+    buf = io.BytesIO()
+    page_w, page_h = landscape(A4)
+    c = canvas.Canvas(buf, pagesize=landscape(A4))
+
+    ml = 6 * mm
+    mr = page_w - 6 * mm
+    uw = mr - ml
+
+    col_w = [
+        21 * mm,  # Bill Receipt No.
+        19 * mm,  # Bill Date
+        39 * mm,  # Bill No.
+        36 * mm,  # Particulars
+        25 * mm,  # Gross Amount
+        25 * mm,  # Net Amount
+        19 * mm,  # Status
+        18 * mm,  # Auditor
+        22 * mm,  # Auditor Date
+        24 * mm,  # Sent To Account
+        uw - 248 * mm,  # Rejected Reason (~37 mm)
+    ]
+    xs = [ml]
+    for w in col_w:
+        xs.append(xs[-1] + w)
+
+    now = datetime.now()
+    pdate = f"{now.month}/{now.day}/{now.year}"
+    ptime = now.strftime('%I:%M:%S%p').lstrip('0')
+
+    def _measure_row(r):
+        p_lines = _wrap_text(c, r.get('particulars') or '', 'Helvetica', 8.0, col_w[3] - 2.5 * mm) if (r.get('particulars') or '').strip() else ['']
+        bn_lines = _wrap_text(c, r.get('bill_no') or '', 'Helvetica', 8.0, col_w[2] - 2 * mm)
+        rr_lines = _wrap_text(c, r.get('rejected_reason') or '', 'Helvetica', 7.8, col_w[10] - 2 * mm) if (r.get('rejected_reason') or '').strip() else ['']
+        n_lines = max(len(p_lines), len(bn_lines), len(rr_lines), 1)
+        rh = max(5.6 * mm, n_lines * 3.8 * mm + 1.8 * mm)
+        return p_lines, bn_lines, rr_lines, rh
+
+    measured = [(r, *_measure_row(r)) for r in (rows or [])]
+
+    first_page_top = page_h - 62.5 * mm
+    later_page_top = page_h - 21.5 * mm
+    bottom_limit = 16 * mm
+
+    pages = []
+    cur_page = []
+    avail = first_page_top - bottom_limit
+    used = 0.0
+    for item in measured:
+        rh = item[4]
+        if cur_page and used + rh > avail:
+            pages.append(cur_page)
+            cur_page = [item]
+            avail = later_page_top - bottom_limit
+            used = rh
+        else:
+            cur_page.append(item)
+            used += rh
+    if cur_page or not pages:
+        pages.append(cur_page)
+    total_pages = len(pages)
+
+    def _draw_col_header(top_y):
+        c.setStrokeColor(colors.black)
+        c.setLineWidth(0.7)
+        c.line(ml, top_y, mr, top_y)
+        hdrs = [
+            ['Bill Receipt', 'No.'], ['Bill Date'], ['Bill No.'], ['Particulars'],
+            ['Gross Amount'], ['Net Amount'], ['Status'], ['Auditor'],
+            ['Auditor Date'], ['Sent To', 'Account'], ['Rejected', 'Reason'],
+        ]
+        c.setFillColor(colors.black)
+        c.setFont('Helvetica-Bold', 8.2)
+        for i, hlines in enumerate(hdrs):
+            hy = top_y - 4.0 * mm
+            for ln in hlines:
+                c.drawCentredString((xs[i] + xs[i + 1]) / 2, hy, ln)
+                hy -= 3.8 * mm
+        bot_y = top_y - 9.2 * mm
+        c.line(ml, bot_y, mr, bot_y)
+        return bot_y
+
+    for pno, p_items in enumerate(pages, 1):
+        if pno == 1:
+            top = page_h - 6 * mm
+            lp = _logo_path()
+            if os.path.exists(lp):
+                c.drawImage(lp, ml, top - 23 * mm, width=23 * mm, height=23 * mm, preserveAspectRatio=True, mask='auto')
+
+            cx = page_w / 2.0
+            c.setFillColor(colors.black)
+            c.setFont('Helvetica-Bold', 13.0)
+            c.drawCentredString(cx + 4 * mm, top - 6.0 * mm, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR')
+            c.setFont('Helvetica-Bold', 10.5)
+            c.drawCentredString(cx + 4 * mm, top - 12.2 * mm, 'BILL RECEIPT  REPORT')
+
+            dt_y = top - 17.8 * mm
+            p1, p2, p3, p4 = 'Between Dates : ', f"{meta.get('from_lbl', '')} ", 'To ', meta.get('to_lbl', '')
+            tw = (c.stringWidth(p1, 'Helvetica-Bold', 8.5) + c.stringWidth(p2, 'Helvetica', 8.5)
+                  + c.stringWidth(p3, 'Helvetica-Bold', 8.5) + c.stringWidth(p4, 'Helvetica', 8.5))
+            dx = (cx + 4 * mm) - tw / 2.0
+            c.setFont('Helvetica-Bold', 8.5); c.drawString(dx, dt_y, p1); dx += c.stringWidth(p1, 'Helvetica-Bold', 8.5)
+            c.setFont('Helvetica', 8.5); c.drawString(dx, dt_y, p2); dx += c.stringWidth(p2, 'Helvetica', 8.5)
+            c.setFont('Helvetica-Bold', 8.5); c.drawString(dx, dt_y, p3); dx += c.stringWidth(p3, 'Helvetica-Bold', 8.5)
+            c.setFont('Helvetica', 8.5); c.drawString(dx, dt_y, p4)
+
+            fx1, fx2, fx3, fx4 = ml, ml + 84 * mm, ml + 158 * mm, ml + 232 * mm
+
+            def _kv(x, y, k, v, max_chars=40):
+                c.setFont('Helvetica-Bold', 8.0)
+                c.drawString(x, y, k)
+                kw = c.stringWidth(k, 'Helvetica-Bold', 8.0)
+                c.setFont('Helvetica', 8.0)
+                c.drawString(x + kw, y, str(v or '')[:max_chars])
+
+            fy1 = top - 29.5 * mm
+            _kv(fx1, fy1, 'DDO:-', meta.get('ddo', 'All'), 38)
+            _kv(fx2, fy1, 'SCHEME:-', meta.get('scheme', 'All'), 36)
+            _kv(fx3, fy1, 'AUDITOR TYPE:-', meta.get('auditor_type', 'All'), 24)
+            _kv(fx4, fy1, 'Print Date:-', pdate, 20)
+
+            fy2 = fy1 - 5.2 * mm
+            _kv(fx1, fy2, 'SECTOR:-', meta.get('sector', 'All'), 38)
+            _kv(fx2, fy2, 'FUND TYPE:-', meta.get('fund', 'All'), 36)
+            _kv(fx3, fy2, 'BILL TYPE:-', meta.get('bill_type', 'All'), 26)
+            _kv(fx4, fy2, 'Print Time:- ', ptime, 20)
+
+            fy3 = fy2 - 5.4 * mm
+            _kv(fx1, fy3, 'SOE:-', meta.get('soe', 'All'), 42)
+
+            cur_y = _draw_col_header(fy3 - 3.5 * mm)
+        else:
+            cur_y = _draw_col_header(page_h - 10 * mm)
+
+        if not p_items:
+            c.setFont('Helvetica-Oblique', 9.0)
+            c.drawCentredString(page_w / 2.0, cur_y - 10 * mm, 'No records found for selected criteria.')
+        else:
+            for r, p_lines, bn_lines, rr_lines, rh in p_items:
+                text_y = cur_y - 4.0 * mm
+                c.setFillColor(colors.black)
+                c.setFont('Helvetica', 8.0)
+                c.drawCentredString((xs[0] + xs[1]) / 2, text_y, r.get('receipt_no') or '')
+                c.drawCentredString((xs[1] + xs[2]) / 2, text_y, r.get('bill_date') or '')
+
+                ty = text_y
+                for ln in bn_lines:
+                    c.drawString(xs[2] + 1 * mm, ty, ln)
+                    ty -= 3.8 * mm
+
+                ty = text_y
+                for ln in p_lines:
+                    if ln:
+                        c.drawString(xs[3] + 1 * mm, ty, ln)
+                        ty -= 3.8 * mm
+
+                c.drawRightString(xs[5] - 1.5 * mm, text_y, f"{float(r.get('gross_amt') or 0):.2f}")
+                c.drawRightString(xs[6] - 1.5 * mm, text_y, f"{float(r.get('net_amt') or 0):.2f}")
+                c.drawCentredString((xs[6] + xs[7]) / 2, text_y, r.get('status') or '')
+                c.drawCentredString((xs[7] + xs[8]) / 2, text_y, r.get('auditor_type') or '')
+                c.drawCentredString((xs[8] + xs[9]) / 2, text_y, r.get('auditor_date') or '')
+                c.drawCentredString((xs[9] + xs[10]) / 2, text_y, r.get('sent_to_acct') or '')
+
+                c.setFont('Helvetica', 7.8)
+                ty = text_y
+                for ln in rr_lines:
+                    if ln:
+                        c.drawString(xs[10] + 1 * mm, ty, ln)
+                        ty -= 3.8 * mm
+
+                cur_y -= rh
+                _draw_dotted_line(c, ml, cur_y, mr)
+
+        c.setFillColor(colors.black)
+        c.setFont('Helvetica', 8.2)
+        c.drawRightString(mr - 4 * mm, 8.5 * mm, f"Page {pno} of {total_pages}")
+        c.showPage()
+
+    c.save()
+    buf.seek(0)
+    return buf
+
+
+# ==============================================================================
+# 13. MEDICAL REIMBURSEMENT BILL CLAIMED REGISTER (EMPLOYEE WISE) PDF
+# ==============================================================================
+def build_medical_emp_register_pdf(rows, meta):
+    """Exact live Medical Reimbursement Bill claimed Register (A4 Landscape, Logo, 6 cols, dotted rows, bold Total & Page X of N)."""
+    buf = io.BytesIO()
+    page_w, page_h = landscape(A4)
+    c = canvas.Canvas(buf, pagesize=landscape(A4))
+
+    ml = 6 * mm
+    mr = page_w - 6 * mm
+    uw = mr - ml
+
+    # 6 exact columns matching live PDF (S.No. | Bill Date | Auto Generate Bill No. | Manual Bill No. | Remarks | Claim)
+    col_w = [
+        23 * mm,        # S.No.
+        39 * mm,        # Bill Date
+        49 * mm,        # Auto Generate Bill No.
+        49 * mm,        # Manual Bill No.
+        uw - 196 * mm,  # Remarks (~89 mm)
+        36 * mm,        # Claim
+    ]
+    xs = [ml]
+    for w in col_w:
+        xs.append(xs[-1] + w)
+
+    now = datetime.now()
+    pdate = f"{now.month}/{now.day}/{now.year}"
+    ptime = now.strftime('%I:%M:%S%p').lstrip('0')
+
+    # Pre-measure rows
+    measured = []
+    for idx, r in enumerate(rows or [], 1):
+        rem_lines = _wrap_text(c, r.get('remarks') or '', 'Helvetica', 8.5, col_w[4] - 3 * mm) if (r.get('remarks') or '').strip() else ['']
+        rh = max(6.4 * mm, len(rem_lines) * 4.0 * mm + 2.4 * mm)
+        measured.append((idx, r, rem_lines, rh))
+
+    first_top = page_h - 60 * mm
+    later_top = page_h - 20 * mm
+    bot_lim = 20 * mm
+
+    pages = []
+    cur = []
+    avail = first_top - bot_lim
+    used = 0.0
+    for item in measured:
+        rh = item[3]
+        if cur and used + rh > avail:
+            pages.append(cur)
+            cur = [item]
+            avail = later_top - bot_lim
+            used = rh
+        else:
+            cur.append(item)
+            used += rh
+    if cur or not pages:
+        pages.append(cur)
+    total_pages = len(pages)
+
+    def _draw_col_hdr(top_y):
+        c.setStrokeColor(colors.black)
+        c.setLineWidth(0.7)
+        c.line(ml, top_y, mr, top_y)
+        hy = top_y - 5.2 * mm
+        c.setFillColor(colors.black)
+        c.setFont('Helvetica-Bold', 8.5)
+        c.drawCentredString((xs[0] + xs[1]) / 2, hy, 'S.No.')
+        c.drawString(xs[1] + 1 * mm, hy, 'Bill Date')
+        c.drawString(xs[2] + 1 * mm, hy, 'Auto Generate Bill No.')
+        c.drawString(xs[3] + 1 * mm, hy, 'Manual Bill No.')
+        c.drawString(xs[4] + 1 * mm, hy, 'Remarks')
+        c.drawRightString(xs[6] - 7 * mm, hy, 'Claim')
+        bot_y = top_y - 7.4 * mm
+        _draw_dotted_line(c, ml, bot_y, mr)
+        return bot_y
+
+    grand_tot = sum(float(r.get('amount') or 0) for r in (rows or []))
+
+    for pno, p_items in enumerate(pages, 1):
+        if pno == 1:
+            top = page_h - 5 * mm
+            lp = _logo_path()
+            if os.path.exists(lp):
+                c.drawImage(lp, ml, top - 23 * mm, width=23 * mm, height=23 * mm, preserveAspectRatio=True, mask='auto')
+
+            cx = page_w / 2.0 + 3 * mm
+            c.setFillColor(colors.black)
+            c.setFont('Helvetica-Bold', 13.8)
+            c.drawCentredString(cx, top - 7.0 * mm, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR')
+            c.setFont('Helvetica-Bold', 11.2)
+            c.drawCentredString(cx, top - 14.5 * mm, 'Medical Reimbursement Bill claimed Register')
+
+            # Centered 'From <d1> to <d2>'
+            fy = top - 20.8 * mm
+            f_str = meta.get('from_date') or ''
+            t_str = meta.get('to_date') or ''
+            p1, p2, p3, p4 = 'From ', f"{f_str} ", 'to ', t_str
+            tw = (c.stringWidth(p1, 'Helvetica-Bold', 8.4) + c.stringWidth(p2, 'Helvetica', 8.4)
+                  + c.stringWidth(p3, 'Helvetica-Bold', 8.4) + c.stringWidth(p4, 'Helvetica', 8.4))
+            dx = cx - tw / 2.0
+            c.setFont('Helvetica-Bold', 8.4); c.drawString(dx, fy, p1); dx += c.stringWidth(p1, 'Helvetica-Bold', 8.4)
+            c.setFont('Helvetica', 8.4); c.drawString(dx, fy, p2); dx += c.stringWidth(p2, 'Helvetica', 8.4)
+            c.setFont('Helvetica-Bold', 8.4); c.drawString(dx, fy, p3); dx += c.stringWidth(p3, 'Helvetica-Bold', 8.4)
+            c.setFont('Helvetica', 8.4); c.drawString(dx, fy, p4)
+
+            # Right Print Date / Print Time
+            px = mr - 56 * mm
+            c.setFont('Helvetica-Bold', 8.4)
+            c.drawString(px, top - 25.0 * mm, f"Print Date : {pdate}")
+            c.drawString(px, top - 30.2 * mm, f"Print Time :  {ptime}")
+
+            # Left Employee Metadata (Employee Name / Designation / Pay Scale)
+            def _kv(y, k, v):
+                c.setFont('Helvetica-Bold', 8.5)
+                c.drawString(ml, y, k)
+                kw = c.stringWidth(k, 'Helvetica-Bold', 8.5)
+                c.setFont('Helvetica', 8.5)
+                c.drawString(ml + kw, y, str(v or ''))
+
+            _kv(top - 33.0 * mm, 'Employee Name : ', meta.get('empname', ''))
+            _kv(top - 38.4 * mm, 'Designation : ', meta.get('designation', ''))
+            _kv(top - 43.6 * mm, 'Pay Scale: ', meta.get('pay_scale', '0.00'))
+
+            cur_y = _draw_col_hdr(top - 46.5 * mm)
+        else:
+            cur_y = _draw_col_hdr(page_h - 10 * mm)
+
+        if not p_items:
+            c.setFont('Helvetica-Oblique', 9.0)
+            c.drawCentredString(page_w / 2.0, cur_y - 10 * mm, 'No medical bills found for this employee.')
+        else:
+            for idx, r, rem_lines, rh in p_items:
+                text_y = cur_y - 4.4 * mm
+                c.setFillColor(colors.black)
+                c.setFont('Helvetica', 8.5)
+                c.drawCentredString((xs[0] + xs[1]) / 2, text_y, str(idx))
+                c.drawString(xs[1] + 1 * mm, text_y, r.get('bill_date') or '')
+                c.drawString(xs[2] + 1 * mm, text_y, (r.get('auto_bill_no') or '')[:28])
+                c.drawString(xs[3] + 1 * mm, text_y, (r.get('manual_bill_no') or '')[:28])
+                ty = text_y
+                for ln in rem_lines:
+                    if ln:
+                        c.drawString(xs[4] + 1 * mm, ty, ln)
+                        ty -= 4.0 * mm
+                c.drawRightString(xs[6] - 7 * mm, text_y, f"{float(r.get('amount') or 0):.2f}")
+                cur_y -= rh
+                _draw_dotted_line(c, ml, cur_y, mr)
+
+            if pno == total_pages:
+                tot_y = cur_y - 4.6 * mm
+                c.setFillColor(colors.black)
+                c.setFont('Helvetica-Bold', 8.6)
+                c.drawRightString(xs[5] - 12 * mm, tot_y, 'Total')
+                c.setFont('Helvetica', 8.6)
+                c.drawRightString(xs[6] - 7 * mm, tot_y, f"{grand_tot:.2f}")
+
+        c.setFillColor(colors.black)
+        c.setFont('Helvetica-Bold', 8.4)
+        c.drawRightString(mr - 30 * mm, 8.5 * mm, f"Page {pno} of {total_pages}")
+        c.showPage()
+
+    c.save()
+    buf.seek(0)
+    return buf
+
+
+# ==============================================================================
+# 14. BILL REPORT (Acct_MasterBill_Report.aspx) PDF
+# ==============================================================================
+_VERDANA_REGISTERED = None
+
+
+def _get_bill_report_fonts():
+    """Register Windows Verdana/Verdana-Bold once for exact Crystal Report typeface; fallback to Helvetica."""
+    global _VERDANA_REGISTERED
+    if _VERDANA_REGISTERED is None:
+        reg_path = r'C:\Windows\Fonts\verdana.ttf'
+        bold_path = r'C:\Windows\Fonts\verdanab.ttf'
+        if os.path.exists(reg_path) and os.path.exists(bold_path):
+            try:
+                pdfmetrics.registerFont(TTFont('Verdana', reg_path))
+                pdfmetrics.registerFont(TTFont('Verdana-Bold', bold_path))
+                _VERDANA_REGISTERED = ('Verdana', 'Verdana-Bold')
+            except Exception:
+                _VERDANA_REGISTERED = ('Helvetica', 'Helvetica-Bold')
+        else:
+            _VERDANA_REGISTERED = ('Helvetica', 'Helvetica-Bold')
+    return _VERDANA_REGISTERED
+
+
+def _wrap_cell_fast(text, font_name, font_size, max_w):
+    """Word + character wrap matching Crystal Reports fixed-width fields with fast single-line exit."""
+    s = str(text or '').strip()
+    if not s:
+        return []
+    sw = pdfmetrics.stringWidth
+    if sw(s, font_name, font_size) <= max_w:
+        return [s]
+
+    lines = []
+    for para in s.splitlines():
+        words = para.split(' ')
+        cur = ''
+        for w in words:
+            if not w:
+                continue
+            cand = f"{cur} {w}".strip() if cur else w
+            if sw(cand, font_name, font_size) <= max_w:
+                cur = cand
+            else:
+                if cur:
+                    lines.append(cur)
+                    cur = ''
+                if sw(w, font_name, font_size) <= max_w:
+                    cur = w
+                else:
+                    # Break over-wide token (e.g. Bill No like CU/-/MED/2627-1366)
+                    chunk = ''
+                    for ch in w:
+                        if chunk and sw(chunk + ch, font_name, font_size) > max_w:
+                            lines.append(chunk)
+                            chunk = ch
+                        else:
+                            chunk += ch
+                    cur = chunk
+        if cur:
+            lines.append(cur)
+    return lines
+
+
+def _split_sql100_dt(dt_str):
+    """Split SQL style-100 datetime 'Nov  2 2026 10:00AM' into ('Nov 2 2026', '10:00AM')."""
+    if not dt_str:
+        return None
+    parts = str(dt_str).strip().split()
+    if len(parts) >= 4:
+        return (f"{parts[0]} {parts[1]} {parts[2]}", parts[3])
+    if len(parts) == 3:
+        return (f"{parts[0]} {parts[1]} {parts[2]}", '')
+    return (str(dt_str).strip(), '')
+
+
+def build_bill_approval_report_pdf(rows):
+    """Exact live Bill Report (Acct_MasterBill_Report.aspx) PDF in US Letter Landscape (792x612pt)."""
+    buf = io.BytesIO()
+    page_w, page_h = landscape(letter)
+    c = canvas.Canvas(buf, pagesize=(page_w, page_h))
+    font_reg, font_bold = _get_bill_report_fonts()
+
+    ml = 18.0
+    mr = 774.0
+    # 16 exact columns summing to 756.0 pt (18.0 .. 774.0)
+    col_w = [
+        24.0,  # 0: S.No.
+        58.0,  # 1: Department
+        58.0,  # 2: Bill Date
+        74.0,  # 3: Bill No
+        50.0,  # 4: BillType
+        46.0,  # 5: Party Name
+        64.0,  # 6: Approval Department
+        42.0,  # 7: Bill Amount
+        40.0,  # 8: Gross Bill
+        40.0,  # 9: DDO
+        42.0,  # 10: Auditor
+        42.0,  # 11: RAO
+        41.0,  # 12: PayCell
+        44.0,  # 13: Voucher Marking
+        43.0,  # 14: Cheque Marking
+        48.0,  # 15: Bill Posting
+    ]
+    xs = [ml]
+    for w in col_w:
+        xs.append(xs[-1] + w)
+    cx_cols = [(xs[i] + xs[i + 1]) / 2.0 for i in range(len(col_w))]
+
+    hdr_spec = [
+        (0, 'L', ('S.No.',)),
+        (1, 'L', ('Department',)),
+        (2, 'C', ('Bill Date',)),
+        (3, 'C', ('Bill No',)),
+        (4, 'L', ('BillType',)),
+        (5, 'C', ('Party', 'Name')),
+        (6, 'C', ('Approval', 'Department')),
+        (7, 'C', ('Bill', 'Amount')),
+        (8, 'C', ('Gross', 'Bill')),
+        (9, 'C', ('DDO',)),
+        (10, 'C', ('Auditor',)),
+        (11, 'C', ('RAO',)),
+        (12, 'C', ('PayCell',)),
+        (13, 'C', ('Voucher', 'Marking')),
+        (14, 'C', ('Cheque', 'Marking')),
+        (15, 'C', ('Bill', 'Posting')),
+    ]
+
+    def _draw_page_header(is_first):
+        c.setFillColor(colors.black)
+        if is_first:
+            lp = _logo_path()
+            if os.path.exists(lp):
+                c.drawImage(lp, 24.0, page_h - 76.5, width=64.0, height=58.5, preserveAspectRatio=True, mask='auto')
+            c.setFont(font_bold, 12.6)
+            c.drawCentredString(422.0, page_h - 33.0, 'CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR')
+            c.setFont(font_bold, 11.4)
+            c.drawCentredString(420.0, page_h - 67.0, 'Bill Report')
+            hdr_line1_y = page_h - 95.5
+        else:
+            hdr_line1_y = page_h - 28.0
+
+        hdr_line2_y = hdr_line1_y - 11.5
+        c.setFont(font_bold, 7.9)
+        for ci, align, lines in hdr_spec:
+            if align == 'L':
+                c.drawString(xs[ci] + (0.0 if ci <= 1 else 2.0), hdr_line1_y, lines[0])
+                if len(lines) > 1:
+                    c.drawString(xs[ci] + 2.0, hdr_line2_y, lines[1])
+            else:
+                c.drawCentredString(cx_cols[ci], hdr_line1_y, lines[0])
+                if len(lines) > 1:
+                    c.drawCentredString(cx_cols[ci], hdr_line2_y, lines[1])
+
+        rule_y = hdr_line2_y - 4.0
+        c.setStrokeColor(colors.black)
+        c.setLineWidth(0.95)
+        c.line(ml, rule_y, mr, rule_y)
+        return rule_y
+
+    bot_lim = 26.0
+    cur_y = _draw_page_header(is_first=True)
+
+    if not rows:
+        c.setFont(font_reg, 8.5)
+        c.drawCentredString(page_w / 2.0, cur_y - 18.0, 'Record Not Found!')
+        c.showPage()
+        c.save()
+        buf.seek(0)
+        return buf
+
+    status_cols = [
+        (9, 'ddo_st', 'ddo_dt'),
+        (10, 'auditor_st', 'auditor_dt'),
+        (11, 'rao_st', 'rao_dt'),
+        (12, 'paycell_st', 'paycell_dt'),
+        (13, 'voucher_marking', 'voucher_dt'),
+        (14, 'cheque_marking', 'cheque_dt'),
+        (15, 'bill_posting', 'posting_dt'),
+    ]
+
+    body_sz = 7.7
+    body_lh = 10.6
+    dt_sz = 4.9
+
+    for idx, r in enumerate(rows, 1):
+        dept_lines = _wrap_cell_fast(r.get('budget_dept'), font_reg, body_sz, col_w[1] - 3.0)
+        bno_lines = _wrap_cell_fast(r.get('bill_no'), font_reg, body_sz, col_w[3] - 4.0)
+        bt_lines = _wrap_cell_fast(r.get('bill_type'), font_reg, body_sz, col_w[4] - 3.5)
+        pty_lines = _wrap_cell_fast(r.get('party_name'), font_reg, body_sz, col_w[5] - 3.5)
+        adept_lines = _wrap_cell_fast(r.get('bill_dept'), font_reg, body_sz, col_w[6] - 3.5)
+
+        st_items = []
+        has_dt = False
+        for ci, st_k, dt_k in status_cols:
+            st_val = str(r.get(st_k) or 'P').strip()
+            dt_pair = None
+            if st_val not in ('P', 'N/A', ''):
+                dt_pair = _split_sql100_dt(r.get(dt_k))
+                if dt_pair:
+                    has_dt = True
+            st_items.append((ci, st_val, dt_pair))
+
+        max_lines = max(1, len(dept_lines), len(bno_lines), len(bt_lines), len(pty_lines), len(adept_lines))
+        text_h = max_lines * body_lh + 6.5
+        status_h = 31.0 if has_dt else 18.5
+        rh = max(text_h, status_h)
+
+        if cur_y - rh < bot_lim:
+            c.showPage()
+            cur_y = _draw_page_header(is_first=False)
+
+        top_text_y = cur_y - 12.0
+        c.setFillColor(colors.black)
+        c.setFont(font_reg, body_sz)
+
+        # 0: S.No.
+        c.drawString(xs[0] + 1.5, top_text_y, f"{idx:,}")
+        # 1: Department
+        ty = top_text_y
+        for ln in dept_lines:
+            c.drawString(xs[1] + 1.0, ty, ln)
+            ty -= body_lh
+        # 2: Bill Date
+        c.drawCentredString(cx_cols[2], top_text_y, str(r.get('bill_date') or ''))
+        # 3: Bill No
+        ty = top_text_y
+        for ln in bno_lines:
+            c.drawString(xs[3] + 2.0, ty, ln)
+            ty -= body_lh
+        # 4: BillType
+        ty = top_text_y
+        for ln in bt_lines:
+            c.drawString(xs[4] + 2.0, ty, ln)
+            ty -= body_lh
+        # 5: Party Name
+        ty = top_text_y
+        for ln in pty_lines:
+            c.drawString(xs[5] + 2.0, ty, ln)
+            ty -= body_lh
+        # 6: Approval Department
+        ty = top_text_y
+        for ln in adept_lines:
+            c.drawString(xs[6] + 2.0, ty, ln)
+            ty -= body_lh
+        # 7 & 8: Bill Amount & Gross Bill (integer rounded matching live)
+        c.drawCentredString(cx_cols[7], top_text_y, str(int(round(float(r.get('net_amt') or 0)))))
+        c.drawCentredString(cx_cols[8], top_text_y, str(int(round(float(r.get('gross_amt') or 0)))))
+
+        # 9..15: Status + 2-line timestamp
+        for ci, st_val, dt_pair in st_items:
+            c.setFont(font_reg, body_sz)
+            c.drawCentredString(cx_cols[ci], top_text_y, st_val)
+            if dt_pair:
+                c.setFont(font_reg, dt_sz)
+                c.drawCentredString(cx_cols[ci], top_text_y - 9.0, dt_pair[0])
+                if dt_pair[1]:
+                    c.drawCentredString(cx_cols[ci], top_text_y - 15.8, dt_pair[1])
+
+        cur_y -= rh
+        c.setStrokeColor(colors.black)
+        c.setLineWidth(0.85)
+        c.line(ml, cur_y, mr, cur_y)
+
+    c.showPage()
+    c.save()
+    buf.seek(0)
+    return buf

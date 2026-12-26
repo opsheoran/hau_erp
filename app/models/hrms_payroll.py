@@ -9709,7 +9709,7 @@ class HrmsPayrollModel:
             'schemes': HrmsPayrollModel.get_budget_schemes(bddo, sub_dept, fid) if (bddo and fid) else (
                 HrmsPayrollModel.get_scheme_codes(fid, '') if fid else []
             ),
-            'soes': DB.fetch_all("SELECT Pk_BudgetHeadId AS id, ISNULL(BudgetHeadCode, '') + ' | ' + ISNULL(Description, '') AS name FROM BMS_BudgetHead_Mst ORDER BY BudgetHeadCode, Description"),
+            'soes': DB.fetch_all("SELECT Pk_BudgetHeadId AS id, LTRIM(RTRIM(Description)) AS name FROM BMS_BudgetHead_Mst WHERE ISNULL(LTRIM(RTRIM(Description)), '') <> '' ORDER BY Description ASC"),
             'controlling_offices': DB.fetch_all("SELECT pk_Controllid AS id, description AS name FROM Sal_ControllingOffice_Mst ORDER BY description"),
             'emp_ddos': HrmsPayrollModel.get_ddos_by_controlling(cid) if cid else [],
             'departments': DB.fetch_all("SELECT pk_deptid AS id, description AS name FROM Department_Mst ORDER BY description"),
@@ -10304,7 +10304,7 @@ class HrmsPayrollModel:
             'schemes': HrmsPayrollModel.get_budget_schemes(bddo, sub_dept, fid) if (bddo and fid) else (
                 HrmsPayrollModel.get_scheme_codes(fid, '') if fid else []
             ),
-            'soes': DB.fetch_all("SELECT Pk_BudgetHeadId AS id, ISNULL(BudgetHeadCode, '') + ' | ' + ISNULL(Description, '') AS name FROM BMS_BudgetHead_Mst ORDER BY BudgetHeadCode, Description"),
+            'soes': DB.fetch_all("SELECT Pk_BudgetHeadId AS id, LTRIM(RTRIM(Description)) AS name FROM BMS_BudgetHead_Mst WHERE ISNULL(LTRIM(RTRIM(Description)), '') <> '' ORDER BY Description ASC"),
             'months': DB.fetch_all("SELECT pk_MonthId AS id, UPPER(descriptiion) AS name FROM Month_Mst ORDER BY pk_MonthId"),
             'years': DB.fetch_all("SELECT pk_yearID AS id, description AS name FROM Year_Mst ORDER BY pk_yearID DESC"),
         }
@@ -11328,7 +11328,7 @@ class HrmsPayrollModel:
             'sub_departments': HrmsPayrollModel.get_budget_sub_departments(bddo),
             'fund_types': DB.fetch_all("SELECT pk_fundid AS id, fundtype AS name FROM fundtype_master ORDER BY OrderNo, fundtype"),
             'schemes': HrmsPayrollModel.get_budget_schemes(bddo, sub_dept, fid) if fid else [],
-            'soes': DB.fetch_all("SELECT Pk_BudgetHeadId AS id, ISNULL(BudgetHeadCode, '') + ' | ' + ISNULL(Description, '') AS name FROM BMS_BudgetHead_Mst ORDER BY BudgetHeadCode, Description"),
+            'soes': DB.fetch_all("SELECT Pk_BudgetHeadId AS id, LTRIM(RTRIM(Description)) AS name FROM BMS_BudgetHead_Mst WHERE ISNULL(LTRIM(RTRIM(Description)), '') <> '' ORDER BY Description ASC"),
             'provisions': provs,
             'auditors': HrmsPayrollModel.get_auditors(atype) if include_auditors else [],
             'controlling_offices': DB.fetch_all("SELECT pk_Controllid AS id, description AS name FROM Sal_ControllingOffice_Mst ORDER BY description"),

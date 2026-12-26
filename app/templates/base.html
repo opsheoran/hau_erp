@@ -9,9 +9,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/light.css">
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/hau_popcalendar.css') }}?v=1">
+    <script src="{{ url_for('static', filename='js/hau_popcalendar.js') }}?v=1"></script>
     
     {% block extra_head %}{% endblock %}
 
@@ -20,31 +19,9 @@
         :root { --hau-blue: #3c8dbc; --hau-border: #d4d4d4; }
         body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 18px; margin: 0; padding: 0; background: #fff; color: #333; }
         
-        /* Legacy-Style Flatpickr Theme */
-        .flatpickr-calendar { 
-            border: 1px solid #3c8dbc !important; 
-            box-shadow: 2px 2px 5px rgba(0,0,0,0.2) !important;
-            border-radius: 0 !important;
-            width: 215px !important;
-        }
-        .flatpickr-months {
-            background: #3c8dbc !important;
-            color: #fff !important;
-            border-radius: 0 !important;
-        }
-        .flatpickr-month { color: #fff !important; fill: #fff !important; height: 30px !important; }
-        .flatpickr-current-month { font-weight: bold !important; font-size: 12px !important; }
-        .flatpickr-weekday { background: #f4f4f4 !important; color: #333 !important; font-weight: bold !important; }
-        .flatpickr-day { border-radius: 0 !important; height: 24px !important; line-height: 24px !important; }
-        .flatpickr-day.selected { background: #3c8dbc !important; border-color: #3c8dbc !important; }
-        .flatpickr-day:hover { background: #e6e6e6 !important; }
-        
-        /* Ensure the input looks like a legacy textbox */
-        .flatpickr-input[readonly] { background-color: #fff !important; }
-        
         /* Calendar Icon trigger style - positioned to the right of the input */
         .date-container { display: inline-flex; align-items: center; vertical-align: middle; }
-        .date-icon { cursor: pointer; height: 20px; margin-left: 2px; }
+        .date-icon { cursor: pointer; height: 20px; margin-left: 3px; }
         
         .header-top { background: #fff; border-bottom: 2px solid var(--hau-blue); padding: 8px 20px; display: flex; justify-content: space-between; align-items: center; }
         .logo-text { font-size: 18px; font-weight: bold; color: var(--hau-blue); }
@@ -508,9 +485,10 @@
                                     instance.altInput.placeholder = el.placeholder || 'DD/MM/YYYY';
                                     wrapper.appendChild(icon);
                                 }
+                                instance._icon = icon;
                                 icon.onclick = function(ev) {
                                     ev.preventDefault();
-                                    instance.open();
+                                    instance.toggle();
                                 };
                             }
                         });

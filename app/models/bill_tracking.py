@@ -279,13 +279,12 @@ class BillTrackingModel:
                 params.append(safe_str(fin_id, 25))
             rows = DB.fetch_all(f"""
                 SELECT DISTINCT BH.Pk_BudgetHeadId AS id,
-                       CASE WHEN ISNULL(BH.BudgetHeadCode, '') <> '' THEN BH.BudgetHeadCode + ' - ' + BH.Description ELSE BH.Description END AS name,
-                       BH.BudgetHeadCode
+                       LTRIM(RTRIM(BH.Description)) AS name
                 FROM BMS_DDOBudgetHeadMapp_Mst M
                 INNER JOIN BMS_DDOBudgetHeadMapp_Trn T ON M.Pk_MappId = T.fk_mapid
                 INNER JOIN BMS_BudgetHead_Mst BH ON T.fk_budgetheadid = BH.Pk_BudgetHeadId
                 {where}
-                ORDER BY BH.BudgetHeadCode, name
+                ORDER BY name ASC
             """, params)
             if rows:
                 return rows
@@ -339,8 +338,10 @@ class BillTrackingModel:
     def get_soes():
         return DB.fetch_all("""
             SELECT Pk_BudgetHeadId AS id,
-                   CASE WHEN ISNULL(BudgetHeadCode, '') <> '' THEN BudgetHeadCode + ' - ' + Description ELSE Description END AS name
-            FROM BMS_BudgetHead_Mst ORDER BY BudgetHeadCode, Description
+                   LTRIM(RTRIM(Description)) AS name
+            FROM BMS_BudgetHead_Mst
+            WHERE ISNULL(LTRIM(RTRIM(Description)), '') <> ''
+            ORDER BY Description ASC
         """)
 
     @staticmethod
@@ -3098,9 +3099,23 @@ class BillTrackingModel:
     # BILL TRACKING REPORTS (ALL 7 LIVE PAGES)
     # ------------------------------------------------------------------
     @staticmethod
+    def get_fin_id_for_date(date_val, fallback_fin_id=''):
+        iso = safe_date_iso(date_val)
+        if iso:
+            fid = DB.fetch_scalar("""
+                SELECT TOP 1 pk_finid
+                FROM SAL_Financial_Year
+                WHERE CAST(? AS DATE) BETWEEN CAST(date1 AS DATE) AND CAST(date2 AS DATE)
+                ORDER BY date1 DESC
+            """, [iso])
+            if fid:
+                return fid
+        return fallback_fin_id or ''
+
+    @staticmethod
     def get_budget_register(filters):
         """Exact 11-column Budget Register ledger (Budget_Register.aspx): sanction banner + running expenditure/balance."""
-        fin_id = filters.get('fin_id') or ''
+        fin_id = BillTrackingModel.get_fin_id_for_date(filters.get('from_date'), filters.get('fin_id') or '')
         ddo_id = filters.get('ddo_id') or ''
         sector_id = safe_int(filters.get('sector_id'), 0)
         fund_id = filters.get('fund_id') or ''
@@ -3109,8 +3124,14 @@ class BillTrackingModel:
 
         sanction = 0.0
         if ddo_id and fund_id and anc_id and soe_id:
-            cnt = BillTrackingModel.get_budget_counters(fin_id, ddo_id, sector_id or None, fund_id, anc_id, soe_id)
-            sanction = float(cnt.get('allotted') or 0.0)
+            try:
+                sanction = float(DB.fetch_scalar(
+                    "SELECT ISNULL(dbo.GetBudgetOfBudgetHead(?, ?, ?, ?, ?, 2, ?, GETDATE()), 0)",
+                    [fin_id, ddo_id, fund_id, sector_id or 1, anc_id, soe_id]
+                ) or 0.0)
+            except Exception:
+                cnt = BillTrackingModel.get_budget_counters(fin_id, ddo_id, sector_id or None, fund_id, anc_id, soe_id)
+                sanction = float(cnt.get('allotted') or 0.0)
 
         where = "WHERE ISNULL(M.IsReject, 0) = 0"
         params = []
@@ -3121,7 +3142,7 @@ class BillTrackingModel:
             where += " AND M.Fk_ddoId = ?"
             params.append(ddo_id)
         if sector_id:
-            where += " AND M.Fk_SectorId = ?"
+            where += " AND ISNULL(M.Fk_SectorId, 0) = ?"
             params.append(sector_id)
         if fund_id:
             where += " AND M.Fk_FundId = ?"
@@ -3129,9 +3150,24 @@ class BillTrackingModel:
         if anc_id:
             where += " AND M.Fk_Anc = ?"
             params.append(anc_id)
+
+        soe_join = ""
+        soe_params = []
         if soe_id:
-            where += " AND (M.Fk_BudgetHeadId = ? OR EXISTS (SELECT 1 FROM Acct_BillBudgetHead_Trn T WHERE T.fk_billid = M.Pk_BillId AND T.fk_budgetheadid = ?))"
-            params.extend([soe_id, soe_id])
+            soe_join = """
+                LEFT JOIN (
+                    SELECT fk_billid, SUM(ISNULL(Amount, 0)) AS trn_amt
+                    FROM Acct_BillBudgetHead_Trn
+                    WHERE fk_budgetheadid = ?
+                    GROUP BY fk_billid
+                ) BT ON BT.fk_billid = M.Pk_BillId
+            """
+            soe_params.append(soe_id)
+            where += " AND (M.Fk_BudgetHeadId = ? OR BT.fk_billid IS NOT NULL)"
+            params.append(soe_id)
+        else:
+            soe_join = "LEFT JOIN (SELECT NULL AS fk_billid, CAST(NULL AS DECIMAL(18,2)) AS trn_amt) BT ON 1 = 0"
+
         if filters.get('from_date'):
             fd = safe_date_iso(filters['from_date'])
             if fd:
@@ -3145,17 +3181,45 @@ class BillTrackingModel:
 
         raw = DB.fetch_all(f"""
             SELECT TOP 500
+                   M.Fk_BillTypeId AS bill_type_id,
                    CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
                    ISNULL(M.AutogenerateBillNo, ISNULL(M.ManualBillNo, '')) AS bill_no,
                    ISNULL(M.Remarks, '') AS remarks,
-                   ISNULL(M.GrossBillAmount, M.BillAmount) AS gross_amt,
-                   ISNULL(M.BillAmount, 0) AS net_amt,
+                   CASE
+                       WHEN M.Fk_BillTypeId = 7 AND ? = 3
+                           THEN CAST(ISNULL(M.CPF_Amt, 0) AS DECIMAL(18,2)) + CAST(ISNULL(M.GPF_Amt, 0) AS DECIMAL(18,2)) + CAST(ISNULL(M.NPS_Amt, 0) AS DECIMAL(18,2))
+                       WHEN M.Fk_BillTypeId IN (7,8,9,17,18,19,20,21,22,23,24,25,26,32,33,34,37,38,39,41) AND BT.trn_amt IS NOT NULL
+                           THEN BT.trn_amt
+                       ELSE ISNULL(M.GrossBillAmount, ISNULL(M.BillAmount, ISNULL(BT.trn_amt, 0)))
+                   END AS gross_amt,
+                   CASE
+                       WHEN M.Fk_BillTypeId = 7 AND ? = 3
+                           THEN CAST(ISNULL(M.CPF_Amt, 0) AS DECIMAL(18,2)) + CAST(ISNULL(M.GPF_Amt, 0) AS DECIMAL(18,2)) + CAST(ISNULL(M.NPS_Amt, 0) AS DECIMAL(18,2))
+                       WHEN M.Fk_BillTypeId IN (7,8,9,17,18,19,20,21,22,23,24,25,26,32,33,34,37,38,39,41) AND BT.trn_amt IS NOT NULL
+                           THEN BT.trn_amt
+                       WHEN M.Fk_BillTypeId IN (2,5,6)
+                           THEN ISNULL(M.GrossBillAmount, ISNULL(M.BillAmount, 0)) + ISNULL(M.TaxTotal, 0)
+                       WHEN M.Fk_BillTypeId = 3
+                           THEN ISNULL(MB.med_amt, ISNULL(M.BillAmount, ISNULL(BT.trn_amt, 0))) - ISNULL(MB.adv_amt, 0)
+                       WHEN M.Fk_BillTypeId = 4
+                           THEN ISNULL(M.GrossBillAmount, ISNULL(M.BillAmount, 0)) - ISNULL(TA.adv_amt, 0)
+                       ELSE ISNULL(M.BillAmount, ISNULL(BT.trn_amt, 0))
+                   END AS net_amt,
                    CASE WHEN ISNULL(M.IsBillTransfer, 0) = 1 THEN 'Transferred' ELSE '' END AS transfer_info,
                    CASE WHEN ISNULL(M.IsBillSubmit, 0) = 1 THEN 'True' ELSE 'False' END AS is_submitted
             FROM Acct_Bill_Master M
+            {soe_join}
+            LEFT JOIN (
+                SELECT fk_billId, SUM(ISNULL(Amount, 0)) AS med_amt, SUM(ISNULL(AdvanceAmount, 0)) AS adv_amt
+                FROM Acct_Medical_Bill GROUP BY fk_billId
+            ) MB ON MB.fk_billId = M.Pk_BillId AND M.Fk_BillTypeId = 3
+            LEFT JOIN (
+                SELECT fk_billId, SUM(ISNULL(AdvanceAmount, 0)) AS adv_amt
+                FROM Acct_TA_Bill GROUP BY fk_billId
+            ) TA ON TA.fk_billId = M.Pk_BillId AND M.Fk_BillTypeId = 4
             {where}
             ORDER BY M.BillDate ASC, M.SNo ASC, M.Pk_BillId ASC
-        """, params)
+        """, [soe_id, soe_id] + soe_params + params)
 
         running_exp = 0.0
         rows = []
@@ -3165,13 +3229,173 @@ class BillTrackingModel:
             bal = sanction - running_exp
             r['total_exp'] = round(running_exp, 2)
             r['balance'] = round(bal, 2)
-            r['narration'] = f"{n:.2f} Paid" if n > 0 else ''
+            bt = r.get('bill_type_id')
+            if n > 0:
+                r['narration'] = f"{n:.2f}" if bt in (7, 8, 9) else f"{n:.2f} Paid"
+            else:
+                r['narration'] = ''
             rows.append(r)
         return {'sanction': round(sanction, 2), 'rows': rows}
 
     @staticmethod
+    def get_bill_cycle_report_data(bill_id):
+        """Exact live Bill Cycle Report payload backed by dbo.Acct_BillCycle_Data + dbo.Acct_GetSOEs."""
+        bid = safe_str(bill_id, 40)
+        hdr = DB.fetch_one("""
+            SELECT M.Pk_BillId,
+                   ISNULL(M.AutogenerateBillNo, '') AS bill_no,
+                   ISNULL(M.ManualBillNo, '') AS manual_bill_no,
+                   ISNULL(H.Headcode, '') AS scheme_code,
+                   ISNULL(H.HeadDescription, '') AS scheme_desc,
+                   CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   CAST(ISNULL(M.GrossBillAmount, ISNULL(M.BillAmount, 0)) AS FLOAT) AS gross_amt,
+                   CAST(ISNULL(M.BillAmount, 0) AS FLOAT) AS net_amt,
+                   ISNULL(dbo.Acct_GetSOEs(M.Pk_BillId), '') AS soe_list
+            FROM Acct_Bill_Master M
+            LEFT JOIN Acct_HeadCode H ON M.Fk_Anc = H.pk_anc
+            LEFT JOIN Acct_BillType_Mst BT ON M.Fk_BillTypeId = BT.pk_billTypeId
+            WHERE M.Pk_BillId = ?
+        """, [bid])
+        if not hdr:
+            return None
+        if not hdr.get('soe_list'):
+            soes = DB.fetch_all("""
+                SELECT DISTINCT LTRIM(RTRIM(BH.Description)) AS nm
+                FROM Acct_BillBudgetHead_Trn T
+                INNER JOIN BMS_BudgetHead_Mst BH ON T.fk_budgetheadid = BH.Pk_BudgetHeadId
+                WHERE T.fk_billid = ?
+            """, [bid])
+            hdr['soe_list'] = ', '.join(f"({s['nm']})" for s in soes if s.get('nm'))
+        try:
+            steps = DB.fetch_all("""
+                SELECT pkid, ISNULL(DDO, '') AS ddo, ISNULL(LevelName, '') AS level_name,
+                       ISNULL(LevelOrder, '') AS level_order,
+                       LTRIM(RTRIM(ISNULL(BillStatus, ''))) AS bill_status,
+                       LTRIM(RTRIM(ISNULL(StatusDate, ''))) AS status_date,
+                       LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark,
+                       LTRIM(RTRIM(ISNULL(CurrentLocation, '0'))) AS current_location
+                FROM dbo.Acct_BillCycle_Data(?)
+                ORDER BY pkid ASC
+            """, [bid])
+        except Exception:
+            steps = []
+        st_map = {'A': 'Approved', 'P': 'Pending', 'R': 'Rejected', 'M': 'Marked', 'T': 'Transferred', 'C': 'Cheque Alloted'}
+        for s in steps:
+            raw_st = (s.get('bill_status') or '').strip()
+            s['status_display'] = st_map.get(raw_st.upper(), raw_st)
+            s['is_current'] = (str(s.get('current_location') or '0').strip() == '1')
+        return {'hdr': hdr, 'steps': steps}
+
+    @staticmethod
+    def get_bill_receipt_register(filters):
+        """Exact live Bill Receipt Register (BILL RECEIPT REPORT) query + resolved filter labels."""
+        where = "WHERE ISNULL(M.AuditorStatus, '') <> ''"
+        params = []
+        if filters.get('ddo_id'):
+            where += " AND M.Fk_ddoId = ?"
+            params.append(safe_str(filters['ddo_id'], 25))
+        if filters.get('sector_id'):
+            where += " AND M.Fk_SectorId = ?"
+            params.append(safe_int(filters['sector_id'], 0))
+        if filters.get('fund_id'):
+            where += " AND M.Fk_FundId = ?"
+            params.append(safe_str(filters['fund_id'], 25))
+        if filters.get('anc_id'):
+            where += " AND M.Fk_Anc = ?"
+            params.append(safe_int(filters['anc_id'], 0))
+        if filters.get('soe_id'):
+            sid = safe_int(filters['soe_id'], 0)
+            where += " AND (M.Fk_BudgetHeadId = ? OR EXISTS (SELECT 1 FROM Acct_BillBudgetHead_Trn T WHERE T.fk_billid = M.Pk_BillId AND T.fk_budgetheadid = ?))"
+            params.extend([sid, sid])
+        if filters.get('bill_type_id'):
+            where += " AND M.Fk_BillTypeId = ?"
+            params.append(safe_int(filters['bill_type_id'], 0))
+        at = (filters.get('auditor_type') or '').strip().lower()
+        if at == 'external':
+            where += " AND (ISNULL(M.IsExternalAuditor, 0) = 1 OR UPPER(LTRIM(RTRIM(ISNULL(AU.AuditorType, '')))) = 'E')"
+        elif at == 'internal':
+            where += " AND ISNULL(M.IsExternalAuditor, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(AU.AuditorType, 'I')))) <> 'E'"
+        sa = (filters.get('sent_to_acct') or 'All').strip().lower()
+        if sa == 'yes':
+            where += " AND ISNULL(M.IsSenttoAcc, 0) = 1"
+        elif sa == 'no':
+            where += " AND ISNULL(M.IsSenttoAcc, 0) = 0"
+        if filters.get('from_date'):
+            fd = safe_date_iso(filters['from_date'])
+            if fd:
+                where += " AND M.BillDate >= ?"
+                params.append(fd)
+        if filters.get('to_date'):
+            td = safe_date_iso(filters['to_date'])
+            if td:
+                where += " AND M.BillDate <= ?"
+                params.append(td)
+
+        rows = DB.fetch_all(f"""
+            SELECT LTRIM(RTRIM(ISNULL(M.scroll_no, ''))) AS receipt_no,
+                   CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   ISNULL(M.AutogenerateBillNo, ISNULL(M.ManualBillNo, '')) AS bill_no,
+                   LTRIM(RTRIM(ISNULL(M.Remarks, ''))) AS particulars,
+                   CAST(ISNULL(M.BillAmount, 0) + ISNULL(TX.tax_amt, 0) AS FLOAT) AS gross_amt,
+                   CAST(ISNULL(M.BillAmount, 0) AS FLOAT) AS net_amt,
+                   CASE UPPER(LTRIM(RTRIM(ISNULL(M.AuditorStatus, ''))))
+                       WHEN 'A' THEN 'Approved'
+                       WHEN 'R' THEN 'Rejected'
+                       WHEN 'P' THEN 'Pending'
+                       ELSE LTRIM(RTRIM(ISNULL(M.AuditorStatus, '')))
+                   END AS status,
+                   CASE WHEN ISNULL(M.IsExternalAuditor, 0) = 1 OR UPPER(LTRIM(RTRIM(ISNULL(AU.AuditorType, '')))) = 'E'
+                        THEN 'External' ELSE 'Internal' END AS auditor_type,
+                   CASE WHEN M.AuditorApprovedTime IS NOT NULL THEN CONVERT(VARCHAR(10), M.AuditorApprovedTime, 103) ELSE '' END AS auditor_date,
+                   CASE WHEN ISNULL(M.IsSenttoAcc, 0) = 1 THEN 'Yes' ELSE 'No' END AS sent_to_acct,
+                   CASE WHEN ISNULL(M.IsReject, 0) = 1 OR UPPER(LTRIM(RTRIM(ISNULL(M.AuditorStatus, '')))) = 'R'
+                        THEN LTRIM(RTRIM(ISNULL(M.AuditorRemarks, ''))) ELSE '' END AS rejected_reason
+            FROM Acct_Bill_Master M
+            OUTER APPLY (
+                SELECT TOP 1 A.AuditorType FROM Acct_Auditor_Mst A
+                WHERE CAST(A.Fk_userId AS VARCHAR(30)) = CAST(M.AuditorId AS VARCHAR(30))
+            ) AU
+            LEFT JOIN (
+                SELECT fk_billid, SUM(ISNULL(Amount, 0)) AS tax_amt
+                FROM Acct_Bill_Mst_Tax GROUP BY fk_billid
+            ) TX ON TX.fk_billid = M.Pk_BillId
+            {where}
+            ORDER BY LTRIM(RTRIM(ISNULL(M.scroll_no, ''))) ASC, M.BillDate ASC, M.SNo ASC
+        """, params)
+
+        def _fmt_dmony(dstr):
+            iso = safe_date_iso(dstr)
+            if iso:
+                try:
+                    return datetime.strptime(iso, '%Y-%m-%d').strftime('%d/%b/%Y')
+                except Exception:
+                    pass
+            return dstr or ''
+
+        ddo_lbl = DB.fetch_scalar("SELECT Description FROM DDO_Mst WHERE pk_ddoid = ?", [filters['ddo_id']]) if filters.get('ddo_id') else 'All'
+        sec_lbl = DB.fetch_scalar("SELECT Description FROM BMS_Sector_Mst WHERE Pk_SectorId = ?", [safe_int(filters['sector_id'], 0)]) if filters.get('sector_id') else 'All'
+        fund_lbl = DB.fetch_scalar("SELECT fundtype FROM fundtype_master WHERE pk_fundid = ?", [filters['fund_id']]) if filters.get('fund_id') else 'All'
+        sch_lbl = DB.fetch_scalar("SELECT CASE WHEN ISNULL(Headcode,'')<>'' THEN Headcode + ' - ' + HeadDescription ELSE HeadDescription END FROM Acct_HeadCode WHERE pk_anc = ?", [safe_int(filters['anc_id'], 0)]) if filters.get('anc_id') else 'All'
+        soe_lbl = DB.fetch_scalar("SELECT Description FROM BMS_BudgetHead_Mst WHERE Pk_BudgetHeadId = ?", [safe_int(filters['soe_id'], 0)]) if filters.get('soe_id') else 'All'
+        bt_lbl = DB.fetch_scalar("SELECT Billtype FROM Acct_BillType_Mst WHERE pk_billTypeId = ?", [safe_int(filters['bill_type_id'], 0)]) if filters.get('bill_type_id') else 'All'
+
+        meta = {
+            'from_lbl': _fmt_dmony(filters.get('from_date')),
+            'to_lbl': _fmt_dmony(filters.get('to_date')),
+            'ddo': (ddo_lbl or 'All').strip(),
+            'sector': (sec_lbl or 'All').strip(),
+            'soe': (soe_lbl or 'All').strip(),
+            'scheme': (sch_lbl or 'All').strip(),
+            'fund': (fund_lbl or 'All').strip(),
+            'auditor_type': (filters.get('auditor_type') or 'All').strip() or 'All',
+            'bill_type': (bt_lbl or 'All').strip(),
+        }
+        return rows, meta
+
+    @staticmethod
     def get_bill_approval_report(filters, page=1, per_page=10):
-        """Exact 14 live columns of Acct_MasterBill_Report.aspx (paginated 10/page; per_page=0 for full export)."""
+        """Exact live columns & workflow timestamps of Acct_MasterBill_Report.aspx (paginated 10/page; per_page=0 for full export)."""
         where = "WHERE 1=1"
         params = []
         if filters.get('fin_id'):
@@ -3196,8 +3420,6 @@ class BillTrackingModel:
         if filters.get('bill_type_id'):
             where += " AND M.Fk_BillTypeId = ?"
             params.append(safe_int(filters['bill_type_id'], 0))
-        else:
-            where += " AND ISNULL(M.Fk_BillTypeId, 0) <> 15"
         if filters.get('party_id'):
             where += " AND EXISTS (SELECT 1 FROM Acct_Fvc_Bill FB WHERE FB.fk_billId = M.Pk_BillId AND FB.fk_partyId = ?)"
             params.append(safe_int(filters['party_id'], 0))
@@ -3207,12 +3429,12 @@ class BillTrackingModel:
         if filters.get('from_date'):
             fd = safe_date_iso(filters['from_date'])
             if fd:
-                where += " AND M.BillDate >= ?"
+                where += " AND CAST(M.BillDate AS DATE) >= CAST(? AS DATE)"
                 params.append(fd)
         if filters.get('to_date'):
             td = safe_date_iso(filters['to_date'])
             if td:
-                where += " AND M.BillDate <= DATEADD(day, 1, CAST(? AS DATE))"
+                where += " AND CAST(M.BillDate AS DATE) <= CAST(? AS DATE)"
                 params.append(td)
         if filters.get('bill_no'):
             where += " AND (M.AutogenerateBillNo LIKE ? OR M.ManualBillNo LIKE ?)"
@@ -3238,28 +3460,89 @@ class BillTrackingModel:
 
         total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Bill_Master M {where}", params) or 0
         offset = max(0, (page - 1) * per_page) if per_page else 0
-        paging_sql = f"OFFSET {offset} ROWS FETCH NEXT {int(per_page)} ROWS ONLY" if per_page else "OFFSET 0 ROWS FETCH NEXT 500 ROWS ONLY"
+        paging_sql = f"OFFSET {offset} ROWS FETCH NEXT {int(per_page)} ROWS ONLY" if per_page else ""
         rows = DB.fetch_all(f"""
             SELECT M.Pk_BillId AS id,
                    ISNULL(D.Description, M.Fk_ddoId) AS budget_dept,
                    CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
                    ISNULL(M.AutogenerateBillNo, M.ManualBillNo) AS bill_no,
                    ISNULL(BT.Billtype, '') AS bill_type,
-                   ISNULL((SELECT TOP 1 P.[Party Name] FROM Acct_Fvc_Bill FB JOIN Acct_Party_Mst P ON P.pk_partyid = FB.fk_partyId WHERE FB.fk_billId = M.Pk_BillId), '') AS party_name,
+                   ISNULL(FVC.party_name, '') AS party_name,
                    ISNULL(ADDO.Description, ISNULL(D.Description, '-')) AS bill_dept,
-                   CASE WHEN ISNULL(M.isapproved, 0) = 1 OR ISNULL(M.IsRAO_Status, 0) = 1 OR EXISTS (SELECT 1 FROM Acct_BillApproval_Detail AD WHERE AD.fk_billId = M.Pk_BillId AND AD.ApprovedStatus = 'A') THEN 'A' WHEN ISNULL(M.IsReject, 0) = 1 THEN 'R' ELSE 'P' END AS ddo_st,
-                   CASE WHEN ISNULL(M.IsRAO_Status, 0) = 1 OR ISNULL(M.IsFinalApproved, 0) = 1 OR EXISTS (SELECT 1 FROM Acct_BillApproval_Detail AD INNER JOIN Acct_ApprovalLevel_Master AL ON AD.fk_appId = AL.Pk_Id WHERE AD.fk_billId = M.Pk_BillId AND AD.ApprovedStatus = 'A' AND (AL.IsRAO = 1 OR AL.LevelOrder >= 2)) THEN 'A' ELSE 'P' END AS rao_st,
-                   ISNULL(NULLIF(LTRIM(RTRIM(M.AuditorStatus)), ''), CASE WHEN ISNULL(M.IsFinalApproved, 0) = 1 THEN 'A' ELSE 'P' END) AS auditor_st,
-                   COALESCE((SELECT TOP 1 PC.BillStatus FROM Acct_PayCellApproval_Details PC WHERE PC.Fk_BillId = M.Pk_BillId ORDER BY PC.Pk_Id DESC), 'N/A') AS paycell_st,
-                   ISNULL((SELECT TOP 1 CAST(CV.Cvoucherno AS VARCHAR(25)) + '-' + CASE WHEN CV.Cvouchercode = 31 THEN 'PA' ELSE 'A' END FROM Acct_Comp_Voucher_Mst CV WHERE CV.fk_billid = M.Pk_BillId ORDER BY CV.pk_vnoid DESC), 'P') AS voucher_marking,
-                   ISNULL((SELECT TOP 1 VP.Instno FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Voucher_PaymentDetail VP ON VP.fk_voucherid = VB.fk_voucherid WHERE VB.fk_billid = M.Pk_BillId AND ISNULL(VP.Instno, '') <> '' ORDER BY VP.Pk_PDID ASC), 'P') AS cheque_marking,
-                   CASE WHEN ISNULL(M.IsSenttoAcc, 0) = 1 THEN 'A' ELSE 'P' END AS bill_posting,
+                   ISNULL(M.BillAmount, 0) AS net_amt,
                    ISNULL(M.GrossBillAmount, M.BillAmount) AS gross_amt,
-                   ISNULL(M.BillAmount, 0) AS net_amt
+                   ISNULL(CAST(DDOA.ApprovedStatus AS VARCHAR(5)), 'P') AS ddo_st,
+                   CONVERT(VARCHAR(30), DDOA.ApprovalDate, 100) AS ddo_dt,
+                   ISNULL(CAST(AUDA.BillStatus AS VARCHAR(5)), 'P') AS auditor_st,
+                   CONVERT(VARCHAR(30), AUDA.Status_Date, 100) AS auditor_dt,
+                   ISNULL(CAST(RAOA.ApprovedStatus AS VARCHAR(5)), 'A') AS rao_st,
+                   CONVERT(VARCHAR(30), RAOA.ApprovalDate, 100) AS rao_dt,
+                   ISNULL(CAST(PCA.BillStatus AS VARCHAR(5)), 'N/A') AS paycell_st,
+                   CONVERT(VARCHAR(30), PCA.Status_Date, 100) AS paycell_dt,
+                   ISNULL(VMK.v_mark, 'P') AS voucher_marking,
+                   CONVERT(VARCHAR(30), VMK.Cvoucherdate, 100) AS voucher_dt,
+                   ISNULL(CMK.chq_mark, 'P') AS cheque_marking,
+                   CONVERT(VARCHAR(30), CMK.chqdate, 100) AS cheque_dt,
+                   CASE WHEN BPOST.VoucherDate IS NOT NULL THEN 'A' ELSE 'P' END AS bill_posting,
+                   CONVERT(VARCHAR(30), BPOST.VoucherDate, 100) AS posting_dt
             FROM Acct_Bill_Master M
             LEFT JOIN Acct_BillType_Mst BT ON M.Fk_BillTypeId = BT.pk_billTypeId
             LEFT JOIN DDO_Mst D ON M.Fk_ddoId = D.pk_ddoid
             LEFT JOIN DDO_Mst ADDO ON M.fk_APPDDOID = ADDO.pk_ddoid
+            OUTER APPLY (
+                SELECT TOP 1 P.[Party Name] AS party_name
+                FROM Acct_Fvc_Bill FB
+                INNER JOIN Acct_Party_Mst P ON P.pk_partyid = FB.fk_partyId
+                WHERE FB.fk_billId = M.Pk_BillId
+            ) FVC
+            OUTER APPLY (
+                SELECT TOP 1 AD.ApprovedStatus, AD.ApprovalDate
+                FROM Acct_BillApproval_Detail AD
+                INNER JOIN Acct_ApprovalLevel_Master AL ON AL.Pk_Id = AD.fk_appId
+                WHERE AD.fk_billId = M.Pk_BillId AND ISNULL(AL.IsRAO, 0) = 0
+                ORDER BY AL.LevelOrder ASC, AD.pkId ASC
+            ) DDOA
+            OUTER APPLY (
+                SELECT TOP 1 AU.BillStatus, AU.Status_Date
+                FROM Acct_AuditorApproval_Details AU
+                WHERE AU.Fk_BillId = M.Pk_BillId
+                ORDER BY AU.Pk_Id DESC
+            ) AUDA
+            OUTER APPLY (
+                SELECT TOP 1 AD.ApprovedStatus, AD.ApprovalDate
+                FROM Acct_BillApproval_Detail AD
+                INNER JOIN Acct_ApprovalLevel_Master AL ON AL.Pk_Id = AD.fk_appId
+                WHERE AD.fk_billId = M.Pk_BillId AND ISNULL(AL.IsRAO, 0) = 1
+                ORDER BY AD.pkId DESC
+            ) RAOA
+            OUTER APPLY (
+                SELECT TOP 1 PC.BillStatus, PC.Status_Date
+                FROM Acct_PayCellApproval_Details PC
+                WHERE PC.Fk_BillId = M.Pk_BillId
+                ORDER BY PC.Pk_Id DESC
+            ) PCA
+            OUTER APPLY (
+                SELECT TOP 1 CAST(CV.Cvoucherno AS VARCHAR(25)) + '-' + ISNULL(VC.description, '') AS v_mark, CV.Cvoucherdate
+                FROM Acct_Comp_Voucher_Mst CV
+                LEFT JOIN Acct_VoucherCode_Mst VC ON VC.pk_vrcodeid = CV.Cvouchercode
+                WHERE CV.fk_billid = M.Pk_BillId
+                ORDER BY CV.pk_vnoid DESC
+            ) VMK
+            OUTER APPLY (
+                SELECT TOP 1 NULLIF(LTRIM(RTRIM(T.chqno)), '') AS chq_mark, T.chqdate
+                FROM Acct_Comp_Voucher_Mst CV
+                INNER JOIN Acct_ChequeReserve_Detail R ON R.fk_vnoid = CV.pk_vnoid
+                INNER JOIN Acct_ChequeEntry_Trn T ON T.fk_chequemasterid = R.fk_chequemasterid
+                WHERE CV.fk_billid = M.Pk_BillId AND ISNULL(T.chqno, '') <> ''
+                ORDER BY R.pk_chqueVouchID DESC
+            ) CMK
+            OUTER APPLY (
+                SELECT TOP 1 VM.VoucherDate
+                FROM Acct_Voucher_BillDetail VB
+                INNER JOIN Acct_Voucher_Master VM ON VM.pk_voucherid = VB.fk_voucherid
+                WHERE VB.fk_billid = M.Pk_BillId AND VM.fk_vtid IN (1, 2)
+                ORDER BY VM.VoucherDate DESC
+            ) BPOST
             {where}
             ORDER BY M.BillDate ASC, M.SNo ASC, M.Pk_BillId ASC
             {paging_sql}
@@ -3327,32 +3610,28 @@ class BillTrackingModel:
 
     @staticmethod
     def get_medical_employee_bills(emp_id, from_date='', to_date=''):
-        where, params = "WHERE MB.fk_empId = ?", [safe_str(emp_id, 30)]
-        if from_date:
-            fd = safe_date_iso(from_date)
-            if fd:
-                where += " AND M.BillDate >= ?"
-                params.append(fd)
-        if to_date:
-            td = safe_date_iso(to_date)
-            if td:
-                where += " AND M.BillDate <= DATEADD(day, 1, CAST(? AS DATE))"
-                params.append(td)
-        return DB.fetch_all(f"""
+        """Exact live Employee-Wise Medical Reimbursement Bill claimed Register query."""
+        eid = safe_str(emp_id, 30)
+        rows = DB.fetch_all("""
             SELECT CONVERT(VARCHAR(10), M.BillDate, 103) AS bill_date,
+                   ISNULL(M.AutogenerateBillNo, '') AS auto_bill_no,
+                   ISNULL(M.ManualBillNo, ISNULL(M.AutogenerateBillNo, '')) AS manual_bill_no,
                    ISNULL(M.AutogenerateBillNo, M.ManualBillNo) AS bill_no,
-                   ISNULL(E.empcode, '') AS empcode, ISNULL(E.empname, '') AS empname,
+                   ISNULL(E.empcode, '') AS empcode,
+                   ISNULL(E.empname, '') AS empname,
                    ISNULL(DS.designation, '') AS designation,
                    CONVERT(VARCHAR(10), MB.Fromdate, 103) AS from_date,
                    CONVERT(VARCHAR(10), MB.Todate, 103) AS to_date,
-                   ISNULL(MB.Amount, 0) AS amount, ISNULL(MB.Description, MB.remarks) AS remarks
+                   CAST(ISNULL(MB.Amount, 0) AS FLOAT) AS amount,
+                   LTRIM(RTRIM(COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(M.Remarks, ''))), ''), NULLIF(LTRIM(RTRIM(ISNULL(MB.Description, ''))), ''), ISNULL(MB.remarks, '')))) AS remarks
             FROM Acct_Medical_Bill MB
             INNER JOIN Acct_Bill_Master M ON MB.fk_billId = M.Pk_BillId
             LEFT JOIN SAL_Employee_Mst E ON MB.fk_empId = E.pk_empid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-            {where}
-            ORDER BY M.BillDate ASC
-        """, params)
+            WHERE MB.fk_empId = ? AND ISNULL(M.IsReject, 0) = 0
+            ORDER BY M.BillDate ASC, M.SNo ASC, MB.pkId ASC
+        """, [eid])
+        return rows
 
     # ------------------------------------------------------------------
     # TTP / RTP TOUR DIARY (ALL 9 LIVE PAGES)

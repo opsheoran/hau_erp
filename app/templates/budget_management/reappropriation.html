@@ -6,136 +6,140 @@
 
     <form method="POST" id="reappForm" action="{{ url_for('budget.reappropriation_page', slug=slug) }}" style="margin-bottom:14px;">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="fin_id_hid" value="{{ fy.id }}">
-      {% if mode == 'reapp' %}
-      <input type="hidden" name="to_ddo_id_hid" id="re_to_ddo_hid" value="{{ default_ddo_id }}">
-      {% elif mode == 'realloc' %}
-      <input type="hidden" name="from_ddo_id_hid" value="{{ default_ddo_id }}">
-      {% endif %}
+      <input type="hidden" name="fin_id_hid" id="re_fin_hid" value="{{ fy.id }}">
+      <input type="hidden" name="from_ddo_id_hid" id="re_from_ddo_hid" value="{{ default_ddo_id if mode in ('reapp', 'realloc') else '' }}">
+      <input type="hidden" name="to_ddo_id_hid" id="re_to_ddo_hid" value="{{ default_ddo_id if mode == 'reapp' else '' }}">
+      <input type="hidden" name="fund_id_hid" id="re_fund_hid" value="">
+      <input type="hidden" name="sector_id_hid" id="re_sec_hid" value="">
+      <input type="hidden" name="anc_id_hid" id="re_anc_hid" value="">
+      <input type="hidden" name="to_fund_id_hid" id="re_to_fund_hid" value="">
+      <input type="hidden" name="to_sector_id_hid" id="re_to_sec_hid" value="">
+      <input type="hidden" name="to_anc_id_hid" id="re_to_anc_hid" value="">
 
       <table class="form-table">
         {% if mode == 'reapp' %}
-        {# PAGE 10: Budget Reappropriation — Exact 7 live fields #}
+        {# PAGE 10: Budget Reappropriation (BMS_ReAppropriateBudget.aspx) — Exact live layout #}
         <tr>
-          <td class="vtext">Reappropriation Date <span class="required">*</span></td><td class="colon">:</td>
-          <td><input type="text" name="entry_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required></td>
-          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext" style="width:20%;">Reappropriation Date</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="entry_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required><span class="required" style="margin-left:3px;">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Financial Year</td><td class="colon">:</td>
           <td>
             <select name="fin_id" id="re_fin" class="dropdown w-200" disabled>
               {% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
-        </tr>
-        <tr>
-          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext" style="width:20%;">Fund Type</td><td class="colon">:</td>
           <td>
             <select name="fund_id" id="re_fund" class="dropdown w-200" required onchange="cascadeReappSchemes('re_from_ddo','re_fin','re_fund','re_sec','re_anc')">
               <option value="">-- Select Fund Type --</option>
               {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
-            </select>
-          </td>
-          <td class="vtext">From Department <span class="required">*</span></td><td class="colon">:</td>
-          <td>
-            <select name="from_ddo_id" id="re_from_ddo" class="dropdown w-250" required onchange="syncReappToDept(); cascadeReappSectors('re_from_ddo','re_fin','re_sec','re_fund','re_anc')">
-              <option value="">-- Select Department --</option>
-              {% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
         </tr>
         <tr>
-          <td class="vtext">To Department <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">From Department</td><td class="colon">:</td>
+          <td>
+            <select id="re_from_ddo" class="dropdown w-250" disabled>
+              <option value="">-- Select Department --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select><span class="required" style="margin-left:3px;">*</span>
+          </td>
+          <td class="vtext">To Department</td><td class="colon">:</td>
           <td>
             <select id="re_to_ddo" class="dropdown w-250" disabled>
+              <option value="">-- Select Department --</option>
               {% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
-          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+        </tr>
+        <tr>
+          <td class="vtext">Sub-Department</td><td class="colon">:</td>
           <td>
             <select name="sector_id" id="re_sec" class="dropdown w-250" required onchange="cascadeReappSchemes('re_from_ddo','re_fin','re_fund','re_sec','re_anc')">
               <option value="">-- Select Sub-Department --</option>
               {% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
-        </tr>
-        <tr>
-          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
-          <td colspan="4">
+          <td class="vtext">Scheme</td><td class="colon">:</td>
+          <td>
             <select name="anc_id" id="re_anc" class="dropdown w-250" required>
               <option value="">-- Select Scheme --</option>
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
         </tr>
         {% else %}
         {# PAGES 11 & 12: Budget Sub-Department Allocation / Budget Reallocation — Exact 10 live fields #}
         <tr>
-          <td class="vtext">From Financial Year <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext" style="width:20%;">From Financial Year</td><td class="colon">:</td>
           <td>
             <select name="fin_id" id="re_fin" class="dropdown w-200" disabled>
               {% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
-          <td class="vtext">Reallocation Date <span class="required">*</span></td><td class="colon">:</td>
-          <td><input type="text" name="entry_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required></td>
+          <td class="vtext" style="width:20%;">Reallocation Date</td><td class="colon">:</td>
+          <td><input type="text" name="entry_date" value="{{ today_dmy }}" class="textbox datepicker w-150" required><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
-          <td class="vtext">From Department <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">From Department</td><td class="colon">:</td>
           <td>
             <select name="from_ddo_id" id="re_from_ddo" class="dropdown w-250" {% if mode == 'realloc' %}disabled{% else %}required{% endif %} onchange="cascadeReappSectors('re_from_ddo','re_fin','re_sec','re_fund','re_anc')">
               <option value="">-- Select Department --</option>
               {% for d in ddos %}<option value="{{ d.id }}" {% if mode == 'realloc' and d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
-          <td class="vtext">To Department <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">To Department</td><td class="colon">:</td>
           <td>
             <select name="to_ddo_id" id="re_to_ddo" class="dropdown w-250" required onchange="cascadeReappSectors('re_to_ddo','re_fin','re_to_sec','re_to_fund','re_to_anc')">
               <option value="">-- Select Department --</option>
               {% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
         </tr>
         <tr>
-          <td class="vtext">From Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">From Fund Type</td><td class="colon">:</td>
           <td>
             <select name="fund_id" id="re_fund" class="dropdown w-200" required onchange="cascadeReappSchemes('re_from_ddo','re_fin','re_fund','re_sec','re_anc')">
               <option value="">-- Select Fund Type --</option>
               {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
-          <td class="vtext">To Fund Type <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">To Fund Type</td><td class="colon">:</td>
           <td>
             <select name="to_fund_id" id="re_to_fund" class="dropdown w-200" required onchange="cascadeReappSchemes('re_to_ddo','re_fin','re_to_fund','re_to_sec','re_to_anc')">
               <option value="">-- Select Fund Type --</option>
               {% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
         </tr>
         <tr>
-          <td class="vtext">From Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">From Sub-Department</td><td class="colon">:</td>
           <td>
             <select name="sector_id" id="re_sec" class="dropdown w-250" required onchange="cascadeReappSchemes('re_from_ddo','re_fin','re_fund','re_sec','re_anc')">
               <option value="">-- Select Sub-Department --</option>
               {% if mode == 'realloc' %}{% for s in sectors %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}{% endif %}
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
-          <td class="vtext">To Sub-Department <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">To Sub-Department</td><td class="colon">:</td>
           <td>
             <select name="to_sector_id" id="re_to_sec" class="dropdown w-250" required onchange="cascadeReappSchemes('re_to_ddo','re_fin','re_to_fund','re_to_sec','re_to_anc')">
               <option value="">-- Select Sub-Department --</option>
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
         </tr>
         <tr>
-          <td class="vtext">From Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">From Scheme</td><td class="colon">:</td>
           <td>
             <select name="anc_id" id="re_anc" class="dropdown w-250" required>
               <option value="">-- Select Scheme --</option>
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
-          <td class="vtext">To Scheme <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext">To Scheme</td><td class="colon">:</td>
           <td>
             <select name="to_anc_id" id="re_to_anc" class="dropdown w-250" required>
               <option value="">-- Select Scheme --</option>
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
           </td>
         </tr>
         {% endif %}
@@ -144,37 +148,50 @@
           <td colspan="2"></td>
           <td colspan="4" style="padding-top:8px;">
             <button type="button" class="button-common" onclick="openReappSoeBox()">CREATE</button>
+            {% if mode == 'realloc' %}
+            <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="resetReallocForm()">RESET</button>
+            {% else %}
             <a href="{{ url_for('budget.reappropriation_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+            {% endif %}
           </td>
         </tr>
 
-        {# SOE Transfer Details (revealed cleanly when clicking CREATE, matching live flow) #}
-        <tr id="reappSoeBoxRow" style="display:none;">
-          <td colspan="6" style="padding-top:8px;">
-            <div style="border:1px solid #c5d6c5; background:#f7faf7; padding:10px;">
-              <div class="tablesubheading" style="margin-bottom:8px;">SOE Transfer Details</div>
-              <table class="form-table" style="margin:0;">
-                <tr>
-                  <td class="vtext">From SOE <span class="required">*</span></td><td class="colon">:</td>
-                  <td><select name="from_soe_id" class="dropdown w-250" required><option value="">-- Select From SOE --</option>{% for s in soes %}<option value="{{ s.id }}">{{ s.code }} - {{ s.name }}</option>{% endfor %}</select></td>
-                  <td class="vtext">To SOE <span class="required">*</span></td><td class="colon">:</td>
-                  <td><select name="to_soe_id" class="dropdown w-250" required><option value="">-- Select To SOE --</option>{% for s in soes %}<option value="{{ s.id }}">{{ s.code }} - {{ s.name }}</option>{% endfor %}</select></td>
-                </tr>
-                <tr>
-                  <td class="vtext">Amount (Rs.) <span class="required">*</span></td><td class="colon">:</td>
-                  <td><input type="number" step="0.01" min="0.01" name="amount" class="textbox w-200" required></td>
-                  <td class="vtext">Reason</td><td class="colon">:</td>
-                  <td><input type="text" name="reason" class="textbox w-250" placeholder="Enter Letter No. / Reason"></td>
-                </tr>
-                <tr>
-                  <td colspan="2"></td>
-                  <td colspan="4" style="padding-top:6px;">
-                    <button type="submit" class="button-common">SAVE</button>
-                    <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="document.getElementById('reappSoeBoxRow').style.display='none'">CANCEL</button>
-                  </td>
-                </tr>
-              </table>
-            </div>
+        {# SOE Transfer Panel (matches live BMS_ReAppropriateBudget.aspx CREATE flow bit-for-bit) #}
+        <tr class="reapp-soe-row" style="display:none;">
+          <td class="vtext">From SOE</td><td class="colon">:</td>
+          <td>
+            <select name="from_soe_id" id="re_from_soe" class="dropdown w-250" required onchange="loadSoeBudgetBalance('from')">
+              <option value="">-- Select SOE --</option>
+              {% for s in soes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select><span class="required" style="margin-left:3px;">*</span>
+            <div id="lblFromBudgetBal" style="color:#c00;font-size:11px;margin-top:3px;min-height:14px;"></div>
+          </td>
+          <td class="vtext">To SOE</td><td class="colon">:</td>
+          <td>
+            <select name="to_soe_id" id="re_to_soe" class="dropdown w-250" required onchange="loadSoeBudgetBalance('to')">
+              <option value="">--Select SOE --</option>
+              {% for s in soes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select><span class="required" style="margin-left:3px;">*</span>
+            <div id="lblToBudgetBal" style="color:#c00;font-size:11px;margin-top:3px;min-height:14px;"></div>
+          </td>
+        </tr>
+        <tr class="reapp-soe-row" style="display:none;">
+          <td class="vtext">{% if mode == 'reapp' %}Reappropriation Amount{% else %}Reallocation Amount{% endif %}</td><td class="colon">:</td>
+          <td><input type="text" name="amount" id="re_amount" maxlength="12" class="textbox w-200" required oninput="this.value=this.value.replace(/[^0-9.]/g,'')"><span class="required" style="margin-left:3px;">*</span></td>
+          <td class="vtext">Reason</td><td class="colon">:</td>
+          <td><textarea name="reason" id="re_reason" rows="2" class="textbox w-250" required style="vertical-align:middle;"></textarea><span class="required" style="margin-left:3px;vertical-align:bottom;">*</span></td>
+        </tr>
+        {% if mode == 'subdept' %}
+        <tr class="reapp-soe-row" style="display:none;">
+          <td class="vtext">Allotment No.</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="allotment_no" id="re_allotment_no" maxlength="15" class="textbox w-200" required><span class="required" style="margin-left:3px;">*</span></td>
+        </tr>
+        {% endif %}
+        <tr class="reapp-soe-row" style="display:none;">
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:6px;">
+            <button type="submit" class="button-common" onclick="return validateReappSave()">SAVE</button>
+            <a href="{{ url_for('budget.reappropriation_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
           </td>
         </tr>
       </table>
@@ -279,15 +296,179 @@ function cascadeReappSchemes(ddoId, finId, fundId, secId, ancId) {
       (list || []).forEach(s => { const o = document.createElement('option'); o.value = String(s.id); o.textContent = s.name; anc.appendChild(o); });
     });
 }
+let _reappFromBalance = null;
+const _reappMode = '{{ mode }}';
+
+function resetReallocForm() {
+  // Exact live BMS_BudgetReAllocation.aspx RESET behavior: unlock & clear all From/To dropdowns and close SOE panel
+  const ids = ['re_from_ddo', 're_to_ddo', 're_fund', 're_to_fund', 're_sec', 're_to_sec', 're_anc', 're_to_anc'];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.disabled = false;
+    el.value = '';
+  });
+  ['re_sec', 're_to_sec'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.textContent = '';
+      const o = document.createElement('option');
+      o.value = ''; o.textContent = '-- Select Sub-Department --';
+      el.appendChild(o);
+    }
+  });
+  ['re_anc', 're_to_anc'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.textContent = '';
+      const o = document.createElement('option');
+      o.value = ''; o.textContent = '-- Select Scheme --';
+      el.appendChild(o);
+    }
+  });
+  ['re_from_ddo_hid', 're_to_ddo_hid', 're_fund_hid', 're_to_fund_hid', 're_sec_hid', 're_to_sec_hid', 're_anc_hid', 're_to_anc_hid'].forEach(id => {
+    const h = document.getElementById(id);
+    if (h) h.value = '';
+  });
+  const amt = document.getElementById('re_amount'); if (amt) amt.value = '';
+  const rsn = document.getElementById('re_reason'); if (rsn) rsn.value = '';
+  document.getElementById('lblFromBudgetBal').textContent = '';
+  document.getElementById('lblToBudgetBal').textContent = '';
+  _reappFromBalance = null;
+  document.querySelectorAll('.reapp-soe-row').forEach(tr => { tr.style.display = 'none'; });
+}
+
 function openReappSoeBox() {
-  const fund = document.getElementById('re_fund')?.value || '';
-  const sec = document.getElementById('re_sec')?.value || '';
-  const anc = document.getElementById('re_anc')?.value || '';
-  if (!fund || !sec || !anc) {
-    alert('Please select Fund Type, Sub-Department, and Scheme first.');
+  const fin = document.getElementById('re_fin_hid')?.value || '';
+  const fromDdoEl = document.getElementById('re_from_ddo');
+  const fundEl = document.getElementById('re_fund');
+  const secEl = document.getElementById('re_sec');
+  const ancEl = document.getElementById('re_anc');
+  const fromDdo = fromDdoEl?.value || document.getElementById('re_from_ddo_hid')?.value || '';
+  const fund = fundEl?.value || '';
+  const sec = secEl?.value || '';
+  const anc = ancEl?.value || '';
+  if (!fromDdo || !fund || !sec || !anc) {
+    alert('Please select From Department, Fund Type, Sub-Department, and Scheme first.');
     return;
   }
-  document.getElementById('reappSoeBoxRow').style.display = '';
+  const toDdoEl = document.getElementById('re_to_ddo');
+  const toFundEl = document.getElementById('re_to_fund');
+  const toSecEl = document.getElementById('re_to_sec');
+  const toAncEl = document.getElementById('re_to_anc');
+  const hasSeparateTo = !!(toFundEl && toSecEl && toAncEl);
+  if (hasSeparateTo) {
+    if (!toDdoEl?.value || !toFundEl.value || !toSecEl.value || !toAncEl.value) {
+      alert('Please select To Department, To Fund Type, To Sub-Department, and To Scheme first.');
+      return;
+    }
+  }
+
+  // Exact live CREATE check: query BMS_Budget_Mst + BMS_Budget_Dtl for finalized sanctioned SOEs
+  const qs = new URLSearchParams({
+    fin_id: fin,
+    from_ddo_id: fromDdo,
+    from_fund_id: fund,
+    from_sector_id: sec,
+    from_anc_id: anc,
+    to_ddo_id: hasSeparateTo ? toDdoEl.value : fromDdo,
+    to_fund_id: hasSeparateTo ? toFundEl.value : fund,
+    to_sector_id: hasSeparateTo ? toSecEl.value : sec,
+    to_anc_id: hasSeparateTo ? toAncEl.value : anc,
+  });
+  fetch('/budget/api/reapp_create_soes?' + qs.toString())
+    .then(r => r.json())
+    .then(data => {
+      const fromSoes = data.from_soes || [];
+      const toSoes = data.to_soes || [];
+      if (fromSoes.length === 0) {
+        alert(_reappMode === 'reapp' ? 'No Record Found To Reappropriate !' : 'No Record Found To Reallocate !');
+        return;
+      }
+      // Populate From SOE & To SOE strictly from sanctioned BMS_Budget_Dtl rows (exact live behavior)
+      const fSel = document.getElementById('re_from_soe');
+      const tSel = document.getElementById('re_to_soe');
+      if (fSel) {
+        fSel.textContent = '';
+        const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select SOE --'; fSel.appendChild(o0);
+        fromSoes.forEach(s => { const o = document.createElement('option'); o.value = String(s.id); o.textContent = s.name; fSel.appendChild(o); });
+      }
+      if (tSel) {
+        tSel.textContent = '';
+        const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select SOE --'; tSel.appendChild(o0);
+        toSoes.forEach(s => { const o = document.createElement('option'); o.value = String(s.id); o.textContent = s.name; tSel.appendChild(o); });
+      }
+      document.getElementById('lblFromBudgetBal').textContent = '';
+      document.getElementById('lblToBudgetBal').textContent = '';
+      _reappFromBalance = null;
+
+      // Persist selections into hidden fields and lock top dropdowns (exact live CREATE behavior)
+      document.getElementById('re_from_ddo_hid').value = fromDdo;
+      document.getElementById('re_fund_hid').value = fund;
+      document.getElementById('re_sec_hid').value = sec;
+      document.getElementById('re_anc_hid').value = anc;
+      if (hasSeparateTo) {
+        document.getElementById('re_to_ddo_hid').value = toDdoEl.value;
+        document.getElementById('re_to_fund_hid').value = toFundEl.value;
+        document.getElementById('re_to_sec_hid').value = toSecEl.value;
+        document.getElementById('re_to_anc_hid').value = toAncEl.value;
+        toDdoEl.disabled = true; toFundEl.disabled = true; toSecEl.disabled = true; toAncEl.disabled = true;
+      }
+      if (fromDdoEl) fromDdoEl.disabled = true;
+      if (fundEl) fundEl.disabled = true;
+      if (secEl) secEl.disabled = true;
+      if (ancEl) ancEl.disabled = true;
+
+      document.querySelectorAll('.reapp-soe-row').forEach(tr => { tr.style.display = ''; });
+    });
+}
+
+function loadSoeBudgetBalance(side) {
+  const fin = document.getElementById('re_fin_hid')?.value || '';
+  const isTo = (side === 'to');
+  const soe = document.getElementById(isTo ? 're_to_soe' : 're_from_soe')?.value || '';
+  const lbl = document.getElementById(isTo ? 'lblToBudgetBal' : 'lblFromBudgetBal');
+  if (!lbl) return;
+  if (!soe) {
+    lbl.textContent = '';
+    if (!isTo) _reappFromBalance = null;
+    return;
+  }
+  const hasSeparateTo = !!document.getElementById('re_to_fund');
+  const ddo = (isTo && hasSeparateTo) ? document.getElementById('re_to_ddo_hid').value : document.getElementById('re_from_ddo_hid').value;
+  const fund = (isTo && hasSeparateTo) ? document.getElementById('re_to_fund_hid').value : document.getElementById('re_fund_hid').value;
+  const sec = (isTo && hasSeparateTo) ? document.getElementById('re_to_sec_hid').value : document.getElementById('re_sec_hid').value;
+  const anc = (isTo && hasSeparateTo) ? document.getElementById('re_to_anc_hid').value : document.getElementById('re_anc_hid').value;
+  const qs = new URLSearchParams({ fin_id: fin, ddo_id: ddo, fund_id: fund, sector_id: sec, anc_id: anc, soe_id: soe });
+  lbl.textContent = 'Checking balance...';
+  fetch('/budget/api/soe_budget_balance?' + qs.toString())
+    .then(r => r.json())
+    .then(d => {
+      const allot = Number(d.alloted || 0).toFixed(2);
+      const bal = Number(d.balance || 0).toFixed(2);
+      lbl.textContent = 'Alloted Amount : ' + allot + ', Balance Amount : ' + bal;
+      if (!isTo) _reappFromBalance = Number(d.balance || 0);
+    })
+    .catch(() => { lbl.textContent = ''; });
+}
+
+function validateReappSave() {
+  const fromSoe = document.getElementById('re_from_soe')?.value || '';
+  const toSoe = document.getElementById('re_to_soe')?.value || '';
+  const amt = parseFloat(document.getElementById('re_amount')?.value || '0');
+  const reason = (document.getElementById('re_reason')?.value || '').trim();
+  if (!fromSoe) { alert('From SOE is Required!'); return false; }
+  if (!toSoe) { alert('To SOE is Required!'); return false; }
+  if (_reappMode === 'reapp' && fromSoe === toSoe) { alert('From SOE and To SOE cannot be the same!'); return false; }
+  if (!(amt > 0)) { alert('Please enter a valid positive Amount!'); return false; }
+  if (_reappFromBalance !== null && amt > _reappFromBalance + 0.005) {
+    alert('Transfer amount (' + amt.toFixed(2) + ') cannot exceed Balance Amount (' + _reappFromBalance.toFixed(2) + ')!');
+    return false;
+  }
+  if (!reason) { alert('Reason is Required!'); return false; }
+  const allotEl = document.getElementById('re_allotment_no');
+  if (allotEl && !allotEl.value.trim()) { alert('Allotment No. is Required!'); return false; }
+  return true;
 }
 </script>
 {% endblock %}

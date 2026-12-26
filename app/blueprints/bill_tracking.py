@@ -17,6 +17,10 @@ from app.bill_tracking_reports import (
     build_other_deduction_bill_pdf,
     build_stipend_bill_pdf,
     build_hrms_bill_pdf,
+    build_bill_cycle_report_pdf,
+    build_bill_receipt_register_pdf,
+    build_medical_emp_register_pdf,
+    build_bill_approval_report_pdf,
 )
 from app.report_engine import generate_crystal_pdf
 from app.security import is_portal_admin, safe_excel_cell, safe_float, safe_int, safe_str
@@ -275,23 +279,25 @@ def api_users():
 @bill_tracking_bp.route('/api/schemes')
 def api_schemes():
     fy = BillTrackingModel.get_active_fin_year(session.get('user_id'))
+    fid = request.args.get('fin_id') or BillTrackingModel.get_fin_id_for_date(request.args.get('from_date'), fy['id'])
     return jsonify(BillTrackingModel.get_schemes_filtered(
         ddo_id=request.args.get('ddo_id', ''),
         sector_id=request.args.get('sector_id', ''),
         fund_id=request.args.get('fund_id', ''),
-        fin_id=request.args.get('fin_id') or fy['id'],
+        fin_id=fid,
     ))
 
 
 @bill_tracking_bp.route('/api/soes')
 def api_soes():
     fy = BillTrackingModel.get_active_fin_year(session.get('user_id'))
+    fid = request.args.get('fin_id') or BillTrackingModel.get_fin_id_for_date(request.args.get('from_date'), fy['id'])
     return jsonify(BillTrackingModel.get_soes_filtered(
         ddo_id=request.args.get('ddo_id', ''),
         sector_id=request.args.get('sector_id', ''),
         fund_id=request.args.get('fund_id', ''),
         anc_id=request.args.get('anc_id', ''),
-        fin_id=request.args.get('fin_id') or fy['id'],
+        fin_id=fid,
     ))
 
 
@@ -1080,22 +1086,45 @@ def medical_emp_pdf(emp_id):
     from_date = request.args.get('from_date', '')
     to_date = request.args.get('to_date', '')
     rows = BillTrackingModel.get_medical_employee_bills(emp_id, from_date, to_date)
-    emp_label = f"{rows[0]['empcode']} - {rows[0]['empname']} ({rows[0]['designation']})" if rows else emp_id
-    headers = ['S.No.', 'Bill Date', 'Bill No.', 'From Date', 'To Date', 'Amount (Rs.)', 'Remarks']
-    data = [[i + 1, r['bill_date'], r['bill_no'], r['from_date'] or '-', r['to_date'] or '-', f"{float(r['amount'] or 0):,.2f}", r['remarks'] or ''] for i, r in enumerate(rows)]
-    tot = sum(float(r['amount'] or 0) for r in rows)
-    buf = generate_crystal_pdf(
-        title='MEDICAL BILL REGISTER (EMPLOYEE WISE)',
-        subtitle=f"Employee: {emp_label} | Period: {from_date or '-'} to {to_date or '-'}",
-        filters_meta={'Employee': emp_label, 'Records': len(rows)},
-        headers=headers, rows=data,
-        totals_row=['', '', '', '', 'TOTAL', f"{tot:,.2f}", ''],
-        landscape_mode=True,
-        signature_labels=['Bill Clerk', 'Accounts Officer', 'Comptroller'],
-    )
+    if rows:
+        empname = rows[0].get('empname') or ''
+        designation = rows[0].get('designation') or ''
+        disp_from = rows[0].get('from_date') or from_date
+        disp_to = rows[0].get('to_date') or to_date
+    else:
+        erow = DB.fetch_one("""
+            SELECT ISNULL(E.empname, '') AS empname, ISNULL(DS.designation, '') AS designation
+            FROM SAL_Employee_Mst E
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            WHERE E.pk_empid = ?
+        """, [safe_str(emp_id, 30)]) or {}
+        empname = erow.get('empname', '')
+        designation = erow.get('designation', '')
+        disp_from, disp_to = from_date, to_date
+    meta = {
+        'empname': empname,
+        'designation': designation,
+        'pay_scale': '0.00',
+        'from_date': disp_from,
+        'to_date': disp_to,
+    }
+    buf = build_medical_emp_register_pdf(rows, meta)
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
     resp.headers['Content-Disposition'] = f'inline; filename="Medical_Register_{emp_id}.pdf"'
+    return resp
+
+
+@bill_tracking_bp.route('/bill_cycle_pdf/<bill_id>')
+def bill_cycle_pdf(bill_id):
+    cycle_data = BillTrackingModel.get_bill_cycle_report_data(bill_id)
+    if not cycle_data:
+        flash('Bill not found.', 'warning')
+        return redirect(url_for('bill_tracking.report_page', slug='bill_cycle'))
+    buf = build_bill_cycle_report_pdf(cycle_data)
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="Bill_Cycle_Report_{bill_id}.pdf"'
     return resp
 
 
@@ -1133,8 +1162,8 @@ def report_page(slug):
         'auditor_type': request.args.get('auditor_type', ''),
         'sent_to_acct': request.args.get('sent_to_acct', 'All'),
         'desig_id': request.args.get('desig_id', ''),
-        'from_date': fy.get('from_dmy', '01/04/2026') if slug == 'bill_receipt_register' else request.args.get('from_date', fy.get('from_dmy', '01/04/2026')),
-        'to_date': fy.get('to_dmy', '31/03/2027') if slug == 'bill_receipt_register' else request.args.get('to_date', fy.get('to_dmy', '31/03/2027')),
+        'from_date': request.args.get('from_date', fy.get('from_dmy', '01/04/2026')),
+        'to_date': request.args.get('to_date', fy.get('to_dmy', '31/03/2027')),
         'bill_no': request.args.get('bill_no', ''),
         'manual_bill_no': request.args.get('manual_bill_no', ''),
         'scroll_no': request.args.get('scroll_no', ''),
@@ -1163,13 +1192,40 @@ def report_page(slug):
             data = [[i + 1, r['bill_date'], r['bill_no'], r['remarks'], f"{float(r['gross_amt'] or 0):.2f}", f"{float(r['net_amt'] or 0):.2f}", f"{float(r['total_exp'] or 0):.2f}", f"{float(r['balance'] or 0):.2f}", r['narration'], r['transfer_info'], r['is_submitted']] for i, r in enumerate(rows)]
         elif slug == 'bill_approval_report':
             rows, total = BillTrackingModel.get_bill_approval_report(filters, page=page, per_page=0 if exp else 10)
-            headers = ['S.No.', 'Budget Department', 'Bill Date', 'Bill No.', 'Bill Type', 'Party Name', 'Bill Department', 'DDO', 'RAO', 'Auditor', 'PayCell', 'VoucherMarking', 'ChequeMarking', 'BillPosting']
-            data = [[i + 1, r['budget_dept'], r['bill_date'], r['bill_no'], r['bill_type'], r['party_name'], r['bill_dept'], r['ddo_st'], r['rao_st'], r['auditor_st'], r['paycell_st'], r['voucher_marking'], r['cheque_marking'], r['bill_posting']] for i, r in enumerate(rows)]
+            if exp == 'pdf':
+                buf = build_bill_approval_report_pdf(rows)
+                resp = make_response(buf.getvalue())
+                resp.headers['Content-Type'] = 'application/pdf'
+                resp.headers['Content-Disposition'] = 'inline; filename="Bill_Report.pdf"'
+                return resp
+
+            def _st_dt(st, dt):
+                st = str(st or 'P').strip()
+                if st not in ('P', 'N/A', '') and dt:
+                    return f"{st} ({' '.join(str(dt).split())})"
+                return st
+
+            headers = ['S.No.', 'Department', 'Bill Date', 'Bill No', 'BillType', 'Party Name', 'Approval Department', 'Bill Amount', 'Gross Bill', 'DDO', 'Auditor', 'RAO', 'PayCell', 'Voucher Marking', 'Cheque Marking', 'Bill Posting']
+            data = [[
+                i + 1, r['budget_dept'], r['bill_date'], r['bill_no'], r['bill_type'], r['party_name'], r['bill_dept'],
+                int(round(float(r.get('net_amt') or 0))), int(round(float(r.get('gross_amt') or 0))),
+                _st_dt(r['ddo_st'], r.get('ddo_dt')), _st_dt(r['auditor_st'], r.get('auditor_dt')),
+                _st_dt(r['rao_st'], r.get('rao_dt')), _st_dt(r['paycell_st'], r.get('paycell_dt')),
+                _st_dt(r['voucher_marking'], r.get('voucher_dt')), _st_dt(r['cheque_marking'], r.get('cheque_dt')),
+                _st_dt(r['bill_posting'], r.get('posting_dt')),
+            ] for i, r in enumerate(rows)]
         elif slug == 'medical_register':
             rows = BillTrackingModel.get_medical_register(filters)
             total = len(rows)
             headers = ['S.No.', 'Employee Code', 'Employee Name', 'Designation', 'Total Amount']
             data = [[i + 1, r['empcode'], r['empname'], r['designation'], f"{float(r['total_amount'] or 0):.2f}"] for i, r in enumerate(rows)]
+        elif slug == 'bill_receipt_register':
+            br_rows, br_meta = BillTrackingModel.get_bill_receipt_register(filters)
+            buf = build_bill_receipt_register_pdf(br_rows, br_meta)
+            resp = make_response(buf.getvalue())
+            resp.headers['Content-Type'] = 'application/pdf'
+            resp.headers['Content-Disposition'] = 'inline; filename="Bill_Receipt_Report.pdf"'
+            return resp
         else:
             rows, total = BillTrackingModel.get_bills(
                 filters, page=1 if exp else page, per_page=300 if exp else 10, sort_asc=True,
@@ -1194,12 +1250,13 @@ def report_page(slug):
         return resp
 
     pagination, page_range = _paginate(page, 10, total)
-    sectors_list = BillTrackingModel.get_sectors_by_ddo(filters['ddo_id'] or default_ddo_id, fy['id'])
+    eff_fin_id = BillTrackingModel.get_fin_id_for_date(filters.get('from_date'), fy['id']) if slug == 'budget_register' else fy['id']
+    sectors_list = BillTrackingModel.get_sectors_by_ddo(filters['ddo_id'] or default_ddo_id, eff_fin_id)
     if slug in ('bill_receipt_register', 'medical_register'):
         schemes_list = BillTrackingModel.get_schemes(filters['fund_id'] or None)
     else:
-        schemes_list = BillTrackingModel.get_schemes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], fy['id']) if filters['fund_id'] else []
-    soes_list = BillTrackingModel.get_soes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], filters['anc_id'], fy['id']) if filters['anc_id'] else []
+        schemes_list = BillTrackingModel.get_schemes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], eff_fin_id) if filters['fund_id'] else []
+    soes_list = BillTrackingModel.get_soes_filtered(filters['ddo_id'], filters['sector_id'], filters['fund_id'], filters['anc_id'], eff_fin_id) if filters['anc_id'] else []
     return render_template(
         'bill_tracking/report.html',
         slug=slug, heading=heading, fy=fy, filters=filters, fetched=fetched, ddo_locked=ddo_locked,

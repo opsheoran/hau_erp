@@ -93,7 +93,7 @@
         {% elif slug == 'bm3_report' %}
         <tr>
           <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fin_id" id="r_fin" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td><select name="fin_id" id="r_fin" class="dropdown w-200" required onchange="cascadeRptSectors('r_ddo','r_fin','r_sec')"><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
           <td class="vtext">DDO <span class="required">*</span></td><td class="colon">:</td>
           <td><select name="ddo_id" id="r_ddo" class="dropdown w-250" required onchange="cascadeRptSectors('r_ddo','r_fin','r_sec'); cascadeRptDepts('r_ddo','r_dept');"><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
         </tr>
@@ -131,13 +131,13 @@
           <td class="vtext">Report Type <span class="required">*</span></td><td class="colon">:</td>
           <td><select name="report_type" class="dropdown w-200" required><option value="">--Select Report Type--</option>{% for rt in ['Requested','Approved','Sanctioned'] %}<option value="{{ rt }}" {% if filters.report_type==rt %}selected{% endif %}>{{ rt }}</option>{% endfor %}</select></td>
           <td class="vtext">Budget Category <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="budget_cat_id" class="dropdown w-200" required><option value="">-- Select Budget Category --</option><option value="1" {% if filters.budget_cat_id=='1' %}selected{% endif %}>Income</option><option value="2" {% if filters.budget_cat_id=='2' %}selected{% endif %}>Expenditure</option></select></td>
+          <td><select name="budget_cat_id" id="r_bcat" class="dropdown w-200" required onchange="toggleDdoLevelCategory()"><option value="">-- Select Budget Category --</option><option value="1" {% if filters.budget_cat_id=='1' %}selected{% endif %}>Income</option><option value="2" {% if filters.budget_cat_id=='2' %}selected{% endif %}>Expenditure</option></select></td>
         </tr>
         <tr>
           <td class="vtext">Budget Type <span class="required">*</span></td><td class="colon">:</td>
           <td><select name="budget_type_id" class="dropdown w-200" required><option value="">--Select Budget Type--</option>{% for bt in budget_types %}<option value="{{ bt.id }}" {% if filters.budget_type_id==bt.id|string %}selected{% endif %}>{{ bt.name }}</option>{% endfor %}</select></td>
           <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fin_id" id="r_fin" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td><select name="fin_id" id="r_fin" class="dropdown w-200" required onchange="cascadeRptSectors('r_ddo','r_fin','r_sec','r_fund','r_anc')"><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
@@ -149,7 +149,7 @@
           <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
           <td><select name="sector_id" id="r_sec" class="dropdown w-250" required onchange="cascadeRptSchemes('r_ddo','r_fin','r_fund','r_sec','r_anc')"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
           <td class="vtext">Scheme Name <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="anc_id" id="r_anc" class="dropdown w-250" required><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id==sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+          <td><select name="anc_id" id="r_anc" class="dropdown w-250" {% if filters.budget_cat_id=='1' %}disabled{% else %}required{% endif %}><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id==sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">Suppress Zero</td><td class="colon">:</td>
@@ -194,7 +194,9 @@
           <td colspan="4" style="padding-top:8px;">
             <button type="button" class="button-common" onclick="submitReportMode('', false)">SHOW</button>
             <a href="{{ url_for('budget.report_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
-            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('pdf', true)">PREVIEW</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('html', true)">PREVIEW (HTML)</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('pdf', true)">PREVIEW (PDF)</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('excel', false)">EXPORT EXCEL</button>
           </td>
         </tr>
 
@@ -253,23 +255,71 @@
           <td colspan="4" style="padding-top:8px;">
             <button type="button" class="button-common" onclick="submitReportMode('', false)">VIEW</button>
             <a href="{{ url_for('budget.report_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
-            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('pdf', true)">REPORT</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('pdf', true)">REPORT (PDF)</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('excel', false)">EXPORT EXCEL</button>
           </td>
         </tr>
 
         {# ===== 9. SCHEME WISE BUDGET REPORT (EXPENSE) ===== #}
         {% elif slug == 'scheme_wise_report' %}
         <tr>
-          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fin_id" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Fund Category <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fund_cat_id" id="r_fcat" class="dropdown w-200" required onchange="cascadeFundByCategory('r_fcat','r_fund')"><option value="">--Select Fund Category--</option>{% for fc in fund_cats %}<option value="{{ fc.id }}" {% if filters.fund_cat_id==fc.id|string %}selected{% endif %}>{{ fc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" style="width:20%;">Financial Year</td><td class="colon">:</td>
+          <td><select name="fin_id" id="r_fin" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+          <td class="vtext" style="width:20%;">Fund Category</td><td class="colon">:</td>
+          <td><select name="fund_cat_id" id="r_fcat" class="dropdown w-200" required onchange="cascadeFundByCategory('r_fcat','r_fund',true)"><option value="">--Select Fund Category--</option>{% for fc in fund_cats %}<option value="{{ fc.id }}" {% if filters.fund_cat_id==fc.id|string %}selected{% endif %}>{{ fc.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
           <td class="vtext">Fund Type</td><td class="colon">:</td>
-          <td><select name="fund_id" id="r_fund" class="dropdown w-200"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td><select name="fund_id" id="r_fund" class="dropdown w-200">{% if filters.fund_cat_id %}<option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}{% endif %}</select></td>
           <td class="vtext">Suppress Zero</td><td class="colon">:</td>
-          <td><input type="checkbox" name="suppress_zero" value="1" {% if filters.suppress_zero %}checked{% endif %}></td>
+          <td><input type="checkbox" name="suppress_zero" id="r_supz" value="1" {% if filters.suppress_zero %}checked{% endif %}></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <button type="button" class="button-common" onclick="submitSchemeWiseReport()">VIEW</button>
+            <a href="{{ url_for('budget.report_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
+          </td>
+        </tr>
+
+        {# ===== 13. BUDGET CONTROL REGISTER (Exact live BMS_BudgetControl_Register_Report.aspx) ===== #}
+        {% elif slug == 'budget_control_register' %}
+        <tr>
+          <td class="vtext" style="width:20%;">DDO/Department</td><td class="colon">:</td>
+          <td>
+            <select id="r_ddo" class="dropdown w-250" disabled>
+              <option value="">--Select DDO--</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if (filters.ddo_id or default_ddo_id)==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select><span class="required" style="margin-left:3px;">*</span>
+            <input type="hidden" name="ddo_id" id="r_ddo_hid" value="{{ filters.ddo_id or default_ddo_id }}">
+          </td>
+          <td class="vtext" style="width:20%;">Sub-Department</td><td class="colon">:</td>
+          <td><select name="sector_id" id="r_sec" class="dropdown w-250" required onchange="cascadeBcrSchemes()"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td>
+          <td><select name="fund_id" id="r_fund" class="dropdown w-200" required onchange="cascadeBcrSchemes()"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td>
+          <td><select name="anc_id" id="r_anc" class="dropdown w-250" required onchange="cascadeBcrSoes()"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id==sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">SOE</td><td class="colon">:</td>
+          <td><select name="soe_id" id="r_soe" class="dropdown w-250" required><option value="">--Select SOE--</option>{% for s in soes %}<option value="{{ s.id }}" {% if filters.soe_id==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+          <td class="vtext">Financial Year</td><td class="colon">:</td>
+          <td><select name="fin_id" id="r_fin" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Report Criteria</td><td class="colon">:</td>
+          <td>
+            <select name="report_criteria" id="r_crit" class="dropdown w-200" required>
+              <option value="">--Select Report Criteria--</option>
+              <option value="SU" {% if filters.report_criteria in ('SU','SUB') %}selected{% endif %}>On Bill Submission</option>
+              <option value="SE" {% if filters.report_criteria in ('SE','ACC') %}selected{% endif %}>Send To Account</option>
+              <option value="PO" {% if filters.report_criteria in ('PO','POST') %}selected{% endif %}>Posted Bill</option>
+            </select><span class="required" style="margin-left:3px;">*</span>
+          </td>
+          <td class="vtext">As On</td><td class="colon">:</td>
+          <td><input type="text" name="as_on_date" id="r_ason" value="{{ filters.as_on_date }}" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" required><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
           <td colspan="2"></td>
@@ -279,72 +329,30 @@
           </td>
         </tr>
 
-        {# ===== 13. BUDGET CONTROL REGISTER ===== #}
-        {% elif slug == 'budget_control_register' %}
-        <tr>
-          <td class="vtext">DDO/Department <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="ddo_id" id="r_ddo" class="dropdown w-250" required onchange="cascadeRptSectors('r_ddo','r_fin','r_sec','r_fund','r_anc')"><option value="">--Select DDO--</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Sub-Department <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="sector_id" id="r_sec" class="dropdown w-250" required onchange="cascadeRptSchemes('r_ddo','r_fin','r_fund','r_sec','r_anc')"><option value="">-- Select Sub-Department --</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr>
-          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fund_id" id="r_fund" class="dropdown w-200" required onchange="cascadeRptSchemes('r_ddo','r_fin','r_fund','r_sec','r_anc')"><option value="">--Select Fund Type--</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="anc_id" id="r_anc" class="dropdown w-250" required><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id==sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr>
-          <td class="vtext">SOE <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="soe_id" class="dropdown w-250" required><option value="">--Select SOE--</option>{% for s in soes %}<option value="{{ s.id }}" {% if filters.soe_id==s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fin_id" id="r_fin" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr>
-          <td class="vtext">Report Criteria <span class="required">*</span></td><td class="colon">:</td>
-          <td>
-            <select name="report_criteria" class="dropdown w-200" required>
-              <option value="">--Select Report Criteria--</option>
-              <option value="SUB" {% if filters.report_criteria=='SUB' %}selected{% endif %}>On Bill Submission</option>
-              <option value="ACC" {% if filters.report_criteria=='ACC' %}selected{% endif %}>Send To Account</option>
-              <option value="POST" {% if filters.report_criteria=='POST' %}selected{% endif %}>Posted Bill</option>
-            </select>
-          </td>
-          <td class="vtext">As On <span class="required">*</span></td><td class="colon">:</td>
-          <td><input type="text" name="as_on_date" value="{{ filters.as_on_date }}" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" required></td>
-        </tr>
-        <tr>
-          <td colspan="2"></td>
-          <td colspan="4" style="padding-top:8px;">
-            <button type="button" class="button-common" onclick="submitReportMode('', false)">VIEW</button>
-            <a href="{{ url_for('budget.report_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
-            {% if viewed and not data %}<span style="color:#c62828; font-weight:bold; margin-left:10px;">Record Not Found!</span>{% endif %}
-          </td>
-        </tr>
-
-        {# ===== 14. SNE REPORT ===== #}
+        {# ===== 14. SNE REPORT (Exact live BMS_VacantPost.aspx) ===== #}
         {% elif slug == 'sne_reports' %}
         <tr>
-          <td class="vtext">Budget Type <span class="required">*</span></td><td class="colon">:</td>
+          <td class="vtext" style="width:20%;">Budget Type</td><td class="colon">:</td>
           <td>
             <select class="dropdown w-200" disabled>
               <option value="">-- Select Budget Type --</option><option value="1">Estimated</option><option value="3" selected>Revised</option><option value="7">Actual</option>
-            </select>
+            </select><span class="required" style="margin-left:3px;">*</span>
             <input type="hidden" name="budget_type_id" value="3">
           </td>
-          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fin_id" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" style="width:20%;">Financial Year</td><td class="colon">:</td>
+          <td><select name="fin_id" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
-          <td class="vtext">DDO <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="ddo_id" id="r_ddo" class="dropdown w-250" required onchange="cascadeRptDepts('r_ddo','r_dept')"><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="dept_id" id="r_dept" class="dropdown w-250" required><option value="">--Select Department--</option>{% for dp in departments %}<option value="{{ dp.id }}" {% if filters.dept_id==dp.id|string %}selected{% endif %}>{{ dp.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">DDO</td><td class="colon">:</td>
+          <td><select name="ddo_id" id="r_ddo" class="dropdown w-250" required onchange="cascadeRptDepts('r_ddo','r_dept')"><option value="">-- Select Department --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.ddo_id==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+          <td class="vtext">Department</td><td class="colon">:</td>
+          <td><select name="dept_id" id="r_dept" class="dropdown w-250" required><option value="">--Select Department--</option>{% for dp in departments %}<option value="{{ dp.id }}" {% if filters.dept_id==dp.id|string %}selected{% endif %}>{{ dp.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
-          <td class="vtext">Scheme Name <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="anc_id" class="dropdown w-250" required><option value="">--Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id==sc.id|string %}selected{% endif %}>{{ sc.Headcode }} [{{ sc.HeadDescription }}]</option>{% endfor %}</select></td>
-          <td class="vtext">Report Type <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="report_type" class="dropdown w-200" required><option value="">---Select Report---</option>{% for rt in ['Vacant Post','Gratuity','Leave Encashment','Fixed Medical Allowance','LTC','Total Post'] %}<option value="{{ rt }}" {% if filters.report_type==rt %}selected{% endif %}>{{ rt }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme Name</td><td class="colon">:</td>
+          <td><select name="anc_id" class="dropdown w-250" required><option value="">--Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id==sc.id|string %}selected{% endif %}>{{ sc.Headcode }} [{{ sc.HeadDescription }}]</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+          <td class="vtext">Report Type</td><td class="colon">:</td>
+          <td><select name="report_type" class="dropdown w-200" required><option value="">---Select Report---</option>{% for rt in ['Vacant Post','Gratuity','Leave Encashment','Fixed Medical Allowance','LTC','Total Post'] %}<option value="{{ rt }}" {% if filters.report_type==rt %}selected{% endif %}>{{ rt }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
           <td colspan="2"></td>
@@ -354,18 +362,18 @@
           </td>
         </tr>
 
-        {# ===== 15. BM10 CONSOLIDATED (Streams Excel!) ===== #}
+        {# ===== 15. BM10 CONSOLIDATED (Exact live BMS_BM10Download.aspx -> Styled Excel!) ===== #}
         {% elif slug == 'bm10_consolidated' %}
         <tr>
-          <td class="vtext">Budget Type</td><td class="colon">:</td>
+          <td class="vtext" style="width:20%;">Budget Type</td><td class="colon">:</td>
           <td>
             <select class="dropdown w-200" disabled>
               <option value="">-- Select Budget Type --</option><option value="1">Estimated</option><option value="3" selected>Revised</option><option value="7">Actual</option>
             </select>
             <input type="hidden" name="budget_type_id" value="3">
           </td>
-          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fin_id" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" style="width:20%;">Financial Year</td><td class="colon">:</td>
+          <td><select name="fin_id" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
           <td class="vtext">DDO</td><td class="colon">:</td>
@@ -380,23 +388,24 @@
         <tr>
           <td colspan="2"></td>
           <td colspan="4" style="padding-top:8px;">
-            <button type="button" class="button-common" onclick="submitReportMode('excel', false)">SHOW</button>
+            <button type="button" class="button-common" onclick="submitReportMode('excel', false)">SHOW (EXCEL)</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('pdf', true)">PRINT (PDF)</button>
             <a href="{{ url_for('budget.report_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
           </td>
         </tr>
 
-        {# ===== 16. SNE REPORT CONSOLIDATED (Streams PDF!) ===== #}
+        {# ===== 16. SNE REPORT CONSOLIDATED (Exact live BMS_VacantPostConsolidated.aspx) ===== #}
         {% elif slug == 'sne_consolidated' %}
         <tr>
-          <td class="vtext">Budget Type</td><td class="colon">:</td>
+          <td class="vtext" style="width:20%;">Budget Type</td><td class="colon">:</td>
           <td>
             <select class="dropdown w-200" disabled>
               <option value="">-- Select Budget Type --</option><option value="1">Estimated</option><option value="3" selected>Revised</option><option value="7">Actual</option>
             </select>
             <input type="hidden" name="budget_type_id" value="3">
           </td>
-          <td class="vtext">Financial Year <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fin_id" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" style="width:20%;">Financial Year</td><td class="colon">:</td>
+          <td><select name="fin_id" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
           <td class="vtext">DDO</td><td class="colon">:</td>
@@ -405,8 +414,8 @@
           <td><select name="anc_id" class="dropdown w-250"><option value="">--Select Scheme --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id==sc.id|string %}selected{% endif %}>{{ sc.Headcode }} [{{ sc.HeadDescription }}]</option>{% endfor %}</select></td>
         </tr>
         <tr>
-          <td class="vtext">Report Type <span class="required">*</span></td><td class="colon">:</td>
-          <td colspan="4"><select name="report_type" class="dropdown w-200" required><option value="">---Select Report---</option>{% for rt in ['Vacant Post','Gratuity','Leave Encashment','Fixed Medical Allowance','LTC','Total Post'] %}<option value="{{ rt }}" {% if filters.report_type==rt %}selected{% endif %}>{{ rt }}</option>{% endfor %}</select></td>
+          <td class="vtext">Report Type</td><td class="colon">:</td>
+          <td colspan="4"><select name="report_type" class="dropdown w-200" required><option value="">---Select Report---</option>{% for rt in ['Vacant Post','Gratuity','Leave Encashment','Fixed Medical Allowance','LTC','Total Post'] %}<option value="{{ rt }}" {% if filters.report_type==rt %}selected{% endif %}>{{ rt }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
         </tr>
         <tr>
           <td colspan="2"></td>
@@ -419,16 +428,29 @@
         {# ===== 17. CONSOLIDATED_SCHEME_ALLCONTROLLINGREPORT ===== #}
         {% else %}
         <tr>
-          <td class="vtext">Financial Year</td><td class="colon">:</td>
-          <td><select name="fin_id" class="dropdown w-200"><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" style="width:20%;">Financial Year</td><td class="colon">:</td>
+          <td><select name="fin_id" class="dropdown w-200" required><option value="">-- Select Financial Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.fin_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select><span class="required" style="margin-left:3px;">*</span></td>
+          <td class="vtext" style="width:20%;">Budget Type</td><td class="colon">:</td>
+          <td><select name="budget_type_id" class="dropdown w-200"><option value="">-- All Budget Types --</option>{% for bt in budget_types %}<option value="{{ bt.id }}" {% if filters.budget_type_id==bt.id|string %}selected{% endif %}>{{ bt.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
           <td class="vtext">Fund Type</td><td class="colon">:</td>
-          <td><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td><select name="fund_id" class="dropdown w-200"><option value="">-- All Fund Types --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Controlling Officer</td><td class="colon">:</td>
+          <td><select name="co_id" class="dropdown w-250"><option value="">-- All Controlling Officers --</option>{% for co in controlling_offices %}<option value="{{ co.id }}" {% if filters.co_id==co.id|string %}selected{% endif %}>{{ co.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme</td><td class="colon">:</td>
+          <td><select name="anc_id" class="dropdown w-250"><option value="">-- All Schemes --</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id==sc.id|string %}selected{% endif %}>{{ sc.Headcode }} [{{ sc.HeadDescription }}]</option>{% endfor %}</select></td>
+          <td class="vtext">Suppress Zero</td><td class="colon">:</td>
+          <td><input type="checkbox" name="suppress_zero" value="1" {% if filters.suppress_zero %}checked{% endif %}></td>
         </tr>
         <tr>
           <td colspan="2"></td>
           <td colspan="4" style="padding-top:8px;">
             <button type="button" class="button-common" onclick="submitReportMode('', false)">VIEW</button>
             <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('pdf', true)">EXPORT PDF</button>
+            <button type="button" class="button-common" style="margin-left:4px;" onclick="submitReportMode('excel', false)">EXPORT EXCEL</button>
             <a href="{{ url_for('budget.report_page', slug=slug) }}" class="button-common" style="background:#6c757d;text-decoration:none;margin-left:4px;">RESET</a>
           </td>
         </tr>
@@ -460,7 +482,7 @@
           <tr>
             <td align="center">{{ loop.index }}</td>
             <td>{{ r.post_name }}</td>
-            <td>{{ r.official_name }}</td>
+            <td>{{ r.official_display }}</td>
             <td><input type="text" class="textbox" style="width:45px;text-align:right;" value="{{ r.sanc_perm }}"></td>
             <td><input type="text" class="textbox" style="width:45px;text-align:right;" value="{{ r.sanc_temp }}"></td>
             <td><input type="text" class="textbox" style="width:45px;text-align:right;" value="{{ r.fill_perm }}"></td>
@@ -475,10 +497,10 @@
             <td><input type="text" class="textbox" style="width:65px;text-align:right;" value="{{ '%.2f'|format(r.fma) }}"></td>
             <td><input type="text" class="textbox" style="width:70px;text-align:right;" value="{{ '%.2f'|format(r.honorarium) }}"></td>
             <td><input type="text" class="textbox" style="width:65px;text-align:right;" value="{{ '%.2f'|format(r.edu_allow) }}"></td>
-            <td><input type="text" class="textbox" style="width:80px;text-align:right;" value="{{ '%.2f'|format(r.total_prov) }}"></td>
-            <td><input type="text" class="textbox" style="width:70px;text-align:right;" value="{{ '%.2f'|format(r.da) }}"></td>
-            <td><input type="text" class="textbox" style="width:75px;text-align:right;" value="{{ '%.2f'|format(r.cpf_gpf_nps) }}"></td>
-            <td><input type="text" class="textbox" style="width:80px;text-align:right;" value="{{ '%.2f'|format(r.grand_total) }}"></td>
+            <td><input type="text" class="textbox" style="width:80px;text-align:right;" value="{{ '%.2f'|format(r.total_prov_r10) }}"></td>
+            <td><input type="text" class="textbox" style="width:70px;text-align:right;" value="{{ '%.2f'|format(r.da_r10) }}"></td>
+            <td><input type="text" class="textbox" style="width:75px;text-align:right;" value="{{ '%.2f'|format(r.cpf_r10) }}"></td>
+            <td><input type="text" class="textbox" style="width:80px;text-align:right;" value="{{ '%.2f'|format(r.grand_total_r10) }}"></td>
             <td><input type="text" class="textbox" style="width:75px;" value="{{ r.retire_dt }}"></td>
             <td><input type="text" class="textbox" style="width:100px;" value="{{ r.remarks }}"></td>
           </tr>
@@ -487,9 +509,10 @@
       </table>
     </div>
     <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="button-common" onclick="alert('BM10 worksheet preview ready. Use PREVIEW for PDF.')">SAVE BM10 REPORT</button>
+      <button type="button" class="button-common" onclick="alert('BM10 worksheet preview ready. Use PREVIEW (HTML) or PREVIEW (PDF).')">SAVE BM10 REPORT</button>
       <button type="button" class="button-common" onclick="alert('BM10 worksheet preview ready.')">SAVE &amp; SUBMIT BM10 REPORT</button>
-      <button type="button" class="button-common" onclick="submitReportMode('pdf', true)">PREVIEW</button>
+      <button type="button" class="button-common" onclick="submitReportMode('html', true)">PREVIEW (HTML)</button>
+      <button type="button" class="button-common" onclick="submitReportMode('pdf', true)">PREVIEW (PDF)</button>
       <button type="button" class="button-common" onclick="submitReportMode('excel', false)">EXPORT EXCEL</button>
       <button type="button" class="button-common" style="background:#6c757d;">UndoSubmit</button>
     </div>
@@ -497,17 +520,26 @@
 
     {# ===== INLINE OUTPUT B: 39-COLUMN DDO WISE SOE WISE PIVOT (Page 8) ===== #}
     {% elif slug == 'ddo_soe_report' and pivot %}
-    <div style="border:1px solid #c5d6c5; padding:12px; background:#fff; margin-top:8px;">
-      <div style="display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:8px;">
-        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" style="height:54px;">
-        <div style="text-align:center;">
-          <div style="font-weight:bold; font-size:14px; color:#1b5e20;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
-          <div style="font-weight:bold; font-size:12px; margin-top:2px;">SOE WISE DEMAND OF FUNDS RAISED BY DEPARTMENTS FOR THE YEAR {{ pivot.fy_name }},</div>
-          <div style="font-size:11px; color:#444;">Amount In Rs.</div>
-        </div>
-      </div>
+    <div style="margin-top:8px; margin-bottom:6px; display:flex; justify-content:flex-end; gap:6px;">
+      <button type="button" class="button-common" onclick="printDdoSoeDiv('printableArea')">PRINT HTML</button>
+      <button type="button" class="button-common" onclick="submitReportMode('pdf', true)">DOWNLOAD LANDSCAPE PDF</button>
+      <button type="button" class="button-common" onclick="submitReportMode('excel', false)">EXPORT EXCEL</button>
+    </div>
+    <div id="printableArea" style="border:1px solid #c5d6c5; padding:12px; background:#fff;">
+      <table border="0" cellpadding="4" cellspacing="2" style="width:100%; background:#fff; margin-bottom:4px;">
+        <tr>
+          <td style="width:80px; text-align:center; vertical-align:middle;">
+            <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU Logo" style="height:60px; width:62px;">
+          </td>
+          <td style="text-align:center; vertical-align:middle;">
+            <div style="font-weight:bold; font-size:13px; text-decoration:underline; color:#000;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
+            <div style="font-weight:bold; font-size:11.5px; text-decoration:underline; margin-top:4px; color:#000;">SOE WISE DEMAND OF FUNDS RAISED BY DEPARTMENTS FOR THE YEAR {{ pivot.fy_name }},</div>
+          </td>
+          <td style="width:90px; vertical-align:bottom; text-align:right; font-weight:bold; font-size:11px;">Amount In Rs.</td>
+        </tr>
+      </table>
       <div style="overflow-x:auto;">
-        <table class="table-grid-view" style="font-size:11px;">
+        <table class="table-grid-view" style="font-size:10.5px; border-collapse:collapse; width:100%;">
           <thead>
             <tr>
               <th>Sr. No.</th><th>Scheme No.</th><th>Department</th>
@@ -519,18 +551,18 @@
             {% for pr in pivot.rows %}
             <tr>
               <td align="center">{{ pr.sno }}</td>
-              <td>{{ pr.scheme_no }}</td>
-              <td>{{ pr.ddo_name }}</td>
-              {% for v in pr.vals %}<td align="right">{{ "{:.0f}".format(v) if v == v|int else "{:.2f}".format(v) }}</td>{% endfor %}
-              <td align="right"><strong>{{ "{:.2f}".format(pr.total) }}</strong></td>
+              <td style="white-space:nowrap;">{{ pr.scheme_no }}</td>
+              <td style="white-space:nowrap;">{{ pr.ddo_name }}</td>
+              {% for v in pr.vals %}<td align="right" style="white-space:nowrap;">{{ "{:.2f}".format(v) }}</td>{% endfor %}
+              <td align="right" style="white-space:nowrap;"><strong>{{ "{:.2f}".format(pr.total) }}</strong></td>
             </tr>
             {% endfor %}
           </tbody>
           <tfoot>
             <tr style="background:#f0f6f0; font-weight:bold;">
               <td colspan="3" align="right">Total Amount</td>
-              {% for ct in pivot.col_totals %}<td align="right">{{ "{:.0f}".format(ct) if ct == ct|int else "{:.2f}".format(ct) }}</td>{% endfor %}
-              <td align="right">{{ "{:.2f}".format(pivot.grand_total) }}</td>
+              {% for ct in pivot.col_totals %}<td align="right" style="white-space:nowrap;">{{ "{:.2f}".format(ct) }}</td>{% endfor %}
+              <td align="right" style="white-space:nowrap;">{{ "{:.2f}".format(pivot.grand_total) }}</td>
             </tr>
           </tfoot>
         </table>
@@ -555,6 +587,33 @@
 </div>
 
 <script>
+function printDdoSoeDiv(divId) {
+  const el = document.getElementById(divId);
+  if (!el) return;
+  const w = window.open('', '_blank', 'width=1200,height=800');
+  if (!w) return;
+  w.document.title = 'DDO Wise SOE Wise Report';
+  const style = w.document.createElement('style');
+  style.textContent = '@page{size:A3 landscape;margin:6mm;}body{font-family:Verdana,Arial,sans-serif;font-size:8px;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #000;padding:2px 3px;font-size:7px;}th{background:#eee;}';
+  w.document.head.appendChild(style);
+  w.document.body.textContent = '';
+  w.document.body.appendChild(w.document.importNode(el.cloneNode(true), true));
+  w.focus();
+  w.print();
+}
+function toggleDdoLevelCategory() {
+  const bcat = document.getElementById('r_bcat')?.value || '';
+  const anc = document.getElementById('r_anc');
+  if (!anc) return;
+  if (bcat === '1') {
+    anc.value = '';
+    anc.disabled = true;
+    anc.required = false;
+  } else {
+    anc.disabled = false;
+    anc.required = true;
+  }
+}
 function submitReportMode(expMode, newTab) {
   const form = document.getElementById('bmsReportForm');
   if (!form) return;
@@ -564,10 +623,21 @@ function submitReportMode(expMode, newTab) {
   form.submit();
   form.target = '_self';
 }
-function cascadeFundByCategory(catId, fundId) {
+function submitSchemeWiseReport() {
+  const fin = document.getElementById('r_fin');
+  const fcat = document.getElementById('r_fcat');
+  if (!fin || !fin.value) { alert('Financial Year is Required!'); fin?.focus(); return; }
+  if (!fcat || !fcat.value) { alert('Fund Category is Required!'); fcat?.focus(); return; }
+  submitReportMode('pdf', true);
+}
+function cascadeFundByCategory(catId, fundId, emptyOnBlank) {
   const cid = document.getElementById(catId)?.value || '';
   const f = document.getElementById(fundId);
   if (!f) return;
+  if (!cid && emptyOnBlank) {
+    f.textContent = '';
+    return;
+  }
   fetch('/budget/api/fund_types_by_cat?fund_cat_id=' + encodeURIComponent(cid))
     .then(r => r.json())
     .then(list => {
@@ -600,6 +670,46 @@ function cascadeRptSectors(ddoId, finId, secId, fundId, ancId) {
       const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '-- Select Sub-Department --'; sec.appendChild(o0);
       (list || []).forEach(s => { const o = document.createElement('option'); o.value = String(s.id); o.textContent = s.name; sec.appendChild(o); });
       if (ancId) cascadeRptSchemes(ddoId, finId, fundId, secId, ancId);
+    });
+}
+function cascadeBcrSchemes() {
+  const ddo = document.getElementById('r_ddo_hid')?.value || document.getElementById('r_ddo')?.value || '';
+  const fin = document.getElementById('r_fin')?.value || '';
+  const fund = document.getElementById('r_fund')?.value || '';
+  const sec = document.getElementById('r_sec')?.value || '';
+  const anc = document.getElementById('r_anc');
+  const soe = document.getElementById('r_soe');
+  if (soe) { soe.textContent = ''; const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select SOE--'; soe.appendChild(o0); }
+  if (!anc) return;
+  if (!sec || !fund) {
+    anc.textContent = ''; const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Scheme--'; anc.appendChild(o0);
+    return;
+  }
+  const params = new URLSearchParams({ ddo_id: ddo, fin_id: fin, fund_id: fund, sector_id: sec });
+  fetch('/budget/api/ddo_cascaded_schemes?' + params.toString())
+    .then(r => r.json())
+    .then(list => {
+      anc.textContent = '';
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select Scheme--'; anc.appendChild(o0);
+      (list || []).forEach(s => { const o = document.createElement('option'); o.value = String(s.id); o.textContent = s.name; anc.appendChild(o); });
+    });
+}
+function cascadeBcrSoes() {
+  const ddo = document.getElementById('r_ddo_hid')?.value || document.getElementById('r_ddo')?.value || '';
+  const fin = document.getElementById('r_fin')?.value || '';
+  const fund = document.getElementById('r_fund')?.value || '';
+  const sec = document.getElementById('r_sec')?.value || '';
+  const anc = document.getElementById('r_anc')?.value || '';
+  const soe = document.getElementById('r_soe');
+  if (!soe) return;
+  soe.textContent = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '--Select SOE--'; soe.appendChild(o0);
+  if (!anc) return;
+  const params = new URLSearchParams({ ddo_id: ddo, fin_id: fin, fund_id: fund, sector_id: sec, anc_id: anc });
+  fetch('/budget/api/ddo_cascaded_soes?' + params.toString())
+    .then(r => r.json())
+    .then(list => {
+      (list || []).forEach(s => { const o = document.createElement('option'); o.value = String(s.id); o.textContent = s.name; soe.appendChild(o); });
     });
 }
 function cascadeRptSchemes(ddoId, finId, fundId, secId, ancId) {

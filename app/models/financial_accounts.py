@@ -609,7 +609,7 @@ class FinancialAccountsModel:
 
     @staticmethod
     def get_soes():
-        return DB.fetch_all("SELECT Pk_BudgetHeadId AS id, ISNULL(BudgetHeadCode, '') + ' - ' + Description AS name FROM BMS_BudgetHead_Mst ORDER BY BudgetHeadCode, Description")
+        return DB.fetch_all("SELECT Pk_BudgetHeadId AS id, LTRIM(RTRIM(Description)) AS name FROM BMS_BudgetHead_Mst WHERE ISNULL(LTRIM(RTRIM(Description)), '') <> '' ORDER BY Description ASC")
 
     @staticmethod
     def get_bill_types():
