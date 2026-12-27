@@ -14,6 +14,11 @@ class HrmsPayrollModel:
     # ==========================================================================
     @staticmethod
     def get_lookups():
+        from app.cache import data_cache, cached_call
+        return cached_call(data_cache, ('hrms_payroll_lookups',), 300.0, HrmsPayrollModel._load_lookups)
+
+    @staticmethod
+    def _load_lookups():
         return {
             'months': DB.fetch_all("SELECT pk_MonthId AS id, descriptiion AS name FROM Month_Mst ORDER BY pk_MonthId"),
             'years': DB.fetch_all("SELECT pk_yearID AS id, description AS name FROM Year_Mst ORDER BY pk_yearID DESC"),
@@ -13453,7 +13458,7 @@ class HrmsPayrollModel:
             tp = sum(g[3] for g in grows); tf = sum(g[4] for g in grows); tv = sum(g[5] for g in grows)
             return cols, grows, ['', 'GRAND TOTAL', f'{len(grows)} Designations', tp, tf, tv]
 
-        # Default live grid / PREVIEW: 11 exact live columns
+        # Default live grid / PREVIEW: 11 exact live columns (ordered by DDO Code, Department, numeric pk_mapid; matched on grade+scheme)
         rows = DB.fetch_all(f"""
             SELECT ISNULL(DDO.Description, '') AS ddo,
                    ISNULL(DP.description, '') AS department,
@@ -13466,13 +13471,18 @@ class HrmsPayrollModel:
                    ISNULL((SELECT COUNT(*) FROM SAL_Employee_Mst E
                            WHERE E.fk_desgid = M.fk_desigid AND E.fk_ddoid = M.fk_ddoid
                              AND ISNULL(E.fk_deptid, '') = ISNULL(M.fk_deptid, '')
+                             AND ISNULL(E.fk_gradeid, '') = ISNULL(M.fk_gradeid, '')
+                             AND ISNULL(E.fk_anc, 0) = ISNULL(M.fk_anc, 0)
                              AND ISNULL(E.employeeleftstatus, 'N') = 'N'), 0) AS filled_post,
                    ISNULL((SELECT COUNT(*) FROM SAL_Employee_Mst E
                            INNER JOIN SAL_Nature_Mst N ON E.fk_natureid = N.pk_natureid
                            WHERE E.fk_desgid = M.fk_desigid AND E.fk_ddoid = M.fk_ddoid
+                             AND ISNULL(E.fk_deptid, '') = ISNULL(M.fk_deptid, '')
+                             AND ISNULL(E.fk_anc, 0) = ISNULL(M.fk_anc, 0)
                              AND ISNULL(E.employeeleftstatus, 'N') = 'N'
                              AND (N.nature LIKE '%Temp%' OR N.nature LIKE '%Contract%' OR N.nature LIKE '%Adhoc%')), 0) AS temp_emp
             FROM SAL_DesignationFundType_Map M
+            LEFT JOIN Sal_ControllingOffice_Mst CO ON M.fk_ControllId = CO.pk_Controllid
             LEFT JOIN DDO_Mst DDO ON M.fk_ddoid = DDO.pk_ddoid
             LEFT JOIN Department_Mst DP ON M.fk_deptid = DP.pk_deptid
             LEFT JOIN SAL_Section_Mst SEC ON M.fk_sectionid = SEC.pk_sectionid
@@ -13482,8 +13492,12 @@ class HrmsPayrollModel:
             LEFT JOIN Acct_HeadCode AH ON M.fk_anc = AH.pk_anc
             LEFT JOIN SAL_Discipline_Mst DIS ON M.fk_disid = DIS.pk_disid
             WHERE {w_sql}
-            GROUP BY DDO.Description, DP.description, SEC.description, DS.designation, F.fundtype, AH.Headcode, AH.HeadDescription, DIS.discipline, M.fk_desigid, M.fk_ddoid, M.fk_deptid
-            ORDER BY DDO.Description, DP.description, DS.designation
+            GROUP BY TRY_CAST(DDO.Code AS INT), DDO.Description, DP.description, SEC.description, DS.designation, F.fundtype, AH.Headcode, AH.HeadDescription, DIS.discipline, M.fk_desigid, M.fk_ddoid, M.fk_deptid, M.fk_gradeid, M.fk_anc
+            ORDER BY CASE WHEN TRY_CAST(DDO.Code AS INT) IS NULL THEN 1 ELSE 0 END,
+                     TRY_CAST(DDO.Code AS INT) ASC,
+                     DDO.Description ASC,
+                     DP.description ASC,
+                     MIN(TRY_CAST(SUBSTRING(M.pk_mapid, CHARINDEX('-', M.pk_mapid) + 1, 20) AS INT)) ASC
         """, params)
         cols = ['S. No.', 'DDO', 'Department', 'Section', 'Designation', 'Fund Type', 'Scheme', 'Discipline', 'Total Post', 'Vacant', 'Temp Emp']
         grows = []
@@ -13625,6 +13639,51 @@ class HrmsPayrollModel:
     # ==========================================================================
     @staticmethod
     def get_suspended_stopped_live(filters):
+        rtype = safe_str(filters.get('report_type'), 20).upper()
+        params = []
+        if rtype in ('S', 'SUSPENDED'):
+            # Exact live source (SAL_SuspendEmpDetails.aspx): SAL_EmpPromotion_Details WHERE ptstatus = 'S' (10 rows, HAU04586 first)
+            sql = """
+                SELECT TOP 400
+                       ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                       ISNULL(E.empname, '') AS empname,
+                       ISNULL(DS.designation, '') AS designation,
+                       ISNULL(DP.description, '') AS department,
+                       ISNULL(DDO.Description, '') AS ddo,
+                       1 AS suspended,
+                       ISNULL(E.stopsalary, 0) AS stopsalary,
+                       CASE WHEN P.dated IS NOT NULL THEN CONVERT(VARCHAR(11), P.dated, 106) ELSE '' END AS eff_date,
+                       ISNULL(P.title, '') AS remarks
+                FROM SAL_EmpPromotion_Details P
+                INNER JOIN SAL_Employee_Mst E ON P.fk_empid = E.pk_empid
+                LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+                LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+                LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
+                WHERE LTRIM(RTRIM(ISNULL(P.ptstatus, ''))) = 'S'
+            """
+            if safe_str(filters.get('emp_code'), 30):
+                ec = f"%{safe_str(filters['emp_code'], 30)}%"
+                sql += " AND (E.empcode LIKE ? OR ISNULL(E.manualempcode,'') LIKE ?)"
+                params.extend([ec, ec])
+            if safe_str(filters.get('emp_name'), 120):
+                sql += " AND E.empname LIKE ?"
+                params.append(f"%{safe_str(filters['emp_name'], 120)}%")
+            if safe_str(filters.get('controlling_id'), 25):
+                sql += " AND E.fk_controllingid = ?"
+                params.append(safe_str(filters['controlling_id'], 25))
+            if safe_str(filters.get('ddo_id'), 25):
+                sql += " AND E.fk_ddoid = ?"
+                params.append(safe_str(filters['ddo_id'], 25))
+            if safe_str(filters.get('desig_id'), 25):
+                sql += " AND E.fk_desgid = ?"
+                params.append(safe_str(filters['desig_id'], 25))
+            if safe_str(filters.get('dept_id'), 25):
+                sql += " AND E.fk_deptid = ?"
+                params.append(safe_str(filters['dept_id'], 25))
+            sql += " ORDER BY TRY_CAST(SUBSTRING(P.pk_pid, CHARINDEX('-', P.pk_pid) + 1, 20) AS INT) DESC, P.dated DESC"
+            return DB.fetch_all(sql, params)
+
+        # Stop Salary (live: SAL_Employee_Mst WHERE stopsalary = 1, ordered by fk_ddoid ASC matching TMP00222, HAU00240, HAU00242...)
         sql = """
             SELECT TOP 400
                    ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
@@ -13634,20 +13693,14 @@ class HrmsPayrollModel:
                    ISNULL(DDO.Description, '') AS ddo,
                    ISNULL(E.suspended, 0) AS suspended,
                    ISNULL(E.stopsalary, 0) AS stopsalary,
-                   CASE WHEN E.StopSalEffecDate IS NOT NULL THEN CONVERT(VARCHAR(10), E.StopSalEffecDate, 103) ELSE '' END AS eff_date,
+                   CASE WHEN E.StopSalEffecDate IS NOT NULL THEN CONVERT(VARCHAR(11), E.StopSalEffecDate, 106) ELSE '' END AS eff_date,
                    ISNULL(E.remarks, '') AS remarks
             FROM SAL_Employee_Mst E
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
             LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
-            WHERE (ISNULL(E.suspended, 0) = 1 OR ISNULL(E.stopsalary, 0) = 1)
+            WHERE ISNULL(E.stopsalary, 0) = 1
         """
-        params = []
-        rtype = safe_str(filters.get('report_type'), 20).upper()
-        if rtype in ('S', 'SUSPENDED'):
-            sql += " AND ISNULL(E.suspended, 0) = 1"
-        elif rtype in ('SS', 'STOP SALARY'):
-            sql += " AND ISNULL(E.stopsalary, 0) = 1"
         if safe_str(filters.get('emp_code'), 30):
             ec = f"%{safe_str(filters['emp_code'], 30)}%"
             sql += " AND (E.empcode LIKE ? OR ISNULL(E.manualempcode,'') LIKE ?)"
@@ -13667,7 +13720,7 @@ class HrmsPayrollModel:
         if safe_str(filters.get('dept_id'), 25):
             sql += " AND E.fk_deptid = ?"
             params.append(safe_str(filters['dept_id'], 25))
-        sql += " ORDER BY E.empname"
+        sql += " ORDER BY ISNULL(E.fk_ddoid, 'ZZZ') ASC, E.pk_empid DESC"
         return DB.fetch_all(sql, params)
 
 

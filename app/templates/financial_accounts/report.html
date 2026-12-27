@@ -318,6 +318,18 @@
 
     {# ===== INLINE CCS HAU STATEMENT OUTPUT (ONLY AFTER VIEW) ===== #}
     {% if fetched %}
+    {% set is_book_7col = slug in ('bank_book','cash_book','ledger_book','ledger_book_scheme','monthly_bank_ledger') and headers|length == 7 %}
+    <style>
+      .fa-rpt-grid { border-collapse: collapse !important; width: 100% !important; }
+      .fa-rpt-grid thead th { white-space: nowrap !important; text-align: center !important; padding: 5px 7px !important; }
+      .fa-rpt-grid tbody td { padding: 4px 7px !important; vertical-align: top !important; }
+      .fa-rpt-grid.fa-book-7 { table-layout: fixed !important; }
+      .fa-rpt-grid.fa-book-7 td.col-nar { white-space: normal !important; word-break: break-word !important; overflow-wrap: anywhere !important; text-align: left !important; line-height: 1.35 !important; }
+      .fa-rpt-grid.fa-book-7 td.col-meta { white-space: nowrap !important; text-align: center !important; }
+      .fa-rpt-grid.fa-book-7 td.col-num { white-space: nowrap !important; text-align: right !important; font-variant-numeric: tabular-nums; }
+      .fa-rpt-grid td.col-text { white-space: normal !important; word-break: break-word !important; overflow-wrap: anywhere !important; text-align: left !important; }
+      .fa-rpt-grid td.col-num-gen { white-space: nowrap !important; text-align: right !important; font-variant-numeric: tabular-nums; }
+    </style>
     <div style="margin-top:14px; overflow-x:auto;">
       <div style="text-align:center; padding:8px; border:1px solid #c5d6c5; background:#f8fbf8; margin-bottom:8px;">
         <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU" style="height:40px; vertical-align:middle; margin-right:8px;">
@@ -342,10 +354,14 @@
               Fund Type :- [{{ selected_fund_name or 'All' }}] &nbsp;&nbsp;|&nbsp;&nbsp; Scheme :- [{{ selected_scheme_name or 'All' }}] &nbsp;&nbsp;|&nbsp;&nbsp; Amount in Rs.
             </div>
           {% elif slug in ('bank_book','cash_book','ledger_book','ledger_book_scheme','monthly_bank_ledger') %}
+            {% set fd_parts = (filters.from_date or '').split('-') %}
+            {% set td_parts = (filters.to_date or '').split('-') %}
+            {% set fd_disp = (fd_parts[2] ~ '/' ~ fd_parts[1] ~ '/' ~ fd_parts[0]) if fd_parts|length == 3 and fd_parts[0]|length == 4 else filters.from_date %}
+            {% set td_disp = (td_parts[2] ~ '/' ~ td_parts[1] ~ '/' ~ td_parts[0]) if td_parts|length == 3 and td_parts[0]|length == 4 else filters.to_date %}
             {{ heading }} (F.Y. {{ fy.name }})
             {% if selected_ledger_name %} — {{ selected_ledger_name }}{% endif %}
             <div style="font-size:10.5px; font-weight:normal; color:#333; margin-top:2px;">
-              {% if filters.date_mode == 'between' %}Between Dates: {{ filters.from_date }} to {{ filters.to_date }}{% else %}Date: {{ filters.from_date }}{% endif %}
+              {% if filters.date_mode == 'between' %}Between Dates: {{ fd_disp }} to {{ td_disp }}{% else %}Date: {{ fd_disp }}{% endif %}
               | DDO: {{ ddo_name }} | Location: {{ loc_name }}
             </div>
           {% elif slug == 'month_wise_ledger' %}
@@ -353,33 +369,44 @@
           {% else %}{{ heading }} (F.Y. {{ fy.name }}){% endif %}
         </div>
       </div>
-      <table class="table-grid-view" width="100%">
+      <table class="table-grid-view fa-rpt-grid {{ 'fa-book-7' if is_book_7col else '' }}" width="100%">
+        {% if is_book_7col %}
+        <colgroup>
+          <col style="width:5%;">
+          <col style="width:11%;">
+          <col style="width:9%;">
+          <col style="width:39%;">
+          <col style="width:11%;">
+          <col style="width:11%;">
+          <col style="width:14%;">
+        </colgroup>
+        {% endif %}
         <thead><tr class="header-style">{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
         <tbody>
-          {% for row in data %}
-          {% set c0 = (row[0]|string) if row|length >= 1 else '' %}
-          {% set c1 = (row[1]|string) if row|length >= 2 else '' %}
-          {% set c3 = (row[3]|string) if row|length >= 4 else '' %}
-          {% set is_summary = (c0 in ('TOTAL', 'ASSETS') or c1 in ('Total', 'TOTAL', 'TOTAL (A)', 'TOTAL (B)', 'TOTAL (A + B)', 'BALANCE AS AT THE YEAR-END', 'A. CURRENT ASSETS', 'B. LOANS, ADVANCES AND OTHER ASSETS', 'INCOME', 'EXPENDITURE', 'Total (A)', 'Total (B)', 'Balance being excess of Income over Expenditure (A-B)') or c1.startswith('Opening Balance') or (c0 == '' and c3 in ('Opening Balance', 'Total', 'Closing Balance')) or (slug == 'schedule_summary' and c3 == 'TOTAL')) %}
-          {% set bs_row_sch = (c1|string) if (slug == 'balance_sheet' and (c1|string).isdigit() and (c1|int) >= 1 and (c1|int) <= 11) else '' %}
-          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" {% if is_summary %}style="font-weight:bold; background:#eef5ee;"{% endif %}>
-            {% for cell in row %}
-            {% set is_sch_col = ((slug == 'balance_sheet' and loop.index == 2) or (slug == 'income_expenditure' and loop.index == 3)) and (cell|string).isdigit() and (cell|int) >= 1 and (cell|int) <= 23 %}
-            {% set is_bs_head_link = (slug == 'balance_sheet' and loop.first and bs_row_sch != '') %}
-            <td {% if (loop.first and slug != 'balance_sheet') or is_sch_col %}align="center"{% elif cell is string and ((',' in cell or cell.endswith('Dr') or cell.endswith('Cr') or cell == '0.00') and '.' in cell) %}align="right"{% endif %}>
-              {% if is_sch_col %}
-                <a href="{{ url_for('accounts.report_page', slug='schedule_' ~ cell, fetch='1', as_on_date=filters.as_on_date, fund_id=filters.fund_id, anc_id=filters.anc_id, sector_id=filters.sector_id) }}" style="color:#1565c0; font-weight:bold; text-decoration:underline;">{{ cell }}</a>
-              {% elif is_bs_head_link %}
-                <a href="{{ url_for('accounts.report_page', slug='schedule_' ~ bs_row_sch, fetch='1', as_on_date=filters.as_on_date, fund_id=filters.fund_id, anc_id=filters.anc_id, sector_id=filters.sector_id) }}" style="color:#1565c0; font-weight:bold; text-decoration:none;">{{ cell }}</a>
-              {% else %}
-                {{ cell }}
-              {% endif %}
-            </td>
-            {% endfor %}
+          {%- for row in data -%}
+          {%- set c0 = (row[0]|string) if row|length >= 1 else '' -%}
+          {%- set c1 = (row[1]|string) if row|length >= 2 else '' -%}
+          {%- set c3 = (row[3]|string) if row|length >= 4 else '' -%}
+          {%- set is_summary = (c0 in ('TOTAL', 'ASSETS') or c1 in ('Total', 'TOTAL', 'TOTAL (A)', 'TOTAL (B)', 'TOTAL (A + B)', 'BALANCE AS AT THE YEAR-END', 'A. CURRENT ASSETS', 'B. LOANS, ADVANCES AND OTHER ASSETS', 'INCOME', 'EXPENDITURE', 'Total (A)', 'Total (B)', 'Balance being excess of Income over Expenditure (A-B)') or c1.startswith('Opening Balance') or (c0 == '' and c3 in ('Opening Balance', 'Total', 'Closing Balance')) or (slug == 'schedule_summary' and c3 == 'TOTAL')) -%}
+          {%- set bs_row_sch = (c1|string) if (slug == 'balance_sheet' and (c1|string).isdigit() and (c1|int) >= 1 and (c1|int) <= 11) else '' -%}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}"{% if is_summary %} style="font-weight:bold; background:#eef5ee;"{% endif %}>
+            {%- for cell in row -%}
+            {%- if is_book_7col -%}
+              {%- if loop.index in (1, 2, 3) -%}<td class="col-meta">{{ cell }}</td>
+              {%- elif loop.index == 4 -%}<td class="col-nar">{{ cell }}</td>
+              {%- else -%}<td class="col-num">{{ cell }}</td>{%- endif -%}
+            {%- else -%}
+              {%- set hdr_l = (headers[loop.index0]|string)|lower if loop.index0 < headers|length else '' -%}
+              {%- set is_sch_col = ((slug == 'balance_sheet' and loop.index == 2) or (slug == 'income_expenditure' and loop.index == 3)) and (cell|string).isdigit() and (cell|int) >= 1 and (cell|int) <= 23 -%}
+              {%- set is_bs_head_link = (slug == 'balance_sheet' and loop.first and bs_row_sch != '') -%}
+              {%- set is_num_hdr = ('(rs' in hdr_l or 'amount' in hdr_l or 'debit' in hdr_l or 'credit' in hdr_l or 'balance' in hdr_l or 'total' in hdr_l or 'gross' in hdr_l or 'net ' in hdr_l or 'depr' in hdr_l or 'addition' in hdr_l or 'deduction' in hdr_l or 'rate' in hdr_l or 'current year' in hdr_l or 'previous year' in hdr_l or '-2' in hdr_l or '-1' in hdr_l) and ('narration' not in hdr_l and 'particular' not in hdr_l and 'description' not in hdr_l) -%}
+              <td {% if (loop.first and slug != 'balance_sheet') or is_sch_col %}align="center" style="white-space:nowrap;"{% elif is_num_hdr %}class="col-num-gen" align="right"{% else %}class="col-text"{% endif %}>{%- if is_sch_col -%}<a href="{{ url_for('accounts.report_page', slug='schedule_' ~ cell, fetch='1', as_on_date=filters.as_on_date, fund_id=filters.fund_id, anc_id=filters.anc_id, sector_id=filters.sector_id) }}" style="color:#1565c0; font-weight:bold; text-decoration:underline;">{{ cell }}</a>{%- elif is_bs_head_link -%}<a href="{{ url_for('accounts.report_page', slug='schedule_' ~ bs_row_sch, fetch='1', as_on_date=filters.as_on_date, fund_id=filters.fund_id, anc_id=filters.anc_id, sector_id=filters.sector_id) }}" style="color:#1565c0; font-weight:bold; text-decoration:none;">{{ cell }}</a>{%- else -%}{{ cell }}{%- endif -%}</td>
+            {%- endif -%}
+            {%- endfor -%}
           </tr>
-          {% else %}
+          {%- else -%}
           <tr><td colspan="{{ headers|length or 6 }}" align="center" style="color:#c62828; font-weight:bold; padding:12px;">No Record Found!</td></tr>
-          {% endfor %}
+          {%- endfor -%}
         </tbody>
       </table>
       {% if slug == 'month_wise_expense' and data %}

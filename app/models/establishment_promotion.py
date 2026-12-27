@@ -151,7 +151,7 @@ class AppointingAuthorityModel:
                 A.Remarks
             FROM {AppointingAuthorityModel.TABLE} A
             LEFT JOIN SAL_Employee_Mst E ON A.fk_EmpId = E.pk_empid
-            LEFT JOIN SAL_Designation_Mst DS ON ISNULL(A.Old_fk_desgid, E.fk_desgid) = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst DS ON ISNULL(E.fk_desgid, A.Old_fk_desgid) = DS.pk_desgid
             LEFT JOIN Department_Mst ODP ON A.Old_fk_deptid = ODP.pk_deptid
             LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
             LEFT JOIN Department_Mst NDP ON A.New_fk_deptid = NDP.pk_deptid
@@ -634,9 +634,23 @@ class NonTeachingPromotionModel:
         return True, "success", f"Approval status updated to '{status}' successfully."
 
     @staticmethod
-    def list_verify_live():
-        """Match live SAL_NonTeachingEmpPromotion_Verification.aspx dgDetails (41 unapproved Level-1 records, Pk_VerId ASC)."""
-        return DB.fetch_all("""
+    def list_verify_live(user_id=None, emp_id=None):
+        """Match live SAL_NonTeachingEmpPromotion_Verification.aspx dgDetails (scoped by InsertUserId / officer when non-admin)."""
+        where = ["""NOT EXISTS (
+                SELECT 1 FROM sal_emp_NonteachersPromotion_Approval A
+                WHERE A.fk_VerId = V.Pk_VerId AND LTRIM(RTRIM(ISNULL(A.status, ''))) = 'A'
+            )"""]
+        params: List[Any] = []
+        if user_id or emp_id:
+            conds = []
+            if user_id:
+                conds.append("V.InsertUserId = ?")
+                params.append(str(user_id))
+            if emp_id:
+                conds.append("V.ControllingEmpID = ? OR V.DepartmentEmpID = ? OR V.SectionEmpID = ?")
+                params.extend([str(emp_id), str(emp_id), str(emp_id)])
+            where.append(f"({' OR '.join(conds)})")
+        return DB.fetch_all(f"""
             SELECT V.Pk_VerId as row_id,
                    V.Pk_VerId,
                    V.fk_EmpId as emp_id,
@@ -644,7 +658,7 @@ class NonTeachingPromotionModel:
                    CONVERT(varchar, V.OrderDate, 103) as order_date_fmt,
                    E.empcode,
                    E.empname,
-                   ISNULL(DS.designation, VDS.designation) as designation,
+                   ISNULL(VDS.designation, DS.designation) as designation,
                    ISNULL(DP.description, VDP.description) as dept_name,
                    V.Status
             FROM SAL_NonTeachingPromotionVerification_Mst V
@@ -653,12 +667,9 @@ class NonTeachingPromotionModel:
             LEFT JOIN SAL_Designation_Mst VDS ON V.fk_desgid = VDS.pk_desgid
             LEFT JOIN Department_Mst DP ON ISNULL(V.fk_deptid, E.fk_deptid) = DP.pk_deptid
             LEFT JOIN Department_Mst VDP ON E.fk_deptid = VDP.pk_deptid
-            WHERE NOT EXISTS (
-                SELECT 1 FROM sal_emp_NonteachersPromotion_Approval A
-                WHERE A.fk_VerId = V.Pk_VerId AND LTRIM(RTRIM(ISNULL(A.status, ''))) = 'A'
-            )
+            WHERE {' AND '.join(where)}
             ORDER BY V.Pk_VerId ASC
-        """)
+        """, params)
 
     @staticmethod
     def get_verify_by_id(ver_id):
@@ -715,12 +726,16 @@ class NonTeachingPromotionModel:
         return new_id
 
     @staticmethod
-    def list_by_level(min_level: int, max_level: int, status: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+    def list_by_level(min_level: int, max_level: int, status: Optional[str] = None, limit: int = 100, approver_emp_id: Optional[str] = None, order_asc: bool = False) -> List[Dict[str, Any]]:
         where = ["A.Approval_Level BETWEEN ? AND ?"]
         params: List[Any] = [min_level, max_level]
         if status and status != '0':
             where.append("LTRIM(RTRIM(ISNULL(A.status, ''))) = ?")
             params.append(status)
+        if approver_emp_id:
+            where.append("LTRIM(RTRIM(ISNULL(A.fk_approvedBy, ''))) = ?")
+            params.append(str(approver_emp_id).strip())
+        order_dir = "ASC" if order_asc else "DESC"
         return DB.fetch_all(f"""
             SELECT TOP {int(limit)}
                 A.Pk_AVerId as row_id,
@@ -735,7 +750,7 @@ class NonTeachingPromotionModel:
                 E.pk_empid as emp_id,
                 E.empcode,
                 E.empname,
-                ISNULL(DS.designation, VDS.designation) as designation,
+                ISNULL(VDS.designation, DS.designation) as designation,
                 ISNULL(DP.description, VDP.description) as dept_name,
                 AP.empname as ApproveBy
             FROM sal_emp_NonteachersPromotion_Approval A
@@ -747,12 +762,12 @@ class NonTeachingPromotionModel:
             LEFT JOIN Department_Mst VDP ON E.fk_deptid = VDP.pk_deptid
             LEFT JOIN SAL_Employee_Mst AP ON A.fk_approvedBy = AP.pk_empid
             WHERE {' AND '.join(where)}
-            ORDER BY A.Pk_AVerId DESC
+            ORDER BY A.Pk_AVerId {order_dir}
         """, params)
 
     @staticmethod
-    def list_vc_approval(status: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
-        return NonTeachingPromotionModel.list_by_level(8, 9, status=status, limit=limit)
+    def list_vc_approval(status: Optional[str] = None, limit: int = 100, approver_emp_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        return NonTeachingPromotionModel.list_by_level(8, 9, status=status, limit=limit, approver_emp_id=approver_emp_id, order_asc=True)
 
     @staticmethod
     def set_vc_approval_status(row_id: Any, status: str):

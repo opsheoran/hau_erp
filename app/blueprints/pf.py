@@ -65,7 +65,7 @@ def _has_pf_access():
         return True
     try:
         mods = NavModel.get_user_modules(uid, session.get('selected_loc') or '') or []
-        return any(str(m.get('pk_moduleId')) == '87' for m in mods)
+        return any(str(m.get('pk_moduleId')) in ('87', '13') for m in mods)
     except Exception:
         return False
 
@@ -76,7 +76,8 @@ def ensure_pf_module():
         return redirect(url_for('auth.login'))
     if not _has_pf_access():
         return redirect(url_for('main.index'))
-    session['current_module_id'] = 87
+    if str(session.get('current_module_id') or '') != '13':
+        session['current_module_id'] = 87
     session['ui_mode'] = 'standard'
 
 

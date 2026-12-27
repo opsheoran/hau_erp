@@ -182,7 +182,15 @@ def ensure_auth():
 
 
 def _session_loc_defaults():
-    """Return (controlling_id, ddo_id) derived from the user's active session location."""
+    """Return (controlling_id, ddo_id) derived from the user's employee record or active session location."""
+    emp_id = safe_str(session.get('emp_id'), 25)
+    if emp_id:
+        erow = DB.fetch_one(
+            "SELECT ISNULL(fk_controllingid, '') AS fk_Controllid, ISNULL(fk_ddoid, '') AS fk_ddoid FROM SAL_Employee_Mst WHERE pk_empid = ?",
+            [emp_id],
+        )
+        if erow and (erow.get('fk_Controllid') or erow.get('fk_ddoid')):
+            return safe_str(erow.get('fk_Controllid'), 25), safe_str(erow.get('fk_ddoid'), 25)
     sel_loc = safe_str(session.get('selected_loc'), 25)
     if not sel_loc:
         return '', ''
@@ -213,18 +221,21 @@ def _hrms_tabs(active_caption):
     return tabs, bc
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+def _export_excel(filename, headers, rows, title=None, subtitle=''):
+    from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+    from app.security import safe_filename
+    base_title = title or os.path.splitext(os.path.basename(str(filename or 'Payroll_Report')))[0].replace('_', ' ').upper()
+    raw_bytes = build_styled_excel_bytes(
+        headers=[safe_excel_cell(h) for h in headers],
+        rows=[[v if isinstance(v, (int, float)) else safe_excel_cell(v) for v in r] for r in rows],
+        title=base_title,
+        subtitle=subtitle or 'HRMS / Payroll Module',
+        sheet_name=base_title[:31] or 'Report',
+    )
+    fname = safe_filename(filename, default='payroll_report.xlsx', ext='.xlsx')
+    resp = make_response(raw_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -367,6 +378,10 @@ def api_desig_fund_detail(pk_id):
 def api_desig_fund_grid():
     page = max(1, safe_int(request.args.get('page'), 1))
     controlling_id = safe_str(request.args.get('controlling_id'), 25)
+    if not request.args and not controlling_id:
+        def_ctrl, _ = _session_loc_defaults()
+        if def_ctrl:
+            controlling_id = def_ctrl
     ddo_id = safe_str(request.args.get('ddo_id'), 25)
     dept_id = safe_str(request.args.get('dept_id'), 25)
     section_id = safe_str(request.args.get('section_id'), 25)
@@ -953,6 +968,10 @@ def designation_fund_mapping():
         return redirect(url_for('payroll.designation_fund_mapping', **rargs))
     page = max(1, safe_int(request.args.get('page'), 1))
     controlling_id = safe_str(request.args.get('controlling_id'), 25)
+    if not request.args and not controlling_id:
+        def_ctrl, _ = _session_loc_defaults()
+        if def_ctrl:
+            controlling_id = def_ctrl
     ddo_id = safe_str(request.args.get('ddo_id'), 25)
     dept_id = safe_str(request.args.get('dept_id'), 25)
     section_id = safe_str(request.args.get('section_id'), 25)
@@ -1265,6 +1284,10 @@ def gpf_optional_share():
         'section_id': safe_str(request.args.get('section_id'), 25),
         'fetch': safe_str(request.args.get('fetch'), 2),
     }
+    if not request.args and not filters['controlling_id']:
+        def_ctrl, _ = _session_loc_defaults()
+        if def_ctrl:
+            filters['controlling_id'] = def_ctrl
 
     show_grid = filters['fetch'] == '1'
     rows = HrmsPayrollModel.search_gpf_optional_share_employees(filters, active_fin_id) if show_grid else []

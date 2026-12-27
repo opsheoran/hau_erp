@@ -80,32 +80,26 @@
                 <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
                     <thead>
                         <tr class="header-style">
-                            <th width="5%">S.No.</th>
-                            <th width="10%">Emp Code</th>
-                            <th width="18%">Employee Name</th>
-                            <th width="15%">Designation</th>
-                            <th width="15%">Department</th>
-                            <th width="13%">DDO</th>
-                            <th width="7%">Suspended</th>
-                            <th width="8%">Stop Salary</th>
-                            <th width="9%">Effective Date</th>
+                            <th width="6%">S. No.</th>
+                            <th width="14%">Employee Code</th>
+                            <th width="22%">Name</th>
+                            <th width="20%">Designation</th>
+                            <th width="24%">Department</th>
+                            <th width="14%">Suspended/Stop Salary Date</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for r in rows %}
                         <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
                             <td align="center">{{ loop.index }}</td>
-                            <td>{{ r.empcode }}</td>
+                            <td align="center">{{ r.empcode }}</td>
                             <td>{{ r.empname }}</td>
                             <td>{{ r.designation }}</td>
                             <td>{{ r.department }}</td>
-                            <td>{{ r.ddo }}</td>
-                            <td align="center">{{ 'Yes' if r.suspended else 'No' }}</td>
-                            <td align="center">{{ 'Yes' if r.stopsalary else 'No' }}</td>
                             <td align="center">{{ r.eff_date or '-' }}</td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="9" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
+                        <tr><td colspan="6" align="center" style="padding:10px; color:#c00;">Record not found!</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

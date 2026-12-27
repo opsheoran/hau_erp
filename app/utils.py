@@ -343,6 +343,32 @@ def get_page_url(page_name):
                 'Designation Category Master': 'establishment.designation_category_master'
             }
             if norm_page in mapping: return url_for(mapping[norm_page])
+
+        elif curr_mod == '13': # HRMS / Payroll
+            mapping = {
+                'Bank Master': 'payroll.bank_master',
+                'Grade Master': 'payroll.grade_master',
+                'Category Master': 'establishment.category_master',
+                'Employee Demographic Details': 'establishment.employee_demographic_details',
+                'Employee Previous Job Details': 'establishment.employee_previous_job_details',
+                'Employee Nominee Details': 'establishment.employee_nominee_details',
+            }
+            if norm_page in mapping: return url_for(mapping[norm_page])
+            pf_slugs = {
+                'PF Rate Percentage': ('pf.master_page', 'rate_percentage'),
+                'PF Opening Balance': ('pf.master_page', 'opening_balance'),
+                'Employee Final Payment': ('pf.master_page', 'final_payment'),
+                'Yearly Manual PF Process': ('pf.details_page', 'yearly_manual'),
+                'Yearly PF Process': ('pf.details_page', 'yearly_manual'),
+                'Yearly PF Process(On Deputation)': ('pf.details_page', 'monthly_deputation'),
+                'GPF/CPF Advance Bill': ('pf.details_page', 'advance_bill'),
+                'Monthly PF Report': ('pf.report_page', 'monthly_report'),
+                'Yearly PF Report': ('pf.report_page', 'yearly_report'),
+                'Yearly PF Process(Retired Employees)': ('pf.report_page', 'yearly_retired'),
+            }
+            if norm_page in pf_slugs:
+                ep, sl = pf_slugs[norm_page]
+                return url_for(ep, slug=sl)
             
         elif curr_mod == '55': # Academics
             mapping = {
@@ -1423,9 +1449,9 @@ PAGE_URL_MAPPING = {
     'Pension Calculation Statement': 'pension.pension_calculation_statement',
     'Pension Bank List': 'pension.pension_bank_list',
     'Pension Head Master': 'pension.pension_head_master',
-    'Yearly PF Report': 'pf.yearly_pf_report',
+    'Yearly PF Report': 'pf.yearly_report',
     'Monthly PF Process': 'pf.monthly_pf_process',
-    'PF Opening Balance': 'pf.pf_opening_balance',
+    'PF Opening Balance': 'pf.opening_balance',
     'GPF / CPF Advance Bill': 'pf.gpf_cpf_advance_bill',
     'GPF Optional Share': 'pf.gpf_optional_share',
     'Budget Allocation': 'bms.budget_allocation',
@@ -1569,6 +1595,7 @@ PAGE_URL_MAPPING = {
     'Gratuity Arrear Bill': 'payroll.gratuity_arrear_bill',
     'Loan/Advance Bill Creation': 'payroll.loan_advance_bill',
     'Marriage Loan Bill Creation': 'payroll.marriage_loan_bill',
+    'Fixed Medical Allowance (FMA) Bill': 'payroll.fma_bill_step1',
     'Fixed Medical Allowance (FMA) Bill Step1': 'payroll.fma_bill_step1',
     'Fixed Medical Allowance (FMA) Bill Step2': 'payroll.fma_bill_step2',
     'Fixed Medical Allowance (FMA) Bill Arrear': 'payroll.fma_bill_arrear',

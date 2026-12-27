@@ -94,7 +94,9 @@ _SHARED_ESTABLISHMENT_MODULES = {
     '/establishment/discipline_master': {70, 72},
     '/establishment/employee_master': {13, 72},
     '/establishment/employee_master_scheme_wise': {13, 72},
-    '/establishment/employee_nominee_details': {51, 72},
+    '/establishment/employee_demographic_details': {13, 72},
+    '/establishment/employee_previous_job_details': {13, 72},
+    '/establishment/employee_nominee_details': {13, 51, 72},
     '/establishment/employee_book_details': {63, 72},
     '/establishment/sar_category_master': {72, 81},
     '/establishment/sar_activity_master': {72, 81},
@@ -302,11 +304,25 @@ def employee_demographic_details():
             flash(f'Error: {str(e)}', 'danger')
             return redirect(url_for('establishment.employee_demographic_details', edit_id=target_emp_id))
 
+    has_filter_args = any(
+        k in request.args for k in (
+            's_emp_code', 's_manual_code', 's_emp_name', 's_ddo_id', 's_loc_id',
+            's_dept_id', 's_desg_id', 's_nature_id', 's_city_id', 's_fund_id',
+        )
+    )
+    default_ddo_id = ''
+    if not has_filter_args:
+        sel_loc = safe_str(session.get('selected_loc'), 20)
+        if sel_loc:
+            mapped_ddo = DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ?", [sel_loc])
+            if mapped_ddo:
+                default_ddo_id = str(mapped_ddo).strip()
+
     filters = {
         's_emp_code': safe_str(request.args.get('s_emp_code'), 25),
         's_manual_code': safe_str(request.args.get('s_manual_code'), 50),
         's_emp_name': safe_str(request.args.get('s_emp_name'), 255),
-        's_ddo_id': safe_str(request.args.get('s_ddo_id'), 15),
+        's_ddo_id': safe_str(request.args.get('s_ddo_id'), 15) if has_filter_args else default_ddo_id,
         's_loc_id': safe_str(request.args.get('s_loc_id'), 15),
         's_dept_id': safe_str(request.args.get('s_dept_id'), 15),
         's_desg_id': safe_str(request.args.get('s_desg_id'), 15),
@@ -316,7 +332,7 @@ def employee_demographic_details():
         's_sort_by': safe_str(request.args.get('s_sort_by'), 30) or 'manualempcode',
     }
 
-    where = " WHERE E.employeeleftstatus = 'N'"
+    where = " WHERE 1=1"
     params = []
     if filters['s_emp_code']: where += ' AND E.empcode LIKE ?'; params.append(f"%{filters['s_emp_code']}%")
     if filters['s_manual_code']: where += ' AND E.manualempcode LIKE ?'; params.append(f"%{filters['s_manual_code']}%")
@@ -731,7 +747,16 @@ def employee_nominee_details():
     edit_data = EmployeeNomineeModel.get_by_name(emp_id, edit_name) if (emp_id and edit_name) else None
 
     page = to_int(request.args.get('page', 1))
-    pagination, sql_limit = get_pagination("SAL_Employee_Mst E", page, per_page=10, where=" WHERE E.employeeleftstatus = 'N'", order_by="ORDER BY E.empname")
+    from app.security import is_portal_admin
+    nom_where = " WHERE E.employeeleftstatus = 'N'"
+    nom_params = []
+    sel_loc = safe_str(session.get('selected_loc'), 20)
+    if sel_loc and not is_portal_admin(user_id):
+        mapped_ddo = DB.fetch_scalar("SELECT TOP 1 fk_ddoid FROM DDO_Loc_Mapping WHERE fk_locid = ?", [sel_loc])
+        if mapped_ddo:
+            nom_where += " AND E.fk_ddoid = ?"
+            nom_params.append(str(mapped_ddo).strip())
+    pagination, sql_limit = get_pagination("SAL_Employee_Mst E", page, per_page=10, where=nom_where, params=nom_params, order_by="ORDER BY E.empname")
     emp_list = DB.fetch_all(f"""
         SELECT E.pk_empid as id, E.empcode, E.empname,
                ISNULL(D.description, '') as dept_name,
@@ -739,9 +764,9 @@ def employee_nominee_details():
         FROM SAL_Employee_Mst E
         LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
         LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-        WHERE E.employeeleftstatus = 'N'
+        {nom_where}
         {sql_limit}
-    """)
+    """, nom_params)
 
     lookups = {
         'relations': DB.fetch_all("SELECT Pk_Relid as id, Relation_name as name FROM Relation_MST ORDER BY Relation_name"),
@@ -3674,6 +3699,45 @@ def _handle_employee_master(endpoint_name='establishment.employee_master', extra
         'med_type': safe_str(request.args.get('s_med_type') or request.form.get('s_med_type'), 5),
     }
 
+    # Live parity: scope Employee Master grid on initial load to user's own Controlling Office/DDO (employee users like HAU03270 -> KV-3/VC-23)
+    # or active location DDO (non-employee station users like pay_cobsh at VC-3 -> ES-2/VC-32)
+    from app.security import is_portal_admin
+    has_explicit_search = any(
+        (request.args.get(k) or request.form.get(k))
+        for k in ('s_emp_code', 's_manual_emp_code', 's_emp_name', 's_ctrl_id', 's_loc_id', 's_ddo_id', 's_dept_id', 's_desg_id', 's_fund_id', 's_scheme_id')
+    )
+    if not is_portal_admin(user_id) and not has_explicit_search and not retired_only:
+        emp_sess_id = safe_str(session.get('emp_id'), 20)
+        if emp_sess_id:
+            u_emp = DB.fetch_one(
+                "SELECT fk_controllingid, fk_ddoid FROM SAL_Employee_Mst WHERE pk_empid = ?",
+                [emp_sess_id],
+            )
+            if u_emp and u_emp.get('fk_ddoid'):
+                filters['ddo_id'] = str(u_emp['fk_ddoid']).strip()
+                if u_emp.get('fk_controllingid'):
+                    filters['ctrl_id'] = str(u_emp['fk_controllingid']).strip()
+        elif loc_id:
+            central_locs = {'VC-7', 'VC-52', 'VC-55', 'VC-58', 'VC-4'}  # VC Office, Comptroller, Registrar, HRM, Paycell
+            if str(loc_id) not in central_locs:
+                user_loc_cnt = DB.fetch_scalar(
+                    "SELECT COUNT(DISTINCT fk_locid) FROM UM_UserModuleDetails WHERE fk_userId = ? AND fk_moduleId IN (13, 72)",
+                    [str(user_id)],
+                ) or 0
+                if int(user_loc_cnt) <= 1:
+                    loc_ddo = DB.fetch_one(
+                        """SELECT TOP 1 D.pk_ddoid, D.fk_Controllid
+                           FROM DDO_Loc_Mapping M INNER JOIN DDO_Mst D ON M.fk_ddoid = D.pk_ddoid
+                           WHERE M.fk_locid = ?""",
+                        [str(loc_id)],
+                    )
+                    if loc_ddo:
+                        filters['ddo_id'] = str(loc_ddo['pk_ddoid']).strip()
+                        if loc_ddo.get('fk_Controllid'):
+                            filters['ctrl_id'] = str(loc_ddo['fk_Controllid']).strip()
+                    else:
+                        filters['loc_id'] = str(loc_id)
+
     page = max(1, to_int(request.args.get('page', 1)))
     edit_id = safe_str(request.args.get('edit_id'), 30)
 
@@ -4265,6 +4329,7 @@ def _handle_employee_master_scheme_wise(endpoint_name='establishment.employee_ma
         'med_type': safe_str(request.args.get('s_med_type') or request.form.get('s_med_type'), 5),
     }
 
+    # Live parity: Employee Master Scheme Wise shows all active two-scheme rows across university (34 rows / 4 pages) unless filtered
     page = max(1, to_int(request.args.get('page', 1)))
     edit_id = safe_str(request.args.get('edit_id'), 30)
     req_scheme_anc = safe_str(request.args.get('scheme_anc'), 20)
@@ -5051,17 +5116,21 @@ def non_teaching_promotion_verification():
             flash(f'Error: {str(e)}', 'danger')
         return redirect(url_for('establishment.non_teaching_promotion_verification'))
 
+    from app.security import is_portal_admin
+    is_adm = is_portal_admin(user_id)
+    scope_emp = None if is_adm else safe_str(session.get('emp_id'), 20)
+    scope_uid = None if is_adm else safe_str(user_id, 20)
     edit_data = NonTeachingPromotionModel.get_verify_by_id(edit_id) if edit_id else None
     if edit_data and not emp_id:
         emp_id = str(edit_data.get('fk_EmpId') or '')
     employee_info = EmployeeModel.get_employee_full_details(emp_id) if emp_id else None
     lookups = EmployeeModel.get_full_lookups()
-    all_rows = NonTeachingPromotionModel.list_verify_live()
+    all_rows = NonTeachingPromotionModel.list_verify_live(user_id=scope_uid, emp_id=scope_emp)
     rows, pagination, row_offset = _paginate_list(all_rows, page, 10)
-    reg_due = NonTeachingPromotionModel.list_by_level(2, 2, status='P', limit=50)
-    ver_due = NonTeachingPromotionModel.list_by_level(3, 5, status='P', limit=50)
-    chair_rows = NonTeachingPromotionModel.list_by_level(6, 7, status=chair_status, limit=50)
-    vc_rows = NonTeachingPromotionModel.list_by_level(8, 9, status=vc_status, limit=50)
+    reg_due = NonTeachingPromotionModel.list_by_level(2, 2, status='P', limit=50, approver_emp_id=scope_emp)
+    ver_due = NonTeachingPromotionModel.list_by_level(3, 5, status='P', limit=50, approver_emp_id=scope_emp)
+    chair_rows = NonTeachingPromotionModel.list_by_level(6, 7, status=chair_status, limit=50, approver_emp_id=scope_emp)
+    vc_rows = NonTeachingPromotionModel.list_by_level(8, 9, status=vc_status, limit=50, approver_emp_id=scope_emp) if is_adm else []
     today_dmy = datetime.now().strftime('%d/%m/%Y')
 
     return render_template(
@@ -5101,11 +5170,13 @@ def non_teaching_promotion_approval():
             flash(f'Error: {str(e)}', 'danger')
         return redirect(url_for('establishment.non_teaching_promotion_approval', r_status=r_status, f_status=f_status, a_status=a_status))
 
-    pending_rows = NonTeachingPromotionModel.list_by_level(1, 1, status='P', limit=50)
-    approved_rows = NonTeachingPromotionModel.list_by_level(1, 1, status='A', limit=50)
-    reg_rows = NonTeachingPromotionModel.list_by_level(2, 2, status=r_status, limit=50)
-    file_rows = NonTeachingPromotionModel.list_by_level(3, 5, status=f_status, limit=50)
-    app_auth_rows = NonTeachingPromotionModel.list_by_level(6, 7, status=a_status, limit=50)
+    from app.security import is_portal_admin, safe_str
+    scope_emp = None if is_portal_admin(session.get('user_id')) else safe_str(session.get('emp_id'), 20)
+    pending_rows = NonTeachingPromotionModel.list_by_level(1, 1, status='P', limit=50, approver_emp_id=scope_emp)
+    approved_rows = NonTeachingPromotionModel.list_by_level(1, 1, status='A', limit=50, approver_emp_id=scope_emp)
+    reg_rows = NonTeachingPromotionModel.list_by_level(2, 2, status=r_status, limit=50, approver_emp_id=scope_emp)
+    file_rows = NonTeachingPromotionModel.list_by_level(3, 5, status=f_status, limit=50, approver_emp_id=scope_emp)
+    app_auth_rows = NonTeachingPromotionModel.list_by_level(6, 7, status=a_status, limit=50, approver_emp_id=scope_emp)
 
     return render_template(
         'establishment/non_teaching_promotion_approval.html',
@@ -5136,7 +5207,9 @@ def non_teaching_vc_promotion_approval():
             flash(f'Error: {str(e)}', 'danger')
         return redirect(url_for('establishment.non_teaching_vc_promotion_approval', status_filter=status_filter))
 
-    rows = NonTeachingPromotionModel.list_vc_approval(status_filter if status_filter != '0' else None, limit=100)
+    from app.security import is_portal_admin, safe_str
+    scope_emp = None if is_portal_admin(session.get('user_id')) else safe_str(session.get('emp_id'), 20)
+    rows = NonTeachingPromotionModel.list_vc_approval(status_filter if status_filter != '0' else None, limit=100, approver_emp_id=scope_emp)
     return render_template(
         'establishment/non_teaching_vc_promotion_approval.html',
         perm=perm,

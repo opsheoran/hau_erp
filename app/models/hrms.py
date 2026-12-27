@@ -870,6 +870,11 @@ class EmployeeModel:
 
     @staticmethod
     def get_full_lookups():
+        from app.cache import data_cache, cached_call
+        return cached_call(data_cache, ('estt_full_lookups',), 300.0, EmployeeModel._load_full_lookups)
+
+    @staticmethod
+    def _load_full_lookups():
         try:
             years = DB.fetch_all("SELECT pk_yearID as id, description as name FROM Year_Mst ORDER BY pk_yearID DESC")
         except Exception:
@@ -1185,16 +1190,17 @@ class EmployeeModel:
         query = f"""
             SELECT E.pk_empid as id, E.empcode, E.manualempcode,
                    LTRIM(RTRIM(ISNULL(S.Salutation_Name, '') + ' ' + ISNULL(E.empname, ''))) as empname,
-                   C.description as ctrl_name, D.description as dept_name,
+                   COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(DDO.Description, ''))), ''), C.description) as ctrl_name,
+                   D.description as dept_name,
                    DS.designation,
-                   COALESCE(PC.description, PD.description) as posted_dept_name
+                   COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(PDDO.Description, ''))), ''), '-') as posted_dept_name
             FROM SAL_Employee_Mst E
             LEFT JOIN SAL_Salutation_Mst S ON E.fK_Salutation_ID = S.PK_Salutation_ID
+            LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
+            LEFT JOIN DDO_Mst PDDO ON E.postingddo = PDDO.pk_ddoid
             LEFT JOIN Sal_ControllingOffice_Mst C ON E.fk_controllingid = C.pk_Controllid
-            LEFT JOIN Sal_ControllingOffice_Mst PC ON E.fk_postedcontrollingid = PC.pk_Controllid
             LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-            LEFT JOIN Department_Mst PD ON E.fk_Pdeptid = PD.pk_deptid
             {where}
             ORDER BY E.{sort_col}, E.pk_empid
             {sql_limit}
@@ -1432,13 +1438,17 @@ class EmployeeModel:
                 SELECT E.pk_empid as id, E.empcode, E.manualempcode,
                        LTRIM(RTRIM(ISNULL(S.Salutation_Name, '') + ' ' + ISNULL(E.empname, ''))) as empname,
                        E.fk_locid, E.fk_deptid, E.fk_desgid, E.fk_natureid, E.fk_cityid,
-                       C.description as ctrl_name, D.description as dept_name,
-                       DS.designation, COALESCE(PC.description, PD.description) as posted_dept_name,
+                       COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(DDO.Description, ''))), ''), C.description) as ctrl_name,
+                       D.description as dept_name,
+                       DS.designation,
+                       COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(PDDO.Description, ''))), ''), PC.description, PD.description, '-') as posted_dept_name,
                        E.fk_anc as scheme_anc, A.HeadDescription as scheme_name, A.Headcode as scheme_code,
                        E.fk_fundid as row_fund_id, E.fk_SubGroupId as row_group_id,
                        A.fk_SchemeGroupId as acct_group_id, 1 as scheme_slot
                 FROM SAL_Employee_Mst E
                 LEFT JOIN SAL_Salutation_Mst S ON E.fK_Salutation_ID = S.PK_Salutation_ID
+                LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
+                LEFT JOIN DDO_Mst PDDO ON E.postingddo = PDDO.pk_ddoid
                 LEFT JOIN Sal_ControllingOffice_Mst C ON E.fk_controllingid = C.pk_Controllid
                 LEFT JOIN Sal_ControllingOffice_Mst PC ON E.fk_postedcontrollingid = PC.pk_Controllid
                 LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
@@ -1446,17 +1456,22 @@ class EmployeeModel:
                 LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
                 LEFT JOIN Acct_HeadCode A ON E.fk_anc = A.pk_anc
                 {base_cond}
+                  AND EXISTS (SELECT 1 FROM SAL_EmployeeHead_Details SH WHERE SH.fk_empid = E.pk_empid AND SH.fk_anc = E.fk_anc)
                 UNION ALL
                 SELECT E.pk_empid as id, E.empcode, E.manualempcode,
                        LTRIM(RTRIM(ISNULL(S.Salutation_Name, '') + ' ' + ISNULL(E.empname, ''))) as empname,
                        E.fk_locid, E.fk_deptid, E.fk_desgid, E.fk_natureid, E.fk_cityid,
-                       C.description as ctrl_name, D.description as dept_name,
-                       DS.designation, COALESCE(PC.description, PD.description) as posted_dept_name,
+                       COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(DDO.Description, ''))), ''), C.description) as ctrl_name,
+                       D.description as dept_name,
+                       DS.designation,
+                       COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(PDDO.Description, ''))), ''), PC.description, PD.description, '-') as posted_dept_name,
                        E.fk_anc_child as scheme_anc, A2.HeadDescription as scheme_name, A2.Headcode as scheme_code,
                        COALESCE(E.fk_cfundid, A2.fk_fundid) as row_fund_id, E.fk_cSubGroupId as row_group_id,
                        A2.fk_SchemeGroupId as acct_group_id, 2 as scheme_slot
                 FROM SAL_Employee_Mst E
                 LEFT JOIN SAL_Salutation_Mst S ON E.fK_Salutation_ID = S.PK_Salutation_ID
+                LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
+                LEFT JOIN DDO_Mst PDDO ON E.postingddo = PDDO.pk_ddoid
                 LEFT JOIN Sal_ControllingOffice_Mst C ON E.fk_controllingid = C.pk_Controllid
                 LEFT JOIN Sal_ControllingOffice_Mst PC ON E.fk_postedcontrollingid = PC.pk_Controllid
                 LEFT JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
@@ -1464,6 +1479,7 @@ class EmployeeModel:
                 LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
                 LEFT JOIN Acct_HeadCode A2 ON E.fk_anc_child = A2.pk_anc
                 {base_cond}
+                  AND EXISTS (SELECT 1 FROM SAL_EmployeeHead_Details SH WHERE SH.fk_empid = E.pk_empid AND SH.fk_anc = E.fk_anc_child)
             """
             params = emp_params + emp_params + row_params
         else:
@@ -1705,7 +1721,7 @@ class DesignationCategoryModel:
                    ISNULL(OrderNo, 0) as order_no,
                    CAST(ISNULL(usingrecruitment, 0) AS INT) as usingrecruitment
             FROM SAL_DesignationCat_Mst
-            ORDER BY ISNULL(OrderNo, 9999), description
+            ORDER BY pk_desgcat ASC
         """)
 
     @staticmethod

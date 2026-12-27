@@ -41,7 +41,7 @@ class EstablishmentExtModel:
             SELECT pk_id, question, displayorder,
                    CONVERT(varchar, InsertDate, 103) as ins_date
             FROM sal_checklist_mst
-            ORDER BY displayorder ASC, pk_id ASC
+            ORDER BY pk_id ASC
         """)
 
     @staticmethod
@@ -373,13 +373,19 @@ class EstablishmentExtModel:
     @staticmethod
     def get_all_sar_officers():
         """Return all university employees for Reporting / Review / Accepting Officer dropdowns (matches live)."""
-        return DB.fetch_all("""
-            SELECT pk_empid AS id,
-                   LTRIM(RTRIM(ISNULL(empname, ''))) + ' | ' + LTRIM(RTRIM(ISNULL(empcode, ''))) AS name
-            FROM SAL_Employee_Mst
-            WHERE ISNULL(LTRIM(RTRIM(empname)), '') <> ''
-            ORDER BY empname ASC, empcode ASC
-        """)
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache,
+            ('estt_all_sar_officers',),
+            300.0,
+            lambda: DB.fetch_all("""
+                SELECT pk_empid AS id,
+                       LTRIM(RTRIM(ISNULL(empname, ''))) + ' | ' + LTRIM(RTRIM(ISNULL(empcode, ''))) AS name
+                FROM SAL_Employee_Mst
+                WHERE ISNULL(LTRIM(RTRIM(empname)), '') <> ''
+                ORDER BY empname ASC, empcode ASC
+            """),
+        )
 
     @staticmethod
     def get_sar_employees(ddo_id=None, fin_id=None, cat_id=None, search=None, page=1, per_page=10):
@@ -556,18 +562,24 @@ class EstablishmentExtModel:
     # ==========================================================================
     @staticmethod
     def get_checklist_lookups():
-        return {
-            'controlling_offices': DB.fetch_all("SELECT pk_Controllid as id, description as name FROM Sal_ControllingOffice_Mst ORDER BY description"),
-            'ddos': DB.fetch_all("SELECT pk_ddoid as id, Description as name FROM DDO_Mst ORDER BY Description"),
-            'departments': DB.fetch_all("SELECT pk_deptid as id, description as name FROM Department_Mst ORDER BY description"),
-            'designations': DB.fetch_all("SELECT pk_desgid as id, designation as name FROM SAL_Designation_Mst ORDER BY designation"),
-            'employees': DB.fetch_all("""
-                SELECT pk_empid as id,
-                       LTRIM(RTRIM(ISNULL(empcode, ''))) + ' || ' + LTRIM(RTRIM(ISNULL(empname, ''))) as name
-                FROM SAL_Employee_Mst
-                ORDER BY LTRIM(RTRIM(empname)) ASC, empcode ASC
-            """),
-        }
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache,
+            ('estt_checklist_lookups',),
+            300.0,
+            lambda: {
+                'controlling_offices': DB.fetch_all("SELECT pk_Controllid as id, description as name FROM Sal_ControllingOffice_Mst ORDER BY description"),
+                'ddos': DB.fetch_all("SELECT pk_ddoid as id, Description as name FROM DDO_Mst ORDER BY Description"),
+                'departments': DB.fetch_all("SELECT pk_deptid as id, description as name FROM Department_Mst ORDER BY description"),
+                'designations': DB.fetch_all("SELECT pk_desgid as id, designation as name FROM SAL_Designation_Mst ORDER BY designation"),
+                'employees': DB.fetch_all("""
+                    SELECT pk_empid as id,
+                           LTRIM(RTRIM(ISNULL(empcode, ''))) + ' || ' + LTRIM(RTRIM(ISNULL(empname, ''))) as name
+                    FROM SAL_Employee_Mst
+                    ORDER BY LTRIM(RTRIM(empname)) ASC, empcode ASC
+                """),
+            },
+        )
 
     @staticmethod
     def search_checklist_employees(q='', ctrl_id='', ddo_id='', dept_id='', desg_id=''):
@@ -735,22 +747,28 @@ class EstablishmentExtModel:
     # ==========================================================================
     @staticmethod
     def get_report_lookups():
-        return {
-            'controlling_offices': DB.fetch_all("SELECT pk_Controllid as id, description as name FROM Sal_ControllingOffice_Mst ORDER BY description"),
-            'ddos': DB.fetch_all("""
-                SELECT pk_ddoid as id,
-                       CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(Code, ''))), '') IS NOT NULL
-                            THEN '[ ' + LTRIM(RTRIM(Code)) + ' ] ' + Description
-                            ELSE Description END as name
-                FROM DDO_Mst
-                ORDER BY CASE WHEN ISNUMERIC(Code) = 1 THEN CAST(Code AS int) ELSE 999999 END, Description
-            """),
-            'locations': DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname"),
-            'departments': DB.fetch_all("SELECT pk_deptid as id, description as name FROM Department_Mst ORDER BY description"),
-            'designations': DB.fetch_all("SELECT pk_desgid as id, designation as name FROM SAL_Designation_Mst ORDER BY designation"),
-            'natures': DB.fetch_all("SELECT pk_natureid as id, nature as name FROM SAL_Nature_Mst ORDER BY nature"),
-            'cities': DB.fetch_all("SELECT pk_cityid as id, cityname as name FROM SAL_City_Mst ORDER BY cityname"),
-        }
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache,
+            ('estt_report_lookups',),
+            300.0,
+            lambda: {
+                'controlling_offices': DB.fetch_all("SELECT pk_Controllid as id, description as name FROM Sal_ControllingOffice_Mst ORDER BY description"),
+                'ddos': DB.fetch_all("""
+                    SELECT pk_ddoid as id,
+                           CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(Code, ''))), '') IS NOT NULL
+                                THEN '[ ' + LTRIM(RTRIM(Code)) + ' ] ' + Description
+                                ELSE Description END as name
+                    FROM DDO_Mst
+                    ORDER BY CASE WHEN ISNUMERIC(Code) = 1 THEN CAST(Code AS int) ELSE 999999 END, Description
+                """),
+                'locations': DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname"),
+                'departments': DB.fetch_all("SELECT pk_deptid as id, description as name FROM Department_Mst ORDER BY description"),
+                'designations': DB.fetch_all("SELECT pk_desgid as id, designation as name FROM SAL_Designation_Mst ORDER BY designation"),
+                'natures': DB.fetch_all("SELECT pk_natureid as id, nature as name FROM SAL_Nature_Mst ORDER BY nature"),
+                'cities': DB.fetch_all("SELECT pk_cityid as id, cityname as name FROM SAL_City_Mst ORDER BY cityname"),
+            },
+        )
 
     @staticmethod
     def search_service_book_employees(filters):

@@ -338,8 +338,8 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
                 flash("SAR Employee Master saved successfully.", "success")
             except ValueError as ve:
                 flash(str(ve), "warning")
-            except Exception as ex:
-                flash(f"Unable to save SAR Employee mapping: {str(ex)}", "danger")
+            except Exception:
+                flash("Unable to save SAR Employee mapping.", "danger")
             return redirect(url_for('establishment.sar_employee_master', ddo_id=redir_ddo, fin_id=redir_fin, cat_id=redir_cat))
 
         ddos = DB.fetch_all("""
@@ -471,8 +471,8 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
                 flash("Record Saved Successfully.", "success")
             except ValueError as ve:
                 flash(str(ve), "warning")
-            except Exception as ex:
-                flash(f"Unable to save employee checklist: {str(ex)}", "danger")
+            except Exception:
+                flash("Unable to save employee checklist.", "danger")
             return redirect(url_for('establishment.checklist_details', emp_id=emp_id, view=1, q=q_filter))
 
         view_clicked = (request.args.get('view') == '1') and bool(emp_id)
@@ -524,7 +524,8 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
                 buf = generate_service_book_pdf(sb)
                 resp = make_response(buf.getvalue())
                 resp.headers['Content-Type'] = 'application/pdf'
-                resp.headers['Content-Disposition'] = f'inline; filename="ServiceBook_{view_emp_id}.pdf"'
+                sb_fname = safe_filename(f"ServiceBook_{view_emp_id}.pdf", default="ServiceBook.pdf", ext=".pdf")
+                resp.headers['Content-Disposition'] = f'inline; filename="{sb_fname}"'
                 return resp
             return render_template('establishment/report_service_book_view.html', sb=sb, view_emp_id=view_emp_id, perm=perm)
 
@@ -1054,8 +1055,8 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
                         if counts['loans']: parts.append(f"{counts['loans']} Loan")
                         if counts['verifications']: parts.append(f"{counts['verifications']} Service Verification")
                         flash(f"Successfully synced {total} record(s) into Establishment Service Book tables: {', '.join(parts)}.", 'success')
-                except Exception as e:
-                    flash(f'Error syncing Service Book records: {str(e)}', 'danger')
+                except Exception:
+                    flash('Error syncing Service Book records. Please verify the entered values and try again.', 'danger')
                 return redirect(url_for('establishment.service_book_sync', emp_id=target_emp_id))
 
         data = ServiceBookSyncModel.fetch_all_for_employee(emp_id) if emp_id else None
