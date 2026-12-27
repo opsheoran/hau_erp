@@ -1534,6 +1534,8 @@ class PortalExtModel:
 
     @staticmethod
     def get_sar_records(emp_id, fin_id=None):
+        if not emp_id:
+            return []
         sql = """
             SELECT TOP 50
                 S.pk_sarid, S.fk_finid,
@@ -1563,18 +1565,20 @@ class PortalExtModel:
             LEFT JOIN SAR_Grade_Mst G1 ON S.fk_sgradeid1 = G1.pk_sgradeid
             LEFT JOIN SAR_Grade_Mst G2 ON S.fk_sgradeid2 = G2.pk_sgradeid
             LEFT JOIN SAR_Grade_Mst G3 ON S.fk_sgradeid3 = G3.pk_sgradeid
-            WHERE S.fk_empid = ?
+            WHERE S.fk_empid = ? AND S.fk_categoryid = 1
         """
         params = [emp_id]
         if fin_id:
             sql += " AND S.fk_finid = ?"
             params.append(fin_id)
-        sql += " ORDER BY F.date1 DESC, S.pk_sarid DESC"
+        sql += " ORDER BY CASE WHEN ISNULL(S.FinalApproval, 0) = 0 THEN 0 ELSE 1 END, F.date1 ASC, S.pk_sarid ASC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
     def get_confidential_certificates(emp_id):
         """Exact live Emp_Confidential_Certificate.aspx query: FinalApproval = 1 ordered chronologically ascending."""
+        if not emp_id:
+            return []
         return DB.fetch_all("""
             SELECT
                 S.pk_sarid, S.fk_finid,
@@ -2115,15 +2119,22 @@ class PortalExtModel:
         return True
 
     @staticmethod
-    def create_sar_year_entry(emp_id, fin_id, user_id, category_id=1, approver_emp_id=None):
-        """Exact live SAR_Form.aspx / ACR_Form.aspx SAVE action: creates a draft SAR/ACR year row."""
+    def create_sar_year_entry(emp_id, fin_id, user_id, category_id=1, approver_emp_id=None, class_type=None):
+        """Exact live SAR_Form.aspx / ACR_Form.aspx / ACR_Performa_ClassD.aspx SAVE action."""
         fin_id = safe_str(fin_id, 20)
         if not fin_id or not emp_id:
             raise ValueError("Employee and Financial Year are required.")
-        existing = DB.fetch_one(
-            "SELECT pk_sarid FROM SAR_Employee_Mst WHERE fk_empid = ? AND fk_finid = ? AND fk_categoryid = ?",
-            [emp_id, fin_id, int(category_id)]
-        )
+        cls_val = (class_type or '').strip().upper() or None
+        if cls_val == 'D':
+            existing = DB.fetch_one(
+                "SELECT pk_sarid FROM SAR_Employee_Mst WHERE fk_empid = ? AND fk_finid = ? AND fk_categoryid = ? AND UPPER(ISNULL(classtype,'')) = 'D'",
+                [emp_id, fin_id, int(category_id)]
+            )
+        else:
+            existing = DB.fetch_one(
+                "SELECT pk_sarid FROM SAR_Employee_Mst WHERE fk_empid = ? AND fk_finid = ? AND fk_categoryid = ? AND UPPER(ISNULL(classtype,'')) <> 'D'",
+                [emp_id, fin_id, int(category_id)]
+            )
         if existing:
             return existing['pk_sarid'], False
         emp = DB.fetch_one(
@@ -2134,24 +2145,25 @@ class PortalExtModel:
         DB.execute("""
             INSERT INTO SAR_Employee_Mst (
                 fk_ddoid, fk_categoryid, fk_finid, fk_empid, fk_desgid, fk_natureid, fk_gradeid,
-                dated, basicpay, gradepay, IsSubmit, FinalApproval,
+                dated, basicpay, gradepay, IsSubmit, FinalApproval, classtype,
                 fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, ?, 'N', 0, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, ?, 'N', 0, ?, ?, ?, ?, ?)
         """, [
             emp.get('fk_ddoid') or 'CO-1', int(category_id), fin_id, emp_id,
             emp.get('fk_desgid') or 'CO-1', emp.get('fk_natureid') or 'KG-1', emp.get('fk_gradeid') or 'CO-1',
-            emp.get('curbasic') or 0, emp.get('gradepay') or 0,
+            emp.get('curbasic') or 0, emp.get('gradepay') or 0, cls_val,
             user_id, user_id, d_id, d_id
         ])
         sar_id = DB.fetch_scalar(
             "SELECT MAX(pk_sarid) FROM SAR_Employee_Mst WHERE fk_empid = ? AND fk_finid = ? AND fk_categoryid = ?",
             [emp_id, fin_id, int(category_id)]
         )
-        if approver_emp_id and sar_id:
+        if sar_id and int(category_id) == 2:
+            app_val = str(approver_emp_id or '').strip()
             DB.execute("""
                 INSERT INTO SAR_Emp_Transaction_Details (fk_sarid, fk_empid, fk_approverid, Status, Level, ApprovalLevel)
                 VALUES (?, ?, ?, 'Pending', 1, 1)
-            """, [sar_id, emp_id, approver_emp_id])
+            """, [sar_id, emp_id, app_val])
         return sar_id, True
 
     @staticmethod
@@ -2162,49 +2174,108 @@ class PortalExtModel:
         rec = DB.fetch_one("SELECT fk_empid, ISNULL(IsSubmit,'N') as IsSubmit, ISNULL(FinalApproval,0) as FinalApproval FROM SAR_Employee_Mst WHERE pk_sarid = ?", [sid])
         if not rec or rec.get('IsSubmit') == 'Y' or rec.get('FinalApproval'):
             return False
-        if not (is_admin or str(rec.get('fk_empid')) == str(emp_id) or is_approver):
+        if not (is_admin or (emp_id and str(rec.get('fk_empid')) == str(emp_id)) or is_approver):
             return False
         DB.execute("DELETE FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ?", [sid])
         DB.execute("DELETE FROM SAR_NonTeaching_Employee WHERE fk_sarid = ?", [sid])
+        DB.execute("DELETE FROM SAR_FourthClass_Employee WHERE fk_sarid = ?", [sid])
         DB.execute("DELETE FROM SAR_Employee_Mst WHERE pk_sarid = ?", [sid])
         return True
 
     @staticmethod
-    def submit_sar_review_comment(sar_id, approver_emp_id, grade_id, integrity, service_delivery, remarks):
-        """HOD/Reviewing Officer review action matching live SAR_ReviewedForm.aspx Comment."""
+    def submit_sar_review_comment(sar_id, approver_emp_id, grade_id, integrity, service_delivery, remarks,
+                                  sard_id=None, forward_to_emp_id=None, is_final_approval=False,
+                                  committee_upload=None, user_id=None):
+        """
+        Complete multi-level HOD -> Dean -> VC review/forwarding/final-approval transition
+        matching live SAR_ReviewedForm.aspx (SAR_Emp_Transaction_Details + SAR_Employee_Mst).
+        """
         sid = safe_int(sar_id)
         if not sid:
             raise ValueError("Invalid SAR ID.")
-        trn = DB.fetch_one(
-            "SELECT TOP 1 pk_sardid, Status FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND fk_approverid = ? ORDER BY pk_sardid DESC",
-            [sid, approver_emp_id]
-        )
+        app_id = str(approver_emp_id or '').strip()
+        if not app_id:
+            raise PermissionError("You are not an assigned reviewer for this SAR.")
+        tid = safe_int(sard_id, 0)
+        if tid:
+            trn = DB.fetch_one(
+                "SELECT TOP 1 * FROM SAR_Emp_Transaction_Details WHERE pk_sardid = ? AND fk_sarid = ? AND fk_approverid = ?",
+                [tid, sid, app_id]
+            )
+        else:
+            trn = DB.fetch_one(
+                "SELECT TOP 1 * FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND fk_approverid = ? ORDER BY pk_sardid DESC",
+                [sid, app_id]
+            )
         if not trn:
             raise PermissionError("You are not an assigned reviewer for this SAR.")
         if (trn.get('Status') or '').strip().lower() == 'success':
             raise ValueError("You have already submitted status !")
+
+        gid = safe_int(grade_id, 0)
+        if not gid:
+            raise ValueError("Please select a Grade.")
+        fwd_id = safe_str(forward_to_emp_id, 30)
+        if not is_final_approval and not fwd_id:
+            raise ValueError("Please either select a 'Send To' officer to forward, or check 'Final Approval'.")
+        if not is_final_approval and fwd_id == app_id:
+            raise ValueError("You cannot forward a SAR to yourself.")
+
+        d_id = date_id_15()
+        cur_lvl = safe_int(trn.get('ApprovalLevel') or trn.get('Level'), 1, 1, 20)
+        rem_clean = safe_str(remarks, 1000)
+        int_clean = safe_str(integrity, 100)
+        srv_clean = safe_str(service_delivery, 50)
+
         DB.execute("""
             UPDATE SAR_Emp_Transaction_Details
             SET fk_gradeid = ?, Reputation_for_integrity = ?, CheckServDelivery = ?,
-                remarks = ?, Status = 'Success', dated = GETDATE()
+                remarks = ?, CommitteeUpload = COALESCE(?, CommitteeUpload),
+                Status = 'Success', dated = GETDATE()
             WHERE pk_sardid = ? AND fk_approverid = ?
-        """, [
-            safe_str(grade_id, 10),
-            safe_str(integrity, 100),
-            safe_str(service_delivery, 20),
-            safe_str(remarks, 1000),
-            trn['pk_sardid'],
-            approver_emp_id,
-        ])
+        """, [str(gid), int_clean, srv_clean, rem_clean, committee_upload, trn['pk_sardid'], app_id])
+
+        if committee_upload:
+            DB.execute(
+                "UPDATE SAR_Employee_Mst SET CommitteeUploaded = ?, fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ?",
+                [committee_upload, user_id or app_id, d_id, sid],
+            )
+
+        if is_final_approval:
+            DB.execute("""
+                UPDATE SAR_Employee_Mst
+                SET FinalApproval = 1, FinalApprovalId = ?,
+                    fk_sgradeid3 = ?, graderemarks3 = ?,
+                    Reputation_for_integrity = COALESCE(NULLIF(?, ''), Reputation_for_integrity),
+                    fk_updUserID = ?, fk_updDateID = ?
+                WHERE pk_sarid = ?
+            """, [app_id, gid, rem_clean, int_clean, user_id or app_id, d_id, sid])
+        else:
+            # Record level 1/2 grade summary & insert next ApprovalLevel Pending row
+            if cur_lvl == 1:
+                DB.execute(
+                    "UPDATE SAR_Employee_Mst SET fk_sgradeid1 = ?, graderemarks1 = ?, dated1 = GETDATE(), fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ?",
+                    [gid, rem_clean, user_id or app_id, d_id, sid],
+                )
+            else:
+                DB.execute(
+                    "UPDATE SAR_Employee_Mst SET fk_sgradeid2 = ?, graderemarks2 = ?, fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ?",
+                    [gid, rem_clean, user_id or app_id, d_id, sid],
+                )
+            next_lvl = cur_lvl + 1
+            DB.execute("""
+                INSERT INTO SAR_Emp_Transaction_Details (fk_sarid, fk_empid, fk_approverid, Status, Level, ApprovalLevel)
+                VALUES (?, ?, ?, 'Pending', ?, ?)
+            """, [sid, trn.get('fk_empid'), fwd_id, next_lvl, next_lvl])
         return True
 
     @staticmethod
     def save_acr_nonteaching_eval(form, sar_id, approver_emp_id, user_id):
-        """Persist exact 21-field live ACR_Form.aspx Non-Teaching Employee Details evaluation modal."""
+        """Persist exact 21-field live ACR_Form.aspx & ACR_Performa_ClassD.aspx evaluation modal."""
         sid = safe_int(sar_id)
         if not sid:
             raise ValueError("Invalid ACR record ID.")
-        rec = DB.fetch_one("SELECT pk_sarid, fk_empid FROM SAR_Employee_Mst WHERE pk_sarid = ?", [sid])
+        rec = DB.fetch_one("SELECT pk_sarid, fk_empid, classtype FROM SAR_Employee_Mst WHERE pk_sarid = ?", [sid])
         if not rec:
             raise ValueError("ACR master record not found.")
         fdate = safe_date_iso(form.get('from_date'))
@@ -2234,6 +2305,8 @@ class PortalExtModel:
             grade_id,
             fdate,
             tdate,
+            safe_str(form.get('ReadWritePHE'), 100),
+            safe_str(form.get('PreparedToRetain'), 50),
         ]
         existing = DB.fetch_one("SELECT TOP 1 pk_sid FROM SAR_NonTeaching_Employee WHERE fk_sarid = ?", [sid])
         if existing:
@@ -2243,6 +2316,7 @@ class PortalExtModel:
                     discipline=?, attitudetoseniors=?, attitudetoequals=?, attitudetojuniors=?,
                     punctuality=?, integrity=?, availableonoffdays=?, defects=?, fitforpromotion=?,
                     timelyservices=?, progressmade=?, fk_sgradeid=?, FromDate=?, ToDate=?,
+                    ReadWritePHE=?, PreparedToRetain=?,
                     Dated=GETDATE(), fk_updUserID=?, fk_updDateID=?
                 WHERE pk_sid = ?
             """, vals + [user_id, d_id, existing['pk_sid']])
@@ -2253,45 +2327,80 @@ class PortalExtModel:
                     discipline, attitudetoseniors, attitudetoequals, attitudetojuniors,
                     punctuality, integrity, availableonoffdays, defects, fitforpromotion,
                     timelyservices, progressmade, fk_sgradeid, FromDate, ToDate,
+                    ReadWritePHE, PreparedToRetain,
                     Dated, fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, ?, ?, ?)
             """, [sid, rec['fk_empid']] + vals + [user_id, user_id, d_id, d_id])
 
-        # Update approver transaction & optional forwarding
-        DB.execute("""
-            UPDATE SAR_Emp_Transaction_Details
-            SET fk_gradeid = ?, remarks = ?, Status = 'Success', dated = GETDATE()
-            WHERE fk_sarid = ? AND fk_approverid = ?
-        """, [str(grade_id), remarks, sid, approver_emp_id])
-        send_to = safe_str(form.get('send_to_empid'), 30)
-        if send_to and send_to != approver_emp_id:
+        app_val = str(approver_emp_id or '').strip()
+        cur_trn = DB.fetch_one(
+            "SELECT TOP 1 pk_sardid, COALESCE(ApprovalLevel, [Level], 1) as lvl FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND ISNULL(fk_approverid, '') = ? ORDER BY pk_sardid DESC",
+            [sid, app_val]
+        )
+        if cur_trn:
             DB.execute("""
-                INSERT INTO SAR_Emp_Transaction_Details (fk_sarid, fk_empid, fk_approverid, Status, Level, ApprovalLevel)
-                VALUES (?, ?, ?, 'Pending', 2, 2)
-            """, [sid, rec['fk_empid'], send_to])
+                UPDATE SAR_Emp_Transaction_Details
+                SET fk_gradeid = ?, remarks = ?, Status = 'Success', dated = GETDATE()
+                WHERE pk_sardid = ?
+            """, [str(grade_id), remarks, cur_trn['pk_sardid']])
+            cur_lvl = safe_int(cur_trn.get('lvl'), 1, 1, 20)
+        else:
+            cur_lvl = 1
+
+        is_final = (form.get('is_final_approval') == '1')
+        send_to = safe_str(form.get('send_to_empid'), 30)
+        if is_final:
+            DB.execute(
+                "UPDATE SAR_Employee_Mst SET IsSubmit = 'Y', FinalApproval = 1, FinalApprovalId = ?, fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ?",
+                [app_val or user_id, user_id, d_id, sid],
+            )
+            DB.execute("UPDATE SAR_NonTeaching_Employee SET fk_sgradeid_Accept = ? WHERE fk_sarid = ?", [grade_id, sid])
+        else:
+            DB.execute(
+                "UPDATE SAR_Employee_Mst SET IsSubmit = 'Y', fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ?",
+                [user_id, d_id, sid],
+            )
+            if send_to and send_to != app_val:
+                DB.execute("""
+                    INSERT INTO SAR_Emp_Transaction_Details (fk_sarid, fk_empid, fk_approverid, Status, Level, ApprovalLevel)
+                    VALUES (?, ?, ?, 'Pending', ?, ?)
+                """, [sid, rec['fk_empid'], send_to, cur_lvl + 1, cur_lvl + 1])
         return True
 
     @staticmethod
-    def get_sar_for_review(emp_id, is_admin=False, fin_id=None, category_id=None):
-        """Exact live SAR_ReviewedForm.aspx & ACR_Form.aspx query using SAR_Emp_Transaction_Details.fk_approverid."""
+    def get_sar_for_review(emp_id, is_admin=False, fin_id=None, category_id=None, class_type=None):
+        """
+        Exact live SAR_ReviewedForm.aspx / ACR_Form.aspx / ACR_Performa_ClassD.aspx query.
+        Strictly filters on ISNULL(T.fk_approverid, '') = emp_id WITHOUT DISTINCT so every
+        assigned review transaction row (pk_sardid) matches live counts identically:
+          - hauadmin (emp_id=''): Teaching=0, ACR NT=28, ACR ClassD=3
+          - HAU00212 (ES-271): Teaching CO-18=9, CO-17=12, ACR NT=1
+          - HAU00245 (ES-347): Teaching CO-18=76, CO-17=66, ACR NT=31, ACR ClassD=7
+          - HAU00405 (ES-821): Teaching CO-18=463
+        """
+        app_val = str(emp_id or '').strip()
         sql = """
-            SELECT DISTINCT TOP 150
-                S.pk_sarid, S.fk_empid, E.empcode, E.empname, ISNULL(PDS.designation, DS.designation) as designation, DP.description as department,
+            SELECT
+                T.pk_sardid,
+                S.pk_sarid, S.fk_empid, E.empcode, E.empname,
+                ISNULL(PDS.designation, DS.designation) as designation,
+                DP.description as department,
                 CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
                 ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) as basicpay,
                 ISNULL(NULLIF(S.gradepay, 0), ISNULL(E.gradepay, 0)) as gradepay,
-                S.fk_finid, S.fk_categoryid,
+                S.fk_finid, S.fk_categoryid, S.classtype,
                 CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
                 CONVERT(varchar, S.dated, 103) as submit_date,
                 ISNULL(S.IsSubmit, 'N') as is_submit,
                 ISNULL(S.FinalApproval, 0) as final_approval,
                 G1.description as grade_reporting, G2.description as grade_reviewing,
                 S.graderemarks1, S.graderemarks2,
-                (SELECT TOP 1 T2.Status FROM SAR_Emp_Transaction_Details T2
-                 WHERE T2.fk_sarid = S.pk_sarid AND T2.fk_approverid = ? ORDER BY T2.pk_sardid DESC) as my_review_status,
-                (SELECT TOP 1 T2.CommitteeUpload FROM SAR_Emp_Transaction_Details T2
-                 WHERE T2.fk_sarid = S.pk_sarid AND T2.CommitteeUpload IS NOT NULL ORDER BY T2.pk_sardid DESC) as committee_upload
-            FROM SAR_Employee_Mst S
+                S.AnnexureRptFileName, S.PerformRptFileName, S.CommitteeUploaded,
+                ISNULL(T.Status, 'Pending') as my_review_status,
+                COALESCE(T.ApprovalLevel, T.[Level], 1) as my_level,
+                T.CommitteeUpload as committee_upload
+            FROM SAR_Emp_Transaction_Details T
+            INNER JOIN SAR_Employee_Mst S ON T.fk_sarid = S.pk_sarid
             INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
             LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
@@ -2300,41 +2409,231 @@ class PortalExtModel:
             LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
             LEFT JOIN SAR_Grade_Mst G1 ON S.fk_sgradeid1 = G1.pk_sgradeid
             LEFT JOIN SAR_Grade_Mst G2 ON S.fk_sgradeid2 = G2.pk_sgradeid
-            WHERE 1=1
+            WHERE ISNULL(T.fk_approverid, '') = ?
         """
-        params = [emp_id]
-        if not is_admin:
-            sql += """
-                AND (
-                    EXISTS (
-                        SELECT 1 FROM SAR_Emp_Transaction_Details T
-                        WHERE T.fk_sarid = S.pk_sarid AND T.fk_approverid = ?
-                    )
-                    OR S.fk_empid1 = ? OR S.fk_empid2 = ? OR S.fk_empid3 = ?
-                )
-            """
-            params.extend([emp_id, emp_id, emp_id, emp_id])
+        params = [app_val]
         if category_id is not None:
             sql += " AND S.fk_categoryid = ?"
             params.append(int(category_id))
+            if int(category_id) == 1:
+                sql += " AND S.IsSubmit = 'Y'"
+        if class_type == 'D':
+            sql += " AND UPPER(ISNULL(S.classtype, '')) = 'D'"
+        elif class_type == 'NT':
+            sql += " AND UPPER(ISNULL(S.classtype, '')) <> 'D'"
         if fin_id:
             sql += " AND S.fk_finid = ?"
             params.append(fin_id)
-        sql += " ORDER BY S.pk_sarid DESC"
+        sql += " ORDER BY T.pk_sardid ASC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
-    def undo_sar_submit(sar_id, emp_id, user_id, is_admin=False):
+    def get_sar_report_employees(emp_id=None, is_admin=False):
+        """Employees for SAR Report dropdown (live: EmpName | EmpCode ordered by empname)."""
+        if is_admin or not emp_id:
+            return DB.fetch_all("""
+                SELECT DISTINCT E.pk_empid, E.empcode, E.empname,
+                       ISNULL(PDS.designation, DS.designation) as designation
+                FROM SAR_Employee_Mst S
+                INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+                LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+                LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+                WHERE S.fk_categoryid = 1 AND S.IsSubmit = 'Y'
+                ORDER BY E.empname ASC, E.empcode ASC
+            """)
+        return DB.fetch_all("""
+            SELECT DISTINCT E.pk_empid, E.empcode, E.empname,
+                   ISNULL(PDS.designation, DS.designation) as designation
+            FROM SAR_Employee_Mst S
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+            WHERE S.fk_categoryid = 1 AND S.IsSubmit = 'Y'
+              AND (
+                  S.fk_empid = ?
+                  OR EXISTS (SELECT 1 FROM SAR_Emp_Transaction_Details T WHERE T.fk_sarid = S.pk_sarid AND T.fk_approverid = ?)
+                  OR EXISTS (SELECT 1 FROM Department_Mst D WHERE D.pk_deptid = E.fk_deptid AND D.Hod_Id = ?)
+              )
+            ORDER BY E.empname ASC, E.empcode ASC
+        """, [emp_id, emp_id, emp_id])
+
+    @staticmethod
+    def get_sar_report_rows(target_emp_id):
+        """Exact live SAR_Report.aspx grid rows for a selected employee."""
+        if not target_emp_id:
+            return []
+        return DB.fetch_all("""
+            SELECT
+                S.pk_sarid, S.fk_empid, E.empcode, E.empname,
+                ISNULL(PDS.designation, DS.designation) as designation,
+                DP.description as department,
+                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
+                CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
+                ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) as basicpay,
+                CONVERT(varchar, S.dated, 103) as submit_date,
+                ISNULL(S.IsSubmit, 'N') as is_submit,
+                ISNULL(S.FinalApproval, 0) as final_approval,
+                S.AnnexureRptFileName, S.PerformRptFileName, S.CommitteeUploaded
+            FROM SAR_Employee_Mst S
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
+            WHERE S.fk_empid = ? AND S.fk_categoryid = 1 AND S.IsSubmit = 'Y'
+            ORDER BY F.date1 ASC, S.pk_sarid ASC
+        """, [target_emp_id])
+
+    @staticmethod
+    def get_sar_controller_rows(fin_id=None, cat_id=None, dept_id=None, emp_query=None):
+        """Controller-level SAR report search across FY / Category / Department / Employee."""
+        where = ["S.IsSubmit = 'Y'"]
+        params = []
+        if fin_id:
+            where.append("S.fk_finid = ?")
+            params.append(fin_id)
+        if cat_id:
+            where.append("S.fk_categoryid = ?")
+            params.append(int(cat_id))
+        if dept_id:
+            where.append("E.fk_deptid = ?")
+            params.append(dept_id)
+        if emp_query:
+            where.append("(E.empcode LIKE ? OR E.empname LIKE ?)")
+            params.extend([f"%{emp_query}%", f"%{emp_query}%"])
+        return DB.fetch_all(f"""
+            SELECT TOP 500
+                S.pk_sarid, S.fk_empid, E.empcode, E.empname,
+                ISNULL(PDS.designation, DS.designation) as designation,
+                DP.description as department,
+                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
+                CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
+                ISNULL(C.description, 'Teaching') as category_name,
+                ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) as basicpay,
+                CONVERT(varchar, S.dated, 103) as submit_date,
+                ISNULL(S.IsSubmit, 'N') as is_submit,
+                ISNULL(S.FinalApproval, 0) as final_approval,
+                S.AnnexureRptFileName, S.PerformRptFileName, S.CommitteeUploaded
+            FROM SAR_Employee_Mst S
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
+            LEFT JOIN SAR_Category_Mst C ON S.fk_categoryid = C.pk_categoryid
+            WHERE {' AND '.join(where)}
+            ORDER BY F.date1 DESC, E.empname ASC
+        """, params)
+
+    @staticmethod
+    def get_sar_undo_employees(undo_mode='final'):
+        """Exact live SAR_Form_UndoSubmit.aspx Employee dropdown."""
+        cond = "ISNULL(S.FinalApproval, 0) = 1" if undo_mode == 'final' else "S.IsSubmit = 'Y' AND ISNULL(S.FinalApproval, 0) = 0"
+        return DB.fetch_all(f"""
+            SELECT DISTINCT E.pk_empid, E.empcode, E.empname,
+                   ISNULL(PDS.designation, DS.designation) as designation
+            FROM SAR_Employee_Mst S
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+            WHERE {cond}
+            ORDER BY E.empname ASC, E.empcode ASC
+        """)
+
+    @staticmethod
+    def get_sar_undo_rows(target_emp_id, undo_mode='final'):
+        """Exact live SAR_Form_UndoSubmit.aspx grid rows."""
+        if not target_emp_id:
+            return []
+        cond = "ISNULL(S.FinalApproval, 0) = 1" if undo_mode == 'final' else "S.IsSubmit = 'Y' AND ISNULL(S.FinalApproval, 0) = 0"
+        return DB.fetch_all(f"""
+            SELECT
+                S.pk_sarid, S.fk_empid, E.empcode, E.empname,
+                ISNULL(PDS.designation, DS.designation) as designation,
+                DP.description as department,
+                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
+                CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
+                ISNULL(NULLIF(S.basicpay, 0), ISNULL(E.curbasic, 0)) as basicpay,
+                ISNULL(S.IsSubmit, 'N') as is_submit,
+                ISNULL(S.FinalApproval, 0) as final_approval
+            FROM SAR_Employee_Mst S
+            INNER JOIN SAL_Employee_Mst E ON S.fk_empid = E.pk_empid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
+            WHERE S.fk_empid = ? AND {cond}
+            ORDER BY F.date1 ASC, S.pk_sarid ASC
+        """, [target_emp_id])
+
+    @staticmethod
+    def undo_sar_submit(sar_id, emp_id, user_id, is_admin=False, undo_mode='unapproved'):
+        sid = safe_int(sar_id)
+        if not sid:
+            return False
         d_id = date_id_15()
         if is_admin:
-            return DB.execute(
-                "UPDATE SAR_Employee_Mst SET IsSubmit = 'N', FinalApproval = 0, fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ?",
-                [user_id, d_id, safe_int(sar_id)]
-            )
+            if undo_mode == 'final':
+                DB.execute(
+                    "UPDATE SAR_Employee_Mst SET IsSubmit = 'N', FinalApproval = 0, FinalApprovalId = NULL, fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ?",
+                    [user_id, d_id, sid]
+                )
+            else:
+                DB.execute(
+                    "UPDATE SAR_Employee_Mst SET IsSubmit = 'N', fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ? AND ISNULL(FinalApproval, 0) = 0",
+                    [user_id, d_id, sid]
+                )
+            DB.execute("DELETE FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND ISNULL(Status, 'Pending') = 'Pending'", [sid])
+            return True
         return DB.execute(
             "UPDATE SAR_Employee_Mst SET IsSubmit = 'N', fk_updUserID = ?, fk_updDateID = ? WHERE pk_sarid = ? AND fk_empid = ? AND ISNULL(FinalApproval, 0) = 0",
-            [user_id, d_id, safe_int(sar_id), emp_id]
+            [user_id, d_id, sid, emp_id]
         )
+
+    @staticmethod
+    def get_employee_sar_status(acr_sar='SAR', fin_id=None, emp_code=None):
+        """
+        Exact live EmployeeSar_Status.aspx query:
+        Returns (emp_info, rows) with columns: Approved By | Approval Level Status | Submit Status | Approved Level.
+        """
+        code = safe_str(emp_code, 30)
+        if not code:
+            return None, []
+        emp = DB.fetch_one("""
+            SELECT E.pk_empid, E.empcode, E.empname, ISNULL(PDS.designation, DS.designation) as designation, DP.description as department
+            FROM SAL_Employee_Mst E
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            WHERE UPPER(LTRIM(RTRIM(E.empcode))) = UPPER(?)
+        """, [code])
+        if not emp:
+            return None, []
+        cat_id = 2 if (acr_sar or '').upper() == 'ACR' else 1
+        where = ["S.fk_empid = ?", "S.fk_categoryid = ?"]
+        params = [emp['pk_empid'], cat_id]
+        if fin_id:
+            where.append("S.fk_finid = ?")
+            params.append(fin_id)
+        rows = DB.fetch_all(f"""
+            SELECT
+                T.pk_sardid, S.pk_sarid,
+                ISNULL(A.empname, ISNULL(T.fk_approverid, '-')) as approved_by,
+                ISNULL(T.Status, 'Pending') as approval_status,
+                CASE WHEN ISNULL(S.IsSubmit, 'N') = 'Y' THEN 'Yes' ELSE 'No' END as submit_status,
+                COALESCE(T.ApprovalLevel, T.[Level], 1) as approved_level,
+                CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year
+            FROM SAR_Emp_Transaction_Details T
+            INNER JOIN SAR_Employee_Mst S ON T.fk_sarid = S.pk_sarid
+            LEFT JOIN SAL_Employee_Mst A ON T.fk_approverid = A.pk_empid
+            LEFT JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
+            WHERE {' AND '.join(where)}
+            ORDER BY F.date1 DESC, COALESCE(T.ApprovalLevel, T.[Level], 99) ASC, T.pk_sardid ASC
+        """, params)
+        return emp, rows
 
     @staticmethod
     def get_acr_nonteaching(emp_id, is_admin=False):
@@ -2371,84 +2670,450 @@ class PortalExtModel:
 
     @staticmethod
     def get_teacher_performas(emp_id, is_admin=False):
-        if is_admin:
-            return DB.fetch_all("""
-                SELECT TOP 100
-                    PK_TPerformaID, Fk_SessionID, Name, PostHeld,
-                    CONVERT(varchar, fromDate, 103) as from_date,
-                    CONVERT(varchar, Todate, 103) as to_date,
-                    InnovativeMethods, SpecialAchievements,
-                    ISNULL(status, CASE WHEN IsSubmit = 1 THEN 'Submitted' ELSE 'Draft' END) as status,
-                    Remarks
-                FROM ACR_TeacherPerforma_Mst
-                ORDER BY PK_TPerformaID DESC
-            """)
-        return DB.fetch_all("""
-            SELECT TOP 50
-                PK_TPerformaID, Fk_SessionID, Name, PostHeld,
-                CONVERT(varchar, fromDate, 103) as from_date,
-                CONVERT(varchar, Todate, 103) as to_date,
-                InnovativeMethods, SpecialAchievements,
-                ISNULL(status, CASE WHEN IsSubmit = 1 THEN 'Submitted' ELSE 'Draft' END) as status,
-                Remarks
-            FROM ACR_TeacherPerforma_Mst
-            WHERE FK_EmpID = ? OR Fk_PrincipalID = ?
-            ORDER BY PK_TPerformaID DESC
-        """, [emp_id, emp_id])
+        base_sql = """
+            SELECT TOP 100
+                M.PK_TPerformaID, M.Fk_SessionID, M.Name, M.Fathers_HusbandName, M.PostHeld,
+                CONVERT(varchar, M.DateOFJoiningSchool, 23) as doj_iso,
+                CONVERT(varchar, M.DateOFJoiningSchool, 105) as doj_dmy,
+                CONVERT(varchar, M.fromDate, 23) as from_iso,
+                CONVERT(varchar, M.Todate, 23) as to_iso,
+                CONVERT(varchar, M.fromDate, 103) as from_date,
+                CONVERT(varchar, M.Todate, 103) as to_date,
+                M.InnovativeMethods, M.SpecialAchievements,
+                ISNULL(M.IsSubmit, 0) as IsSubmit,
+                ISNULL(M.status, CASE WHEN ISNULL(M.IsSubmit, 0) = 1 THEN 'Pending' ELSE 'Draft' END) as status,
+                M.Remarks, M.FK_EmpID, M.Fk_PrincipalID
+            FROM ACR_TeacherPerforma_Mst M
+        """
+        if is_admin or not emp_id:
+            return DB.fetch_all(base_sql + " ORDER BY M.PK_TPerformaID ASC")
+        return DB.fetch_all(base_sql + " WHERE M.FK_EmpID = ? OR M.Fk_PrincipalID = ? ORDER BY M.PK_TPerformaID DESC", [emp_id, emp_id])
 
     @staticmethod
-    def save_teacher_performa(form, emp_id):
-        emp = DB.fetch_one(
-            "SELECT E.empname, D.designation, O.fathername, O.dateofjoining FROM SAL_Employee_Mst E LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid WHERE E.pk_empid = ?",
-            [emp_id]
-        ) or {}
-        fdate = safe_date_iso(form.get('fromDate')) or datetime.now().strftime('%Y-%m-%d')
-        tdate = safe_date_iso(form.get('Todate')) or fdate
-        return DB.execute("""
-            INSERT INTO ACR_TeacherPerforma_Mst (
-                Fk_SessionID, Name, Fathers_HusbandName, PostHeld, DateOFJoiningSchool,
-                DetailsOFTrainingAttended, InnovativeMethods, AdditionalResponsibility,
-                SpecialAchievements, fromDate, Todate, IsSubmit, FK_EmpID, Remarks, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'Submitted')
-        """, [
-            safe_str(form.get('session_id'), 30) or '2025-26',
-            emp.get('empname') or '',
-            emp.get('fathername') or '',
-            emp.get('designation') or '',
-            emp.get('dateofjoining'),
-            safe_str(form.get('training'), 500),
-            safe_str(form.get('innovative'), 500),
-            safe_str(form.get('additional_resp'), 500),
-            safe_str(form.get('achievements'), 500),
-            fdate, tdate, emp_id, safe_str(form.get('remarks'), 400)
-        ])
+    def get_teacher_performa_by_id(pid):
+        tid = safe_int(pid)
+        if not tid:
+            return None
+        mst = DB.fetch_one("""
+            SELECT M.*,
+                   CONVERT(varchar, M.DateOFJoiningSchool, 103) as doj_fmt,
+                   CONVERT(varchar, M.DateOFJoiningSchool, 105) as doj_dmy,
+                   CONVERT(varchar, M.fromDate, 103) as from_fmt,
+                   CONVERT(varchar, M.Todate, 103) as to_fmt
+            FROM ACR_TeacherPerforma_Mst M
+            WHERE M.PK_TPerformaID = ?
+        """, [tid])
+        if not mst:
+            return None
+        exam_rows = DB.fetch_all(
+            "SELECT * FROM ACR_TeacherPerforma_Details WHERE FK_TPerformaID = ? ORDER BY PK_TPerformaID_trn ASC",
+            [tid],
+        )
+        appr = DB.fetch_one(
+            "SELECT TOP 1 * FROM ACR_TeacherPerformaApproval_Mst WHERE FK_TPerformaID = ? ORDER BY PK_TApprovalID DESC",
+            [tid],
+        )
+        appr_exams = []
+        if appr:
+            appr_exams = DB.fetch_all(
+                "SELECT * FROM ACR_TeacherPerformaApproval_details WHERE FK_TApprovalID = ? ORDER BY PK_Approval_trn ASC",
+                [appr['PK_TApprovalID']],
+            )
+        return {'mst': mst, 'exam_rows': exam_rows, 'appr': appr, 'appr_exams': appr_exams}
+
+    @staticmethod
+    def save_teacher_performa(form, emp_id, edit_id=None):
+        fdate = safe_date_iso(form.get('fromDate'))
+        tdate = safe_date_iso(form.get('Todate'))
+        doj = safe_date_iso(form.get('DateOFJoiningSchool'))
+        if not (fdate and tdate and doj):
+            raise ValueError("From Date, To Date, and Date Of Joining In School are required.")
+        is_sub = 1 if form.get('IsSubmit') == '1' else 0
+        vals = [
+            safe_str(form.get('session_id'), 30),
+            safe_str(form.get('Name'), 150),
+            safe_str(form.get('Fathers_HusbandName'), 150),
+            safe_str(form.get('PostHeld'), 150),
+            doj,
+            safe_str(form.get('AcadmicsProfessionalTraining'), 1000),
+            safe_str(form.get('DetailsOFTrainingAttended'), 1000),
+            safe_str(form.get('Detailsofactivitiesoutofclass'), 1000),
+            safe_str(form.get('DetailsOfSelfParticipation'), 1000),
+            safe_str(form.get('DetailsOfCooperation'), 1000),
+            safe_str(form.get('DetailsOfEfforts'), 1000),
+            safe_str(form.get('MaintainTeachersDiary'), 500),
+            safe_str(form.get('TeacherAidsAdequately'), 1000),
+            safe_str(form.get('AdequatelyCorrected'), 500),
+            safe_str(form.get('InnovativeMethods'), 1000),
+            safe_str(form.get('AdditionalResponsibility'), 1000),
+            safe_str(form.get('ContributionInOverallImprovement'), 1000),
+            safe_str(form.get('ImprovingDiscipline'), 1000),
+            safe_str(form.get('SpecialAchievements'), 1000),
+            fdate, tdate, is_sub,
+            safe_str(form.get('Fk_PrincipalID'), 30) or 'CB-3135',
+            'Pending' if is_sub else 'Draft',
+        ]
+        eid = safe_int(edit_id, 0)
+        if eid:
+            DB.execute("""
+                UPDATE ACR_TeacherPerforma_Mst SET
+                    Fk_SessionID=?, Name=?, Fathers_HusbandName=?, PostHeld=?, DateOFJoiningSchool=?,
+                    AcadmicsProfessionalTraining=?, DetailsOFTrainingAttended=?, Detailsofactivitiesoutofclass=?,
+                    DetailsOfSelfParticipation=?, DetailsOfCooperation=?, DetailsOfEfforts=?,
+                    MaintainTeachersDiary=?, TeacherAidsAdequately=?, AdequatelyCorrected=?,
+                    InnovativeMethods=?, AdditionalResponsibility=?, ContributionInOverallImprovement=?,
+                    ImprovingDiscipline=?, SpecialAchievements=?, fromDate=?, Todate=?, IsSubmit=?,
+                    Fk_PrincipalID=?, status=?
+                WHERE PK_TPerformaID = ? AND ISNULL(IsSubmit, 0) = 0
+            """, vals + [eid])
+            pid = eid
+        else:
+            DB.execute("""
+                INSERT INTO ACR_TeacherPerforma_Mst (
+                    Fk_SessionID, Name, Fathers_HusbandName, PostHeld, DateOFJoiningSchool,
+                    AcadmicsProfessionalTraining, DetailsOFTrainingAttended, Detailsofactivitiesoutofclass,
+                    DetailsOfSelfParticipation, DetailsOfCooperation, DetailsOfEfforts,
+                    MaintainTeachersDiary, TeacherAidsAdequately, AdequatelyCorrected,
+                    InnovativeMethods, AdditionalResponsibility, ContributionInOverallImprovement,
+                    ImprovingDiscipline, SpecialAchievements, fromDate, Todate, IsSubmit,
+                    Fk_PrincipalID, status, FK_EmpID
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, vals + [emp_id or ''])
+            pid = DB.fetch_scalar("SELECT MAX(PK_TPerformaID) FROM ACR_TeacherPerforma_Mst")
+
+        if pid:
+            DB.execute("DELETE FROM ACR_TeacherPerforma_Details WHERE FK_TPerformaID = ?", [pid])
+            ex_names = form.getlist('exam_name[]')
+            ex_subjs = form.getlist('exam_subj[]')
+            ex_tots = form.getlist('exam_total[]')
+            ex_pass = form.getlist('exam_passed[]')
+            ex_pcts = form.getlist('exam_pct[]')
+            for i in range(max(len(ex_names), len(ex_subjs))):
+                en = safe_str(ex_names[i] if i < len(ex_names) else '', 150)
+                es = safe_str(ex_subjs[i] if i < len(ex_subjs) else '', 150)
+                et = safe_int(ex_tots[i] if i < len(ex_tots) else 0, 0, 0, 99999)
+                ep = safe_str(ex_pass[i] if i < len(ex_pass) else '', 20)
+                ec = safe_str(ex_pcts[i] if i < len(ex_pcts) else '', 20)
+                if en or es:
+                    DB.execute("""
+                        INSERT INTO ACR_TeacherPerforma_Details
+                        (FK_TPerformaID, NameOFExaminations, SubjectTaught, TotalStudent, StudentPassed, Pass_Per_Age)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, [pid, en, es, et, ep, ec])
+        return pid
+
+    @staticmethod
+    def delete_teacher_performa(pid, emp_id, is_admin=False):
+        tid = safe_int(pid)
+        if not tid:
+            return False
+        rec = DB.fetch_one("SELECT FK_EmpID, ISNULL(IsSubmit, 0) as IsSubmit FROM ACR_TeacherPerforma_Mst WHERE PK_TPerformaID = ?", [tid])
+        if not rec or rec.get('IsSubmit'):
+            return False
+        if not (is_admin or (emp_id and str(rec.get('FK_EmpID')) == str(emp_id))):
+            return False
+        DB.execute("DELETE FROM ACR_TeacherPerforma_Details WHERE FK_TPerformaID = ?", [tid])
+        DB.execute("DELETE FROM ACR_TeacherPerforma_Mst WHERE PK_TPerformaID = ?", [tid])
+        return True
+
+    @staticmethod
+    def save_teacher_approval(pid, form, approver_emp_id):
+        """Exact live ACR_ApprovalForm.aspx SAVE handler (ACR_TeacherPerformaApproval_Mst + details)."""
+        tid = safe_int(pid)
+        if not tid:
+            raise ValueError("Invalid Teacher Performa ID.")
+        st = safe_str(form.get('status'), 30)
+        if st not in ('Forward To', 'Approved', 'Rejected'):
+            raise ValueError("Please select Status (Forward To / Approved / Rejected).")
+        vals = [
+            safe_str(form.get('AcadmicsProfessionalTraining'), 1000),
+            safe_str(form.get('DetailsOFTrainingAttended'), 1000),
+            safe_str(form.get('Detailsofactivitiesoutofclass'), 1000),
+            safe_str(form.get('DetailsOfSelfParticipation'), 1000),
+            safe_str(form.get('DetailsOfCooperation'), 1000),
+            safe_str(form.get('DetailsOfEfforts'), 1000),
+            safe_str(form.get('teacherResponsible'), 500),
+            safe_str(form.get('teacherShownImprovment'), 500),
+            safe_str(form.get('Punctuality'), 500),
+            safe_str(form.get('Industry'), 500),
+            safe_str(form.get('Honesty'), 500),
+            safe_str(form.get('RelationInPrincipalAndOtherTeachers'), 500),
+            safe_str(form.get('RelationInGeneral'), 500),
+            safe_str(form.get('BehaviourWithStudents'), 500),
+            safe_str(form.get('ImprovementOfSchool'), 500),
+            safe_str(form.get('LatestTechnologyTeaching'), 500),
+            safe_str(form.get('StepsForWeakerBrilliantStudent'), 500),
+            safe_str(form.get('TeacherAvailable'), 500),
+            safe_str(form.get('PhysicalEducation'), 500),
+            safe_str(form.get('ContributionActivity'), 500),
+            safe_str(form.get('Defects'), 500),
+            safe_str(form.get('SpecialAchievements'), 500),
+            safe_str(form.get('ServiceDispose'), 500),
+            safe_str(form.get('FitnessForPromotion'), 500),
+            safe_str(form.get('OverallGrading'), 100),
+            safe_str(form.get('SendTo'), 30),
+            st,
+            approver_emp_id or '',
+        ]
+        existing = DB.fetch_one("SELECT TOP 1 PK_TApprovalID FROM ACR_TeacherPerformaApproval_Mst WHERE FK_TPerformaID = ?", [tid])
+        if existing:
+            aid = existing['PK_TApprovalID']
+            DB.execute("""
+                UPDATE ACR_TeacherPerformaApproval_Mst SET
+                    AcadmicsProfessionalTraining=?, DetailsOFTrainingAttended=?, Detailsofactivitiesoutofclass=?,
+                    DetailsOfSelfParticipation=?, DetailsOfCooperation=?, DetailsOfEfforts=?,
+                    teacherResponsible=?, teacherShownImprovment=?, Punctuality=?, Industry=?, Honesty=?,
+                    RelationInPrincipalAndOtherTeachers=?, RelationInGeneral=?, BehaviourWithStudents=?,
+                    ImprovementOfSchool=?, LatestTechnologyTeaching=?, StepsForWeakerBrilliantStudent=?,
+                    TeacherAvailable=?, PhysicalEducation=?, ContributionActivity=?, Defects=?,
+                    SpecialAchievements=?, ServiceDispose=?, FitnessForPromotion=?, OverallGrading=?,
+                    SendTo=?, status=?, fk_aprrovalid=?
+                WHERE PK_TApprovalID = ?
+            """, vals + [aid])
+        else:
+            DB.execute("""
+                INSERT INTO ACR_TeacherPerformaApproval_Mst (
+                    FK_TPerformaID, AcadmicsProfessionalTraining, DetailsOFTrainingAttended, Detailsofactivitiesoutofclass,
+                    DetailsOfSelfParticipation, DetailsOfCooperation, DetailsOfEfforts,
+                    teacherResponsible, teacherShownImprovment, Punctuality, Industry, Honesty,
+                    RelationInPrincipalAndOtherTeachers, RelationInGeneral, BehaviourWithStudents,
+                    ImprovementOfSchool, LatestTechnologyTeaching, StepsForWeakerBrilliantStudent,
+                    TeacherAvailable, PhysicalEducation, ContributionActivity, Defects,
+                    SpecialAchievements, ServiceDispose, FitnessForPromotion, OverallGrading,
+                    SendTo, status, fk_aprrovalid
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, [tid] + vals)
+            aid = DB.fetch_scalar("SELECT MAX(PK_TApprovalID) FROM ACR_TeacherPerformaApproval_Mst WHERE FK_TPerformaID = ?", [tid])
+
+        if aid:
+            DB.execute("DELETE FROM ACR_TeacherPerformaApproval_details WHERE FK_TApprovalID = ?", [aid])
+            a_ex = form.getlist('appr_exam[]')
+            a_sub = form.getlist('appr_subj[]')
+            a_no = form.getlist('appr_examinees[]')
+            a_pct = form.getlist('appr_pct[]')
+            a_brd = form.getlist('appr_board[]')
+            a_dif = form.getlist('appr_diff[]')
+            for i in range(max(len(a_ex), len(a_sub))):
+                en = safe_str(a_ex[i] if i < len(a_ex) else '', 150)
+                es = safe_str(a_sub[i] if i < len(a_sub) else '', 150)
+                if en or es:
+                    DB.execute("""
+                        INSERT INTO ACR_TeacherPerformaApproval_details
+                        (FK_TApprovalID, NameOFExaminations, SubjectTaught, NoOfExaminee, Pass_Per_Age, BoardSchoolPassAge, Differences)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, [
+                        aid, en, es,
+                        safe_str(a_no[i] if i < len(a_no) else '', 30),
+                        safe_str(a_pct[i] if i < len(a_pct) else '', 30),
+                        safe_str(a_brd[i] if i < len(a_brd) else '', 30),
+                        safe_str(a_dif[i] if i < len(a_dif) else '', 50),
+                    ])
+
+        DB.execute(
+            "UPDATE ACR_TeacherPerforma_Mst SET status = ?, IsApproved = ?, fk_aprrovalid = ? WHERE PK_TPerformaID = ?",
+            [st, 1 if st == 'Approved' else 0, approver_emp_id or '', tid],
+        )
+        return aid
 
     @staticmethod
     def get_grade_a_performas(emp_id, is_admin=False):
-        if is_admin:
-            return DB.fetch_all("""
-                SELECT TOP 50
-                    G.pk_gradeAsarid, E.empcode, E.empname,
-                    CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
-                    CONVERT(varchar, G.dated, 103) as submit_date,
-                    ISNULL(G.IsSubmit, 'N') as is_submit, G.FinalApproval, G.remarks
-                FROM SAR_GradeA_Employee_Mst G
-                LEFT JOIN SAL_Employee_Mst E ON G.fk_empid = E.pk_empid
-                LEFT JOIN SAL_Financial_Year F ON G.fk_finid = F.pk_finid
-                ORDER BY G.pk_gradeAsarid DESC
-            """)
+        """Exact live GradeAPerforma.aspx grid using SAR_GradeAEmp_Transaction_Details.fk_approverid."""
+        app_val = str(emp_id or '').strip()
         return DB.fetch_all("""
-            SELECT TOP 50
-                G.pk_gradeAsarid, E.empcode, E.empname,
+            SELECT
+                T.pk_gradeAsardid,
+                G.pk_gradeAsarid, G.fk_empid, E.empcode, E.empname,
+                ISNULL(PDS.designation, DS.designation) as designation,
+                DP.description as department,
+                CONVERT(varchar, COALESCE(O.dateofjoining, (SELECT TOP 1 FA.DateofJoinning FROM sal_emp_promotion_increment_payrevision_detail FA WHERE FA.fk_empid = E.pk_empid AND LTRIM(RTRIM(FA.Status)) = 'F' ORDER BY FA.DateofJoinning ASC, FA.pk_proincid ASC)), 103) as doj_fmt,
                 CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year,
+                ISNULL(NULLIF(G.basicpay, 0), ISNULL(E.curbasic, 0)) as basicpay,
+                ISNULL(NULLIF(G.gradepay, 0), ISNULL(E.gradepay, 0)) as gradepay,
                 CONVERT(varchar, G.dated, 103) as submit_date,
-                ISNULL(G.IsSubmit, 'N') as is_submit, G.FinalApproval, G.remarks
+                ISNULL(G.IsSubmit, 'N') as is_submit,
+                ISNULL(G.FinalApproval, 0) as FinalApproval,
+                ISNULL(T.Status, 'Pending') as my_status,
+                G.remarks
+            FROM SAR_GradeAEmp_Transaction_Details T
+            INNER JOIN SAR_GradeA_Employee_Mst G ON T.fk_gradeAsarid = G.pk_gradeAsarid
+            LEFT JOIN SAL_Employee_Mst E ON G.fk_empid = E.pk_empid
+            LEFT JOIN SAL_EmployeeOther_Details O ON E.pk_empid = O.fk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+            LEFT JOIN SAL_Financial_Year F ON G.fk_finid = F.pk_finid
+            WHERE ISNULL(T.fk_approverid, '') = ?
+            ORDER BY T.pk_gradeAsardid ASC
+        """, [app_val])
+
+    @staticmethod
+    def create_grade_a_entry(target_emp_id, fin_id, approver_emp_id, user_id):
+        fin_id = safe_str(fin_id, 20)
+        if not (target_emp_id and fin_id):
+            raise ValueError("Employee and Financial Year are required.")
+        existing = DB.fetch_one(
+            "SELECT pk_gradeAsarid FROM SAR_GradeA_Employee_Mst WHERE fk_empid = ? AND fk_finid = ?",
+            [target_emp_id, fin_id],
+        )
+        if existing:
+            return existing['pk_gradeAsarid'], False
+        emp = DB.fetch_one(
+            "SELECT fk_ddoid, fk_desgid, fk_natureid, fk_gradeid, curbasic, gradepay FROM SAL_Employee_Mst WHERE pk_empid = ?",
+            [target_emp_id],
+        ) or {}
+        d_id = date_id_15()
+        DB.execute("""
+            INSERT INTO SAR_GradeA_Employee_Mst (
+                fk_ddoid, fk_categoryid, fk_finid, fk_empid, fk_desgid, fk_natureid, fk_gradeid,
+                dated, basicpay, gradepay, IsSubmit, FinalApproval,
+                fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID
+            ) VALUES (?, 2, ?, ?, ?, ?, ?, GETDATE(), ?, ?, 'N', 0, ?, ?, ?, ?)
+        """, [
+            emp.get('fk_ddoid') or 'CO-1', fin_id, target_emp_id,
+            emp.get('fk_desgid') or 'CO-1', emp.get('fk_natureid') or 'KG-1', emp.get('fk_gradeid') or 'CO-1',
+            emp.get('curbasic') or 0, emp.get('gradepay') or 0,
+            user_id, user_id, d_id, d_id,
+        ])
+        gid = DB.fetch_scalar(
+            "SELECT MAX(pk_gradeAsarid) FROM SAR_GradeA_Employee_Mst WHERE fk_empid = ? AND fk_finid = ?",
+            [target_emp_id, fin_id],
+        )
+        if gid:
+            DB.execute("""
+                INSERT INTO SAR_GradeAEmp_Transaction_Details (fk_gradeAsarid, fk_empid, fk_approverid, Status, Level, ApprovalLevel)
+                VALUES (?, ?, ?, 'Pending', 1, 1)
+            """, [gid, target_emp_id, str(approver_emp_id or '').strip()])
+        return gid, True
+
+    @staticmethod
+    def get_grade_a_detail(grade_a_id):
+        gid = safe_int(grade_a_id)
+        if not gid:
+            return None
+        mst = DB.fetch_one("""
+            SELECT G.*, E.empcode, E.empname,
+                   ISNULL(PDS.designation, DS.designation) as designation,
+                   DP.description as department,
+                   CAST(YEAR(F.date1) AS varchar) + '-' + CAST(YEAR(F.date2) AS varchar) as fin_year
             FROM SAR_GradeA_Employee_Mst G
             LEFT JOIN SAL_Employee_Mst E ON G.fk_empid = E.pk_empid
+            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst PDS ON E.fk_pdesgid = PDS.pk_desgid
+            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
             LEFT JOIN SAL_Financial_Year F ON G.fk_finid = F.pk_finid
-            WHERE G.fk_empid = ? OR G.fk_empid1 = ? OR G.fk_empid2 = ?
-            ORDER BY G.pk_gradeAsarid DESC
-        """, [emp_id, emp_id, emp_id])
+            WHERE G.pk_gradeAsarid = ?
+        """, [gid])
+        if not mst:
+            return None
+        ev = DB.fetch_one("""
+            SELECT TOP 1 E.*,
+                   CONVERT(varchar, E.FromDate, 103) as from_fmt,
+                   CONVERT(varchar, E.ToDate, 103) as to_fmt,
+                   CONVERT(varchar, E.continuousappointmentdate, 103) as cont_fmt,
+                   G1.description as grade_desc
+            FROM SAR_GradeA_Employee E
+            LEFT JOIN SAR_Grade_Mst G1 ON E.fk_sgradeid = G1.pk_sgradeid
+            WHERE E.fk_gradeAsarid = ?
+            ORDER BY E.pk_sid DESC
+        """, [gid])
+        trns = DB.fetch_all("""
+            SELECT T.*, A.empname as approver_name, A.empcode as approver_code,
+                   G1.description as grade_desc, CONVERT(varchar, T.dated, 103) as dated_fmt
+            FROM SAR_GradeAEmp_Transaction_Details T
+            LEFT JOIN SAL_Employee_Mst A ON T.fk_approverid = A.pk_empid
+            LEFT JOIN SAR_Grade_Mst G1 ON TRY_CONVERT(int, T.fk_gradeid) = G1.pk_sgradeid
+            WHERE T.fk_gradeAsarid = ?
+            ORDER BY COALESCE(T.ApprovalLevel, T.[Level], 99), T.pk_gradeAsardid
+        """, [gid])
+        return {'mst': mst, 'eval': ev, 'trns': trns}
+
+    @staticmethod
+    def save_grade_a_eval(grade_a_id, form, approver_emp_id, user_id):
+        gid = safe_int(grade_a_id)
+        if not gid:
+            raise ValueError("Invalid Grade A Performa ID.")
+        rec = DB.fetch_one("SELECT pk_gradeAsarid, fk_empid FROM SAR_GradeA_Employee_Mst WHERE pk_gradeAsarid = ?", [gid])
+        if not rec:
+            raise ValueError("Grade A record not found.")
+        fdate = safe_date_iso(form.get('from_date'))
+        tdate = safe_date_iso(form.get('to_date'))
+        cdate = safe_date_iso(form.get('continuousappointmentdate'))
+        grade_id = safe_int(form.get('grade_id'), 0)
+        if not grade_id:
+            raise ValueError("Please select a Grade.")
+        d_id = date_id_15()
+        vals = [
+            safe_str(form.get('Stateofhealth'), 200),
+            safe_str(form.get('GeneralAssessment'), 500),
+            safe_str(form.get('Integrity'), 200),
+            safe_str(form.get('officeravailable'), 200),
+            safe_str(form.get('officerreprimanded'), 200),
+            safe_str(form.get('auditobjections'), 300),
+            safe_str(form.get('attitudetowards'), 300),
+            safe_str(form.get('Censusdutyperformance'), 300),
+            1 if form.get('officerdelivers') == 'Yes' else 0,
+            grade_id, fdate, tdate, cdate,
+            safe_str(form.get('postheld'), 200),
+            safe_str(form.get('Periodofabsence'), 200),
+        ]
+        existing = DB.fetch_one("SELECT TOP 1 pk_sid FROM SAR_GradeA_Employee WHERE fk_gradeAsarid = ?", [gid])
+        if existing:
+            DB.execute("""
+                UPDATE SAR_GradeA_Employee SET
+                    Stateofhealth=?, GeneralAssessment=?, Integrity=?, officeravailable=?,
+                    officerreprimanded=?, auditobjections=?, [attitudetowards ]=?, Censusdutyperformance=?,
+                    officerdelivers=?, fk_sgradeid=?, FromDate=?, ToDate=?, continuousappointmentdate=?,
+                    postheld=?, Periodofabsence=?, fk_updUserID=?, fk_updDateID=?
+                WHERE pk_sid = ?
+            """, vals + [user_id, d_id, existing['pk_sid']])
+        else:
+            DB.execute("""
+                INSERT INTO SAR_GradeA_Employee (
+                    fk_gradeAsarid, fk_empid, Stateofhealth, GeneralAssessment, Integrity, officeravailable,
+                    officerreprimanded, auditobjections, [attitudetowards ], Censusdutyperformance,
+                    officerdelivers, fk_sgradeid, FromDate, ToDate, continuousappointmentdate,
+                    postheld, Periodofabsence, fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, [gid, rec['fk_empid']] + vals + [user_id, user_id, d_id, d_id])
+
+        app_val = str(approver_emp_id or '').strip()
+        remarks = safe_str(form.get('remarks'), 500)
+        DB.execute("""
+            UPDATE SAR_GradeAEmp_Transaction_Details
+            SET fk_gradeid = ?, remarks = ?, Status = 'Success', dated = GETDATE()
+            WHERE fk_gradeAsarid = ? AND ISNULL(fk_approverid, '') = ?
+        """, [str(grade_id), remarks, gid, app_val])
+        is_final = (form.get('is_final_approval') == '1')
+        send_to = safe_str(form.get('send_to_empid'), 30)
+        if is_final:
+            DB.execute("UPDATE SAR_GradeA_Employee_Mst SET IsSubmit = 'Y', FinalApproval = 1, FinalApprovalId = ?, remarks = ? WHERE pk_gradeAsarid = ?",
+                       [app_val or user_id, remarks, gid])
+            DB.execute("UPDATE SAR_GradeA_Employee SET fk_sgradeid_Accept = ? WHERE fk_gradeAsarid = ?", [grade_id, gid])
+        else:
+            DB.execute("UPDATE SAR_GradeA_Employee_Mst SET IsSubmit = 'Y', remarks = ? WHERE pk_gradeAsarid = ?", [remarks, gid])
+            if send_to and send_to != app_val:
+                next_l = (DB.fetch_scalar("SELECT MAX(COALESCE(ApprovalLevel, [Level], 1)) FROM SAR_GradeAEmp_Transaction_Details WHERE fk_gradeAsarid = ?", [gid]) or 1) + 1
+                DB.execute("""
+                    INSERT INTO SAR_GradeAEmp_Transaction_Details (fk_gradeAsarid, fk_empid, fk_approverid, Status, Level, ApprovalLevel)
+                    VALUES (?, ?, ?, 'Pending', ?, ?)
+                """, [gid, rec['fk_empid'], send_to, next_l, next_l])
+        return True
+
+    @staticmethod
+    def delete_grade_a_entry(grade_a_id, emp_id, is_admin=False):
+        gid = safe_int(grade_a_id)
+        if not gid:
+            return False
+        rec = DB.fetch_one("SELECT fk_empid, ISNULL(FinalApproval, 0) as FinalApproval FROM SAR_GradeA_Employee_Mst WHERE pk_gradeAsarid = ?", [gid])
+        if not rec or rec.get('FinalApproval'):
+            return False
+        is_app = bool(DB.fetch_scalar("SELECT TOP 1 1 FROM SAR_GradeAEmp_Transaction_Details WHERE fk_gradeAsarid = ? AND ISNULL(fk_approverid, '') = ?", [gid, str(emp_id or '').strip()]))
+        if not (is_admin or is_app):
+            return False
+        DB.execute("DELETE FROM SAR_GradeAEmp_Transaction_Details WHERE fk_gradeAsarid = ?", [gid])
+        DB.execute("DELETE FROM SAR_GradeA_Employee WHERE fk_gradeAsarid = ?", [gid])
+        DB.execute("DELETE FROM SAR_GradeA_Employee_Mst WHERE pk_gradeAsarid = ?", [gid])
+        return True
 
     @staticmethod
     def get_sar_grades():

@@ -38,6 +38,44 @@ def _require_portal_emp(page_caption=None):
     return emp_id, None
 
 
+def _has_sar_page_right(captions):
+    if 'user_id' not in session:
+        return False
+    if NavModel._is_super_admin(session['user_id']):
+        return True
+    loc_id = session.get('selected_loc') or session.get('default_loc') or ''
+    for cap in (captions if isinstance(captions, (list, tuple)) else [captions]):
+        if not cap:
+            continue
+        perm = NavModel.check_permission(session['user_id'], loc_id, cap)
+        if perm and perm.get('AllowView'):
+            return True
+    return False
+
+
+def _require_sar_portal_user(page_caption=None, fallback_caption=None):
+    """
+    Exact live Employee Portal SAR permission gate:
+    - Enforces UM_UserPageRights (supports live double-space 'SAR Reviewed  Form').
+    - Allows admin/controller accounts with NULL fk_empId (e.g. hauadmin, Ayush) to open
+      SAR pages with emp_id = '' so live behaviors (blank SAR Form, 0 Reviewed, 28 ACR NT,
+      3 ACR ClassD, 2 Grade A, SAR Report, SAR Undo Submit, Employee SAR Status, etc.) match 100%.
+    """
+    if 'user_id' not in session:
+        return '', redirect(url_for('auth.login'))
+    if page_caption:
+        caps = [page_caption]
+        if fallback_caption:
+            caps.append(fallback_caption)
+        if page_caption == 'SAR Reviewed Form':
+            caps.append('SAR Reviewed  Form')
+        if not _has_sar_page_right(caps):
+            flash(f"Access denied: You do not have rights for '{page_caption}'.", "danger")
+            return '', redirect(url_for('main.index'))
+    emp_id = '' if session.get('portal_emp_emulated') else str(session.get('emp_id') or '').strip()
+    return emp_id, None
+
+
 def register_portal_ext_routes(hrms_bp):
     # ------------------------------------------------------------------
     # SECURE EMPLOYEE PHOTO STREAM (Eliminates 404 on /static/images/Photo...)
@@ -938,14 +976,30 @@ def register_portal_ext_routes(hrms_bp):
         return resp
 
     # ------------------------------------------------------------------
-    # SAR / ACR MODULE ROUTES (EXACT LIVE PARITY)
+    # SAR / ACR MODULE ROUTES (100% EXACT LIVE PARITY — ALL 12 PAGES)
     # ------------------------------------------------------------------
+    def _can_access_sar_record(sar_id, mst, emp_id):
+        if str(mst.get('fk_empid') or '').strip() == emp_id and emp_id:
+            return True
+        is_rev = bool(DB.fetch_scalar(
+            "SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND ISNULL(fk_approverid, '') = ?",
+            [sar_id, emp_id]
+        ))
+        if is_rev:
+            return True
+        if _has_sar_page_right(['SAR Report', 'SAR Report Controller']):
+            return True
+        return False
+
     @hrms_bp.route('/sar/form', methods=['GET', 'POST'])
     def sar_form():
-        emp_id, redir = _require_portal_emp('SAR Form')
+        emp_id, redir = _require_sar_portal_user('SAR Form')
         if redir:
             return redir
         if request.method == 'POST':
+            if not emp_id:
+                flash("No employee profile is linked to this login to submit a SAR Form.", "warning")
+                return redirect(url_for('hrms.sar_form'))
             act = (request.form.get('action') or 'CREATE_YEAR').upper()
             try:
                 if act == 'DELETE':
@@ -960,24 +1014,32 @@ def register_portal_ext_routes(hrms_bp):
                 flash("Unable to process SAR request.", "danger")
             return redirect(url_for('hrms.sar_form'))
         fin_years = NavModel.get_all_fin_years()
-        cur_fy = NavModel.get_current_fin_year()
-        records = PortalExtModel.get_sar_records(emp_id)
-        emp = PayrollModel.get_employee_rent_header(emp_id)
+        default_fy = next((fy['id'] for fy in fin_years if '2025-2026' in str(fy.get('name') or '')), None)
+        if not default_fy:
+            cur_fy = NavModel.get_current_fin_year()
+            default_fy = cur_fy.get('pk_finid') if cur_fy else ''
+        records = PortalExtModel.get_sar_records(emp_id) if emp_id else []
+        emp = PayrollModel.get_employee_rent_header(emp_id) if emp_id else None
         return render_template('hrms/portal_sar.html',
                                page_title="SAR Form",
                                mode="sar_form", fin_years=fin_years,
-                               selected_fin=(cur_fy.get('pk_finid') if cur_fy else ''),
-                               records=records, emp=emp)
+                               selected_fin=str(default_fy or ''),
+                               records=records, emp=emp, has_emp=bool(emp_id))
 
     def _sar_upload_dirs(kind):
         """
         Live hauiums.in stores uploaded SAR attachments on IIS disk under:
           FTPsite/HAU/EmployeePortal/SARAnnexureUpload/
           FTPsite/HAU/EmployeePortal/SARPerformanceReport/
+          FTPsite/HAU/EmployeePortal/SARCommitteeUpload/
         Returns (primary_write_dir, ordered_search_dirs).
         """
-        folder = 'SARAnnexureUpload' if kind == 'annexure' else 'SARPerformanceReport'
-        legacy_sub = 'sar_annexure' if kind == 'annexure' else 'sar_performance'
+        folder_map = {
+            'annexure': ('SARAnnexureUpload', 'sar_annexure'),
+            'performance': ('SARPerformanceReport', 'sar_performance'),
+            'committee': ('SARCommitteeUpload', 'sar_committee'),
+        }
+        folder, legacy_sub = folder_map.get(kind, ('SARAnnexureUpload', 'sar_annexure'))
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         primary = os.path.join(project_root, 'FTPsite', 'HAU', 'EmployeePortal', folder)
         dirs = []
@@ -1001,7 +1063,6 @@ def register_portal_ext_routes(hrms_bp):
             raise ValueError("File size should not be greater than 5MB.")
         if not data:
             return None
-        # OWASP A04: verify file magic bytes match claimed extension
         if ext == '.pdf' and not data[:5].startswith(b'%PDF-'):
             raise ValueError("Invalid PDF file signature. Please upload a valid PDF document.")
         if ext == '.doc' and not data[:8].startswith(b'\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1'):
@@ -1019,7 +1080,7 @@ def register_portal_ext_routes(hrms_bp):
     @hrms_bp.route('/sar/detail/<int:sar_id>', methods=['GET', 'POST'])
     @hrms_bp.route('/sar/detail/<int:sar_id>/step<int:step>', methods=['GET', 'POST'])
     def sar_detail(sar_id, step=None):
-        emp_id, redir = _require_portal_emp('SAR Form')
+        emp_id, redir = _require_sar_portal_user('SAR Form')
         if redir:
             return redir
         if step is None:
@@ -1031,15 +1092,11 @@ def register_portal_ext_routes(hrms_bp):
         if not dossier:
             abort(404)
         mst = dossier['mst']
-        is_rev = bool(DB.fetch_scalar(
-            "SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND fk_approverid = ?",
-            [sar_id, emp_id]
-        ))
-        if not (is_portal_admin() or str(mst.get('fk_empid')) == str(emp_id) or is_rev):
+        if not _can_access_sar_record(sar_id, mst, emp_id):
             abort(403)
 
         if request.method == 'POST':
-            if str(mst.get('fk_empid')) != str(emp_id) and not is_portal_admin():
+            if not emp_id or str(mst.get('fk_empid')) != str(emp_id):
                 abort(403)
             if mst.get('IsSubmit') == 'Y' or mst.get('FinalApproval'):
                 flash("SAR Form already submitted !", "warning")
@@ -1079,7 +1136,6 @@ def register_portal_ext_routes(hrms_bp):
                 flash("Unable to save SAR details.", "danger")
             return redirect(url_for('hrms.sar_detail', sar_id=sar_id, step=step))
 
-        # Lookups for Step 1/2/3 live controls
         fin_years = NavModel.get_all_fin_years()
         send_to_emp = None
         if dossier.get('trns'):
@@ -1095,15 +1151,14 @@ def register_portal_ext_routes(hrms_bp):
             if ro:
                 send_to_emp = {'id': ro.get('id'), 'label': ro.get('name') or ''}
 
-        # Parse uploaded display names (live stores "OriginalFileName.pdf/StoredFileName.pdf")
         def _split_upload(raw):
             if not raw:
                 return None, None
             parts = str(raw).split('/')
             return (parts[0], parts[-1]) if len(parts) >= 2 else (parts[0], parts[0])
 
-        ann_display, ann_stored = _split_upload(mst.get('AnnexureRptFileName'))
-        perf_display, perf_stored = _split_upload(mst.get('PerformRptFileName'))
+        ann_display, _ = _split_upload(mst.get('AnnexureRptFileName'))
+        perf_display, _ = _split_upload(mst.get('PerformRptFileName'))
 
         return render_template(
             'hrms/sar_detail.html',
@@ -1117,18 +1172,14 @@ def register_portal_ext_routes(hrms_bp):
 
     @hrms_bp.route('/sar/file/<int:sar_id>/<kind>')
     def sar_uploaded_file(sar_id, kind):
-        emp_id, redir = _require_portal_emp()
+        emp_id, redir = _require_sar_portal_user()
         if redir:
             return redir
         dossier = PortalExtModel.get_sar_full_dossier(sar_id)
         if not dossier:
             abort(404)
         mst = dossier['mst']
-        is_rev = bool(DB.fetch_scalar(
-            "SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND fk_approverid = ?",
-            [sar_id, emp_id]
-        ))
-        if not (is_portal_admin() or str(mst.get('fk_empid')) == str(emp_id) or is_rev):
+        if not _can_access_sar_record(sar_id, mst, emp_id):
             abort(403)
         kind_l = (kind or '').lower()
         if kind_l == 'annexure':
@@ -1139,6 +1190,15 @@ def register_portal_ext_routes(hrms_bp):
             raw = (mst.get('PerformRptFileName') or '').strip()
             label = 'Performance Report'
             ftp_rel = 'FTPsite/HAU/EmployeePortal/SARPerformanceReport'
+        elif kind_l == 'committee':
+            raw = (mst.get('CommitteeUploaded') or '').strip()
+            if not raw:
+                for t in reversed(dossier.get('trns') or []):
+                    if (t.get('CommitteeUpload') or '').strip():
+                        raw = t['CommitteeUpload'].strip()
+                        break
+            label = 'Committee Report'
+            ftp_rel = 'FTPsite/HAU/EmployeePortal/SARCommitteeUpload'
         else:
             abort(404)
 
@@ -1169,13 +1229,56 @@ def register_portal_ext_routes(hrms_bp):
         )
         return redirect(request.referrer or url_for('hrms.sar_form'))
 
+    @hrms_bp.route('/sar/review_info/<int:sard_id>')
+    def sar_review_info_json(sard_id):
+        emp_id, redir = _require_sar_portal_user('SAR Reviewed Form')
+        if redir:
+            return jsonify({'error': 'Unauthorized'}), 403
+        trn = DB.fetch_one(
+            "SELECT * FROM SAR_Emp_Transaction_Details WHERE pk_sardid = ? AND ISNULL(fk_approverid, '') = ?",
+            [sard_id, emp_id],
+        )
+        if not trn or not emp_id:
+            return jsonify({'error': 'Access denied'}), 403
+        dossier = PortalExtModel.get_sar_full_dossier(trn['fk_sarid'])
+        if not dossier:
+            return jsonify({'error': 'SAR not found'}), 404
+        m = dossier['mst']
+        trail = []
+        for t in (dossier.get('trns') or []):
+            trail.append({
+                'pk_sardid': t.get('pk_sardid'),
+                'level': t.get('ApprovalLevel') or t.get('Level') or 1,
+                'approver': f"{t.get('approver_name') or t.get('fk_approverid') or '-'}" + (f" ({t.get('approver_code')})" if t.get('approver_code') else ''),
+                'status': t.get('Status') or 'Pending',
+                'grade': t.get('grade_desc') or '-',
+                'integrity': t.get('Reputation_for_integrity') or '-',
+                'service_delivery': t.get('CheckServDelivery') or '-',
+                'remarks': t.get('remarks') or '-',
+                'dated': t.get('dated_fmt') or '-',
+            })
+        return jsonify({
+            'sard_id': sard_id,
+            'sar_id': trn['fk_sarid'],
+            'empcode': m.get('empcode') or '',
+            'empname': m.get('empname') or '',
+            'designation': m.get('designation') or '',
+            'department': m.get('department') or '',
+            'fin_year': m.get('fin_year') or '',
+            'my_level': trn.get('ApprovalLevel') or trn.get('Level') or 1,
+            'my_status': trn.get('Status') or 'Pending',
+            'trail': trail,
+        })
+
     @hrms_bp.route('/sar/reviewed', methods=['GET', 'POST'])
     def sar_reviewed():
-        emp_id, redir = _require_portal_emp('SAR Reviewed Form')
+        emp_id, redir = _require_sar_portal_user('SAR Reviewed Form')
         if redir:
             return redir
         if request.method == 'POST':
             try:
+                comm_val = _save_sar_upload(request.files.get('committee_file'), 'committee', 'SARCommUp')
+                is_final = (request.form.get('review_action') == 'FINAL') or (request.form.get('is_final_approval') == '1')
                 PortalExtModel.submit_sar_review_comment(
                     request.form.get('sar_id'),
                     emp_id,
@@ -1183,8 +1286,16 @@ def register_portal_ext_routes(hrms_bp):
                     request.form.get('integrity'),
                     request.form.get('service_delivery'),
                     request.form.get('remarks'),
+                    sard_id=request.form.get('sard_id'),
+                    forward_to_emp_id=request.form.get('send_to_empid'),
+                    is_final_approval=is_final,
+                    committee_upload=comm_val,
+                    user_id=session['user_id'],
                 )
-                flash("SAR review & grading submitted successfully.", "success")
+                flash(
+                    "SAR Final Approval recorded successfully." if is_final else "SAR review submitted and forwarded to next officer successfully.",
+                    "success",
+                )
             except ValueError as ve:
                 flash(str(ve), "warning")
             except PermissionError as pe:
@@ -1196,13 +1307,12 @@ def register_portal_ext_routes(hrms_bp):
         if 'fin_year' in request.args:
             selected_fin = safe_str(request.args.get('fin_year'), 20)
         else:
-            # Match live SAR_ReviewedForm.aspx: default to current active SAR assessment year (2025-2026 / latest open FY)
             default_fy = next((fy['id'] for fy in fin_years if '2025-2026' in str(fy.get('name') or '')), None)
             if not default_fy:
                 cur_fy = NavModel.get_current_fin_year()
                 default_fy = cur_fy.get('pk_finid') if cur_fy else ''
             selected_fin = str(default_fy or '')
-        records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), fin_id=selected_fin or None, category_id=1)
+        records = PortalExtModel.get_sar_for_review(emp_id, fin_id=selected_fin or None, category_id=1) if emp_id else []
         grades = PortalExtModel.get_sar_grades()
         return render_template('hrms/portal_sar.html',
                                page_title="SAR Reviewed Form - Teaching",
@@ -1211,25 +1321,27 @@ def register_portal_ext_routes(hrms_bp):
 
     @hrms_bp.route('/sar/confidential_certificate')
     def sar_confidential_certificate():
-        emp_id, redir = _require_portal_emp('Confidential Certificate')
+        emp_id, redir = _require_sar_portal_user('Confidential Certificate')
         if redir:
             return redir
-        records = PortalExtModel.get_confidential_certificates(emp_id)
-        emp = PayrollModel.get_employee_rent_header(emp_id)
+        records = PortalExtModel.get_confidential_certificates(emp_id) if emp_id else []
+        emp = PayrollModel.get_employee_rent_header(emp_id) if emp_id else None
         return render_template('hrms/portal_sar.html',
                                page_title="Confidential Certificate",
                                mode="confidential", records=records, emp=emp)
 
     @hrms_bp.route('/sar/confidential_certificate/pdf/<int:sar_id>')
     def sar_confidential_item_pdf(sar_id):
-        emp_id, redir = _require_portal_emp('Confidential Certificate')
+        emp_id, redir = _require_sar_portal_user('Confidential Certificate')
         if redir:
             return redir
         dossier = PortalExtModel.get_sar_full_dossier(sar_id)
         if not dossier:
             abort(404)
         m = dossier['mst']
-        if not (is_portal_admin() or str(m.get('fk_empid')) == str(emp_id)):
+        if not m.get('FinalApproval'):
+            abort(403)
+        if not (emp_id and str(m.get('fk_empid')) == str(emp_id)):
             abort(403)
         from app.sar_pdf_engine import generate_sar_confidential_cert_pdf
         pdf_buf = generate_sar_confidential_cert_pdf(dossier)
@@ -1246,10 +1358,10 @@ def register_portal_ext_routes(hrms_bp):
 
     @hrms_bp.route('/sar/confidential_certificate/pdf')
     def sar_confidential_pdf():
-        emp_id, redir = _require_portal_emp('Confidential Certificate')
+        emp_id, redir = _require_sar_portal_user('Confidential Certificate')
         if redir:
             return redir
-        records = PortalExtModel.get_confidential_certificates(emp_id)
+        records = PortalExtModel.get_confidential_certificates(emp_id) if emp_id else []
         if records:
             latest = records[-1]
             dossier = PortalExtModel.get_sar_full_dossier(latest['pk_sarid'])
@@ -1266,7 +1378,8 @@ def register_portal_ext_routes(hrms_bp):
                 resp.headers['Content-Type'] = 'application/pdf'
                 resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
                 return resp
-        emp = PayrollModel.get_employee_rent_header(emp_id) or {}
+        emp = PayrollModel.get_employee_rent_header(emp_id) if emp_id else {}
+        emp = emp or {}
         pdf_buf = generate_crystal_pdf(
             title='CONFIDENTIAL ASSESSMENT CERTIFICATE (SAR / ACR SUMMARY)',
             filters_meta=[
@@ -1285,23 +1398,9 @@ def register_portal_ext_routes(hrms_bp):
         resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
         return resp
 
-    @hrms_bp.route('/sar/acr_classd')
+    @hrms_bp.route('/sar/acr_classd', methods=['GET', 'POST'])
     def sar_acr_classd():
-        emp_id, redir = _require_portal_emp('ACR ClassD Performa')
-        if redir:
-            return redir
-        fin_years = NavModel.get_all_fin_years()
-        reviewed_nt = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), category_id=3)
-        grades = PortalExtModel.get_sar_grades()
-        emp = PayrollModel.get_employee_rent_header(emp_id)
-        return render_template('hrms/portal_sar.html',
-                               page_title="ACR Class-D Performa",
-                               mode="acr_nonteaching", fin_years=fin_years, selected_fin='',
-                               reviewed_nt=reviewed_nt, grades=grades, employees_list=[], emp=emp)
-
-    @hrms_bp.route('/sar/acr_form', methods=['GET', 'POST'])
-    def sar_acr_form():
-        emp_id, redir = _require_portal_emp('ACR Form')
+        emp_id, redir = _require_sar_portal_user('ACR ClassD Performa')
         if redir:
             return redir
         if request.method == 'POST':
@@ -1311,7 +1410,56 @@ def register_portal_ext_routes(hrms_bp):
                     target_emp = safe_str(request.form.get('target_emp_id'), 30)
                     sar_id, created = PortalExtModel.create_sar_year_entry(
                         target_emp, request.form.get('fin_year'), session['user_id'],
-                        category_id=2, approver_emp_id=emp_id
+                        category_id=2, approver_emp_id=emp_id, class_type='D',
+                    )
+                    flash("ACR Class-D record added successfully. Click View icon to fill evaluation details." if created else "ACR Class-D entry already exists for this employee and financial year.", "success" if created else "info")
+                elif act == 'SAVE_EVAL':
+                    PortalExtModel.save_acr_nonteaching_eval(request.form, request.form.get('sar_id'), emp_id, session['user_id'])
+                    flash("ACR Class-D evaluation submitted successfully.", "success")
+                elif act == 'DELETE_ACR':
+                    sid = safe_int(request.form.get('sar_id'))
+                    is_app = bool(DB.fetch_scalar("SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND ISNULL(fk_approverid,'') = ?", [sid, emp_id]))
+                    ok = PortalExtModel.delete_draft_sar(sid, emp_id, is_approver=is_app, is_admin=is_portal_admin())
+                    flash("ACR Class-D record deleted." if ok else "Finalized ACR cannot be deleted.", "success" if ok else "warning")
+            except ValueError as ve:
+                flash(str(ve), "warning")
+            except Exception:
+                flash("Unable to process ACR Class-D request.", "danger")
+            return redirect(url_for('hrms.sar_acr_classd'))
+
+        fin_years = NavModel.get_all_fin_years()
+        cur_fy = NavModel.get_current_fin_year()
+        selected_fin = safe_str(request.args.get('fin_year'), 20) or (cur_fy.get('pk_finid') if cur_fy else '')
+        reviewed_nt = PortalExtModel.get_sar_for_review(emp_id, category_id=2, class_type='D')
+        grades = PortalExtModel.get_sar_grades()
+        employees_list = DB.fetch_all("""
+            SELECT E.pk_empid, E.empcode, E.empname, D.designation
+            FROM SAL_Employee_Mst E
+            LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
+            WHERE ISNULL(E.employeeleftstatus, 'N') = 'N'
+            ORDER BY E.empname
+        """)
+        emp = PayrollModel.get_employee_rent_header(emp_id) if emp_id else None
+        return render_template('hrms/portal_sar.html',
+                               page_title="ACR Performa Class D",
+                               mode="acr_nonteaching", acr_is_classd=True,
+                               acr_post_url=url_for('hrms.sar_acr_classd'),
+                               fin_years=fin_years, selected_fin=selected_fin,
+                               reviewed_nt=reviewed_nt, grades=grades, employees_list=employees_list, emp=emp)
+
+    @hrms_bp.route('/sar/acr_form', methods=['GET', 'POST'])
+    def sar_acr_form():
+        emp_id, redir = _require_sar_portal_user('ACR Form')
+        if redir:
+            return redir
+        if request.method == 'POST':
+            act = (request.form.get('action') or '').upper()
+            try:
+                if act == 'CREATE_ACR':
+                    target_emp = safe_str(request.form.get('target_emp_id'), 30)
+                    sar_id, created = PortalExtModel.create_sar_year_entry(
+                        target_emp, request.form.get('fin_year'), session['user_id'],
+                        category_id=2, approver_emp_id=emp_id, class_type=None,
                     )
                     flash("ACR record added successfully. Click View icon to fill evaluation details." if created else "ACR entry already exists for this employee and financial year.", "success" if created else "info")
                 elif act == 'SAVE_EVAL':
@@ -1319,7 +1467,7 @@ def register_portal_ext_routes(hrms_bp):
                     flash("Non-Teaching ACR evaluation submitted successfully.", "success")
                 elif act == 'DELETE_ACR':
                     sid = safe_int(request.form.get('sar_id'))
-                    is_app = bool(DB.fetch_scalar("SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND fk_approverid = ?", [sid, emp_id]))
+                    is_app = bool(DB.fetch_scalar("SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND ISNULL(fk_approverid,'') = ?", [sid, emp_id]))
                     ok = PortalExtModel.delete_draft_sar(sid, emp_id, is_approver=is_app, is_admin=is_portal_admin())
                     flash("ACR record deleted." if ok else "Finalized ACR cannot be deleted.", "success" if ok else "warning")
             except ValueError as ve:
@@ -1331,24 +1479,26 @@ def register_portal_ext_routes(hrms_bp):
         fin_years = NavModel.get_all_fin_years()
         cur_fy = NavModel.get_current_fin_year()
         selected_fin = safe_str(request.args.get('fin_year'), 20) or (cur_fy.get('pk_finid') if cur_fy else '')
-        reviewed_nt = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), category_id=2)
+        reviewed_nt = PortalExtModel.get_sar_for_review(emp_id, category_id=2, class_type='NT')
         grades = PortalExtModel.get_sar_grades()
         employees_list = DB.fetch_all("""
             SELECT E.pk_empid, E.empcode, E.empname, D.designation
             FROM SAL_Employee_Mst E
             LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
-            WHERE E.employeeleftstatus = 'N'
+            WHERE ISNULL(LTRIM(RTRIM(E.empname)), '') <> ''
             ORDER BY E.empname
         """)
-        emp = PayrollModel.get_employee_rent_header(emp_id)
+        emp = PayrollModel.get_employee_rent_header(emp_id) if emp_id else None
         return render_template('hrms/portal_sar.html',
                                page_title="ACR Form",
-                               mode="acr_nonteaching", fin_years=fin_years, selected_fin=selected_fin,
+                               mode="acr_nonteaching", acr_is_classd=False,
+                               acr_post_url=url_for('hrms.sar_acr_form'),
+                               fin_years=fin_years, selected_fin=selected_fin,
                                reviewed_nt=reviewed_nt, grades=grades, employees_list=employees_list, emp=emp)
 
     @hrms_bp.route('/sar/acr_eval/<int:sar_id>')
     def sar_acr_eval_json(sar_id):
-        emp_id, redir = _require_portal_emp('ACR Form')
+        emp_id, redir = _require_sar_portal_user('ACR Form', 'ACR ClassD Performa')
         if redir:
             return jsonify({'error': 'Unauthorized'}), 403
         dossier = PortalExtModel.get_sar_full_dossier(sar_id)
@@ -1356,38 +1506,36 @@ def register_portal_ext_routes(hrms_bp):
             return jsonify({'error': 'ACR record not found'}), 404
         m = dossier['mst']
         is_rev = bool(DB.fetch_scalar(
-            "SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND fk_approverid = ?",
+            "SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND ISNULL(fk_approverid, '') = ?",
             [sar_id, emp_id]
         ))
-        if not (is_portal_admin() or str(m.get('fk_empid')) == str(emp_id) or is_rev):
+        if not (is_rev or (emp_id and str(m.get('fk_empid')) == str(emp_id))):
             return jsonify({'error': 'Access denied'}), 403
         ev = dossier.get('nt_eval') or {}
         eval_clean = {k: (str(v) if v is not None else '') for k, v in ev.items() if k != 'Timestamp'}
-        my_trn = next((t for t in (dossier.get('trns') or []) if str(t.get('fk_approverid')) == str(emp_id)), None)
+        my_trn = next((t for t in (dossier.get('trns') or []) if str(t.get('fk_approverid') or '').strip() == emp_id), None)
         return jsonify({
             'sar_id': sar_id,
             'empname': m.get('empname') or '',
             'designation': m.get('designation') or '',
             'department': m.get('department') or '',
             'fin_year': m.get('fin_year') or '',
+            'classtype': (m.get('classtype') or '').strip(),
+            'my_status': (my_trn.get('Status') if my_trn else 'Pending') or 'Pending',
             'eval': eval_clean,
             'remarks': (my_trn.get('remarks') if my_trn else m.get('remarks')) or '',
         })
 
     @hrms_bp.route('/sar/print/<int:sar_id>')
     def sar_record_pdf(sar_id):
-        emp_id, redir = _require_portal_emp()
+        emp_id, redir = _require_sar_portal_user()
         if redir:
             return redir
         dossier = PortalExtModel.get_sar_full_dossier(sar_id)
         if not dossier:
             abort(404)
         rec = dossier['mst']
-        is_reviewer = bool(DB.fetch_scalar(
-            "SELECT TOP 1 1 FROM SAR_Emp_Transaction_Details WHERE fk_sarid = ? AND fk_approverid = ?",
-            [sar_id, emp_id]
-        ))
-        if not (is_portal_admin() or str(rec.get('fk_empid')) == str(emp_id) or is_reviewer):
+        if not _can_access_sar_record(sar_id, rec, emp_id):
             abort(403)
 
         kind = (safe_str(request.args.get('kind'), 20) or 'detail').lower()
@@ -1434,6 +1582,7 @@ def register_portal_ext_routes(hrms_bp):
             )
         elif kind == 'acr':
             ev = dossier.get('nt_eval') or {}
+            cls_lbl = 'CLASS-D' if (rec.get('classtype') or '').strip().upper() == 'D' else 'NON-TEACHING'
             rows = [
                 ['1', 'Assessment Period', f"{ev.get('from_fmt') or '-'} to {ev.get('to_fmt') or '-'}"],
                 ['2', 'Industry and conscientiousness', ev.get('industry') or '-'],
@@ -1449,7 +1598,7 @@ def register_portal_ext_routes(hrms_bp):
                 ['12', 'Overall Grade', ev.get('grade_desc') or ev.get('grade_rpt_desc') or rec.get('grade_reporting') or 'Pending'],
             ]
             pdf_buf = generate_crystal_pdf(
-                title='ANNUAL CONFIDENTIAL REPORT (NON-TEACHING EMPLOYEE)',
+                title=f'ANNUAL CONFIDENTIAL REPORT ({cls_lbl} EMPLOYEE)',
                 subtitle=f"FINANCIAL YEAR : {rec.get('fin_year') or '-'}",
                 filters_meta=meta,
                 headers=['S.No.', 'Evaluation Parameter', 'Assessment'],
@@ -1476,7 +1625,7 @@ def register_portal_ext_routes(hrms_bp):
                 ['5', 'Seminars / Teaching Material / Patents', f"{rec.get('seminarsdelivered') or '-'} | {rec.get('materialdeveloped') or '-'} | {rec.get('PatentCopyright') or '-'}"],
                 ['6', 'Technology Developed', rec.get('TechnologyDeveloped') or '-'],
                 ['7', 'Future Work Plan', rec.get('IndicatePlan') or '-'],
-                ['8', 'Status & Grades', f"{'Submitted' if rec.get('IsSubmit') == 'Y' else 'Draft'} | Rpt: {rec.get('grade_reporting') or '-'}, Rev: {rec.get('grade_reviewing') or '-'}, Acc: {rec.get('grade_accepting') or '-'}"],
+                ['8', 'Status & Grades', f"{'Submitted' if rec.get('IsSubmit') == 'Y' else 'Draft'} | Final: {'Approved' if rec.get('FinalApproval') else 'Pending'}"],
             ]
             for idx_t, t in enumerate(dossier['trns'], 9):
                 rows.append([str(idx_t), f"Review Level {t.get('ApprovalLevel') or t.get('Level') or ''}", f"{t.get('approver_name') or t.get('fk_approverid') or '-'} | Grade: {t.get('grade_desc') or '-'} | Integrity: {t.get('Reputation_for_integrity') or '-'} | Status: {t.get('Status') or '-'} | {t.get('remarks') or ''}"])
@@ -1500,23 +1649,49 @@ def register_portal_ext_routes(hrms_bp):
 
     @hrms_bp.route('/sar/report')
     def sar_report():
-        emp_id, redir = _require_portal_emp('SAR Report')
+        emp_id, redir = _require_sar_portal_user('SAR Report')
         if redir:
             return redir
-        fin_years = NavModel.get_all_fin_years()
-        selected_fin = safe_str(request.args.get('fin_year'), 20)
-        records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), fin_id=selected_fin or None)
+        admin_scope = is_portal_admin() or _has_sar_page_right('SAR Report Controller') or not emp_id
+        employees_list = PortalExtModel.get_sar_report_employees(emp_id=emp_id, is_admin=admin_scope)
+        target_emp_id = safe_str(request.args.get('target_emp_id'), 30)
+        emp_code_q = safe_str(request.args.get('emp_code'), 30)
+        if not target_emp_id and emp_code_q:
+            match = next((e for e in employees_list if (e.get('empcode') or '').strip().lower() == emp_code_q.lower()), None)
+            if match:
+                target_emp_id = str(match['pk_empid'])
+        allowed_ids = {str(e['pk_empid']) for e in employees_list}
+        if target_emp_id and target_emp_id not in allowed_ids:
+            flash("Selected employee is outside your SAR Report scope.", "warning")
+            target_emp_id = ''
+        selected_emp = next((e for e in employees_list if str(e['pk_empid']) == target_emp_id), None)
+        records = PortalExtModel.get_sar_report_rows(target_emp_id) if (target_emp_id and request.args.get('view') == '1') else []
         return render_template('hrms/portal_sar.html',
                                page_title="SAR Report",
-                               mode="sar_report", fin_years=fin_years, selected_fin=selected_fin, records=records)
+                               mode="sar_report",
+                               employees_list=employees_list,
+                               selected_emp=selected_emp,
+                               target_emp_id=target_emp_id,
+                               emp_code_q=emp_code_q or (selected_emp.get('empcode') if selected_emp else ''),
+                               searched=(request.args.get('view') == '1'),
+                               records=records)
 
     @hrms_bp.route('/sar/report/pdf')
     def sar_report_pdf():
-        emp_id, redir = _require_portal_emp()
+        emp_id, redir = _require_sar_portal_user('SAR Report', 'SAR Report Controller')
         if redir:
             return redir
+        target_emp_id = safe_str(request.args.get('target_emp_id'), 30)
         selected_fin = safe_str(request.args.get('fin_year'), 20)
-        records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), fin_id=selected_fin or None)
+        if target_emp_id:
+            records = PortalExtModel.get_sar_report_rows(target_emp_id)
+        else:
+            records = PortalExtModel.get_sar_controller_rows(
+                fin_id=selected_fin or None,
+                cat_id=safe_int(request.args.get('cat_id'), 0) or None,
+                dept_id=safe_str(request.args.get('dept_id'), 30) or None,
+                emp_query=safe_str(request.args.get('emp_q'), 60) or None,
+            )
         rows = [
             [
                 str(i), r.get('empcode') or '-', r.get('empname') or '-', r.get('department') or '-',
@@ -1542,12 +1717,21 @@ def register_portal_ext_routes(hrms_bp):
 
     @hrms_bp.route('/sar/report/excel')
     def sar_report_excel():
-        emp_id, redir = _require_portal_emp('SAR Report')
+        emp_id, redir = _require_sar_portal_user('SAR Report', 'SAR Report Controller')
         if redir:
             return redir
         from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+        target_emp_id = safe_str(request.args.get('target_emp_id'), 30)
         selected_fin = safe_str(request.args.get('fin_year'), 20)
-        records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), fin_id=selected_fin or None)
+        if target_emp_id:
+            records = PortalExtModel.get_sar_report_rows(target_emp_id)
+        else:
+            records = PortalExtModel.get_sar_controller_rows(
+                fin_id=selected_fin or None,
+                cat_id=safe_int(request.args.get('cat_id'), 0) or None,
+                dept_id=safe_str(request.args.get('dept_id'), 30) or None,
+                emp_query=safe_str(request.args.get('emp_q'), 60) or None,
+            )
         headers = ['S.No.', 'Emp Code', 'Employee Name', 'Department', 'FY', 'Date', 'Submission', 'Final Approval']
         xl_rows = [
             [
@@ -1577,78 +1761,304 @@ def register_portal_ext_routes(hrms_bp):
 
     @hrms_bp.route('/sar/report_controller')
     def sar_report_controller():
-        emp_id, redir = _require_portal_emp()
+        emp_id, redir = _require_sar_portal_user('SAR Report Controller')
         if redir:
             return redir
         fin_years = NavModel.get_all_fin_years()
+        categories = DB.fetch_all("SELECT pk_categoryid as id, description as name FROM SAR_Category_Mst ORDER BY pk_categoryid")
+        departments = DB.fetch_all("SELECT pk_deptid as id, description as name FROM Department_Mst ORDER BY description")
         selected_fin = safe_str(request.args.get('fin_year'), 20)
-        records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), fin_id=selected_fin or None)
+        selected_cat = safe_str(request.args.get('cat_id'), 10)
+        selected_dept = safe_str(request.args.get('dept_id'), 30)
+        emp_q = safe_str(request.args.get('emp_q'), 60)
+        searched = (request.args.get('view') == '1')
+        records = PortalExtModel.get_sar_controller_rows(
+            fin_id=selected_fin or None,
+            cat_id=safe_int(selected_cat, 0) or None,
+            dept_id=selected_dept or None,
+            emp_query=emp_q or None,
+        ) if searched else []
         return render_template('hrms/portal_sar.html',
                                page_title="SAR Report Controller",
-                               mode="sar_report", fin_years=fin_years, selected_fin=selected_fin, records=records)
+                               mode="sar_report_controller",
+                               fin_years=fin_years, categories=categories, departments=departments,
+                               selected_fin=selected_fin, selected_cat=selected_cat,
+                               selected_dept=selected_dept, emp_q=emp_q,
+                               searched=searched, records=records)
 
     @hrms_bp.route('/sar/teacher_performa', methods=['GET', 'POST'])
     def sar_teacher_performa():
-        emp_id, redir = _require_portal_emp()
+        emp_id, redir = _require_sar_portal_user('Teacher Assessment Performa')
         if redir:
             return redir
         if request.method == 'POST':
+            act = (request.form.get('action') or 'SAVE').upper()
             try:
-                PortalExtModel.save_teacher_performa(request.form, emp_id)
-                flash("Teacher Assessment Performa submitted successfully.", "success")
+                if act == 'DELETE':
+                    ok = PortalExtModel.delete_teacher_performa(request.form.get('delete_id'), emp_id, is_admin=is_portal_admin())
+                    flash("Teacher Assessment Performa deleted." if ok else "Submitted performa cannot be deleted.", "success" if ok else "warning")
+                else:
+                    PortalExtModel.save_teacher_performa(request.form, emp_id, edit_id=request.form.get('edit_id'))
+                    flash("Teacher Assessment Performa saved successfully.", "success")
+            except ValueError as ve:
+                flash(str(ve), "warning")
             except Exception:
-                flash("Unable to submit Teacher Assessment Performa.", "danger")
+                flash("Unable to save Teacher Assessment Performa.", "danger")
             return redirect(url_for('hrms.sar_teacher_performa'))
+
+        edit_id = safe_int(request.args.get('edit_id'), 0)
+        edit_data = PortalExtModel.get_teacher_performa_by_id(edit_id) if edit_id else None
+        if edit_data and edit_data['mst'].get('IsSubmit'):
+            edit_data = None
+        sessions_list = DB.fetch_all("SELECT pk_sessionid as id, LTRIM(RTRIM(sessionname)) as name FROM SMS_AcademicSession_Mst ORDER BY sessionname DESC")
+        principals = DB.fetch_all("""
+            SELECT pk_empid as id, 'Sh.' + LTRIM(RTRIM(empname)) as name
+            FROM SAL_Employee_Mst
+            WHERE pk_empid = 'CB-3135' OR fk_desgid IN (SELECT pk_desgid FROM SAL_Designation_Mst WHERE designation LIKE '%Principal%')
+            ORDER BY CASE WHEN pk_empid = 'CB-3135' THEN 0 ELSE 1 END, empname
+        """)
         records = PortalExtModel.get_teacher_performas(emp_id, is_admin=is_portal_admin())
-        emp = PayrollModel.get_employee_rent_header(emp_id)
+        emp = PayrollModel.get_employee_rent_header(emp_id) if emp_id else None
         return render_template('hrms/portal_sar.html',
                                page_title="Teacher Assessment Performa",
-                               mode="teacher_performa", records=records, emp=emp)
+                               mode="teacher_performa", records=records, emp=emp,
+                               sessions_list=sessions_list, principals=principals, edit_data=edit_data)
+
+    @hrms_bp.route('/sar/teacher_performa/print/<int:pid>')
+    def sar_teacher_performa_pdf(pid):
+        emp_id, redir = _require_sar_portal_user('Teacher Assessment Performa', 'Approval Performa')
+        if redir:
+            return redir
+        data = PortalExtModel.get_teacher_performa_by_id(pid)
+        if not data:
+            abort(404)
+        m = data['mst']
+        if not (is_portal_admin() or _has_sar_page_right('Approval Performa') or (emp_id and str(m.get('FK_EmpID')) == emp_id)):
+            abort(403)
+        rows = [
+            ['1', 'Name / Post Held', f"{m.get('Name') or '-'} ({m.get('PostHeld') or '-'})"],
+            ['2', "Father's / Husband's Name", m.get('Fathers_HusbandName') or '-'],
+            ['3', 'Date of Joining School / Period', f"{m.get('doj_fmt') or '-'} | {m.get('from_fmt') or '-'} to {m.get('to_fmt') or '-'}"],
+            ['4', 'Academic & Professional Trainings', m.get('AcadmicsProfessionalTraining') or '-'],
+            ['5', 'In-Service Trainings Attended', m.get('DetailsOFTrainingAttended') or '-'],
+            ['6', 'Self Participation & Cooperation', f"{m.get('DetailsOfSelfParticipation') or '-'} | {m.get('DetailsOfCooperation') or '-'}"],
+            ['7', 'Efforts & Teaching Aids', f"{m.get('DetailsOfEfforts') or '-'} | {m.get('TeacherAidsAdequately') or '-'}"],
+            ['8', 'Innovative Methods / Additional Resp.', f"{m.get('InnovativeMethods') or '-'} | {m.get('AdditionalResponsibility') or '-'}"],
+            ['9', 'Overall Improvement / Achievements', f"{m.get('ContributionInOverallImprovement') or '-'} | {m.get('SpecialAchievements') or '-'}"],
+        ]
+        for idx_e, ex in enumerate(data.get('exam_rows') or [], 10):
+            rows.append([str(idx_e), f"Exam Result: {ex.get('NameOFExaminations') or '-'}", f"Subject: {ex.get('SubjectTaught') or '-'} | Total: {ex.get('TotalStudent') or '-'} | Passed: {ex.get('StudentPassed') or '-'} | Pass %: {ex.get('Pass_Per_Age') or '-'}"])
+        if data.get('appr'):
+            ap = data['appr']
+            rows.append([str(len(rows) + 1), 'Appraiser Assessment & Overall Grading', f"Status: {ap.get('status') or '-'} | Grading: {ap.get('OverallGrading') or '-'} | Fitness: {ap.get('FitnessForPromotion') or '-'}"])
+        pdf_buf = generate_crystal_pdf(
+            title='TEACHER ASSESSMENT PERFORMA (CAMPUS SCHOOL, CCS HAU HISAR)',
+            subtitle=f"PERIOD: {m.get('from_fmt') or '-'} TO {m.get('to_fmt') or '-'}",
+            headers=['S.No.', 'Particulars', 'Details'],
+            rows=rows,
+            landscape_mode=False,
+            page_size='A4',
+            col_width_ratios=[0.08, 0.34, 0.58],
+            signature_labels=['Teacher Signature', 'Principal', 'Controlling Authority'],
+        )
+        fname = safe_filename(f"Teacher_Assessment_Performa_{pid}.pdf", default="Teacher_Assessment_Performa.pdf", ext=".pdf")
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+        return resp
 
     @hrms_bp.route('/sar/undo_submit', methods=['GET', 'POST'])
     def sar_undo_submit():
-        emp_id, redir = _require_portal_emp('SAR Undo Submit')
+        emp_id, redir = _require_sar_portal_user('SAR Undo Submit')
         if redir:
             return redir
-        admin = is_portal_admin()
+        undo_mode = safe_str(request.values.get('undo_mode'), 20).lower()
+        if undo_mode not in ('final', 'unapproved'):
+            undo_mode = 'final'
+        target_emp_id = safe_str(request.values.get('target_emp_id'), 30)
         if request.method == 'POST':
             sar_id = request.form.get('sar_id')
-            PortalExtModel.undo_sar_submit(sar_id, emp_id, session['user_id'], is_admin=admin)
-            flash("SAR submission unlocked back to draft status.", "success")
-            return redirect(url_for('hrms.sar_undo_submit'))
-        records = PortalExtModel.get_sar_for_review(emp_id, is_admin=admin)
+            PortalExtModel.undo_sar_submit(sar_id, emp_id, session['user_id'], is_admin=True, undo_mode=undo_mode)
+            flash("SAR submission unlocked back to draft status successfully.", "success")
+            return redirect(url_for('hrms.sar_undo_submit', undo_mode=undo_mode, target_emp_id=target_emp_id, view='1'))
+        employees_list = PortalExtModel.get_sar_undo_employees(undo_mode=undo_mode)
+        searched = (request.args.get('view') == '1') and bool(target_emp_id)
+        records = PortalExtModel.get_sar_undo_rows(target_emp_id, undo_mode=undo_mode) if searched else []
         return render_template('hrms/portal_sar.html',
-                               page_title="SAR Undo Submit",
-                               mode="undo_submit", records=records)
+                               page_title="SAR Form",
+                               mode="undo_submit",
+                               undo_mode=undo_mode,
+                               employees_list=employees_list,
+                               target_emp_id=target_emp_id,
+                               searched=searched,
+                               records=records)
 
-    @hrms_bp.route('/sar/approval_performa')
+    @hrms_bp.route('/sar/approval_performa', methods=['GET', 'POST'])
     def sar_approval_performa():
-        emp_id, redir = _require_portal_emp()
+        emp_id, redir = _require_sar_portal_user('Approval Performa')
         if redir:
             return redir
-        records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin())
+        edit_pid = safe_int(request.values.get('pid'), 0)
+        if request.method == 'POST':
+            try:
+                PortalExtModel.save_teacher_approval(edit_pid, request.form, emp_id)
+                flash("Teacher Assessment Approval saved successfully.", "success")
+                return redirect(url_for('hrms.sar_approval_performa'))
+            except ValueError as ve:
+                flash(str(ve), "warning")
+            except Exception:
+                flash("Unable to save Teacher Assessment Approval.", "danger")
+        detail = PortalExtModel.get_teacher_performa_by_id(edit_pid) if edit_pid else None
+        records = PortalExtModel.get_teacher_performas(emp_id, is_admin=True)
+        grades = PortalExtModel.get_sar_grades()
         return render_template('hrms/portal_sar.html',
-                               page_title="SAR Approval Performa",
-                               mode="sar_reviewed", records=records)
+                               page_title="Teacher Assessment Approval",
+                               mode="approval_performa",
+                               records=records, detail=detail, grades=grades)
 
-    @hrms_bp.route('/sar/grade_a_performa')
+    @hrms_bp.route('/sar/grade_a_performa', methods=['GET', 'POST'])
     def sar_grade_a_performa():
-        emp_id, redir = _require_portal_emp()
+        emp_id, redir = _require_sar_portal_user('Grade A Performa')
         if redir:
             return redir
-        records = PortalExtModel.get_grade_a_performas(emp_id, is_admin=is_portal_admin())
-        emp = PayrollModel.get_employee_rent_header(emp_id)
+        if request.method == 'POST':
+            act = (request.form.get('action') or '').upper()
+            try:
+                if act == 'CREATE_GRADE_A':
+                    _, created = PortalExtModel.create_grade_a_entry(
+                        safe_str(request.form.get('target_emp_id'), 30),
+                        request.form.get('fin_year'), emp_id, session['user_id']
+                    )
+                    flash("Grade A Performa entry added." if created else "Grade A Performa already exists for this employee & financial year.", "success" if created else "info")
+                elif act == 'SAVE_EVAL':
+                    PortalExtModel.save_grade_a_eval(request.form.get('grade_a_id'), request.form, emp_id, session['user_id'])
+                    flash("Grade A Performa evaluation submitted successfully.", "success")
+                elif act == 'DELETE_GRADE_A':
+                    ok = PortalExtModel.delete_grade_a_entry(request.form.get('grade_a_id'), emp_id, is_admin=is_portal_admin())
+                    flash("Grade A Performa record deleted." if ok else "Finalized Grade A Performa cannot be deleted.", "success" if ok else "warning")
+            except ValueError as ve:
+                flash(str(ve), "warning")
+            except Exception:
+                flash("Unable to process Grade A Performa request.", "danger")
+            return redirect(url_for('hrms.sar_grade_a_performa'))
+        fin_years = NavModel.get_all_fin_years()
+        cur_fy = NavModel.get_current_fin_year()
+        selected_fin = safe_str(request.args.get('fin_year'), 20) or (cur_fy.get('pk_finid') if cur_fy else '')
+        records = PortalExtModel.get_grade_a_performas(emp_id)
+        grades = PortalExtModel.get_sar_grades()
+        employees_list = DB.fetch_all("""
+            SELECT E.pk_empid, E.empcode, E.empname, D.designation
+            FROM SAL_Employee_Mst E
+            LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
+            WHERE ISNULL(LTRIM(RTRIM(E.empname)), '') <> ''
+            ORDER BY E.empname
+        """)
         return render_template('hrms/portal_sar.html',
-                               page_title="Grade A Performa",
-                               mode="grade_a", records=records, emp=emp)
+                               page_title="Grade A Performa Form",
+                               mode="grade_a", records=records,
+                               fin_years=fin_years, selected_fin=selected_fin,
+                               grades=grades, employees_list=employees_list)
+
+    @hrms_bp.route('/sar/grade_a_eval/<int:grade_a_id>')
+    def sar_grade_a_eval_json(grade_a_id):
+        emp_id, redir = _require_sar_portal_user('Grade A Performa')
+        if redir:
+            return jsonify({'error': 'Unauthorized'}), 403
+        data = PortalExtModel.get_grade_a_detail(grade_a_id)
+        if not data:
+            return jsonify({'error': 'Grade A Performa not found'}), 404
+        is_app = bool(DB.fetch_scalar(
+            "SELECT TOP 1 1 FROM SAR_GradeAEmp_Transaction_Details WHERE fk_gradeAsarid = ? AND ISNULL(fk_approverid, '') = ?",
+            [grade_a_id, emp_id],
+        ))
+        if not (is_app or is_portal_admin()):
+            return jsonify({'error': 'Access denied'}), 403
+        m = data['mst']
+        ev = data.get('eval') or {}
+        ev_clean = {}
+        for k, v in ev.items():
+            ev_clean[k.strip()] = str(v) if v is not None else ''
+        return jsonify({
+            'grade_a_id': grade_a_id,
+            'empname': m.get('empname') or '',
+            'designation': m.get('designation') or '',
+            'department': m.get('department') or '',
+            'fin_year': m.get('fin_year') or '',
+            'eval': ev_clean,
+            'remarks': m.get('remarks') or '',
+        })
+
+    @hrms_bp.route('/sar/grade_a/print/<int:grade_a_id>')
+    def sar_grade_a_pdf(grade_a_id):
+        emp_id, redir = _require_sar_portal_user('Grade A Performa')
+        if redir:
+            return redir
+        data = PortalExtModel.get_grade_a_detail(grade_a_id)
+        if not data:
+            abort(404)
+        m = data['mst']
+        ev = data.get('eval') or {}
+        rows = [
+            ['1', 'Assessment Period', f"{ev.get('from_fmt') or '-'} to {ev.get('to_fmt') or '-'}"],
+            ['2', 'Post Held / Continuous Appt. Date', f"{ev.get('postheld') or m.get('designation') or '-'} | {ev.get('cont_fmt') or '-'}"],
+            ['3', 'Period of Absence / State of Health', f"{ev.get('Periodofabsence') or '-'} | {ev.get('Stateofhealth') or '-'}"],
+            ['4', 'General Assessment', ev.get('GeneralAssessment') or '-'],
+            ['5', 'Integrity / Available After Hours', f"{ev.get('Integrity') or '-'} | {ev.get('officeravailable') or '-'}"],
+            ['6', 'Reprimanded / Audit Objections', f"{ev.get('officerreprimanded') or '-'} | {ev.get('auditobjections') or '-'}"],
+            ['7', 'Attitude / Census Duty Performance', f"{ev.get('attitudetowards ') or '-'} | {ev.get('Censusdutyperformance') or '-'}"],
+            ['8', 'Timely Delivery / Overall Grade', f"{'Yes' if ev.get('officerdelivers') else 'No'} | {ev.get('grade_desc') or 'Pending'}"],
+        ]
+        pdf_buf = generate_crystal_pdf(
+            title='GRADE A OFFICER ANNUAL CONFIDENTIAL REPORT PERFORMA',
+            subtitle=f"FINANCIAL YEAR : {m.get('fin_year') or '-'}",
+            filters_meta=[
+                ('Employee', f"[{m.get('empcode') or ''}] {m.get('empname') or ''}"),
+                ('Designation', m.get('designation') or '-'),
+                ('Department', m.get('department') or '-'),
+            ],
+            headers=['S.No.', 'Evaluation Parameter', 'Details'],
+            rows=rows,
+            landscape_mode=False,
+            page_size='A4',
+            col_width_ratios=[0.08, 0.38, 0.54],
+            signature_labels=['Reporting Officer', 'Reviewing Officer', 'Accepting Authority'],
+        )
+        fname = safe_filename(f"GradeA_Performa_{m.get('empcode', 'EMP')}_{m.get('fin_year', '')}.pdf", default="GradeA_Performa.pdf", ext=".pdf")
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+        return resp
 
     @hrms_bp.route('/sar/status')
     def sar_status():
-        emp_id, redir = _require_portal_emp()
+        emp_id, redir = _require_sar_portal_user('Employee SAR Status')
         if redir:
             return redir
-        records = PortalExtModel.get_sar_records(emp_id)
-        emp = PayrollModel.get_employee_rent_header(emp_id)
+        fin_years = NavModel.get_all_fin_years()
+        acr_sar = safe_str(request.args.get('acr_sar'), 10).upper() or 'SAR'
+        if acr_sar not in ('SAR', 'ACR'):
+            acr_sar = 'SAR'
+        selected_fin = safe_str(request.args.get('fin_year'), 20)
+        emp_code = safe_str(request.args.get('emp_code'), 30)
+        searched = (request.args.get('view') == '1')
+        target_emp = None
+        records = []
+        if searched:
+            if not emp_code:
+                flash("Please Enter Employee Code", "warning")
+            else:
+                target_emp, records = PortalExtModel.get_employee_sar_status(
+                    acr_sar=acr_sar, fin_id=selected_fin or None, emp_code=emp_code
+                )
+                if not target_emp:
+                    flash("No employee found for the entered Employee Code.", "warning")
         return render_template('hrms/portal_sar.html',
                                page_title="Employee SAR Status",
-                               mode="sar_status", records=records, emp=emp)
+                               mode="sar_status",
+                               fin_years=fin_years,
+                               acr_sar=acr_sar,
+                               selected_fin=selected_fin,
+                               emp_code=emp_code,
+                               target_emp=target_emp,
+                               searched=searched,
+                               records=records)

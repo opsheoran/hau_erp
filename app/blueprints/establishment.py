@@ -1558,12 +1558,28 @@ def employee_bonus_details():
                          edit_data=edit_data, perm=perm, emp_id=emp_id)
 
 @establishment_bp.route('/api/sar/details/<int:sar_id>')
+@permission_required('SAR/ACR Admin Transaction')
 def api_sar_details(sar_id):
     from flask import make_response
     from app.models.portal_ext import PortalExtModel
+    from app.blueprints.sar_admin import can_view_sar_admin_dossier
+    from app.security import safe_filename
     dossier = PortalExtModel.get_sar_full_dossier(sar_id)
-    if not dossier:
-        return "<div style='color:red; text-align:center; padding:20px;'>No SAR details found for this record.</div>", 404
+    grades = PortalExtModel.get_sar_grades()
+    if not dossier or not can_view_sar_admin_dossier(dossier):
+        if (request.args.get('export') or '').lower() == 'pdf' or request.args.get('print') == '1':
+            return (
+                "<div style='font-family:Verdana,Arial,sans-serif;font-size:12px;color:#c9302c;"
+                "text-align:center;padding:28px;'>There is no row at position 0.</div>",
+                200,
+            )
+        return render_template(
+            'establishment/sar_details_popup.html',
+            dossier=None,
+            main=None,
+            grades=grades,
+            blank_view=True,
+        )
     mst = dossier['mst']
     if (request.args.get('export') or '').lower() == 'pdf' or request.args.get('print') == '1':
         from app.sar_pdf_engine import generate_official_sar_pdf
@@ -1595,11 +1611,12 @@ def api_sar_details(sar_id):
             )
         else:
             buf = generate_official_sar_pdf(dossier)
+        fname = safe_filename(f"SAR_Employee_Detail_{sar_id}.pdf", default="SAR_Employee_Detail.pdf", ext=".pdf")
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="SAR_Employee_Detail_{sar_id}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
         return resp
-    return render_template('establishment/sar_details_popup.html', dossier=dossier, main=mst)
+    return render_template('establishment/sar_details_popup.html', dossier=dossier, main=mst, grades=grades, blank_view=False)
 
 @establishment_bp.route('/sar_admin_transaction', methods=['GET', 'POST'])
 @permission_required('SAR/ACR Admin Transaction')

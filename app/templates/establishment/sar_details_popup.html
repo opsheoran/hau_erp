@@ -2,10 +2,44 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>SAR / ACR Full Review Dossier - {{ main.empname }}</title>
+<title>{% if blank_view %}Employee Details{% else %}SAR / ACR Full Review Dossier - {{ main.empname }}{% endif %}</title>
 <style>
     body { margin: 0; padding: 0; font-family: Verdana, Arial, sans-serif; font-size: 11px; color: #222; background: #fff; }
     .popup-container { padding: 12px 16px 24px; }
+    .live-sec-hdr {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 15px;
+        color: #2c2d4a;
+        border-bottom: 1px solid #d5d8e2;
+        padding: 8px 0 3px;
+        margin: 8px 0 8px;
+    }
+    .live-sec-hdr span {
+        border-bottom: 1px solid #2c2d4a;
+        padding-bottom: 2px;
+    }
+    .live-form-tbl { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+    .live-form-tbl td { padding: 4px 6px; vertical-align: middle; }
+    .live-lbl { text-align: right; font-weight: bold; color: #3c4252; width: 19%; font-size: 11px; }
+    .live-colon { width: 14px; text-align: center; font-weight: bold; color: #444; }
+    .live-inp {
+        width: 240px; height: 26px; border: 1px solid #9aa2ad; border-radius: 4px;
+        padding: 2px 8px; font-size: 11px; background: #fff; color: #333;
+    }
+    .live-txt {
+        width: 245px; height: 48px; border: 1px solid #9aa2ad; border-radius: 4px;
+        padding: 4px 8px; font-size: 11px; font-family: Verdana, Arial, sans-serif; background: #fff; color: #333;
+    }
+    .live-ddl {
+        width: 195px; height: 28px; border: 1px solid #9aa2ad; border-radius: 4px;
+        padding: 2px 6px; font-size: 11px; color: #c00; background: #fff;
+    }
+    .live-req { color: #d91e18; font-weight: bold; margin-left: 3px; }
+    .live-submit-btn {
+        background: #f07b16; color: #fff; border: 1px solid #d4660c; border-radius: 4px;
+        padding: 6px 18px; font-weight: bold; font-size: 12px; cursor: pointer;
+    }
+    .live-err-msg { color: #e01b1b; font-size: 11px; margin-left: 12px; }
     .uni-banner { text-align: center; border-bottom: 2px solid #2d5a27; padding-bottom: 8px; margin-bottom: 10px; }
     .uni-banner img { height: 50px; vertical-align: middle; margin-right: 10px; }
     .uni-title { font-size: 13px; font-weight: bold; color: #2d5a27; }
@@ -32,6 +66,110 @@
 </style>
 </head>
 <body>
+{% if blank_view %}
+{# Exact live SAR_Admin_Transaction.aspx View modal when opened by hauadmin / non-chain officer #}
+<div class="popup-container">
+    <div class="live-sec-hdr"><span>Employee Details</span></div>
+    <table class="live-form-tbl">
+        <tr>
+            <td class="live-lbl">Employee Name</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+            <td class="live-lbl">Designation</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+        </tr>
+        <tr>
+            <td class="live-lbl">HAU Joining Date</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+            <td class="live-lbl">Department</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+        </tr>
+        <tr>
+            <td class="live-lbl">Present Post Joining Date</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+            <td></td><td></td><td></td>
+        </tr>
+    </table>
+
+    <div class="live-sec-hdr"><span>Period Of Absence From Duty</span></div>
+    <table class="live-form-tbl">
+        <tr>
+            <td class="live-lbl">Personal Leave</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+            <td class="live-lbl">Study Leave</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+        </tr>
+        <tr>
+            <td class="live-lbl">Leave for doing Ph.D.</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+            <td class="live-lbl">Leave For Training</td><td class="live-colon">:</td>
+            <td><input type="text" class="live-inp" value="" readonly></td>
+        </tr>
+    </table>
+
+    <div class="live-sec-hdr"><span>List Of Publications in relevant disciplines / specialization / alloted field during year</span></div>
+    <div class="live-sec-hdr"><span>Task Details</span></div>
+    <div class="live-sec-hdr"><span>3(a) For the faculty members involved in teaching</span></div>
+    <div style="font-weight:bold; color:#3c4252; margin:6px 0 4px 110px;">Teaching</div>
+    <div style="font-weight:bold; color:#333; margin:4px 0;">i) Semester wise courses taught/Credit hours/ independent/shared with name.</div>
+    <div style="font-weight:bold; color:#333; margin:4px 0 6px;">ii) No. of Students guided(M.sc &amp; Ph.D):</div>
+    <table class="live-form-tbl">
+        <tr>
+            <td class="live-lbl">As major Advisor:</td><td class="live-colon">:</td>
+            <td><textarea class="live-txt" readonly></textarea></td>
+            <td class="live-lbl">As a member of advisory committee:</td><td class="live-colon">:</td>
+            <td><textarea class="live-txt" readonly></textarea></td>
+        </tr>
+        <tr>
+            <td class="live-lbl">No. of seminars delivered (with dates):</td><td class="live-colon">:</td>
+            <td><textarea class="live-txt" readonly></textarea></td>
+            <td class="live-lbl">No. of instructional material developed:</td><td class="live-colon">:</td>
+            <td><textarea class="live-txt" readonly></textarea></td>
+        </tr>
+    </table>
+
+    <div class="live-sec-hdr"><span>Research</span></div>
+    <div class="live-sec-hdr"><span>Extension</span></div>
+    <div class="live-sec-hdr"><span>Any other work undertaken:</span></div>
+
+    <div class="live-sec-hdr"><span>Assessment by Supervisory teacher/officer/committees:</span></div>
+    <table class="live-form-tbl">
+        <tr>
+            <td class="live-lbl">Grade</td><td class="live-colon">:</td>
+            <td>
+                <select class="live-ddl" disabled>
+                    <option value="">-- Select Grade --</option>
+                    {% for g in grades or [] %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+                </select><span class="live-req">*</span>
+            </td>
+            <td class="live-lbl">Any other remarks</td><td class="live-colon">:</td>
+            <td><textarea class="live-txt" readonly></textarea><span class="live-req">*</span></td>
+        </tr>
+    </table>
+
+    <div class="live-sec-hdr"><span>Remarks of the forwarding official(s):</span></div>
+    <table class="live-form-tbl">
+        <tr>
+            <td class="live-lbl">Remarks</td><td class="live-colon">:</td>
+            <td><textarea class="live-txt" readonly></textarea><span class="live-req">*</span></td>
+            <td></td><td></td><td></td>
+        </tr>
+    </table>
+
+    <div class="live-sec-hdr"><span>Remarks of the accepting authority:</span></div>
+    <table class="live-form-tbl">
+        <tr>
+            <td class="live-lbl">Remarks</td><td class="live-colon">:</td>
+            <td><textarea class="live-txt" readonly></textarea><span class="live-req">*</span></td>
+            <td></td><td></td><td></td>
+        </tr>
+    </table>
+
+    <div style="text-align:center; padding:12px 0 6px;">
+        <button type="button" class="live-submit-btn" disabled>Submit</button>
+        <span class="live-err-msg">There is no row at position 0.</span>
+    </div>
+</div>
+{% else %}
 <div class="popup-container">
     <div class="uni-banner">
         <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU">
@@ -419,5 +557,6 @@
         </tbody>
     </table>
 </div>
+{% endif %}
 </body>
 </html>

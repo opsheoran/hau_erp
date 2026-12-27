@@ -214,8 +214,8 @@ def employee_master():
             flash('SAR Employee Master saved successfully.', 'success')
         except ValueError as ve:
             flash(str(ve), 'warning')
-        except Exception as ex:
-            flash(f'Unable to save SAR Employee mapping: {str(ex)}', 'danger')
+        except Exception:
+            flash('Unable to save SAR Employee mapping.', 'danger')
         return redirect(url_for('sar_admin.employee_master', **rargs))
 
     ddos = DB.fetch_all("""
@@ -285,7 +285,7 @@ def admin_transaction():
             pg = safe_int(request.args.get(param), 1, 1)
             sliced, pag, offset = _paginate_list(raw.get(key, []), pg, 25)
             sar_data[key] = sliced
-            pagers[key] = {'pagination': pag, 'offset': offset, 'param': param}
+            pagers[key] = {'pagination': pag, 'offset': offset, 'param': param, 'total': len(raw.get(key, []))}
     lookups = {
         'categories': [
             {'id': 'T', 'name': 'Teaching'},
@@ -297,13 +297,52 @@ def admin_transaction():
                            sar_data=sar_data, pagers=pagers, category=category, lookups=lookups, perm=perm)
 
 
+def can_view_sar_admin_dossier(dossier):
+    """
+    Live SAR_Admin_Transaction.aspx binds the View popup using the logged-in
+    officer's real emp_id against the SAR's reporting/reviewing/accepting chain.
+    System accounts without a real employee profile (e.g. hauadmin, even if
+    portal_emp_emulated was set on Employee Portal) or users outside this SAR's
+    approval chain cannot view confidential teacher SAR contents — live renders
+    the blank supervisory form with 'There is no row at position 0.'.
+    """
+    if session.get('portal_emp_emulated'):
+        return False
+    emp_id = (session.get('emp_id') or '').strip()
+    if not emp_id or not dossier:
+        return False
+    mst = dossier.get('mst') or {}
+    if str(mst.get('fk_empid') or '').strip() == emp_id:
+        return True
+    for fld in ('fk_empid1', 'fk_empid2', 'fk_empid3', 'fk_empid4', 'fk_empid5'):
+        if str(mst.get(fld) or '').strip() == emp_id:
+            return True
+    for t in (dossier.get('trns') or []):
+        if str(t.get('fk_approverid') or '').strip() == emp_id:
+            return True
+    return False
+
+
 @sar_admin_bp.route('/details/<int:sar_id>')
 @_sar_perm('SAR Admin Transaction', 'SAR/ACR Admin Transaction')
 def sar_details(sar_id):
     from app.models.portal_ext import PortalExtModel
     dossier = PortalExtModel.get_sar_full_dossier(sar_id)
-    if not dossier:
-        return "<div style='color:red; text-align:center; padding:20px;'>No SAR details found for this record.</div>", 404
+    grades = PortalExtModel.get_sar_grades()
+    if not dossier or not can_view_sar_admin_dossier(dossier):
+        if (request.args.get('export') or '').lower() == 'pdf' or request.args.get('print') == '1':
+            return (
+                "<div style='font-family:Verdana,Arial,sans-serif;font-size:12px;color:#c9302c;"
+                "text-align:center;padding:28px;'>There is no row at position 0.</div>",
+                200,
+            )
+        return render_template(
+            'establishment/sar_details_popup.html',
+            dossier=None,
+            main=None,
+            grades=grades,
+            blank_view=True,
+        )
     mst = dossier['mst']
     if (request.args.get('export') or '').lower() == 'pdf' or request.args.get('print') == '1':
         from app.sar_pdf_engine import generate_official_sar_pdf
@@ -335,11 +374,26 @@ def sar_details(sar_id):
             )
         else:
             buf = generate_official_sar_pdf(dossier)
+        fname = safe_filename(f"SAR_Employee_Detail_{sar_id}.pdf", default="SAR_Employee_Detail.pdf", ext=".pdf")
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="SAR_Employee_Detail_{sar_id}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
         return resp
-    return render_template('establishment/sar_details_popup.html', dossier=dossier, main=mst)
+    return render_template('establishment/sar_details_popup.html', dossier=dossier, main=mst, grades=grades, blank_view=False)
+
+
+def _has_sar_module_access():
+    uid = session.get('user_id')
+    if not uid:
+        return False
+    if is_portal_admin(uid):
+        return True
+    loc_id = session.get('selected_loc') or ''
+    for cap in ('Category Master', 'Activity Master', 'Employee Master', 'Grade Master', 'SAR Admin Transaction'):
+        p = NavModel.check_permission(uid, loc_id, cap)
+        if p and p.get('AllowView'):
+            return True
+    return False
 
 
 # ==============================================================================
@@ -349,6 +403,9 @@ def sar_details(sar_id):
 @sar_admin_bp.route('/')
 @sar_admin_bp.route('/dashboard')
 def dashboard():
+    if not _has_sar_module_access():
+        flash('You do not have permission to access the SAR Module.', 'danger')
+        return redirect(url_for('main.index'))
     fin_years = DB.fetch_all("""
         SELECT DISTINCT e.fk_finid AS id,
                ISNULL(CAST(f.Lyear - 1 AS varchar) + '-' + CAST(f.Lyear AS varchar), e.fk_finid) AS name,
@@ -367,6 +424,8 @@ def dashboard():
 def api_sar_dashboard_stats():
     from flask import jsonify
     from app.cache import data_cache
+    if not _has_sar_module_access():
+        return jsonify({'error': 'Forbidden'}), 403
     fin_id = safe_str(request.args.get('fin_id'), 20)
     cat_id = safe_int(request.args.get('cat_id'), 0)
 

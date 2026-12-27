@@ -3,6 +3,8 @@
 <style>
     .sar-row-blue td, .sar-row-blue a { color: #1b5fa7 !important; }
     .sar-row-green td, .sar-row-green a { color: #1d6f27 !important; }
+    .sar-row-black td, .sar-row-black a { color: #111 !important; }
+    .sar-disabled-link { opacity: 0.42; pointer-events: none; cursor: not-allowed; text-decoration: none; }
     .sar-print-link { text-decoration: none; font-weight: bold; white-space: nowrap; font-size: 10.5px; }
     .sar-print-link img { vertical-align: middle; margin-right: 3px; }
     .acr-modal-backdrop {
@@ -12,10 +14,15 @@
     .acr-modal-backdrop.open { display: flex; }
     .acr-modal-box {
         background: #fff; border: 2px solid #2d5a27; border-radius: 5px;
-        width: 100%; max-width: 820px; max-height: 90vh; display: flex; flex-direction: column;
+        width: 100%; max-width: 840px; max-height: 92vh; display: flex; flex-direction: column;
         box-shadow: 0 8px 28px rgba(0,0,0,0.3); overflow: hidden;
     }
     .acr-modal-body { overflow-y: auto; padding: 12px 16px; flex: 1; }
+    .sar-trail-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 10.5px; }
+    .sar-trail-table th { background: #e8f0e8; color: #1b4332; border: 1px solid #c5d1c5; padding: 4px 6px; text-align: left; }
+    .sar-trail-table td { border: 1px solid #d6ded6; padding: 4px 6px; }
+    .sar-legend { font-size: 10.5px; color: #555; margin-left: auto; display: flex; gap: 12px; align-items: center; }
+    .sar-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 </style>
 
 <div class="portal-page">
@@ -32,17 +39,17 @@
                     <tr>
                         <td class="vtext" width="16%">Employee Name</td>
                         <td class="colon">:</td>
-                        <td width="34%"><b>{{ emp.empname if emp else session.user_name }}</b></td>
+                        <td width="34%"><b>{{ emp.empname if emp else '' }}</b></td>
                         <td class="vtext" width="14%">SAR Year</td>
                         <td class="colon">:</td>
                         <td>
-                            <select name="fin_year" class="dropdown w-200" required>
+                            <select name="fin_year" class="dropdown w-200" {% if not has_emp %}disabled{% else %}required{% endif %}>
                                 <option value="">-- Select Financial Year --</option>
                                 {% for fy in fin_years %}
                                 <option value="{{ fy.id }}" {% if fy.id == selected_fin %}selected{% endif %}>{{ fy.name }}</option>
                                 {% endfor %}
                             </select>
-                            <button type="submit" class="button-common ms-2">SAVE</button>
+                            <button type="submit" class="button-common ms-2" {% if not has_emp %}disabled{% endif %}>SAVE</button>
                         </td>
                     </tr>
                 </table>
@@ -66,7 +73,7 @@
                     </thead>
                     <tbody>
                         {% for r in records %}
-                        {% set row_cls = 'sar-row-green' if r.final_approval else ('sar-row-blue' if r.is_submit == 'Y' else '') %}
+                        {% set row_cls = 'sar-row-green' if r.final_approval else ('sar-row-blue' if r.is_submit == 'Y' else 'sar-row-black') %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }} {{ row_cls }}">
                             <td align="center">{{ loop.index }}</td>
                             <td>{{ r.empname or (emp.empname if emp else '') }}{% if r.designation %} | {{ r.designation }}{% endif %}</td>
@@ -75,7 +82,7 @@
                             <td align="center">{{ r.fin_year or r.fk_finid }}</td>
                             <td align="center">
                                 {% if r.is_submit == 'Y' or r.final_approval %}
-                                <a href="{{ url_for('hrms.sar_detail', sar_id=r.pk_sarid) }}" onclick="alert('SAR Form already submitted ! Opening read-only view.');" style="text-decoration:underline;">Add Detail</a>
+                                <a href="javascript:void(0)" onclick="alert('SAR Form already submitted !');" style="text-decoration:underline;">Add Detail</a>
                                 {% else %}
                                 <a href="{{ url_for('hrms.sar_detail', sar_id=r.pk_sarid) }}" style="text-decoration:underline; font-weight:bold;">Add Detail</a>
                                 {% endif %}
@@ -83,25 +90,29 @@
                             <td align="center">
                                 {% if r.AnnexureRptFileName %}
                                 <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='annexure') }}" target="_blank" class="sar-print-link" title="{{ r.AnnexureRptFileName.split('/')[0] }}">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
                                 </a>
                                 {% else %}
-                                <span style="color:#999;">-</span>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='annexure') }}" target="_blank" class="sar-print-link">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
+                                </a>
                                 {% endif %}
                             </td>
                             <td align="center">
                                 {% if r.PerformRptFileName %}
                                 <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='performance') }}" target="_blank" class="sar-print-link" title="{{ r.PerformRptFileName.split('/')[0] }}">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
                                 </a>
                                 {% else %}
-                                <span style="color:#999;">-</span>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='performance') }}" target="_blank" class="sar-print-link">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
+                                </a>
                                 {% endif %}
                             </td>
                             <td align="center" style="white-space:nowrap;">
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;">{{ 'View' if (r.is_submit == 'Y' or r.final_approval) else 'Preview' }}</a>
                                 |
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail', download='1') }}" style="text-decoration:underline;" title="Download Official SAR PDF"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF" title="Download / View PDF"></a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail', download='1') }}" title="Download Official SAR PDF"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF"></a>
                             </td>
                             <td align="center">
                                 {% if r.is_submit != 'Y' and not r.final_approval %}
@@ -125,15 +136,24 @@
 
             {# ==================== 2. SAR REVIEWED FORM - TEACHING (EXACT LIVE SAR_ReviewedForm.aspx) ==================== #}
             {% elif mode == 'sar_reviewed' %}
-            <div class="mb-3 d-flex align-items-center gap-2">
+            <div class="mb-3 d-flex align-items-center gap-2 flex-wrap">
                 <span class="vtext">SAR Year</span>
                 <select class="dropdown w-200" onchange="window.location.href='?fin_year='+encodeURIComponent(this.value)">
-                    <option value="">-- All Years --</option>
+                    <option value="">-- Select Financial Year --</option>
                     {% for fy in fin_years %}
                     <option value="{{ fy.id }}" {% if selected_fin == fy.id %}selected{% endif %}>{{ fy.name }}</option>
                     {% endfor %}
                 </select>
+                {% if records %}
+                <div class="sar-legend">
+                    <span><span class="sar-dot" style="background:#111;"></span>Pending Review</span>
+                    <span><span class="sar-dot" style="background:#1b5fa7;"></span>Forwarded / In Progress</span>
+                    <span><span class="sar-dot" style="background:#1d6f27;"></span>Final Approved</span>
+                    <span><b>Total: {{ records|length }}</b></span>
+                </div>
+                {% endif %}
             </div>
+            {% if records %}
             <div class="portal-table-wrap">
                 <table class="table-grid-view">
                     <thead>
@@ -154,8 +174,8 @@
                     </thead>
                     <tbody>
                         {% for r in records %}
-                        {% set is_done = (r.my_review_status == 'Success') %}
-                        {% set row_cls = 'sar-row-green' if r.final_approval else 'sar-row-blue' %}
+                        {% set is_done = ((r.my_review_status or '')|lower == 'success') %}
+                        {% set row_cls = 'sar-row-green' if r.final_approval else ('sar-row-blue' if is_done else 'sar-row-black') %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }} {{ row_cls }}">
                             <td align="center">{{ loop.index }}</td>
                             <td align="center">{{ r.empcode or '-' }}</td>
@@ -169,59 +189,94 @@
                                     <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" alt="Comment">
                                 </a>
                                 {% else %}
-                                <a href="javascript:void(0)" onclick="openReviewModal('{{ r.pk_sarid }}', '{{ (r.empname or '')|e }}', '{{ (r.fin_year or '')|e }}')" title="Submit Review Comment">
+                                <a href="javascript:void(0)" onclick="openReviewModal('{{ r.pk_sardid }}', '{{ r.pk_sarid }}', '{{ (r.empname or '')|e }}', '{{ (r.fin_year or '')|e }}')" title="Submit Review Comment">
                                     <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" alt="Comment">
                                 </a>
                                 {% endif %}
                             </td>
                             <td align="center" style="white-space:nowrap;">
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a>
-                                |
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail', download='1') }}" style="text-decoration:underline;" title="Download Official SAR PDF"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF" title="Download / View PDF"></a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;">View</a>
                             </td>
                             <td align="center">
+                                {% if r.AnnexureRptFileName %}
+                                <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='annexure') }}" target="_blank" class="sar-print-link">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
+                                </a>
+                                {% else %}
                                 <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='annexure') }}" target="_blank" class="sar-print-link">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
                                 </a>
+                                {% endif %}
                             </td>
                             <td align="center">
+                                {% if r.PerformRptFileName %}
+                                <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='performance') }}" target="_blank" class="sar-print-link">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
+                                </a>
+                                {% else %}
                                 <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='performance') }}" target="_blank" class="sar-print-link">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
                                 </a>
+                                {% endif %}
                             </td>
                             <td align="center">
+                                {% if is_done or r.final_approval %}
                                 <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='report') }}" target="_blank" class="sar-print-link">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
                                 </a>
+                                {% else %}
+                                <span class="sar-print-link sar-disabled-link" title="Available after review submission">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
+                                </span>
+                                {% endif %}
                             </td>
                             <td align="center">
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='committee') }}" target="_blank" class="sar-print-link">
-                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print">
+                                {% if r.committee_upload or r.CommitteeUploaded %}
+                                <a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='committee') }}" target="_blank" class="sar-print-link">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
                                 </a>
+                                {% else %}
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='committee') }}" target="_blank" class="sar-print-link">
+                                    <img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print
+                                </a>
+                                {% endif %}
                             </td>
                         </tr>
-                        {% else %}
-                        <tr><td colspan="12" class="portal-empty">No SAR records available for review.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
+            {% else %}
+            <div style="padding:18px; text-align:center; color:#c9302c; font-weight:bold; font-size:12px;">
+                No Pending Form To Review
+            </div>
+            {% endif %}
 
-            <!-- HOD Review Comment Modal (for Pending SARs) -->
+            <!-- Multi-Level HOD / Dean / VC Review Comment Modal -->
             <div id="sarReviewModal" class="acr-modal-backdrop">
-                <div class="acr-modal-box" style="max-width:560px;">
+                <div class="acr-modal-box" style="max-width:700px;">
                     <div class="tableheading d-flex justify-content-between align-items-center">
                         <span>SAR Review &amp; Grading — <span id="revEmpTitle"></span></span>
                         <button type="button" onclick="closeReviewModal()" style="background:none; border:none; color:#fff; font-weight:bold; font-size:15px; cursor:pointer;">&times;</button>
                     </div>
                     <div class="acr-modal-body">
-                        <form method="POST" action="{{ url_for('hrms.sar_reviewed') }}">
+                        <div id="revTrailBox" style="display:none; margin-bottom:10px;">
+                            <div class="tablesubheading" style="margin-bottom:4px;">Approval / Review History</div>
+                            <table class="sar-trail-table">
+                                <thead>
+                                    <tr><th>Level</th><th>Officer</th><th>Status</th><th>Grade</th><th>Integrity</th><th>Remarks</th><th>Date</th></tr>
+                                </thead>
+                                <tbody id="revTrailBody"></tbody>
+                            </table>
+                        </div>
+                        <form method="POST" action="{{ url_for('hrms.sar_reviewed') }}" enctype="multipart/form-data" id="sarReviewForm">
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="sard_id" id="revSardId">
                             <input type="hidden" name="sar_id" id="revSarId">
                             <input type="hidden" name="fin_year" value="{{ selected_fin or '' }}">
                             <table class="form-table" width="100%">
                                 <tr>
-                                    <td class="vtext" width="38%">Grade <span class="required">*</span></td><td class="colon">:</td>
+                                    <td class="vtext" width="36%">Grade <span class="required">*</span></td><td class="colon">:</td>
                                     <td>
                                         <select name="grade_id" class="dropdown w-200" required>
                                             <option value="">-- Select Grade --</option>
@@ -232,23 +287,51 @@
                                 <tr>
                                     <td class="vtext">Reputation for Integrity</td><td class="colon">:</td>
                                     <td>
-                                        <select name="integrity" class="dropdown w-200">
-                                            <option value="Beyond Doubt (Good)">Beyond Doubt (Good)</option>
-                                            <option value="Satisfactory">Satisfactory</option>
-                                            <option value="Doubtful">Doubtful</option>
-                                        </select>
+                                        <input type="text" name="integrity" list="integritySuggestions" class="textbox w-250" value="Beyond Doubt (Good)" maxlength="100">
+                                        <datalist id="integritySuggestions">
+                                            <option value="Beyond Doubt (Good)">
+                                            <option value="Beyond doubt">
+                                            <option value="Satisfactory">
+                                            <option value="Doubtful">
+                                        </datalist>
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td class="vtext">Timely Service Delivery</td><td class="colon">:</td>
+                                    <td class="vtext">Whether delivers services in time</td><td class="colon">:</td>
                                     <td>
                                         <label class="me-3"><input type="radio" name="service_delivery" value="Yes" checked> Yes</label>
                                         <label><input type="radio" name="service_delivery" value="No"> No</label>
                                     </td>
                                 </tr>
                                 <tr>
+                                    <td class="vtext">Committee Upload (Optional)</td><td class="colon">:</td>
+                                    <td>
+                                        <input type="file" name="committee_file" accept=".pdf,.doc,.docx" class="textbox w-250">
+                                        <span style="font-size:10px; color:#666;">(.pdf/.doc/.docx, max 5MB)</span>
+                                    </td>
+                                </tr>
+                                <tr>
                                     <td class="vtext">Reviewer Remarks <span class="required">*</span></td><td class="colon">:</td>
                                     <td><textarea name="remarks" class="textboxmultiline" rows="3" style="width:100%;" required></textarea></td>
+                                </tr>
+                                <tr>
+                                    <td class="vtext">Action <span class="required">*</span></td><td class="colon">:</td>
+                                    <td>
+                                        <label class="me-3" style="cursor:pointer;">
+                                            <input type="radio" name="review_action" value="FORWARD" checked onchange="toggleRevActionMode()"> Forward To Next Officer
+                                        </label>
+                                        <label style="cursor:pointer; font-weight:bold; color:#1d6f27;">
+                                            <input type="radio" name="review_action" value="FINAL" onchange="toggleRevActionMode()"> Final Approval (Accepting Authority)
+                                        </label>
+                                    </td>
+                                </tr>
+                                <tr id="revSendToRow">
+                                    <td class="vtext">Send To Officer <span class="required">*</span></td><td class="colon">:</td>
+                                    <td>
+                                        <input type="hidden" name="send_to_empid" id="rev_sendto_id">
+                                        <input type="text" id="rev_sendto_name" class="textbox w-250" readonly placeholder="-- Select Next Reviewing Officer --">
+                                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" style="cursor:pointer; vertical-align:middle; margin-left:4px;" title="Search Officer" onclick="if(window.openEmpSearch) openEmpSearch('rev_sendto_id','rev_sendto_name')">
+                                    </td>
                                 </tr>
                                 <tr>
                                     <td colspan="3" class="text-center pt-2">
@@ -274,7 +357,7 @@
                             <th>Joining Date</th>
                             <th>Financial Year</th>
                             <th>Basic</th>
-                            <th style="width:70px;">Print</th>
+                            <th style="width:80px;">Print</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -287,9 +370,9 @@
                             <td align="center">{{ r.fin_year or r.fk_finid }}</td>
                             <td align="right">{{ "{:.2f}".format((r.basicpay or 0)|float) }}</td>
                             <td align="center" style="white-space:nowrap;">
-                                <a href="{{ url_for('hrms.sar_confidential_item_pdf', sar_id=r.pk_sarid) }}" target="_blank" title="Print"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a>
+                                <a href="{{ url_for('hrms.sar_confidential_item_pdf', sar_id=r.pk_sarid) }}" target="_blank" title="Print">Print</a>
                                 |
-                                <a href="{{ url_for('hrms.sar_confidential_item_pdf', sar_id=r.pk_sarid, download='1') }}" style="color:#2b6f9b; text-decoration:underline;" title="Download Confidential Certificate PDF"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF" title="Download / View PDF"></a>
+                                <a href="{{ url_for('hrms.sar_confidential_item_pdf', sar_id=r.pk_sarid, download='1') }}" title="Download Confidential Certificate PDF"><img src="{{ url_for('static', filename='images/pdf.gif') }}" class="crud-icon" alt="PDF"></a>
                             </td>
                         </tr>
                         {% else %}
@@ -299,9 +382,9 @@
                 </table>
             </div>
 
-            {# ==================== 4. ACR FORM — NON TEACHING (EXACT LIVE ACR_Form.aspx + 21-FIELD MODAL) ==================== #}
+            {# ==================== 4. ACR FORM & ACR CLASS-D PERFORMA ==================== #}
             {% elif mode == 'acr_nonteaching' %}
-            <form method="POST" action="{{ url_for('hrms.sar_acr_form') }}" id="acrCreateForm">
+            <form method="POST" action="{{ acr_post_url or url_for('hrms.sar_acr_form') }}" id="acrCreateForm">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="action" value="CREATE_ACR">
                 <table class="form-table mb-3" width="100%">
@@ -346,7 +429,7 @@
                 </table>
             </form>
 
-            <div class="tablesubheading">ACR Reviewed Form - Non Teaching</div>
+            <div class="tablesubheading">ACR Reviewed Form - Non Teaching ({{ (reviewed_nt or [])|length }})</div>
             <div class="portal-table-wrap mb-3">
                 <table class="table-grid-view">
                     <thead>
@@ -360,11 +443,12 @@
                             <th>GP</th>
                             <th style="width:55px;">View</th>
                             <th style="width:60px;">Print</th>
-                            <th style="width:50px;"></th>
+                            <th style="width:55px;">{{ 'DELETE' if acr_is_classd else '' }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for r in reviewed_nt or [] %}
+                        {% set acr_done = ((r.my_review_status or '')|lower == 'success') %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
                             <td align="center">{{ loop.index }}</td>
                             <td>{{ r.empname or '-' }}{% if r.designation %} | {{ r.designation }}{% endif %}</td>
@@ -374,16 +458,22 @@
                             <td align="right">{{ "{:.0f}".format((r.basicpay or 0)|float) }}</td>
                             <td align="right">{{ "{:.2f}".format((r.gradepay or 0)|float) }}</td>
                             <td align="center">
-                                <a href="javascript:void(0)" onclick="openAcrEvalModal('{{ r.pk_sarid }}')" title="View / Fill Non-Teaching ACR">
+                                {% if acr_done %}
+                                <a href="javascript:void(0)" onclick="alert('You have already submitted status !')" title="Already Submitted">
                                     <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" alt="View">
                                 </a>
+                                {% else %}
+                                <a href="javascript:void(0)" onclick="openAcrEvalModal('{{ r.pk_sarid }}')" title="View / Fill ACR">
+                                    <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" alt="View">
+                                </a>
+                                {% endif %}
                             </td>
                             <td align="center">
-                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='acr') }}" target="_blank" title="Print ACR"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a>
+                                <a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='acr') }}" target="_blank" title="Print ACR">Print</a>
                             </td>
                             <td align="center">
-                                {% if not r.final_approval %}
-                                <form method="POST" action="{{ url_for('hrms.sar_acr_form') }}" style="display:inline;" onsubmit="return confirm('Delete this ACR entry?')">
+                                {% if not acr_done and not r.final_approval %}
+                                <form method="POST" action="{{ acr_post_url or url_for('hrms.sar_acr_form') }}" style="display:inline;" onsubmit="return confirm('Delete this ACR entry?')">
                                     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE_ACR">
                                     <input type="hidden" name="sar_id" value="{{ r.pk_sarid }}">
@@ -395,13 +485,13 @@
                             </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="10" class="portal-empty">No Non-Teaching ACR entries found.</td></tr>
+                        <tr><td colspan="10" class="portal-empty">No ACR entries found.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
 
-            <!-- EXACT 21-FIELD LIVE ACR NON-TEACHING EVALUATION MODAL ("Employee Details") -->
+            <!-- 21-FIELD LIVE ACR NON-TEACHING / CLASS-D EVALUATION MODAL -->
             <div id="acrEvalModal" class="acr-modal-backdrop">
                 <div class="acr-modal-box">
                     <div class="tableheading d-flex justify-content-between align-items-center">
@@ -409,11 +499,10 @@
                         <button type="button" onclick="closeAcrEvalModal()" style="background:none; border:none; color:#fff; font-weight:bold; font-size:15px; cursor:pointer;">&times;</button>
                     </div>
                     <div class="acr-modal-body">
-                        <form method="POST" action="{{ url_for('hrms.sar_acr_form') }}" id="acrEvalForm">
+                        <form method="POST" action="{{ acr_post_url or url_for('hrms.sar_acr_form') }}" id="acrEvalForm">
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                             <input type="hidden" name="action" value="SAVE_EVAL">
                             <input type="hidden" name="sar_id" id="evalSarId">
-
                             <table class="form-table mb-2" width="100%">
                                 <tr>
                                     <td class="vtext" width="24%">Employee Name</td><td class="colon">:</td>
@@ -426,8 +515,7 @@
                                     <td colspan="4"><input type="text" id="ev_dept" class="textbox w-250" readonly></td>
                                 </tr>
                             </table>
-
-                            <div class="tablesubheading">Non-Teaching ACR Evaluation Criteria</div>
+                            <div class="tablesubheading">{{ 'Class-D' if acr_is_classd else 'Non-Teaching' }} ACR Evaluation Criteria</div>
                             <table class="form-table" width="100%">
                                 <tr>
                                     <td class="vtext" width="38%">From Date <span class="required">*</span></td><td class="colon">:</td>
@@ -448,8 +536,12 @@
                                 <tr><td class="vtext">Attitude towards Juniors</td><td class="colon">:</td><td><input type="text" name="attitudetojuniors" id="ev_juniors" maxlength="200" class="textbox" style="width:100%;"></td></tr>
                                 <tr><td class="vtext">Punctuality</td><td class="colon">:</td><td><input type="text" name="punctuality" id="ev_punctuality" maxlength="200" class="textbox" style="width:100%;"></td></tr>
                                 <tr><td class="vtext">Reputation for integrity</td><td class="colon">:</td><td><input type="text" name="integrity" id="ev_integrity" maxlength="200" class="textbox" style="width:100%;"></td></tr>
+                                {% if acr_is_classd %}
+                                <tr><td class="vtext">Can Read / Write (Punjabi / Hindi / English)</td><td class="colon">:</td><td><input type="text" name="ReadWritePHE" id="ev_readwrite" maxlength="100" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">Prepared to Retain Under Self</td><td class="colon">:</td><td><input type="text" name="PreparedToRetain" id="ev_retain" maxlength="50" class="textbox w-200"></td></tr>
+                                {% endif %}
                                 <tr>
-                                    <td class="vtext">Whether he/she is available at headquarters after Working hours/on holidays.</td><td class="colon">:</td>
+                                    <td class="vtext">Whether available at headquarters after working hours/holidays</td><td class="colon">:</td>
                                     <td>
                                         <label class="me-3"><input type="radio" name="availableonoffdays" id="ev_off_y" value="Yes" checked> Yes</label>
                                         <label><input type="radio" name="availableonoffdays" id="ev_off_n" value="No"> No</label>
@@ -464,13 +556,13 @@
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td class="vtext">Whether the officer/official delivers the services Or dispose of the case in a given time frame?</td><td class="colon">:</td>
+                                    <td class="vtext">Whether delivers services in given time frame?</td><td class="colon">:</td>
                                     <td>
                                         <label class="me-3"><input type="radio" name="timelyservices" id="ev_time_y" value="Yes" checked> Yes</label>
                                         <label><input type="radio" name="timelyservices" id="ev_time_n" value="No"> No</label>
                                     </td>
                                 </tr>
-                                <tr><td class="vtext">Progress made in settlement of audit objection, Temp. Advance &amp; provisional Payment</td><td class="colon">:</td><td><input type="text" name="progressmade" id="ev_progress" maxlength="200" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">Progress in settlement of audit objection / Temp. Advance</td><td class="colon">:</td><td><input type="text" name="progressmade" id="ev_progress" maxlength="200" class="textbox" style="width:100%;"></td></tr>
                                 <tr>
                                     <td class="vtext">Grade <span class="required">*</span></td><td class="colon">:</td>
                                     <td>
@@ -481,11 +573,12 @@
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td class="vtext">Send To</td><td class="colon">:</td>
+                                    <td class="vtext">Send To / Final Approval</td><td class="colon">:</td>
                                     <td>
                                         <input type="hidden" name="send_to_empid" id="ev_sendto_id">
                                         <input type="text" id="ev_sendto_name" class="textbox w-250" readonly placeholder="-- Select Next Reviewing Officer --">
                                         <img src="{{ url_for('static', filename='images/srec.jpg') }}" style="cursor:pointer; vertical-align:middle; margin-left:4px;" title="Search Officer" onclick="if(window.openEmpSearch) openEmpSearch('ev_sendto_id','ev_sendto_name')">
+                                        <label class="ms-3" style="font-weight:bold; color:#1d6f27;"><input type="checkbox" name="is_final_approval" value="1"> Final Approval</label>
                                     </td>
                                 </tr>
                                 <tr>
@@ -504,180 +597,823 @@
                 </div>
             </div>
 
-            {# ==================== 5. OTHER ADMIN / EXTENDED SAR MODES ==================== #}
-            {% elif mode in ('sar_report', 'undo_submit') %}
-            {% if fin_years is defined and fin_years %}
-            <div class="mb-3 d-flex align-items-center gap-2">
-                <span class="vtext">Financial Year :</span>
-                <select class="dropdown w-200" onchange="window.location.href='?fin_year='+encodeURIComponent(this.value)">
-                    <option value="">-- All Years --</option>
-                    {% for fy in fin_years %}<option value="{{ fy.id }}" {% if selected_fin == fy.id %}selected{% endif %}>{{ fy.name }}</option>{% endfor %}
-                </select>
-                {% if mode == 'sar_report' %}
-                <a href="{{ url_for('hrms.sar_report_pdf', fin_year=selected_fin) }}" target="_blank" class="button-common portal-btn-green ms-2 no-print" style="text-decoration:none;">DOWNLOAD PDF REPORT</a>
-                <a href="{{ url_for('hrms.sar_report_excel', fin_year=selected_fin) }}" class="button-common ms-1 no-print" style="text-decoration:none;">EXPORT EXCEL</a>
-                {% endif %}
-            </div>
-            {% endif %}
-            <div class="tablesubheading">SAR Records ({{ records|length }})</div>
+            {# ==================== 5. SAR REPORT (EXACT LIVE SAR_Report.aspx) ==================== #}
+            {% elif mode == 'sar_report' %}
+            <form method="GET" action="{{ url_for('hrms.sar_report') }}">
+                <input type="hidden" name="view" value="1">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td>
+                        <td width="34%">
+                            <input type="text" name="emp_code" id="rptEmpFilter" class="textbox w-200" value="{{ emp_code_q or '' }}" placeholder="Enter code or filter..." oninput="filterRptEmployees()">
+                        </td>
+                        <td class="vtext" width="16%">Name</td><td class="colon">:</td>
+                        <td><input type="text" id="rptEmpName" class="textbox w-250" readonly value="{{ selected_emp.empname if selected_emp else '' }}"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Employee <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="target_emp_id" id="rptEmpSelect" class="dropdown w-250" onchange="onRptEmpChange()">
+                                <option value="">-- Select Employee --</option>
+                                {% for em in employees_list or [] %}
+                                <option value="{{ em.pk_empid }}" data-name="{{ em.empname }}" data-desig="{{ em.designation or '' }}" data-code="{{ em.empcode }}" {% if target_emp_id == em.pk_empid|string %}selected{% endif %}>{{ em.empname }} | {{ em.empcode }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Designation</td><td class="colon">:</td>
+                        <td><input type="text" id="rptEmpDesig" class="textbox w-250" readonly value="{{ selected_emp.designation if selected_emp else '' }}"></td>
+                    </tr>
+                    <tr>
+                        <td></td><td></td>
+                        <td colspan="4" class="pt-2">
+                            <button type="submit" class="button-common">VIEW</button>
+                            <a href="{{ url_for('hrms.sar_report') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                            {% if searched and records %}
+                            <a href="{{ url_for('hrms.sar_report_pdf', target_emp_id=target_emp_id) }}" target="_blank" class="button-common portal-btn-green ms-3 no-print" style="text-decoration:none;">PDF SUMMARY</a>
+                            <a href="{{ url_for('hrms.sar_report_excel', target_emp_id=target_emp_id) }}" class="button-common ms-1 no-print" style="text-decoration:none;">EXPORT EXCEL</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">SAR Report{% if searched %} ({{ records|length }}){% endif %}</div>
+            {% if searched %}
             <div class="portal-table-wrap">
                 <table class="table-grid-view">
                     <thead>
                         <tr class="header-style">
-                            <th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Department</th><th>FY</th><th>Date</th><th>Status</th><th>Report</th>
-                            {% if mode == 'undo_submit' %}<th>Action</th>{% endif %}
+                            <th style="width:45px;">S.No.</th>
+                            <th>Employee Name</th>
+                            <th>Department</th>
+                            <th>Joining Date</th>
+                            <th>Financial Year</th>
+                            <th>Basic</th>
+                            <th>View</th>
+                            <th>Annexure</th>
+                            <th>Performance Report</th>
+                            <th>Report</th>
+                            <th>Committee Uploaded</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for r in records %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
-                            <td align="center">{{ loop.index }}</td><td align="center">{{ r.empcode or '-' }}</td>
-                            <td><b>{{ r.empname or '-' }}</b></td><td>{{ r.department or '-' }}</td>
-                            <td align="center">{{ r.fin_year or '-' }}</td><td align="center">{{ r.submit_date or '-' }}</td>
-                            <td align="center">{{ 'Submitted' if r.is_submit == 'Y' else 'Draft' }}</td>
-                            <td align="center"><a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid) }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" border="0" alt="Print">Print</a></td>
-                            {% if mode == 'undo_submit' %}
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ r.empname or '-' }}{% if r.designation %} | {{ r.designation }}{% endif %}</td>
+                            <td>{{ r.department or '-' }}</td>
+                            <td align="center">{{ r.doj_fmt or '-' }}</td>
+                            <td align="center">{{ r.fin_year or '-' }}</td>
+                            <td align="right">{{ "{:.2f}".format((r.basicpay or 0)|float) }}</td>
+                            <td align="center"><a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;">View</a></td>
                             <td align="center">
-                                {% if r.is_submit == 'Y' and not r.final_approval %}
-                                <form method="POST">
-                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                                    <input type="hidden" name="sar_id" value="{{ r.pk_sarid }}">
-                                    <button type="submit" class="button-common portal-btn-danger" style="padding:2px 8px; font-size:10px;">Undo Submit</button>
-                                </form>
-                                {% else %}<span class="text-muted">-</span>{% endif %}
+                                {% if r.AnnexureRptFileName %}<a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='annexure') }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print</a>
+                                {% else %}<a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='annexure') }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print</a>{% endif %}
                             </td>
-                            {% endif %}
+                            <td align="center">
+                                {% if r.PerformRptFileName %}<a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='performance') }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print</a>
+                                {% else %}<a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='performance') }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print</a>{% endif %}
+                            </td>
+                            <td align="center"><a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='report') }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print</a></td>
+                            <td align="center">
+                                {% if r.CommitteeUploaded %}<a href="{{ url_for('hrms.sar_uploaded_file', sar_id=r.pk_sarid, kind='committee') }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print</a>
+                                {% else %}<a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='committee') }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print</a>{% endif %}
+                            </td>
                         </tr>
-                        {% else %}<tr><td colspan="{{ 9 if mode == 'undo_submit' else 8 }}" class="portal-empty">No SAR records available.</td></tr>{% endfor %}
+                        {% else %}
+                        <tr><td colspan="11" class="portal-empty">No SAR records found for the selected employee.</td></tr>
+                        {% endfor %}
                     </tbody>
                 </table>
             </div>
+            {% endif %}
 
-            {% elif mode == 'teacher_performa' %}
-            <div class="tablesubheading">Submit Teacher Assessment Performa</div>
-            <form method="POST" action="{{ url_for('hrms.sar_teacher_performa') }}">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-                <table class="portal-form-table">
+            {# ==================== 6. SAR REPORT CONTROLLER ==================== #}
+            {% elif mode == 'sar_report_controller' %}
+            <form method="GET" action="{{ url_for('hrms.sar_report_controller') }}">
+                <input type="hidden" name="view" value="1">
+                <table class="form-table mb-3" width="100%">
                     <tr>
-                        <td class="vtext">Academic Session</td><td class="colon">:</td>
-                        <td><input type="text" name="session_id" class="textbox w-180" value="2025-26"></td>
-                        <td class="vtext">Assessment Period</td><td class="colon">:</td>
+                        <td class="vtext" width="16%">Financial Year</td><td class="colon">:</td>
+                        <td width="34%">
+                            <select name="fin_year" class="dropdown w-200">
+                                <option value="">-- All Years --</option>
+                                {% for fy in fin_years or [] %}<option value="{{ fy.id }}" {% if selected_fin == fy.id %}selected{% endif %}>{{ fy.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="16%">Category</td><td class="colon">:</td>
                         <td>
-                            <input type="text" name="fromDate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"> to
-                            <input type="text" name="Todate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY">
+                            <select name="cat_id" class="dropdown w-200">
+                                <option value="">-- All Categories --</option>
+                                {% for c in categories or [] %}<option value="{{ c.id }}" {% if selected_cat == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                            </select>
                         </td>
                     </tr>
                     <tr>
-                        <td class="vtext">Trainings Attended</td><td class="colon">:</td>
-                        <td><input type="text" name="training" class="textbox w-250"></td>
-                        <td class="vtext">Innovative Teaching Methods</td><td class="colon">:</td>
-                        <td><input type="text" name="innovative" class="textbox w-250"></td>
+                        <td class="vtext">Department</td><td class="colon">:</td>
+                        <td>
+                            <select name="dept_id" class="dropdown w-250">
+                                <option value="">-- All Departments --</option>
+                                {% for d in departments or [] %}<option value="{{ d.id }}" {% if selected_dept == d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Employee Code / Name</td><td class="colon">:</td>
+                        <td><input type="text" name="emp_q" class="textbox w-200" value="{{ emp_q or '' }}" placeholder="Search code or name..."></td>
                     </tr>
                     <tr>
-                        <td class="vtext">Additional Responsibilities</td><td class="colon">:</td>
-                        <td><input type="text" name="additional_resp" class="textbox w-250"></td>
-                        <td class="vtext">Special Achievements</td><td class="colon">:</td>
-                        <td><input type="text" name="achievements" class="textbox w-250"></td>
-                    </tr>
-                    <tr>
-                        <td class="vtext">Remarks</td><td class="colon">:</td>
-                        <td colspan="4"><textarea name="remarks" class="textbox"></textarea></td>
-                    </tr>
-                    <tr>
-                        <td colspan="6" class="text-center pt-2"><button type="submit" class="button-common portal-btn-green">SUBMIT ASSESSMENT PERFORMA</button></td>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" class="button-common">VIEW</button>
+                            <a href="{{ url_for('hrms.sar_report_controller') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                            {% if searched and records %}
+                            <a href="{{ url_for('hrms.sar_report_pdf', fin_year=selected_fin, cat_id=selected_cat, dept_id=selected_dept, emp_q=emp_q) }}" target="_blank" class="button-common portal-btn-green ms-3 no-print" style="text-decoration:none;">EXPORT PDF</a>
+                            <a href="{{ url_for('hrms.sar_report_excel', fin_year=selected_fin, cat_id=selected_cat, dept_id=selected_dept, emp_q=emp_q) }}" class="button-common ms-1 no-print" style="text-decoration:none;">EXPORT EXCEL</a>
+                            {% endif %}
+                        </td>
                     </tr>
                 </table>
             </form>
-            <div class="tablesubheading">Submitted Performas ({{ records|length }})</div>
+            <div class="tablesubheading">SAR Report Controller{% if searched %} ({{ records|length }}){% endif %}</div>
+            {% if searched %}
             <div class="portal-table-wrap">
                 <table class="table-grid-view">
-                    <thead><tr class="header-style"><th>S.No.</th><th>Session</th><th>Name</th><th>Post Held</th><th>Period</th><th>Achievements</th><th>Status</th></tr></thead>
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Department</th><th>Category</th><th>Financial Year</th><th>Status</th><th>View</th><th>Report</th>
+                        </tr>
+                    </thead>
                     <tbody>
                         {% for r in records %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
-                            <td align="center">{{ loop.index }}</td><td align="center">{{ r.Fk_SessionID or '-' }}</td>
-                            <td><b>{{ r.Name or '-' }}</b></td><td>{{ r.PostHeld or '-' }}</td>
-                            <td align="center">{{ r.from_date or '-' }} to {{ r.to_date or '-' }}</td>
-                            <td>{{ r.SpecialAchievements or r.InnovativeMethods or '-' }}</td>
-                            <td align="center"><span class="portal-badge portal-badge-info">{{ r.status }}</span></td>
+                            <td align="center">{{ loop.index }}</td>
+                            <td align="center">{{ r.empcode or '-' }}</td>
+                            <td>{{ r.empname or '-' }}{% if r.designation %} | {{ r.designation }}{% endif %}</td>
+                            <td>{{ r.department or '-' }}</td>
+                            <td align="center">{{ r.category_name or '-' }}</td>
+                            <td align="center">{{ r.fin_year or '-' }}</td>
+                            <td align="center">{{ 'Final Approved' if r.final_approval else 'Submitted / In Progress' }}</td>
+                            <td align="center"><a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='detail') }}" target="_blank" style="text-decoration:underline;">View</a></td>
+                            <td align="center"><a href="{{ url_for('hrms.sar_record_pdf', sar_id=r.pk_sarid, kind='report') }}" target="_blank" class="sar-print-link"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"> Print</a></td>
                         </tr>
-                        {% else %}<tr><td colspan="7" class="portal-empty">No teacher assessment performas submitted yet.</td></tr>{% endfor %}
+                        {% else %}
+                        <tr><td colspan="9" class="portal-empty">No SAR records match the selected filters.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {# ==================== 7. SAR UNDO SUBMIT (EXACT LIVE SAR_Form_UndoSubmit.aspx) ==================== #}
+            {% elif mode == 'undo_submit' %}
+            <form method="GET" action="{{ url_for('hrms.sar_undo_submit') }}" id="undoSearchForm">
+                <input type="hidden" name="view" value="1">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="18%">Status Type</td><td class="colon">:</td>
+                        <td colspan="4">
+                            <label class="me-4" style="cursor:pointer;">
+                                <input type="radio" name="undo_mode" value="unapproved" {% if undo_mode == 'unapproved' %}checked{% endif %} onchange="window.location.href='?undo_mode=unapproved'"> Un-Approved
+                            </label>
+                            <label style="cursor:pointer;">
+                                <input type="radio" name="undo_mode" value="final" {% if undo_mode == 'final' %}checked{% endif %} onchange="window.location.href='?undo_mode=final'"> Final Approved
+                            </label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Filter Employee</td><td class="colon">:</td>
+                        <td width="30%">
+                            <input type="text" id="undoEmpFilter" class="textbox w-200" placeholder="Type code or name..." oninput="filterUndoEmployees()">
+                        </td>
+                        <td class="vtext" width="14%">Employee Name</td><td class="colon">:</td>
+                        <td>
+                            <select name="target_emp_id" id="undoEmpSelect" class="dropdown w-300" required>
+                                <option value="">-- Select Employee --</option>
+                                {% for em in employees_list or [] %}
+                                <option value="{{ em.pk_empid }}" {% if target_emp_id == em.pk_empid|string %}selected{% endif %}>{{ em.empcode }} | {{ em.empname }}{% if em.designation %} | {{ em.designation }}{% endif %}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td></td><td></td>
+                        <td colspan="4" class="pt-2">
+                            <button type="submit" class="button-common">VIEW</button>
+                            <a href="{{ url_for('hrms.sar_undo_submit') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            {% if searched %}
+            <div class="tablesubheading">Submitted SAR Records ({{ records|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th>
+                            <th>Employee Name</th>
+                            <th>Department</th>
+                            <th>Joining Date</th>
+                            <th>Academic Session</th>
+                            <th>Basic</th>
+                            <th style="width:95px;">Undo Submit</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in records %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ r.empname or '-' }}{% if r.designation %} | {{ r.designation }}{% endif %}</td>
+                            <td>{{ r.department or '-' }}</td>
+                            <td align="center">{{ r.doj_fmt or '-' }}</td>
+                            <td align="center">{{ r.fin_year or '-' }}</td>
+                            <td align="right">{{ "{:.2f}".format((r.basicpay or 0)|float) }}</td>
+                            <td align="center">
+                                <form method="POST" action="{{ url_for('hrms.sar_undo_submit') }}" onsubmit="return confirm('Unlock this SAR back to draft status?')">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="sar_id" value="{{ r.pk_sarid }}">
+                                    <input type="hidden" name="undo_mode" value="{{ undo_mode }}">
+                                    <input type="hidden" name="target_emp_id" value="{{ target_emp_id }}">
+                                    <button type="submit" class="button-common portal-btn-danger" style="padding:2px 10px; font-size:10.5px;">Undo</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="portal-empty">No SAR records found for this employee under selected status.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {# ==================== 8. TEACHER ASSESSMENT PERFORMA (EXACT LIVE ACR_TeacherAssessmentPerforma.aspx) ==================== #}
+            {% elif mode == 'teacher_performa' %}
+            {% set em = edit_data.mst if edit_data else None %}
+            <form method="POST" action="{{ url_for('hrms.sar_teacher_performa') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="SAVE">
+                <input type="hidden" name="edit_id" value="{{ em.PK_TPerformaID if em else '' }}">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="22%">Session</td><td class="colon">:</td>
+                        <td width="28%">
+                            <select name="session_id" class="dropdown w-200">
+                                <option value="">--Select Session--</option>
+                                {% for s in sessions_list or [] %}
+                                <option value="{{ s.id }}" {% if em and em.Fk_SessionID|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext" width="22%">From Date <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="fromDate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" value="{{ em.from_fmt if em else '' }}" required></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">To Date <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="Todate" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" value="{{ em.to_fmt if em else '' }}" required></td>
+                        <td class="vtext">Name</td><td class="colon">:</td>
+                        <td><input type="text" name="Name" class="textbox w-250" value="{{ em.Name if em else (emp.empname if emp else '') }}"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Father's/Husband's Name</td><td class="colon">:</td>
+                        <td><input type="text" name="Fathers_HusbandName" class="textbox w-250" value="{{ em.Fathers_HusbandName if em else '' }}"></td>
+                        <td class="vtext">Post Held</td><td class="colon">:</td>
+                        <td><input type="text" name="PostHeld" class="textbox w-250" value="{{ em.PostHeld if em else (emp.designation if emp else '') }}"></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Date Of Joining In School <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="DateOFJoiningSchool" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY" value="{{ em.doj_fmt if em else '' }}" required></td>
+                        <td class="vtext">Principal</td><td class="colon">:</td>
+                        <td>
+                            <select name="Fk_PrincipalID" class="dropdown w-250">
+                                {% for pr in principals or [] %}
+                                <option value="{{ pr.id }}" {% if em and em.Fk_PrincipalID == pr.id %}selected{% endif %}>{{ pr.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                </table>
+
+                <div class="tablesubheading">Annual Results of examination conducted by the School/Board</div>
+                <div class="portal-table-wrap mb-2">
+                    <table class="table-grid-view" id="tblTeacherExams">
+                        <thead>
+                            <tr class="header-style">
+                                <th style="width:50px;">S.No.</th><th>Name Of Examination</th><th>Subject</th><th style="width:95px;">Total Student</th><th style="width:95px;">Student Passed</th><th style="width:95px;">Pass. % Age</th><th style="width:55px;">Del</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ex in (edit_data.exam_rows if edit_data and edit_data.exam_rows else [{}]) %}
+                            <tr class="item-style">
+                                <td align="center" class="te-sno">{{ loop.index }}</td>
+                                <td><input type="text" name="exam_name[]" class="textbox" style="width:100%;" value="{{ ex.NameOFExaminations or '' }}"></td>
+                                <td><input type="text" name="exam_subj[]" class="textbox" style="width:100%;" value="{{ ex.SubjectTaught or '' }}"></td>
+                                <td><input type="number" name="exam_total[]" class="textbox" style="width:85px;" value="{{ ex.TotalStudent or '' }}"></td>
+                                <td><input type="text" name="exam_passed[]" class="textbox" style="width:85px;" value="{{ ex.StudentPassed or '' }}"></td>
+                                <td><input type="text" name="exam_pct[]" class="textbox" style="width:85px;" value="{{ ex.Pass_Per_Age or '' }}"></td>
+                                <td align="center"><button type="button" style="background:none;border:none;cursor:pointer;" onclick="delSimpleRow(this,'#tblTeacherExams','.te-sno')"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Del"></button></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <button type="button" class="button-common mt-1" onclick="addTeacherExamRow()">Add</button>
+                </div>
+
+                {% set tap_fields = [
+                    ('AcadmicsProfessionalTraining', 'Details of academics & professional trainings'),
+                    ('DetailsOFTrainingAttended', 'Details of trainings attended as in service'),
+                    ('Detailsofactivitiesoutofclass', 'Details of activities out of class'),
+                    ('DetailsOfSelfParticipation', 'Details of self participation in scholastic/co-scholastic activities'),
+                    ('DetailsOfCooperation', 'Details regarding cooperation in school discipline & maintenance'),
+                    ('DetailsOfEfforts', 'Details regarding efforts for weaker/brilliant students'),
+                    ('MaintainTeachersDiary', "Did you maintain teacher's diary?"),
+                    ('TeacherAidsAdequately', 'Did you use teaching aids adequately?'),
+                    ('AdequatelyCorrected', 'Have you adequately corrected students homework/notebooks?'),
+                    ('InnovativeMethods', 'Do you use innovative methods in teaching?'),
+                    ('AdditionalResponsibility', 'Have you got capacity / taken additional responsibility?'),
+                    ('ContributionInOverallImprovement', 'Contribution in overall improvement of school'),
+                    ('ImprovingDiscipline', 'Any suggestion for improving discipline/standard'),
+                    ('SpecialAchievements', 'Special achievements, if any')
+                ] %}
+                <table class="form-table mb-3" width="100%">
+                    {% for fname, flbl in tap_fields %}
+                    <tr>
+                        <td class="vtext" width="38%">{{ flbl }}</td><td class="colon">:</td>
+                        <td><textarea name="{{ fname }}" class="textboxmultiline" rows="2" style="width:100%;">{{ em[fname] if em and em[fname] else '' }}</textarea></td>
+                    </tr>
+                    {% endfor %}
+                    <tr>
+                        <td class="vtext">Final Submit</td><td class="colon">:</td>
+                        <td><label><input type="checkbox" name="IsSubmit" value="1"> Submit (locks performa for Principal approval)</label></td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="text-center pt-2">
+                            <button type="submit" class="button-common portal-btn-green">Save</button>
+                            <a href="{{ url_for('hrms.sar_teacher_performa') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">Reset</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">Teacher Assessment Performa List ({{ records|length }})</div>
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th><th>Name</th><th>Father's/Husband's Name</th><th>Date Of Joining School</th><th>Session</th><th style="width:55px;">Edit</th><th style="width:55px;">Delete</th><th style="width:55px;">Print</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in records %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ r.Name or '-' }}</b></td>
+                            <td>{{ r.Fathers_HusbandName or '-' }}</td>
+                            <td align="center">{{ r.doj_iso or '-' }}</td>
+                            <td align="center">{{ r.from_iso or '' }} To {{ r.to_iso or '' }}</td>
+                            <td align="center">
+                                {% if not r.IsSubmit %}
+                                <a href="{{ url_for('hrms.sar_teacher_performa', edit_id=r.PK_TPerformaID) }}"><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit"></a>
+                                {% else %}<img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon sar-disabled-link" alt="Edit">{% endif %}
+                            </td>
+                            <td align="center">
+                                {% if not r.IsSubmit %}
+                                <form method="POST" action="{{ url_for('hrms.sar_teacher_performa') }}" style="display:inline;" onsubmit="return confirm('Delete this draft performa?')">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="action" value="DELETE">
+                                    <input type="hidden" name="delete_id" value="{{ r.PK_TPerformaID }}">
+                                    <button type="submit" style="background:none;border:none;cursor:pointer;padding:0;"><img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon" alt="Delete"></button>
+                                </form>
+                                {% else %}<img src="{{ url_for('static', filename='images/Delete.gif') }}" class="crud-icon sar-disabled-link" alt="Delete">{% endif %}
+                            </td>
+                            <td align="center">
+                                <a href="{{ url_for('hrms.sar_teacher_performa_pdf', pid=r.PK_TPerformaID) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a>
+                            </td>
+                        </tr>
+                        {% else %}<tr><td colspan="8" class="portal-empty">No teacher assessment performas found.</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>
 
+            {# ==================== 9. APPROVAL PERFORMA (EXACT LIVE ACR_ApprovalForm.aspx) ==================== #}
+            {% elif mode == 'approval_performa' %}
+            {% if detail %}
+            {% set m = detail.mst %}
+            {% set ap = detail.appr %}
+            <div class="tablesubheading">1. General Information</div>
+            <table class="form-table mb-3" width="100%">
+                <tr>
+                    <td class="vtext" width="22%">Name</td><td class="colon">:</td><td width="28%"><b>{{ m.Name }}</b></td>
+                    <td class="vtext" width="22%">Father's / Husband's Name</td><td class="colon">:</td><td>{{ m.Fathers_HusbandName or '-' }}</td>
+                </tr>
+                <tr>
+                    <td class="vtext">Post Held</td><td class="colon">:</td><td>{{ m.PostHeld or '-' }}</td>
+                    <td class="vtext">School</td><td class="colon">:</td><td>Campus School CCS HAU Hisar</td>
+                </tr>
+                <tr>
+                    <td class="vtext">Date Of Joining School</td><td class="colon">:</td><td>{{ m.doj_dmy or m.doj_fmt or '-' }}</td>
+                    <td class="vtext">Assessment Period</td><td class="colon">:</td><td>{{ m.from_fmt or '-' }} to {{ m.to_fmt or '-' }}</td>
+                </tr>
+            </table>
+
+            <div class="tablesubheading">2. Annual Results of examination conducted by the School/Board</div>
+            <div class="portal-table-wrap mb-3">
+                <table class="table-grid-view">
+                    <thead><tr class="header-style"><th>S.No.</th><th>Name Of Examination</th><th>Subject</th><th>Total Student</th><th>Student Passed</th><th>Pass % Age</th></tr></thead>
+                    <tbody>
+                        {% for ex in detail.exam_rows %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td><td>{{ ex.NameOFExaminations or '-' }}</td><td>{{ ex.SubjectTaught or '-' }}</td>
+                            <td align="center">{{ ex.TotalStudent or '-' }}</td><td align="center">{{ ex.StudentPassed or '-' }}</td><td align="center">{{ ex.Pass_Per_Age or '-' }}</td>
+                        </tr>
+                        {% else %}<tr><td colspan="6" class="portal-empty">No examination results recorded.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <form method="POST" action="{{ url_for('hrms.sar_approval_performa', pid=m.PK_TPerformaID) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="pid" value="{{ m.PK_TPerformaID }}">
+
+                <div class="tablesubheading">3(a). Result of last year examination</div>
+                <div class="portal-table-wrap mb-3">
+                    <table class="table-grid-view" id="tblApprExams">
+                        <thead><tr class="header-style"><th style="width:45px;">S.No.</th><th>Examination</th><th>Subject</th><th>No. Of Examinees</th><th>Pass %</th><th>Board/School Pass %</th><th>Differences</th><th style="width:45px;">Del</th></tr></thead>
+                        <tbody>
+                            {% for ax in (detail.appr_exams if detail.appr_exams else [{}]) %}
+                            <tr class="item-style">
+                                <td align="center" class="ae-sno">{{ loop.index }}</td>
+                                <td><input type="text" name="appr_exam[]" class="textbox" style="width:100%;" value="{{ ax.NameOFExaminations or '' }}"></td>
+                                <td><input type="text" name="appr_subj[]" class="textbox" style="width:100%;" value="{{ ax.SubjectTaught or '' }}"></td>
+                                <td><input type="text" name="appr_examinees[]" class="textbox" style="width:75px;" value="{{ ax.NoOfExaminee or '' }}"></td>
+                                <td><input type="text" name="appr_pct[]" class="textbox" style="width:70px;" value="{{ ax.Pass_Per_Age or '' }}"></td>
+                                <td><input type="text" name="appr_board[]" class="textbox" style="width:70px;" value="{{ ax.BoardSchoolPassAge or '' }}"></td>
+                                <td><input type="text" name="appr_diff[]" class="textbox" style="width:75px;" value="{{ ax.Differences or '' }}"></td>
+                                <td align="center"><button type="button" style="background:none;border:none;cursor:pointer;" onclick="delSimpleRow(this,'#tblApprExams','.ae-sno')"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Del"></button></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <button type="button" class="button-common mt-1" onclick="addApprExamRow()">Add</button>
+                </div>
+
+                <div class="tablesubheading">Appraiser Assessment (Sections 4–16)</div>
+                {% set ap_fields = [
+                    ('Punctuality', 'Punctuality'),
+                    ('Industry', 'Industry & Devotion to Duty'),
+                    ('Honesty', 'Honesty & Integrity'),
+                    ('RelationInPrincipalAndOtherTeachers', 'Relation with Principal & Other Teachers'),
+                    ('RelationInGeneral', 'Relation in General / Parents'),
+                    ('BehaviourWithStudents', 'Behaviour with Students'),
+                    ('ImprovementOfSchool', 'Contribution to Improvement of School'),
+                    ('LatestTechnologyTeaching', 'Use of Latest Technology in Teaching'),
+                    ('StepsForWeakerBrilliantStudent', 'Steps Taken for Weaker / Brilliant Students'),
+                    ('TeacherAvailable', 'Availability of Teacher for Extra Activities'),
+                    ('PhysicalEducation', 'Interest in Physical Education / Games'),
+                    ('ContributionActivity', 'Contribution in Co-Curricular Activities'),
+                    ('Defects', 'Defects, if any'),
+                    ('SpecialAchievements', 'Special Achievements'),
+                    ('ServiceDispose', 'Timely Disposal of Work / Services'),
+                    ('FitnessForPromotion', 'Fitness for Promotion')
+                ] %}
+                <table class="form-table mb-3" width="100%">
+                    {% for fname, flbl in ap_fields %}
+                    <tr>
+                        <td class="vtext" width="38%">{{ flbl }}</td><td class="colon">:</td>
+                        <td><input type="text" name="{{ fname }}" class="textbox" style="width:100%;" value="{{ ap[fname] if ap and ap[fname] else '' }}"></td>
+                    </tr>
+                    {% endfor %}
+                    <tr>
+                        <td class="vtext">Overall Grading</td><td class="colon">:</td>
+                        <td>
+                            <select name="OverallGrading" class="dropdown w-200">
+                                <option value="">-- Select Grade --</option>
+                                {% for g in grades or [] %}
+                                <option value="{{ g.name }}" {% if ap and ap.OverallGrading == g.name %}selected{% endif %}>{{ g.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Status <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="status" class="dropdown w-200" required>
+                                <option value="">---Select Status---</option>
+                                <option value="Forward To" {% if ap and ap.status == 'Forward To' %}selected{% endif %}>Forward To</option>
+                                <option value="Approved" {% if ap and ap.status == 'Approved' %}selected{% endif %}>Approved</option>
+                                <option value="Rejected" {% if ap and ap.status == 'Rejected' %}selected{% endif %}>Rejected</option>
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="text-center pt-2">
+                            <button type="submit" class="button-common portal-btn-green">Save</button>
+                            <a href="{{ url_for('hrms.sar_approval_performa') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">Back</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+            {% else %}
+            <div class="portal-table-wrap">
+                <table class="table-grid-view">
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th><th>Name</th><th>Father's/Husband's Name</th><th>Post Held</th><th>Status</th><th>Date Of Joining School</th><th style="width:55px;">Edit</th><th style="width:55px;">Print</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in records %}
+                        <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ r.Name or '-' }}</b></td>
+                            <td>{{ r.Fathers_HusbandName or '-' }}</td>
+                            <td>{{ r.PostHeld or '-' }}</td>
+                            <td align="center">{{ r.status or 'Pending' }}</td>
+                            <td align="center">{{ r.doj_dmy or r.doj_iso or '-' }}</td>
+                            <td align="center"><a href="{{ url_for('hrms.sar_approval_performa', pid=r.PK_TPerformaID) }}"><img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit"></a></td>
+                            <td align="center"><a href="{{ url_for('hrms.sar_teacher_performa_pdf', pid=r.PK_TPerformaID) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" class="crud-icon" alt="Print"></a></td>
+                        </tr>
+                        {% else %}<tr><td colspan="8" class="portal-empty">No teacher assessment performas pending approval.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {# ==================== 10. GRADE A PERFORMA (EXACT LIVE GradeAPerforma.aspx) ==================== #}
             {% elif mode == 'grade_a' %}
-            <div class="tablesubheading">Grade A Performa Records ({{ records|length }})</div>
+            <form method="POST" action="{{ url_for('hrms.sar_grade_a_performa') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="CREATE_GRADE_A">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td>
+                        <td width="34%"><input type="text" id="gaEmpFilter" class="textbox w-200" placeholder="Filter by code or name..." oninput="filterGaEmployees()"></td>
+                        <td class="vtext" width="16%">Name</td><td class="colon">:</td>
+                        <td><input type="text" id="gaEmpName" class="textbox w-250" readonly></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Employee <span class="required">*</span></td><td class="colon">:</td>
+                        <td>
+                            <select name="target_emp_id" id="gaEmpSelect" class="dropdown w-250" required onchange="onGaEmpChange()">
+                                <option value="">-- Select Employee --</option>
+                                {% for em in employees_list or [] %}
+                                <option value="{{ em.pk_empid }}" data-name="{{ em.empname }}" data-desig="{{ em.designation or '' }}" data-code="{{ em.empcode }}">{{ em.empname }} | {{ em.empcode }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td class="vtext">Designation</td><td class="colon">:</td>
+                        <td><input type="text" id="gaEmpDesig" class="textbox w-250" readonly></td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Financial Year</td><td class="colon">:</td>
+                        <td colspan="4">
+                            <select name="fin_year" class="dropdown w-200" required>
+                                <option value="">-- Select Financial Year --</option>
+                                {% for fy in fin_years or [] %}<option value="{{ fy.id }}" {% if fy.id == selected_fin %}selected{% endif %}>{{ fy.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="6" class="text-center pt-2">
+                            <button type="submit" class="button-common">SAVE</button>
+                            <button type="reset" class="button-common portal-btn-muted ms-2">RESET</button>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            <div class="tablesubheading">Grade A Performa Reviewed Form ({{ records|length }})</div>
             <div class="portal-table-wrap">
                 <table class="table-grid-view">
-                    <thead><tr class="header-style"><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Financial Year</th><th>Submit Date</th><th>Status</th><th>Final Approved</th></tr></thead>
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:45px;">S.No.</th><th>Employee Name</th><th>Department</th><th>Joining Date</th><th>Financial Year</th><th>Basic</th><th>GP</th><th style="width:55px;">View</th><th style="width:55px;">Print</th><th style="width:55px;">Delete</th>
+                        </tr>
+                    </thead>
                     <tbody>
                         {% for r in records %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
-                            <td align="center">{{ loop.index }}</td><td align="center">{{ r.empcode or '-' }}</td>
-                            <td><b>{{ r.empname or '-' }}</b></td><td align="center">{{ r.fin_year or '-' }}</td>
-                            <td align="center">{{ r.submit_date or '-' }}</td>
-                            <td align="center">{{ 'Submitted' if r.is_submit == 'Y' else 'Draft' }}</td>
-                            <td align="center">{{ 'Approved' if r.FinalApproval else 'Pending' }}</td>
+                            <td align="center">{{ loop.index }}</td>
+                            <td>{{ r.empname or '-' }}{% if r.designation %} | {{ r.designation }}{% endif %}</td>
+                            <td>{{ r.department or '-' }}</td>
+                            <td align="center">{{ r.doj_fmt or '-' }}</td>
+                            <td align="center">{{ r.fin_year or '-' }}</td>
+                            <td align="right">{{ "{:.0f}".format((r.basicpay or 0)|float) }}</td>
+                            <td align="right">{{ "{:.2f}".format((r.gradepay or 0)|float) }}</td>
+                            <td align="center">
+                                <a href="javascript:void(0)" onclick="openGradeAModal('{{ r.pk_gradeAsarid }}')" title="View / Evaluate Grade A">
+                                    <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" alt="View">
+                                </a>
+                            </td>
+                            <td align="center">
+                                <a href="{{ url_for('hrms.sar_grade_a_pdf', grade_a_id=r.pk_gradeAsarid) }}" target="_blank">Print</a>
+                            </td>
+                            <td align="center">
+                                {% if not r.FinalApproval %}
+                                <form method="POST" action="{{ url_for('hrms.sar_grade_a_performa') }}" style="display:inline;" onsubmit="return confirm('Delete this Grade A Performa?')">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="action" value="DELETE_GRADE_A">
+                                    <input type="hidden" name="grade_a_id" value="{{ r.pk_gradeAsarid }}">
+                                    <button type="submit" style="background:none;border:none;cursor:pointer;padding:0;"><img src="{{ url_for('static', filename='images/Delete.gif') }}" border="0" alt="Delete"></button>
+                                </form>
+                                {% endif %}
+                            </td>
                         </tr>
-                        {% else %}<tr><td colspan="7" class="portal-empty">No Grade A performa records found.</td></tr>{% endfor %}
+                        {% else %}<tr><td colspan="10" class="portal-empty">No Grade A performa records found.</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>
 
+            <!-- Grade A Evaluation Modal -->
+            <div id="gradeAModal" class="acr-modal-backdrop">
+                <div class="acr-modal-box">
+                    <div class="tableheading d-flex justify-content-between align-items-center">
+                        <span>Grade A Performa Evaluation</span>
+                        <button type="button" onclick="closeGradeAModal()" style="background:none;border:none;color:#fff;font-weight:bold;font-size:15px;cursor:pointer;">&times;</button>
+                    </div>
+                    <div class="acr-modal-body">
+                        <form method="POST" action="{{ url_for('hrms.sar_grade_a_performa') }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="action" value="SAVE_EVAL">
+                            <input type="hidden" name="grade_a_id" id="ga_id">
+                            <table class="form-table" width="100%">
+                                <tr><td class="vtext" width="36%">Employee Name</td><td class="colon">:</td><td><input type="text" id="ga_m_name" class="textbox w-250" readonly></td></tr>
+                                <tr><td class="vtext">From Date / To Date</td><td class="colon">:</td><td><input type="text" name="from_date" id="ga_from" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"> to <input type="text" name="to_date" id="ga_to" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td></tr>
+                                <tr><td class="vtext">Continuous Appointment Date</td><td class="colon">:</td><td><input type="text" name="continuousappointmentdate" id="ga_cont" class="textbox w-150 datepicker" placeholder="DD/MM/YYYY"></td></tr>
+                                <tr><td class="vtext">Post Held</td><td class="colon">:</td><td><input type="text" name="postheld" id="ga_post" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">Period of Absence</td><td class="colon">:</td><td><input type="text" name="Periodofabsence" id="ga_abs" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">State of Health</td><td class="colon">:</td><td><input type="text" name="Stateofhealth" id="ga_health" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">General Assessment</td><td class="colon">:</td><td><textarea name="GeneralAssessment" id="ga_gen" class="textboxmultiline" rows="2" style="width:100%;"></textarea></td></tr>
+                                <tr><td class="vtext">Integrity</td><td class="colon">:</td><td><input type="text" name="Integrity" id="ga_int" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">Officer Available After Hours / Holidays</td><td class="colon">:</td><td><input type="text" name="officeravailable" id="ga_avail" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">Reprimanded / Defects</td><td class="colon">:</td><td><input type="text" name="officerreprimanded" id="ga_rep" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">Settlement of Audit Objections</td><td class="colon">:</td><td><input type="text" name="auditobjections" id="ga_aud" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">Attitude Towards SCs/STs &amp; Weaker Sections</td><td class="colon">:</td><td><input type="text" name="attitudetowards" id="ga_att" class="textbox" style="width:100%;"></td></tr>
+                                <tr><td class="vtext">Census / Election Duty Performance</td><td class="colon">:</td><td><input type="text" name="Censusdutyperformance" id="ga_cen" class="textbox" style="width:100%;"></td></tr>
+                                <tr>
+                                    <td class="vtext">Officer Delivers Services in Time</td><td class="colon">:</td>
+                                    <td><label class="me-3"><input type="radio" name="officerdelivers" id="ga_del_y" value="Yes" checked> Yes</label><label><input type="radio" name="officerdelivers" id="ga_del_n" value="No"> No</label></td>
+                                </tr>
+                                <tr>
+                                    <td class="vtext">Grade <span class="required">*</span></td><td class="colon">:</td>
+                                    <td>
+                                        <select name="grade_id" id="ga_grade" class="dropdown w-200" required>
+                                            <option value="">-- Select Grade --</option>
+                                            {% for g in grades or [] %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+                                        </select>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="vtext">Send To / Final Approval</td><td class="colon">:</td>
+                                    <td>
+                                        <input type="hidden" name="send_to_empid" id="ga_sendto_id">
+                                        <input type="text" id="ga_sendto_name" class="textbox w-250" readonly placeholder="-- Select Next Officer --">
+                                        <img src="{{ url_for('static', filename='images/srec.jpg') }}" style="cursor:pointer;vertical-align:middle;margin-left:4px;" onclick="if(window.openEmpSearch) openEmpSearch('ga_sendto_id','ga_sendto_name')">
+                                        <label class="ms-3" style="font-weight:bold;color:#1d6f27;"><input type="checkbox" name="is_final_approval" value="1"> Final Approval</label>
+                                    </td>
+                                </tr>
+                                <tr><td class="vtext">Remarks</td><td class="colon">:</td><td><textarea name="remarks" id="ga_rem" class="textboxmultiline" rows="2" style="width:100%;"></textarea></td></tr>
+                                <tr><td colspan="3" class="text-center pt-2"><button type="submit" class="button-common portal-btn-green">Submit</button><button type="button" class="button-common portal-btn-muted ms-2" onclick="closeGradeAModal()">Close</button></td></tr>
+                            </table>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            {# ==================== 11. EMPLOYEE SAR STATUS (EXACT LIVE EmployeeSar_Status.aspx) ==================== #}
             {% elif mode == 'sar_status' %}
-            <div class="tablesubheading">Year-wise Employee SAR Submission &amp; Approval Status ({{ records|length }})</div>
+            <form method="GET" action="{{ url_for('hrms.sar_status') }}">
+                <input type="hidden" name="view" value="1">
+                <table class="form-table mb-3" width="100%">
+                    <tr>
+                        <td class="vtext" width="16%">ACR/SAR</td><td class="colon">:</td>
+                        <td width="34%">
+                            <select name="acr_sar" class="dropdown w-200">
+                                <option value="SAR" {% if acr_sar == 'SAR' %}selected{% endif %}>SAR</option>
+                                <option value="ACR" {% if acr_sar == 'ACR' %}selected{% endif %}>ACR</option>
+                            </select>
+                        </td>
+                        <td class="vtext" width="16%">Year</td><td class="colon">:</td>
+                        <td>
+                            <select name="fin_year" class="dropdown w-200">
+                                <option value="">-- Select Financial Year --</option>
+                                {% for fy in fin_years or [] %}<option value="{{ fy.id }}" {% if selected_fin == fy.id %}selected{% endif %}>{{ fy.name }}</option>{% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="vtext">Employee Code <span class="required">*</span></td><td class="colon">:</td>
+                        <td><input type="text" name="emp_code" class="textbox w-200" value="{{ emp_code or '' }}" placeholder="e.g. HAU00432"></td>
+                        <td class="vtext">Employee Name</td><td class="colon">:</td>
+                        <td><input type="text" class="textbox w-250" readonly value="{{ target_emp.empname if target_emp else '' }}"></td>
+                    </tr>
+                    <tr>
+                        <td></td><td></td>
+                        <td colspan="4" class="pt-2">
+                            <button type="submit" class="button-common">VIEW</button>
+                            <a href="{{ url_for('hrms.sar_status') }}" class="button-common portal-btn-muted ms-2" style="text-decoration:none;">RESET</a>
+                        </td>
+                    </tr>
+                </table>
+            </form>
+
+            {% if searched %}
+            <div class="tablesubheading">List of ACR/SAR Status ({{ records|length }})</div>
             <div class="portal-table-wrap">
                 <table class="table-grid-view">
-                    <thead><tr class="header-style"><th>S.No.</th><th>Financial Year</th><th>Category</th><th>Submitted Date</th><th>Employee Submission</th><th>Final Approval</th><th>Reporting Grade</th><th>Reviewing Grade</th><th>Accepting Grade</th></tr></thead>
+                    <thead>
+                        <tr class="header-style">
+                            <th style="width:55px;">S.No.</th>
+                            <th>Approved By</th>
+                            <th>Approval Level Status</th>
+                            <th>Submit Status</th>
+                            <th>Approved Level</th>
+                        </tr>
+                    </thead>
                     <tbody>
                         {% for r in records %}
                         <tr class="{{ 'item-style-alt' if loop.index % 2 == 0 else 'item-style' }}">
-                            <td align="center">{{ loop.index }}</td><td align="center"><b>{{ r.fin_year or r.fk_finid }}</b></td>
-                            <td>{{ r.category_name }}</td><td align="center">{{ r.submit_date or '-' }}</td>
-                            <td align="center"><span class="portal-badge {{ 'portal-badge-ok' if r.is_submit == 'Y' else 'portal-badge-warn' }}">{{ 'Submitted' if r.is_submit == 'Y' else 'Draft' }}</span></td>
-                            <td align="center"><span class="portal-badge {{ 'portal-badge-ok' if r.final_approval else 'portal-badge-warn' }}">{{ 'Approved' if r.final_approval else 'Pending' }}</span></td>
-                            <td align="center">{{ r.grade_reporting or '-' }}</td>
-                            <td align="center">{{ r.grade_reviewing or '-' }}</td>
-                            <td align="center">{{ r.grade_accepting or '-' }}</td>
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ r.approved_by or '-' }}</b></td>
+                            <td align="center">
+                                <span class="portal-badge {{ 'portal-badge-ok' if (r.approval_status or '')|lower == 'success' else 'portal-badge-warn' }}">{{ r.approval_status or 'Pending' }}</span>
+                            </td>
+                            <td align="center">{{ r.submit_status or 'No' }}</td>
+                            <td align="center">{{ r.approved_level }}</td>
                         </tr>
-                        {% else %}<tr><td colspan="9" class="portal-empty">No SAR status records found.</td></tr>{% endfor %}
+                        {% else %}
+                        <tr><td colspan="5" class="portal-empty">No ACR/SAR status trail found for the selected criteria.</td></tr>
+                        {% endfor %}
                     </tbody>
                 </table>
             </div>
+            {% endif %}
             {% endif %}
         </div>
     </div>
 </div>
 
 <script>
-function openReviewModal(sarId, empName, fy) {
+function openReviewModal(sardId, sarId, empName, fy) {
     var m = document.getElementById('sarReviewModal');
     if (!m) return;
+    document.getElementById('revSardId').value = sardId;
     document.getElementById('revSarId').value = sarId;
     document.getElementById('revEmpTitle').textContent = empName + ' (' + fy + ')';
+    var tb = document.getElementById('revTrailBody');
+    var box = document.getElementById('revTrailBox');
+    if (tb) tb.innerHTML = '';
+    if (box) box.style.display = 'none';
+    fetch("{{ url_for('hrms.sar_review_info_json', sard_id=0) }}".replace('/0', '/' + encodeURIComponent(sardId)))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d && d.trail && d.trail.length && tb && box) {
+                d.trail.forEach(function(t) {
+                    var tr = document.createElement('tr');
+                    [t.level, t.approver, t.status, t.grade, t.integrity, t.remarks, t.dated].forEach(function(val) {
+                        var td = document.createElement('td');
+                        td.textContent = (val !== null && val !== undefined && val !== '') ? String(val) : '-';
+                        tr.appendChild(td);
+                    });
+                    tb.appendChild(tr);
+                });
+                box.style.display = 'block';
+            }
+        }).catch(function() {});
+    toggleRevActionMode();
     m.classList.add('open');
 }
 function closeReviewModal() {
     var m = document.getElementById('sarReviewModal');
     if (m) m.classList.remove('open');
 }
-function filterAcrEmployees() {
-    var q = (document.getElementById('acrEmpFilter').value || '').trim().toLowerCase();
-    var sel = document.getElementById('acrEmpSelect');
+function toggleRevActionMode() {
+    var checked = document.querySelector('input[name="review_action"]:checked');
+    var row = document.getElementById('revSendToRow');
+    if (row) row.style.display = (checked && checked.value === 'FINAL') ? 'none' : '';
+}
+function _filterSelect(inputId, selectId) {
+    var q = (document.getElementById(inputId).value || '').trim().toLowerCase();
+    var sel = document.getElementById(selectId);
     if (!sel) return;
     Array.from(sel.options).forEach(function(opt, idx) {
         if (idx === 0) return;
         opt.hidden = q ? (opt.textContent.toLowerCase().indexOf(q) === -1) : false;
     });
 }
-function onAcrEmpChange() {
-    var sel = document.getElementById('acrEmpSelect');
+function filterAcrEmployees() { _filterSelect('acrEmpFilter', 'acrEmpSelect'); }
+function filterRptEmployees() { _filterSelect('rptEmpFilter', 'rptEmpSelect'); }
+function filterUndoEmployees() { _filterSelect('undoEmpFilter', 'undoEmpSelect'); }
+function filterGaEmployees() { _filterSelect('gaEmpFilter', 'gaEmpSelect'); }
+function _syncEmpFields(selectId, nameId, desigId, codeId) {
+    var sel = document.getElementById(selectId);
     if (!sel) return;
     var opt = sel.options[sel.selectedIndex];
-    document.getElementById('acrEmpName').value = opt ? (opt.getAttribute('data-name') || '') : '';
-    document.getElementById('acrEmpDesig').value = opt ? (opt.getAttribute('data-desig') || '') : '';
+    if (nameId && document.getElementById(nameId)) document.getElementById(nameId).value = opt ? (opt.getAttribute('data-name') || '') : '';
+    if (desigId && document.getElementById(desigId)) document.getElementById(desigId).value = opt ? (opt.getAttribute('data-desig') || '') : '';
+    if (codeId && document.getElementById(codeId) && opt && opt.getAttribute('data-code')) document.getElementById(codeId).value = opt.getAttribute('data-code');
 }
+function onAcrEmpChange() { _syncEmpFields('acrEmpSelect', 'acrEmpName', 'acrEmpDesig'); }
+function onRptEmpChange() { _syncEmpFields('rptEmpSelect', 'rptEmpName', 'rptEmpDesig', 'rptEmpFilter'); }
+function onGaEmpChange() { _syncEmpFields('gaEmpSelect', 'gaEmpName', 'gaEmpDesig'); }
 function resetAcrForm() {
     if (document.getElementById('acrEmpName')) document.getElementById('acrEmpName').value = '';
     if (document.getElementById('acrEmpDesig')) document.getElementById('acrEmpDesig').value = '';
@@ -695,37 +1431,93 @@ function openAcrEvalModal(sarId) {
             document.getElementById('ev_dept').value = d.department || '';
             var ev = d.eval || {};
             var setF = function(id, v) { var el = document.getElementById(id); if (el) el.value = v || ''; };
-            setF('ev_from_date', ev.from_fmt || '');
-            setF('ev_to_date', ev.to_fmt || '');
-            setF('ev_industry', ev.industry);
-            setF('ev_workneatness', ev.workneatness);
-            setF('ev_capacity', ev.capacity);
-            setF('ev_dutydevotion', ev.dutydevotion);
-            setF('ev_quickness', ev.workdisposalquickness);
-            setF('ev_discipline', ev.discipline);
-            setF('ev_seniors', ev.attitudetoseniors);
-            setF('ev_equals', ev.attitudetoequals);
-            setF('ev_juniors', ev.attitudetojuniors);
-            setF('ev_punctuality', ev.punctuality);
-            setF('ev_integrity', ev.integrity);
-            setF('ev_defects', ev.defects);
-            setF('ev_progress', ev.progressmade);
+            setF('ev_from_date', ev.from_fmt || ''); setF('ev_to_date', ev.to_fmt || '');
+            setF('ev_industry', ev.industry); setF('ev_workneatness', ev.workneatness);
+            setF('ev_capacity', ev.capacity); setF('ev_dutydevotion', ev.dutydevotion);
+            setF('ev_quickness', ev.workdisposalquickness); setF('ev_discipline', ev.discipline);
+            setF('ev_seniors', ev.attitudetoseniors); setF('ev_equals', ev.attitudetoequals);
+            setF('ev_juniors', ev.attitudetojuniors); setF('ev_punctuality', ev.punctuality);
+            setF('ev_integrity', ev.integrity); setF('ev_defects', ev.defects);
+            setF('ev_progress', ev.progressmade); setF('ev_readwrite', ev.ReadWritePHE);
+            setF('ev_retain', ev.PreparedToRetain);
             setF('ev_grade', ev.fk_sgradeid ? String(ev.fk_sgradeid) : '');
             setF('ev_remarks', d.remarks || '');
-            if (ev.availableonoffdays === 'No') document.getElementById('ev_off_n').checked = true;
-            else document.getElementById('ev_off_y').checked = true;
-            if (ev.fitforpromotion === 'No') document.getElementById('ev_fit_n').checked = true;
-            else document.getElementById('ev_fit_y').checked = true;
-            if (ev.timelyservices === 'No') document.getElementById('ev_time_n').checked = true;
-            else document.getElementById('ev_time_y').checked = true;
+            if (ev.availableonoffdays === 'No') document.getElementById('ev_off_n').checked = true; else document.getElementById('ev_off_y').checked = true;
+            if (ev.fitforpromotion === 'No') document.getElementById('ev_fit_n').checked = true; else document.getElementById('ev_fit_y').checked = true;
+            if (ev.timelyservices === 'No') document.getElementById('ev_time_n').checked = true; else document.getElementById('ev_time_y').checked = true;
             modal.classList.add('open');
             if (window.reinitDatePickers) window.reinitDatePickers(null, modal);
-        })
-        .catch(function() { alert('Error loading ACR evaluation details.'); });
+        }).catch(function() { alert('Error loading ACR evaluation details.'); });
 }
 function closeAcrEvalModal() {
     var modal = document.getElementById('acrEvalModal');
     if (modal) modal.classList.remove('open');
+}
+function openGradeAModal(gaId) {
+    var modal = document.getElementById('gradeAModal');
+    if (!modal) return;
+    document.getElementById('ga_id').value = gaId;
+    fetch("{{ url_for('hrms.sar_grade_a_eval_json', grade_a_id=0) }}".replace('/0', '/' + encodeURIComponent(gaId)))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (!d || d.error) { alert(d && d.error ? d.error : 'Unable to load Grade A details.'); return; }
+            var setF = function(id, v) { var el = document.getElementById(id); if (el) el.value = v || ''; };
+            setF('ga_m_name', (d.empname || '') + ' (' + (d.fin_year || '') + ')');
+            var ev = d.eval || {};
+            setF('ga_from', ev.from_fmt); setF('ga_to', ev.to_fmt); setF('ga_cont', ev.cont_fmt);
+            setF('ga_post', ev.postheld || d.designation); setF('ga_abs', ev.Periodofabsence);
+            setF('ga_health', ev.Stateofhealth); setF('ga_gen', ev.GeneralAssessment);
+            setF('ga_int', ev.Integrity); setF('ga_avail', ev.officeravailable);
+            setF('ga_rep', ev.officerreprimanded); setF('ga_aud', ev.auditobjections);
+            setF('ga_att', ev.attitudetowards); setF('ga_cen', ev.Censusdutyperformance);
+            setF('ga_grade', ev.fk_sgradeid ? String(ev.fk_sgradeid) : '');
+            setF('ga_rem', d.remarks || '');
+            if (ev.officerdelivers === 'False' || ev.officerdelivers === '0') document.getElementById('ga_del_n').checked = true;
+            else document.getElementById('ga_del_y').checked = true;
+            modal.classList.add('open');
+            if (window.reinitDatePickers) window.reinitDatePickers(null, modal);
+        }).catch(function() { alert('Error loading Grade A evaluation details.'); });
+}
+function closeGradeAModal() {
+    var modal = document.getElementById('gradeAModal');
+    if (modal) modal.classList.remove('open');
+}
+function delSimpleRow(btn, tblSel, snoSel) {
+    var tbody = document.querySelector(tblSel + ' tbody');
+    if (tbody.querySelectorAll('tr').length <= 1) {
+        btn.closest('tr').querySelectorAll('input').forEach(function(el) { el.value = ''; });
+        return;
+    }
+    btn.closest('tr').remove();
+    tbody.querySelectorAll(snoSel).forEach(function(el, i) { el.textContent = i + 1; });
+}
+var _sarDelIcon = {{ url_for('static', filename='images/Delete.gif')|tojson }};
+function addTeacherExamRow() {
+    var tbody = document.querySelector('#tblTeacherExams tbody');
+    var tr = document.createElement('tr'); tr.className = 'item-style';
+    var idx = tbody.querySelectorAll('tr').length + 1;
+    tr.innerHTML = '<td align="center" class="te-sno">' + idx + '</td>' +
+        '<td><input type="text" name="exam_name[]" class="textbox" style="width:100%;"></td>' +
+        '<td><input type="text" name="exam_subj[]" class="textbox" style="width:100%;"></td>' +
+        '<td><input type="number" name="exam_total[]" class="textbox" style="width:85px;"></td>' +
+        '<td><input type="text" name="exam_passed[]" class="textbox" style="width:85px;"></td>' +
+        '<td><input type="text" name="exam_pct[]" class="textbox" style="width:85px;"></td>' +
+        '<td align="center"><button type="button" style="background:none;border:none;cursor:pointer;" onclick="delSimpleRow(this,\'#tblTeacherExams\',\'.te-sno\')"><img src="' + _sarDelIcon + '" alt="Del"></button></td>';
+    tbody.appendChild(tr);
+}
+function addApprExamRow() {
+    var tbody = document.querySelector('#tblApprExams tbody');
+    var tr = document.createElement('tr'); tr.className = 'item-style';
+    var idx = tbody.querySelectorAll('tr').length + 1;
+    tr.innerHTML = '<td align="center" class="ae-sno">' + idx + '</td>' +
+        '<td><input type="text" name="appr_exam[]" class="textbox" style="width:100%;"></td>' +
+        '<td><input type="text" name="appr_subj[]" class="textbox" style="width:100%;"></td>' +
+        '<td><input type="text" name="appr_examinees[]" class="textbox" style="width:75px;"></td>' +
+        '<td><input type="text" name="appr_pct[]" class="textbox" style="width:70px;"></td>' +
+        '<td><input type="text" name="appr_board[]" class="textbox" style="width:70px;"></td>' +
+        '<td><input type="text" name="appr_diff[]" class="textbox" style="width:75px;"></td>' +
+        '<td align="center"><button type="button" style="background:none;border:none;cursor:pointer;" onclick="delSimpleRow(this,\'#tblApprExams\',\'.ae-sno\')"><img src="' + _sarDelIcon + '" alt="Del"></button></td>';
+    tbody.appendChild(tr);
 }
 </script>
 {% endblock %}
