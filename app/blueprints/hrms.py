@@ -1799,31 +1799,8 @@ def print_property_return(pro_id):
         [rec['main'].get('Fk_Finid')]
     ) or str(rec['main'].get('Fk_Finid') or '')
 
-    headers = ['Section', 'S.No.', 'Property / Item / Loan Details', 'Location / Loanee', 'Value / Cost / Amount', 'Holder / Benamidar', 'Acquisition / Particulars', 'Remarks / Income']
-    rows = []
-    for i, m in enumerate(rec.get('movable') or [], 1):
-        rows.append(['a) Movable Assets', str(i), m.get('Desc_O_Item') or '-', '-', m.get('Valuesinrs') or '-', m.get('Benamidar_Name') or '-', m.get('DateOfManner') or '-', m.get('Remarks') or '-'])
-    for i, ln in enumerate(rec.get('loans') or [], 1):
-        rows.append(['b) Loans', str(i), ln.get('LoanInSecure') or '-', ln.get('NameOfloanee') or '-', ln.get('AmountOfLoan') or '-', ln.get('NameAvailedLoan') or '-', ln.get('DateParticularLoan') or '-', ln.get('LoanRemarks') or '-'])
-    for i, im in enumerate(rec.get('immovable') or [], 1):
-        rows.append(['c) Immovable Property', str(i), im.get('TypeofProperty') or '-', im.get('PropertyLocated') or '-', f"{im.get('Plot_Agri_Land') or ''} / {im.get('BuildingArea') or ''}".strip(' /'), im.get('ownnameemployee') or '-', f"{im.get('ModeAcquisition') or ''} ({im.get('DetailsOfPerson') or ''})".strip(), im.get('AnnualIncome') or '-'])
-    if not rows:
-        rows.append(['NIL', '-', 'No assets or liabilities declared', '-', '-', '-', '-', '-'])
-
-    pdf_buf = generate_crystal_pdf(
-        title='ANNUAL PROPERTY RETURN STATEMENT (RULE 18, CONDUCT RULES 1966)',
-        subtitle=f"FINANCIAL YEAR : {fy_name}",
-        filters_meta=[
-            ('Employee', f"[{emp.get('empcode', '')}] {emp.get('empname', '')}"),
-            ('Designation', emp.get('designation') or '-'),
-            ('Department', emp.get('dept_name') or '-'),
-            ('Status', 'Submitted' if rec['main'].get('IsFinalApp') == 'Y' else 'Draft'),
-        ],
-        headers=headers,
-        rows=rows,
-        landscape_mode=True,
-        signature_labels=['Signature of Government Employee', 'Head of Department / Controlling Officer', 'Registrar / Approving Authority'],
-    )
+    from app.blueprints.hrms_apr_pdf import generate_apr_pdf
+    pdf_buf = generate_apr_pdf(rec, emp, fy_name)
     fname = safe_filename(f"Annual_Property_Return_{emp.get('empcode', 'EMP')}_{fy_name}.pdf", default="Annual_Property_Return.pdf", ext=".pdf")
     resp = make_response(pdf_buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'

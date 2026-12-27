@@ -4,8 +4,525 @@
   <div class="tableheading">{{ heading }}</div>
   <div style="padding:10px;">
 
-    {# ===== 10. PENSION REQUEST PENDING ===== #}
-    {% if slug == 'request_pending' %}
+    {# ===== 1. PENSION PROCESS (PEN_PensionProcess_Auto.aspx) ===== #}
+    {% if slug == 'pension_process' %}
+    <form method="GET">
+      <input type="hidden" name="viewed" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Bill No. <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="bill_no" value="{{ filters.get('bill_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required><option value="">-- Select Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext">Dated <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dated" value="{{ filters.get('dated','') }}" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Is Provisional</td><td class="colon">:</td><td colspan="4"><label style="font-size:11px;"><input type="checkbox" name="is_provisional" value="1" {% if filters.get('is_provisional') %}checked{% endif %}> Yes</label></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    {% if viewed %}
+    <form method="POST" style="margin-top:10px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <div class="tablesubheading">Pension Process — Records ({{ pagination.total }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Emp Code</th><th>PPO No.</th><th>Pensioner Name</th><th>Designation</th><th>Department</th><th>Month/Year</th><th>Gross</th><th>IT</th><th>Deductions</th><th>Net Pay</th><th>Bill No.</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr align="center">
+            <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td><td><b>{{ r.emp_code }}</b></td><td>{{ r.ppo_no or '-' }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td>
+            <td>{{ r.mn }}/{{ r.yr }}</td><td align="right">{{ '%.2f'|format(r.gross or 0) }}</td><td align="right">{{ '%.2f'|format(r.it_amt or 0) }}</td><td align="right">{{ '%.2f'|format(r.tot_ded or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.net_pay or 0) }}</b></td><td>{{ r.bill_no or '-' }}</td>
+          </tr>
+          {% else %}<tr><td colspan="12" align="center">No Record Found!</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      {% if rows %}<div style="margin-top:6px;"><button type="submit" class="button-common">PROCESS</button></div>{% endif %}
+    </form>
+    {% endif %}
+
+    {# ===== 2. PENSION SALARY DETAIL (PEN_Salary_Dtl.aspx) ===== #}
+    {% elif slug == 'salary_detail' %}
+    <form method="GET">
+      <input type="hidden" name="viewed" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Employee Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" name="emp_id" id="sd_emp" value="{{ filters.get('emp_id','') }}" class="textbox w-150" readonly required>
+            <button type="button" class="button-common" style="padding:2px 8px !important;min-height:24px !important;" onclick="openTxnEmpModal(fillSalaryEmp)" title="Search Employee">&#128269;</button>
+          </td>
+          <td class="vtext" width="18%">Employee Name <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="text" name="emp_name" id="sd_ename" value="{{ filters.get('emp_name','') }}" class="textbox w-250" readonly></td>
+        </tr>
+        <tr>
+          <td class="vtext">To Month <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="to_month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('to_month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">To Year <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="to_year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('to_year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div class="tablesubheading" style="margin-top:10px;">Salary Details</div>
+    <table class="table-grid-view">
+      <thead><tr><th>S.No.</th><th>Month</th><th>Year</th><th>Basic Pay</th><th>DA</th><th>DP</th><th>GP</th><th>Total</th></tr></thead>
+      <tbody>
+        {% for s in salary_rows %}
+        <tr align="center"><td>{{ loop.index }}</td><td>{{ s.mn }}</td><td>{{ s.yr }}</td><td align="right">{{ '%.2f'|format(s.basic or 0) }}</td><td align="right">{{ '%.2f'|format(s.da or 0) }}</td><td align="right">{{ '%.2f'|format(s.dp or 0) }}</td><td align="right">{{ '%.2f'|format(s.gp or 0) }}</td><td align="right"><b>{{ '%.2f'|format((s.basic or 0)+(s.da or 0)+(s.dp or 0)+(s.gp or 0)) }}</b></td></tr>
+        {% else %}<tr><td colspan="8" align="center">No Salary Details Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 3. PENSION ALLOWANCE PROCESS (PEN_PensionAllowanceProcess.aspx) ===== #}
+    {% elif slug == 'allowance_process' %}
+    <form method="GET">
+      <input type="hidden" name="viewed" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext" width="16%">PPO. No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required><option value="">-- Select Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Year Slab <span class="required">*</span></td><td class="colon">:</td><td colspan="4"><select name="slab" class="dropdown w-200" required><option value="">--- Select Year Slab ---</option>{% for s in [80,85,90,95,100] %}<option value="{{ s }}" {% if filters.get('slab')==s|string %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <form method="POST" style="margin-top:10px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <div class="tablesubheading">List of Employee (Pension Allowance Not Processed) ({{ rows|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Emp Code</th><th>Pensioner Name</th><th>Designation</th><th>Department</th><th>Net Pay</th></tr></thead>
+        <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td align="right">{{ '%.2f'|format(r.net_pay or 0) }}</td></tr>{% else %}<tr><td colspan="6" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin:6px 0;"><button type="submit" name="act" value="PROCESS" class="button-common">PROCESS</button></div>
+
+      <div class="tablesubheading" style="margin-top:10px;">List of Employee (Pension Allowance Processed) ({{ proc_rows|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Emp Code</th><th>Pensioner Name</th><th>Designation</th><th>Department</th><th>Net Pay</th></tr></thead>
+        <tbody>{% for r in proc_rows %}<tr align="center"><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td align="right">{{ '%.2f'|format(r.net_pay or 0) }}</td></tr>{% else %}<tr><td colspan="6" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin:6px 0;"><button type="submit" name="act" value="UNPROCESS" class="button-common" style="background:#6c757d;">UNPROCESS</button></div>
+
+      <div class="tablesubheading" style="margin-top:10px;">List of Employee (Pension Allowance Locked) ({{ locked_rows|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Emp Code</th><th>Pensioner Name</th><th>Designation</th><th>Department</th><th>Net Pay</th></tr></thead>
+        <tbody>{% for r in locked_rows %}<tr align="center"><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td align="right">{{ '%.2f'|format(r.net_pay or 0) }}</td></tr>{% else %}<tr><td colspan="6" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+    </form>
+
+    {# ===== 4. PENSION ARREAR PROCESS (PEN_ArrearProcess.aspx) ===== #}
+    {% elif slug == 'arrear_process' %}
+    <form method="GET">
+      <input type="hidden" name="viewed" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sort By</td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200">{% for sb in ['Employee Code','Employee Name','Department','Designation','PPO No.'] %}<option value="{{ sb }}" {% if filters.get('sort_by')==sb %}selected{% endif %}>{{ sb }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pay Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Arrear Type</td><td class="colon">:</td>
+          <td style="font-size:11px;">
+            <label style="margin-right:10px;"><input type="radio" name="arrear_type" value="M" {% if filters.get('arrear_type','M')=='M' %}checked{% endif %}> Month Wise</label>
+            <label><input type="radio" name="arrear_type" value="D" {% if filters.get('arrear_type')=='D' %}checked{% endif %}> Day Wise</label>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Pay Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext">Pay Mode</td><td class="colon">:</td><td><select name="pay_mode" class="dropdown w-150">{% for pm in ['All','Bank','Cheque','Cash'] %}<option value="{{ pm }}" {% if filters.get('pay_mode')==pm %}selected{% endif %}>{{ pm }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">From Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="from_dt" value="{{ filters.get('from_dt','') }}" class="textbox datepicker w-150" required></td>
+          <td class="vtext">To Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="to_dt" value="{{ filters.get('to_dt','') }}" class="textbox datepicker w-150" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td><td colspan="4"><input type="text" name="remarks" value="{{ filters.get('remarks','') }}" class="textbox w-350"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    {% if viewed %}
+    <div class="tablesubheading" style="margin-top:10px;">Arrear Process Records ({{ pagination.total }})</div>
+    <table class="table-grid-view">
+      <thead><tr><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>From</th><th>To</th><th>Gross</th><th>Deductions</th><th>Net Pay</th></tr></thead>
+      <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td>{{ r.from_dt or '-' }}</td><td>{{ r.to_dt or '-' }}</td><td align="right">{{ '%.2f'|format(r.gross or 0) }}</td><td align="right">{{ '%.2f'|format(r.tot_ded or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.net_pay or 0) }}</b></td></tr>{% else %}<tr><td colspan="10" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+
+    {# ===== 5. PENSION ARREAR ADJUSTMENT (PEN_Arrear_Adjustment.aspx) ===== #}
+    {% elif slug == 'arrear_adjustment' %}
+    <form method="GET">
+      <input type="hidden" name="viewed" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sort By</td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200">{% for sb in ['Employee Code','Employee Name','Department','Designation','PPO No.'] %}<option value="{{ sb }}" {% if filters.get('sort_by')==sb %}selected{% endif %}>{{ sb }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pay Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Pay Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Arrear Type</td><td class="colon">:</td>
+          <td colspan="4" style="font-size:11px;">
+            <label style="margin-right:10px;"><input type="radio" name="arrear_type" value="M" {% if filters.get('arrear_type','M')=='M' %}checked{% endif %}> Month Wise</label>
+            <label style="margin-right:10px;"><input type="radio" name="arrear_type" value="D" {% if filters.get('arrear_type')=='D' %}checked{% endif %}> Day Wise</label>
+            <label><input type="radio" name="arrear_type" value="A" {% if filters.get('arrear_type')=='A' %}checked{% endif %}> All</label>
+          </td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    {% if viewed %}
+    <div class="tablesubheading" style="margin-top:10px;">Arrear Adjustment Records ({{ pagination.total }})</div>
+    <table class="table-grid-view">
+      <thead><tr><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>From</th><th>To</th><th>Gross</th><th>Deductions</th><th>Net Pay</th></tr></thead>
+      <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td>{{ r.from_dt or '-' }}</td><td>{{ r.to_dt or '-' }}</td><td align="right">{{ '%.2f'|format(r.gross or 0) }}</td><td align="right">{{ '%.2f'|format(r.tot_ded or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.net_pay or 0) }}</b></td></tr>{% else %}<tr><td colspan="10" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+
+    {# ===== 6. CREATE PENSION BILL (Pen_Pension_Bill_Creation.aspx — 3 LIVE PANELS) ===== #}
+    {% elif slug == 'create_bill' %}
+    <form method="GET">
+      <input type="hidden" name="viewed" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">DDO <span class="required">*</span></td><td class="colon">:</td><td><select name="ddo_id" class="dropdown w-250" required><option value="">-- Select DDO --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sort By <span class="required">*</span></td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200" required>{% for sb in ['Employee Code','Employee Name','Department','Designation','PPO No.','Bank','Grade'] %}<option value="{{ sb }}" {% if filters.get('sort_by')==sb %}selected{% endif %}>{{ sb }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET ALL</a></td></tr>
+      </table>
+    </form>
+    <form method="POST" style="margin-top:10px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <div class="tablesubheading">List of Employee (Pension Processed) ({{ rows|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Emp Code</th><th>Pensioner Name</th><th>Designation</th><th>Department</th><th>Gross</th><th>Deductions</th><th>Net Pay</th></tr></thead>
+        <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td align="right">{{ '%.2f'|format(r.gross or 0) }}</td><td align="right">{{ '%.2f'|format(r.tot_ded or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.net_pay or 0) }}</b></td></tr>{% else %}<tr><td colspan="8" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin:6px 0;"><button type="submit" class="button-common" {% if not rows %}disabled{% endif %}>Create Pension Bills</button> <button type="reset" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</button></div>
+
+      <div class="tablesubheading" style="margin-top:10px;">List of Pension Bills (Not Transferred To Account) ({{ not_tr_bills|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Bill ID</th><th>Bill No.</th><th>Dated</th><th>Month/Year</th><th>Remarks</th></tr></thead>
+        <tbody>{% for b in not_tr_bills %}<tr align="center"><td>{{ loop.index }}</td><td>{{ b.id }}</td><td>{{ b.bill_no }}</td><td>{{ b.dt }}</td><td>{{ b.mn }}/{{ b.yr }}</td><td align="left">{{ b.remarks }}</td></tr>{% else %}<tr><td colspan="6" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin:6px 0;"><button type="submit" class="button-common" {% if not not_tr_bills %}disabled{% endif %}>Send To Accounts</button> <button type="reset" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</button></div>
+
+      <div class="tablesubheading" style="margin-top:10px;">List of Pension Bills (Transferred To Account) ({{ tr_bills|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Bill ID</th><th>Bill No.</th><th>Dated</th><th>Month/Year</th><th>Remarks</th></tr></thead>
+        <tbody>{% for b in tr_bills %}<tr align="center"><td>{{ loop.index }}</td><td>{{ b.id }}</td><td>{{ b.bill_no }}</td><td>{{ b.dt }}</td><td>{{ b.mn }}/{{ b.yr }}</td><td align="left">{{ b.remarks }}</td></tr>{% else %}<tr><td colspan="6" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin-top:6px;"><button type="button" class="button-common" onclick="window.print()">PRINT ALL</button></div>
+    </form>
+
+    {# ===== 7. PENSION REVISION (PEN_EmpPromotion_Details.aspx — FULL LIVE FORM) ===== #}
+    {% elif slug == 'revision' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Employee Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" name="emp_id" id="rev_emp" class="textbox w-150" readonly required>
+            <button type="button" class="button-common" style="padding:2px 8px !important;min-height:24px !important;" onclick="openTxnEmpModal(fillRevEmp)" title="Search Employee">&#128269;</button>
+          </td>
+          <td class="vtext" width="18%">Status <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="rev_status" class="dropdown w-200"><option>Revision / Higher Grade</option><option>Revision</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" id="rev_ename" class="textbox w-250" readonly></td>
+          <td class="vtext">Revision Code <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="rev_code" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Retirement Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dor" id="rev_dor" class="textbox datepicker w-150"></td>
+          <td class="vtext">Death Date</td><td class="colon">:</td><td><input type="text" name="death_dt" id="rev_ddt" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Last Pay Draw without DA</td><td class="colon">:</td><td><input type="number" step="0.01" name="old_pay" id="rev_opay" class="textbox w-150" value="0"></td>
+          <td class="vtext">New Last Pay Draw without DA <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="new_pay" id="rev_npay" class="textbox w-150" value="0" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Last Pay Draw with DA</td><td class="colon">:</td><td><input type="number" step="0.01" name="old_pay_da" id="rev_opayda" class="textbox w-150" value="0"></td>
+          <td class="vtext">New Last Pay Draw with DA <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="new_pay_da" id="rev_npayda" class="textbox w-150" value="0" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Due Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-150" required>{% for m_id, m_nm in months %}<option value="{{ m_id }}">{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Dated <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dated" class="textbox datepicker w-150" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Due Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if y==2030 %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" class="textbox w-250"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="button" class="button-common" onclick="calcRevPension()">CALCULATE PENSION</button> <button type="reset" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</button></td></tr>
+      </table>
+
+      <div class="tablesubheading" style="margin-top:8px;">Calculated Revision Details</div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Qualifying Service (YY/MM/DD) <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="qs_yy" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> Y <input type="number" name="qs_mm" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> M <input type="number" name="qs_dd" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> D</td>
+          <td class="vtext" width="18%">Qualifying Service (Round Years)</td><td class="colon">:</td><td><input type="number" name="qs_round" class="textbox w-100" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">New Basic Pension</td><td class="colon">:</td><td><input type="number" step="0.01" name="new_pension" id="rev_nbp" class="textbox w-150" value="0"></td>
+          <td class="vtext">New Commuted Amount</td><td class="colon">:</td><td><input type="number" step="0.01" name="new_comm" id="rev_ncomm" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">New Residual Pension</td><td class="colon">:</td><td><input type="number" step="0.01" name="new_res" id="rev_nres" class="textbox w-150" value="0"></td>
+          <td class="vtext">New Family Pension</td><td class="colon">:</td><td><input type="number" step="0.01" name="new_fpen" id="rev_nfp" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">New Gratuity</td><td class="colon">:</td><td><input type="number" step="0.01" name="new_grat" id="rev_ngrat" class="textbox w-150" value="0"></td>
+          <td class="vtext">IT / Other Deduction</td><td class="colon">:</td><td><input type="number" step="0.01" name="new_it" class="textbox w-100" value="0" placeholder="IT"> <input type="number" step="0.01" name="new_oded" class="textbox w-100" value="0" placeholder="Other"></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    <div class="tablesubheading" style="margin-top:10px;">List of Employees (Promotion/Transfer) ({{ pagination.total }})</div>
+    <table class="table-grid-view">
+      <thead><tr><th>S.No.</th><th>Revision Code</th><th>Employee Name</th><th>Date</th><th>Month/Year</th><th>Old Pension</th><th>New Pension</th><th>Old Gratuity</th><th>New Gratuity</th><th>Remarks</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr align="center">
+          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td><td>{{ r.code }}</td><td align="left"><b>{{ r.emp_name }}</b></td><td>{{ r.dt or '-' }}</td><td>{{ r.mn }}/{{ r.yr }}</td>
+          <td align="right">{{ '%.2f'|format(r.old_pen or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.new_pen or 0) }}</b></td>
+          <td align="right">{{ '%.2f'|format(r.old_grat or 0) }}</td><td align="right">{{ '%.2f'|format(r.new_grat or 0) }}</td><td align="left">{{ r.remarks }}</td>
+        </tr>
+        {% else %}<tr><td colspan="10" align="center">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 8. PENSION ARREAR BILL CREATION (PEN_Pension_Arrear_Bill_Creation.aspx — 3 PANELS) ===== #}
+    {% elif slug == 'arrear_bill' %}
+    <form method="GET">
+      <input type="hidden" name="viewed" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td><td><select name="ddo_id" class="dropdown w-250" required><option value="">-- Select DDO --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Sort By</td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200">{% for sb in ['Employee Code','Employee Name','Department','Designation','PPO No.'] %}<option value="{{ sb }}" {% if filters.get('sort_by')==sb %}selected{% endif %}>{{ sb }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET ALL</a></td></tr>
+      </table>
+    </form>
+    <form method="POST" style="margin-top:10px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <div class="tablesubheading">List of Employee (Pension Arrear Processed) ({{ rows|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>Gross</th><th>Deductions</th><th>Net Pay</th></tr></thead>
+        <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td align="right">{{ '%.2f'|format(r.gross or 0) }}</td><td align="right">{{ '%.2f'|format(r.tot_ded or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.net_pay or 0) }}</b></td></tr>{% else %}<tr><td colspan="8" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin:6px 0;"><button type="submit" class="button-common" {% if not rows %}disabled{% endif %}>Create Bills</button> <button type="reset" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</button></div>
+
+      <div class="tablesubheading" style="margin-top:10px;">List of Arrear Bills (Not Transferred To Account) ({{ not_tr_bills|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Bill ID</th><th>Bill No.</th><th>Dated</th><th>Month/Year</th></tr></thead>
+        <tbody>{% for b in not_tr_bills %}<tr align="center"><td>{{ loop.index }}</td><td>{{ b.id }}</td><td>{{ b.bill_no }}</td><td>{{ b.dt }}</td><td>{{ b.mn }}/{{ b.yr }}</td></tr>{% else %}<tr><td colspan="5" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin:6px 0;"><button type="submit" class="button-common" {% if not not_tr_bills %}disabled{% endif %}>Send To Accounts</button> <button type="reset" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</button></div>
+
+      <div class="tablesubheading" style="margin-top:10px;">List of Arrear Bills (Transferred To Account) ({{ tr_bills|length }})</div>
+      <table class="table-grid-view">
+        <thead><tr><th>S.No.</th><th>Bill ID</th><th>Bill No.</th><th>Dated</th><th>Month/Year</th></tr></thead>
+        <tbody>{% for b in tr_bills %}<tr align="center"><td>{{ loop.index }}</td><td>{{ b.id }}</td><td>{{ b.bill_no }}</td><td>{{ b.dt }}</td><td>{{ b.mn }}/{{ b.yr }}</td></tr>{% else %}<tr><td colspan="5" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin-top:6px;"><button type="button" class="button-common" onclick="window.print()">PRINT BILL</button> <button type="button" class="button-common" style="margin-left:4px;" onclick="window.print()">Bank Statement</button></div>
+    </form>
+
+    {# ===== 9. PENSION CALCULATION FORM (PEN_Calculation_Form.aspx — COMPLETE LIVE FORM) ===== #}
+    {% elif slug == 'calculation' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Employee Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" name="emp_id" id="pc_emp" class="textbox w-150" readonly required>
+            <button type="button" class="button-common" style="padding:2px 8px !important;min-height:24px !important;" onclick="openTxnEmpModal(fillCalcEmp)" title="Search Employee">&#128269;</button>
+          </td>
+          <td class="vtext" width="18%">Father Name/ Spouse Name</td><td class="colon">:</td><td><input type="text" name="father_name" id="pc_fname" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="emp_name" id="pc_ename" class="textbox w-250" required></td>
+          <td class="vtext">Mother Name</td><td class="colon">:</td><td><input type="text" name="mother_name" id="pc_mname" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">GPF No. <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="gpf_no" id="pc_gpf" class="textbox w-200" required></td>
+          <td class="vtext">Previous CPF No. <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="prev_cpf" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Date of Birth <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dob" id="pc_dob" class="textbox datepicker w-150"></td>
+          <td class="vtext">Controlling Office <span class="required">*</span></td><td class="colon">:</td><td><select name="co_id" id="pc_co" class="dropdown w-250" required><option value="">--Select Controlling Office--</option>{% for c in controlling_offices %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Appointment/Joining Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="doa" id="pc_doa" class="textbox datepicker w-100"> <input type="text" name="doj" id="pc_doj" class="textbox datepicker w-100"></td>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td><td><select name="dept_id" id="pc_dept" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Retirement/Voluntary Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dor" id="pc_dor" class="textbox datepicker w-150"></td>
+          <td class="vtext">Section</td><td class="colon">:</td><td><input type="text" name="section" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Status <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_status" class="dropdown w-150"><option value="A">Alive</option><option value="D">Dead</option></select></td>
+          <td class="vtext">Designation <span class="required">*</span></td><td class="colon">:</td><td><select name="desg_id" id="pc_desg" class="dropdown w-250" required><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Death Date</td><td class="colon">:</td><td><input type="text" name="death_dt" class="textbox datepicker w-150"></td>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fund_id" class="dropdown w-200" required><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Type of Medical Allowance <span class="required">*</span></td><td class="colon">:</td><td><select name="med_type" class="dropdown w-250" required><option value="">-- Select Medical Allowance Type --</option><option value="F">Fixed Medical Allowance</option><option value="C">Chronic Patient reimbursement</option><option value="W">Without Medical Allowance</option></select></td>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td><td><select name="scheme_id" class="dropdown w-250"><option value="">-- Select Scheme --</option>{% for s in schemes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pay Scale <span class="required">*</span></td><td class="colon">:</td><td><select name="pay_scale" class="dropdown w-200" required><option value="">-- Select Pay Scale --</option><option value="1">Sixth Pay Scale</option><option value="6">Seventh Pay Scale</option></select></td>
+          <td class="vtext">DA Rate <span class="required">*</span></td><td class="colon">:</td><td><select name="da_rate" class="dropdown w-150"><option value="">-- Select DA Rate --</option>{% for dr in da_rates %}<option value="{{ dr.da_rate }}">{{ dr.pay_label }} — {{ '%.2f'|format(dr.da_rate or 0) }}%</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pension Classification <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="classification" class="dropdown w-200"><option value="S">Superannuation Pension</option><option value="C">Compensation Pension</option><option value="R">Retiring Pension</option><option value="I">Invalid Pension</option><option value="P">Provisional</option><option value="F">Family Pension</option><option value="V">Voluntary Retirement</option></select></td>
+          <td class="vtext">No Dues / Is Employee IV Class</td><td class="colon">:</td>
+          <td style="font-size:11px;">
+            <label style="margin-right:6px;"><input type="radio" name="no_dues" value="Provisional" checked> Provisional</label>
+            <label style="margin-right:12px;"><input type="radio" name="no_dues" value="Final"> Final</label>
+            <b>IV Class:</b>
+            <label style="margin-left:4px;"><input type="radio" name="emp_class4" value="Y"> Yes</label>
+            <label style="margin-left:4px;"><input type="radio" name="emp_class4" value="N" checked> No</label>
+          </td>
+        </tr>
+      </table>
+
+      <div class="tablesubheading" style="margin-top:8px;">Pension Details</div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Qualifying Service (YY/MM/DD) <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="qs_yy" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> Y <input type="number" name="qs_mm" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> M <input type="number" name="qs_dd" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> D</td>
+          <td class="vtext" width="18%">Non Qualifying Service (YY/MM/DD)</td><td class="colon">:</td><td><input type="number" name="nqs_yy" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> Y <input type="number" name="nqs_mm" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> M <input type="number" name="nqs_dd" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> D</td>
+        </tr>
+        <tr>
+          <td class="vtext">Qualifying Service(Round Years) YY <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="qs_round" class="textbox w-100" value="0"></td>
+          <td colspan="3"><button type="button" class="button-common" onclick="calcFormPension()">Calculate Emoluments</button> <button type="button" class="button-common" style="margin-left:4px;" onclick="calcFormPension()">Calculate Pension</button></td>
+        </tr>
+        <tr>
+          <td class="vtext">Last Drawn Basic Pay + NPA <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_last" name="last_pay" class="textbox w-150" value="0"></td>
+          <td class="vtext">Comm. Factor <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.001" id="pc_cfac" name="comm_factor" class="textbox w-150" value="8.194"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Average Emoluments <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_avg" name="avg_emol" class="textbox w-150" value="0"></td>
+          <td class="vtext">Commuted Percentage <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_cpct" name="comm_pct" class="textbox w-150" value="40"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Basic Pension <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_bp" name="basic_pension" class="textbox w-150" value="0"></td>
+          <td class="vtext">Commuted Amount <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_comm" name="commuted_amt" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Residue Pension <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_res" name="residue_pen" class="textbox w-150" value="0"></td>
+          <td class="vtext">Monthly Commu. Amount <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_mcomm" name="mon_comm" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Enhanced Family Pension</td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_efp" name="enh_fp" class="textbox w-150" value="0"></td>
+          <td class="vtext">Actual Gratuity <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_grat" name="gratuity" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Normal Family Pension</td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_nfp" name="norm_fp" class="textbox w-150" value="0"></td>
+          <td class="vtext">Administrable Gratuity <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_agrat" name="adm_gratuity" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Family Pension Years</td><td class="colon">:</td><td><input type="number" name="fp_yrs" class="textbox w-100" value="0"></td>
+          <td class="vtext">Death Gratuity <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="dth_gratuity" class="textbox w-150" value="0"></td>
+        </tr>
+      </table>
+
+      <div class="tablesubheading" style="margin-top:8px;">Any Type Recovery</div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="22%">HBA</td><td class="colon">:</td><td><input type="number" step="0.01" name="hba_rec" class="textbox w-150" value="0"></td>
+          <td class="vtext" width="22%">Computer Loan</td><td class="colon">:</td><td><input type="number" step="0.01" name="comp_loan" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Motor Car Advance</td><td class="colon">:</td><td><input type="number" step="0.01" name="motor_adv" class="textbox w-150" value="0"></td>
+          <td class="vtext">Marriage Loan</td><td class="colon">:</td><td><input type="number" step="0.01" name="marr_loan" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Any Other Loan</td><td class="colon">:</td><td><input type="number" step="0.01" name="other_loan" class="textbox w-150" value="0"></td>
+          <td class="vtext">Pay and Allowance include leave salary</td><td class="colon">:</td><td><input type="number" step="0.01" name="pay_allow_leave" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Income tax Deduction at source</td><td class="colon">:</td><td><input type="number" step="0.01" name="it_tds" class="textbox w-150" value="0"></td>
+          <td class="vtext">Arrear of Licence fee</td><td class="colon">:</td><td><input type="number" step="0.01" name="lic_fee_arr" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Amount of Licence fee for six months</td><td class="colon">:</td><td><input type="number" step="0.01" name="lic_fee_6m" class="textbox w-150" value="0"></td>
+          <td class="vtext">Any other Dues</td><td class="colon">:</td><td><input type="number" step="0.01" name="other_dues" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Amount of gratuity Due</td><td class="colon">:</td><td colspan="4"><input type="number" step="0.01" name="gratuity_due" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Send To</td><td class="colon">:</td>
+          <td>
+            <input type="text" class="textbox w-100" placeholder="Filter..." oninput="filterTxnSel('pcSendTo', this.value)" style="margin-right:4px;">
+            <select name="send_to" id="pcSendTo" class="dropdown w-200"><option value="">-- Select Officer --</option>{% for e in send_to_list %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select>
+          </td>
+          <td class="vtext">Bill Type</td><td class="colon">:</td>
+          <td><select name="bill_type" class="dropdown w-200"><option value="">Select Bill Type</option><option value="Pension Set">Pension Set</option><option value="Gratuity">Gratuity</option></select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+
+    {# ===== 10. PENSION REQUEST PENDING (Pen_PensionRequest_Pending.aspx) ===== #}
+    {% elif slug == 'request_pending' %}
     <div class="tablesubheading">Pensioner's List of Pending Request ({{ rows|length }})</div>
     <table class="table-grid-view">
       <thead><tr><th>S. No.</th><th>Employee Code</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>DOB</th><th>Date of Joining</th><th>Date of Retirement</th><th>Send BY</th><th>Bill Type</th><th>PRINT</th><th>EDIT</th></tr></thead>
@@ -35,141 +552,42 @@
       </tbody>
     </table>
 
-    {# ===== 9. PENSION CALCULATION FORM ===== #}
-    {% elif slug == 'calculation' %}
-    <form method="POST">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <table class="form-table" width="100%">
-        <tr>
-          <td class="vtext" width="18%">Employee <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="18%">Controlling Office</td><td class="colon">:</td><td><select name="co_id" class="dropdown w-250"><option value="">--Select Controlling Office--</option>{% for c in controlling_offices %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr>
-          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr>
-          <td class="vtext">Status</td><td class="colon">:</td><td><select name="emp_status" class="dropdown w-150"><option value="A">Alive</option><option value="D">Dead</option></select></td>
-          <td class="vtext">Medical Allowance Type</td><td class="colon">:</td><td><select name="med_type" class="dropdown w-250"><option value="">-- Select Medical Allowance Type --</option><option>Fixed Medical Allowance</option><option>Chronic Patient reimbursement</option><option>Without Medical Allowance</option></select></td>
-        </tr>
-        <tr>
-          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Last Basic + DA</td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_last" name="last_pay" class="textbox w-150" value="0"></td>
-        </tr>
-      </table>
-      <div class="tablesubheading" style="margin-top:8px;">Pension Details</div>
-      <table class="form-table" width="100%">
-        <tr>
-          <td class="vtext" width="18%">Basic Pension</td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_bp" name="basic_pension" class="textbox w-150" value="0"></td>
-          <td class="vtext" width="18%">Commuted Amount</td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_comm" name="commuted_amt" class="textbox w-150" value="0"></td>
-        </tr>
-        <tr>
-          <td class="vtext">Residue Pension</td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_res" name="residue_pen" class="textbox w-150" value="0"></td>
-          <td class="vtext">Actual Gratuity</td><td class="colon">:</td><td><input type="number" step="0.01" id="pc_grat" name="gratuity" class="textbox w-150" value="0"></td>
-        </tr>
-      </table>
-      <div class="tablesubheading" style="margin-top:8px;">Any Type Recovery</div>
-      <table class="form-table" width="100%">
-        <tr>
-          <td class="vtext" width="18%">HBA Recovery</td><td class="colon">:</td><td><input type="number" step="0.01" name="hba_rec" class="textbox w-150" value="0"></td>
-          <td class="vtext" width="18%">Any Other Dues</td><td class="colon">:</td><td><input type="number" step="0.01" name="other_dues" class="textbox w-150" value="0"></td>
-        </tr>
-        <tr>
-          <td colspan="2"></td>
-          <td colspan="4" style="padding-top:6px;">
-            <button type="button" class="button-common" onclick="const p=parseFloat(document.getElementById('pc_last').value||0);document.getElementById('pc_bp').value=(p*0.5).toFixed(2);document.getElementById('pc_res').value=(p*0.3).toFixed(2);">Calculate Emoluments</button>
-            <button type="button" class="button-common" style="margin-left:4px;" onclick="const p=parseFloat(document.getElementById('pc_last').value||0);document.getElementById('pc_grat').value=Math.min(2000000,p*16.5).toFixed(2);">Calculate Pension</button>
-            <button type="submit" class="button-common" style="margin-left:4px;">SAVE</button>
-            <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a>
-          </td>
-        </tr>
-      </table>
-    </form>
-
-    {# ===== 7. PENSION REVISION ===== #}
-    {% elif slug == 'revision' %}
-    <form method="POST">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <table class="form-table" width="100%">
-        <tr>
-          <td class="vtext" width="16%">Employee <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="16%">Status</td><td class="colon">:</td><td><select name="rev_status" class="dropdown w-200"><option>Revision / Higher Grade</option><option>Revision</option></select></td>
-        </tr>
-        <tr>
-          <td class="vtext">Month</td><td class="colon">:</td><td><select name="month" class="dropdown w-150">{% for m_id, m_nm in months %}<option value="{{ m_id }}">{{ m_nm }}</option>{% endfor %}</select></td>
-          <td class="vtext">Year</td><td class="colon">:</td><td><select name="year" class="dropdown w-150">{% for y in years %}<option value="{{ y }}">{{ y }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
-      </table>
-    </form>
-    <div class="tablesubheading" style="margin-top:10px;">List of Employees (Promotion/Transfer) ({{ pagination.total }})</div>
-    <table class="table-grid-view">
-      <thead><tr><th>S.No.</th><th>Revision Code</th><th>Employee Name</th><th>Date</th><th>Month/Year</th><th>Old Pension</th><th>New Pension</th><th>Old Gratuity</th><th>New Gratuity</th><th>Remarks</th></tr></thead>
-      <tbody>
-        {% for r in rows %}
-        <tr align="center">
-          <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td><td>{{ r.code }}</td><td align="left"><b>{{ r.emp_name }}</b></td><td>{{ r.dt or '-' }}</td><td>{{ r.mn }}/{{ r.yr }}</td>
-          <td align="right">{{ '%.2f'|format(r.old_pen or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.new_pen or 0) }}</b></td>
-          <td align="right">{{ '%.2f'|format(r.old_grat or 0) }}</td><td align="right">{{ '%.2f'|format(r.new_grat or 0) }}</td><td align="left">{{ r.remarks }}</td>
-        </tr>
-        {% else %}<tr><td colspan="10" align="center">No Record Found!</td></tr>{% endfor %}
-      </tbody>
-    </table>
-
-    {# ===== ALL FILTER-DRIVEN PENSION PROCESS / BILL / ARREAR / ALLOWANCE / IT SCREENS ===== #}
-    {% else %}
+    {# ===== 11. INCOME TAX MANUAL PROCESS (PEN_IT_Process.aspx) ===== #}
+    {% elif slug == 'it_manual' %}
     <form method="GET">
       <input type="hidden" name="viewed" value="1">
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="16%">Month <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="month" class="dropdown w-200"><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="16%">Year <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="year" class="dropdown w-150"><option value="">-- Select Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
         </tr>
         <tr>
-          <td class="vtext">Department</td><td class="colon">:</td>
-          <td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Designation</td><td class="colon">:</td>
-          <td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
         </tr>
-        {% if slug == 'allowance_process' %}
-        <tr><td class="vtext">Year Slab</td><td class="colon">:</td><td colspan="4"><select name="slab" class="dropdown w-200"><option value="">--- Select Year Slab ---</option>{% for s in [80,85,90,95,100] %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></td></tr>
-        {% elif slug in ('create_bill', 'arrear_bill') %}
-        <tr><td class="vtext">DDO</td><td class="colon">:</td><td colspan="4"><select name="ddo_id" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td></tr>
-        {% endif %}
         <tr>
-          <td colspan="2"></td>
-          <td colspan="4" style="padding-top:6px;">
-            <button type="submit" class="button-common">VIEW</button>
-            <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a>
-          </td>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required><option value="">-- Select Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext">Grade</td><td class="colon">:</td><td><select name="grade_id" class="dropdown w-250"><option value="">-- Select Grade --</option>{% for g in grades %}<option value="{{ g.id }}" {% if filters.get('grade_id')==g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
         </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td><td colspan="4"><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
       </table>
     </form>
-
     {% if viewed %}
     <form method="POST" style="margin-top:10px;">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <div class="tablesubheading">{{ heading }} — Records ({{ pagination.total }})</div>
+      <div class="tablesubheading">Manual Income Tax — Records ({{ pagination.total }})</div>
       <table class="table-grid-view">
-        <thead><tr><th>S.No.</th><th>Emp Code</th><th>Pensioner Name</th><th>Designation</th><th>Department</th><th>Month/Year</th><th>Gross</th><th>IT</th><th>Deductions</th><th>Net Pay</th><th>Bill No.</th></tr></thead>
+        <thead><tr><th>S.No.</th><th>Emp Code</th><th>PPO No.</th><th>Pensioner Name</th><th>Designation</th><th>Department</th><th>Gross</th><th>Income Tax (Rs.)</th><th>Net Pay</th></tr></thead>
         <tbody>
           {% for r in rows %}
-          <tr align="center">
-            <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
-            <td><b>{{ r.emp_code }}</b></td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td>
-            <td>{{ r.mn }}/{{ r.yr }}</td><td align="right">{{ '%.2f'|format(r.gross or 0) }}</td><td align="right">{{ '%.2f'|format(r.it_amt or 0) }}</td>
-            <td align="right">{{ '%.2f'|format(r.tot_ded or 0) }}</td><td align="right"><b>{{ '%.2f'|format(r.net_pay or 0) }}</b></td><td>{{ r.bill_no or '-' }}</td>
-          </tr>
-          {% else %}<tr><td colspan="11" align="center">No Record Found!</td></tr>{% endfor %}
+          <tr align="center"><td>{{ loop.index }}</td><td><b>{{ r.emp_code }}</b></td><td>{{ r.ppo_no or '-' }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td align="right">{{ '%.2f'|format(r.gross or 0) }}</td><td><input type="number" step="0.01" name="it_{{ r.id }}" class="textbox w-100" value="{{ '%.2f'|format(r.it_amt or 0) }}"></td><td align="right"><b>{{ '%.2f'|format(r.net_pay or 0) }}</b></td></tr>
+          {% else %}<tr><td colspan="9" align="center">No Record Found!</td></tr>{% endfor %}
         </tbody>
       </table>
-      {% if rows %}
-      <div style="margin-top:6px;">
-        <button type="submit" class="button-common">{{ 'CREATE PENSION BILLS' if slug in ('create_bill','arrear_bill') else 'PROCESS' }}</button>
-      </div>
-      {% endif %}
+      {% if rows %}<div style="margin-top:6px;"><button type="submit" class="button-common">SAVE IT</button></div>{% endif %}
     </form>
     {% endif %}
     {% endif %}
@@ -177,4 +595,97 @@
     {% if pagination and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
   </div>
 </div>
+
+{# ===== SHARED LIVE EMPLOYEE SEARCH MODAL (TRANSACTIONS) ===== #}
+<div id="txnEmpModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#fff;width:720px;max-width:95vw;max-height:80vh;display:flex;flex-direction:column;border:1px solid #2d5a27;box-shadow:0 4px 18px rgba(0,0,0,0.25);">
+    <div class="tableheading" style="display:flex;justify-content:space-between;align-items:center;">
+      <span>Search Pension Employee</span>
+      <a href="javascript:void(0)" onclick="closeTxnEmpModal()" style="color:#fff;font-weight:bold;text-decoration:none;padding:0 6px;">&times;</a>
+    </div>
+    <div style="padding:8px;display:flex;gap:6px;border-bottom:1px solid #ddd;">
+      <input type="text" id="txnModalQ" class="textbox" style="flex:1;" placeholder="Search by Employee Code, Name, or PPO No..." onkeydown="if(event.key==='Enter'){event.preventDefault();runTxnEmpSearch();}">
+      <button type="button" class="button-common" onclick="runTxnEmpSearch()">SEARCH</button>
+    </div>
+    <div style="overflow:auto;padding:8px;flex:1;">
+      <table class="table-grid-view">
+        <thead><tr><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>Select</th></tr></thead>
+        <tbody id="txnModalBody"><tr><td colspan="5" align="center">Type to search...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+let _txnCb = null;
+function openTxnEmpModal(cb) { _txnCb = cb; document.getElementById('txnEmpModal').style.display = 'flex'; document.getElementById('txnModalQ').value = ''; runTxnEmpSearch(); }
+function closeTxnEmpModal() { document.getElementById('txnEmpModal').style.display = 'none'; }
+async function runTxnEmpSearch() {
+  const q = document.getElementById('txnModalQ').value || '';
+  const body = document.getElementById('txnModalBody');
+  body.innerHTML = '<tr><td colspan="5" align="center">Loading...</td></tr>';
+  try {
+    const res = await fetch(`{{ url_for('pension.api_emp_lookup') }}?source=pen_emp&q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    const items = data.items || [];
+    if (!items.length) { body.innerHTML = '<tr><td colspan="5" align="center">No matching employee found.</td></tr>'; return; }
+    body.innerHTML = '';
+    items.forEach(it => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td align="center"><b>${it.emp_code || it.id}</b></td><td>${it.emp_name || ''}</td><td>${it.desg_name || '-'}</td><td>${it.dept_name || '-'}</td><td align="center"><button type="button" class="button-common" style="padding:1px 8px !important;min-height:22px !important;">Select</button></td>`;
+      tr.querySelector('button').onclick = () => { closeTxnEmpModal(); if (_txnCb) _txnCb(it); };
+      body.appendChild(tr);
+    });
+  } catch (e) { body.innerHTML = '<tr><td colspan="5" align="center">Error searching employees.</td></tr>'; }
+}
+function fillSalaryEmp(it) {
+  document.getElementById('sd_emp').value = it.id;
+  document.getElementById('sd_ename').value = it.emp_name || '';
+}
+function fillRevEmp(it) {
+  const s = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  s('rev_emp', it.id); s('rev_ename', it.emp_name); s('rev_dor', it.dor); s('rev_ddt', it.death_dt);
+  s('rev_opay', it.pay_last || 0); s('rev_opayda', it.pay_last_da || 0);
+}
+async function fillCalcEmp(it) {
+  const res = await fetch(`{{ url_for('pension.api_emp_lookup') }}?id=${encodeURIComponent(it.id)}`);
+  const d = await res.json();
+  const r = (d.ok && d.record) ? d.record : it;
+  const s = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  s('pc_emp', r.id); s('pc_ename', r.emp_name); s('pc_fname', r.father_name); s('pc_mname', r.mother_name);
+  s('pc_gpf', r.gpf_no); s('pc_dob', r.dob); s('pc_doa', r.doa); s('pc_doj', r.doj); s('pc_dor', r.dor);
+  s('pc_co', r.controll_id); s('pc_dept', r.dept_id); s('pc_desg', r.desg_id); s('pc_last', r.pay_last || 0);
+}
+function calcRevPension() {
+  const np = parseFloat(document.getElementById('rev_npay')?.value || 0) || 0;
+  const bp = +(np * 0.5).toFixed(2);
+  document.getElementById('rev_nbp').value = bp.toFixed(2);
+  document.getElementById('rev_ncomm').value = (bp * 0.4 * 12 * 8.194).toFixed(2);
+  document.getElementById('rev_nres').value = (bp * 0.6).toFixed(2);
+  document.getElementById('rev_nfp').value = (np * 0.3).toFixed(2);
+  document.getElementById('rev_ngrat').value = Math.min(2500000, np * 16.5).toFixed(2);
+}
+function calcFormPension() {
+  const p = parseFloat(document.getElementById('pc_last')?.value || 0) || 0;
+  const cpct = parseFloat(document.getElementById('pc_cpct')?.value || 40) || 40;
+  const cfac = parseFloat(document.getElementById('pc_cfac')?.value || 8.194) || 8.194;
+  const bp = +(p * 0.5).toFixed(2);
+  const mc = +(bp * cpct / 100).toFixed(2);
+  const grat = Math.min(2500000, +(p * 16.5).toFixed(2));
+  document.getElementById('pc_avg').value = p.toFixed(2);
+  document.getElementById('pc_bp').value = bp.toFixed(2);
+  document.getElementById('pc_mcomm').value = mc.toFixed(2);
+  document.getElementById('pc_comm').value = (mc * 12 * cfac).toFixed(2);
+  document.getElementById('pc_res').value = Math.max(0, bp - mc).toFixed(2);
+  document.getElementById('pc_efp').value = bp.toFixed(2);
+  document.getElementById('pc_nfp').value = (p * 0.3).toFixed(2);
+  document.getElementById('pc_grat').value = grat.toFixed(2);
+  document.getElementById('pc_agrat').value = grat.toFixed(2);
+}
+function filterTxnSel(selId, txt) {
+  const s = document.getElementById(selId); if (!s) return;
+  const q = (txt || '').toLowerCase();
+  for (let i = 1; i < s.options.length; i++) s.options[i].style.display = s.options[i].text.toLowerCase().includes(q) ? '' : 'none';
+}
+</script>
 {% endblock %}

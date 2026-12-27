@@ -4,22 +4,38 @@
   <div class="tableheading">{{ heading }}</div>
   <div style="padding:10px;">
 
-    {# ===== 1. PENSION BANK MASTER ===== #}
+    {# ===== 1. PENSION BANK MASTER (PEN_Bank_Mst.aspx) ===== #}
     {% if slug == 'bank_master' %}
     <form method="POST" id="penForm">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
       <table class="form-table" width="100%">
         <tr>
           <td class="vtext" width="16%">Bank Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="bank_name" id="pb_name" class="textbox w-250" required></td>
-          <td class="vtext" width="16%">Branch Name</td><td class="colon">:</td><td><input type="text" name="branch_name" id="pb_branch" class="textbox w-250"></td>
+          <td class="vtext" width="16%">Branch Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="branch_name" id="pb_branch" class="textbox w-250" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">State <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" name="state" id="pb_state" list="stateList" class="textbox w-200" required>
+            <datalist id="stateList">{% for s in states %}<option value="{{ s.name }}">{% endfor %}</datalist>
+          </td>
+          <td class="vtext">City <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="city" id="pb_city" class="textbox w-200" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">IFSC Code <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="ifsc" id="pb_ifsc" class="textbox w-200" required></td>
+          <td class="vtext">MICR Number</td><td class="colon">:</td><td><input type="text" name="micr" id="pb_micr" class="textbox w-200"></td>
         </tr>
         <tr>
           <td class="vtext">Account Number</td><td class="colon">:</td><td><input type="text" name="account_no" id="pb_acc" class="textbox w-200"></td>
-          <td class="vtext">IFSC Code</td><td class="colon">:</td><td><input type="text" name="ifsc" id="pb_ifsc" class="textbox w-200"></td>
+          <td class="vtext">Address</td><td class="colon">:</td><td><input type="text" name="address" id="pb_addr" class="textbox w-250"></td>
         </tr>
         <tr>
-          <td class="vtext">Address</td><td class="colon">:</td><td><input type="text" name="address" id="pb_addr" class="textbox w-250"></td>
-          <td class="vtext">Contact No. 1</td><td class="colon">:</td><td><input type="text" name="contact_no1" id="pb_c1" class="textbox w-200"></td>
+          <td class="vtext">Contact Person1</td><td class="colon">:</td><td><input type="text" name="contact_person1" id="pb_cp1" class="textbox w-200"></td>
+          <td class="vtext">Contact No.1</td><td class="colon">:</td><td><input type="text" name="contact_no1" id="pb_c1" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Contact Person2</td><td class="colon">:</td><td><input type="text" name="contact_person2" id="pb_cp2" class="textbox w-200"></td>
+          <td class="vtext">Contact No.2</td><td class="colon">:</td><td><input type="text" name="contact_no2" id="pb_c2" class="textbox w-200"></td>
         </tr>
         <tr>
           <td class="vtext">Remarks</td><td class="colon">:</td><td colspan="4"><input type="text" name="remarks" id="pb_rem" class="textbox w-350"></td>
@@ -42,75 +58,138 @@
       </tbody>
     </table>
 
-    {# ===== 2. PENSION CONFIGURATION ===== #}
+    {# ===== 2. PENSION CONFIGURATION (PEN_Config.aspx — EXACT 20 LIVE FIELDS) ===== #}
     {% elif slug == 'config' %}
     <form method="POST">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
       <table class="form-table" width="100%">
         {% set cfg_fields = [
-          ('maxgratuity','Maximum Gratuity','maxPensionAmt','Maximum Pension Amount'),
-          ('minpension','Minimum Pension','minimumfamilypension','Minimum Family Pension'),
-          ('maxfamilypension','Maximum Family Pension','maxnormfamilypension','Max Normal Family Pension'),
-          ('commutedpersentage','Commuted Percentage (%)','durationofcommutation','Duration of Commutation (Yrs)'),
-          ('maxcommtedamt','Max Commuted Amount','commufactorforothers','Commutation Factor (Others)'),
-          ('QSforfullpension','Q.S. for Full Pension (Yrs)','QSforminimumpension','Q.S. for Min. Pension (Yrs)'),
-          ('QSforminimumdcrg','Q.S. for Min. DCRG (Yrs)','QSforminimumpensionhandicapped','Q.S. Min. Pension (PH)'),
-          ('retgradtuitydivby','Retirement Gratuity Div By','deathgratutiydivby','Death Gratuity Div By'),
-          ('familypensionupto','Family Pension Up To (%)','familypensionuptoperiod','Family Pension Up To Period'),
-          ('familypensionafterperiod','Family Pension After Period (%)','familypensionuptodeathinjob','Family Pension (Death in Job)'),
-          ('maxpurchasedyears','Max Purchased Years','','')
+          ('QSforfullpension','Q.S for Full(maximum) Pension','maxgratuity','Maximum Gratuity'),
+          ('maxcommtedamt','Maximum Commutation Amt.','commutedpersentage','Commutation Percentage'),
+          ('minpension','Minimum Pension Amount','minimumfamilypension','Minimum Family Pension Amount'),
+          ('commufactorforothers','Commutation Factor','retgradtuitydivby','Retirement Gratuity Divided By'),
+          ('deathgratutiydivby','Death Gratuity Divided By','familypensionupto','Family Pension UpTo (Years) Death After Job'),
+          ('familypensionuptodeathinjob','Family Pension UpTo (Years) Death in Job','familypensionuptoperiod','Family Pension UpTo (%)'),
+          ('familypensionafterperiod','Family Pension After(%)','durationofcommutation','Duration Of Commutation(Years)'),
+          ('QSforminimumpension','Q.S for Minimum Pension','QSforminimumpensionhandicapped','Q.S for Minimum Pension in Case of Handicapped Personnel'),
+          ('QSforminimumdcrg','Q.S for Minimum DCRG','maxpurchasedyears','Q.S for Maximum DCRG'),
+          ('maxfamilypension','Maximum Family Pension Amount','maxPensionAmt','Maximum Pension Amount')
         ] %}
         {% for k1, l1, k2, l2 in cfg_fields %}
         <tr>
-          <td class="vtext" width="22%">{{ l1 }}</td><td class="colon">:</td>
-          <td width="26%"><input type="number" step="0.01" name="{{ k1 }}" value="{{ cfg.get(k1, 0) or 0 }}" class="textbox w-150"></td>
-          {% if k2 %}
-          <td class="vtext" width="22%">{{ l2 }}</td><td class="colon">:</td>
-          <td><input type="number" step="0.01" name="{{ k2 }}" value="{{ cfg.get(k2, 0) or 0 }}" class="textbox w-150"></td>
-          {% else %}<td colspan="3"></td>{% endif %}
+          <td class="vtext" width="24%">{{ l1 }}</td><td class="colon">:</td>
+          <td width="24%"><input type="number" step="0.001" name="{{ k1 }}" value="{{ cfg.get(k1, 0) if cfg.get(k1) is not none else 0 }}" class="textbox w-150"></td>
+          <td class="vtext" width="24%">{{ l2 }}</td><td class="colon">:</td>
+          <td><input type="number" step="0.001" name="{{ k2 }}" value="{{ cfg.get(k2, 0) if cfg.get(k2) is not none else 0 }}" class="textbox w-150"></td>
         </tr>
         {% endfor %}
         <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" class="button-common">UPDATE</button></td></tr>
       </table>
     </form>
 
-    {# ===== 3. PENSION MASTER (Pen_Emp_Details) ===== #}
+    {# ===== 3. PENSION MASTER (Pen_Employee_details.aspx) ===== #}
     {% elif slug == 'pension_master' %}
-    <form method="POST" id="penForm">
+    <form method="POST" id="penForm" enctype="multipart/form-data">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
       <div class="tablesubheading" style="margin-bottom:6px;">Main Detail</div>
       <table class="form-table" width="100%">
         <tr>
+          <td class="vtext" width="16%">Employee Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" id="pm_empid" class="textbox w-150" readonly placeholder="Auto / Lookup">
+            <button type="button" class="button-common" style="padding:2px 8px !important;min-height:24px !important;" onclick="openPenEmpModal('pen_master', fillPenMasterLookup)" title="Search Employee">&#128269;</button>
+          </td>
           <td class="vtext" width="16%">Employee Code (M) <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="emp_code" id="pm_code" class="textbox w-200" required></td>
-          <td class="vtext" width="16%">Employee Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="emp_name" id="pm_name" class="textbox w-250" required></td>
         </tr>
         <tr>
-          <td class="vtext">Father Name</td><td class="colon">:</td><td><input type="text" name="father_name" id="pm_fname" class="textbox w-250"></td>
-          <td class="vtext">DDO</td><td class="colon">:</td><td><select name="ddo_id" id="pm_ddo" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Employee Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="salutation_id" id="pm_sal" class="dropdown" style="width:72px;">
+              {% for s in salutations %}<option value="{{ s.id }}" {% if s.name == 'Dr.' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select>
+            <input type="text" name="emp_name" id="pm_name" class="textbox w-180" required>
+          </td>
+          <td class="vtext">Father's Name</td><td class="colon">:</td><td><input type="text" name="father_name" id="pm_fname" class="textbox w-250"></td>
         </tr>
         <tr>
-          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" id="pm_dept" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" id="pm_desg" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Upload Photo</td><td class="colon">:</td>
+          <td><input type="file" name="emp_photo" accept=".jpeg,.jpg,.gif,.png,.bmp" style="font-size:11px;"><div style="font-size:10px;color:#666;">Max 100KB (.jpeg/.gif/.png/.bmp)</div></td>
+          <td class="vtext">Gender <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="gender" id="pm_gender" class="dropdown w-200" required><option value="">-- Select Gender --</option><option value="M">Male</option><option value="F">Female</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Category</td><td class="colon">:</td>
+          <td><select name="cat_id" id="pm_cat" class="dropdown w-200"><option value="">-- Select Category --</option>{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Religion <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="religion_id" id="pm_rel" class="dropdown w-200" required><option value="">-- Select Religion --</option>{% for r in religions %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Marital Status <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="marital_status" id="pm_ms" class="dropdown w-200" required><option value="">-- Select Marital Status --</option>{% for m in marital_statuses %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Date of Birth <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dob" id="pm_dob" class="textbox datepicker w-150" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Email Id</td><td class="colon">:</td><td><input type="email" name="email" id="pm_email" class="textbox w-250"></td>
+          <td class="vtext">PAN Number</td><td class="colon">:</td><td><input type="text" name="panno" id="pm_pan" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td><td colspan="4"><input type="text" name="remarks" id="pm_rem" class="textbox w-350"></td>
         </tr>
       </table>
+
       <div class="tablesubheading" style="margin-top:8px;margin-bottom:6px;">Other Detail</div>
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="16%">Date of Birth</td><td class="colon">:</td><td><input type="text" name="dob" id="pm_dob" class="textbox datepicker w-150"></td>
-          <td class="vtext" width="16%">Date of Retirement</td><td class="colon">:</td><td><input type="text" name="dor" id="pm_dor" class="textbox datepicker w-150"></td>
+          <td class="vtext" width="16%">Date of Appointment <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="doa" id="pm_doa" class="textbox datepicker w-150"></td>
+          <td class="vtext" width="16%">Date of Joining <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="doj" id="pm_doj" class="textbox datepicker w-150"></td>
         </tr>
         <tr>
-          <td class="vtext">PAN No.</td><td class="colon">:</td><td><input type="text" name="panno" id="pm_pan" class="textbox w-200"></td>
-          <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" id="pm_rem" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" id="pm_dept" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Last Appointment Date</td><td class="colon">:</td><td><input type="text" name="last_doa" id="pm_ldoa" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" id="pm_desg" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Last Joining Date</td><td class="colon">:</td><td><input type="text" name="last_doj" id="pm_ldoj" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Discipline</td><td class="colon">:</td><td><select name="disc_id" id="pm_disc" class="dropdown w-200"><option value="">-- Select Discipline --</option>{% for d in disciplines %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Employee's Left Status</td><td class="colon">:</td>
+          <td>
+            <label style="font-size:11px;margin-right:6px;"><input type="checkbox" name="left_status" id="pm_lstat" value="Y" checked> YES</label>
+            <select name="left_reason" id="pm_lreason" class="dropdown w-150"><option value="">-- Reason --</option><option value="R">Retirement</option><option value="D">Death</option><option value="V">Voluntary Retirement</option><option value="S">Supermation</option></select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type</td><td class="colon">:</td><td><select name="fund_id" id="pm_fund" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Leaving Date</td><td class="colon">:</td><td><input type="text" name="left_dt" id="pm_ldt" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td><td><select name="scheme_id" id="pm_scheme" class="dropdown w-250"><option value="">-- Select Scheme --</option>{% for s in schemes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Retirement Date</td><td class="colon">:</td><td><input type="text" name="dor" id="pm_dor" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Nature Type <span class="required">*</span></td><td class="colon">:</td><td><select name="nature_id" id="pm_nature" class="dropdown w-200"><option value="">-- Select Nature Type --</option>{% for n in nature_types %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Leaving Remarks</td><td class="colon">:</td><td><input type="text" name="left_remarks" id="pm_lrem" class="textbox w-250"></td>
         </tr>
         <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" id="btnPenSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button></td></tr>
       </table>
     </form>
-    <form method="GET" style="margin-top:8px;padding:6px;background:#f8fbf8;border:1px solid #d4e2d4;">
-      <b>Employee Search:</b> <input type="text" name="q" value="{{ filters.get('q','') }}" class="textbox w-250" placeholder="Code or Name">
-      <button type="submit" class="button-common" style="margin-left:6px;">VIEW</button>
-      <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a>
-    </form>
+
+    <div style="margin-top:8px;border:1px solid #d4e2d4;background:#f8fbf8;">
+      <div style="padding:5px 10px;background:#eef5ee;cursor:pointer;font-weight:bold;font-size:11px;display:flex;justify-content:space-between;" onclick="const b=document.getElementById('empSearchBox');b.style.display=b.style.display==='none'?'block':'none';">
+        <span>Employee Search</span><span style="color:#2d5a27;">Show / Hide &#9662;</span>
+      </div>
+      <form method="GET" id="empSearchBox" style="padding:8px;display:{{ 'block' if filters.get('q') or filters.get('dept_id') or filters.get('desg_id') else 'none' }};">
+        <table class="form-table" width="100%">
+          <tr>
+            <td class="vtext" width="14%">Code / Name</td><td class="colon">:</td><td><input type="text" name="q" value="{{ filters.get('q','') }}" class="textbox w-200" placeholder="Code or Name"></td>
+            <td class="vtext" width="14%">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-200"><option value="">-- All Departments --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+            <td><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td>
+          </tr>
+        </table>
+      </form>
+    </div>
+
     <div id="penEditBanner" style="display:none;background:#fff8e1;border:1px solid #ffe082;padding:5px 10px;margin-top:6px;font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelPenEdit()" style="color:#1565c0;font-weight:bold;margin-left:8px;">Show All Records</a></div>
     <div class="tablesubheading" style="margin-top:10px;">List of Employee(s) ({{ pagination.total }})</div>
     <table class="table-grid-view" id="penGrid">
@@ -126,51 +205,206 @@
       </tbody>
     </table>
 
-    {# ===== 4. PENSION EMPLOYEE MASTER (13-COL WITH 5 PDF LINKS) ===== #}
+    {# ===== 4. PENSION EMPLOYEE MASTER (PEN_Employee_Mst.aspx — COMPLETE LIVE FORM + 13-COL GRID) ===== #}
     {% elif slug == 'employee_master' %}
     <form method="POST" id="penForm">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
-      <div class="tablesubheading" style="margin-bottom:6px;">Pension Details</div>
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="16%">Employee Code <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="emp_code" id="pe_code" class="textbox w-200" required></td>
-          <td class="vtext" width="16%">Employee Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="emp_name" id="pe_name" class="textbox w-250" required></td>
+          <td class="vtext" width="18%">Employee Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" id="pe_pk_disp" class="textbox w-150" readonly placeholder="Select/Lookup">
+            <button type="button" class="button-common" style="padding:2px 8px !important;min-height:24px !important;" onclick="openPenEmpModal('pen_emp', fillPenEmpFromModal)" title="Search Employee">&#128269;</button>
+          </td>
+          <td class="vtext" width="18%">Pension Type</td><td class="colon">:</td>
+          <td><select name="pen_type" id="pe_type" class="dropdown w-200"><option value="M">Monthly Pension</option><option value="F">Family Pension</option></select></td>
         </tr>
         <tr>
-          <td class="vtext">PPO Order No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" id="pe_ppo" class="textbox w-200"></td>
-          <td class="vtext">Pension Type <span class="required">*</span></td><td class="colon">:</td><td><select name="pen_type" id="pe_type" class="dropdown w-200"><option value="M">Monthly Pension</option><option value="F">Family Pension</option><option value="S">Superannuation</option></select></td>
+          <td class="vtext">Pension Classification</td><td class="colon">:</td>
+          <td>
+            <select name="classification" id="pe_cls" class="dropdown w-200">
+              <option value="S">Superannuation Pension</option><option value="C">Compensation Pension</option>
+              <option value="R">Retiring Pension</option><option value="I">Invalid Pension</option>
+              <option value="P">Provisional</option><option value="F">Family Pension</option><option value="V">Voluntary Retirement</option>
+            </select>
+          </td>
+          <td class="vtext">Manual Code</td><td class="colon">:</td><td><input type="text" name="emp_code" id="pe_code" class="textbox w-200" required></td>
         </tr>
         <tr>
-          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" id="pe_dept" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" id="pe_desg" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr>
-          <td class="vtext">Bank</td><td class="colon">:</td><td><select name="bank_id" id="pe_bank" class="dropdown w-250"><option value="">-- Select Bank --</option>{% for b in banks %}<option value="{{ b.id }}">{{ b.bank_name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Bank A/C No.</td><td class="colon">:</td><td><input type="text" name="bank_acno" id="pe_acno" class="textbox w-200"></td>
-        </tr>
-        <tr>
-          <td class="vtext">Last Pay Drawn</td><td class="colon">:</td><td><input type="number" step="0.01" name="pay_last" id="pe_pay" class="textbox w-150" value="0"></td>
-          <td class="vtext">Basic Pension</td><td class="colon">:</td><td><input type="number" step="0.01" name="basic_pension" id="pe_bp" class="textbox w-150" value="0"></td>
-        </tr>
-        <tr>
-          <td class="vtext">Family Pension</td><td class="colon">:</td><td><input type="number" step="0.01" name="family_pen" id="pe_fp" class="textbox w-150" value="0"></td>
-          <td class="vtext">Gratuity</td><td class="colon">:</td><td><input type="number" step="0.01" name="gratuity" id="pe_grat" class="textbox w-150" value="0"></td>
-        </tr>
-        <tr>
-          <td colspan="2"></td>
-          <td colspan="4" style="padding-top:6px;">
-            <button type="button" class="button-common" onclick="calcPenPreview()">Calculate Pension</button>
-            <button type="submit" id="btnPenSave" class="button-common" style="margin-left:4px;">SAVE</button>
-            <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button>
+          <td class="vtext">Provisional Remarks</td><td class="colon">:</td><td><input type="text" name="prov_remarks" id="pe_prem" class="textbox w-250"></td>
+          <td class="vtext">Pay Mode</td><td class="colon">:</td>
+          <td style="font-size:11px;">
+            <label style="margin-right:8px;"><input type="radio" name="pay_mode" value="B" checked> Bank</label>
+            <label style="margin-right:8px;"><input type="radio" name="pay_mode" value="C"> Cheque</label>
+            <label><input type="radio" name="pay_mode" value="D"> Draft</label>
           </td>
         </tr>
+        <tr>
+          <td class="vtext">Employee Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="emp_name" id="pe_name" class="textbox w-250" required></td>
+          <td class="vtext">Bank</td><td class="colon">:</td><td><select name="bank_id" id="pe_bank" class="dropdown w-250"><option value="">-- Select Bank --</option>{% for b in banks %}<option value="{{ b.id }}">{{ b.bank_name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Father Name/ Spouse Name</td><td class="colon">:</td><td><input type="text" name="father_name" id="pe_fname" class="textbox w-250"></td>
+          <td class="vtext">Account Number</td><td class="colon">:</td><td><input type="text" name="bank_acno" id="pe_acno" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Mother Name</td><td class="colon">:</td><td><input type="text" name="mother_name" id="pe_mname" class="textbox w-250"></td>
+          <td class="vtext">GPF No. <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="gpf_no" id="pe_gpf" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pension Payment Order</td><td class="colon">:</td><td><input type="text" name="ppo_no" id="pe_ppo" class="textbox w-200"></td>
+          <td class="vtext">Pension Register Alphabetically</td><td class="colon">:</td><td><input type="text" name="pen_reg_alpha" id="pe_rega" class="textbox w-100"> &nbsp;<span style="font-size:11px;">SR. No:</span> <input type="text" name="pen_reg_srno" id="pe_regs" class="textbox w-100"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Date of Birth <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dob" id="pe_dob" class="textbox datepicker w-150"></td>
+          <td class="vtext">Actual Controlling Office <span class="required">*</span></td><td class="colon">:</td><td><select name="controll_id" id="pe_ctrl" class="dropdown w-250"><option value="">-- Select Controlling Office --</option>{% for c in controlling_offices %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Appointment/Joining Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="doa" id="pe_doa" class="textbox datepicker w-100" placeholder="Appt"> <input type="text" name="doj" id="pe_doj" class="textbox datepicker w-100" placeholder="Join"></td>
+          <td class="vtext">Grade <span class="required">*</span></td><td class="colon">:</td><td><select name="grade_id" id="pe_grade" class="dropdown w-250"><option value="">-- Select Grade --</option>{% for g in grades %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Retirement/Voluntary Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dor" id="pe_dor" class="textbox datepicker w-100" placeholder="Retire"> <input type="text" name="dovr" id="pe_dovr" class="textbox datepicker w-100" placeholder="Vol."></td>
+          <td class="vtext">Department <span class="required">*</span></td><td class="colon">:</td><td><select name="dept_id" id="pe_dept" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pension Start Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="pen_start_dt" id="pe_psdt" class="textbox datepicker w-150"></td>
+          <td class="vtext">Designation <span class="required">*</span></td><td class="colon">:</td><td><select name="desg_id" id="pe_desg" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Commuted Matured Start/End Date</td><td class="colon">:</td><td><input type="text" name="comm_start_dt" id="pe_csdt" class="textbox datepicker w-100" placeholder="Start"> <input type="text" name="comm_end_dt" id="pe_cedt" class="textbox datepicker w-100" placeholder="End"></td>
+          <td class="vtext">Increment Date</td><td class="colon">:</td><td><input type="text" name="incr_dt" id="pe_incdt" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td><td><select name="fund_id" id="pe_fund" class="dropdown w-200"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Employee Status <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_status" id="pe_estatus" class="dropdown w-150"><option value="A">Alive</option><option value="D">Dead</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Scheme <span class="required">*</span></td><td class="colon">:</td><td><select name="scheme_id" id="pe_scheme" class="dropdown w-250"><option value="">-- Select Scheme --</option>{% for s in schemes %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Death Date</td><td class="colon">:</td><td><input type="text" name="death_dt" id="pe_deathdt" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Religion <span class="required">*</span></td><td class="colon">:</td><td><select name="religion_id" id="pe_rel" class="dropdown w-200"><option value="">-- Select Religion --</option>{% for r in religions %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Age on Next Birthday <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="age_next_bday" id="pe_age" class="textbox w-100"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Category</td><td class="colon">:</td><td><select name="cat_id" id="pe_cat" class="dropdown w-200"><option value="">-- Select Category --</option>{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Height</td><td class="colon">:</td><td><input type="text" name="height" id="pe_height" class="textbox w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Gender</td><td class="colon">:</td><td><select name="gender" id="pe_gender" class="dropdown w-150"><option value="M">Male</option><option value="F">Female</option></select></td>
+          <td class="vtext">Permanent Address</td><td class="colon">:</td><td><input type="text" name="perm_addr" id="pe_paddr" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Corresponding Address</td><td class="colon">:</td><td><input type="text" name="corr_addr" id="pe_caddr" class="textbox w-250"></td>
+          <td class="vtext">Penal Rent / Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="dated" id="pe_dated" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Contact No. [C]</td><td class="colon">:</td><td><input type="text" name="corr_contact" id="pe_ccnt" class="textbox w-200"></td>
+          <td class="vtext">Contact No. [P]</td><td class="colon">:</td><td><input type="text" name="perm_contact" id="pe_pcnt" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Identification Mark</td><td class="colon">:</td><td><input type="text" name="id_mark" id="pe_idmk" class="textbox w-250"></td>
+          <td class="vtext">Pension Left Status <span class="required">*</span></td><td class="colon">:</td><td><select name="left_status" id="pe_lstat" class="dropdown w-100"><option value="N">No</option><option value="Y">Yes</option></select> &nbsp;<input type="text" name="left_dt" id="pe_ldt" class="textbox datepicker w-120" placeholder="Left Date"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Stop Pension / Is Provisional</td><td class="colon">:</td>
+          <td style="font-size:11px;">
+            <label style="margin-right:12px;"><input type="checkbox" name="stop_pension" id="pe_stop" value="1"> Stop Pension</label>
+            <label><input type="checkbox" name="is_provisional" id="pe_prov" value="1"> Is Provisional</label>
+          </td>
+          <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" id="pe_rem" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Approval By <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="approval_by" id="pe_appby" class="dropdown w-200"><option value="">-- Select Approval --</option><option value="42">Comptroller (42)</option><option value="43">Vice-Chancellor (43)</option></select></td>
+          <td class="vtext">Type of Medical Allowance <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="medical_type" id="pe_med" class="dropdown w-250"><option value="">-- Select Medical Allowance Type --</option><option value="F">Fixed Medical Allowance</option><option value="C">Chronic Patient reimbursement</option><option value="W">Without Medical Allowance</option></select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pay Scale <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="pay_scale" id="pe_pscale" class="dropdown w-200"><option value="">-- Select Pay Scale --</option><option value="1">Sixth Pay Scale</option><option value="6">Seventh Pay Scale</option></select></td>
+          <td class="vtext">DA Rate <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="da_rate" id="pe_da" class="textbox w-150" value="0"></td>
+        </tr>
       </table>
+
+      <div class="tablesubheading" style="margin-top:8px;margin-bottom:6px;">Pension Details</div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Qualifying Service (YY/MM/DD) <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" name="qs_yy" id="pe_qsyy" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> Y &nbsp;<input type="number" name="qs_mm" id="pe_qsmm" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> M &nbsp;<input type="number" name="qs_dd" id="pe_qsdd" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> D</td>
+          <td class="vtext" width="18%">Qualifying Service (Round Years) YY <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" name="qs_round" id="pe_qsrnd" class="textbox w-100" value="0"> <button type="button" class="button-common" style="margin-left:6px;" onclick="calcPenPreview()">Calculate Emoluments</button></td>
+        </tr>
+        <tr>
+          <td class="vtext">Last Drawn Basic Pay + NPA <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="pay_last" id="pe_pay" class="textbox w-150" value="0" title="Max Cap: Rs. 79000"></td>
+          <td class="vtext">Commuted Percentage <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="comm_pct" id="pe_cpct" class="textbox w-100" value="40"> <button type="button" class="button-common" style="margin-left:6px;" onclick="calcPenPreview()">Calculate Pension</button></td>
+        </tr>
+        <tr>
+          <td class="vtext">Average Emoluments <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="avg_emol" id="pe_avg" class="textbox w-150" value="0"></td>
+          <td class="vtext">Comm. Factor <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.001" name="comm_factor" id="pe_cfac" class="textbox w-150" value="8.194"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Basic Pension <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="basic_pension" id="pe_bp" class="textbox w-150" value="0"></td>
+          <td class="vtext">Commuted Amount <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="commuted_amt" id="pe_camt" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Residue Pension <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="residual_pen" id="pe_res" class="textbox w-150" value="0"></td>
+          <td class="vtext">Monthly Commu. Amount <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="mon_commuted" id="pe_mcomm" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Actual Gratuity <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="gratuity" id="pe_grat" class="textbox w-150" value="0"></td>
+          <td class="vtext">Admissible Gratuity <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="adm_gratuity" id="pe_agrat" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Death Gratuity <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="dth_gratuity" id="pe_dgrat" class="textbox w-150" value="0"></td>
+          <td class="vtext">Recovery From Gratuity</td><td class="colon">:</td><td><input type="number" step="0.01" name="rec_gratuity" id="pe_rgrat" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Enhanced Family Pension</td><td class="colon">:</td><td><input type="number" step="0.01" name="family_pen" id="pe_fp" class="textbox w-150" value="0"></td>
+          <td class="vtext">Normal Family Pension</td><td class="colon">:</td><td><input type="number" step="0.01" name="norm_family_pen" id="pe_nfp" class="textbox w-150" value="0"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Family Pension Years</td><td class="colon">:</td><td><input type="number" step="1" name="fam_pen_yrs" id="pe_fpyrs" class="textbox w-100" value="0"></td>
+          <td class="vtext">Remarks (Gratuity)</td><td class="colon">:</td><td><input type="text" name="rg_remarks" id="pe_rgrem" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Other Deduction</td><td class="colon">:</td><td><input type="number" step="0.01" name="other_ded" id="pe_oded" class="textbox w-150" value="0"></td>
+          <td class="vtext">IT</td><td class="colon">:</td><td><input type="number" step="0.01" name="it_amt" id="pe_it" class="textbox w-150" value="0"></td>
+        </tr>
+      </table>
+
+      <div class="tablesubheading" style="margin-top:8px;">Pension Head Details</div>
+      <table class="table-grid-view" id="peHeadsGrid">
+        <thead><tr><th width="8%">S.No.</th><th>Description</th><th width="25%">Amount</th></tr></thead>
+        <tbody>
+          {% for h in heads %}
+          <tr align="center"><td>{{ loop.index }}</td><td align="left">{{ h.name }}</td><td><input type="number" step="0.01" name="head_amt_{{ h.id }}" id="pe_h_{{ h.id }}" class="textbox w-150" value="{{ '%.2f'|format(h.amount or 0) }}"></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div style="margin-top:8px;">
+        <button type="submit" id="btnPenSave" class="button-common">SAVE</button>
+        <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button>
+      </div>
     </form>
-    <form method="GET" style="margin-top:8px;padding:6px;background:#f8fbf8;border:1px solid #d4e2d4;">
-      <b>Employee Search:</b> <input type="text" name="q" value="{{ filters.get('q','') }}" class="textbox w-250" placeholder="Emp Code / Name / PPO">
-      <button type="submit" class="button-common" style="margin-left:6px;">VIEW</button>
-      <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a>
-    </form>
+
+    <div style="margin-top:8px;border:1px solid #d4e2d4;background:#f8fbf8;">
+      <div style="padding:5px 10px;background:#eef5ee;cursor:pointer;font-weight:bold;font-size:11px;display:flex;justify-content:space-between;" onclick="const b=document.getElementById('empSearchBox');b.style.display=b.style.display==='none'?'block':'none';">
+        <span>Employee Search</span><span style="color:#2d5a27;">Show / Hide &#9662;</span>
+      </div>
+      <form method="GET" id="empSearchBox" style="padding:8px;display:{{ 'block' if filters.get('q') or filters.get('dept_id') or filters.get('desg_id') else 'none' }};">
+        <table class="form-table" width="100%">
+          <tr>
+            <td class="vtext" width="14%">Emp Code / Name / PPO</td><td class="colon">:</td><td><input type="text" name="q" value="{{ filters.get('q','') }}" class="textbox w-200"></td>
+            <td class="vtext" width="14%">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-200"><option value="">-- All Departments --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+            <td><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td>
+          </tr>
+        </table>
+      </form>
+    </div>
+
     <div id="penEditBanner" style="display:none;background:#fff8e1;border:1px solid #ffe082;padding:5px 10px;margin-top:6px;font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelPenEdit()" style="color:#1565c0;font-weight:bold;margin-left:8px;">Show All Records</a></div>
     <div class="tablesubheading" style="margin-top:10px;">List of Pension Employee Details ({{ pagination.total }})</div>
     <div style="overflow-x:auto;">
@@ -181,7 +415,7 @@
           <tr align="center">
             <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
             <td><b>{{ r.emp_code }}</b></td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td>{{ r.pen_type_lbl }}</td>
-            <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editPenRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+            <td><a href="javascript:void(0)" data-id="{{ r.id }}" data-row='{{ r | tojson | forceescape }}' onclick="editPenEmployeeFull(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
             <td><a href="{{ url_for('pension.print_pension_doc', doc_type='noting', emp_id=r.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Noting"></a></td>
             <td><a href="{{ url_for('pension.print_pension_doc', doc_type='fixation', emp_id=r.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Fixation"></a></td>
             <td><a href="{{ url_for('pension.print_pension_doc', doc_type='gratuity', emp_id=r.id) }}" target="_blank"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Gratuity"></a></td>
@@ -194,57 +428,180 @@
       </table>
     </div>
 
-    {# ===== 5. PENSION FORMULA MASTER ===== #}
+    {# ===== 5. PENSION FORMULA MASTER (PEN_Formula_Mst.aspx — EXACT LIVE 3-COLUMN LAYOUT) ===== #}
     {% elif slug == 'formula_master' %}
+    <style>
+      .pen-calc-tbl { border-collapse: separate; border-spacing: 3px; }
+      .pen-calc-btn {
+        width: 32px; height: 22px; padding: 0; font-size: 11px; font-weight: bold; color: #222;
+        background: linear-gradient(180deg, #f8f8f8 0%, #dcdcdc 100%);
+        border: 1px solid #767676; border-radius: 2px; cursor: pointer; text-align: center; line-height: 20px;
+      }
+      .pen-calc-btn:hover { background: linear-gradient(180deg, #ffffff 0%, #cfcfcf 100%); border-color: #333; }
+      .pen-calc-btn:active { background: #cccccc; }
+      .pen-calc-btn-wide { width: 67px; }
+      .pen-head-scroll {
+        width: 300px; height: 152px; overflow: auto;
+        border: 1px solid #8eb4e3; background: #fff;
+      }
+    </style>
     <form method="POST" id="penForm">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
-      <table class="form-table" width="100%">
+      <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">
         <tr>
-          <td class="vtext" width="18%">Description <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="name" id="pf_name" class="textbox w-250" required></td>
-          <td class="vtext" width="16%">Display Order <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="order_level" id="pf_ord" class="textbox w-100" value="1" required></td>
+          <td width="44%"></td>
+          <td width="22%"></td>
+          <td width="34%" style="font-size:11px;color:#333;padding-bottom:3px;">Pension Head List</td>
         </tr>
-        <tr>
-          <td class="vtext">Formula <span class="required">*</span></td><td class="colon">:</td>
-          <td colspan="4">
-            <input type="text" name="formula" id="pf_expr" class="textbox w-350" required>
-            <div style="margin-top:4px;display:flex;gap:3px;flex-wrap:wrap;">
-              {% for tok in ['+','-','*','/','(',')','0','1','2','3','4','5','6','7','8','9','.'] %}
-              <button type="button" class="button-common" style="padding:1px 7px !important;min-height:22px !important;" onclick="document.getElementById('pf_expr').value+='{{ tok }}'">{{ tok }}</button>
-              {% endfor %}
-              <button type="button" class="button-common" style="padding:1px 7px !important;min-height:22px !important;background:#6c757d;" onclick="const e=document.getElementById('pf_expr');e.value=e.value.slice(0,-1);">Cl</button>
-              <button type="button" class="button-common" style="padding:1px 7px !important;min-height:22px !important;background:#c62828;" onclick="document.getElementById('pf_expr').value='';">Cl All</button>
+        <tr valign="top">
+          {# Left Column: 3 stacked fields + SAVE / RESET #}
+          <td style="padding-right:12px;">
+            <table class="form-table" width="100%">
+              <tr>
+                <td class="vtext" width="32%">Description</td><td class="colon" width="12">:</td>
+                <td><input type="text" name="name" id="pf_name" maxlength="100" class="textbox w-250" required> <span class="required">*</span></td>
+              </tr>
+              <tr>
+                <td class="vtext">Formula</td><td class="colon">:</td>
+                <td><input type="text" name="formula" id="pf_expr" maxlength="255" class="textbox w-250" required> <span class="required">*</span></td>
+              </tr>
+              <tr>
+                <td class="vtext">Display Order</td><td class="colon">:</td>
+                <td><input type="number" name="order_level" id="pf_ord" min="1" max="99" class="textbox w-250" value="" required> <span class="required">*</span></td>
+              </tr>
+              <tr>
+                <td colspan="2"></td>
+                <td style="padding-top:10px;">
+                  <button type="submit" id="btnPenSave" class="button-common">SAVE</button>
+                  <button type="button" class="button-common" style="margin-left:4px;" onclick="cancelPenEdit()">RESET</button>
+                </td>
+              </tr>
+            </table>
+          </td>
+
+          {# Center Column: Classic 5x4 Calculator Keypad #}
+          <td align="center" style="padding:2px 10px;">
+            <table class="pen-calc-tbl">
+              <tr>
+                <td><button type="button" class="pen-calc-btn" title="+ (Plus)" onclick="penAppendTok('+')">+</button></td>
+                <td><button type="button" class="pen-calc-btn" title="- (Minus)" onclick="penAppendTok('-')">-</button></td>
+                <td><button type="button" class="pen-calc-btn" title="* (Multiply)" onclick="penAppendTok('*')">*</button></td>
+                <td><button type="button" class="pen-calc-btn" title="/ (Divide)" onclick="penAppendTok('/')">/</button></td>
+              </tr>
+              <tr>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('(')">(</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok(')')">)</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('0')">0</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('1')">1</button></td>
+              </tr>
+              <tr>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('2')">2</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('3')">3</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('4')">4</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('5')">5</button></td>
+              </tr>
+              <tr>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('6')">6</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('7')">7</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('8')">8</button></td>
+                <td><button type="button" class="pen-calc-btn" onclick="penAppendTok('9')">9</button></td>
+              </tr>
+              <tr>
+                <td><button type="button" class="pen-calc-btn" title=". (Dot)" onclick="penAppendTok('.')">.</button></td>
+                <td><button type="button" class="pen-calc-btn" title="Clear Formula One By One" onclick="penClearOne()">Cl</button></td>
+                <td colspan="2"><button type="button" class="pen-calc-btn pen-calc-btn-wide" title="Clear Whole Formula" onclick="penClearAll()">Cl All</button></td>
+              </tr>
+            </table>
+          </td>
+
+          {# Right Column: Scrollable 300x152 Pension Head List #}
+          <td align="left">
+            <div class="pen-head-scroll">
+              <table class="table-grid-view" style="margin:0;width:100%;">
+                <thead><tr><th width="18%">S. No.</th><th width="22%">Id</th><th>Description</th></tr></thead>
+                <tbody>
+                  {% for h in heads %}
+                  <tr align="center">
+                    <td>{{ loop.index }}</td>
+                    <td><a href="javascript:void(0)" style="color:#1565c0;text-decoration:none;font-weight:bold;" onclick="penAppendHead('{{ h.id }}')">{{ h.id }}</a></td>
+                    <td align="left">{{ h.name }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
             </div>
           </td>
         </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" id="btnPenSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button></td></tr>
       </table>
     </form>
-    <div style="display:grid; grid-template-columns:1fr 2fr; gap:10px; margin-top:10px;">
-      <div>
-        <div class="tablesubheading">Pension Head IDs</div>
-        <table class="table-grid-view">
-          <thead><tr><th>S. No.</th><th>Id</th><th>Description</th></tr></thead>
-          <tbody>{% for h in heads %}<tr align="center"><td>{{ loop.index }}</td><td><a href="javascript:void(0)" onclick="document.getElementById('pf_expr').value+='(&quot;{{ h.id }}&quot;)'">{{ h.id }}</a></td><td align="left">{{ h.name }}</td></tr>{% endfor %}</tbody>
-        </table>
-      </div>
-      <div>
-        <div class="tablesubheading">List of Formula Details</div>
-        <table class="table-grid-view" id="penGrid">
-          <thead><tr><th>S. No.</th><th>Description</th><th>Formula</th><th>Display Order</th><th>EDIT</th><th>DELETE</th></tr></thead>
-          <tbody>
-            {% for r in rows %}
-            <tr align="center">
-              <td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td align="left"><code>{{ r.formula }}</code></td><td>{{ r.order_level }}</td>
-              <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editPenRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
-              <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete formula?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></form></td>
-            </tr>
-            {% else %}<tr><td colspan="6" align="center">No Record Found!</td></tr>{% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <script>
+      function penAppendTok(tok) { const el = document.getElementById('pf_expr'); if (el) el.value += tok; }
+      function penAppendHead(hid) { const el = document.getElementById('pf_expr'); if (el) el.value += '("' + hid + '")'; }
+      function penClearOne() { const el = document.getElementById('pf_expr'); if (el) el.value = el.value.slice(0, -1); }
+      function penClearAll() { const el = document.getElementById('pf_expr'); if (el) el.value = ''; }
+    </script>
+    <div id="penEditBanner" style="display:none;background:#fff8e1;border:1px solid #ffe082;padding:5px 10px;margin-top:8px;font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelPenEdit()" style="color:#1565c0;font-weight:bold;margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:14px;">List of Formula Details</div>
+    <table class="table-grid-view" id="penGrid">
+      <thead><tr><th width="6%">S. No.</th><th width="18%">Description</th><th>Formula</th><th width="12%">Display Order</th><th width="10%">EDIT</th><th width="10%">DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr align="center">
+          <td>{{ loop.index }}</td><td align="left">{{ r.name }}</td><td align="left">{{ r.formula }}</td><td>{{ r.order_level }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editPenRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete formula?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></form></td>
+        </tr>
+        {% else %}<tr><td colspan="6" align="center">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
 
-    {# ===== 7. PENSION HEAD MASTER ===== #}
+    {# ===== 6. PENSION HEAD ASSIGN (PEN_Head_Assign.aspx) ===== #}
+    {% elif slug == 'head_assign' %}
+    <form method="GET">
+      <input type="hidden" name="viewed" value="1">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">Employee Code(M)</td><td class="colon">:</td><td><input type="text" name="manual_code" value="{{ filters.get('manual_code','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sort By</td><td class="colon">:</td>
+          <td>
+            <select name="sort_by" class="dropdown w-200">
+              {% for sb in ['Employee Code','Employee Code(M)','Employee Name','Department','Designation','PPO No.','Grade'] %}
+              <option value="{{ sb }}" {% if filters.get('sort_by','Employee Code')==sb %}selected{% endif %}>{{ sb }}</option>
+              {% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Head <span class="required">*</span></td><td class="colon">:</td><td><select name="head_id" class="dropdown w-200" required><option value="">-- Select Head --</option>{% for h in heads %}<option value="{{ h.id }}" {% if filters.get('head_id')==h.id|string %}selected{% endif %}>{{ h.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Update Type</td><td class="colon">:</td>
+          <td style="font-size:11px;">
+            <label style="margin-right:10px;"><input type="radio" name="update_type" value="Overwrite" {% if filters.get('update_type','Overwrite')=='Overwrite' %}checked{% endif %}> Overwrite</label>
+            <label><input type="radio" name="update_type" value="Skip" {% if filters.get('update_type')=='Skip' %}checked{% endif %}> Skip</label>
+          </td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+      </table>
+    </form>
+    {% if rows %}
+    <form method="POST" style="margin-top:10px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <table class="table-grid-view">
+        <thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('.ha-chk').forEach(c=>c.checked=this.checked)"></th><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>Basic Pension</th></tr></thead>
+        <tbody>{% for r in rows %}<tr align="center"><td><input type="checkbox" class="ha-chk" name="emp_ids" value="{{ r.id }}"></td><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td align="right">{{ '%.2f'|format(r.basic_pension or 0) }}</td></tr>{% endfor %}</tbody>
+      </table>
+      <div style="margin-top:6px;"><button type="submit" class="button-common">ASSIGN HEAD</button></div>
+    </form>
+    {% endif %}
+
+    {# ===== 7. PENSION HEAD MASTER (PEN_Head_Mst.aspx) ===== #}
     {% elif slug == 'head_master' %}
     <form method="POST" id="penForm">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
@@ -254,16 +611,32 @@
           <td class="vtext" width="16%">Short Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="short_name" id="ph_short" class="textbox w-200" required></td>
         </tr>
         <tr>
-          <td class="vtext">Head Type</td><td class="colon">:</td><td><select name="head_type" id="ph_ht" class="dropdown w-200"><option value="E">Earnings</option><option value="D">Deductions</option></select></td>
-          <td class="vtext">Fix Code</td><td class="colon">:</td><td><select name="fix_code" id="ph_fc" class="dropdown w-200"><option value="O">Original Pension Head</option><option value="M">Monthly Pension Head</option><option value="F">Family Pension Head</option><option value="A">Association</option><option value="X">Other Pension Head</option></select></td>
+          <td class="vtext">Head Type <span class="required">*</span></td><td class="colon">:</td><td><select name="head_type" id="ph_ht" class="dropdown w-200" required><option value="E">Earnings</option><option value="D">Deductions</option></select></td>
+          <td class="vtext">Fix Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <select name="fix_code" id="ph_fc" class="dropdown w-200" required>
+              <option value="O">Original Pension Head</option><option value="M">Monthly Pension Head</option>
+              <option value="F">Family Pension Head</option><option value="A">Association</option>
+              <option value="D">DA / Relief Head</option><option value="C">Commutation Head</option><option value="X">Other Pension Head</option>
+            </select>
+          </td>
         </tr>
         <tr>
+          <td class="vtext">Amount <span class="required">*</span></td><td class="colon">:</td><td><input type="number" step="0.01" name="amount" id="ph_amt" class="textbox w-150" value="0.00" required></td>
           <td class="vtext">Formula</td><td class="colon">:</td><td><select name="formula_id" id="ph_fid" class="dropdown w-200"><option value="">-- Select Formula --</option>{% for f in formulas %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Display / Order Level</td><td class="colon">:</td><td><input type="number" name="display_order" id="ph_do" class="textbox w-75" value="1"> <input type="number" name="order_level" id="ph_ol" class="textbox w-75" value="1"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Display Order <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="display_order" id="ph_do" class="textbox w-100" value="1" required></td>
+          <td class="vtext">Order Level <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="order_level" id="ph_ol" class="textbox w-100" value="1" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="remarks" id="ph_rem" class="textbox w-250"></td>
+          <td class="vtext">Part of Gross</td><td class="colon">:</td><td><label style="font-size:11px;"><input type="checkbox" name="part_of_gross" id="ph_pog" value="1"> Yes</label></td>
         </tr>
         <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" id="btnPenSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button></td></tr>
       </table>
     </form>
+    <div id="penEditBanner" style="display:none;background:#fff8e1;border:1px solid #ffe082;padding:5px 10px;margin-top:6px;font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelPenEdit()" style="color:#1565c0;font-weight:bold;margin-left:8px;">Show All Records</a></div>
     <div class="tablesubheading" style="margin-top:10px;">List of Pension Head</div>
     <table class="table-grid-view" id="penGrid">
       <thead><tr><th>S. No.</th><th>Head Name</th><th>Short Name</th><th>Fix Code</th><th>Display Order</th><th>Order Level</th><th>EDIT</th><th>DELETE</th></tr></thead>
@@ -278,65 +651,120 @@
       </tbody>
     </table>
 
-    {# ===== 13. GRATUITY DA RATE MASTER ===== #}
-    {% elif slug == 'da_rate' %}
-    <form method="POST" id="penForm">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
+    {# ===== 8. PENSION EMPLOYEE DOCUMENT DETAILS (PEN_EmployeeDocument_Details.aspx) ===== #}
+    {% elif slug == 'emp_document' %}
+    <form method="POST" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="18%">Salary Type <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="pay_cond" id="da_pc" class="dropdown w-200" required><option value="">-- Select Salary Type --</option><option value="1">Sixth Pay Scale</option><option value="6">Seventh Pay Scale</option></select></td>
-          <td class="vtext" width="18%">DA Rate (%) <span class="required">*</span></td><td class="colon">:</td>
-          <td><input type="number" step="0.01" name="da_rate" id="da_rt" class="textbox w-150" required></td>
+          <td class="vtext" width="22%">Employee Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" id="docEmpFilter" class="textbox w-150" placeholder="Quick filter..." oninput="filterSelect('docEmpSel', this.value)" style="margin-right:4px;">
+            <select name="emp_id" id="docEmpSel" class="dropdown w-250" required><option value="">-- Select Employee Name --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select>
+          </td>
+          <td class="vtext" width="18%">Document Category <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="doc_cat" class="dropdown w-200" required><option value="">-- Select Document Category --</option>{% for c in doc_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
         </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" id="btnPenSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button></td></tr>
+        <tr>
+          <td class="vtext">Designation (In case of Signature of Attesting Officer)</td><td class="colon">:</td>
+          <td><input type="text" name="att_desg" class="textbox w-250"></td>
+          <td class="vtext">Document (Max 5 MB)</td><td class="colon">:</td>
+          <td><input type="file" name="doc_file" style="font-size:11px;"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Is Active ?</td><td class="colon">:</td><td colspan="4"><label style="font-size:11px;"><input type="checkbox" name="is_active" value="1" checked> Active</label></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
       </table>
     </form>
-    <div class="tablesubheading" style="margin-top:10px;">List of DA Rate</div>
-    <table class="table-grid-view" id="penGrid">
-      <thead><tr><th>S. No.</th><th>PAY CONDITION</th><th>DA RATE</th><th>EDIT</th><th>DELETE</th></tr></thead>
-      <tbody>
-        {% for r in rows %}
-        <tr align="center">
-          <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td><td>{{ r.pay_label }}</td><td align="right"><b>{{ '%.2f'|format(r.da_rate or 0) }}</b></td>
-          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editPenRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
-          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete DA rate?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></form></td>
-        </tr>
-        {% else %}<tr><td colspan="5" align="center">No Record Found!</td></tr>{% endfor %}
-      </tbody>
+    <div class="tablesubheading" style="margin-top:10px;">List of Pension Employee Document Details</div>
+    <table class="table-grid-view">
+      <thead><tr><th>S.No.</th><th>Employee</th><th>Category</th><th>Attesting Designation</th><th>File Name</th><th>Date</th><th>Active</th></tr></thead>
+      <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td align="left">{{ r.emp_name }}</td><td>{{ r.doc_cat }}</td><td align="left">{{ r.att_desg or '-' }}</td><td align="left">{{ r.filename }}</td><td>{{ r.dt or '-' }}</td><td>{{ 'Yes' if r.active else 'No' }}</td></tr>{% else %}<tr><td colspan="7" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
     </table>
 
-    {# ===== 9. CHANGE FINANCIAL YEAR ===== #}
+    {# ===== 9. CHANGE FINANCIAL YEAR (SAL_Changefinacialyear_Mst.aspx — LIVE RADIO LIST) ===== #}
     {% elif slug == 'change_fin_year' %}
     <form method="POST">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
       <table class="form-table" width="100%">
-        <tr><td class="vtext" width="22%">Current Financial Year</td><td class="colon">:</td><td><b>{{ fy.name }}</b></td></tr>
-        <tr><td class="vtext">Change Financial Year To <span class="required">*</span></td><td class="colon">:</td><td><select name="fin_id" class="dropdown w-200" required>{% for f in fin_years %}<option value="{{ f.id }}" {% if f.id == fy.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td></tr>
-        <tr><td colspan="2"></td><td style="padding-top:6px;"><button type="submit" class="button-common">CHANGE</button></td></tr>
+        <tr><td class="vtext" width="22%">Current Financial Year</td><td class="colon">:</td><td><b>{{ fy.full_label or fy.name }}</b></td></tr>
+        <tr>
+          <td class="vtext" style="vertical-align:top;padding-top:8px;">Change Financial Year <span class="required">*</span></td><td class="colon" style="vertical-align:top;padding-top:8px;">:</td>
+          <td>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(190px,1fr));gap:6px 14px;padding:6px;border:1px solid #d4e2d4;background:#fafcfa;max-width:680px;">
+              {% for f in fin_years %}
+              <label style="font-size:11px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+                <input type="radio" name="fin_id" value="{{ f.id }}" {% if f.id == fy.id %}checked{% endif %} required>
+                <span>{{ f.full_label or f.name }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </td>
+        </tr>
+        <tr><td colspan="2"></td><td style="padding-top:8px;"><button type="submit" class="button-common">CHANGE</button></td></tr>
       </table>
     </form>
 
-    {# ===== 11. PREVIOUS QUALIFYING SERVICE DETAIL ===== #}
+    {# ===== 10. PENSION ARREAR CONFIGURATION (PEN_Head_ForArrear.aspx — REAL TABLE, 0 ROWS LIVE) ===== #}
+    {% elif slug == 'arrear_config' %}
+    <form method="POST" id="penForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Head <span class="required">*</span></td><td class="colon">:</td><td><select name="head_id" id="ac_hid" class="dropdown w-250" required><option value="">-- Select Head --</option>{% for h in heads %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Order <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="ord" id="ac_ord" class="textbox w-100" value="1" required></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" id="btnPenSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button></td></tr>
+      </table>
+    </form>
+    <div class="tablesubheading" style="margin-top:10px;">List of Arrear Head</div>
+    <table class="table-grid-view" id="penGrid">
+      <thead><tr><th>S. No.</th><th>Head</th><th>Head Type</th><th>Order</th><th>EDIT</th><th>DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr align="center">
+          <td>{{ loop.index }}</td><td align="left"><b>{{ r.head_name }}</b></td><td>{{ r.head_type }}</td><td>{{ r.order_by }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editPenRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete arrear head?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></form></td>
+        </tr>
+        {% else %}<tr><td colspan="6" align="center">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 11. PREVIOUS QUALIFYING SERVICE DETAIL (Pen_PrevQualServ_Dtl.aspx) ===== #}
     {% elif slug == 'prev_qual_service' %}
     <form method="POST" id="penForm">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="18%">Employee <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_id" id="pq_emp" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="18%">University Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="univ_name" id="pq_univ" class="textbox w-250" required></td>
+          <td class="vtext" width="18%">Employee Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" name="emp_id" id="pq_emp" class="textbox w-150" readonly required>
+            <button type="button" class="button-common" style="padding:2px 8px !important;min-height:24px !important;" onclick="openPenEmpModal('pen_emp', fillPrevQualLookup)" title="Search Employee">&#128269;</button>
+          </td>
+          <td class="vtext" width="18%">Manual Code</td><td class="colon">:</td><td><input type="text" id="pq_mcode" class="textbox w-200" readonly></td>
         </tr>
         <tr>
-          <td class="vtext">From Date</td><td class="colon">:</td><td><input type="text" name="from_dt" id="pq_fdt" class="textbox datepicker w-150"></td>
-          <td class="vtext">To Date</td><td class="colon">:</td><td><input type="text" name="to_dt" id="pq_tdt" class="textbox datepicker w-150"></td>
+          <td class="vtext">Employee Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" id="pq_ename" class="textbox w-250" readonly></td>
+          <td class="vtext">Designation <span class="required">*</span></td><td class="colon">:</td><td><input type="text" id="pq_desg" class="textbox w-250" readonly></td>
+        </tr>
+      </table>
+      <div class="tablesubheading" style="margin-top:8px;margin-bottom:6px;">Previous Service Details</div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">From Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="from_dt" id="pq_fdt" class="textbox datepicker w-150" required></td>
+          <td class="vtext" width="18%">To Date <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="to_dt" id="pq_tdt" class="textbox datepicker w-150" required></td>
         </tr>
         <tr>
-          <td class="vtext">Years / Months / Days</td><td class="colon">:</td><td colspan="4"><input type="number" name="yy" id="pq_yy" class="textbox w-75" value="0"> Y &nbsp;<input type="number" name="mm" id="pq_mm" class="textbox w-75" value="0"> M &nbsp;<input type="number" name="dd" id="pq_dd" class="textbox w-75" value="0"> D</td>
+          <td class="vtext">University Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="univ_name" id="pq_univ" class="textbox w-250" required></td>
+          <td class="vtext">Service (Y / M / D)</td><td class="colon">:</td><td><input type="number" name="yy" id="pq_yy" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> Y &nbsp;<input type="number" name="mm" id="pq_mm" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> M &nbsp;<input type="number" name="dd" id="pq_dd" class="textbox" style="width:78px;padding:4px 6px;text-align:center;" value="0"> D</td>
         </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" id="btnPenSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button></td></tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" id="btnPenSave" class="button-common">ADD / SAVE</button> <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button></td></tr>
       </table>
     </form>
-    <div class="tablesubheading" style="margin-top:10px;">Previous Service Details</div>
+    <div id="penEditBanner" style="display:none;background:#fff8e1;border:1px solid #ffe082;padding:5px 10px;margin-top:6px;font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelPenEdit()" style="color:#1565c0;font-weight:bold;margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:10px;">List of Employees — Previous Service Details</div>
     <table class="table-grid-view" id="penGrid">
       <thead><tr><th>S.No.</th><th>Employee</th><th>University Name</th><th>From date</th><th>To date</th><th>Service Years</th><th>Service Months</th><th>Service Days</th><th>EDIT</th><th>DELETE</th></tr></thead>
       <tbody>
@@ -350,122 +778,323 @@
       </tbody>
     </table>
 
-    {# ===== 6, 8, 10, 12 REMAINING MASTERS (HEAD ASSIGN / DOC DETAILS / ARREAR CONFIG / FAMILY PENSION) ===== #}
-    {% elif slug == 'head_assign' %}
-    <form method="GET">
-      <input type="hidden" name="viewed" value="1">
-      <table class="form-table" width="100%">
-        <tr>
-          <td class="vtext" width="16%">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="16%">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr>
-          <td class="vtext">Pension Head</td><td class="colon">:</td><td><select name="head_id" class="dropdown w-200"><option value="">-- Select Head --</option>{% for h in heads %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Sort By</td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200"><option>Employee Code</option><option>Employee Name</option><option>Department</option><option>Designation</option></select></td>
-        </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">VIEW</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
-      </table>
-    </form>
-    {% if rows %}
-    <table class="table-grid-view" style="margin-top:10px;">
-      <thead><tr><th>S.No.</th><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>Basic Pension</th></tr></thead>
-      <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td>{{ r.emp_code }}</td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td align="right">{{ '%.2f'|format(r.basic_pension or 0) }}</td></tr>{% endfor %}</tbody>
-    </table>
-    {% endif %}
-
-    {% elif slug == 'emp_document' %}
-    <form method="POST" enctype="multipart/form-data">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <table class="form-table" width="100%">
-        <tr>
-          <td class="vtext" width="18%">Employee Name <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee Name --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="18%">Document Category <span class="required">*</span></td><td class="colon">:</td><td><select name="doc_cat" class="dropdown w-200" required><option value="">-- Select Document Category --</option>{% for c in doc_categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td>
-        </tr>
-        <tr><td class="vtext">Upload File</td><td class="colon">:</td><td colspan="4"><input type="file" name="doc_file"></td></tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
-      </table>
-    </form>
-    <div class="tablesubheading" style="margin-top:10px;">List of Pension Employee Document Details</div>
-    <table class="table-grid-view">
-      <thead><tr><th>S.No.</th><th>Employee</th><th>Category</th><th>File Name</th><th>Date</th></tr></thead>
-      <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td align="left">{{ r.emp_name }}</td><td>{{ r.doc_cat }}</td><td align="left">{{ r.filename }}</td><td>{{ r.dt or '-' }}</td></tr>{% else %}<tr><td colspan="5" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
-    </table>
-
-    {% elif slug == 'arrear_config' %}
-    <form method="POST">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <table class="form-table" width="100%">
-        <tr>
-          <td class="vtext" width="18%">Head <span class="required">*</span></td><td class="colon">:</td><td><select name="head_id" class="dropdown w-250" required><option value="">-- Select Head --</option>{% for h in heads %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="16%">Order</td><td class="colon">:</td><td><input type="number" name="ord" class="textbox w-100" value="1"></td>
-        </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
-      </table>
-    </form>
-    <div class="tablesubheading" style="margin-top:10px;">List of Arrear Head</div>
-    <table class="table-grid-view">
-      <thead><tr><th>S. No.</th><th>Head</th><th>Head Type</th><th>Order</th><th>EDIT</th><th>DELETE</th></tr></thead>
-      <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td align="left"><b>{{ r.name }}</b></td><td>{{ 'Earnings' if r.head_type=='E' else 'Deductions' }}</td><td>{{ r.display_order }}</td><td><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></td><td><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></td></tr>{% endfor %}</tbody>
-    </table>
-
+    {# ===== 12. FAMILY PENSION MASTER (PEN_FamilyPensioner_Details.aspx) ===== #}
     {% elif slug == 'family_pension' %}
-    <form method="POST">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <form method="POST" id="penForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" id="fp_act" value="SAVE">
       <table class="form-table" width="100%">
         <tr>
-          <td class="vtext" width="18%">Pensioner <span class="required">*</span></td><td class="colon">:</td><td><select name="emp_id" class="dropdown w-250" required><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="18%">Applicant Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="applicant_name" class="textbox w-250" required></td>
+          <td class="vtext" width="20%">Employee Code <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" name="emp_id" id="fp_emp" class="textbox w-150" readonly required>
+            <button type="button" class="button-common" style="padding:2px 8px !important;min-height:24px !important;" onclick="openPenEmpModal('pen_emp', fillFamPenLookup)" title="Search Employee">&#128269;</button>
+          </td>
+          <td class="vtext" width="20%">Employee DDO</td><td class="colon">:</td><td><select name="ddo_id" id="fp_ddo" class="dropdown w-250"><option value="">-- Select DDO --</option>{% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
-          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Bank</td><td class="colon">:</td><td><select name="bank_id" class="dropdown w-250"><option value="">-- Select Bank --</option>{% for b in banks %}<option value="{{ b.id }}">{{ b.bank_name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Applicant Name <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="applicant_name" id="fp_app" class="textbox w-250" required></td>
+          <td class="vtext">Department Name <span class="required">*</span></td><td class="colon">:</td><td><select name="dept_id" id="fp_dept" class="dropdown w-250" required><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
-          <td class="vtext">Death Date</td><td class="colon">:</td><td><input type="text" name="death_dt" class="textbox datepicker w-150"></td>
-          <td class="vtext">Pension Amount</td><td class="colon">:</td><td><input type="number" step="0.01" name="pension_amt" class="textbox w-150" value="0"></td>
+          <td class="vtext">Applicant employment details</td><td class="colon">:</td><td><input type="text" name="emp_dtl" id="fp_edtl" class="textbox w-250"></td>
+          <td class="vtext">Category</td><td class="colon">:</td><td><select name="category" id="fp_cat" class="dropdown w-150"><option value="Widow">Widow</option><option value="Widower">Widower</option></select></td>
         </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a></td></tr>
+        <tr>
+          <td class="vtext">Is applicant guardian</td><td class="colon">:</td><td><label style="font-size:11px;"><input type="checkbox" name="is_guardian" id="fp_guard" value="1"> Yes</label></td>
+          <td class="vtext">Death Date of Employee/Pensioner</td><td class="colon">:</td><td><input type="text" name="death_dt" id="fp_ddt" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Date of birth of guardian</td><td class="colon">:</td><td><input type="text" name="guardian_dob" id="fp_gdob" class="textbox datepicker w-150"></td>
+          <td class="vtext">Family pension admissible upto</td><td class="colon">:</td><td><input type="text" name="admissible_dt" id="fp_adt" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Relationship with deceased employee <span class="required">*</span></td><td class="colon">:</td><td><select name="rel_id" id="fp_rel" class="dropdown w-200"><option value="">-- Select Relationship --</option>{% for r in relations %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Bank Branch Name <span class="required">*</span></td><td class="colon">:</td><td><select name="bank_id" id="fp_bank" class="dropdown w-250" required><option value="">-- Select Bank --</option>{% for b in banks %}<option value="{{ b.id }}">{{ b.bank_name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Pension amount</td><td class="colon">:</td><td><input type="number" step="0.01" name="pension_amt" id="fp_amt" class="textbox w-150" value="0"></td>
+          <td class="vtext">Financial condition</td><td class="colon">:</td><td><input type="text" name="fin_cond" id="fp_fin" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Property owned</td><td class="colon">:</td><td><input type="text" name="property_dtl" id="fp_prop" class="textbox w-250"></td>
+          <td class="vtext">Present Address <span class="required">*</span></td><td class="colon">:</td><td><input type="text" name="address" id="fp_addr" class="textbox w-250" required></td>
+        </tr>
+      </table>
+
+      <div class="tablesubheading" style="margin-top:8px;margin-bottom:6px;">Family Details</div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="20%">Member Name</td><td class="colon">:</td><td><input type="text" name="member_name" id="fm_name" class="textbox w-200"></td>
+          <td class="vtext" width="20%">Date of Birth</td><td class="colon">:</td><td><input type="text" name="member_dob" id="fm_dob" class="textbox datepicker w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Relationship</td><td class="colon">:</td><td><select name="member_rel" id="fm_rel" class="dropdown w-200"><option value="">-- Select Relationship --</option>{% for r in relations %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Marital Status</td><td class="colon">:</td><td><select name="member_marital" id="fm_ms" class="dropdown w-200"><option value="">-- Select Marital Status --</option>{% for m in marital_statuses %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Monthly income (if any)</td><td class="colon">:</td><td><input type="number" step="0.01" name="member_income" id="fm_inc" class="textbox w-150" value="0"></td>
+          <td class="vtext">Where settled</td><td class="colon">:</td><td><input type="text" name="member_city" id="fm_city" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td><td><input type="text" name="member_remarks" id="fm_rem" class="textbox w-250"></td>
+          <td class="vtext">Eligibility For Family Pension</td><td class="colon">:</td><td><label style="font-size:11px;"><input type="checkbox" name="member_eligible" id="fm_elig" value="1"> Eligible</label> <button type="submit" class="button-common" style="margin-left:10px;" onclick="document.getElementById('fp_act').value='ADD_MEMBER'">ADD</button></td>
+        </tr>
+      </table>
+
+      <table class="table-grid-view" style="margin-top:6px;">
+        <thead><tr><th>S.No.</th><th>Emp ID</th><th>Member Name</th><th>Date of Birth</th><th>Relationship</th><th>Eligible</th></tr></thead>
+        <tbody>
+          {% for m in family_members %}
+          <tr align="center"><td>{{ loop.index }}</td><td>{{ m.emp_id }}</td><td align="left">{{ m.member_name }}</td><td>{{ m.dob or '-' }}</td><td>{{ m.relation_name }}</td><td>{{ 'Yes' if m.is_eligible else 'No' }}</td></tr>
+          {% else %}<tr><td colspan="6" align="center">No Family Members Recorded!</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      <div style="margin-top:8px;">
+        <button type="submit" id="btnPenSave" class="button-common" onclick="document.getElementById('fp_act').value='SAVE'">SAVE</button>
+        <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button>
+      </div>
+    </form>
+
+    <div id="penEditBanner" style="display:none;background:#fff8e1;border:1px solid #ffe082;padding:5px 10px;margin-top:6px;font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelPenEdit()" style="color:#1565c0;font-weight:bold;margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:10px;">List of Pension Employee Details</div>
+    <table class="table-grid-view" id="penGrid">
+      <thead><tr><th>S. No.</th><th>Employee Code</th><th>Employee Name</th><th>Applicant Name</th><th>Designation</th><th>Last Department</th><th>EDIT</th><th>DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr align="center">
+          <td>{{ loop.index }}</td><td><b>{{ r.emp_code }}</b></td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.applicant_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editPenRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete family pensioner?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.emp_id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></form></td>
+        </tr>
+        {% else %}<tr><td colspan="8" align="center">No Record Found!</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    {# ===== 13. GRATUITY DA RATE MASTER (PEN_DaRate_Master.aspx) ===== #}
+    {% elif slug == 'da_rate' %}
+    <form method="POST" id="penForm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="SAVE"><input type="hidden" name="pk_id" id="pen_pk" value="">
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="18%">Pay Condition <span class="required">*</span></td><td class="colon">:</td>
+          <td><select name="pay_cond" id="da_pc" class="dropdown w-200" required><option value="">-- Select Pay Condition --</option><option value="1">Sixth Pay Scale</option><option value="6">Seventh Pay Scale</option></select></td>
+          <td class="vtext" width="18%">DA Rate <span class="required">*</span></td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="da_rate" id="da_rt" class="textbox w-150" required></td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:6px;"><button type="submit" id="btnPenSave" class="button-common">SAVE</button> <button type="button" class="button-common" style="background:#6c757d;margin-left:4px;" onclick="cancelPenEdit()">RESET</button></td></tr>
       </table>
     </form>
-    <div class="tablesubheading" style="margin-top:10px;">List of Pension Employee Details</div>
-    <table class="table-grid-view">
-      <thead><tr><th>S. No.</th><th>Employee Code</th><th>Employee Name</th><th>Applicant Name</th><th>Designation</th><th>Last Department</th><th>EDIT</th><th>DELETE</th></tr></thead>
-      <tbody>{% for r in rows %}<tr align="center"><td>{{ loop.index }}</td><td><b>{{ r.emp_code }}</b></td><td align="left">{{ r.emp_name }}</td><td align="left">{{ r.applicant_name }}</td><td align="left">{{ r.desg_name }}</td><td align="left">{{ r.dept_name }}</td><td><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></td><td><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></td></tr>{% else %}<tr><td colspan="8" align="center">No Record Found!</td></tr>{% endfor %}</tbody>
+    <div id="penEditBanner" style="display:none;background:#fff8e1;border:1px solid #ffe082;padding:5px 10px;margin-top:6px;font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelPenEdit()" style="color:#1565c0;font-weight:bold;margin-left:8px;">Show All Records</a></div>
+    <div class="tablesubheading" style="margin-top:10px;">List of DA Rate</div>
+    <table class="table-grid-view" id="penGrid">
+      <thead><tr><th>S. No.</th><th>PAY CONDITION</th><th>DA RATE</th><th>EDIT</th><th>DELETE</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr align="center">
+          <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td><td>{{ r.pay_label }}</td><td align="right"><b>{{ '%.2f'|format(r.da_rate or 0) }}</b></td>
+          <td><a href="javascript:void(0)" data-row='{{ r | tojson | forceescape }}' onclick="editPenRow(this)"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+          <td><form method="POST" style="display:inline;" onsubmit="return confirm('Delete DA rate?');"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="DELETE"><input type="hidden" name="id" value="{{ r.id }}"><input type="image" src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></form></td>
+        </tr>
+        {% else %}<tr><td colspan="5" align="center">No Record Found!</td></tr>{% endfor %}
+      </tbody>
     </table>
     {% endif %}
 
     {% if pagination and pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
   </div>
 </div>
+
+{# ===== SHARED LIVE EMPLOYEE SEARCH MODAL ===== #}
+<div id="penEmpModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#fff;width:720px;max-width:95vw;max-height:80vh;display:flex;flex-direction:column;border:1px solid #2d5a27;box-shadow:0 4px 18px rgba(0,0,0,0.25);">
+    <div class="tableheading" style="display:flex;justify-content:space-between;align-items:center;">
+      <span>Search Employee</span>
+      <a href="javascript:void(0)" onclick="closePenEmpModal()" style="color:#fff;font-weight:bold;text-decoration:none;padding:0 6px;">&times;</a>
+    </div>
+    <div style="padding:8px;display:flex;gap:6px;border-bottom:1px solid #ddd;">
+      <input type="text" id="penModalQ" class="textbox" style="flex:1;" placeholder="Search by Employee Code, Name, or PPO No..." onkeydown="if(event.key==='Enter'){event.preventDefault();runPenEmpSearch();}">
+      <button type="button" class="button-common" onclick="runPenEmpSearch()">SEARCH</button>
+    </div>
+    <div style="overflow:auto;padding:8px;flex:1;">
+      <table class="table-grid-view">
+        <thead><tr><th>Emp Code</th><th>Employee Name</th><th>Designation</th><th>Department</th><th>Select</th></tr></thead>
+        <tbody id="penModalBody"><tr><td colspan="5" align="center">Type to search...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
 <script>
 const PEN_SLUG = {{ slug | tojson }};
+let _penModalSource = 'pen_emp';
+let _penModalCb = null;
+
+function filterSelect(selId, txt) {
+  const s = document.getElementById(selId); if (!s) return;
+  const q = (txt || '').toLowerCase();
+  for (let i = 1; i < s.options.length; i++) {
+    s.options[i].style.display = s.options[i].text.toLowerCase().includes(q) ? '' : 'none';
+  }
+}
+
+function openPenEmpModal(source, cb) {
+  _penModalSource = source || 'pen_emp';
+  _penModalCb = cb;
+  document.getElementById('penEmpModal').style.display = 'flex';
+  document.getElementById('penModalQ').value = '';
+  runPenEmpSearch();
+}
+function closePenEmpModal() { document.getElementById('penEmpModal').style.display = 'none'; }
+async function runPenEmpSearch() {
+  const q = document.getElementById('penModalQ').value || '';
+  const body = document.getElementById('penModalBody');
+  body.innerHTML = '<tr><td colspan="5" align="center">Loading...</td></tr>';
+  try {
+    const res = await fetch(`{{ url_for('pension.api_emp_lookup') }}?source=${encodeURIComponent(_penModalSource)}&q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    const items = data.items || [];
+    if (!items.length) { body.innerHTML = '<tr><td colspan="5" align="center">No matching employee found.</td></tr>'; return; }
+    body.innerHTML = '';
+    items.forEach(it => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td align="center"><b>${it.emp_code || it.id}</b></td><td>${it.emp_name || ''}</td><td>${it.desg_name || '-'}</td><td>${it.dept_name || '-'}</td><td align="center"><button type="button" class="button-common" style="padding:1px 8px !important;min-height:22px !important;">Select</button></td>`;
+      tr.querySelector('button').onclick = () => { closePenEmpModal(); if (_penModalCb) _penModalCb(it); };
+      body.appendChild(tr);
+    });
+  } catch (e) { body.innerHTML = '<tr><td colspan="5" align="center">Error searching employees.</td></tr>'; }
+}
+
+function fillPenMasterLookup(it) {
+  const s = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  s('pm_empid', it.id); s('pm_code', it.emp_code); s('pm_name', it.emp_name); s('pm_dept', it.dept_id); s('pm_desg', it.desg_id);
+}
+function fillPrevQualLookup(it) {
+  const s = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  s('pq_emp', it.id); s('pq_mcode', it.emp_code); s('pq_ename', it.emp_name); s('pq_desg', it.desg_name);
+}
+function fillFamPenLookup(it) {
+  const s = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  s('fp_emp', it.id); s('fp_ddo', it.ddo_id); s('fp_dept', it.dept_id);
+}
+async function fillPenEmpFromModal(it) {
+  const res = await fetch(`{{ url_for('pension.api_emp_lookup') }}?id=${encodeURIComponent(it.id)}`);
+  const d = await res.json();
+  if (d.ok && d.record) populateFullPenEmp(d.record);
+}
+
 function calcPenPreview() {
   const pay = parseFloat(document.getElementById('pe_pay')?.value || 0) || 0;
-  if (document.getElementById('pe_bp')) document.getElementById('pe_bp').value = (pay * 0.5).toFixed(2);
-  if (document.getElementById('pe_fp')) document.getElementById('pe_fp').value = (pay * 0.3).toFixed(2);
+  const cpct = parseFloat(document.getElementById('pe_cpct')?.value || 40) || 40;
+  const cfac = parseFloat(document.getElementById('pe_cfac')?.value || 8.194) || 8.194;
+  const bp = +(pay * 0.5).toFixed(2);
+  const mcomm = +(bp * (cpct / 100)).toFixed(2);
+  const camt = +(mcomm * 12 * cfac).toFixed(2);
+  const res = Math.max(0, +(bp - mcomm).toFixed(2));
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setV('pe_avg', pay.toFixed(2));
+  setV('pe_bp', bp.toFixed(2));
+  setV('pe_mcomm', mcomm.toFixed(2));
+  setV('pe_camt', camt.toFixed(2));
+  setV('pe_res', res.toFixed(2));
+  setV('pe_fp', (pay * 0.5).toFixed(2));
+  setV('pe_nfp', (pay * 0.3).toFixed(2));
 }
-function editPenRow(btn) {
-  const r = JSON.parse(btn.getAttribute('data-row') || '{}');
+
+function populateFullPenEmp(r) {
   const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; };
-  setV('pen_pk', r.id);
+  const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+  setV('pen_pk', r.id); setV('pe_pk_disp', r.id);
+  setV('pe_code', r.emp_code); setV('pe_name', r.emp_name); setV('pe_fname', r.father_name); setV('pe_mname', r.mother_name);
+  setV('pe_gpf', r.gpf_no); setV('pe_ppo', r.ppo_no); setV('pe_rega', r.pen_reg_alpha); setV('pe_regs', r.pen_reg_srno);
+  setV('pe_type', r.pen_type); setV('pe_cls', r.classification); setV('pe_prem', r.prov_remarks);
+  document.querySelectorAll('input[name="pay_mode"]').forEach(rb => rb.checked = (rb.value === (r.pay_mode || 'B')));
+  setV('pe_bank', r.bank_id); setV('pe_acno', r.bank_acno); setV('pe_ctrl', r.controll_id); setV('pe_dept', r.dept_id);
+  setV('pe_desg', r.desg_id); setV('pe_grade', r.grade_id); setV('pe_fund', r.fund_id); setV('pe_scheme', r.scheme_id);
+  setV('pe_rel', r.religion_id); setV('pe_cat', r.cat_id); setV('pe_gender', r.gender); setV('pe_estatus', r.emp_status);
+  setV('pe_lstat', r.left_status); setC('pe_stop', r.stop_pension); setC('pe_prov', r.is_provisional);
+  setV('pe_appby', r.approval_by); setV('pe_med', r.medical_type); setV('pe_pscale', r.pay_scale); setV('pe_da', r.da_rate);
+  setV('pe_age', r.age_next_bday); setV('pe_height', r.height); setV('pe_paddr', r.perm_addr); setV('pe_caddr', r.corr_addr);
+  setV('pe_pcnt', r.perm_contact); setV('pe_ccnt', r.corr_contact); setV('pe_idmk', r.id_mark);
+  setV('pe_rem', r.remarks); setV('pe_rgrem', r.rg_remarks);
+  setV('pe_dated', r.dated); setV('pe_dob', r.dob); setV('pe_doa', r.doa); setV('pe_doj', r.doj); setV('pe_dor', r.dor);
+  setV('pe_dovr', r.dovr); setV('pe_psdt', r.pen_start_dt); setV('pe_csdt', r.comm_start_dt); setV('pe_cedt', r.comm_end_dt);
+  setV('pe_incdt', r.incr_dt); setV('pe_deathdt', r.death_dt); setV('pe_ldt', r.left_dt);
+  setV('pe_qsyy', r.qs_yy); setV('pe_qsmm', r.qs_mm); setV('pe_qsdd', r.qs_dd); setV('pe_qsrnd', r.qs_round);
+  setV('pe_cpct', r.comm_pct); setV('pe_cfac', r.comm_factor); setV('pe_pay', r.pay_last); setV('pe_avg', r.avg_emol);
+  setV('pe_bp', r.basic_pension); setV('pe_camt', r.commuted_amt); setV('pe_mcomm', r.mon_commuted); setV('pe_res', r.residual_pen);
+  setV('pe_grat', r.gratuity); setV('pe_agrat', r.adm_gratuity); setV('pe_dgrat', r.dth_gratuity); setV('pe_rgrat', r.rec_gratuity);
+  setV('pe_fp', r.family_pen); setV('pe_nfp', r.norm_family_pen); setV('pe_fpyrs', r.fam_pen_yrs);
+  setV('pe_oded', r.other_ded); setV('pe_it', r.it_amt);
+  if (Array.isArray(r.heads)) {
+    r.heads.forEach(h => setV('pe_h_' + h.head_id, Number(h.amount || 0).toFixed(2)));
+  }
   const b = document.getElementById('btnPenSave'); if (b) b.textContent = 'UPDATE';
-  if (PEN_SLUG === 'bank_master') { setV('pb_name', r.bank_name); setV('pb_branch', r.branch_name); setV('pb_acc', r.account_no); setV('pb_ifsc', r.ifsc); setV('pb_addr', r.address); setV('pb_c1', r.contact_no1); setV('pb_rem', r.remarks); }
-  else if (PEN_SLUG === 'pension_master') { setV('pm_code', r.emp_code); setV('pm_name', r.emp_name); setV('pm_fname', r.father_name); setV('pm_ddo', r.ddo_id); setV('pm_dept', r.dept_id); setV('pm_desg', r.desg_id); setV('pm_dob', r.dob); setV('pm_dor', r.dor); setV('pm_pan', r.panno); setV('pm_rem', r.remarks); }
-  else if (PEN_SLUG === 'employee_master') { setV('pe_code', r.emp_code); setV('pe_name', r.emp_name); setV('pe_ppo', r.ppo_no); setV('pe_type', r.pen_type); setV('pe_dept', r.dept_id); setV('pe_desg', r.desg_id); setV('pe_bank', r.bank_id); setV('pe_acno', r.bank_acno); setV('pe_pay', r.pay_last); setV('pe_bp', r.basic_pension); setV('pe_fp', r.family_pen); setV('pe_grat', r.gratuity); }
-  else if (PEN_SLUG === 'formula_master') { setV('pf_name', r.name); setV('pf_expr', r.formula); setV('pf_ord', r.order_level); }
-  else if (PEN_SLUG === 'head_master') { setV('ph_name', r.name); setV('ph_short', r.short_name); setV('ph_ht', r.head_type); setV('ph_fc', r.fix_code); setV('ph_fid', r.formula_id); setV('ph_do', r.display_order); setV('ph_ol', r.order_level); }
-  else if (PEN_SLUG === 'da_rate') { setV('da_pc', r.pay_cond); setV('da_rt', r.da_rate); }
-  else if (PEN_SLUG === 'prev_qual_service') { setV('pq_emp', r.emp_id); setV('pq_univ', r.univ_name); setV('pq_fdt', r.from_dt); setV('pq_tdt', r.to_dt); setV('pq_yy', r.yy); setV('pq_mm', r.mm); setV('pq_dd', r.dd); }
+}
+
+async function editPenEmployeeFull(btn) {
+  const id = btn.getAttribute('data-id');
+  const fallback = JSON.parse(btn.getAttribute('data-row') || '{}');
+  try {
+    const res = await fetch(`{{ url_for('pension.api_emp_lookup') }}?id=${encodeURIComponent(id)}`);
+    const d = await res.json();
+    populateFullPenEmp((d.ok && d.record) ? d.record : fallback);
+  } catch (e) { populateFullPenEmp(fallback); }
+  highlightEditRow(btn);
+}
+
+function highlightEditRow(btn) {
   const tr = btn.closest('tr');
   if (tr) {
     document.querySelectorAll('#penGrid tbody tr').forEach(x => { x.style.display = (x === tr) ? '' : 'none'; x.style.backgroundColor = (x === tr) ? '#e3f2fd' : ''; });
     const ban = document.getElementById('penEditBanner'); if (ban) ban.style.display = 'block';
   }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
+function editPenRow(btn) {
+  const r = JSON.parse(btn.getAttribute('data-row') || '{}');
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v === null || v === undefined) ? '' : v; };
+  const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+  setV('pen_pk', r.id);
+  const b = document.getElementById('btnPenSave'); if (b) b.textContent = 'UPDATE';
+  if (PEN_SLUG === 'bank_master') {
+    setV('pb_name', r.bank_name); setV('pb_branch', r.branch_name); setV('pb_state', r.state); setV('pb_city', r.city);
+    setV('pb_ifsc', r.ifsc); setV('pb_micr', r.micr); setV('pb_acc', r.account_no); setV('pb_addr', r.address);
+    setV('pb_cp1', r.contact_person1); setV('pb_c1', r.contact_no1); setV('pb_cp2', r.contact_person2); setV('pb_c2', r.contact_no2); setV('pb_rem', r.remarks);
+  } else if (PEN_SLUG === 'pension_master') {
+    setV('pm_empid', r.id); setV('pm_code', r.emp_code); setV('pm_sal', r.salutation_id); setV('pm_name', r.emp_name);
+    setV('pm_fname', r.father_name); setV('pm_gender', r.gender); setV('pm_cat', r.cat_id); setV('pm_rel', r.religion_id);
+    setV('pm_ms', r.marital_status); setV('pm_dob', r.dob); setV('pm_email', r.email); setV('pm_pan', r.panno); setV('pm_rem', r.remarks);
+    setV('pm_doa', r.doa); setV('pm_doj', r.doj); setV('pm_dept', r.dept_id); setV('pm_ldoa', r.last_doa);
+    setV('pm_desg', r.desg_id); setV('pm_ldoj', r.last_doj); setV('pm_disc', r.disc_id); setC('pm_lstat', r.left_status === 'Y');
+    setV('pm_lreason', r.left_reason); setV('pm_fund', r.fund_id); setV('pm_ldt', r.left_dt); setV('pm_scheme', r.scheme_id);
+    setV('pm_dor', r.dor); setV('pm_nature', r.nature_id); setV('pm_lrem', r.left_remarks);
+  } else if (PEN_SLUG === 'formula_master') {
+    setV('pf_name', r.name); setV('pf_expr', r.formula); setV('pf_ord', r.order_level);
+  } else if (PEN_SLUG === 'head_master') {
+    setV('ph_name', r.name); setV('ph_short', r.short_name); setV('ph_ht', r.head_type); setV('ph_fc', r.fix_code);
+    setV('ph_amt', r.amount); setV('ph_fid', r.formula_id); setV('ph_do', r.display_order); setV('ph_ol', r.order_level);
+    setV('ph_rem', r.remarks); setC('ph_pog', r.part_of_gross);
+  } else if (PEN_SLUG === 'arrear_config') {
+    setV('ac_hid', r.head_id); setV('ac_ord', r.order_by);
+  } else if (PEN_SLUG === 'da_rate') {
+    setV('da_pc', r.pay_cond); setV('da_rt', r.da_rate);
+  } else if (PEN_SLUG === 'prev_qual_service') {
+    setV('pq_emp', r.emp_id); setV('pq_mcode', r.emp_code); setV('pq_ename', r.emp_name); setV('pq_desg', r.desg_name);
+    setV('pq_univ', r.univ_name); setV('pq_fdt', r.from_dt); setV('pq_tdt', r.to_dt); setV('pq_yy', r.yy); setV('pq_mm', r.mm); setV('pq_dd', r.dd);
+  } else if (PEN_SLUG === 'family_pension') {
+    setV('fp_emp', r.emp_id); setV('fp_ddo', r.ddo_id); setV('fp_app', r.applicant_name); setV('fp_dept', r.dept_id);
+    setV('fp_edtl', r.emp_dtl); setV('fp_cat', r.category); setC('fp_guard', r.is_guardian); setV('fp_ddt', r.death_dt);
+    setV('fp_gdob', r.guardian_dob); setV('fp_adt', r.admissible_dt); setV('fp_rel', r.rel_id); setV('fp_bank', r.bank_id);
+    setV('fp_amt', r.pension_amt); setV('fp_fin', r.fin_cond); setV('fp_prop', r.property_dtl); setV('fp_addr', r.address);
+  }
+  highlightEditRow(btn);
+}
+
 function cancelPenEdit() {
   const pk = document.getElementById('pen_pk'); if (pk) pk.value = '';
   const f = document.getElementById('penForm'); if (f) f.reset();
-  const b = document.getElementById('btnPenSave'); if (b) b.textContent = 'SAVE';
+  const b = document.getElementById('btnPenSave'); if (b) b.textContent = (PEN_SLUG === 'prev_qual_service' ? 'ADD / SAVE' : 'SAVE');
   const ban = document.getElementById('penEditBanner'); if (ban) ban.style.display = 'none';
   document.querySelectorAll('#penGrid tbody tr').forEach(x => { x.style.display = ''; x.style.backgroundColor = ''; });
 }

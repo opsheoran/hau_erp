@@ -7,60 +7,221 @@
       <input type="hidden" name="view" value="1">
       <input type="hidden" name="export" id="penExp" value="">
       <table class="form-table" width="100%">
-        {% if slug == 'download_forms' %}
-        <tr>
-          <td class="vtext" width="20%">Employee Name <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="emp_id" class="dropdown w-300" required><option value="">-- Select Employee Name --</option>{% for e in employees %}<option value="{{ e.id }}">{{ e.label }}</option>{% endfor %}</select></td>
-        </tr>
-        {% elif slug == 'gratuity_approval_cycle' %}
-        <tr>
-          <td class="vtext" width="18%">Employee</td><td class="colon">:</td><td><select name="emp_code" class="dropdown w-250"><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.emp_code }}" {% if filters.get('emp_code')==e.emp_code %}selected{% endif %}>{{ e.label }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="16%">Bill Type</td><td class="colon">:</td><td><select name="bill_type" class="dropdown w-200"><option value="">-- Select Bill Type --</option><option value="Pension Set" {% if filters.get('bill_type')=='Pension Set' %}selected{% endif %}>Pension Set</option><option value="Gratuity" {% if filters.get('bill_type')=='Gratuity' %}selected{% endif %}>Gratuity</option></select></td>
-        </tr>
-        {% else %}
+
+        {# ===== 1. PENSION REPORTS (PEN_PensionReport_SelCriteria.aspx) ===== #}
         {% if slug == 'pension_reports' %}
         <tr>
-          <td class="vtext" width="16%">Report Type <span class="required">*</span></td><td class="colon">:</td>
-          <td colspan="4">
-            <select name="report_type" class="dropdown w-300">
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext">Row In a Page <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="row_per_page" value="{{ filters.get('row_per_page','10') }}" class="textbox w-100" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Report Type</td><td class="colon">:</td>
+          <td>
+            <select name="report_type" class="dropdown w-250">
               {% for rt in ['Monthly Pension Register','Monthly Pension Register PayModeWise','Pension Payment Bill','Pension Payment Order','Pension IT Register'] %}
               <option value="{{ rt }}" {% if filters.get('report_type')==rt %}selected{% endif %}>{{ rt }}</option>
               {% endfor %}
             </select>
           </td>
+          <td class="vtext">Is Provisional</td><td class="colon">:</td><td><label style="font-size:11px;"><input type="checkbox" name="is_provisional" value="1" {% if filters.get('is_provisional') %}checked{% endif %}> Yes</label></td>
         </tr>
-        {% endif %}
+
+        {# ===== 2. PENSION BANK LIST (PEN_PensionTransferToBank_SelCriteria.aspx) ===== #}
+        {% elif slug == 'pension_bank_list' %}
         <tr>
-          <td class="vtext" width="16%">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="16%">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
         </tr>
         <tr>
-          <td class="vtext">Month</td><td class="colon">:</td><td><select name="month" class="dropdown w-200"><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
-          <td class="vtext">Year</td><td class="colon">:</td><td><select name="year" class="dropdown w-150"><option value="">-- Select Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
         </tr>
-        {% if slug in ('pension_bank_list', 'calculation_stmt', 'pension_summary') %}
         <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Grade</td><td class="colon">:</td><td><select name="grade_id" class="dropdown w-250"><option value="">-- Select Grade --</option>{% for g in grades %}<option value="{{ g.id }}" {% if filters.get('grade_id')==g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Row In a Page <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="row_per_page" value="{{ filters.get('row_per_page','10') }}" class="textbox w-100" required></td>
           <td class="vtext">Pay Mode</td><td class="colon">:</td><td><select name="pay_mode" class="dropdown w-150">{% for pm in ['All','Bank','Cheque','Draft','Cash'] %}<option value="{{ pm }}" {% if filters.get('pay_mode')==pm %}selected{% endif %}>{{ pm }}</option>{% endfor %}</select></td>
-          {% if slug == 'pension_bank_list' %}
+        </tr>
+        <tr>
           <td class="vtext">Bank</td><td class="colon">:</td><td><select name="bank_id" class="dropdown w-250"><option value="">-- Select Bank --</option>{% for b in banks %}<option value="{{ b.id }}" {% if filters.get('bank_id')==b.id %}selected{% endif %}>{{ b.bank_name }}</option>{% endfor %}</select></td>
-          {% else %}<td colspan="3"></td>{% endif %}
+          <td class="vtext">Is Provisional</td><td class="colon">:</td><td><label style="font-size:11px;"><input type="checkbox" name="is_provisional" value="1" {% if filters.get('is_provisional') %}checked{% endif %}> Yes</label></td>
+        </tr>
+
+        {# ===== 3. PENSION YEARLY REPORTS (PEN_PensionRegister_Yearly_SelCriteria.aspx) ===== #}
+        {% elif slug == 'pension_yearly' %}
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Grade</td><td class="colon">:</td><td><select name="grade_id" class="dropdown w-250"><option value="">-- Select Grade --</option>{% for g in grades %}<option value="{{ g.id }}" {% if filters.get('grade_id')==g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Sort By</td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200">{% for sb in ['Employee Code','Employee Name','Department','Designation','PPO No.','Grade'] %}<option value="{{ sb }}" {% if filters.get('sort_by')==sb %}selected{% endif %}>{{ sb }}</option>{% endfor %}</select></td>
+          <td class="vtext">Report Type</td><td class="colon">:</td><td><select name="report_type" class="dropdown w-250">{% for rt in ['Yearly Pension Register','1st Inst. Yearly Pension Register'] %}<option value="{{ rt }}" {% if filters.get('report_type')==rt %}selected{% endif %}>{{ rt }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">From Month <span class="required">*</span></td><td class="colon">:</td><td><select name="from_month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('from_month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">To Month <span class="required">*</span></td><td class="colon">:</td><td><select name="to_month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('to_month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">From Year <span class="required">*</span></td><td class="colon">:</td><td><select name="from_year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('from_year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+          <td class="vtext">To Year <span class="required">*</span></td><td class="colon">:</td><td><select name="to_year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('to_year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Row In a Page <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="row_per_page" value="{{ filters.get('row_per_page','10') }}" class="textbox w-100" required></td>
+          <td class="vtext">Pay Mode</td><td class="colon">:</td><td><select name="pay_mode" class="dropdown w-150">{% for pm in ['All','Bank','Cheque','Draft'] %}<option value="{{ pm }}" {% if filters.get('pay_mode')==pm %}selected{% endif %}>{{ pm }}</option>{% endfor %}</select></td>
+        </tr>
+
+        {# ===== 4. PENSION CALCULATION STATEMENT (PEN_PensionEmoluments_SelCriteria.aspx — NO MONTH/YEAR) ===== #}
+        {% elif slug == 'calculation_stmt' %}
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Grade</td><td class="colon">:</td><td><select name="grade_id" class="dropdown w-250"><option value="">-- Select Grade --</option>{% for g in grades %}<option value="{{ g.id }}" {% if filters.get('grade_id')==g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sort By</td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200">{% for sb in ['Employee Code','Employee Name','Department','Designation','PPO No.','Grade'] %}<option value="{{ sb }}" {% if filters.get('sort_by')==sb %}selected{% endif %}>{{ sb }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Row In a Page <span class="required">*</span></td><td class="colon">:</td><td><input type="number" name="row_per_page" value="{{ filters.get('row_per_page','10') }}" class="textbox w-100" required></td>
+          <td class="vtext">Pay Mode</td><td class="colon">:</td><td><select name="pay_mode" class="dropdown w-150">{% for pm in ['All','Bank','Cheque','Draft'] %}<option value="{{ pm }}" {% if filters.get('pay_mode')==pm %}selected{% endif %}>{{ pm }}</option>{% endfor %}</select></td>
+        </tr>
+
+        {# ===== 5. PENSION ARREAR REPORT (SAL_Employee_PensionArrearDetails_Rpt.aspx) ===== #}
+        {% elif slug == 'arrear_report' %}
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Sort By</td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200">{% for sb in ['Employee Code','Employee Name','Department','Designation','PPO No.','Bank','Grade'] %}<option value="{{ sb }}" {% if filters.get('sort_by')==sb %}selected{% endif %}>{{ sb }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Month <span class="required">*</span></td><td class="colon">:</td><td><select name="month" class="dropdown w-200" required><option value="">-- Select Month --</option>{% for m_id, m_nm in months %}<option value="{{ m_id }}" {% if filters.get('month')==m_id|string %}selected{% endif %}>{{ m_nm }}</option>{% endfor %}</select></td>
+          <td class="vtext">Year <span class="required">*</span></td><td class="colon">:</td><td><select name="year" class="dropdown w-150" required>{% for y in years %}<option value="{{ y }}" {% if filters.get('year','2030')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></td>
+        </tr>
+
+        {# ===== 6. PENSION SUMMARY REPORT (PEN_PensionReport_Summary.aspx — NO MONTH/YEAR) ===== #}
+        {% elif slug == 'pension_summary' %}
+        <tr>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon">:</td><td><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200"></td>
+          <td class="vtext" width="16%">PPO No.</td><td class="colon">:</td><td><input type="text" name="ppo_no" value="{{ filters.get('ppo_no','') }}" class="textbox w-200"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td><td><input type="text" name="emp_name" value="{{ filters.get('emp_name','') }}" class="textbox w-250"></td>
+          <td class="vtext">Department</td><td class="colon">:</td><td><select name="dept_id" class="dropdown w-250"><option value="">-- Select Department --</option>{% for d in departments %}<option value="{{ d.id }}" {% if filters.get('dept_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td><td><select name="desg_id" class="dropdown w-250"><option value="">-- Select Designation --</option>{% for d in designations %}<option value="{{ d.id }}" {% if filters.get('desg_id')==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Grade</td><td class="colon">:</td><td><select name="grade_id" class="dropdown w-250"><option value="">-- Select Grade --</option>{% for g in grades %}<option value="{{ g.id }}" {% if filters.get('grade_id')==g.id %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Sort By</td><td class="colon">:</td><td><select name="sort_by" class="dropdown w-200">{% for sb in ['Employee Code','Employee Name','Department','Designation','PPO No.','Grade'] %}<option value="{{ sb }}" {% if filters.get('sort_by')==sb %}selected{% endif %}>{{ sb }}</option>{% endfor %}</select></td>
+          <td class="vtext">Pay Mode</td><td class="colon">:</td><td><select name="pay_mode" class="dropdown w-150">{% for pm in ['All','Bank','Cheque','Draft'] %}<option value="{{ pm }}" {% if filters.get('pay_mode')==pm %}selected{% endif %}>{{ pm }}</option>{% endfor %}</select></td>
+        </tr>
+        <tr>
+          <td class="vtext">Row In a Page <span class="required">*</span></td><td class="colon">:</td><td colspan="4"><input type="number" name="row_per_page" value="{{ filters.get('row_per_page','10') }}" class="textbox w-100" required></td>
+        </tr>
+
+        {# ===== 7. DOWNLOAD REPORTS (Pen_Download_Form.aspx — 6 LIVE FORM LINKS) ===== #}
+        {% elif slug == 'download_forms' %}
+        <tr>
+          <td class="vtext" width="20%">Employee Name <span class="required">*</span></td><td class="colon">:</td>
+          <td>
+            <input type="text" class="textbox w-150" placeholder="Quick filter..." oninput="filterRptSel('dlEmpSel', this.value)" style="margin-right:4px;">
+            <select name="emp_id" id="dlEmpSel" class="dropdown w-300" required>
+              <option value="">-- Select Employee Name --</option>
+              {% for e in employees %}<option value="{{ e.id }}" {% if filters.get('emp_id')==e.id %}selected{% endif %}>{{ e.label }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+
+        {# ===== 8. PENSION GRATUITY SANCTION APPROVAL CYCLE (PEN_Pension_Gratutity_SantionApproval.aspx) ===== #}
+        {% elif slug == 'gratuity_approval_cycle' %}
+        <tr>
+          <td class="vtext" width="18%">Employee Code</td><td class="colon">:</td>
+          <td>
+            <input type="text" class="textbox w-120" placeholder="Type code..." oninput="filterRptSel('gacEmpSel', this.value)" style="margin-right:4px;">
+            <select name="emp_code" id="gacEmpSel" class="dropdown w-250"><option value="">-- Select Employee --</option>{% for e in employees %}<option value="{{ e.emp_code }}" {% if filters.get('emp_code')==e.emp_code %}selected{% endif %}>{{ e.label }}</option>{% endfor %}</select>
+          </td>
+          <td class="vtext" width="16%">Bill Type</td><td class="colon">:</td>
+          <td><select name="bill_type" class="dropdown w-200"><option value="">-- Select Bill Type --</option><option value="Pension Set" {% if filters.get('bill_type')=='Pension Set' %}selected{% endif %}>Pension Set</option><option value="Gratuity" {% if filters.get('bill_type')=='Gratuity' %}selected{% endif %}>Gratuity</option></select></td>
         </tr>
         {% endif %}
-        {% endif %}
+
         <tr>
           <td colspan="2"></td>
           <td colspan="4" style="padding-top:6px;">
             <button type="button" class="button-common" onclick="runPenRpt('', false)">VIEW</button>
+            {% if slug != 'download_forms' %}
             <button type="button" class="button-common" style="margin-left:4px;" onclick="runPenRpt('pdf', true)">PRINT PDF</button>
             <button type="button" class="button-common" style="margin-left:4px;" onclick="runPenRpt('excel', false)">EXPORT EXCEL</button>
+            {% endif %}
             <a href="{{ request.path }}" class="button-common" style="background:#6c757d;margin-left:4px;">RESET</a>
           </td>
         </tr>
       </table>
     </form>
 
-    {% if viewed %}
-    <div class="tablesubheading" style="margin-top:10px;">{{ heading }} ({{ data|length }} Records)</div>
+    {# ===== DOWNLOAD FORMS — LIVE "Select a Form to Download" 6-LINK PANEL ===== #}
+    {% if slug == 'download_forms' and viewed and selected_emp %}
+    <div class="tablesubheading" style="margin-top:12px;">Select a Form to Download — {{ selected_emp.emp_name }} ({{ selected_emp.emp_code }})</div>
+    <table class="table-grid-view">
+      <thead><tr><th width="8%">S.No.</th><th>Form Name</th><th width="20%">Download / View PDF</th></tr></thead>
+      <tbody>
+        {% for dtype, dlabel in [
+          ('pension_file', 'Pension File'),
+          ('retirement_report', 'Retirement Report'),
+          ('family_pension', 'Family Pension'),
+          ('ppo_report', 'PPO Report'),
+          ('ex_gratia', 'Ex-Gratia'),
+          ('pran_form', 'PRAN Form')
+        ] %}
+        <tr align="center">
+          <td>{{ loop.index }}</td>
+          <td align="left"><b>{{ dlabel }}</b></td>
+          <td><a href="{{ url_for('pension.print_pension_doc', doc_type=dtype, emp_id=selected_emp.id) }}" target="_blank" class="button-common" style="padding:2px 10px !important;min-height:22px !important;">{{ dlabel }}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% elif viewed %}
+    <div class="tablesubheading" style="margin-top:10px;">
+      {{ 'List of Employee(s) Pension Sanction Approval' if slug == 'gratuity_approval_cycle' else heading }} ({{ data|length }} Records)
+    </div>
     <div style="overflow-x:auto;">
       <table class="table-grid-view">
         <thead><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
@@ -82,6 +243,11 @@ function runPenRpt(mode, newTab) {
   f.target = newTab ? '_blank' : '_self';
   f.submit();
   f.target = '_self';
+}
+function filterRptSel(selId, txt) {
+  const s = document.getElementById(selId); if (!s) return;
+  const q = (txt || '').toLowerCase();
+  for (let i = 1; i < s.options.length; i++) s.options[i].style.display = s.options[i].text.toLowerCase().includes(q) ? '' : 'none';
 }
 </script>
 {% endblock %}

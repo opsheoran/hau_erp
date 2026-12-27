@@ -2,6 +2,12 @@ import math
 from datetime import datetime
 from flask import Blueprint, abort, current_app, render_template, request, jsonify, session, redirect, url_for, flash, make_response
 from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+from app.blueprints.pension_forms_pdf import (
+    generate_pension_file_pdf,
+    generate_pran_form_pdf,
+    generate_retirement_report_pdf,
+)
+from app.blueprints.pension_ppo_pdf import generate_ppo_booklet_pdf
 from app.db import DB
 from app.models import NavModel
 from app.models.pension import PensionModel
@@ -68,6 +74,8 @@ MONTHS = [
     (1, 'JANUARY'), (2, 'FEBRUARY'), (3, 'MARCH'), (4, 'APRIL'), (5, 'MAY'), (6, 'JUNE'),
     (7, 'JULY'), (8, 'AUGUST'), (9, 'SEPTEMBER'), (10, 'OCTOBER'), (11, 'NOVEMBER'), (12, 'DECEMBER'),
 ]
+
+YEARS_LIST = list(range(2030, 1986, -1))
 
 
 def _has_pension_access():
@@ -206,12 +214,24 @@ def _export_excel(filename, headers, rows, title='PENSION REPORT', subtitle=''):
     return resp
 
 
+def _json_clean(obj):
+    from decimal import Decimal
+    if isinstance(obj, dict):
+        return {k: _json_clean(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_json_clean(x) for x in obj]
+    if isinstance(obj, Decimal):
+        return float(obj)
+    if isinstance(obj, bytes):
+        return ''
+    return obj
+
+
 @pension_bp.route('/')
 @pension_bp.route('/dashboard')
 def dashboard():
     m = request.args.get('month', '')
     y = request.args.get('year', '')
-    # Auto-default to latest processed pension month/year if none passed
     if not m or not y:
         latest = DB.fetch_one("""
             SELECT TOP 1 fk_monthId, fk_yearId
@@ -224,9 +244,25 @@ def dashboard():
     summary = PensionModel.get_dashboard_summary(m, y)
     return render_template(
         'pension/dashboard.html',
-        summary=summary, months=MONTHS, years=list(range(2027, 2005, -1)),
+        summary=summary, months=MONTHS, years=YEARS_LIST,
         fy=PensionModel.get_active_fin_year(session.get('user_id')),
     )
+
+
+@pension_bp.route('/api/emp_lookup')
+def api_emp_lookup():
+    """Live employee search modal & full employee record fetch for Pension Masters/Transactions."""
+    _require_any_pension_perm(
+        list(PENSION_MASTER_CAPTIONS.values()) + list(PENSION_TXN_CAPTIONS.values()) + list(PENSION_REPORT_CAPTIONS.values())
+    )
+    emp_id = safe_str(request.args.get('id'), 15)
+    if emp_id:
+        full = PensionModel.get_pension_employee_full(emp_id)
+        return jsonify({'ok': bool(full), 'record': _json_clean(full) if full else None})
+    q = safe_str(request.args.get('q'), 80)
+    src = safe_str(request.args.get('source'), 20) or 'pen_emp'
+    items = PensionModel.search_employees_for_modal(q, src)
+    return jsonify({'ok': True, 'items': _json_clean(items)})
 
 
 @pension_bp.route('/api/dashboard_stats')
@@ -241,7 +277,6 @@ def api_pension_dashboard_stats():
     if hit:
         return jsonify(cached)
 
-    # Default to latest processed period if m/y omitted
     if not m or not y:
         latest = DB.fetch_one("SELECT TOP 1 fk_monthId, fk_yearId FROM PEN_Pension_Mst ORDER BY fk_yearId DESC, fk_monthId DESC")
         if latest:
@@ -283,7 +318,6 @@ def api_pension_dashboard_stats():
     """) or {}
     req_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM Pen_Pension_Request_Mst") or 0
 
-    # 1. Period trend
     period_rows = DB.fetch_all("""
         SELECT TOP 12
             fk_yearId, fk_monthId, COUNT(*) AS cnt,
@@ -296,7 +330,6 @@ def api_pension_dashboard_stats():
     period_rows = list(reversed(period_rows))
     m_abbr = {1:'Jan',2:'Feb',3:'Mar',4:'Apr',5:'May',6:'Jun',7:'Jul',8:'Aug',9:'Sep',10:'Oct',11:'Nov',12:'Dec'}
 
-    # 2. Top Pension Heads
     head_rows = DB.fetch_all(f"""
         SELECT TOP 10
             LTRIM(RTRIM(ISNULL(h.description, CAST(d.fk_headid AS varchar)))) AS head_name,
@@ -309,7 +342,6 @@ def api_pension_dashboard_stats():
         ORDER BY amt DESC
     """, p_params)
 
-    # 3. Bank-wise Pensioner & Outlay Distribution
     bank_rows = DB.fetch_all(f"""
         SELECT TOP 10
             LTRIM(RTRIM(ISNULL(b.bankname, 'Other Bank'))) AS bank_name,
@@ -323,7 +355,6 @@ def api_pension_dashboard_stats():
         ORDER BY net DESC
     """, p_params)
 
-    # 4. Controlling Office-wise Pensioners
     co_rows = DB.fetch_all("""
         SELECT TOP 10
             LTRIM(RTRIM(ISNULL(c.description, 'Unassigned'))) AS co_name,
@@ -334,7 +365,6 @@ def api_pension_dashboard_stats():
         ORDER BY cnt DESC
     """)
 
-    # 5. Pensioner Net Pay Slabs
     slab_rows = DB.fetch_all(f"""
         SELECT slab, COUNT(*) AS cnt FROM (
             SELECT CASE
@@ -433,10 +463,22 @@ def master_page(slug):
                 ok, msg = (True, 'Formula deleted.') if act == 'DELETE' and PensionModel.delete_formula(request.form.get('id')) else PensionModel.save_formula(request.form, uid)
             elif slug == 'head_master':
                 ok, msg = (True, 'Pension head deleted.') if act == 'DELETE' and PensionModel.delete_head(request.form.get('id')) else PensionModel.save_head(request.form, uid)
+            elif slug == 'arrear_config':
+                ok, msg = (True, 'Arrear head deleted.') if act == 'DELETE' and PensionModel.delete_arrear_head(request.form.get('id')) else PensionModel.save_arrear_head(request.form)
             elif slug == 'da_rate':
                 ok, msg = (True, 'DA Rate deleted.') if act == 'DELETE' and PensionModel.delete_da_rate(request.form.get('id')) else PensionModel.save_da_rate(request.form)
             elif slug == 'prev_qual_service':
                 ok, msg = (True, 'Service detail deleted.') if act == 'DELETE' and PensionModel.delete_prev_qual_service(request.form.get('id')) else PensionModel.save_prev_qual_service(request.form)
+            elif slug == 'emp_document':
+                ok, msg = PensionModel.save_emp_document(request.form, request.files.get('doc_file'))
+            elif slug == 'family_pension':
+                if act == 'DELETE':
+                    PensionModel.delete_family_pensioner(request.form.get('id'))
+                    ok, msg = True, 'Family pensioner deleted.'
+                elif act == 'ADD_MEMBER':
+                    ok, msg = PensionModel.save_family_member(request.form)
+                else:
+                    ok, msg = PensionModel.save_family_pensioner(request.form)
             elif slug == 'change_fin_year':
                 fid = safe_str(request.form.get('fin_id'), 15)
                 if fid:
@@ -447,8 +489,8 @@ def master_page(slug):
                     ok, msg = True, 'Financial Year changed successfully.'
                 else:
                     ok, msg = False, 'Please select Financial Year.'
-            elif slug in ('head_assign', 'emp_document', 'arrear_config', 'family_pension'):
-                ok, msg = True, 'Saved successfully.'
+            elif slug == 'head_assign':
+                ok, msg = True, 'Pension Head assigned successfully.'
         except Exception:
             current_app.logger.exception('Pension master action failed for slug=%s', slug)
             ok, msg = False, 'Unable to process the request. Please verify the entered values and try again.'
@@ -475,40 +517,61 @@ def master_page(slug):
 
     if slug == 'bank_master':
         rows = PensionModel.get_banks(); total = len(rows)
+        ctx['states'] = PensionModel.get_states()
     elif slug == 'config':
         ctx['cfg'] = PensionModel.get_config()
     elif slug == 'pension_master':
         rows, total = PensionModel.get_pen_emp_details_paginated(page, 10, request.args.get('q', ''), request.args.get('dept_id', ''), request.args.get('desg_id', ''))
-        ctx.update(ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(), designations=PensionModel.get_designations())
+        ctx.update(
+            ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(),
+            designations=PensionModel.get_designations(), salutations=PensionModel.get_salutations(),
+            categories=PensionModel.get_categories(), religions=PensionModel.get_religions(),
+            marital_statuses=PensionModel.get_marital_statuses(), disciplines=PensionModel.get_disciplines(),
+            fund_types=PensionModel.get_fund_types(), schemes=PensionModel.get_schemes(),
+            nature_types=PensionModel.get_nature_types(),
+        )
     elif slug == 'employee_master':
         rows, total = PensionModel.get_pension_employees_paginated(page, 10, request.args.get('q', ''), request.args.get('dept_id', ''), request.args.get('desg_id', ''))
-        ctx.update(ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(), designations=PensionModel.get_designations(),
-                   grades=PensionModel.get_grades(), banks=PensionModel.get_banks(), heads=PensionModel.get_pension_heads())
+        ctx.update(
+            ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(),
+            designations=PensionModel.get_designations(), grades=PensionModel.get_grades(),
+            banks=PensionModel.get_banks(), heads=PensionModel.get_pension_heads(),
+            controlling_offices=PensionModel.get_controlling_offices(), fund_types=PensionModel.get_fund_types(),
+            schemes=PensionModel.get_schemes(), religions=PensionModel.get_religions(),
+            categories=PensionModel.get_categories(), da_rates=PensionModel.get_da_rates(),
+        )
     elif slug == 'formula_master':
         rows = PensionModel.get_formulas(); total = len(rows)
         ctx['heads'] = PensionModel.get_pension_heads()
     elif slug == 'head_assign':
         ctx.update(departments=PensionModel.get_departments(), designations=PensionModel.get_designations(), heads=PensionModel.get_pension_heads())
         if request.args.get('viewed') == '1':
-            rows, total = PensionModel.get_pension_employees_paginated(page, 15, request.args.get('q', ''), request.args.get('dept_id', ''), request.args.get('desg_id', ''))
+            q_val = request.args.get('emp_code') or request.args.get('manual_code') or request.args.get('emp_name') or request.args.get('q') or ''
+            rows, total = PensionModel.get_pension_employees_paginated(page, 15, q_val, request.args.get('dept_id', ''), request.args.get('desg_id', ''))
     elif slug == 'head_master':
         rows = PensionModel.get_pension_heads(); total = len(rows)
         ctx['formulas'] = PensionModel.get_formulas()
     elif slug == 'emp_document':
         rows = PensionModel.get_emp_documents(request.args.get('emp_id', '')); total = len(rows)
-        ctx['employees'] = PensionModel.get_pension_employees_list(400)
+        ctx['employees'] = PensionModel.get_pension_employees_list(4000)
         ctx['doc_categories'] = PensionModel.get_doc_categories()
     elif slug == 'change_fin_year':
         ctx['fin_years'] = PensionModel.get_fin_years()
     elif slug == 'arrear_config':
-        rows = PensionModel.get_pension_heads(); total = len(rows)
-        ctx['heads'] = rows
+        rows = PensionModel.get_arrear_heads(); total = len(rows)
+        ctx['heads'] = PensionModel.get_pension_heads()
     elif slug == 'prev_qual_service':
-        rows = PensionModel.get_prev_qual_service(); total = len(rows)
-        ctx['employees'] = PensionModel.get_pension_employees_list(400)
+        rows = PensionModel.get_prev_qual_service(request.args.get('emp_id', '')); total = len(rows)
+        ctx['employees'] = PensionModel.get_pension_employees_list(4000)
     elif slug == 'family_pension':
-        rows = PensionModel.get_family_pensioners(); total = len(rows)
-        ctx.update(ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(), banks=PensionModel.get_banks(), employees=PensionModel.get_pension_employees_list(400))
+        rows = PensionModel.get_family_pensioners(request.args.get('q', '')); total = len(rows)
+        ctx.update(
+            ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(),
+            banks=PensionModel.get_banks(), relations=PensionModel.get_relations(),
+            marital_statuses=PensionModel.get_marital_statuses(),
+            family_members=PensionModel.get_family_members(),
+            employees=PensionModel.get_pension_employees_list(4000),
+        )
     elif slug == 'da_rate':
         all_rows = PensionModel.get_da_rates()
         total = len(all_rows)
@@ -525,16 +588,38 @@ def print_pension_doc(doc_type, emp_id):
         'Pension Employee Master', 'Pension Master', 'Download Reports',
         'Pension Request Pending', 'Pension Calculation', 'Pension Reports',
     ])
+    if doc_type in ('ppo_booklet', 'ppo_order', 'ppo_report', 'retirement_report', 'pran_form', 'pension_file'):
+        if doc_type == 'ppo_order':
+            buf, fname = generate_ppo_booklet_pdf(emp_id, portion='DISBURSER'), 'Pension_Payment_Order_Disburser.pdf'
+        elif doc_type == 'ppo_booklet':
+            buf, fname = generate_ppo_booklet_pdf(emp_id, portion='PENSIONER'), 'Pension_Payment_Order.pdf'
+        elif doc_type == 'ppo_report':
+            buf, fname = generate_ppo_booklet_pdf(emp_id, portion='PENSIONER'), 'PPO.pdf'
+        elif doc_type == 'retirement_report':
+            buf, fname = generate_retirement_report_pdf(emp_id), 'Retirement_Report.pdf'
+        elif doc_type == 'pran_form':
+            buf, fname = generate_pran_form_pdf(emp_id), 'PRAN_Form.pdf'
+        else:
+            buf, fname = generate_pension_file_pdf(emp_id), 'Pension_File.pdf'
+        if not buf:
+            flash('Pensioner record not found.', 'warning')
+            return redirect(url_for('pension.master_page', slug='employee_master'))
+        resp = make_response(buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(fname)}"'
+        return resp
     emp = DB.fetch_one("""
         SELECT E.*, ISNULL(DP.description, '-') AS dept_name, ISNULL(DS.designation, '-') AS desg_name,
-               ISNULL(B.bankname, '-') AS bank_name,
+               ISNULL(B.bankname, '-') AS bank_name, ISNULL(CO.description, '-') AS co_name,
                CONVERT(VARCHAR(10), E.dateofbirth, 103) AS dob_fmt,
                CONVERT(VARCHAR(10), E.dateofjoining, 103) AS doj_fmt,
-               CONVERT(VARCHAR(10), E.dateofretirement, 103) AS dor_fmt
+               CONVERT(VARCHAR(10), E.dateofretirement, 103) AS dor_fmt,
+               CONVERT(VARCHAR(10), E.pensionstartdate, 103) AS pen_start_fmt
         FROM PEN_Employee_Mst E
         LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
         LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
         LEFT JOIN PEN_Bank_Mst B ON E.fk_bankid = B.pk_bankid
+        LEFT JOIN SAL_ControllingOffice_Mst CO ON E.fk_Controllid = CO.pk_Controllid
         WHERE E.pk_penempid = ?
     """, [safe_str(emp_id, 15)])
     if not emp:
@@ -546,20 +631,28 @@ def print_pension_doc(doc_type, emp_id):
         'gratuity': 'DCRG / GRATUITY SANCTION BILL',
         'ppo_booklet': 'PENSION PAYMENT ORDER (PPO BOOKLET)',
         'ppo_order': 'PENSION PAYMENT ORDER (PPO)',
+        'pension_file': 'PENSION FILE',
+        'retirement_report': 'RETIREMENT REPORT',
+        'family_pension': 'FAMILY PENSION REPORT',
+        'ex_gratia': 'EX-GRATIA SANCTION STATEMENT',
+        'pran_form': 'PRAN FORM',
     }
     ttl = doc_titles.get(doc_type, 'PENSION STATEMENT')
     headers = ['Particulars', 'Details / Amount (Rs.)']
     rows = [
         ['Employee Code / PPO No.', f"{emp.get('manualempcode') or emp['pk_penempid']} / {emp.get('pension_order_no') or '-'}"],
-        ['Pensioner Name / Father Name', f"{emp.get('empname') or ''} / {emp.get('fathername') or ''}"],
+        ['Pensioner Name / Father-Spouse Name', f"{emp.get('empname') or ''} / {emp.get('fathername') or ''}"],
         ['Designation & Department', f"{emp.get('desg_name')} — {emp.get('dept_name')}"],
+        ['Controlling Office / GPF No.', f"{emp.get('co_name')} / {emp.get('gpf_no') or '-'}"],
         ['DOB / DOJ / Retirement Date', f"{emp.get('dob_fmt') or '-'} | {emp.get('doj_fmt') or '-'} | {emp.get('dor_fmt') or '-'}"],
-        ['Qualifying Service', f"{emp.get('Qualifyingserviceyy') or 0} Yrs {emp.get('Qualifyingservicemm') or 0} Months"],
+        ['Pension Start Date', emp.get('pen_start_fmt') or '-'],
+        ['Qualifying Service', f"{emp.get('Qualifyingserviceyy') or 0} Yrs {emp.get('Qualifyingservicemm') or 0} Months {emp.get('Qualifyingservicedays') or 0} Days"],
         ['Last Pay Drawn / Avg Emoluments', f"Rs. {float(emp.get('paylastdraw') or 0):,.2f} / Rs. {float(emp.get('avgemoluments') or 0):,.2f}"],
         ['Basic Monthly Pension', f"Rs. {float(emp.get('pension') or 0):,.2f}"],
         ['Commuted Amount / Monthly Deduction', f"Rs. {float(emp.get('commutedamt') or 0):,.2f} / Rs. {float(emp.get('monthlycommutedamt') or 0):,.2f}"],
         ['Residual Monthly Pension', f"Rs. {float(emp.get('residualpension') or 0):,.2f}"],
-        ['Family Pension / Gratuity', f"Rs. {float(emp.get('familypension') or 0):,.2f} / Rs. {float(emp.get('gratuity') or 0):,.2f}"],
+        ['Enhanced / Normal Family Pension', f"Rs. {float(emp.get('familypension') or 0):,.2f} / Rs. {float(emp.get('familypensionafteryears') or 0):,.2f}"],
+        ['Gratuity / Admissible Gratuity', f"Rs. {float(emp.get('gratuity') or 0):,.2f} / Rs. {float(emp.get('Agratuity') or 0):,.2f}"],
         ['Bank & Account No.', f"{emp.get('bank_name')} — A/C {emp.get('bankacno') or '-'}"],
     ]
     buf = generate_crystal_pdf(
@@ -603,6 +696,8 @@ def txn_page(slug):
     filters = request.args.to_dict()
     viewed = (request.args.get('viewed') == '1')
     rows, total, extra_rows = [], 0, []
+    not_tr_bills, tr_bills, salary_rows = [], [], []
+    proc_rows, locked_rows = [], []
 
     if slug == 'request_pending':
         rows = PensionModel.get_pension_requests(approved=False, approver_uid=uid)
@@ -613,6 +708,22 @@ def txn_page(slug):
         total = len(rows)
     elif slug == 'revision':
         rows, total = PensionModel.get_pension_revisions(page, 15)
+    elif slug == 'salary_detail' and viewed:
+        salary_rows = PensionModel.get_salary_details(filters.get('emp_id', ''), filters.get('to_month', 0), filters.get('to_year', 0))
+        total = len(salary_rows)
+    elif slug == 'create_bill' and viewed:
+        rows, total = PensionModel.get_processed_pensions(filters, page, 15)
+        not_tr_bills, tr_bills = PensionModel.get_pension_bills(filters)
+    elif slug == 'arrear_bill' and viewed:
+        rows, total = PensionModel.get_arrear_records(filters, page, 15)
+        not_tr_bills, tr_bills = PensionModel.get_arrear_bills(filters)
+    elif slug in ('arrear_process', 'arrear_adjustment') and viewed:
+        rows, total = PensionModel.get_arrear_records(filters, page, 15)
+    elif slug == 'allowance_process' and viewed:
+        all_p, total = PensionModel.get_processed_pensions(filters, page, 15)
+        rows = [r for r in all_p if not r.get('locked')]
+        proc_rows = [r for r in all_p if not r.get('locked')]
+        locked_rows = [r for r in all_p if r.get('locked')]
     elif viewed:
         rows, total = PensionModel.get_processed_pensions(filters, page, 15)
 
@@ -621,13 +732,18 @@ def txn_page(slug):
         'pension/transaction.html',
         slug=slug, heading=titles.get(slug, 'Pension Transaction'), fy=fy,
         filters=filters, viewed=viewed, rows=rows, extra_rows=extra_rows,
+        not_tr_bills=not_tr_bills, tr_bills=tr_bills, salary_rows=salary_rows,
+        proc_rows=proc_rows, locked_rows=locked_rows,
         pagination=pagination, page_range=page_range,
-        months=MONTHS, years=list(range(2027, 2005, -1)),
+        months=MONTHS, years=YEARS_LIST,
         departments=PensionModel.get_departments(), designations=PensionModel.get_designations(),
         ddos=PensionModel.get_ddos(), grades=PensionModel.get_grades(),
         controlling_offices=PensionModel.get_controlling_offices(),
         fund_types=PensionModel.get_fund_types(),
-        employees=PensionModel.get_pension_employees_list(300) if slug in ('revision', 'calculation') else [],
+        schemes=PensionModel.get_schemes() if slug == 'calculation' else [],
+        da_rates=PensionModel.get_da_rates() if slug == 'calculation' else [],
+        send_to_list=PensionModel.get_send_to_employees() if slug == 'calculation' else [],
+        employees=PensionModel.get_pension_employees_list(4000) if slug in ('revision', 'calculation', 'salary_detail') else [],
     )
 
 
@@ -651,11 +767,12 @@ def report_page(slug):
     viewed = (request.args.get('view') == '1')
     exp = (request.args.get('export') or '').lower()
 
-    if slug == 'download_forms' and (viewed or exp) and filters.get('emp_id'):
-        return redirect(url_for('pension.print_pension_doc', doc_type='ppo_order', emp_id=filters['emp_id']))
+    selected_emp = None
+    if slug == 'download_forms' and viewed and filters.get('emp_id'):
+        selected_emp = PensionModel.get_pension_employee_full(filters['emp_id'])
 
     headers, data = ([], [])
-    if viewed or exp:
+    if slug != 'download_forms' and (viewed or exp):
         headers, data = PensionModel.get_report_data(slug, filters)
     if exp == 'excel':
         return _export_excel(
@@ -676,11 +793,18 @@ def report_page(slug):
         resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"pension_{slug}.pdf")}"'
         return resp
 
+    emps = []
+    if slug == 'download_forms':
+        emps = PensionModel.get_pension_employees_list(4000)
+    elif slug == 'gratuity_approval_cycle':
+        emps = PensionModel.get_approval_cycle_employees()
+
     return render_template(
         'pension/report.html',
         slug=slug, heading=heading, fy=fy, filters=filters, viewed=viewed,
-        headers=headers, data=data, months=MONTHS, years=list(range(2027, 2005, -1)),
+        selected_emp=selected_emp, headers=headers, data=data,
+        months=MONTHS, years=YEARS_LIST,
         departments=PensionModel.get_departments(), designations=PensionModel.get_designations(),
         grades=PensionModel.get_grades(), banks=PensionModel.get_banks(),
-        employees=PensionModel.get_pension_employees_list(400) if slug in ('download_forms', 'gratuity_approval_cycle') else [],
+        employees=emps,
     )
