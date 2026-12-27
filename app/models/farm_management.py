@@ -103,6 +103,7 @@ class FarmManagementModel:
                        ISNULL(ST.SeedType,'-') AS stype_name,
                        ISNULL(SC.SeedCatagory,'-') AS crop_name,
                        ISNULL(U.SeedUnit,'-') AS unit_name,
+                       ISNULL(CONVERT(VARCHAR(10), S.EntryDate, 103), '-') AS entry_date,
                        ISNULL(S.OpeningBal, 0) AS op_bal, ISNULL(S.ClosingBal, 0) AS cl_bal,
                        S.SeedTypeid AS stype_id, S.seedCatagoryid AS crop_id, S.SeedUnit AS unit_id
                 FROM AFM_Seed_Master S
@@ -110,7 +111,7 @@ class FarmManagementModel:
                 LEFT JOIN AFM_SeedCatagory_Master SC ON S.seedCatagoryid = SC.pk_SeedCatagoryId
                 LEFT JOIN AFM_SeedUnitMaster U ON S.SeedUnit = U.pk_SUnitid
                 WHERE ISNULL(S.isDeleted, 0) = 0
-                ORDER BY S.pk_SeedID DESC
+                ORDER BY S.pk_SeedID ASC
                 OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
             """)
             return rows, int(total)
@@ -251,7 +252,7 @@ class FarmManagementModel:
                        ISNULL(I.OrderNo, '-') AS col4,
                        ISNULL(I.Quantity, 0) AS col5, ISNULL(I.Amount, 0) AS col6
                 FROM AFM_InwardFuel I LEFT JOIN AFM_FuelMaster F ON I.fk_fuelId = F.pk_fuelId
-                ORDER BY I.pk_InwardfuelId DESC
+                ORDER BY I.pk_InwardfuelId ASC
                 OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
             """)
             return ['S.No.', 'Inward Code', 'Inward Date', 'Fuel Type', 'Order No.', 'Quantity (Ltr)', 'Amount (Rs.)'], rows, int(total)
@@ -259,17 +260,28 @@ class FarmManagementModel:
         # fuel_issue
         total = DB.fetch_scalar("SELECT COUNT(*) FROM AFM_FuelDetails") or 0
         rows = DB.fetch_all(f"""
-            SELECT D.pk_FIssueId AS id, ISNULL(D.ReceiptNo, '-') AS col1,
+            SELECT D.pk_FIssueId AS id, ISNULL(NULLIF(LTRIM(RTRIM(ISNULL(D.ReceiptNo,''))), ''), ISNULL(D.IndentNo, '-')) AS col1,
                    ISNULL(CONVERT(VARCHAR(10), D.Date, 103), '-') AS col2,
                    ISNULL(F.FuelName, CAST(D.FuelType AS VARCHAR(15))) AS col3,
                    ISNULL(D.VehicleNo, '-') AS col4,
-                   ISNULL(D.EmpName, '-') AS col5,
+                   ISNULL(NULLIF(LTRIM(RTRIM(ISNULL(D.EmpName,''))), ''), ISNULL(D.DepartmentName, '-')) AS col5,
                    ISNULL(D.QuantityLtr, 0) AS col6, ISNULL(D.Amount, 0) AS col7
             FROM AFM_FuelDetails D LEFT JOIN AFM_FuelMaster F ON CAST(D.FuelType AS VARCHAR(20)) = CAST(F.pk_fuelId AS VARCHAR(20))
-            ORDER BY D.pk_FIssueId DESC
+            ORDER BY D.pk_FIssueId ASC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """)
-        return ['S.No.', 'Receipt No.', 'Date', 'Fuel Type', 'Vehicle No.', 'Employee', 'Qty (Ltr)', 'Amount (Rs.)'], rows, int(total)
+        return ['S.No.', 'Receipt / Indent No.', 'Date', 'Fuel Type', 'Vehicle No.', 'Employee / Dept', 'Qty (Ltr)', 'Amount (Rs.)'], rows, int(total)
+
+    @staticmethod
+    def delete_fuel(slug, pk_id):
+        pid = safe_int(pk_id, 0)
+        if not pid:
+            return False
+        if slug == 'inward_fuel':
+            return DB.execute("DELETE FROM AFM_InwardFuel WHERE pk_InwardfuelId = ?", [pid])
+        if slug == 'fuel_issue':
+            return DB.execute("DELETE FROM AFM_FuelDetails WHERE pk_FIssueId = ?", [pid])
+        return False
 
     @staticmethod
     def save_fuel(slug, form, user_id, loc_id):
@@ -387,22 +399,71 @@ class FarmManagementModel:
     # ------------------------------------------------------------------
     @staticmethod
     def get_report_data(slug, filters):
+        fdt = safe_date_iso((filters or {}).get('from_date'))
+        tdt = safe_date_iso((filters or {}).get('to_date'))
+        rtype = safe_str((filters or {}).get('report_type'), 60).lower()
+
         if slug == 'seed_report':
-            rows = DB.fetch_all("""
+            if 'daily' in rtype or 'issue' in rtype:
+                where, p = ["1=1"], []
+                if fdt: where.append("CAST(IssueDate AS DATE) >= ?"); p.append(fdt)
+                if tdt: where.append("CAST(IssueDate AS DATE) <= ?"); p.append(tdt)
+                ic = safe_str((filters or {}).get('issue_code'), 40)
+                if ic: where.append("IssueCode LIKE ?"); p.append(f"%{ic}%")
+                rows = DB.fetch_all(f"""
+                    SELECT ISNULL(IssueCode,'-') AS code, ISNULL(CONVERT(VARCHAR(10), IssueDate, 103),'-') AS dt,
+                           ISNULL(CustomerName,'-') AS cust, ISNULL(ContactNo,'-') AS contact,
+                           ISNULL(SubTotal, 0) AS sub_tot, ISNULL(TotalGST, 0) AS gst,
+                           ISNULL(TotalSubsidyAmount, 0) AS sub_amt, ISNULL(TotalPaidAmount, 0) AS paid
+                    FROM AFM_SeedIssue_Mst
+                    WHERE {' AND '.join(where)}
+                    ORDER BY pk_seedissueId ASC
+                """, p)
+                return ['S.No.', 'Issue Code', 'Issue Date', 'Customer Name', 'Contact No.', 'Sub Total (Rs.)', 'GST (Rs.)', 'Subsidy (Rs.)', 'Total Paid (Rs.)'], \
+                       [[i, r['code'], r['dt'], r['cust'], r['contact'], f"{float(r['sub_tot'] or 0):,.2f}", f"{float(r['gst'] or 0):,.2f}", f"{float(r['sub_amt'] or 0):,.2f}", f"{float(r['paid'] or 0):,.2f}"] for i, r in enumerate(rows, 1)]
+            where, p = ["ISNULL(S.isDeleted,0) = 0"], []
+            if fdt: where.append("CAST(S.EntryDate AS DATE) >= ?"); p.append(fdt)
+            if tdt: where.append("CAST(S.EntryDate AS DATE) <= ?"); p.append(tdt)
+            rows = DB.fetch_all(f"""
                 SELECT LTRIM(RTRIM(ISNULL(S.SeedCode,''))) AS code, LTRIM(RTRIM(ISNULL(S.SeedName,''))) AS name,
                        ISNULL(ST.SeedType,'-') AS stype, ISNULL(SC.SeedCatagory,'-') AS crop,
-                       ISNULL(U.SeedUnit,'-') AS unit, ISNULL(S.OpeningBal,0) AS op, ISNULL(S.ClosingBal,0) AS cl
+                       ISNULL(U.SeedUnit,'-') AS unit, ISNULL(CONVERT(VARCHAR(10), S.EntryDate, 103),'-') AS edt,
+                       ISNULL(S.OpeningBal,0) AS op, ISNULL(S.ClosingBal,0) AS cl
                 FROM AFM_Seed_Master S
                 LEFT JOIN AFM_SeedType_Master ST ON S.SeedTypeid = ST.Pk_SeedTypeID
                 LEFT JOIN AFM_SeedCatagory_Master SC ON S.seedCatagoryid = SC.pk_SeedCatagoryId
                 LEFT JOIN AFM_SeedUnitMaster U ON S.SeedUnit = U.pk_SUnitid
-                WHERE ISNULL(S.isDeleted,0) = 0 ORDER BY S.SeedName
-            """)
-            return ['S.No.', 'Seed Code', 'Seed / Crop Name', 'Category', 'Crop', 'Unit', 'Opening Bal', 'Closing Bal'], \
-                   [[i, r['code'], r['name'], r['stype'], r['crop'], r['unit'], r['op'], r['cl']] for i, r in enumerate(rows, 1)]
+                WHERE {' AND '.join(where)} ORDER BY S.pk_SeedID ASC
+            """, p)
+            return ['S.No.', 'Seed Variety', 'Crop Name', 'Category', 'Crop', 'Unit', 'Entry Date', 'Opening Bal', 'Closing Bal'], \
+                   [[i, r['code'], r['name'], r['stype'], r['crop'], r['unit'], r['edt'], f"{float(r['op'] or 0):,.2f}", f"{float(r['cl'] or 0):,.2f}"] for i, r in enumerate(rows, 1)]
 
         if slug == 'fuel_report':
-            rows = DB.fetch_all("""
+            fid = safe_int((filters or {}).get('fuel_id'), 0)
+            if 'daily' in rtype or 'issue' in rtype:
+                where, p = ["1=1"], []
+                if fdt: where.append("CAST(D.Date AS DATE) >= ?"); p.append(fdt)
+                if tdt: where.append("CAST(D.Date AS DATE) <= ?"); p.append(tdt)
+                if fid: where.append("CAST(D.FuelType AS VARCHAR(20)) = ?"); p.append(str(fid))
+                rows = DB.fetch_all(f"""
+                    SELECT ISNULL(NULLIF(LTRIM(RTRIM(ISNULL(D.ReceiptNo,''))), ''), ISNULL(D.IndentNo,'-')) AS rcpt,
+                           ISNULL(CONVERT(VARCHAR(10), D.Date, 103),'-') AS dt,
+                           ISNULL(F.FuelName, CAST(D.FuelType AS VARCHAR(15))) AS fuel,
+                           ISNULL(D.VehicleNo,'-') AS veh,
+                           ISNULL(NULLIF(LTRIM(RTRIM(ISNULL(D.EmpName,''))), ''), ISNULL(D.DepartmentName,'-')) AS emp,
+                           ISNULL(D.QuantityLtr, 0) AS qty, ISNULL(D.Amount, 0) AS amt
+                    FROM AFM_FuelDetails D
+                    LEFT JOIN AFM_FuelMaster F ON CAST(D.FuelType AS VARCHAR(20)) = CAST(F.pk_fuelId AS VARCHAR(20))
+                    WHERE {' AND '.join(where)}
+                    ORDER BY D.pk_FIssueId ASC
+                """, p)
+                return ['S.No.', 'Receipt / Indent No.', 'Date', 'Fuel Type', 'Vehicle No.', 'Employee / Dept', 'Qty (Ltr)', 'Amount (Rs.)'], \
+                       [[i, r['rcpt'], r['dt'], r['fuel'], r['veh'], r['emp'], f"{float(r['qty'] or 0):,.2f}", f"{float(r['amt'] or 0):,.2f}"] for i, r in enumerate(rows, 1)]
+            where, p = ["ISNULL(R.IsDeleted, 0) = 0"], []
+            if fdt: where.append("CAST(R.TransactionDate AS DATE) >= ?"); p.append(fdt)
+            if tdt: where.append("CAST(R.TransactionDate AS DATE) <= ?"); p.append(tdt)
+            if fid: where.append("R.fk_fuelId = ?"); p.append(fid)
+            rows = DB.fetch_all(f"""
                 SELECT ISNULL(F.FuelName, CAST(R.fk_fuelId AS VARCHAR(10))) AS fuel,
                        COUNT(*) AS txns,
                        SUM(ISNULL(R.InItem, 0)) AS total_in,
@@ -410,31 +471,41 @@ class FarmManagementModel:
                        SUM(ISNULL(R.InItem, 0) - ISNULL(R.OutIem, 0)) AS bal
                 FROM AFM_FuelRunningStock R
                 LEFT JOIN AFM_FuelMaster F ON R.fk_fuelId = F.pk_fuelId
-                WHERE ISNULL(R.IsDeleted, 0) = 0
+                WHERE {' AND '.join(where)}
                 GROUP BY F.FuelName, R.fk_fuelId ORDER BY fuel
-            """)
+            """, p)
             return ['S.No.', 'Fuel Type', 'Transactions', 'Total Inward (Ltr)', 'Total Issued (Ltr)', 'Current Balance (Ltr)'], \
                    [[i, r['fuel'], r['txns'], f"{float(r['total_in'] or 0):,.2f}", f"{float(r['total_out'] or 0):,.2f}", f"{float(r['bal'] or 0):,.2f}"] for i, r in enumerate(rows, 1)]
 
         if slug == 'expense_report':
-            rows = DB.fetch_all("""
+            where, p = ["1=1"], []
+            if fdt: where.append("CAST(E.Date AS DATE) >= ?"); p.append(fdt)
+            if tdt: where.append("CAST(E.Date AS DATE) <= ?"); p.append(tdt)
+            eid = safe_str((filters or {}).get('expense_id'), 40)
+            if eid: where.append("E.ExpenseID LIKE ?"); p.append(f"%{eid}%")
+            rows = DB.fetch_all(f"""
                 SELECT ISNULL(E.ExpenseID,'-') AS eid, ISNULL(CONVERT(VARCHAR(10), E.Date, 103),'-') AS dt,
                        ISNULL(H.HeadName,'-') AS head, ISNULL(E.Quantity,0) AS qty, ISNULL(E.Amount,0) AS amt
                 FROM AFM_ResearchExpenseDetail E LEFT JOIN AFM_ExpenseHeadMaster H ON E.fk_ExpenseHeadID = H.pk_ExpenseHeadID
+                WHERE {' AND '.join(where)}
                 ORDER BY E.PK_ResearchExpenseID DESC
-            """)
+            """, p)
             return ['S.No.', 'Expense ID', 'Date', 'Expense Head', 'Quantity', 'Amount (Rs.)'], \
                    [[i, r['eid'], r['dt'], r['head'], r['qty'], f"{float(r['amt'] or 0):,.2f}"] for i, r in enumerate(rows, 1)]
 
         # crop_summary / crop_yield
-        rows = DB.fetch_all("""
+        where, p = ["1=1"], []
+        if fdt: where.append("CAST(M.HarvestDate AS DATE) >= ?"); p.append(fdt)
+        if tdt: where.append("CAST(M.HarvestDate AS DATE) <= ?"); p.append(tdt)
+        rows = DB.fetch_all(f"""
             SELECT ISNULL(M.HarvestNumber,'-') AS hno, ISNULL(CONVERT(VARCHAR(10), M.HarvestDate, 103),'-') AS hdt,
                    ISNULL(S.SeedName, CAST(D.fk_SeedId AS VARCHAR(20))) AS seed,
                    ISNULL(D.SowingArea, 0) AS area, ISNULL(D.EstimatedQty, 0) AS est_q, ISNULL(D.ActualQty, 0) AS act_q
             FROM AFM_SeedHarvesting_Dtl D
             INNER JOIN AFM_SeedHarvesting_Mst M ON D.fk_harvestId = M.pk_harvestId
             LEFT JOIN AFM_Seed_Master S ON D.fk_SeedId = S.pk_SeedID
+            WHERE {' AND '.join(where)}
             ORDER BY M.pk_harvestId DESC
-        """)
+        """, p)
         return ['S.No.', 'Harvest No.', 'Harvest Date', 'Seed / Crop', 'Sowing Area', 'Estimated Qty', 'Actual Qty'], \
                [[i, r['hno'], r['hdt'], r['seed'], r['area'], r['est_q'], r['act_q']] for i, r in enumerate(rows, 1)]

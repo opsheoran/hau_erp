@@ -1,12 +1,11 @@
-import io
 import math
 from datetime import datetime
-from flask import Blueprint, render_template, request, session, redirect, url_for, flash, make_response
-from openpyxl import Workbook
+from flask import Blueprint, abort, current_app, render_template, request, session, redirect, url_for, flash, make_response
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.models import NavModel
 from app.models.farm_management import FarmManagementModel
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_excel_cell, safe_int
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_int
 from app.utils import get_pagination_range
 
 farm_bp = Blueprint('farm', __name__, template_folder='../templates/farm_management')
@@ -103,18 +102,91 @@ def _paginate(page, per_page, total):
     )
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+FARM_MASTER_CAPTIONS = {
+    'seed_category': 'Seed Catagory Master',
+    'crop_master': 'Crop Master',
+    'customer_type': 'Customer Type Master',
+    'seed_master': 'Seed Master',
+    'rate_fixing': 'Seeds Rate Fixing Details',
+    'expense_head': 'Farm Expense Head Master',
+    'class_type': 'Class Type Master',
+    'farm_details': 'Farm Details',
+}
+
+FARM_FUEL_CAPTIONS = {
+    'inward_fuel': 'Inward Fuel',
+    'fuel_issue': 'Fuel Issue',
+}
+
+FARM_TXN_CAPTIONS = {
+    'inward_seed': 'Inward Seed',
+    'seed_issue': 'Seed Issue Detail',
+    'seed_issue_stock': 'Seed Issue Stock Entry',
+    'seed_result': 'Seed Result',
+    'farm_expense': 'Farm Expense Detail',
+    'crop_conversion': 'Crop Convertion Detail',
+    'seed_packing': 'Seed Issue For Packing',
+    'seed_sowing': 'Seed Sowing Details',
+    'seed_harvesting': 'Seed Harvesting Details',
+}
+
+FARM_REPORT_CAPTIONS = {
+    'seed_report': 'Seed Details Report',
+    'expense_report': 'Farm Expense Detail Report',
+    'fuel_report': 'Fuel Details Report',
+    'crop_summary': 'Crop Summary',
+    'crop_yield': 'Crop Yield Assessment Report',
+}
+
+
+def _require_farm_perm(slug, caption_map, write_action=None):
+    """OWASP A01: Enforce per-page UM_UserPageRights/RolePageRights on every Farm Management slug."""
+    caption = caption_map.get(slug)
+    if not caption:
+        abort(404)
+    uid = session.get('user_id')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+    loc_id = session.get('selected_loc') or ''
+    perm = NavModel.check_permission(uid, loc_id, caption)
+    if not (perm and perm.get('AllowView')):
+        abort(403)
+    if write_action == 'DELETE' and not perm.get('AllowDelete'):
+        abort(403)
+    if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
+        abort(403)
+    return perm
+
+
+def _excel_safe_val(v):
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v if v is not None else '').strip()
+    if not s:
+        return ''
+    try:
+        float(s.replace(',', ''))
+        return s
+    except ValueError:
+        return safe_excel_cell(s)
+
+
+def _export_excel(filename, headers, rows, title='AGRICULTURE FARM REPORT', subtitle=''):
+    safe_headers = [safe_excel_cell(h) for h in (headers or ['Details'])]
+    safe_rows = [[_excel_safe_val(v) for v in r] for r in (rows or [])]
+    data_bytes = build_styled_excel_bytes(
+        headers=safe_headers,
+        rows=safe_rows,
+        title=title or 'AGRICULTURE FARM MANAGEMENT REPORT',
+        subtitle=subtitle or '',
+        sheet_name='Farm Report',
+    )
+    fname = safe_filename(filename or 'farm_report.xlsx')
+    if not fname.lower().endswith('.xlsx'):
+        fname += '.xlsx'
+    resp = make_response(data_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -126,14 +198,19 @@ def dashboard():
 
 @farm_bp.route('/master/<slug>', methods=['GET', 'POST'])
 def master_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_farm_perm(slug, FARM_MASTER_CAPTIONS, write_action=act_req)
     if request.method == 'POST':
-        act = (request.form.get('action') or 'SAVE').strip().upper()
-        if act == 'DELETE':
-            ok = FarmManagementModel.delete_master(slug, request.form.get('id'))
-            flash('Record deleted successfully.' if ok else 'Unable to delete record.', 'success' if ok else 'danger')
-        else:
-            ok, msg = FarmManagementModel.save_master(slug, request.form, session.get('user_id'), session.get('selected_loc'))
-            flash(msg, 'success' if ok else 'danger')
+        try:
+            if act_req == 'DELETE':
+                ok = FarmManagementModel.delete_master(slug, request.form.get('id'))
+                flash('Record deleted successfully.' if ok else 'Unable to delete record.', 'success' if ok else 'danger')
+            else:
+                ok, msg = FarmManagementModel.save_master(slug, request.form, session.get('user_id'), session.get('selected_loc'))
+                flash(msg, 'success' if ok else 'danger')
+        except Exception:
+            current_app.logger.exception('Farm master action failed for slug=%s', slug)
+            flash('Unable to process the request. Please verify the entered values and try again.', 'danger')
         return redirect(url_for('farm.master_page', slug=slug))
 
     titles = {
@@ -164,9 +241,19 @@ def master_page(slug):
 
 @farm_bp.route('/fuel/<slug>', methods=['GET', 'POST'])
 def fuel_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_farm_perm(slug, FARM_FUEL_CAPTIONS, write_action=act_req)
     if request.method == 'POST':
-        ok, msg = FarmManagementModel.save_fuel(slug, request.form, session.get('user_id'), session.get('selected_loc'))
-        flash(msg, 'success' if ok else 'danger')
+        try:
+            if act_req == 'DELETE':
+                ok = FarmManagementModel.delete_fuel(slug, request.form.get('id'))
+                flash('Fuel record deleted successfully.' if ok else 'Unable to delete fuel record.', 'success' if ok else 'danger')
+            else:
+                ok, msg = FarmManagementModel.save_fuel(slug, request.form, session.get('user_id'), session.get('selected_loc'))
+                flash(msg, 'success' if ok else 'danger')
+        except Exception:
+            current_app.logger.exception('Farm fuel action failed for slug=%s', slug)
+            flash('Unable to save fuel record. Please verify the entered values and try again.', 'danger')
         return redirect(url_for('farm.fuel_page', slug=slug))
 
     titles = {'inward_fuel': 'Inward Fuel', 'fuel_issue': 'Fuel Issue'}
@@ -185,6 +272,7 @@ def fuel_page(slug):
 
 @farm_bp.route('/txn/<slug>')
 def txn_page(slug):
+    _require_farm_perm(slug, FARM_TXN_CAPTIONS)
     titles = {
         'inward_seed': 'Inward Seed',
         'seed_issue': 'Seed Issue Details',
@@ -212,6 +300,7 @@ def txn_page(slug):
 
 @farm_bp.route('/report/<slug>')
 def report_page(slug):
+    _require_farm_perm(slug, FARM_REPORT_CAPTIONS)
     titles = {
         'seed_report': 'Seed Details Report',
         'expense_report': 'Expense Details Report',
@@ -227,18 +316,23 @@ def report_page(slug):
     if viewed or exp in ('pdf', 'excel'):
         headers, data = FarmManagementModel.get_report_data(slug, filters)
     if exp == 'excel':
-        return _export_excel(f'farm_{slug}.xlsx', headers, data)
+        rep_title = (filters.get('report_type') or heading).upper()
+        return _export_excel(
+            f'farm_{slug}.xlsx', headers, data,
+            title=rep_title,
+            subtitle=f'Directorate of Farms — CCS HAU, Hisar | Records: {len(data)}',
+        )
     if exp == 'pdf':
         buf = generate_crystal_pdf(
-            title=heading.upper(),
+            title=(filters.get('report_type') or heading).upper(),
             subtitle=f'Directorate of Farms — CCS HAU, Hisar | Records: {len(data)}',
-            filters_meta={'Report': heading, 'Records': len(data)},
+            filters_meta={'Report': filters.get('report_type') or heading, 'Records': len(data)},
             headers=headers or ['S.No.', 'Details'], rows=data, landscape_mode=True,
             signature_labels=['Farm Manager', 'Senior Seed Production Officer', 'Director of Farms'],
         )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="farm_{slug}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"farm_{slug}.pdf")}"'
         return resp
 
     return render_template(

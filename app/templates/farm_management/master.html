@@ -100,7 +100,7 @@
           <tr class="header-style">
             <th width="5%">S.No.</th>
             {% if slug in ('seed_category', 'customer_type') %}<th>Name</th><th width="14%">Alias</th><th width="14%">Display Order</th>
-            {% elif slug == 'seed_master' %}<th>Seed Name</th><th>Code</th><th>Category</th><th>Crop</th><th>Unit</th><th>Opening Bal</th><th>Closing Bal</th>
+            {% elif slug == 'seed_master' %}<th>Seed Variety</th><th>Crop Name</th><th>Seed Catagory</th><th>Crop</th><th>Unit</th><th>Entry Date</th><th>Closing Bal</th>
             {% elif slug == 'farm_details' %}<th>Farm / KVK / RRS Name</th><th width="14%">Area (Acre)</th><th width="12%">Blocks</th><th>Remarks</th>
             {% elif slug == 'expense_head' %}<th>Head Name</th><th>Fin Year</th><th>Amount</th><th>Remarks</th>
             {% elif slug == 'rate_fixing' %}<th>Item Name</th><th>Meeting Date</th><th>Qty</th><th>Approved Rate</th><th>Packing</th>
@@ -113,7 +113,7 @@
           <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
             <td>{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
             {% if slug in ('seed_category', 'customer_type') %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.alias }}</td><td>{{ r.disp_ord }}</td>
-            {% elif slug == 'seed_master' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.code }}</td><td>{{ r.stype_name }}</td><td>{{ r.crop_name }}</td><td>{{ r.unit_name }}</td><td>{{ r.op_bal }}</td><td>{{ r.cl_bal }}</td>
+            {% elif slug == 'seed_master' %}<td><b>{{ r.code }}</b></td><td align="left">{{ r.name }}</td><td>{{ r.stype_name }}</td><td>{{ r.crop_name }}</td><td>{{ r.unit_name }}</td><td>{{ r.entry_date }}</td><td align="right">{{ r.cl_bal }}</td>
             {% elif slug == 'farm_details' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.area }}</td><td>{{ r.blocks_cnt }}</td><td align="left">{{ r.remarks }}</td>
             {% elif slug == 'expense_head' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.fy_name }}</td><td>{{ r.amount }}</td><td align="left">{{ r.remarks }}</td>
             {% elif slug == 'rate_fixing' %}<td align="left"><b>{{ r.name }}</b></td><td>{{ r.mdate }}</td><td>{{ r.qty }}</td><td>{{ r.rate }}</td><td>{{ r.pack_type }}</td>

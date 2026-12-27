@@ -6,18 +6,38 @@
     <form method="GET">
       <input type="hidden" name="view" value="1">
       <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        {% if slug == 'seed_report' %}
+        <tr>
+          <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+          <td width="34%"><select name="report_type" class="textbox w-200">
+            <option value="Seed Stock Detail Report" {% if filters.get('report_type','Seed Stock Detail Report')=='Seed Stock Detail Report' %}selected{% endif %}>Seed Stock Detail Report</option>
+            <option value="Daily Issue Report" {% if filters.get('report_type')=='Daily Issue Report' %}selected{% endif %}>Daily Issue Report</option>
+          </select></td>
+          <td class="vtext" width="16%">Issue Code</td><td class="colon">:</td>
+          <td width="34%"><input type="text" name="issue_code" value="{{ filters.get('issue_code','') }}" class="textbox w-200"></td>
+        </tr>
+        {% elif slug == 'expense_report' %}
+        <tr>
+          <td class="vtext" width="16%">Expense ID</td><td class="colon">:</td>
+          <td colspan="4"><input type="text" name="expense_id" value="{{ filters.get('expense_id','') }}" class="textbox w-200"></td>
+        </tr>
+        {% elif slug == 'fuel_report' %}
+        <tr>
+          <td class="vtext" width="16%">Report Type</td><td class="colon">:</td>
+          <td width="34%"><select name="report_type" class="textbox w-200">
+            <option value="Fuel Stock Detail Report" {% if filters.get('report_type','Fuel Stock Detail Report')=='Fuel Stock Detail Report' %}selected{% endif %}>Fuel Stock Detail Report</option>
+            <option value="Daily Issue Report" {% if filters.get('report_type')=='Daily Issue Report' %}selected{% endif %}>Daily Issue Report</option>
+          </select></td>
+          <td class="vtext" width="16%">Fuel Type</td><td class="colon">:</td>
+          <td width="34%"><select name="fuel_id" class="textbox w-200"><option value="">-- All Fuels --</option>{% for f in fuels %}<option value="{{ f.id }}" {% if filters.get('fuel_id')==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+        </tr>
+        {% endif %}
         <tr>
           <td class="vtext" width="16%">From Date</td><td class="colon">:</td>
           <td width="34%"><input type="text" id="afmRptF" name="from_date" value="{{ filters.get('from_date','') }}" class="textbox datepicker w-150" placeholder="DD/MM/YYYY"><img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('afmRptF'); if(el&&el._flatpickr) el._flatpickr.open();"></td>
           <td class="vtext" width="16%">To Date</td><td class="colon">:</td>
           <td width="34%"><input type="text" id="afmRptT" name="to_date" value="{{ filters.get('to_date','') }}" class="textbox datepicker w-150" placeholder="DD/MM/YYYY"><img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('afmRptT'); if(el&&el._flatpickr) el._flatpickr.open();"></td>
         </tr>
-        {% if slug == 'fuel_report' %}
-        <tr>
-          <td class="vtext">Fuel Type</td><td class="colon">:</td>
-          <td colspan="4"><select name="fuel_id" class="textbox w-200"><option value="">-- All Fuels --</option>{% for f in fuels %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></td>
-        </tr>
-        {% endif %}
         <tr>
           <td colspan="2"></td>
           <td colspan="4" style="padding-top:8px;">
