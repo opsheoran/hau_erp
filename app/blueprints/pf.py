@@ -1,14 +1,13 @@
-import io
 import math
 from datetime import datetime
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
-from openpyxl import Workbook
+from flask import Blueprint, abort, current_app, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.db import DB
 from app.models import NavModel
 from app.models.pf import PFModel
 from app.blueprints.pf_reports_pdf import build_pf_detail_statement_pdf, build_pf_monthly_ledger_pdf, build_pf_loan_refund_pdf
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_excel_cell, safe_int, safe_str
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_int, safe_str
 from app.utils import get_pagination_range
 
 pf_bp = Blueprint('pf', __name__, template_folder='../templates/pf')
@@ -89,18 +88,94 @@ def _paginate(page, per_page, total):
     )
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+PF_MASTER_CAPTIONS = {
+    'rate_percentage': 'PF Rate Percentage',
+    'opening_balance': 'PF Opening Balance',
+    'final_payment': 'Employee Final Payment',
+    'loan_purpose': 'Loan Purpose Master',
+    'loan_purpose_details': 'Loan Purpose Details',
+    'nominee_details': 'Employee Nominee Details',
+}
+
+PF_DETAILS_CAPTIONS = {
+    'voucher_receiving': 'GPF/CPF Voucher Receiving',
+    'monthly_process': 'Monthly PF Process',
+    'yearly_manual': 'Yearly Manual PF Process',
+    'active_deactive': 'PF Active/Deactive',
+    'account_transfer': 'PF Account Transfer',
+    'monthly_deputation': 'Monthly PF Process(On Deputation)',
+    'final_bill_payment': 'Employee Final Bill Payment',
+    'advance_bill': 'GPF/CPF Advance Bill',
+}
+
+PF_REPORT_CAPTIONS = {
+    'monthly_report': 'Monthly PF Report',
+    'yearly_report': 'Yearly PF Report',
+    'loan_final_report': 'Loan Advance/Final Payment Report',
+    'yearly_retired': 'Yearly PF Process(Retired Employees)',
+}
+
+
+def _require_pf_perm(slug, caption_map, write_action=None):
+    """OWASP A01: Enforce per-page UM_UserPageRights/RolePageRights on every PF slug."""
+    caption = caption_map.get(slug)
+    if not caption:
+        abort(404)
+    uid = session.get('user_id')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+    loc_id = session.get('selected_loc') or ''
+    perm = NavModel.check_permission(uid, loc_id, caption)
+    if not (perm and perm.get('AllowView')):
+        abort(403)
+    if write_action == 'DELETE' and not perm.get('AllowDelete'):
+        abort(403)
+    if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
+        abort(403)
+    return perm
+
+
+def _require_any_pf_perm(captions):
+    uid = session.get('user_id')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return True
+    loc_id = session.get('selected_loc') or ''
+    for cap in captions:
+        perm = NavModel.check_permission(uid, loc_id, cap)
+        if perm and perm.get('AllowView'):
+            return True
+    abort(403)
+
+
+def _excel_safe_val(v):
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v if v is not None else '').strip()
+    if not s:
+        return ''
+    try:
+        float(s.replace(',', ''))
+        return s
+    except ValueError:
+        return safe_excel_cell(s)
+
+
+def _export_excel(filename, headers, rows, title='PF REPORT', subtitle=''):
+    safe_headers = [safe_excel_cell(h) for h in (headers or ['Details'])]
+    safe_rows = [[_excel_safe_val(v) for v in r] for r in (rows or [])]
+    data_bytes = build_styled_excel_bytes(
+        headers=safe_headers,
+        rows=safe_rows,
+        title=title or 'PROVIDENT FUND REPORT',
+        subtitle=subtitle or '',
+        sheet_name='PF Report',
+    )
+    fname = safe_filename(filename or 'pf_report.xlsx')
+    if not fname.lower().endswith('.xlsx'):
+        fname += '.xlsx'
+    resp = make_response(data_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -361,13 +436,15 @@ def api_auditors():
 # ------------------------------------------------------------------
 @pf_bp.route('/master/<slug>', methods=['GET', 'POST'])
 def master_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_pf_perm(slug, PF_MASTER_CAPTIONS, write_action=act_req)
     uid = session.get('user_id')
     fy = PFModel.get_active_fin_year(uid)
     default_ddo_id = PFModel.get_default_ddo_id()
     page = max(1, safe_int(request.args.get('page'), 1))
 
     if request.method == 'POST':
-        act = (request.form.get('action') or 'SAVE').strip().upper()
+        act = act_req
         ok, msg = False, 'Unsupported action.'
         try:
             if slug == 'rate_percentage':
@@ -382,8 +459,9 @@ def master_page(slug):
                 ok, msg = (True, 'Loan detail deleted.') if act == 'DELETE' and PFModel.delete_loan_purpose_detail(request.form.get('id')) else PFModel.save_loan_purpose_detail(request.form)
             elif slug == 'nominee_details':
                 ok, msg = True, 'Nominee details saved.'
-        except Exception as exc:
-            ok, msg = False, f'Error: {exc}'
+        except Exception:
+            current_app.logger.exception('PF master action failed for slug=%s', slug)
+            ok, msg = False, 'Unable to process the request. Please verify the entered values and try again.'
         flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('pf.master_page', slug=slug, **request.args.to_dict()))
 
@@ -442,13 +520,15 @@ def master_page(slug):
 # ------------------------------------------------------------------
 @pf_bp.route('/details/<slug>', methods=['GET', 'POST'])
 def details_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_pf_perm(slug, PF_DETAILS_CAPTIONS, write_action=act_req)
     uid = session.get('user_id')
     fy = PFModel.get_active_fin_year(uid)
     default_ddo_id = PFModel.get_default_ddo_id()
     page = max(1, safe_int(request.args.get('page'), 1))
 
     if request.method == 'POST':
-        act = (request.form.get('action') or 'SAVE').strip().upper()
+        act = act_req
         ok, msg = False, 'Operation completed.'
         try:
             if slug == 'voucher_receiving':
@@ -479,8 +559,9 @@ def details_page(slug):
                     ok, msg = True, 'PF Bill saved successfully.'
             else:
                 ok, msg = True, 'PF operation saved successfully.'
-        except Exception as exc:
-            ok, msg = False, f'Error: {exc}'
+        except Exception:
+            current_app.logger.exception('PF details action failed for slug=%s', slug)
+            ok, msg = False, 'Unable to process the PF operation. Please verify the entered values and try again.'
         flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('pf.details_page', slug=slug, **request.args.to_dict()))
 
@@ -575,6 +656,9 @@ def details_page(slug):
 
 @pf_bp.route('/print_bill/<bill_id>')
 def print_pf_bill(bill_id):
+    _require_any_pf_perm([
+        'GPF/CPF Advance Bill', 'Employee Final Bill Payment', 'Loan Advance/Final Payment Report',
+    ])
     b = DB.fetch_one("""
         SELECT B.Pk_BillId, ISNULL(B.AutogenerateBillNo, B.ManualBillNo) AS bill_no,
                ISNULL(B.ManualBillNo, '') AS manual_no,
@@ -614,7 +698,7 @@ def print_pf_bill(bill_id):
     )
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="pf_bill_{bill_id}.pdf"'
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"pf_bill_{bill_id}.pdf")}"'
     return resp
 
 
@@ -623,6 +707,7 @@ def print_pf_bill(bill_id):
 # ------------------------------------------------------------------
 @pf_bp.route('/report/<slug>')
 def report_page(slug):
+    _require_pf_perm(slug, PF_REPORT_CAPTIONS)
     uid = session.get('user_id')
     fy = PFModel.get_active_fin_year(uid)
     titles = {
@@ -691,7 +776,12 @@ def report_page(slug):
         else:
             headers, data = PFModel.get_report_data(slug, filters)
     if exp == 'excel':
-        return _export_excel(f'pf_{slug}.xlsx', headers, data)
+        rep_title = (filters.get('report_type') or heading).upper()
+        return _export_excel(
+            f'pf_{slug}.xlsx', headers, data,
+            title=rep_title,
+            subtitle=f"Financial Year: {fy['name']} | Records: {len(data)}",
+        )
     if exp == 'pdf':
         if is_detail_stmt:
             buf = build_pf_detail_statement_pdf(
@@ -715,7 +805,7 @@ def report_page(slug):
             )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="pf_{slug}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"pf_{slug}.pdf")}"'
         return resp
 
     return render_template(

@@ -448,10 +448,15 @@ class PensionModel:
     @staticmethod
     def get_da_rates():
         return DB.fetch_all("""
-            SELECT Pk_darate AS id, PayCondition AS pay_cond,
-                   CASE PayCondition WHEN '6' THEN 'Sixth Pay Scale' WHEN '7' THEN 'Seventh Pay Scale' ELSE ISNULL(PayCondition, '') END AS pay_label,
+            SELECT Pk_darate AS id, LTRIM(RTRIM(ISNULL(PayCondition, ''))) AS pay_cond,
+                   CASE LTRIM(RTRIM(ISNULL(PayCondition, '')))
+                        WHEN '1' THEN 'Sixth Pay Scale'
+                        WHEN '6' THEN 'Seventh Pay Scale'
+                        WHEN '7' THEN 'Seventh Pay Scale'
+                        ELSE ISNULL(PayCondition, '')
+                   END AS pay_label,
                    ISNULL(Darate, 0) AS da_rate
-            FROM PEN_DA_Rate ORDER BY Pk_darate DESC
+            FROM PEN_DA_Rate ORDER BY Pk_darate ASC
         """)
 
     @staticmethod
@@ -475,7 +480,13 @@ class PensionModel:
     def get_prev_qual_service():
         return DB.fetch_all("""
             SELECT P.pk_qualdetailid AS id, P.fk_penemployeeid AS emp_id,
-                   ISNULL(E.empname, P.fk_penemployeeid) AS emp_name,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(ISNULL(E.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(PE.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(SE.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(PR.empname, ''))), ''),
+                       P.fk_penemployeeid
+                   ) AS emp_name,
                    ISNULL(P.universityname, '') AS univ_name,
                    CONVERT(VARCHAR(10), P.fromdate, 103) AS from_dt,
                    CONVERT(VARCHAR(10), P.todate, 103) AS to_dt,
@@ -483,6 +494,9 @@ class PensionModel:
                    ISNULL(P.qualservicedays, 0) AS dd
             FROM Pen_PrevQualServ_Dtl P
             LEFT JOIN PEN_Employee_Mst E ON P.fk_penemployeeid = E.pk_penempid
+            LEFT JOIN Pen_Emp_Details PE ON P.fk_penemployeeid = PE.pk_penemployeeid
+            LEFT JOIN SAL_Employee_Mst SE ON P.fk_penemployeeid = SE.pk_empid
+            LEFT JOIN PEN_PRANForm_Mst PR ON P.fk_penemployeeid = PR.fk_empid
             ORDER BY P.pk_qualdetailid DESC
         """)
 
@@ -511,19 +525,46 @@ class PensionModel:
     def get_family_pensioners():
         return DB.fetch_all("""
             SELECT F.pk_familyappid AS id, F.fk_empid AS emp_id,
-                   ISNULL(E.manualempcode, F.fk_empid) AS emp_code,
-                   ISNULL(E.empname, '-') AS emp_name,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(ISNULL(E.manualempcode, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(PE.manualempcode, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(SE.empcode, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(PR.manualcode, ''))), ''),
+                       F.fk_empid
+                   ) AS emp_code,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(ISNULL(E.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(PE.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(SE.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(PR.empname, ''))), ''),
+                       F.fk_empid
+                   ) AS emp_name,
                    ISNULL(F.applicantName, '') AS applicant_name,
                    ISNULL(F.applicantAddress, '') AS address,
                    ISNULL(F.pension_amt, 0) AS pension_amt,
                    CONVERT(VARCHAR(10), F.deathDate, 103) AS death_dt,
-                   ISNULL(DP.description, '-') AS dept_name,
-                   ISNULL(DS.designation, '-') AS desg_name
+                   COALESCE(DP.description, DP2.description, '-') AS dept_name,
+                   COALESCE(DS.designation, DS2.designation, DS3.designation, '-') AS desg_name
             FROM PEN_FamilyPensioner_Details F
             LEFT JOIN PEN_Employee_Mst E ON F.fk_empid = E.pk_penempid
+            LEFT JOIN Pen_Emp_Details PE ON F.fk_empid = PE.pk_penemployeeid
+            LEFT JOIN SAL_Employee_Mst SE ON F.fk_empid = SE.pk_empid
+            LEFT JOIN PEN_PRANForm_Mst PR ON F.fk_empid = PR.fk_empid
             LEFT JOIN Department_Mst DP ON F.fk_deptid = DP.pk_deptid
+            LEFT JOIN Department_Mst DP2 ON COALESCE(E.fk_deptid, PE.fk_deptid, SE.fk_deptid) = DP2.pk_deptid
             LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+            LEFT JOIN SAL_Designation_Mst DS2 ON PE.fk_desgid = DS2.pk_desgid
+            LEFT JOIN SAL_Designation_Mst DS3 ON SE.fk_desgid = DS3.pk_desgid
             ORDER BY F.pk_familyappid DESC
+        """)
+
+    @staticmethod
+    def get_doc_categories():
+        return DB.fetch_all("""
+            SELECT pk_doccatid AS id, LTRIM(RTRIM(ISNULL(description, ''))) AS name
+            FROM SAL_EmployeeDocumentCategory_Mst
+            WHERE ISNULL(isactive, 1) = 1
+            ORDER BY pk_doccatid ASC
         """)
 
     @staticmethod
@@ -534,11 +575,25 @@ class PensionModel:
             p.append(emp_id)
         return DB.fetch_all(f"""
             SELECT D.pk_pendocid AS id, D.fk_penempid AS emp_id,
-                   ISNULL(E.empname, D.fk_penempid) AS emp_name,
-                   D.fk_doccatid AS doc_cat, ISNULL(D.filename, '') AS filename,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(ISNULL(E.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(PE.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(SE.empname, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(PR.empname, ''))), ''),
+                       D.fk_penempid
+                   ) AS emp_name,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(ISNULL(DC.description, ''))), ''),
+                       CAST(D.fk_doccatid AS VARCHAR(20))
+                   ) AS doc_cat,
+                   ISNULL(D.filename, '') AS filename,
                    CONVERT(VARCHAR(10), D.dated, 103) AS dt, ISNULL(D.isactive, 1) AS active
             FROM PEN_EmployeeDocument_Details D
             LEFT JOIN PEN_Employee_Mst E ON D.fk_penempid = E.pk_penempid
+            LEFT JOIN Pen_Emp_Details PE ON D.fk_penempid = PE.pk_penemployeeid
+            LEFT JOIN SAL_Employee_Mst SE ON D.fk_penempid = SE.pk_empid
+            LEFT JOIN PEN_PRANForm_Mst PR ON D.fk_penempid = PR.fk_empid
+            LEFT JOIN SAL_EmployeeDocumentCategory_Mst DC ON D.fk_doccatid = DC.pk_doccatid
             {where} ORDER BY D.pk_pendocid DESC
         """, p)
 
@@ -603,24 +658,57 @@ class PensionModel:
         return rows, int(total)
 
     @staticmethod
-    def get_pension_requests(approved=False, limit=30):
-        cond = "ISNULL(R.Status,'') IN ('Approved','A')" if approved else "ISNULL(R.Status,'') NOT IN ('Approved','A')"
+    def get_pension_requests(approved=False, approver_uid=None, limit=50):
+        status_code = 'A' if approved else 'P'
+        where = [
+            "NULLIF(LTRIM(RTRIM(ISNULL(P.Fk_ReqPenId, ''))), '') IS NOT NULL",
+            "UPPER(LTRIM(RTRIM(ISNULL(P.Reqstatus, 'P')))) = ?",
+        ]
+        params = [status_code]
+        if approver_uid:
+            where.append("P.fk_approverid = ?")
+            params.append(str(approver_uid))
+        w_sql = " AND ".join(where)
         return DB.fetch_all(f"""
-            SELECT TOP {int(limit)} R.Pk_id AS id, ISNULL(R.Emp_Code, R.fk_empid) AS emp_code,
-                   ISNULL(R.Name, '') AS emp_name, ISNULL(R.Designation, '-') AS desg_name,
+            SELECT TOP {int(limit)}
+                   P.Pk_PenSetid AS id,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(ISNULL(R.Emp_Code, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(D.EmployeeCode, ''))), ''),
+                       R.fk_empid,
+                       P.Fk_id
+                   ) AS emp_code,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(ISNULL(R.Name, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(D.EmployeeName, ''))), ''),
+                       '-'
+                   ) AS emp_name,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(ISNULL(DS.designation, ''))), ''),
+                       NULLIF(LTRIM(RTRIM(ISNULL(R.Designation, ''))), ''),
+                       '-'
+                   ) AS desg_name,
                    ISNULL(DP.description, '-') AS dept_name,
                    CONVERT(VARCHAR(10), D.dateofbirth, 103) AS dob,
                    CONVERT(VARCHAR(10), D.dateofjoining, 103) AS doj,
                    CONVERT(VARCHAR(10), D.dateofretirement, 103) AS dor,
-                   ISNULL(D.SendToEmpID, '') AS send_by,
-                   ISNULL(D.billtype, 'P') AS bill_type,
-                   ISNULL(R.Status, 'Pending') AS status_txt
-            FROM Pen_Pension_Request_Mst R
-            LEFT JOIN Pen_Pension_Request_Dtls D ON D.Fk_Id = R.Pk_id
+                   CASE
+                       WHEN NULLIF(LTRIM(RTRIM(ISNULL(SE.empname, ''))), '') IS NOT NULL
+                            THEN LTRIM(RTRIM(SE.empname)) + CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(SU.loginname, ''))), '') IS NOT NULL THEN ', ' + LTRIM(RTRIM(SU.loginname)) ELSE '' END
+                       ELSE COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(SU.loginname, ''))), ''), NULLIF(LTRIM(RTRIM(ISNULL(P.SendBy_empid, ''))), ''), '-')
+                   END AS send_by,
+                   UPPER(LTRIM(RTRIM(ISNULL(D.billtype, 'P')))) AS bill_type,
+                   ISNULL(P.Reqstatus, 'P') AS status_txt
+            FROM Pen_Pension_Response_Dtls P
+            LEFT JOIN Pen_Pension_Request_Dtls D ON P.Fk_ReqPenId = D.Pk_ReqPenId
+            LEFT JOIN Pen_Pension_Request_Mst R ON COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(D.Fk_Id, ''))), ''), P.Fk_id) = R.Pk_id
             LEFT JOIN Department_Mst DP ON D.fk_deptId = DP.pk_deptid
-            WHERE {cond}
-            ORDER BY R.ReqDate DESC, R.Pk_id DESC
-        """)
+            LEFT JOIN SAL_Designation_Mst DS ON D.fk_desgId = DS.pk_desgid
+            LEFT JOIN UM_Users_Mst SU ON P.SendBy_empid = SU.pk_userId
+            LEFT JOIN SAL_Employee_Mst SE ON SU.fk_empId = SE.pk_empid
+            WHERE {w_sql}
+            ORDER BY P.ReqDate DESC, P.Pk_PenSetid DESC
+        """, params)
 
     @staticmethod
     def get_gratuity_approval_cycle(emp_code='', bill_type=''):

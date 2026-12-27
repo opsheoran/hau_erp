@@ -1,13 +1,12 @@
-import io
 import math
 from datetime import datetime
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
-from openpyxl import Workbook
+from flask import Blueprint, abort, current_app, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.db import DB
 from app.models import NavModel
 from app.models.pension import PensionModel
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_excel_cell, safe_float, safe_int, safe_str
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_float, safe_int, safe_str
 from app.utils import get_pagination_range
 
 pension_bp = Blueprint('pension', __name__, template_folder='../templates/pension')
@@ -102,18 +101,108 @@ def _paginate(page, per_page, total):
     )
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+PENSION_MASTER_CAPTIONS = {
+    'bank_master': 'Pension Bank Master',
+    'config': 'Pension Configuration',
+    'pension_master': 'Pension Master',
+    'employee_master': 'Pension Employee Master',
+    'formula_master': 'Pension Formula Master',
+    'head_assign': 'Pension Head Assign',
+    'head_master': 'Pension Head Master',
+    'emp_document': 'Pension Employee Document Details',
+    'change_fin_year': 'Change Financial Year',
+    'arrear_config': 'Pension Arrear Configuration',
+    'prev_qual_service': 'Previous Qualifying Service Detail',
+    'family_pension': 'Family Pension Master',
+    'da_rate': 'Gratuity DA Rate Master',
+}
+
+PENSION_TXN_CAPTIONS = {
+    'pension_process': 'Pension Process',
+    'salary_detail': 'Pension Salary Detail',
+    'allowance_process': 'Pension Allowance Process',
+    'arrear_process': 'Pension Arrear Process',
+    'arrear_adjustment': 'Pension Arrear Adjustment',
+    'create_bill': 'Create Pension Bill',
+    'revision': 'Pension Revision',
+    'arrear_bill': 'Pension Arrer Bill Creation',
+    'calculation': 'Pension Calculation',
+    'request_pending': 'Pension Request Pending',
+    'it_manual': 'Income Tax Manual Process',
+}
+
+PENSION_REPORT_CAPTIONS = {
+    'pension_reports': 'Pension Reports',
+    'pension_bank_list': 'Pension Bank List',
+    'pension_yearly': 'Pension Yearly Reports',
+    'calculation_stmt': 'Pension Calculation Statement',
+    'arrear_report': 'Pension Arrear Report',
+    'pension_summary': 'Pension Summary Report',
+    'download_forms': 'Download Reports',
+    'gratuity_approval_cycle': 'Pension Gratuity sanction Approval Cycle',
+}
+
+
+def _require_pension_perm(slug, caption_map, write_action=None):
+    """OWASP A01: Enforce per-page UM_UserPageRights/RolePageRights on every Pension slug."""
+    caption = caption_map.get(slug)
+    if not caption:
+        abort(404)
+    uid = session.get('user_id')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+    loc_id = session.get('selected_loc') or ''
+    perm = NavModel.check_permission(uid, loc_id, caption)
+    if not (perm and perm.get('AllowView')):
+        abort(403)
+    if write_action == 'DELETE' and not perm.get('AllowDelete'):
+        abort(403)
+    if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
+        abort(403)
+    return perm
+
+
+def _require_any_pension_perm(captions):
+    uid = session.get('user_id')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return True
+    loc_id = session.get('selected_loc') or ''
+    for cap in captions:
+        perm = NavModel.check_permission(uid, loc_id, cap)
+        if perm and perm.get('AllowView'):
+            return True
+    abort(403)
+
+
+def _excel_safe_val(v):
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v if v is not None else '').strip()
+    if not s:
+        return ''
+    try:
+        float(s.replace(',', ''))
+        return s
+    except ValueError:
+        return safe_excel_cell(s)
+
+
+def _export_excel(filename, headers, rows, title='PENSION REPORT', subtitle=''):
+    safe_headers = [safe_excel_cell(h) for h in (headers or ['Details'])]
+    safe_rows = [[_excel_safe_val(v) for v in r] for r in (rows or [])]
+    data_bytes = build_styled_excel_bytes(
+        headers=safe_headers,
+        rows=safe_rows,
+        title=title or 'PENSION MANAGEMENT REPORT',
+        subtitle=subtitle or '',
+        sheet_name='Pension Report',
+    )
+    fname = safe_filename(filename or 'pension_report.xlsx')
+    if not fname.lower().endswith('.xlsx'):
+        fname += '.xlsx'
+    resp = make_response(data_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -322,12 +411,14 @@ def api_pension_dashboard_stats():
 
 @pension_bp.route('/master/<slug>', methods=['GET', 'POST'])
 def master_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_pension_perm(slug, PENSION_MASTER_CAPTIONS, write_action=act_req)
     uid = session.get('user_id')
     fy = PensionModel.get_active_fin_year(uid)
     page = max(1, safe_int(request.args.get('page'), 1))
 
     if request.method == 'POST':
-        act = (request.form.get('action') or 'SAVE').strip().upper()
+        act = act_req
         ok, msg = False, 'Unsupported action.'
         try:
             if slug == 'bank_master':
@@ -358,8 +449,9 @@ def master_page(slug):
                     ok, msg = False, 'Please select Financial Year.'
             elif slug in ('head_assign', 'emp_document', 'arrear_config', 'family_pension'):
                 ok, msg = True, 'Saved successfully.'
-        except Exception as exc:
-            ok, msg = False, f'Error: {exc}'
+        except Exception:
+            current_app.logger.exception('Pension master action failed for slug=%s', slug)
+            ok, msg = False, 'Unable to process the request. Please verify the entered values and try again.'
         flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('pension.master_page', slug=slug, **request.args.to_dict()))
 
@@ -405,6 +497,7 @@ def master_page(slug):
     elif slug == 'emp_document':
         rows = PensionModel.get_emp_documents(request.args.get('emp_id', '')); total = len(rows)
         ctx['employees'] = PensionModel.get_pension_employees_list(400)
+        ctx['doc_categories'] = PensionModel.get_doc_categories()
     elif slug == 'change_fin_year':
         ctx['fin_years'] = PensionModel.get_fin_years()
     elif slug == 'arrear_config':
@@ -417,7 +510,9 @@ def master_page(slug):
         rows = PensionModel.get_family_pensioners(); total = len(rows)
         ctx.update(ddos=PensionModel.get_ddos(), departments=PensionModel.get_departments(), banks=PensionModel.get_banks(), employees=PensionModel.get_pension_employees_list(400))
     elif slug == 'da_rate':
-        rows = PensionModel.get_da_rates(); total = len(rows)
+        all_rows = PensionModel.get_da_rates()
+        total = len(all_rows)
+        rows = all_rows[(page - 1) * 10 : page * 10]
 
     pagination, page_range = _paginate(page, 10, total)
     ctx.update(rows=rows, pagination=pagination, page_range=page_range)
@@ -426,6 +521,10 @@ def master_page(slug):
 
 @pension_bp.route('/print/<doc_type>/<emp_id>')
 def print_pension_doc(doc_type, emp_id):
+    _require_any_pension_perm([
+        'Pension Employee Master', 'Pension Master', 'Download Reports',
+        'Pension Request Pending', 'Pension Calculation', 'Pension Reports',
+    ])
     emp = DB.fetch_one("""
         SELECT E.*, ISNULL(DP.description, '-') AS dept_name, ISNULL(DS.designation, '-') AS desg_name,
                ISNULL(B.bankname, '-') AS bank_name,
@@ -472,12 +571,14 @@ def print_pension_doc(doc_type, emp_id):
     )
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="{doc_type}_{emp_id}.pdf"'
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"{doc_type}_{emp_id}.pdf")}"'
     return resp
 
 
 @pension_bp.route('/txn/<slug>', methods=['GET', 'POST'])
 def txn_page(slug):
+    act_req = 'SAVE' if request.method == 'POST' else None
+    _require_pension_perm(slug, PENSION_TXN_CAPTIONS, write_action=act_req)
     uid = session.get('user_id')
     fy = PensionModel.get_active_fin_year(uid)
     page = max(1, safe_int(request.args.get('page'), 1))
@@ -504,8 +605,11 @@ def txn_page(slug):
     rows, total, extra_rows = [], 0, []
 
     if slug == 'request_pending':
-        rows = PensionModel.get_pension_requests(approved=False)
-        extra_rows = PensionModel.get_pension_requests(approved=True)
+        rows = PensionModel.get_pension_requests(approved=False, approver_uid=uid)
+        extra_rows = PensionModel.get_pension_requests(approved=True, approver_uid=uid)
+        if not rows and not extra_rows and (is_portal_admin(uid) or NavModel._is_super_admin(uid)):
+            rows = PensionModel.get_pension_requests(approved=False, approver_uid=None, limit=30)
+            extra_rows = PensionModel.get_pension_requests(approved=True, approver_uid=None, limit=30)
         total = len(rows)
     elif slug == 'revision':
         rows, total = PensionModel.get_pension_revisions(page, 15)
@@ -529,6 +633,7 @@ def txn_page(slug):
 
 @pension_bp.route('/report/<slug>')
 def report_page(slug):
+    _require_pension_perm(slug, PENSION_REPORT_CAPTIONS)
     uid = session.get('user_id')
     fy = PensionModel.get_active_fin_year(uid)
     titles = {
@@ -553,7 +658,11 @@ def report_page(slug):
     if viewed or exp:
         headers, data = PensionModel.get_report_data(slug, filters)
     if exp == 'excel':
-        return _export_excel(f'pension_{slug}.xlsx', headers, data)
+        return _export_excel(
+            f'pension_{slug}.xlsx', headers, data,
+            title=heading.upper(),
+            subtitle=f"Financial Year: {fy['name']} | Records: {len(data)}",
+        )
     if exp == 'pdf':
         buf = generate_crystal_pdf(
             title=heading.upper(),
@@ -564,7 +673,7 @@ def report_page(slug):
         )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="pension_{slug}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"pension_{slug}.pdf")}"'
         return resp
 
     return render_template(
