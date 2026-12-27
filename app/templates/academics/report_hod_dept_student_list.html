@@ -6,15 +6,44 @@
         <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
         <table width="100%" class="form-table">
             <tr>
-                <td class="vtext">Department</td><td class="colon">:</td>
-                <td class="required">
-                    <select name="branch_id" class="textbox w-300">
+                <td class="vtext" width="16%">Department</td><td class="colon">:</td>
+                <td class="required" colspan="4">
+                    <select name="dept_id" id="ddlHodDept" class="textbox w-300" onchange="loadHodDeptCourses()" required>
                         <option value="">-- Select Department --</option>
-                        {% for b in lookups.branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+                        {% for d in lookups.departments %}
+                        <option value="{{ d.id }}" {% if filters.dept_id == d.id %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
                     </select> *
                 </td>
-                <td class="vtext">ALL</td><td class="colon">:</td>
-                <td><label><input type="checkbox" name="all_flag" value="1"> Include All Departments</label></td>
+            </tr>
+            <tr>
+                <td class="vtext" valign="top">Courses</td><td class="colon" valign="top">:</td>
+                <td colspan="4">
+                    <div style="margin-bottom:6px;">
+                        <label style="font-weight:bold; cursor:pointer;">
+                            <input type="checkbox" id="chkAllCourses" name="all_flag" value="1" onclick="toggleAllHodCourses(this)"> ALL
+                            (<span id="lblCourseCount">{{ lookups.courses|length }}</span>)
+                        </label>
+                    </div>
+                    <div id="hodCourseBox" style="max-height:260px; overflow-y:auto; border:1px solid #c8d6e5; padding:8px; background:#fff; display:grid; grid-template-columns:repeat(2, minmax(260px, 1fr)); gap:4px 12px;">
+                        {% for c in lookups.courses %}
+                        <label style="font-weight:normal; font-size:11px; cursor:pointer; display:flex; align-items:flex-start; gap:5px;">
+                            <input type="checkbox" class="hod-course-chk" name="course_ids[]" value="{{ c.id }}">
+                            <span>{{ c.name }}</span>
+                        </label>
+                        {% else %}
+                        <span style="color:#777; font-size:11px;">Select a Department to view department courses.</span>
+                        {% endfor %}
+                    </div>
+                </td>
+            </tr>
+            <tr>
+                <td class="vtext">Report Format</td><td class="colon">:</td>
+                <td colspan="4">
+                    <label style="margin-right:10px;"><input type="radio" name="rpt_format" value="1"> Word Format</label>
+                    <label style="margin-right:10px;"><input type="radio" name="rpt_format" value="2"> Excel Format</label>
+                    <label><input type="radio" name="rpt_format" value="3" checked> PDF Format</label>
+                </td>
             </tr>
             <tr>
                 <td></td>
@@ -26,4 +55,40 @@
         </table>
     </form>
 </div>
+<script>
+function toggleAllHodCourses(cb) {
+    document.querySelectorAll('.hod-course-chk').forEach(function(x) { x.checked = cb.checked; });
+}
+function loadHodDeptCourses() {
+    var deptId = document.getElementById('ddlHodDept').value;
+    var box = document.getElementById('hodCourseBox');
+    var lbl = document.getElementById('lblCourseCount');
+    document.getElementById('chkAllCourses').checked = false;
+    if (!deptId) {
+        box.innerHTML = '<span style="color:#777; font-size:11px;">Select a Department to view department courses.</span>';
+        lbl.textContent = '0';
+        return;
+    }
+    fetch('/academics/api/hod_dept_courses?dept_id=' + encodeURIComponent(deptId))
+        .then(function(r) { return r.json(); })
+        .then(function(items) {
+            box.textContent = '';
+            lbl.textContent = String((items || []).length);
+            (items || []).forEach(function(c) {
+                var lb = document.createElement('label');
+                lb.style.cssText = 'font-weight:normal; font-size:11px; cursor:pointer; display:flex; align-items:flex-start; gap:5px;';
+                var inp = document.createElement('input');
+                inp.type = 'checkbox';
+                inp.className = 'hod-course-chk';
+                inp.name = 'course_ids[]';
+                inp.value = c.id;
+                var sp = document.createElement('span');
+                sp.textContent = c.name || '';
+                lb.appendChild(inp);
+                lb.appendChild(sp);
+                box.appendChild(lb);
+            });
+        });
+}
+</script>
 {% endblock %}

@@ -1410,7 +1410,8 @@ def report_student_count_coursecode():
         )
     lookups = _base_lookups(filters)
     lookups['colleges'] = DB.fetch_all("SELECT pk_collegeid as id, collegename + ' (' + ISNULL(collegecode, '') + ')' as name FROM SMS_College_Mst ORDER BY collegename")
-    lookups['courses'] = DB.fetch_all("SELECT pk_courseid as id, ISNULL(coursecode,'') + ' - ' + ISNULL(coursename,'') as name FROM SMS_Course_Mst WHERE ISNULL(isobsolete,0)=0 ORDER BY coursecode")
+    # Courses load dynamically via /academics/api/report_courses when filters change (matches live — avoids dumping 3,878 rows on page load)
+    lookups['courses'] = []
     return render_template('academics/report_student_count_coursecode.html', lookups=lookups, filters=filters)
 
 
@@ -1700,52 +1701,138 @@ def report_student_back_course_list():
     return render_template('academics/report_student_back_course_list.html', lookups=_base_lookups(filters), filters=filters)
 
 
-# Tab 10: HOD Department Student List
+# Tab 10: HOD Department Student List (exact live parity: HR Department + Department Course Checkboxes)
+@academics_reports_bp.route('/api/hod_dept_courses')
+def api_hod_dept_courses():
+    dept_id = (request.args.get('dept_id') or '').strip()
+    if not dept_id:
+        return jsonify([])
+    user_id = session.get('user_id')
+    emp_id = (session.get('emp_id') or '').strip()
+    from app.security import is_portal_admin
+    if emp_id and not is_portal_admin(user_id):
+        allowed = [str(d['id']) for d in AcademicsModel.get_hod_department_context(emp_id).get('hr_departments', [])]
+        if allowed and dept_id not in allowed:
+            return jsonify([]), 403
+    rows = DB.fetch_all("""
+        SELECT pk_courseid as id,
+               LTRIM(RTRIM(ISNULL(coursecode, ''))) + ' || ' + LTRIM(RTRIM(ISNULL(coursename, '')))
+                 + ' (' + CAST(ISNULL(crhr_theory, 0) AS VARCHAR) + '+' + CAST(ISNULL(crhr_practical, 0) AS VARCHAR) + ')' as name
+        FROM SMS_Course_Mst
+        WHERE fk_DeptEmpid = ?
+        ORDER BY LTRIM(RTRIM(ISNULL(coursecode, ''))), pk_courseid
+    """, [dept_id])
+    return jsonify(rows)
+
+
 @academics_reports_bp.route('/report_hod_dept_student_list', methods=['GET', 'POST'])
 @permission_required('HOD Department Student List')
 def report_hod_dept_student_list():
+    user_id = session.get('user_id')
+    emp_id = (session.get('emp_id') or '').strip()
+    from app.security import is_portal_admin
+
+    hod_depts = []
+    if emp_id and not is_portal_admin(user_id):
+        hod_depts = AcademicsModel.get_hod_department_context(emp_id).get('hr_departments', [])
+
+    if hod_depts:
+        departments = [{'id': str(d['id']), 'name': (d['name'] or '').strip()} for d in hod_depts]
+    else:
+        departments = DB.fetch_all("""
+            SELECT pk_deptid as id, LTRIM(RTRIM(description)) as name
+            FROM Department_Mst
+            WHERE pk_deptid IN (SELECT DISTINCT fk_DeptEmpid FROM SMS_Course_Mst WHERE fk_DeptEmpid IS NOT NULL)
+            ORDER BY description
+        """)
+
+    allowed_dept_ids = {str(d['id']) for d in departments}
+    default_dept_id = departments[0]['id'] if len(departments) == 1 else ''
+    raw_dept_id = (request.values.get('dept_id') or '').strip()
+    if hod_depts and raw_dept_id and raw_dept_id not in allowed_dept_ids:
+        if request.method == 'POST':
+            from flask import abort
+            abort(403)
+        selected_dept_id = default_dept_id
+    else:
+        selected_dept_id = raw_dept_id or default_dept_id
+
+    dept_courses = []
+    if selected_dept_id:
+        dept_courses = DB.fetch_all("""
+            SELECT pk_courseid as id,
+                   LTRIM(RTRIM(ISNULL(coursecode, ''))) + ' || ' + LTRIM(RTRIM(ISNULL(coursename, '')))
+                     + ' (' + CAST(ISNULL(crhr_theory, 0) AS VARCHAR) + '+' + CAST(ISNULL(crhr_practical, 0) AS VARCHAR) + ')' as name
+            FROM SMS_Course_Mst
+            WHERE fk_DeptEmpid = ?
+            ORDER BY LTRIM(RTRIM(ISNULL(coursecode, ''))), pk_courseid
+        """, [selected_dept_id])
+
     filters = {
-        'branch_id': request.values.get('branch_id', type=int),
+        'dept_id': selected_dept_id,
         'all_flag': request.values.get('all_flag') in ('1', 'on', 'true'),
+        'course_ids': [int(x) for x in request.form.getlist('course_ids[]') if str(x).isdigit()],
+        'rpt_format': request.values.get('rpt_format', '3'),
     }
+
     if request.method == 'POST':
-        sql = """
-            SELECT TOP 1500
-                COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), ''), '-') AS AdmissionNo,
-                S.fullname,
-                ISNULL(S.fname, '') AS fname,
-                ISNULL(COL.collegename, '') AS collegename,
-                ISNULL(D.degreename, '') AS degreename,
-                ISNULL(B.Branchname, '-') AS Branchname,
-                ISNULL(SES.sessionname, '') AS sessionname
-            FROM SMS_Student_Mst S
-            LEFT JOIN SMS_College_Mst COL ON S.fk_collegeid = COL.pk_collegeid
-            LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
-            LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
-            LEFT JOIN SMS_AcademicSession_Mst SES ON S.fk_curr_session = SES.pk_sessionid
-            WHERE ISNULL(S.IsRegCancel, 0) = 0
-        """
-        params = []
-        if filters['branch_id'] and not filters['all_flag']:
-            sql += " AND S.fk_branchid = ?"
-            params.append(filters['branch_id'])
-        sql += " ORDER BY B.Branchname, S.fullname"
-        data = DB.fetch_all(sql, params)
-        m = _meta(filters)
-        rows = [[i, r['AdmissionNo'], r['fullname'], r['fname'], r['collegename'], r['degreename'], r['Branchname'], r['sessionname']] for i, r in enumerate(data, 1)]
+        dept_name = next((d['name'] for d in departments if str(d['id']) == str(selected_dept_id)), 'All')
+        selected_cids = filters['course_ids']
+        if not selected_cids and (filters['all_flag'] or selected_dept_id):
+            selected_cids = [c['id'] for c in dept_courses]
+
+        if not selected_cids:
+            data = []
+        else:
+            # Restrict to courses belonging to the authorized department
+            valid_cid_set = {c['id'] for c in dept_courses} if dept_courses else set(selected_cids)
+            safe_cids = [cid for cid in selected_cids if cid in valid_cid_set]
+            if not safe_cids:
+                data = []
+            else:
+                ph = ",".join(["?"] * len(safe_cids))
+                sql = f"""
+                    SELECT TOP 2000
+                        COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), ''), '-') AS AdmissionNo,
+                        S.fullname,
+                        ISNULL(S.fname, '') AS fname,
+                        ISNULL(COL.collegename, '') AS collegename,
+                        ISNULL(D.degreename, '') AS degreename,
+                        ISNULL(B.Branchname, '-') AS Branchname,
+                        LTRIM(RTRIM(ISNULL(C.coursecode, ''))) AS coursecode,
+                        ISNULL(SES.sessionname, '') AS sessionname
+                    FROM SMS_StuCourseAllocation SCA
+                    INNER JOIN SMS_Student_Mst S ON SCA.fk_sturegid = S.pk_sid
+                    INNER JOIN SMS_Course_Mst C ON SCA.fk_courseid = C.pk_courseid
+                    LEFT JOIN SMS_College_Mst COL ON S.fk_collegeid = COL.pk_collegeid
+                    LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
+                    LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
+                    LEFT JOIN SMS_AcademicSession_Mst SES ON SCA.fk_dgacasessionid = SES.pk_sessionid
+                    WHERE ISNULL(S.IsRegCancel, 0) = 0
+                      AND SCA.fk_courseid IN ({ph})
+                    ORDER BY SES.sessionorder DESC, C.coursecode, S.fullname
+                """
+                data = DB.fetch_all(sql, safe_cids)
+
+        rows = [
+            [i, r['AdmissionNo'], r['fullname'], r['fname'], r['collegename'], r['degreename'], r['Branchname'], r['coursecode'], r['sessionname']]
+            for i, r in enumerate(data, 1)
+        ]
         return export_academic_report(
             title='HOD DEPARTMENT STUDENT LIST REPORT',
-            subtitle=f"Department: {'All Departments' if filters['all_flag'] else m['Specialization']}",
-            filters_meta={'Department': 'All' if filters['all_flag'] else m['Specialization']},
-            headers=['S.No.', 'Adm/Enroll No.', 'Student Name', "Father's Name", 'College', 'Degree', 'Department', 'Session'],
+            subtitle=f"Department: {dept_name} | Selected Courses: {len(selected_cids)}",
+            filters_meta={'Department': dept_name, 'Courses': str(len(selected_cids))},
+            headers=['S.No.', 'Adm/Enroll No.', 'Student Name', "Father's Name", 'College', 'Degree', 'Specialization', 'Course Code', 'Session'],
             rows=rows,
-            rpt_format='3',
+            rpt_format=filters['rpt_format'],
             filename_base='HOD_Department_Student_List',
             landscape_mode=True,
-            col_width_ratios=[0.05, 0.12, 0.16, 0.14, 0.18, 0.14, 0.13, 0.08],
+            col_width_ratios=[0.04, 0.11, 0.15, 0.13, 0.16, 0.13, 0.11, 0.10, 0.07],
         )
+
     lookups = {
-        'branches': DB.fetch_all("SELECT Pk_BranchId as id, Branchname as name FROM SMS_BranchMst ORDER BY Branchname"),
+        'departments': departments,
+        'courses': dept_courses,
     }
     return render_template('academics/report_hod_dept_student_list.html', lookups=lookups, filters=filters)
 

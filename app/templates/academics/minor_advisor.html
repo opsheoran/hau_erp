@@ -364,7 +364,11 @@ function localLoadDegrees(collegeId, targetId) {
 
 function localLoadBranches(degreeId, targetId) {
     if (!degreeId || degreeId === '0') return;
-    fetch('/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches')
+    const colEl = document.getElementById('ddlCollege');
+    const colId = colEl ? colEl.value : '';
+    let url = '/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches';
+    if (colId && colId !== '0') url += '?college_id=' + encodeURIComponent(colId);
+    fetch(url)
         .then(res => res.json())
         .then(data => {
             const ddl = document.getElementById(targetId);
@@ -411,9 +415,9 @@ function editMinorAdvisor(sid) {
                             }
                             if (data.fk_degreeid) {
                                 let branchUrl = `/academics/api/degree/${encodeURIComponent(data.fk_degreeid)}/branches`;
-                                {% if user_dept %}
-                                branchUrl += `?dept_id={{ user_dept }}`;
-                                {% endif %}
+                                if (data.fk_collegeid) {
+                                    branchUrl += `?college_id=${encodeURIComponent(data.fk_collegeid)}`;
+                                }
                                 return fetch(branchUrl);
                             }
                             return null;

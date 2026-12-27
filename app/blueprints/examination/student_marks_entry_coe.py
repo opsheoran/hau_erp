@@ -42,7 +42,8 @@ def _get_coe_degrees(college_id):
 def _get_coe_branches(college_id, degree_id):
     if not college_id or not degree_id:
         return []
-    return DB.fetch_all("""
+    from app.models.academics import AcademicsModel
+    rows = DB.fetch_all("""
         SELECT DISTINCT B.Pk_BranchId as id, LTRIM(RTRIM(B.Branchname)) as name
         FROM SMS_CollegeDegreeBranchMap_Mst M
         INNER JOIN SMS_CollegeDegreeBranchMap_dtl D ON M.PK_Coldgbrid = D.fk_Coldgbrmapid
@@ -51,6 +52,7 @@ def _get_coe_branches(college_id, degree_id):
           AND NULLIF(LTRIM(RTRIM(ISNULL(B.Branchname, ''))), '') IS NOT NULL
         ORDER BY name
     """, [college_id, degree_id])
+    return AcademicsModel.filter_branches_for_current_user(rows)
 
 
 def _get_coe_exams(course_id, session_id, degree_id, exam_type='1'):

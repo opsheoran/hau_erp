@@ -200,8 +200,8 @@
                             <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="center">
                                 <td>{{ loop.index + ((pagination.page|default(1) - 1) * pagination.per_page|default(10)) }}</td>
                                 <td align="left">{{ s.fullname }} [ {{ s.enrollmentno }} ]</td>
-                                <td align="left">{{ degree_name }}</td>
-                                <td align="left">{{ session_name }}</td>
+                                <td align="left">{{ s.degreename or degree_name }}{% if s.Branchname %} [{{ s.Branchname }}]{% endif %}</td>
+                                <td align="left">{{ s.sessionname or session_name }}</td>
                                 <td align="left">{{ s.major_name or '-' }}</td>
                                 <td align="left">{{ s.minor_name or '-' }}</td>
                                 <td align="left">{{ s.supporting_name or '-' }}</td>
@@ -270,9 +270,9 @@ function editStudent(sid) {
                             }
                             if (data.fk_degreeid) {
                                 let branchUrl = `/academics/api/degree/${encodeURIComponent(data.fk_degreeid)}/branches`;
-                                {% if user_dept %}
-                                branchUrl += `?dept_id={{ user_dept }}`;
-                                {% endif %}
+                                if (data.fk_collegeid) {
+                                    branchUrl += `?college_id=${encodeURIComponent(data.fk_collegeid)}`;
+                                }
                                 return fetch(branchUrl);
                             }
                             return null;
@@ -323,7 +323,11 @@ function localLoadDegrees(collegeId, targetId) {
 
 function localLoadBranches(degreeId, targetId) {
     if (!degreeId || degreeId === '0') return;
-    fetch('/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches')
+    const colEl = document.getElementById('ddlCollege');
+    const colId = colEl ? colEl.value : '';
+    let url = '/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches';
+    if (colId && colId !== '0') url += '?college_id=' + encodeURIComponent(colId);
+    fetch(url)
         .then(res => res.json())
         .then(data => {
             const ddlFilter = document.getElementById(targetId);

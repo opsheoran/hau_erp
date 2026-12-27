@@ -360,7 +360,11 @@ function loadStudent(sid) {
                             });
                             ddlDegree.value = data.fk_degreeid || '0';
                         }
-                        if (data.fk_degreeid) return fetch('/academics/api/degree/' + encodeURIComponent(data.fk_degreeid) + '/branches');
+                        if (data.fk_degreeid) {
+                            let bUrl = '/academics/api/degree/' + encodeURIComponent(data.fk_degreeid) + '/branches';
+                            if (data.fk_collegeid) bUrl += '?college_id=' + encodeURIComponent(data.fk_collegeid);
+                            return fetch(bUrl);
+                        }
                         return null;
                     })
                     .then(r => r ? r.json() : null)
@@ -479,7 +483,12 @@ function localLoadBranches(degreeId, targetId) {
     setSelectZero(brSelect, '--Select Specialization--');
     if(!degreeId || degreeId === '0') return;
 
-    fetch('/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches')
+    const colEl = document.getElementById('ddlCollege') || document.querySelector('select[name="college_id"]');
+    const colId = colEl ? colEl.value : '';
+    let url = '/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches';
+    if (colId && colId !== '0') url += '?college_id=' + encodeURIComponent(colId);
+
+    fetch(url)
         .then(res => res.json())
         .then(data => {
             data.forEach(b => {

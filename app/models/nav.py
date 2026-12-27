@@ -227,13 +227,17 @@ class NavModel:
         if not page_caption:
             return None
         # Try to normalize menucaption in SQL by repeatedly collapsing double-spaces and tabs.
+    @staticmethod
+    def _get_webpages_by_caption(page_caption):
+        page_caption = NavModel._normalize_caption(page_caption)
+        if not page_caption:
+            return []
         sql = """
-            SELECT TOP 1 pk_webpageId, fk_moduleId, parentId,
+            SELECT pk_webpageId, fk_moduleId, parentId,
                 REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(menucaption)), CHAR(9), ' '), '  ', ' '), '  ', ' '), '  ', ' ') as PageName
             FROM UM_WebPage_Mst
             WHERE REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(menucaption)), CHAR(9), ' '), '  ', ' '), '  ', ' '), '  ', ' ') = ?
         """
-        # Prefer current module (if set) to avoid ambiguities for duplicate captions; fallback to global match.
         try:
             from flask import session
             current_mod_id = session.get('current_module_id')
@@ -241,12 +245,15 @@ class NavModel:
             current_mod_id = None
 
         if current_mod_id and str(current_mod_id).isdigit():
-            sql_mod = sql + " AND fk_moduleId = ? ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC"
-            row = DB.fetch_one(sql_mod, [page_caption, int(current_mod_id)])
-            if row:
-                return row
+            rows = DB.fetch_all(sql + " AND fk_moduleId = ? ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption, int(current_mod_id)])
+            if rows:
+                return rows
+        return DB.fetch_all(sql + " ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption])
 
-        return DB.fetch_one(sql + " ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption])
+    @staticmethod
+    def _get_webpage_by_caption(page_caption):
+        rows = NavModel._get_webpages_by_caption(page_caption)
+        return rows[0] if rows else None
 
     @staticmethod
     def get_assigned_locations(user_id):
@@ -534,24 +541,26 @@ class NavModel:
         if NavModel._is_super_admin(user_id):
             return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
 
-        page = NavModel._get_webpage_by_caption(page_caption)
-        if not page:
+        pages = NavModel._get_webpages_by_caption(page_caption)
+        if not pages:
             return None
-        page_id = str(page['pk_webpageId'])
+        page = pages[0]
+        page_ids = [str(p['pk_webpageId']) for p in pages]
+        pid_ph = ",".join(["?"] * len(page_ids))
 
-        # 1) Try user-specific rights for this location.
+        # 1) Try user-specific rights for this location (across any duplicate webpage IDs sharing the caption).
         query_user = f"""
-            SELECT TOP 1
-                {NavModel._truthy_sql('UP.AllowView')} as AllowView,
-                {NavModel._truthy_sql('UP.AllowAdd')} as AllowAdd,
-                {NavModel._truthy_sql('UP.AllowUpdate')} as AllowUpdate,
-                {NavModel._truthy_sql('UP.AllowDelete')} as AllowDelete
+            SELECT
+                MAX({NavModel._truthy_sql('UP.AllowView')}) as AllowView,
+                MAX({NavModel._truthy_sql('UP.AllowAdd')}) as AllowAdd,
+                MAX({NavModel._truthy_sql('UP.AllowUpdate')}) as AllowUpdate,
+                MAX({NavModel._truthy_sql('UP.AllowDelete')}) as AllowDelete
             FROM UM_UserPageRights UP
             INNER JOIN UM_UserModuleDetails UD ON UP.fk_usermoddetailId = UD.pk_usermoddetailId
-            WHERE UD.fk_userId = ? AND UD.fk_locid = ? AND UP.fk_webpageId = ?
+            WHERE UD.fk_userId = ? AND UD.fk_locid = ? AND UP.fk_webpageId IN ({pid_ph})
         """
-        user_perm = DB.fetch_one(query_user, [str(user_id), loc_id, page_id])
-        if user_perm:
+        user_perm = DB.fetch_one(query_user, [str(user_id), loc_id] + page_ids)
+        if user_perm and user_perm.get('AllowView') is not None:
             return user_perm
 
         # 1b) For global-access users OR when the page's module is assigned to this user at loc_id,
@@ -560,17 +569,17 @@ class NavModel:
         page_mod_id = str(page.get('fk_moduleId') or '')
         if NavModel._is_global_access_user(user_id) or (page_mod_id and page_mod_id in assigned_mod_ids):
             query_any_loc = f"""
-                SELECT TOP 1
-                    {NavModel._truthy_sql('UP.AllowView')} as AllowView,
-                    {NavModel._truthy_sql('UP.AllowAdd')} as AllowAdd,
-                    {NavModel._truthy_sql('UP.AllowUpdate')} as AllowUpdate,
-                    {NavModel._truthy_sql('UP.AllowDelete')} as AllowDelete
+                SELECT
+                    MAX({NavModel._truthy_sql('UP.AllowView')}) as AllowView,
+                    MAX({NavModel._truthy_sql('UP.AllowAdd')}) as AllowAdd,
+                    MAX({NavModel._truthy_sql('UP.AllowUpdate')}) as AllowUpdate,
+                    MAX({NavModel._truthy_sql('UP.AllowDelete')}) as AllowDelete
                 FROM UM_UserPageRights UP
                 INNER JOIN UM_UserModuleDetails UD ON UP.fk_usermoddetailId = UD.pk_usermoddetailId
-                WHERE UD.fk_userId = ? AND UP.fk_webpageId = ?
+                WHERE UD.fk_userId = ? AND UP.fk_webpageId IN ({pid_ph})
             """
-            any_loc_perm = DB.fetch_one(query_any_loc, [str(user_id), page_id])
-            if any_loc_perm:
+            any_loc_perm = DB.fetch_one(query_any_loc, [str(user_id)] + page_ids)
+            if any_loc_perm and any_loc_perm.get('AllowView') is not None:
                 return any_loc_perm
 
         # 2) Fallback to role-based rights (only if the page's module is assigned to this user at loc_id).
@@ -592,17 +601,17 @@ class NavModel:
 
                 for join_col in NavModel._support_join_target():
                     q = f"""
-                        SELECT TOP 1
-                            {allow_expr(schema.get('allow_view_col'))} as AllowView,
-                            {allow_expr(schema.get('allow_add_col'))} as AllowAdd,
-                            {allow_expr(schema.get('allow_update_col'))} as AllowUpdate,
-                            {allow_expr(schema.get('allow_delete_col'))} as AllowDelete
+                        SELECT
+                            MAX({allow_expr(schema.get('allow_view_col'))}) as AllowView,
+                            MAX({allow_expr(schema.get('allow_add_col'))}) as AllowAdd,
+                            MAX({allow_expr(schema.get('allow_update_col'))}) as AllowUpdate,
+                            MAX({allow_expr(schema.get('allow_delete_col'))}) as AllowDelete
                         FROM Support_Team_Page_Rights ST
                         INNER JOIN UM_WebPage_Mst W ON ST.[{schema['webpage_col']}] = W.[{join_col}]
-                        WHERE ST.[{schema['user_col']}] = ? AND W.pk_webpageId = ?
+                        WHERE ST.[{schema['user_col']}] = ? AND W.pk_webpageId IN ({pid_ph})
                     """
-                    st_perm = DB.fetch_one(q, [str(user_id), page_id])
-                    if st_perm:
+                    st_perm = DB.fetch_one(q, [str(user_id)] + page_ids)
+                    if st_perm and st_perm.get('AllowView') is not None:
                         return st_perm
             except Exception:
                 pass
@@ -620,9 +629,9 @@ class NavModel:
             FROM UM_RolePage_Rights RP
             INNER JOIN UM_RoleModule_Details RMD ON RP.fk_rolemodid = RMD.pk_rolemodid
             WHERE RMD.fk_roleId IN ({role_placeholders})
-              AND RP.fk_webpageId = ?
+              AND RP.fk_webpageId IN ({pid_ph})
         """
-        perm = DB.fetch_one(query_role, params + [page_id])
+        perm = DB.fetch_one(query_role, params + page_ids)
         if perm:
             return perm
 
@@ -639,17 +648,17 @@ class NavModel:
 
             for join_col in NavModel._support_join_target():
                 q = f"""
-                    SELECT TOP 1
-                        {allow_expr(schema.get('allow_view_col'))} as AllowView,
-                        {allow_expr(schema.get('allow_add_col'))} as AllowAdd,
-                        {allow_expr(schema.get('allow_update_col'))} as AllowUpdate,
-                        {allow_expr(schema.get('allow_delete_col'))} as AllowDelete
+                    SELECT
+                        MAX({allow_expr(schema.get('allow_view_col'))}) as AllowView,
+                        MAX({allow_expr(schema.get('allow_add_col'))}) as AllowAdd,
+                        MAX({allow_expr(schema.get('allow_update_col'))}) as AllowUpdate,
+                        MAX({allow_expr(schema.get('allow_delete_col'))}) as AllowDelete
                     FROM Support_Team_Page_Rights ST
                     INNER JOIN UM_WebPage_Mst W ON ST.[{schema['webpage_col']}] = W.[{join_col}]
-                    WHERE ST.[{schema['user_col']}] = ? AND W.pk_webpageId = ?
+                    WHERE ST.[{schema['user_col']}] = ? AND W.pk_webpageId IN ({pid_ph})
                 """
-                st_perm = DB.fetch_one(q, [str(user_id), page_id])
-                if st_perm:
+                st_perm = DB.fetch_one(q, [str(user_id)] + page_ids)
+                if st_perm and st_perm.get('AllowView') is not None:
                     return st_perm
         except Exception:
             pass

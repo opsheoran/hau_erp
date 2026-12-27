@@ -235,7 +235,11 @@ function ajaxLoadBranches(degreeId) {
     if (!brSelect) return;
     setOpt(brSelect, '0', '--Select Specialization--');
     if (!degreeId || degreeId === '0') return;
-    fetch(`/academics/api/degree/${encodeURIComponent(degreeId)}/branches`)
+    const colEl = document.querySelector('select[name="college_id"]');
+    const colId = colEl ? colEl.value : '';
+    let url = `/academics/api/degree/${encodeURIComponent(degreeId)}/branches`;
+    if (colId && colId !== '0') url += `?college_id=${encodeURIComponent(colId)}`;
+    fetch(url)
         .then(res => res.json())
         .then(data => {
             data.forEach(b => {

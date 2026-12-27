@@ -140,7 +140,7 @@ class CourseModel:
         query = f"""
             SELECT pk_papertitleid, papertitle, TitleCode, rptorder 
             FROM SMS_PaperTitle_Mst 
-            ORDER BY rptorder 
+            ORDER BY papertitle 
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query), total
@@ -696,7 +696,7 @@ class ClassificationModel:
         total = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_CourseType_Mst")
         query = f"""
             SELECT pk_coursetypeid as id, coursetype as name, * FROM SMS_CourseType_Mst
-            ORDER BY coursetype
+            ORDER BY ISNULL(CAST(coursetypeorderid AS INT), 999), coursetype
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
         return DB.fetch_all(query), total
@@ -3422,7 +3422,7 @@ class AcademicsModel:
         return DB.fetch_all(query, [college_id])
 
     @staticmethod
-    def get_college_degree_specializations(college_id, degree_id):
+    def get_college_degree_specializations(college_id, degree_id, scope_for_user=True):
         # Fetches specializations for a college-degree combination
         # Try primary mapping table first
         query = """
@@ -3441,7 +3441,8 @@ class AcademicsModel:
             SELECT DISTINCT B.Pk_BranchId as id, B.Branchname as name, B.fk_deptidDdo
             FROM SMS_BranchMst B
             INNER JOIN SMS_CollegeDegreeBranchMap_dtlnew D ON B.Pk_BranchId = D.branchid   
-            INNER JOIN SMS_CollegeDegreeBranchMap_Mst M ON D.fk_Coldgbrmapnewid = M.PK_Coldgbrid            WHERE M.fk_CollegeId = ? AND M.fk_Degreeid = ?
+            INNER JOIN SMS_CollegeDegreeBranchMap_Mst M ON D.fk_Coldgbrmapnewid = M.PK_Coldgbrid
+            WHERE M.fk_CollegeId = ? AND M.fk_Degreeid = ?
             ORDER BY B.Branchname
             """
             results = DB.fetch_all(query_new, [college_id, degree_id])
@@ -3449,14 +3450,16 @@ class AcademicsModel:
         if not results:
             # Fallback: Get branches that are actually assigned to students of this degree
             query_stu = """
-            SELECT DISTINCT B.Pk_BranchId as id, B.Branchname as name
+            SELECT DISTINCT B.Pk_BranchId as id, B.Branchname as name, B.fk_deptidDdo
             FROM SMS_BranchMst B
             INNER JOIN SMS_Student_Mst S ON B.Pk_BranchId = S.fk_branchid
             WHERE S.fk_collegeid = ? AND S.fk_degreeid = ?
             ORDER BY B.Branchname
             """
             results = DB.fetch_all(query_stu, [college_id, degree_id])
-            
+
+        if scope_for_user:
+            results = AcademicsModel.filter_branches_for_current_user(results)
         return results
 
     @staticmethod
@@ -3474,9 +3477,10 @@ class AcademicsModel:
         offset = (page - 1) * per_page
         total = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_BranchMst")
         query = f"""
-            SELECT B.*, F.faculty 
+            SELECT B.*, F.faculty, LTRIM(RTRIM(D.description)) AS dept_name
             FROM SMS_BranchMst B 
             LEFT JOIN SMS_Faculty_Mst F ON B.Fk_Faculty_id = F.pk_facultyid
+            LEFT JOIN Department_Mst D ON B.fk_deptidDdo = D.pk_deptid
             ORDER BY B.Branchname 
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """
@@ -3484,12 +3488,17 @@ class AcademicsModel:
 
     @staticmethod
     def save_branch(data):
+        dept_ddo = (data.get('fk_deptidDdo') or '').strip() or None
         if data.get('pk_id'):
-            return DB.execute("UPDATE SMS_BranchMst SET Branchname=?, alias=?, Branchname_hindi=?, Fk_Faculty_id=?, Isactive=?, Remarks=? WHERE Pk_BranchId=?",
-                            [data['branchname'], data['alias'], data['branchname_hindi'], data['faculty_id'], 1 if data.get('active') else 0, data['remarks'], data['pk_id']])  
+            return DB.execute(
+                "UPDATE SMS_BranchMst SET Branchname=?, alias=?, Branchname_hindi=?, Fk_Faculty_id=?, Isactive=?, Remarks=?, fk_deptidDdo=? WHERE Pk_BranchId=?",
+                [data['branchname'], data['alias'], data['branchname_hindi'], data['faculty_id'] or None, 1 if data.get('active') else 0, data['remarks'], dept_ddo, data['pk_id']]
+            )
         else:
-            return DB.execute("INSERT INTO SMS_BranchMst (Branchname, alias, Branchname_hindi, Fk_Faculty_id, Isactive, Remarks) VALUES (?, ?, ?, ?, ?, ?)",
-                            [data['branchname'], data['alias'], data['branchname_hindi'], data['faculty_id'], 1 if data.get('active') else 0, data['remarks']])
+            return DB.execute(
+                "INSERT INTO SMS_BranchMst (Branchname, alias, Branchname_hindi, Fk_Faculty_id, Isactive, Remarks, fk_deptidDdo) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [data['branchname'], data['alias'], data['branchname_hindi'], data['faculty_id'] or None, 1 if data.get('active') else 0, data['remarks'], dept_ddo]
+            )
 
     @staticmethod
     def get_mapping_details(map_id):
@@ -3728,8 +3737,8 @@ class AcademicsModel:
         return DB.fetch_all(query), total
 
     @staticmethod
-    def get_degree_branches(degree_id):
-        return DB.fetch_all("""
+    def get_degree_branches(degree_id, scope_for_user=True):
+        rows = DB.fetch_all("""
             SELECT DISTINCT B.Pk_BranchId as id, B.BranchName as name, B.fk_deptidDdo
             FROM SMS_BranchMst B
             INNER JOIN SMS_CollegeDegreeBranchMap_dtl D ON B.Pk_BranchId = D.fk_branchid
@@ -3737,18 +3746,24 @@ class AcademicsModel:
             WHERE M.fk_Degreeid = ?
             ORDER BY B.BranchName
         """, [degree_id])
+        if scope_for_user:
+            rows = AcademicsModel.filter_branches_for_current_user(rows)
+        return rows
 
     @staticmethod
-    def get_degree_departments(degree_id):
+    def get_degree_departments(degree_id, scope_for_user=True):
         query = """
-        SELECT DISTINCT B.Pk_BranchId as id, B.Branchname as name
+        SELECT DISTINCT B.Pk_BranchId as id, B.Branchname as name, B.fk_deptidDdo
         FROM SMS_CollegeDegreeBranchMap_dtl D
         INNER JOIN SMS_BranchMst B ON D.fk_BranchId = B.Pk_BranchId
         INNER JOIN SMS_CollegeDegreeBranchMap_Mst M ON D.fk_Coldgbrmapid = M.PK_Coldgbrid
         WHERE M.fk_Degreeid = ?
         ORDER BY B.Branchname
         """
-        return DB.fetch_all(query, [degree_id])
+        rows = DB.fetch_all(query, [degree_id])
+        if scope_for_user:
+            rows = AcademicsModel.filter_branches_for_current_user(rows)
+        return rows
 
     @staticmethod
     def save_employee_degree_mapping(data):
@@ -4630,15 +4645,14 @@ class AcademicsModel:
         return DB.fetch_all(sql, params)
 
     @staticmethod
-    def get_course_offer_master(filters):
-        return DB.fetch_one("""
-            SELECT Pk_courseallocid
-            FROM SMS_CourseAllocationSemesterwiseByHOD
-            WHERE fk_collegeid = ? AND fk_dgacasessionid = ? AND degreeid = ?
-              AND fk_semesterid = ? AND fk_exconfigid = ?
-              AND ISNULL(fk_specializationid, 0) = ?
-              AND Yearid = ?
-        """, [
+    def get_course_offer_master(filters, emp_id=None, hod_hr_dept_ids=None):
+        base_where = """
+            M.fk_collegeid = ? AND M.fk_dgacasessionid = ? AND M.degreeid = ?
+            AND M.fk_semesterid = ? AND M.fk_exconfigid = ?
+            AND ISNULL(M.fk_specializationid, 0) = ?
+            AND M.Yearid = ?
+        """
+        base_params = [
             filters.get('college_id'),
             filters.get('session_id'),
             filters.get('degree_id'),
@@ -4646,7 +4660,35 @@ class AcademicsModel:
             filters.get('exconfig_id'),
             filters.get('branch_id') or 0,
             filters.get('year_id')
-        ])
+        ]
+        # Priority 1: Exact HOD employee's offer row
+        if emp_id:
+            row = DB.fetch_one(f"""
+                SELECT TOP 1 M.Pk_courseallocid
+                FROM SMS_CourseAllocationSemesterwiseByHOD M
+                WHERE {base_where} AND M.fk_Empid = ?
+                ORDER BY M.Pk_courseallocid DESC
+            """, base_params + [emp_id])
+            if row:
+                return row
+        # Priority 2: Same HR department HOD's offer row (handles HOD rotation e.g. ES-379 -> ES-271)
+        if hod_hr_dept_ids:
+            ph = ",".join(["?"] * len(hod_hr_dept_ids))
+            row = DB.fetch_one(f"""
+                SELECT TOP 1 M.Pk_courseallocid
+                FROM SMS_CourseAllocationSemesterwiseByHOD M
+                INNER JOIN SAL_Employee_Mst E ON M.fk_Empid = E.pk_empid
+                WHERE {base_where} AND E.fk_deptid IN ({ph})
+                ORDER BY M.Pk_courseallocid DESC
+            """, base_params + list(hod_hr_dept_ids))
+            return row
+        # Unscoped fallback only for non-employee admin accounts
+        return DB.fetch_one(f"""
+            SELECT TOP 1 M.Pk_courseallocid
+            FROM SMS_CourseAllocationSemesterwiseByHOD M
+            WHERE {base_where}
+            ORDER BY M.Pk_courseallocid DESC
+        """, base_params)
 
     @staticmethod
     def get_course_offer_selected_course_ids(master_id):
@@ -4671,14 +4713,14 @@ class AcademicsModel:
         )
 
     @staticmethod
-    @staticmethod
     def get_hod_department_context(emp_id):
         dept_rows = DB.fetch_all("SELECT pk_deptid, description FROM Department_Mst WHERE Hod_Id = ?", [emp_id])
-        emp_row = DB.fetch_one("SELECT fk_deptid FROM SAL_Employee_Mst WHERE pk_empid = ?", [emp_id])
-        if emp_row and emp_row.get('fk_deptid'):
-            extra = DB.fetch_one("SELECT pk_deptid, description FROM Department_Mst WHERE pk_deptid = ?", [emp_row['fk_deptid']])
-            if extra:
-                dept_rows.append(extra)
+        if not dept_rows:
+            emp_row = DB.fetch_one("SELECT fk_deptid FROM SAL_Employee_Mst WHERE pk_empid = ?", [emp_id])
+            if emp_row and emp_row.get('fk_deptid'):
+                extra = DB.fetch_one("SELECT pk_deptid, description FROM Department_Mst WHERE pk_deptid = ?", [emp_row['fk_deptid']])
+                if extra:
+                    dept_rows.append(extra)
         seen = set()
         hr_depts = []
         for d in dept_rows:
@@ -4706,7 +4748,7 @@ class AcademicsModel:
             placeholders = ",".join(["?"] * len(hr_depts))
             hr_dept_ids = [d['id'] for d in hr_depts]
             branches = DB.fetch_all(
-                f"SELECT Pk_BranchId as id, Branchname as name, alias, fk_deptidDdo FROM SMS_BranchMst WHERE fk_deptidDdo IN ({placeholders})",
+                f"SELECT Pk_BranchId as id, Branchname as name, alias, fk_deptidDdo FROM SMS_BranchMst WHERE fk_deptidDdo IN ({placeholders}) AND ISNULL(Isactive, 1) = 1 ORDER BY Branchname",
                 hr_dept_ids
             )
         
@@ -4736,17 +4778,124 @@ class AcademicsModel:
         }
 
     @staticmethod
+    def get_user_specialization_scope(user_id=None, emp_id=None, force_hod_scope=False):
+        """
+        Return a set of allowed SMS_BranchMst.Pk_BranchId ints when the logged-in user
+        is a Department HOD whose specialization dropdowns should be restricted to their
+        department's mapped specializations (SMS_BranchMst.fk_deptidDdo -> Department_Mst.pk_deptid).
+        Returns None when unscoped (Portal Admin, Dean, Dean PGS, Registrar, COE, DSW, Director, or non-HOD).
+        """
+        from flask import has_request_context, session as flask_session, g
+        from app.security import is_portal_admin
+
+        if user_id is None or emp_id is None:
+            if not has_request_context():
+                return None
+            if user_id is None:
+                user_id = flask_session.get('user_id')
+            if emp_id is None:
+                emp_id = flask_session.get('emp_id')
+
+        emp_id = (str(emp_id or '')).strip()
+        if not emp_id or is_portal_admin(user_id):
+            return None
+
+        cache_key = f"_hod_spec_scope_{user_id}_{emp_id}_{int(bool(force_hod_scope))}"
+        if has_request_context() and hasattr(g, cache_key):
+            return getattr(g, cache_key)
+
+        def _store(val):
+            if has_request_context():
+                setattr(g, cache_key, val)
+            return val
+
+        hod_depts = DB.fetch_all(
+            "SELECT pk_deptid, LTRIM(RTRIM(ISNULL(description, ''))) AS description FROM Department_Mst WHERE Hod_Id = ?",
+            [emp_id]
+        )
+        if not hod_depts:
+            return _store(None)
+
+        if not force_hod_scope:
+            # College Deans, Dean PGS, Registrar, COE, DSW, Director of Research, Vice-Chancellor stay unscoped
+            is_col_dean = DB.fetch_scalar("SELECT COUNT(*) FROM SMS_College_Mst WHERE fk_deanid = ?", [emp_id])
+            if is_col_dean:
+                return _store(None)
+
+            exec_dept_kw = (
+                'dean office', 'dean, post graduate', 'associate dean', 'registrar',
+                'controller of exam', 'vice chancellor', 'director students welfare',
+                'directorate of research', 'college of '
+            )
+            for d in hod_depts:
+                dn = (d.get('description') or '').lower()
+                if any(k in dn for k in exec_dept_kw):
+                    return _store(None)
+
+            desg_row = DB.fetch_one("""
+                SELECT LTRIM(RTRIM(ISNULL(DES.designation, ''))) AS desg
+                FROM SAL_Employee_Mst E
+                LEFT JOIN SAL_Designation_Mst DES ON E.fk_desgid = DES.pk_desgid
+                WHERE E.pk_empid = ?
+            """, [emp_id])
+            desg = (desg_row.get('desg') if desg_row else '').lower()
+            if any(k in desg for k in ('dean', 'registrar', 'controller', 'vice chancellor', 'director of research', 'director students welfare')):
+                return _store(None)
+
+            # Also check if the user holds university/college-wide approval rights (e.g. Dean PGS / College Dean / Registrar)
+            if user_id and has_request_context():
+                loc_id = flask_session.get('selected_loc')
+                if loc_id:
+                    from app.models.nav import NavModel
+                    rights = NavModel.get_user_page_rights(user_id, loc_id) or []
+                    wide_caps = {
+                        'dean pgs approval', 'dean pgs approval (advisory committee)',
+                        'college dean approval', 'course allocation approval for ug/pg[by registrar]',
+                        'course allocation approval for ug/pg[by college dean]',
+                        'course allocation approval for pg [by deanpgs]',
+                    }
+                    for r in rights:
+                        if r.get('AllowView') and (r.get('PageName') or '').strip().lower() in wide_caps:
+                            return _store(None)
+
+        hod_dept_ids = [d['pk_deptid'] for d in hod_depts]
+        ph = ",".join(["?"] * len(hod_dept_ids))
+        br_rows = DB.fetch_all(
+            f"SELECT Pk_BranchId FROM SMS_BranchMst WHERE fk_deptidDdo IN ({ph}) AND ISNULL(Isactive, 1) = 1",
+            hod_dept_ids
+        )
+        if not br_rows:
+            return _store(None)
+        return _store({int(r['Pk_BranchId']) for r in br_rows if r.get('Pk_BranchId') is not None})
+
+    @staticmethod
+    def filter_branches_for_current_user(branches, force_hod_scope=False):
+        """Filter a list of branch dicts ({id/Pk_BranchId, name}) to the current HOD's mapped specializations."""
+        allowed_ids = AcademicsModel.get_user_specialization_scope(force_hod_scope=force_hod_scope)
+        if allowed_ids is None:
+            return branches
+        out = []
+        for b in (branches or []):
+            bid = b.get('id') if b.get('id') is not None else b.get('Pk_BranchId')
+            try:
+                if bid is not None and int(bid) in allowed_ids:
+                    out.append(b)
+            except (TypeError, ValueError):
+                continue
+        return out
+
+    @staticmethod
     def get_hod_departments(emp_id):
         ctx = AcademicsModel.get_hod_department_context(emp_id)
         return ctx.get('hr_departments', [])
 
 
     @staticmethod
-    def get_teaching_employees(dept_ids=None, term=None):
+    def get_teaching_employees(dept_ids=None, term=None, include_left=False, loc_id=None):
         cols = DB.fetch_all("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='SAL_Designation_Mst'")
         col_set = {c['COLUMN_NAME'].lower() for c in cols}
         join_desg = "LEFT JOIN SAL_Designation_Mst DESG ON E.fk_desgid = DESG.pk_desgid"
-        where = ["E.employeeleftstatus = 'N'"]
+        where = ["1=1"] if include_left else ["E.employeeleftstatus = 'N'"]
         params = []
         if 'isteaching' in col_set:
             where.append("ISNULL(DESG.isteaching, 0) = 1")
@@ -4754,6 +4903,9 @@ class AcademicsModel:
             placeholders = ",".join(["?"] * len(dept_ids))
             where.append(f"E.fk_deptid IN ({placeholders})")
             params.extend(dept_ids)
+        elif loc_id:
+            where.append("E.fk_locid = ?")
+            params.append(loc_id)
         if term:
             where.append("(E.empname LIKE ? OR E.empcode LIKE ?)")
             params.extend([f"%{term}%", f"%{term}%"])
@@ -4767,7 +4919,7 @@ class AcademicsModel:
         return DB.fetch_all(sql, params)
 
     @staticmethod
-    def save_course_offer_by_hod(filters, course_ids, user_id, emp_id):
+    def save_course_offer_by_hod(filters, course_ids, user_id, emp_id, hod_hr_dept_ids=None):
         conn = DB.get_connection()
         cursor = conn.cursor()
         try:
@@ -4778,7 +4930,7 @@ class AcademicsModel:
             """, [filters.get('degree_id'), filters.get('semester_id')])
             cycle_id = cycle['pk_degreecycleid'] if cycle else None
             branch_id = filters.get('branch_id') or 0
-            existing = AcademicsModel.get_course_offer_master(filters)
+            existing = AcademicsModel.get_course_offer_master(filters, emp_id=emp_id, hod_hr_dept_ids=hod_hr_dept_ids)
             if existing:
                 course_alloc_id = existing['Pk_courseallocid']
                 cursor.execute("""
@@ -4824,28 +4976,39 @@ class AcademicsModel:
             conn.close()
 
     @staticmethod
-    def get_courses_assigned_to_hod_offering(filters):
-        # Fetches courses offered by HOD for this Session, Degree, Semester, Exam Config
+    def get_courses_assigned_to_hod_offering(filters, emp_id=None, hod_hr_dept_ids=None):
+        # Fetches courses offered by HOD for this College, Session, Degree, Semester, Exam Config
         sql = """
-            SELECT C.pk_courseid, C.coursecode, C.coursename, 
+            SELECT DISTINCT C.pk_courseid, C.coursecode, C.coursename,
                    C.crhr_theory, C.crhr_practical
             FROM SMS_CourseAllocationSemesterwiseByHOD_Dtl DTL
             INNER JOIN SMS_CourseAllocationSemesterwiseByHOD MST ON DTL.fk_courseallocid = MST.Pk_courseallocid
             INNER JOIN SMS_Course_Mst C ON DTL.fk_courseid = C.pk_courseid
-            WHERE MST.fk_dgacasessionid = ? 
-              AND MST.degreeid = ? 
+            LEFT JOIN SAL_Employee_Mst E ON MST.fk_Empid = E.pk_empid
+            WHERE MST.fk_dgacasessionid = ?
+              AND MST.degreeid = ?
               AND MST.fk_semesterid = ?
               AND MST.fk_exconfigid = ?
         """
         params = [filters['session_id'], filters['degree_id'], filters['semester_id'], filters['exconfig_id']]
-        
+        if filters.get('college_id'):
+            sql += " AND MST.fk_collegeid = ?"
+            params.append(filters['college_id'])
+        if hod_hr_dept_ids:
+            ph = ",".join(["?"] * len(hod_hr_dept_ids))
+            sql += f" AND (E.fk_deptid IN ({ph}) OR C.fk_DeptEmpid IN ({ph}))"
+            params.extend(list(hod_hr_dept_ids) + list(hod_hr_dept_ids))
+        elif emp_id:
+            sql += " AND MST.fk_Empid = ?"
+            params.append(emp_id)
+
         type_tp = filters.get('coursetype')
         if type_tp == 'T':
             sql += " AND ISNULL(C.crhr_theory, 0) > 0"
         elif type_tp == 'P':
             sql += " AND ISNULL(C.crhr_practical, 0) > 0"
-            
-        sql += " ORDER BY C.coursecode COLLATE Latin1_General_BIN ASC"
+
+        sql += " ORDER BY C.coursecode ASC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -4985,25 +5148,34 @@ class AdvisoryModel:
         context['sessions'] = InfrastructureModel.get_sessions()
 
         # 2. Fetch User Dept for strict filtering (Teachers and HODs)
+        hod_dept_ids = []
         if user_id and level in ['TEACHER', 'HOD']:
             user_info = DB.fetch_one('''
-                SELECT E.fk_deptid
+                SELECT U.fk_empId, E.fk_deptid
                 FROM UM_Users_Mst U
                 JOIN SAL_Employee_Mst E ON U.fk_empId = E.pk_empid
                 WHERE U.pk_userId = ?''', [str(user_id)])
             if user_info:
-                context['user_dept'] = user_info.get('fk_deptid')
+                emp_id = user_info.get('fk_empId')
+                if emp_id:
+                    hod_rows = DB.fetch_all("SELECT pk_deptid FROM Department_Mst WHERE Hod_Id = ?", [emp_id])
+                    hod_dept_ids = [r['pk_deptid'] for r in hod_rows if r.get('pk_deptid')]
+                if not hod_dept_ids and user_info.get('fk_deptid'):
+                    hod_dept_ids = [user_info.get('fk_deptid')]
+                if hod_dept_ids:
+                    context['user_dept'] = hod_dept_ids[0]
 
         # 3. Fetch Allowed Colleges Based on Access Level
-        if context['user_dept'] and level in ['TEACHER', 'HOD']:
-            context['colleges'] = DB.fetch_all('''
+        if hod_dept_ids and level in ['TEACHER', 'HOD']:
+            ph_d = ",".join(["?"] * len(hod_dept_ids))
+            context['colleges'] = DB.fetch_all(f'''
                 SELECT DISTINCT C.pk_collegeid as id, C.collegename as name
                 FROM SMS_BranchMst B
                 JOIN SMS_CollegeDegreeBranchMap_dtl D ON B.Pk_BranchId = D.fk_BranchId
                 JOIN SMS_CollegeDegreeBranchMap_Mst M ON D.fk_Coldgbrmapid = M.PK_Coldgbrid
                 JOIN SMS_College_Mst C ON M.fk_CollegeId = C.pk_collegeid
-                WHERE B.fk_deptidDdo = ?
-            ''', [str(context['user_dept'])])
+                WHERE B.fk_deptidDdo IN ({ph_d})
+            ''', hod_dept_ids)
         elif loc_id and level == 'DEAN':
             context['colleges'] = DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename", [str(loc_id)])
 
@@ -5021,20 +5193,25 @@ class AdvisoryModel:
 
             # If still not selected, only default to the first one if there's exactly 1 college
             if not context['college_id'] and len(context['colleges']) == 1:
-                context['college_id'] = str(context['colleges'][0]['id'])        # 4. Fetch Degrees (Filtered by selected college)
+                context['college_id'] = str(context['colleges'][0]['id'])
+
+        # 4. Fetch Degrees (Filtered by selected college)
         if context['college_id']:
             context['degrees'] = AcademicsModel.get_college_pg_degrees(context['college_id'])
 
         # 5. Fetch Branches (Strictly filtered by Dept if HOD/Teacher)
         if context['college_id'] and context['degree_id'] and str(context['degree_id']) != '0':
-            branches = AcademicsModel.get_college_degree_specializations(context['college_id'], context['degree_id'])
-            if not branches:
-                branches = AcademicsModel.get_degree_branches(context['degree_id'])
+            all_branches = AcademicsModel.get_college_degree_specializations(context['college_id'], context['degree_id'], scope_for_user=False)
+            if not all_branches:
+                all_branches = AcademicsModel.get_degree_branches(context['degree_id'], scope_for_user=False)
             
-            context['all_branches'] = branches
+            context['all_branches'] = all_branches
             
-            if context['user_dept'] and level in ['TEACHER', 'HOD']:
-                branches = [b for b in branches if str(b.get('fk_deptidDdo')) == str(context['user_dept'])]
+            if hod_dept_ids and level in ['TEACHER', 'HOD']:
+                dept_set = {str(d) for d in hod_dept_ids}
+                branches = [b for b in all_branches if str(b.get('fk_deptidDdo')) in dept_set]
+            else:
+                branches = AcademicsModel.filter_branches_for_current_user(all_branches)
                 
             context['branches'] = branches
 
@@ -5181,8 +5358,10 @@ class AdvisoryModel:
 
     @staticmethod
     def get_students_for_advisory(filters, page=None, per_page=10):
-        query = """
-            SELECT S.pk_sid, S.fullname, S.AdmissionNo, S.enrollmentno, 
+        acm_join = "INNER JOIN" if filters.get('only_with_advisory') else "LEFT JOIN"
+        sd_join = "INNER JOIN" if filters.get('only_with_discipline') else "LEFT JOIN"
+        query = f"""
+            SELECT S.pk_sid, S.fullname, S.AdmissionNo, S.enrollmentno,
                    B_MST.Branchname, S.fk_branchid,
                    D.fk_empid as fk_advisorid, E.empname as advisor_name, M.pk_adcid,
                    B_MAJ.Branchname as major_name,
@@ -5190,13 +5369,16 @@ class AdvisoryModel:
                    B_SUP.Branchname as supporting_name,
                    CLG.collegename, DEG.degreename, SES.sessionname,
                    S.fk_collegeid, S.fk_adm_session, S.fk_degreeid,
-                   M.submitdate, M.approvalstatus, M.responsedate, M.responseremarks
+                   M.submitdate, M.approvalstatus, M.responsedate, M.responseremarks,
+                   ISNULL(SES.sessionorder, 0) as _sorder,
+                   ISNULL(M.pk_adcid, 0) as _adcid_ord,
+                   ISNULL(SD.pk_stuDesciplineDtlID, 0) as _sd_ord
             FROM SMS_Student_Mst S
             LEFT JOIN SMS_BranchMst B_MST ON S.fk_branchid = B_MST.Pk_BranchId
-            LEFT JOIN SMS_Advisory_Committee_Mst M ON S.pk_sid = M.fk_stid
+            {acm_join} SMS_Advisory_Committee_Mst M ON S.pk_sid = M.fk_stid
             LEFT JOIN SMS_Advisory_Committee_Dtl D ON M.pk_adcid = D.fk_adcid AND D.fk_statusid = 1
             LEFT JOIN SAL_Employee_Mst E ON D.fk_empid = E.pk_empid
-            LEFT JOIN SMS_stuDiscipline_dtl SD ON S.pk_sid = SD.fk_sturegid
+            {sd_join} SMS_stuDiscipline_dtl SD ON S.pk_sid = SD.fk_sturegid
             LEFT JOIN SMS_BranchMst B_MAJ ON SD.fk_desciplineidMajor = B_MAJ.Pk_BranchId
             LEFT JOIN SMS_BranchMst B_MIN ON SD.fk_desciplineidMinor = B_MIN.Pk_BranchId
             LEFT JOIN SMS_BranchMst B_SUP ON SD.fk_desciplineidSupporting = B_SUP.Pk_BranchId
@@ -5204,8 +5386,11 @@ class AdvisoryModel:
             LEFT JOIN SMS_Degree_Mst DEG ON S.fk_degreeid = DEG.pk_degreeid
             LEFT JOIN SMS_AcademicSession_Mst SES ON S.fk_adm_session = SES.pk_sessionid
             WHERE DEG.fk_degreetypeid IN (2, 4)
+              AND ISNULL(S.IsRegCancel, 0) = 0
         """
         params = []
+        if filters.get('only_active_degree'):
+            query += " AND ISNULL(S.isdgcompleted, 0) = 0"
         if filters.get('college_id') and str(filters['college_id']) != '0':
             query += " AND S.fk_collegeid = ?"
             params.append(filters['college_id'])
@@ -5221,6 +5406,11 @@ class AdvisoryModel:
         if filters.get('dept_id') and str(filters['dept_id']) != '0':
             query += " AND B_MST.fk_deptidDdo = ?"
             params.append(filters['dept_id'])
+        if filters.get('dept_ids'):
+            dids = list(filters['dept_ids'])
+            ph = ",".join(["?"] * len(dids))
+            query += f" AND B_MST.fk_deptidDdo IN ({ph})"
+            params.extend(dids)
         if filters.get('admission_no'):
             query += " AND (S.AdmissionNo LIKE ? OR S.enrollmentno LIKE ?)"
             params.extend([f"%{filters['admission_no']}%", f"%{filters['admission_no']}%"])
@@ -5231,17 +5421,20 @@ class AdvisoryModel:
             query += " AND D.fk_empid = ?"
             params.append(filters['major_advisor_emp_id'])
 
-        query += " ORDER BY S.fk_adm_session DESC, S.fullname"
+        if filters.get('only_with_discipline'):
+            order_clause = " ORDER BY ISNULL(SES.sessionorder, 0) DESC, ISNULL(SD.pk_stuDesciplineDtlID, 0) DESC, S.fullname"
+        else:
+            order_clause = " ORDER BY ISNULL(SES.sessionorder, 0) DESC, ISNULL(M.pk_adcid, 0) DESC, S.fullname"
+
         if page:
-            count_query = query.replace(" ORDER BY S.fk_adm_session DESC, S.fullname", "")
-            count_query = f"SELECT COUNT(*) FROM ({count_query}) as cnt"
+            count_query = f"SELECT COUNT(*) FROM ({query}) as cnt"
             total = DB.fetch_scalar(count_query, params)
-            
+
             offset = (page - 1) * per_page
-            paginated_query = query + f" OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY"
+            paginated_query = query + order_clause + f" OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY"
             return DB.fetch_all(paginated_query, params), total
-            
-        return DB.fetch_all(query, params)
+
+        return DB.fetch_all(query + order_clause, params)
 
     @staticmethod
     def delete_major_advisor(sid):
@@ -5818,6 +6011,7 @@ class AdvisoryModel:
             JOIN SMS_College_Mst CLG ON A.fk_colgid = CLG.pk_collegeid
             JOIN SMS_AcademicSession_Mst SES ON A.fk_sessionid = SES.pk_sessionid
             WHERE T.isug IN ('M', 'P')
+              AND ISNULL(S.IsRegCancel, 0) = 0
         '''
         params = []
         
@@ -5847,14 +6041,15 @@ class AdvisoryModel:
         elif role == 'dean_pgs':
             query += " AND A.college_deanapproval = 'A'"
 
+        order_sql = " ORDER BY ISNULL(SES.sessionorder, 0) DESC, A.pk_adcid DESC, S.fullname"
         if page:
             count_query = "SELECT COUNT(*) " + query[query.upper().find("FROM"):]
             total = DB.fetch_scalar(count_query, params)
             
-            query += f" ORDER BY S.fullname OFFSET {(page - 1) * per_page} ROWS FETCH NEXT {per_page} ROWS ONLY"
+            query += f"{order_sql} OFFSET {(page - 1) * per_page} ROWS FETCH NEXT {per_page} ROWS ONLY"
             return DB.fetch_all(query, params), total
         else:
-            query += " ORDER BY S.fullname"
+            query += order_sql
             return DB.fetch_all(query, params)
 
 class StudentModel:
@@ -9982,6 +10177,11 @@ class CourseAllocationModel:
         if filters.get('branch_id') and str(filters['branch_id']) not in ('0', '', 'None'):
             sql += " AND S.fk_branchid = ?"
             params.append(filters['branch_id'])
+        elif filters.get('hod_branch_ids'):
+            h_ids = list(filters['hod_branch_ids'])
+            ph = ",".join(["?"] * len(h_ids))
+            sql += f" AND S.fk_branchid IN ({ph})"
+            params.extend(h_ids)
         sql += " ORDER BY S.enrollmentno ASC"
         return DB.fetch_all(sql, params)
 
@@ -10118,6 +10318,11 @@ class CourseAllocationModel:
         if filters.get('branch_id') and str(filters['branch_id']) not in ('0', '', 'None'):
             sql += " AND S.fk_branchid = ?"
             params.append(filters['branch_id'])
+        elif filters.get('hod_branch_ids'):
+            h_ids = list(filters['hod_branch_ids'])
+            ph = ",".join(["?"] * len(h_ids))
+            sql += f" AND S.fk_branchid IN ({ph})"
+            params.extend(h_ids)
 
         sql += " ORDER BY name"
         return DB.fetch_all(sql, params)
@@ -10322,6 +10527,11 @@ class ResearchModel:
         if filters.get('branch_id') and str(filters['branch_id']) not in ('0', '', 'None'):
             sql += " AND S.fk_branchid = ?"
             params.append(filters['branch_id'])
+        elif filters.get('hod_branch_ids'):
+            h_ids = list(filters['hod_branch_ids'])
+            ph = ",".join(["?"] * len(h_ids))
+            sql += f" AND S.fk_branchid IN ({ph})"
+            params.extend(h_ids)
 
         sql += " ORDER BY S.enrollmentno ASC"
         students = DB.fetch_all(sql, params)
@@ -10625,6 +10835,11 @@ class ThesisModel:
         if filters.get('branch_id') and str(filters['branch_id']) not in ('0', '', 'None'):
             sql += " AND S.fk_branchid = ?"
             params.append(filters['branch_id'])
+        elif filters.get('hod_branch_ids'):
+            h_ids = list(filters['hod_branch_ids'])
+            ph = ",".join(["?"] * len(h_ids))
+            sql += f" AND S.fk_branchid IN ({ph})"
+            params.extend(h_ids)
 
         sql += " ORDER BY S.enrollmentno ASC"
         return DB.fetch_all(sql, params)
@@ -10814,11 +11029,17 @@ class IGradeModel:
             LEFT JOIN SMS_Degree_Mst D ON IG.fk_degreeid = D.pk_degreeid
             LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
             WHERE IG.fk_sessionid = ?
-              AND IG.fk_courseid IN (
-                SELECT DTL.fk_courseid 
+              AND ISNULL(S.IsRegCancel, 0) = 0
+              AND EXISTS (
+                SELECT 1
                 FROM SMS_TCourseAlloc_Dtl DTL
                 INNER JOIN SMS_TCourseAlloc_Mst MST ON DTL.fk_tcourseallocid = MST.pk_tcourseallocid
                 WHERE MST.fk_employeeid = (SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?)
+                  AND MST.fk_sessionid = IG.fk_sessionid
+                  AND MST.fk_collegeid = S.fk_collegeid
+                  AND MST.fk_degreeid = IG.fk_degreeid
+                  AND DTL.fk_courseid = IG.fk_courseid
+                  AND ISNULL(DTL.Isactive, 1) = 1
               )
         """
         params = [filters.get('session_id'), teacher_id]
@@ -10866,12 +11087,12 @@ class IGradeModel:
             INNER JOIN SMS_Semester_Mst SEM ON IG.fk_semesterid = SEM.pk_semesterid
             LEFT JOIN SMS_Degree_Mst D ON IG.fk_degreeid = D.pk_degreeid
             LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
-            WHERE IG.fk_sessionid = ? AND IG.Teach_approv = 'A'
+            WHERE IG.fk_sessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND IG.Teach_approv = 'A'
         """
         params = [filters.get('session_id')]
 
         if processed:
-            sql = sql.replace("WHERE IG.fk_sessionid = ? AND IG.Teach_approv = 'A'", "WHERE IG.fk_sessionid = ? AND IG.dean_approv IN ('A', 'R')")
+            sql = sql.replace("WHERE IG.fk_sessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND IG.Teach_approv = 'A'", "WHERE IG.fk_sessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND IG.dean_approv IN ('A', 'R')")
         else:
             sql += " AND IG.dean_approv IS NULL"
             

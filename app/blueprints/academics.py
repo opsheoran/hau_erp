@@ -360,6 +360,7 @@ def branch_master():
     per_page = 10
     branches, total = AcademicsModel.get_branches_paginated(page=page, per_page=per_page)
     faculties = AcademicsModel.get_faculties()
+    hr_departments = DB.fetch_all("SELECT pk_deptid as id, LTRIM(RTRIM(description)) as name FROM Department_Mst ORDER BY description")
     
     pagination = {
         'page': page,
@@ -375,6 +376,7 @@ def branch_master():
     return render_template('academics/branch_master.html', 
                            branches=branches, 
                            faculties=faculties,
+                           hr_departments=hr_departments,
                            pagination=pagination,
                            page_range=page_range)
 
@@ -2420,10 +2422,19 @@ def major_advisor():
     degree_id = request.args.get('degree_id')
     branch_id = request.args.get('branch_id')
     
-    # Filters for Bottom Grid
+    # Filters for Bottom Grid (scoped to HOD department for faculty logins, matching live)
+    emp_id = (session.get('emp_id') or '').strip()
+    from app.security import is_portal_admin
+    hod_dept_ids = []
+    hod_branch_ids = []
+    if emp_id and not is_portal_admin(user_id):
+        _dctx = AcademicsModel.get_hod_department_context(emp_id)
+        hod_dept_ids = [d['id'] for d in _dctx.get('hr_departments', [])]
+        hod_branch_ids = _dctx.get('branch_ids', [])
+
     page = request.args.get('page', 1, type=int)
     college_id_f = request.args.get('college_id_f', college_id)
-    session_id_f = request.args.get('session_id_f', session_id)
+    session_id_f = request.args.get('session_id_f')  # Auto-load all sessions in bottom grid (matching live 9 pages)
     degree_id_f = request.args.get('degree_id_f')
     branch_id_f = request.args.get('branch_id_f')
     admission_no_f = request.args.get('admission_no_f')
@@ -2431,40 +2442,46 @@ def major_advisor():
 
     students = []
     if college_id and session_id and degree_id:
-        filters = {
-            'college_id': college_id,
-            'session_id': session_id,
-            'degree_id': degree_id,
-            'branch_id': branch_id
-        }
-        students = DB.fetch_all(
+        stu_sql = (
             "SELECT pk_sid, fullname, AdmissionNo, enrollmentno FROM SMS_Student_Mst "
-            "WHERE fk_collegeid=? AND fk_adm_session=? AND fk_degreeid=? "
-            "AND (fk_branchid=? OR ?='') ORDER BY fullname",
-            [college_id, session_id, degree_id, branch_id or '', branch_id or '']
+            "WHERE fk_collegeid=? AND fk_adm_session=? AND fk_degreeid=? AND ISNULL(IsRegCancel, 0) = 0 "
         )
+        stu_params = [college_id, session_id, degree_id]
+        if branch_id and str(branch_id) != '0':
+            stu_sql += " AND fk_branchid=?"
+            stu_params.append(branch_id)
+        elif hod_branch_ids:
+            ph = ",".join(["?"] * len(hod_branch_ids))
+            stu_sql += f" AND fk_branchid IN ({ph})"
+            stu_params.extend(hod_branch_ids)
+        stu_sql += " ORDER BY fullname"
+        students = DB.fetch_all(stu_sql, stu_params)
 
-    # Bottom Grid Students
+    # Bottom Grid Students (only students with Advisory Committee records, scoped to HOD dept)
     filters_f = {
         'college_id': college_id_f,
         'session_id': session_id_f,
         'degree_id': degree_id_f,
         'branch_id': branch_id_f,
+        'dept_ids': hod_dept_ids if hod_dept_ids else None,
         'admission_no': admission_no_f,
-        'status': status_f
+        'status': status_f,
+        'only_with_advisory': True,
     }
     per_page = 10
     grid_students, total_f = AdvisoryModel.get_students_for_advisory(filters_f, page=page, per_page=per_page)
     
     import math
+    total_pages_f = math.ceil(total_f / per_page) if total_f else 1
     pagination = {
         'page': page,
         'per_page': per_page,
         'total': total_f,
-        'total_pages': math.ceil(total_f / per_page) if total_f else 1,
+        'total_pages': total_pages_f,
         'has_prev': page > 1,
-        'has_next': page < (math.ceil(total_f / per_page) if total_f else 1)
+        'has_next': page < total_pages_f
     }
+    page_range = get_pagination_range(page, total_pages_f)
 
     # For auto-filling the advisor dropdown if edited
     edit_sid = request.args.get('edit_sid')
@@ -2499,13 +2516,20 @@ def major_advisor():
             ORDER BY E.empname
         """)
 
+    _raw_br = AcademicsModel.get_college_degree_specializations(college_id, degree_id) if (college_id and degree_id) else []
+    _raw_br_f = AcademicsModel.get_college_degree_specializations(college_id_f, degree_id_f) if (college_id_f and degree_id_f) else []
+    if hod_branch_ids and AcademicsModel.get_user_specialization_scope() is not None:
+        _hb_set = set(hod_branch_ids)
+        _raw_br = [b for b in _raw_br if b.get('id') in _hb_set]
+        _raw_br_f = [b for b in _raw_br_f if b.get('id') in _hb_set]
+
     lookups = {
         'colleges': colleges,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_pg_degrees(college_id) if college_id else [],
-        'branches': AcademicsModel.get_college_degree_specializations(college_id, degree_id) if (college_id and degree_id) else [],
+        'branches': _raw_br,
         'degrees_f': AcademicsModel.get_college_pg_degrees(college_id_f) if college_id_f else [],
-        'branches_f': AcademicsModel.get_college_degree_specializations(college_id_f, degree_id_f) if (college_id_f and degree_id_f) else [],
+        'branches_f': _raw_br_f,
         'employees': employees
     }
     
@@ -2527,6 +2551,7 @@ def major_advisor():
                            students=clean_json_data(students),
                            grid_students=clean_json_data(grid_students),
                            pagination=pagination,
+                           page_range=page_range,
                            edit_advisor=edit_advisor,
                            edit_sid=edit_sid,
                            filters=active_filters)
@@ -2578,12 +2603,14 @@ def dean_pgs_approval():
 
     students = []
     total_students = 0
+    session_id_f = request.args.get('session_id_f')
     if college_id:
         filters = {
             'college_id': college_id,
-            'session_id': session_id,
+            'session_id': session_id_f,
             'degree_id': degree_id,
-            'branch_id': branch_id
+            'branch_id': branch_id,
+            'only_with_advisory': True,
         }
         students, total_students = AdvisoryModel.get_students_for_advisory(filters, page=page, per_page=per_page)
 
@@ -2765,7 +2792,9 @@ def inject_academic_menu():
     from app.models import NavModel as _NavModel
     _user_id = session.get('user_id')
     _is_super = _NavModel._is_super_admin(_user_id)
-    _all_rights = session.get('current_user_rights') or []
+    _all_rights = session.get('current_user_rights')
+    if not _all_rights:
+        _all_rights = _NavModel.get_user_page_rights(_user_id, session.get('selected_loc') or '')
     _allowed_norm = {' '.join(str(r.get('PageName') or '').strip().lower().split())
                      for r in _all_rights if r.get('AllowView')}
 
@@ -2937,12 +2966,21 @@ def dean_pgs_course_plan_approval():
 @academics_bp.route('/pg_mandates_submission', methods=['GET', 'POST'])
 @permission_required('PG Mandates Submission by HOD')
 def pg_mandates_submission():
+    user_id = session.get('user_id')
+    emp_id = (session.get('emp_id') or '').strip()
+    from app.security import is_portal_admin
+    hod_branch_ids = []
+    if emp_id and not is_portal_admin(user_id):
+        _dctx = AcademicsModel.get_hod_department_context(emp_id)
+        hod_branch_ids = _dctx.get('branch_ids', [])
+
     filters = {
         'college_id': request.args.get('college_id'),
         'session_id': request.args.get('session_id'),
         'degree_id': request.args.get('degree_id'),
         'semester_id': request.args.get('semester_id'),
-        'branch_id': request.args.get('branch_id')
+        'branch_id': request.args.get('branch_id'),
+        'hod_branch_ids': hod_branch_ids if hod_branch_ids else None,
     }
 
     if request.method == 'POST':
@@ -2966,6 +3004,9 @@ def pg_mandates_submission():
 
     # Use centralized AdvisoryModel lookups for correct discipline mapping (Int IDs)
     lookups = AdvisoryModel.get_advisory_lookups(filters['college_id'], filters['degree_id'])
+    if hod_branch_ids and lookups.get('branches') and AcademicsModel.get_user_specialization_scope() is not None:
+        _hb_set = set(hod_branch_ids)
+        lookups['branches'] = [b for b in lookups['branches'] if b.get('id') in _hb_set]
     
     # Override colleges based on location (campus) from session
     loc_id = session.get('selected_loc')
@@ -3385,7 +3426,16 @@ def hod_approval_advisory():
     per_page = 10
     
     grid_students, total = AdvisoryModel.get_advisory_approvals_list(filters, 'hod', page=page, per_page=per_page)
-    pagination = {'page': page, 'per_page': per_page, 'total': total, 'has_next': (page * per_page) < total}
+    total_pages = math.ceil(total / per_page) if total else 1
+    pagination = {
+        'page': page,
+        'per_page': per_page,
+        'total': total,
+        'total_pages': total_pages,
+        'has_prev': page > 1,
+        'has_next': page < total_pages,
+    }
+    page_range = get_pagination_range(page, total_pages)
     
     edit_student = None
     advisory_details = []
@@ -3417,6 +3467,7 @@ def hod_approval_advisory():
                            filters=filters, 
                            grid_students=clean_json_data(grid_students),
                            pagination=pagination,
+                           page_range=page_range,
                            edit_student=edit_student,
                            edit_adcid=edit_adcid,
                            advisory_details=advisory_details)
@@ -3860,6 +3911,7 @@ def course_offer_hod():
     emp_id = session.get('emp_id')
     dept_ctx = AcademicsModel.get_hod_department_context(emp_id) if emp_id else {'branch_ids': [], 'hr_departments': [], 'sms_dept_ids': []}
     hod_branch_ids = dept_ctx.get('branch_ids', [])
+    hod_hr_dept_ids = [d['id'] for d in dept_ctx.get('hr_departments', [])]
     sms_dept_ids = dept_ctx.get('sms_dept_ids', [])
     code_prefixes = dept_ctx.get('code_prefixes', [])
 
@@ -3875,7 +3927,7 @@ def course_offer_hod():
         }
         course_ids = request.form.getlist('course_ids[]')
         try:
-            AcademicsModel.save_course_offer_by_hod(filters, course_ids, user_id, emp_id)
+            AcademicsModel.save_course_offer_by_hod(filters, course_ids, user_id, emp_id, hod_hr_dept_ids=hod_hr_dept_ids)
             flash('Course offer updated successfully!', 'success')
         except Exception:
             flash('Error updating course offer.', 'danger')
@@ -3968,13 +4020,14 @@ def course_offer_hod():
                 c['display_name'] = f"{code},({th}+{pr}), /{name}"
                 courses.append(c)
 
-        master = AcademicsModel.get_course_offer_master(filters)
+        master = AcademicsModel.get_course_offer_master(filters, emp_id=emp_id, hod_hr_dept_ids=hod_hr_dept_ids)
         if master:
             selected_ids = set(AcademicsModel.get_course_offer_selected_course_ids(master['Pk_courseallocid']))
         else:
             # Auto-check ONLY the courses that are officially mapped to this semester in the syllabus
-            branch_filter = f" AND fk_branchid = {filters.get('branch_id')}" if filters.get('branch_id') else ""
-            default_courses = DB.fetch_all(f"SELECT fk_courseid FROM SMS_Course_Mst_Dtl WHERE fk_degreeid = ? AND fk_semesterid = ?{branch_filter}", [filters.get('degree_id'), filters.get('semester_id')])
+            branch_filter = " AND fk_branchid = ?" if filters.get('branch_id') else ""
+            b_params = [filters.get('degree_id'), filters.get('semester_id')] + ([filters.get('branch_id')] if filters.get('branch_id') else [])
+            default_courses = DB.fetch_all(f"SELECT fk_courseid FROM SMS_Course_Mst_Dtl WHERE fk_degreeid = ? AND fk_semesterid = ?{branch_filter}", b_params)
             selected_ids = set(c['fk_courseid'] for c in default_courses)
 
     return render_template('academics/course_offer_hod.html',
@@ -4038,13 +4091,17 @@ def teacher_course_assignment():
     if filters.get('coursetype') == '0':
         filters['coursetype'] = None
 
-    # Auto-select college based on employee location (if only one match)
-    if not filters['college_id'] and emp_id:
-        emp_loc = DB.fetch_one("SELECT fk_locid FROM SAL_Employee_Mst WHERE pk_empid = ?", [emp_id])
-        if emp_loc and emp_loc.get('fk_locid'):
-            colleges = DB.fetch_all("SELECT pk_collegeid as id FROM SMS_College_Mst WHERE fk_locid = ?", [emp_loc['fk_locid']])
-            if len(colleges) == 1:
-                filters['college_id'] = colleges[0]['id']
+    loc_id = session.get('selected_loc')
+    loc_colleges = DB.fetch_all("""
+        SELECT pk_collegeid as id,
+               CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                    ELSE LTRIM(RTRIM(collegename)) END as name
+        FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
+    """, [loc_id]) if loc_id else AcademicsModel.get_colleges_simple()
+
+    # Auto-select college based on active session location
+    if not filters['college_id'] and len(loc_colleges) == 1:
+        filters['college_id'] = loc_colleges[0]['id']
 
     # Auto-select current session by sessionorder
     if not filters['session_id']:
@@ -4053,19 +4110,19 @@ def teacher_course_assignment():
             filters['session_id'] = sess['pk_sessionid']
 
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': loc_colleges,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': [],
         'semesters': [],
         'years': AcademicsModel.get_degree_years(),
-        'employees': [],
+        'employees': AcademicsModel.get_teaching_employees(
+            None if include_all else hod_hr_dept_ids,
+            include_left=bool(hod_hr_dept_ids),
+            loc_id=None if include_all else loc_id,
+        ),
         'exam_configs': [],
         'batches': []
     }
-
-    # Only load teachers if a semester is selected as per user request
-    if filters['semester_id']:
-        lookups['employees'] = AcademicsModel.get_teaching_employees(None if include_all else hod_hr_dept_ids)
 
     if filters['college_id']:
         lookups['degrees'] = AcademicsModel.get_college_degrees(filters['college_id'])
@@ -4084,10 +4141,15 @@ def teacher_course_assignment():
     main_ids = set()
     if filters['degree_id'] and filters['semester_id'] and filters.get('coursetype'):
         sms_dept_ids = dept_ctx.get('sms_dept_ids', [])
-        # Revert to fetching available departmental courses for HOD
-        raw_courses = AcademicsModel.get_courses_offered_by_hod(
-            filters, filters.get('coursetype'), sms_dept_ids, code_prefixes
-        )
+        raw_courses = []
+        if filters.get('exconfig_id'):
+            raw_courses = AcademicsModel.get_courses_assigned_to_hod_offering(
+                filters, emp_id=emp_id, hod_hr_dept_ids=hod_hr_dept_ids
+            )
+        if not raw_courses:
+            raw_courses = AcademicsModel.get_courses_offered_by_hod(
+                filters, filters.get('coursetype'), sms_dept_ids, code_prefixes
+            )
         
         # Uniqueness and formatting
         seen = set()
@@ -4734,22 +4796,30 @@ def course_detail_report():
             if not data:
                 flash('No data found for selected filters', 'warning')
                 return redirect(url_for('academics.course_detail_report'))
-            df = pd.DataFrame(data)
-            mapping = {
-                'coursecode': 'Course Code', 'coursename': 'Course Name',
-                'crhr_theory': 'Cr Hr Theory', 'crhr_practical': 'Cr Hr Practical',
-                'total_crhr': 'Total Credits', 'coursetype': 'Course Type',
-                'dept_name': 'Department', 'degreename': 'Degree',
-                'semester_roman': 'Semester', 'compulsory': 'Compulsory',
-                'status': 'Status', 'session_from': 'Session From', 'session_upto': 'Session Upto',
-            }
-            df = df.rename(columns=mapping)
-            output = io.BytesIO()
-            with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-                df.to_excel(writer, index=False, sheet_name='CourseDetails')
-            output.seek(0)
-
-            response = make_response(output.getvalue())
+            from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+            from app.security import safe_excel_cell
+            col_spec = [
+                ('coursecode', 'Course Code'), ('coursename', 'Course Name'),
+                ('crhr_theory', 'Cr Hr Theory'), ('crhr_practical', 'Cr Hr Practical'),
+                ('total_crhr', 'Total Credits'), ('coursetype', 'Course Type'),
+                ('dept_name', 'Department'), ('degreename', 'Degree'),
+                ('semester_roman', 'Semester'), ('compulsory', 'Compulsory'),
+                ('status', 'Status'), ('session_from', 'Session From'), ('session_upto', 'Session Upto'),
+            ]
+            headers_xl = ['S.No.'] + [lbl for _, lbl in col_spec]
+            rows_xl = [
+                [i] + [safe_excel_cell(r.get(k, '')) for k, _ in col_spec]
+                for i, r in enumerate(data, 1)
+            ]
+            sub_txt = f"Session: {filter_names['session']} | Degree: {filter_names['degree']} | Year: {filter_names['year']} | Semester: {filter_names['semester']}"
+            raw_xl = build_styled_excel_bytes(
+                headers=headers_xl,
+                rows=rows_xl,
+                title='COURSE DETAIL REPORT',
+                subtitle=sub_txt,
+                sheet_name='CourseDetails',
+            )
+            response = make_response(raw_xl)
             response.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
             response.headers['Content-Disposition'] = 'attachment; filename=Course_Detail_Report.xlsx'
             return response
@@ -4850,30 +4920,39 @@ def get_degree_details_api(degree_id):
 
 @academics_bp.route('/api/degree/<int:degree_id>/branches')
 def get_degree_branches_api(degree_id):
-    branches = AcademicsModel.get_degree_branches(degree_id)
+    college_id = request.args.get('college_id', type=int)
+    if college_id:
+        branches = AcademicsModel.get_college_degree_specializations(college_id, degree_id, scope_for_user=False)
+        if not branches:
+            branches = AcademicsModel.get_degree_branches(degree_id, scope_for_user=False)
+        branches = AcademicsModel.filter_branches_for_current_user(branches)
+    else:
+        branches = AcademicsModel.get_degree_branches(degree_id)
     from app.utils import clean_json_data
     return jsonify(clean_json_data(branches))
 
 @academics_bp.route('/api/college/<int:college_id>/degree/<int:degree_id>/specializations')
 def get_college_degree_specializations_api(college_id, degree_id):
-    # Try the specific college-degree mapping first
-    branches = AcademicsModel.get_college_degree_specializations(college_id, degree_id)
+    # Try the specific college-degree mapping first (unscoped during fallback resolution)
+    branches = AcademicsModel.get_college_degree_specializations(college_id, degree_id, scope_for_user=False)
     if not branches:
         # Fallback to degree branches
-        branches = AcademicsModel.get_degree_branches(degree_id)
+        branches = AcademicsModel.get_degree_branches(degree_id, scope_for_user=False)
     if not branches:
         # Final fallback: return all branches to ensure the dropdown works
         from app.db import DB
-        branches = DB.fetch_all("SELECT Pk_BranchId as id, Branchname as name FROM SMS_BranchMst ORDER BY Branchname")
-        
+        branches = DB.fetch_all("SELECT Pk_BranchId as id, Branchname as name, fk_deptidDdo FROM SMS_BranchMst ORDER BY Branchname")
+    # Apply HOD department-to-specialization scoping after fallback resolution
+    branches = AcademicsModel.filter_branches_for_current_user(branches)
     from app.utils import clean_json_data
     return jsonify(clean_json_data(branches))
 
 @academics_bp.route('/api/college/<int:college_id>/degree/<int:degree_id>/branches')
 def get_college_degree_branches_api(college_id, degree_id):
-    branches = AcademicsModel.get_college_degree_specializations(college_id, degree_id)
+    branches = AcademicsModel.get_college_degree_specializations(college_id, degree_id, scope_for_user=False)
     if not branches:
-        branches = AcademicsModel.get_degree_branches(degree_id)
+        branches = AcademicsModel.get_degree_branches(degree_id, scope_for_user=False)
+    branches = AcademicsModel.filter_branches_for_current_user(branches or [])
     from app.utils import clean_json_data
     return jsonify(clean_json_data(branches or []))
 
@@ -4954,7 +5033,14 @@ def get_student_courses_by_category_api(sid):
 
 @academics_bp.route('/api/degree/<int:degree_id>/departments')
 def get_degree_departments_api(degree_id):
-    depts = AcademicsModel.get_degree_departments(degree_id)
+    college_id = request.args.get('college_id', type=int)
+    if college_id:
+        depts = AcademicsModel.get_college_degree_specializations(college_id, degree_id, scope_for_user=False)
+        if not depts:
+            depts = AcademicsModel.get_degree_departments(degree_id, scope_for_user=False)
+        depts = AcademicsModel.filter_branches_for_current_user(depts)
+    else:
+        depts = AcademicsModel.get_degree_departments(degree_id)
     from app.utils import clean_json_data
     return jsonify(clean_json_data(depts))
 
@@ -5073,24 +5159,33 @@ def minor_advisor():
     
     students = []
     total_students = 0
+    user_id = session.get('user_id')
+    emp_id = (session.get('emp_id') or '').strip()
+    from app.security import is_portal_admin
+    advisor_emp_filter = emp_id if (emp_id and not is_portal_admin(user_id)) else None
+    session_id_f = request.args.get('session_id_f')
     if college_id:
         filters = {
             'college_id': college_id,
-            'session_id': session_id,
+            'session_id': session_id_f,
             'degree_id': degree_id,
-            'branch_id': branch_id
+            'branch_id': branch_id,
+            'major_advisor_emp_id': advisor_emp_filter,
+            'only_with_advisory': True,
         }
         students, total_students = AdvisoryModel.get_students_for_advisory(filters, page=page, per_page=per_page)
 
     import math
+    total_pages_m = math.ceil(total_students / per_page) if total_students else 1
     pagination = {
         'page': page,
         'per_page': per_page,
         'total': total_students,
-        'total_pages': math.ceil(total_students / per_page) if total_students else 1,
+        'total_pages': total_pages_m,
         'has_prev': page > 1,
-        'has_next': page < (math.ceil(total_students / per_page) if total_students else 1)
+        'has_next': page < total_pages_m
     }
+    page_range = get_pagination_range(page, total_pages_m)
 
     lookups = {
         'colleges': colleges,
@@ -5112,6 +5207,7 @@ def minor_advisor():
                            students=clean_json_data(students),
                            grid_students=clean_json_data(students),
                            pagination=pagination,
+                           page_range=page_range,
                            filters=active_filters)
 @academics_bp.route('/minor_advisor_report/<int:sid>')
 @permission_required('Member of Minor and supporting')
@@ -5289,30 +5385,50 @@ def specialization_assignment():
 
     students = []
     total_students = 0
+    user_id = session.get('user_id')
+    emp_id = (session.get('emp_id') or '').strip()
+    from app.security import is_portal_admin
+    hod_dept_ids = []
+    hod_branch_ids = []
+    if emp_id and not is_portal_admin(user_id):
+        _dctx = AcademicsModel.get_hod_department_context(emp_id)
+        hod_dept_ids = [d['id'] for d in _dctx.get('hr_departments', [])]
+        hod_branch_ids = _dctx.get('branch_ids', [])
+
+    session_id_f = request.args.get('session_id_f')
     if college_id:
         filters = {
             'college_id': college_id,
-            'session_id': session_id,
+            'session_id': session_id_f,
             'degree_id': degree_id,
-            'branch_id': branch_id
+            'branch_id': branch_id,
+            'dept_ids': hod_dept_ids if hod_dept_ids else None,
+            'only_with_discipline': True,
         }
         students, total_students = AdvisoryModel.get_students_for_advisory(filters, page=page, per_page=per_page)
 
     import math
+    total_pages_s = math.ceil(total_students / per_page) if total_students else 1
     pagination = {
         'page': page,
         'per_page': per_page,
         'total': total_students,
-        'total_pages': math.ceil(total_students / per_page) if total_students else 1,
+        'total_pages': total_pages_s,
         'has_prev': page > 1,
-        'has_next': page < (math.ceil(total_students / per_page) if total_students else 1)
+        'has_next': page < total_pages_s
     }
+    page_range = get_pagination_range(page, total_pages_s)
+
+    _sp_branches = AcademicsModel.get_college_degree_specializations(college_id, degree_id) if (college_id and degree_id and str(degree_id) != '0') else []
+    if hod_branch_ids and AcademicsModel.get_user_specialization_scope() is not None:
+        _hb_set = set(hod_branch_ids)
+        _sp_branches = [b for b in _sp_branches if b.get('id') in _hb_set]
 
     lookups = {
         'colleges': colleges,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_pg_degrees(college_id) if college_id else [],
-        'branches': AcademicsModel.get_college_degree_specializations(college_id, degree_id) if (college_id and degree_id and str(degree_id) != '0') else [],
+        'branches': _sp_branches,
         'all_branches': AcademicsModel.get_branches()
     }
 
@@ -5337,6 +5453,7 @@ def specialization_assignment():
                            lookups=lookups,
                            students=clean_json_data(students),
                            pagination=pagination,
+                           page_range=page_range,
                            filters=active_filters,
                            degree_name=degree_name,
                            session_name=session_name)

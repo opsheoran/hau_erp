@@ -305,6 +305,23 @@ def academic_counselling_meeting():
                            page_range=page_range,
                            search_term=search_term)
 
+def _get_loc_colleges():
+    """Return colleges scoped to the user's active session location (matches live location scoping)."""
+    loc_id = session.get('selected_loc')
+    if loc_id:
+        rows = DB.fetch_all("""
+            SELECT pk_collegeid as id,
+                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                        ELSE LTRIM(RTRIM(collegename)) END as name
+            FROM SMS_College_Mst
+            WHERE fk_locid = ?
+            ORDER BY collegename
+        """, [loc_id])
+        if rows:
+            return rows
+    return AcademicsModel.get_colleges_simple()
+
+
 @academics_mgmt_bp.route('/previous_paper_uploads', methods=['GET', 'POST'])
 @permission_required('Previous Question Paper Uploads')
 def previous_paper_uploads():
@@ -314,6 +331,25 @@ def previous_paper_uploads():
         if file and file.filename:
             import os
             from werkzeug.utils import secure_filename
+            ext = os.path.splitext(file.filename)[1].lower()
+            if ext != '.pdf':
+                flash('Only PDF files are allowed.', 'danger')
+                return redirect(url_for('academics_mgmt.previous_paper_uploads', **request.args))
+            try:
+                file.stream.seek(0, os.SEEK_END)
+                size = file.stream.tell()
+                file.stream.seek(0)
+                head = file.stream.read(5)
+                file.stream.seek(0)
+            except Exception:
+                size, head = None, b''
+            if size is not None and size > 2 * 1024 * 1024:
+                flash('File should not be more than 2MB.', 'danger')
+                return redirect(url_for('academics_mgmt.previous_paper_uploads', **request.args))
+            if not head.startswith(b'%PDF-'):
+                flash('Uploaded file is not a valid PDF document.', 'danger')
+                return redirect(url_for('academics_mgmt.previous_paper_uploads', **request.args))
+
             filename = secure_filename(file.filename)
             upload_path = os.path.join('app', 'static', 'uploads', 'papers')
             if not os.path.exists(upload_path):
@@ -340,7 +376,7 @@ def previous_paper_uploads():
         items = PaperUploadModel.get_uploaded_papers(filters)
 
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': _get_loc_colleges(),
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
         'semesters': InfrastructureModel.get_all_semesters(),
@@ -384,7 +420,7 @@ def sms_and_mail():
         students = MessagingModel.get_students_for_messaging(filters)
 
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': _get_loc_colleges(),
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
         'semesters': InfrastructureModel.get_all_semesters(),
@@ -420,7 +456,7 @@ def student_extension():
         students = StudentExtensionModel.get_students_for_extension(filters)
 
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': _get_loc_colleges(),
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
         'semesters': InfrastructureModel.get_all_semesters(),
@@ -484,7 +520,7 @@ def student_transfer_details():
             sessions = {s['id']: s['name'] for s in InfrastructureModel.get_sessions()}
             degrees = {d['id']: d['name'] for d in (AcademicsModel.get_college_all_degrees(filters['college_id']) if filters.get('college_id') else [])}
             semesters = {s['id']: s['name'] for s in InfrastructureModel.get_all_semesters()}
-            branches = {b['id']: b['name'] for b in (AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id']) if (filters.get('college_id') and filters.get('degree_id')) else [])}
+            branches = {b['id']: b['name'] for b in (AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id'], scope_for_user=False) if (filters.get('college_id') and filters.get('degree_id')) else [])}
 
             hdr = {
                 'college': colleges.get(filters.get('college_id')),
@@ -497,23 +533,28 @@ def student_transfer_details():
             now_str = datetime.now().strftime('%d/%m/%Y %H:%M:%S')
 
             if rpt_format == '2':  # Excel
-                import pandas as pd
-                df = pd.DataFrame(data)
-                # Keep only user-facing columns
-                keep = ['fullname', 'AdmissionNo', 'enrollmentno', 'semester_roman', 'department_name']
-                cols = [c for c in keep if c in df.columns]
-                df = df[cols].rename(columns={
-                    'fullname': 'Student Name',
-                    'AdmissionNo': 'Admission No.',
-                    'enrollmentno': 'Enrollment No.',
-                    'semester_roman': 'Class',
-                    'department_name': 'Department',
-                })
-                output = io.BytesIO()
-                with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-                    df.to_excel(writer, index=False, sheet_name='Students')
-                output.seek(0)
-                resp = make_response(output.getvalue())
+                from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+                from app.security import safe_excel_cell
+                headers_xl = ['S.No.', 'Student Name', 'Admission No.', 'Enrollment No.', 'Class', 'Department']
+                rows_xl = [
+                    [
+                        i,
+                        safe_excel_cell(r.get('fullname', '')),
+                        safe_excel_cell(r.get('AdmissionNo', '')),
+                        safe_excel_cell(r.get('enrollmentno', '')),
+                        safe_excel_cell(r.get('semester_roman', '')),
+                        safe_excel_cell(r.get('department_name', '')),
+                    ]
+                    for i, r in enumerate(data, 1)
+                ]
+                raw_xl = build_styled_excel_bytes(
+                    headers=headers_xl,
+                    rows=rows_xl,
+                    title='STUDENT TRANSFER DETAILS REPORT',
+                    subtitle=f"Generated: {now_str} | Total Students: {len(rows_xl)}",
+                    sheet_name='Students',
+                )
+                resp = make_response(raw_xl)
                 resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                 resp.headers['Content-Disposition'] = 'attachment; filename=Student_Transfer_Details.xlsx'
                 return resp
@@ -600,7 +641,7 @@ def student_lookup():
     return jsonify(clean_json_data(row if row else {}))
 
 @academics_mgmt_bp.route('/registration_cancel', methods=['GET', 'POST'])
-@permission_required('Student Registration Cancel')
+@permission_required('Registration Cancel')
 def registration_cancel():
     if request.method == 'POST':
         action = (request.form.get('action') or '').upper()
@@ -793,7 +834,7 @@ def extension_management():
         courses = ExtensionManagementModel.get_courses(filters)
 
     lookups = {
-        'colleges': AcademicsModel.get_colleges_simple(),
+        'colleges': _get_loc_colleges(),
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': AcademicsModel.get_college_all_degrees(filters['college_id']) if filters['college_id'] else [],
         'branches': AcademicsModel.get_college_degree_specializations(filters['college_id'], filters['degree_id']) if (filters['college_id'] and filters['degree_id']) else [],

@@ -6,8 +6,8 @@ and university logo (app/static/images/logo.png).
 import io
 from html import escape as html_escape
 from flask import make_response
-import pandas as pd
 from app.report_engine import generate_crystal_pdf
+from app.security import safe_excel_cell, safe_filename
 
 
 def export_academic_report(
@@ -32,17 +32,23 @@ def export_academic_report(
     safe_rows = [[str(c if c is not None else '') for c in r] for r in (rows or [])]
 
     if fmt == '2':
-        df_rows = [dict(zip(headers, r)) for r in safe_rows]
+        from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+        meta_parts = [f"{k}: {v}" for k, v in (filters_meta or {}).items() if v]
+        sub_text = " | ".join([p for p in [subtitle] + meta_parts if p]) or "Admission & Academics Report"
+        ex_rows = [[safe_excel_cell(c) for c in r] for r in safe_rows]
         if totals_row:
-            df_rows.append(dict(zip(headers, [str(c if c is not None else '') for c in totals_row])))
-        df = pd.DataFrame(df_rows, columns=headers)
-        output = io.BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            df.to_excel(writer, index=False, sheet_name='Report')
-        output.seek(0)
-        resp = make_response(output.getvalue())
+            ex_rows.append([safe_excel_cell(c if c is not None else '') for c in totals_row])
+        raw_bytes = build_styled_excel_bytes(
+            headers=[safe_excel_cell(h) for h in headers],
+            rows=ex_rows,
+            title=str(title or 'ACADEMIC REPORT').upper(),
+            subtitle=sub_text,
+            sheet_name='Report',
+        )
+        fname = safe_filename(filename_base, ext='.xlsx')
+        resp = make_response(raw_bytes)
         resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        resp.headers['Content-Disposition'] = f'attachment; filename={filename_base}.xlsx'
+        resp.headers['Content-Disposition'] = f'attachment; filename={fname}'
         return resp
 
     if fmt == '1':

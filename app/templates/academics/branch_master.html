@@ -50,11 +50,21 @@
             <tr>
                 <td class="vtext">Faculty</td>
                 <td class="colon">:</td>
-                <td colspan="4">
+                <td>
                     <select name="faculty_id" id="b_faculty" class="dropdown w-250">
                         <option value="">--Select--</option>
                         {% for f in faculties %}
                         <option value="{{ f.pk_facultyid }}">{{ f.faculty }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td class="vtext">HR Department</td>
+                <td class="colon">:</td>
+                <td>
+                    <select name="fk_deptidDdo" id="b_hr_dept" class="dropdown w-250">
+                        <option value="">--Select Department--</option>
+                        {% for d in hr_departments %}
+                        <option value="{{ d.id }}">{{ d.name }}</option>
                         {% endfor %}
                     </select>
                 </td>
@@ -98,9 +108,10 @@
                     <thead>
                         <tr class="header-style">
                             <th width="6%">S.No.</th>
-                            <th width="44%">Faculty</th>
-                            <th width="20%">Alias</th>
-                            <th width="20%">Active</th>
+                            <th width="30%">Department / Specialization</th>
+                            <th width="28%">Mapped HR Department</th>
+                            <th width="14%">Alias</th>
+                            <th width="12%">Active</th>
                             <th width="5%">EDIT</th>
                             <th width="5%">DELETE</th>
                         </tr>
@@ -110,6 +121,7 @@
                         <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}" align="left">
                             <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
                             <td>{{ b.Branchname }}</td>
+                            <td>{{ b.dept_name or '' }}</td>
                             <td>{{ b.alias or '' }}</td>
                             <td>{{ 'Active' if b.Isactive else 'InActive' }}</td>
                             <td align="center">
@@ -146,6 +158,7 @@ function editB(b) {
     document.getElementById('b_hindi').value = (b.Branchname_hindi || '').trim();
     document.getElementById('b_active').checked = !!b.Isactive;
     document.getElementById('b_faculty').value = b.Fk_Faculty_id || '';
+    document.getElementById('b_hr_dept').value = (b.fk_deptidDdo || '').trim();
     document.getElementById('b_remarks').value = (b.Remarks || '').trim();
     document.getElementById('btnSaveBranch').value = 'UPDATE';
     window.scrollTo(0, 0);

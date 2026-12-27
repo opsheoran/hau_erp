@@ -154,9 +154,8 @@
                 <thead>
                     <tr class="header-style" align="center">
                         <th width="5%">S.No.</th>
-                        <th width="15%">Student</th>
-                        <th width="15%">Status/Advisory Type</th>
-                        <th width="15%">Status/Advisory Type</th>
+                        <th width="18%">Student</th>
+                        <th width="17%">Status/Advisory Type</th>
                         <th width="20%">Advisor Name</th>
                         <th width="10%">Designation</th>
                         <th width="10%">Department</th>
@@ -424,10 +423,13 @@ function localLoadDegrees(collegeId, targetId) {
 
 function localLoadBranches(degreeId, targetId) {
     if (!degreeId || degreeId === '0') return;
+    const colDdlId = targetId === 'ddlSpecialization_F' ? 'ddlCollege_F' : 'ddlCollege';
+    const colDdl = document.getElementById(colDdlId);
+    const collegeId = colDdl ? colDdl.value : '';
     let url = '/academics/api/degree/' + encodeURIComponent(degreeId) + '/branches';
-    {% if user_dept %}
-    url += '?dept_id={{ user_dept }}';
-    {% endif %}
+    if (collegeId && collegeId !== '0') {
+        url += '?college_id=' + encodeURIComponent(collegeId);
+    }
     fetch(url)
         .then(res => res.json())
         .then(data => {
@@ -445,7 +447,7 @@ function localLoadBranches(degreeId, targetId) {
 function loadCommittee(sid) {
     const tbody = document.getElementById('tbodyCommittee');
     if (!sid) {
-        appendEmptyRow(tbody, 10, 'Select a student to view their committee.');
+        appendEmptyRow(tbody, 9, 'Select a student to view their committee.');
         return;
     }
     fetch('/academics/api/student/' + encodeURIComponent(sid) + '/committee?type=major')
@@ -459,7 +461,7 @@ function loadCommittee(sid) {
                     tr.align = 'center';
 
                     const td0 = document.createElement('td'); td0.textContent = String(index + 1); tr.appendChild(td0);
-                    [item.student_name || '-', item.role_name || '-', item.role_name || '-'].forEach(v => {
+                    [item.student_name || '-', item.role_name || '-'].forEach(v => {
                         const td = document.createElement('td'); td.align = 'left'; td.textContent = v; tr.appendChild(td);
                     });
 
@@ -490,7 +492,7 @@ function loadCommittee(sid) {
                     }
                 });
             } else {
-                appendEmptyRow(tbody, 10, 'No major advisor assigned.');
+                appendEmptyRow(tbody, 9, 'No major advisor assigned.');
                 const ddlAdvisor = document.getElementById('ddlAdvisor');
                 if (ddlAdvisor) ddlAdvisor.value = '';
                 const divAdvisorStudents = document.getElementById('divAdvisorStudents');
@@ -558,9 +560,9 @@ function editStudentAdvisor(sid, collegeId, sessionId, degreeId, branchId) {
                             }
                             if (data.fk_degreeid) {
                                 let branchUrl = `/academics/api/degree/${encodeURIComponent(data.fk_degreeid)}/branches`;
-                                {% if user_dept %}
-                                branchUrl += `?dept_id={{ user_dept }}`;
-                                {% endif %}
+                                if (data.fk_collegeid) {
+                                    branchUrl += `?college_id=${encodeURIComponent(data.fk_collegeid)}`;
+                                }
                                 return fetch(branchUrl);
                             }
                             return null;

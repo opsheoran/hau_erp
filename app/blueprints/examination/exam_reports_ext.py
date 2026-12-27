@@ -96,6 +96,7 @@ def _get_years():
 
 
 def _get_branches(degree_id=None):
+    from app.models.academics import AcademicsModel
     if degree_id and str(degree_id).isdigit():
         rows = DB.fetch_all("""
             SELECT DISTINCT B.Pk_BranchId AS id, B.Branchname AS name
@@ -106,8 +107,9 @@ def _get_branches(degree_id=None):
             ORDER BY B.Branchname
         """, [int(degree_id)])
         if rows:
-            return rows
-    return DB.fetch_all("SELECT Pk_BranchId AS id, Branchname AS name FROM SMS_BranchMst ORDER BY Branchname")
+            return AcademicsModel.filter_branches_for_current_user(rows)
+    rows = DB.fetch_all("SELECT Pk_BranchId AS id, Branchname AS name FROM SMS_BranchMst ORDER BY Branchname")
+    return AcademicsModel.filter_branches_for_current_user(rows)
 
 
 def _get_courses(degree_id=None, session_id=None, semester_id=None):
