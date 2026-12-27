@@ -1,16 +1,369 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+  .f16-tabs { display:flex; gap:4px; border-bottom:2px solid #2d5a27; margin-bottom:12px; }
+  .f16-tab { padding:6px 16px; font-weight:bold; font-size:11px; text-decoration:none; border:1px solid #c5d4c5; border-bottom:none; border-radius:4px 4px 0 0; background:#f2f6f2; color:#2d5a27; }
+  .f16-tab.active { background:#2d5a27; color:#fff; border-color:#2d5a27; }
+  .f16-sheet { width:100%; border-collapse:collapse; margin-top:10px; font-size:11.5px; }
+  .f16-sheet th, .f16-sheet td { border:1px solid #999; padding:4px 6px; }
+  .f16-sheet th { background:#eef2ee; font-weight:bold; color:#1f3b1f; text-align:right; }
+  .f16-sheet th:first-child { text-align:left; }
+  .f16-sheet td.lbl { text-align:right; font-weight:bold; color:#222; background:#fafcfa; }
+  .f16-sheet td.sub { text-align:right; color:#333; padding-right:10px; }
+  .f16-num { width:125px; text-align:right; border:1px solid #c44; border-radius:3px; padding:3px 6px; font-size:11.5px; }
+  .f16-num-ro { background:#f5f7f5; border-color:#8fa68f; font-weight:bold; }
+  .f16-modal-bg { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:9999; align-items:center; justify-content:center; }
+  .f16-modal { background:#fff; width:680px; max-width:95vw; max-height:80vh; border-radius:5px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,0.3); display:flex; flex-direction:column; }
+</style>
+
 <div class="hau-card">
   <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
   <div style="padding:10px;">
-    <form method="GET">
+
+    <div class="f16-tabs no-print">
+      <a href="{{ url_for('tax.form16_report', tab='worksheet', ddo_id=ddo_id, fin_id=fin_id) }}" class="f16-tab {{ 'active' if tab == 'worksheet' else '' }}">
+        1. Form 16 Computation &amp; Generation (Live Worksheet)
+      </a>
+      <a href="{{ url_for('tax.form16_report', tab='summary') }}" class="f16-tab {{ 'active' if tab == 'summary' else '' }}">
+        2. DDO-Wise Annual Form 16 Summary Report
+      </a>
+    </div>
+
+    {# ==================== TAB 1: EXACT LIVE FORM 16 WORKSHEET ==================== #}
+    {% if tab == 'worksheet' %}
+    <form method="GET" action="{{ url_for('tax.form16_report') }}" id="frmF16Show">
+      <input type="hidden" name="tab" value="worksheet">
+      <input type="hidden" name="show" value="1">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="16%">DDO</td><td class="colon" width="1%">:</td>
+          <td width="33%">
+            <select name="ddo_id" id="f16_ddo" class="dropdown w-250" required>
+              <option value="">-- Select DDO --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if ddo_id == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext" width="16%">Employee Code</td><td class="colon" width="1%">:</td>
+          <td width="33%">
+            <input type="text" name="emp_code" id="f16_emp_code" class="textbox w-200" value="{{ ws.emp.empcode if ws else emp_code }}" placeholder="Enter or Search Emp Code" required>
+            <span class="required-star">*</span>
+            <img src="{{ url_for('static', filename='images/srec.jpg') }}" alt="Search" title="Search Employee"
+                 style="cursor:pointer; vertical-align:middle; margin-left:4px; height:20px;" onclick="openEmpSearch()">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Employee Name</td><td class="colon">:</td>
+          <td><input type="text" id="f16_emp_name" class="textbox w-250" value="{{ ws.emp.empname if ws else '' }}" readonly></td>
+          <td class="vtext">Department</td><td class="colon">:</td>
+          <td><input type="text" id="f16_dept" class="textbox w-250" value="{{ ws.emp.dept_name if ws else '' }}" readonly></td>
+        </tr>
+        <tr>
+          <td class="vtext">Designation</td><td class="colon">:</td>
+          <td><input type="text" id="f16_desg" class="textbox w-250" value="{{ ws.emp.desg_name if ws else '' }}" readonly></td>
+          <td class="vtext">Gender</td><td class="colon">:</td>
+          <td><input type="text" id="f16_gender" class="textbox w-200" value="{{ ws.emp.gender if ws else '' }}" readonly></td>
+        </tr>
+        <tr>
+          <td class="vtext">Financial Year</td><td class="colon">:</td>
+          <td>
+            <select name="fin_id" id="f16_fin" class="dropdown w-200">
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if fin_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Dated</td><td class="colon">:</td>
+          <td>
+            <input type="text" id="f16_dated_top" class="textbox datepicker w-150" value="{{ ws.dated if ws else today_dmy }}" placeholder="DD/MM/YYYY">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('f16_dated_top'); if(el && el._flatpickr) el._flatpickr.open();">
+            <span class="required-star">*</span>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="SHOW" class="button-common">
+            <a href="{{ url_for('tax.form16_report', tab='worksheet') }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+            {% if ws %}
+            <a href="{{ url_for('tax.form16_report', print_emp=ws.emp.id, fin_id=fin_id) }}" target="_blank" class="button-common" style="margin-left:8px; background:#2d5a27; border-color:#1f431a; text-decoration:none;">PRINT FORM 16 (PDF)</a>
+            {% endif %}
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ===== 20-LINE INCOME/DEDUCTION WORKSHEET (EXACT LIVE STRUCTURE) ===== #}
+    <form method="POST" action="{{ url_for('tax.form16_report') }}" id="frmF16Save" style="margin-top:12px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <input type="hidden" name="ddo_id" value="{{ ddo_id }}">
+      <input type="hidden" name="fin_id" value="{{ fin_id }}">
+      <input type="hidden" name="emp_id" value="{{ ws.emp.id if ws else '' }}">
+      <input type="hidden" name="emp_code" value="{{ ws.emp.empcode if ws else emp_code }}">
+      <input type="hidden" name="dated" id="f16_dated_post" value="{{ ws.dated if ws else today_dmy }}">
+      <input type="hidden" id="f16_age" value="{{ ws.age if ws else 40 }}">
+      <input type="hidden" id="f16_cess_pct" value="{{ ws.cess_pct if ws else 4.0 }}">
+
+      <table class="f16-sheet">
+        <thead>
+          <tr>
+            <th width="42%">Income/Deduction</th>
+            <th width="2%" style="text-align:center;">:</th>
+            <th width="19%">Amount(Rs.)</th>
+            <th width="19%">Amount(Rs.)</th>
+            <th width="18%">Amount(Rs.)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="lbl">1. Gross salary</td><td align="center"></td><td></td><td></td><td></td></tr>
+          <tr>
+            <td class="sub">(a) Total salary</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="gross_salary" id="txtGrossSal" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.gross_salary) if ws else '0.00' }}"> <span class="required-star">*</span></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td class="sub">(b) Perquisites</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="perquisites" id="txtPerquisites" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.perquisites) if ws else '0.00' }}"></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td class="sub">(c) Profits in lieu of salary/Gross</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="profit_lieu" id="txtProfitlieu" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.profit_lieu) if ws else '0.00' }}"></td>
+            <td><input type="number" step="0.01" id="txtGrossPerkLieu" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.gross_total) if ws else '0.00' }}" readonly> <span class="required-star">*</span></td>
+            <td></td>
+          </tr>
+
+          <tr><td class="lbl">2. Less section 10</td><td></td><td></td><td></td><td></td></tr>
+          <tr>
+            <td class="sub">(a) HRA</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="hra" id="txtHRA" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.hra) if ws else '0.00' }}"></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td class="sub">(b) Conveyance</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="conveyance" id="txtConveyance" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.conveyance) if ws else '0.00' }}"></td>
+            <td><input type="number" step="0.01" id="txtTotHraConvey" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.tot_sec10) if ws else '0.00' }}" readonly></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="lbl">3. Balance (1-2)</td><td align="center">:</td>
+            <td></td>
+            <td><input type="number" step="0.01" id="txtBalance" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.balance) if ws else '0.00' }}" readonly> <span class="required-star">*</span></td>
+            <td></td>
+          </tr>
+
+          <tr><td class="lbl">4. Deductions</td><td></td><td></td><td></td><td></td></tr>
+          <tr>
+            <td class="sub">(a) Standard deduction</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="std_ded" id="txtStandardDed" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.std_ded) if ws else '50000.00' }}"></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td class="sub">(b) Entertainment allowance</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="ent_allow" id="txtEntAllowance" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.ent_allow) if ws else '0.00' }}"></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td class="sub">(c) Tax on employment</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="prof_tax" id="txtTaxonEmployment" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.prof_tax) if ws else '0.00' }}"></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td class="lbl">5. Aggregate of 4(a) to (c)</td><td align="center">:</td>
+            <td></td>
+            <td><input type="number" step="0.01" id="txtAggregate" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.agg_ded) if ws else '50000.00' }}" readonly></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="lbl">6. Income chargeable (3-5)</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" id="txtIncomechargeble" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.income_chargeable) if ws else '0.00' }}" readonly> <span class="required-star">*</span></td>
+          </tr>
+
+          <tr><td class="lbl">7. Add: Any other income</td><td></td><td></td><td></td><td></td></tr>
+          <tr>
+            <td class="sub">(a) From house property</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="house_property" id="txtHouseproperty" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.house_property) if ws else '0.00' }}"></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td class="sub">(b) From other source</td><td align="center">:</td>
+            <td><input type="number" step="0.01" name="other_source" id="txtOthersource" class="f16-num f16-calc" value="{{ '%.2f'|format(ws.other_source) if ws else '0.00' }}"></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td class="lbl">8. Gross total income (6+7)</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" id="txtGrosstotincome" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.gti) if ws else '0.00' }}" readonly> <span class="required-star">*</span></td>
+          </tr>
+
+          {# 9. Chapter VI-A 5 editable rows #}
+          <tr><td class="lbl" colspan="5" style="text-align:left; background:#e8f1e8;">9. Deductions under chapter VI-A</td></tr>
+          <tr>
+            <td colspan="5" style="padding:0;">
+              <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                <thead>
+                  <tr class="header-style">
+                    <th width="7%">S. No.</th><th>Name</th><th width="17%">Gross Amount (Rs.)</th><th width="17%">Qualifying Amount (Rs.)</th><th width="17%">Deductable Amount (Rs.)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% set ch6_list = ws.chap6_rows if ws else [{'name':'','gross':0,'qual':0,'ded':0}]*5 %}
+                  {% for r in ch6_list %}
+                  <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td>
+                    <td><input type="text" name="ch6_name_{{ loop.index }}" class="textbox" style="width:96%;" value="{{ r.name }}"></td>
+                    <td><input type="number" step="0.01" name="ch6_gross_{{ loop.index }}" class="f16-num" value="{{ '%.2f'|format(r.gross) }}"></td>
+                    <td><input type="number" step="0.01" name="ch6_qual_{{ loop.index }}" class="f16-num" value="{{ '%.2f'|format(r.qual) }}"></td>
+                    <td><input type="number" step="0.01" name="ch6_ded_{{ loop.index }}" class="f16-num f16-ch6-ded f16-calc" value="{{ '%.2f'|format(r.ded) }}"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="lbl">10. Aggregate chapVI ded. amt.</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" id="txtAggrChapVIDedAmt" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.agg_chap6a) if ws else '0.00' }}" readonly></td>
+          </tr>
+          <tr>
+            <td class="lbl">11. Total income (8-10)</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" id="txtTotIncomechapVI" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.total_income_chap6) if ws else '0.00' }}" readonly> <span class="required-star">*</span></td>
+          </tr>
+
+          {# 12. Section 88 5 editable rows #}
+          <tr><td class="lbl" colspan="5" style="text-align:left; background:#e8f1e8;">12. Deductions under section 88 (please specify)</td></tr>
+          <tr>
+            <td colspan="5" style="padding:0;">
+              <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+                <thead>
+                  <tr class="header-style">
+                    <th width="7%">S. No.</th><th>Name</th><th width="17%">Gross Amount (Rs.)</th><th width="17%">Qualifying Amount (Rs.)</th><th width="17%">Deductable Amount (Rs.)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% set s88_list = ws.sec88_rows if ws else [{'name':'','gross':0,'qual':0,'ded':0}]*5 %}
+                  {% for r in s88_list %}
+                  <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+                    <td>{{ loop.index }}</td>
+                    <td><input type="text" name="s88_name_{{ loop.index }}" class="textbox" style="width:96%;" value="{{ r.name }}"></td>
+                    <td><input type="number" step="0.01" name="s88_gross_{{ loop.index }}" class="f16-num" value="{{ '%.2f'|format(r.gross) }}"></td>
+                    <td><input type="number" step="0.01" name="s88_qual_{{ loop.index }}" class="f16-num" value="{{ '%.2f'|format(r.qual) }}"></td>
+                    <td><input type="number" step="0.01" name="s88_ded_{{ loop.index }}" class="f16-num f16-s88-ded f16-calc" value="{{ '%.2f'|format(r.ded) }}"></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              <div style="padding:6px; text-align:right; background:#fafcfa;">
+                <button type="button" id="btnRecalcTax" class="button-common" onclick="recalcTaxServer()">RECALCULATE TAX</button>
+              </div>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="lbl">13. Aggregate tax rebates at 12</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" id="txtAggrSec88DedAmt" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.agg_sec88) if ws else '0.00' }}" readonly></td>
+          </tr>
+          <tr>
+            <td class="lbl">14. Total income (11-12)</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" id="txtTotIncomeSec88" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.total_income_final) if ws else '0.00' }}" readonly> <span class="required-star">*</span></td>
+          </tr>
+          <tr>
+            <td class="lbl">15. Total tax payable</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" name="slab_tax" id="txtTotalTax" class="f16-num f16-calc-tax" value="{{ '%.2f'|format(ws.slab_tax) if ws else '0.00' }}"></td>
+          </tr>
+          <tr>
+            <td class="lbl">16. Education cess</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" name="cess" id="txtEcess" class="f16-num f16-calc-tax" value="{{ '%.2f'|format(ws.cess) if ws else '0.00' }}"></td>
+          </tr>
+          <tr>
+            <td class="lbl">17. Relief under section 89</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" name="relief_89" id="txtRelief89" class="f16-num f16-calc-tax" value="{{ '%.2f'|format(ws.relief_89) if ws else '0.00' }}"></td>
+          </tr>
+          <tr>
+            <td class="lbl">18. Tax payable (15+16-17)</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" id="txtTaxPayable" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.tax_payable) if ws else '0.00' }}" readonly></td>
+          </tr>
+          <tr>
+            <td class="lbl">19. Tax deducted at source</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" name="tds_paid" id="txtTaxdeducted" class="f16-num f16-calc-tax" value="{{ '%.2f'|format(ws.tds_paid) if ws else '0.00' }}"></td>
+          </tr>
+          <tr>
+            <td class="lbl">20. Tax payable / refundable (18-19)</td><td align="center">:</td>
+            <td></td><td></td>
+            <td><input type="number" step="0.01" id="txtNettax" class="f16-num f16-num-ro" value="{{ '%.2f'|format(ws.net_tax_payable) if ws else '0.00' }}" readonly></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="margin-top:10px; text-align:center;">
+        <input type="submit" value="SAVE" class="button-common" {% if not ws %}onclick="alert('Please select an Employee and click SHOW first.'); return false;"{% endif %}>
+        <a href="{{ url_for('tax.form16_report', tab='worksheet', ddo_id=ddo_id, fin_id=fin_id) }}" class="button-common" style="margin-left:8px; text-decoration:none;">RESET</a>
+      </div>
+    </form>
+
+    {# ===== BOTTOM GRID: EMPLOYEE'S INCOME TAX CALCULATION DETAILS ===== #}
+    <div style="margin-top:18px; overflow-x:auto;">
+      <div class="tablesubheading">Employee's Income Tax Calculation Details ({{ saved_list|length }})</div>
+      <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+        <thead>
+          <tr class="header-style">
+            <th width="6%">S. No.</th>
+            <th width="13%">Employee Code</th>
+            <th>Employee Name</th>
+            <th width="13%">Total Tax</th>
+            <th width="13%">Paid Tax</th>
+            <th width="13%">Tax Pay/Return</th>
+            <th width="7%">PRINT</th>
+            <th width="7%">DELETE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in saved_list %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td>
+            <td><a href="{{ url_for('tax.form16_report', tab='worksheet', ddo_id=ddo_id, fin_id=s.fk_finid, emp_code=s.empcode, show='1') }}" style="color:#1b5fa7; font-weight:bold;">{{ s.empcode }}</a></td>
+            <td align="left">{{ s.empname }}</td>
+            <td align="right">{{ '{:,.2f}'.format(s.totaltax or 0) }}</td>
+            <td align="right">{{ '{:,.2f}'.format(s.paidtax or 0) }}</td>
+            <td align="right" style="font-weight:bold;">{{ '{:,.2f}'.format(s.totaltaxpayret or 0) }}</td>
+            <td><a href="{{ url_for('tax.form16_report', print_tc=s.pk_transcode) }}" target="_blank" title="Print Form 16 PDF" style="text-decoration:none; font-size:14px;">&#128424;</a></td>
+            <td>
+              <form method="POST" action="{{ url_for('tax.form16_report') }}" style="display:inline;" onsubmit="return confirm('Delete this saved Form 16 calculation?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="DELETE">
+                <input type="hidden" name="delete_id" value="{{ s.pk_transcode }}">
+                <input type="hidden" name="ddo_id" value="{{ ddo_id }}">
+                <input type="hidden" name="fin_id" value="{{ fin_id }}">
+                <button type="submit" style="background:none; border:none; cursor:pointer; padding:0;" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" align="center" style="padding:12px;">No saved Form 16 calculations yet for this DDO / Financial Year. Select an employee above, click SHOW, and SAVE.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# ==================== TAB 2: DDO-WISE ANNUAL SUMMARY ==================== #}
+    {% else %}
+    <form method="GET" action="{{ url_for('tax.form16_report') }}">
+      <input type="hidden" name="tab" value="summary">
       <input type="hidden" name="view" value="1">
       <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tr>
-          <td class="vtext" width="16%">DDO</td><td class="colon">:</td>
-          <td class="required" width="34%"><select name="ddo_id" class="textbox w-250"><option value="">-- All DDOs --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
-          <td class="vtext" width="16%">Financial Year</td><td class="colon">:</td>
-          <td class="required" width="34%"><select name="year" class="textbox w-200">{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>FY {{ y }}-{{ y+1 }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+          <td class="vtext" width="16%">DDO</td><td class="colon" width="1%">:</td>
+          <td width="33%"><select name="ddo_id" class="dropdown w-250"><option value="">-- All DDOs --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="16%">Financial Year</td><td class="colon" width="1%">:</td>
+          <td width="33%"><select name="year" class="dropdown w-200">{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>FY {{ y }}-{{ y+1 }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
         </tr>
         <tr>
           <td class="vtext">Employee Code / Name</td><td class="colon">:</td>
@@ -20,9 +373,9 @@
           <td colspan="2"></td>
           <td colspan="4" style="padding-top:8px;">
             <input type="submit" value="SHOW" class="button-common">
-            <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">PRINT FORM 16 SUMMARY (PDF)</button>
+            <button type="submit" name="export" value="pdf" formtarget="_blank" class="button-common" style="margin-left:6px;">PRINT SUMMARY (PDF)</button>
             <button type="submit" name="export" value="excel" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
-            <a href="{{ request.path }}" class="button-common" style="margin-left:6px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+            <a href="{{ url_for('tax.form16_report', tab='summary') }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
           </td>
         </tr>
       </table>
@@ -30,13 +383,13 @@
 
     {% if viewed %}
     <div style="margin-top:16px; overflow-x:auto;">
-      <div class="tablesubheading"><span class="subheadingborderbottom">Form 16 Summary — FY {{ filters.year }}-{{ filters.year|int + 1 }} ({{ rows|length }} Employees)</span></div>
-      <table class="table-grid-view" width="100%">
+      <div class="tablesubheading">Form 16 Annual TDS Summary — FY {{ filters.year }}-{{ filters.year|int + 1 }} ({{ rows|length }} Employees)</div>
+      <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
         <thead>
           <tr class="header-style">
             <th width="5%">S.No.</th><th width="11%">Emp Code</th><th>Employee Name</th>
             <th>Department</th><th>Designation</th><th width="11%">PAN</th>
-            <th width="6%">Months</th><th width="11%">Total Tax Paid</th><th width="7%">Print</th>
+            <th width="6%">Months</th><th width="11%">Total Tax Paid</th><th width="8%">Form 16</th>
           </tr>
         </thead>
         <tbody>
@@ -45,7 +398,7 @@
             <td>{{ loop.index }}</td><td><b>{{ r.emp_code }}</b></td><td align="left">{{ r.emp_name }}</td>
             <td align="left">{{ r.dept_name }}</td><td align="left">{{ r.desg_name }}</td><td>{{ r.pan_no }}</td>
             <td>{{ r.months_cnt }}</td><td align="right" style="font-weight:bold;">{{ '{:,.2f}'.format(r.total_tax or 0) }}</td>
-            <td><a href="{{ url_for('tax.form16_report', year=filters.year, emp_code=r.emp_code, export='pdf') }}" target="_blank" title="Print Form 16 PDF" style="text-decoration:none; font-size:14px;">&#128424;</a></td>
+            <td><a href="{{ url_for('tax.form16_report', print_emp=r.pk_empid) }}" target="_blank" title="Print Individual Form 16 PDF" style="text-decoration:none; font-size:14px;">&#128424;</a></td>
           </tr>
           {% else %}
           <tr><td colspan="9" align="center" style="padding:14px;">No tax records found for FY {{ filters.year }}-{{ filters.year|int + 1 }}.</td></tr>
@@ -54,6 +407,141 @@
       </table>
     </div>
     {% endif %}
+    {% endif %}
   </div>
 </div>
+
+{# ================= EMPLOYEE SEARCH MODAL ================= #}
+<div id="f16EmpModal" class="f16-modal-bg">
+  <div class="f16-modal">
+    <div style="background:#2d5a27; color:#fff; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; font-weight:bold;">
+      <span>Search Employee (Form 16)</span>
+      <button type="button" onclick="closeEmpSearch()" style="background:none; border:none; color:#fff; font-size:16px; cursor:pointer;">&times;</button>
+    </div>
+    <div style="padding:10px; border-bottom:1px solid #ddd; display:flex; gap:6px;">
+      <input type="text" id="f16ModalQ" class="textbox" style="flex:1;" placeholder="Search by Emp Code, Name, or PAN..." onkeyup="if(event.key==='Enter') searchEmpModal()">
+      <button type="button" class="button-common" onclick="searchEmpModal()">SEARCH</button>
+    </div>
+    <div style="overflow-y:auto; flex:1; padding:8px;">
+      <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+        <thead><tr class="header-style"><th>Code</th><th>Employee Name</th><th>Department</th><th>Designation</th><th>Select</th></tr></thead>
+        <tbody id="f16ModalBody"><tr><td colspan="5" align="center" style="padding:12px;">Click SEARCH to list employees.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_TAX_EMPS = {{ url_for('tax.api_employees')|tojson }};
+const API_TAX_CALC = {{ url_for('tax.api_recalculate_tax')|tojson }};
+
+function _num(id) {
+  const el = document.getElementById(id);
+  const v = parseFloat(el ? el.value : '0');
+  return isNaN(v) ? 0 : v;
+}
+function _set(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.value = (Number(val) || 0).toFixed(2);
+}
+
+function recalcWorksheetTotals() {
+  const grossTot = _num('txtGrossSal') + _num('txtPerquisites') + _num('txtProfitlieu');
+  _set('txtGrossPerkLieu', grossTot);
+  const totSec10 = _num('txtHRA') + _num('txtConveyance');
+  _set('txtTotHraConvey', totSec10);
+  const bal = Math.max(0, grossTot - totSec10);
+  _set('txtBalance', bal);
+  const aggDed = _num('txtStandardDed') + _num('txtEntAllowance') + _num('txtTaxonEmployment');
+  _set('txtAggregate', aggDed);
+  const incChg = Math.max(0, bal - aggDed);
+  _set('txtIncomechargeble', incChg);
+  const gti = Math.max(0, incChg + _num('txtHouseproperty') + _num('txtOthersource'));
+  _set('txtGrosstotincome', gti);
+
+  let ch6 = 0;
+  document.querySelectorAll('.f16-ch6-ded').forEach(el => { const v = parseFloat(el.value); if (!isNaN(v)) ch6 += v; });
+  _set('txtAggrChapVIDedAmt', ch6);
+  const incCh6 = Math.max(0, gti - ch6);
+  _set('txtTotIncomechapVI', incCh6);
+
+  let s88 = 0;
+  document.querySelectorAll('.f16-s88-ded').forEach(el => { const v = parseFloat(el.value); if (!isNaN(v)) s88 += v; });
+  _set('txtAggrSec88DedAmt', s88);
+  const incFin = Math.max(0, incCh6 - s88);
+  _set('txtTotIncomeSec88', incFin);
+  recalcNetTaxOnly();
+}
+
+function recalcNetTaxOnly() {
+  const pay = Math.max(0, _num('txtTotalTax') + _num('txtEcess') - _num('txtRelief89'));
+  _set('txtTaxPayable', pay);
+  _set('txtNettax', pay - _num('txtTaxdeducted'));
+}
+
+async function recalcTaxServer() {
+  recalcWorksheetTotals();
+  const taxable = _num('txtTotIncomeSec88');
+  const gender = (document.getElementById('f16_gender') ? document.getElementById('f16_gender').value : 'M') || 'M';
+  const age = (document.getElementById('f16_age') ? document.getElementById('f16_age').value : '40') || '40';
+  const res = await fetch(API_TAX_CALC + '?taxable_income=' + encodeURIComponent(taxable) + '&gender=' + encodeURIComponent(gender) + '&age=' + encodeURIComponent(age), { credentials: 'same-origin' });
+  if (!res.ok) return;
+  const d = await res.json();
+  _set('txtTotalTax', (d.tax || 0) + (d.surcharge || 0));
+  _set('txtEcess', d.cess || 0);
+  recalcNetTaxOnly();
+}
+
+function openEmpSearch() {
+  document.getElementById('f16EmpModal').style.display = 'flex';
+  searchEmpModal();
+}
+function closeEmpSearch() {
+  document.getElementById('f16EmpModal').style.display = 'none';
+}
+async function searchEmpModal() {
+  const ddo = document.getElementById('f16_ddo') ? document.getElementById('f16_ddo').value : '';
+  const q = document.getElementById('f16ModalQ').value || '';
+  const body = document.getElementById('f16ModalBody');
+  body.innerHTML = '<tr><td colspan="5" align="center" style="padding:10px;">Loading...</td></tr>';
+  const res = await fetch(API_TAX_EMPS + '?ddo_id=' + encodeURIComponent(ddo) + '&q=' + encodeURIComponent(q), { credentials: 'same-origin' });
+  const rows = res.ok ? await res.json() : [];
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="5" align="center" style="padding:10px;">No employees found.</td></tr>';
+    return;
+  }
+  body.innerHTML = '';
+  rows.forEach(function(e, idx) {
+    const tr = document.createElement('tr');
+    tr.className = idx % 2 ? 'item-style-alt' : 'item-style';
+    const c1 = document.createElement('td'); c1.align = 'center'; c1.textContent = e.empcode;
+    const c2 = document.createElement('td'); c2.textContent = e.empname;
+    const c3 = document.createElement('td'); c3.textContent = e.dept_name;
+    const c4 = document.createElement('td'); c4.textContent = e.desg_name;
+    const c5 = document.createElement('td'); c5.align = 'center';
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'button-common'; btn.textContent = 'SELECT';
+    btn.style.padding = '2px 8px'; btn.style.fontSize = '10px';
+    btn.onclick = function() {
+      document.getElementById('f16_emp_code').value = e.empcode;
+      if (e.fk_ddoid && document.getElementById('f16_ddo')) document.getElementById('f16_ddo').value = e.fk_ddoid;
+      closeEmpSearch();
+      document.getElementById('frmF16Show').submit();
+    };
+    c5.appendChild(btn);
+    tr.append(c1, c2, c3, c4, c5);
+    body.appendChild(tr);
+  });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('.f16-calc').forEach(el => el.addEventListener('input', recalcWorksheetTotals));
+  document.querySelectorAll('.f16-calc-tax').forEach(el => el.addEventListener('input', recalcNetTaxOnly));
+  const dtTop = document.getElementById('f16_dated_top');
+  const dtPost = document.getElementById('f16_dated_post');
+  if (dtTop && dtPost) {
+    dtTop.addEventListener('change', function() { dtPost.value = this.value; });
+  }
+});
+</script>
 {% endblock %}

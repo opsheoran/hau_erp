@@ -3,7 +3,7 @@
 <div class="hau-card">
     <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
     <div style="padding:10px;">
-        <form method="POST" id="frmItProcess" action="{{ url_for('payroll.income_tax_process') }}">
+        <form method="POST" id="frmItProcess" action="{{ form_action or url_for('payroll.income_tax_process') }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
 
             <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
@@ -217,8 +217,8 @@
 </div>
 
 <script>
-const API_DEPTS = {{ url_for('payroll.api_departments')|tojson }};
-const API_LOCS = {{ url_for('payroll.api_locations')|tojson }};
+const API_DEPTS = {{ (api_depts or url_for('payroll.api_departments'))|tojson }};
+const API_LOCS = {{ (api_locs or url_for('payroll.api_locations'))|tojson }};
 
 function toggleItAll(checked) {
     document.querySelectorAll('.chkIT').forEach(function(cb) { cb.checked = checked; });

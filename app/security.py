@@ -80,6 +80,14 @@ _ALLOWED_PK_TABLES = {
     ('SAL_LTC_Bill_Mst', 'pk_billid'),
     ('SAL_PLEncashment_Bill_Mst', 'pk_billid'),
     ('Acct_Remuneration_Bill_Master', 'Pk_BillId'),
+    # Tax Management (Module 73) non-identity varchar PK tables
+    ('SAL_Sections_Mst', 'pk_secid'),
+    ('SAL_SubSections_Mst', 'pk_subsecid'),
+    ('SAL_TaxDeductor_Mst', 'pk_dedId'),
+    ('SAL_Employee_OtherIncome_Loss', 'pk_trnid'),
+    ('SAL_PreTax_Details', 'pk_pretaxid'),
+    ('SAL_TaxChallan_Mst', 'pk_challanid'),
+    ('SAL_Icometaxcalaculation_Mst', 'pk_transcode'),
 }
 
 

@@ -3,37 +3,351 @@
 <div class="hau-card">
   <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
   <div style="padding:10px;">
-    <form method="GET">
+
+    {# ================= ENTRY / CRUD FORM PER TRANSACTION SLUG ================= #}
+    {% if slug == 'chap_vi_doc' %}
+    <div class="tablesubheading">{{ 'Edit' if edit_rec.pk_docid else 'Add' }} Employee Chapter VI-A Document Status</div>
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'UPDATE' if edit_rec.pk_docid else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ edit_rec.pk_docid or '' }}">
       <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tr>
-          <td class="vtext" width="16%">DDO</td><td class="colon">:</td>
-          <td width="34%"><select name="ddo_id" class="textbox w-250"><option value="">-- All DDOs --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
-          <td class="vtext" width="16%">Employee Code / Name</td><td class="colon">:</td>
-          <td width="34%"><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200" placeholder="Emp Code or Name"></td>
-        </tr>
-        <tr>
-          <td class="vtext">Month</td><td class="colon">:</td>
-          <td><select name="month" class="textbox w-150"><option value="">-- All Months --</option>{% for m_num, m_name in months %}<option value="{{ m_num }}" {% if filters.get('month')==m_num|string %}selected{% endif %}>{{ m_name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Year / Fin Year</td><td class="colon">:</td>
-          <td>
-            <select name="year" class="textbox w-100"><option value="">-- Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
-            <select name="fin_id" class="textbox w-150" style="margin-left:5px;"><option value="">-- Fin Year --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.get('fin_id')==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select>
+          <td class="vtext" width="17%">Employee Code</td><td class="colon" width="1%">:</td>
+          <td width="32%"><input type="text" name="emp_lookup" class="textbox w-200" value="{{ edit_rec.empcode or '' }}" placeholder="e.g. HAU00445" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="17%">Financial Year</td><td class="colon" width="1%">:</td>
+          <td width="32%">
+            <select name="fk_finid" class="dropdown w-200" required>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if (edit_rec.fk_finid or active_fy.id) == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
           </td>
         </tr>
         <tr>
-          <td colspan="2"></td>
-          <td colspan="4" style="padding-top:8px;">
-            <input type="submit" value="VIEW" class="button-common">
-            <a href="{{ request.path }}" class="button-common" style="margin-left:6px; text-decoration:none; color:#000; display:inline-block;">RESET</a>
+          <td class="vtext">Section</td><td class="colon">:</td>
+          <td>
+            <select name="fk_secid" class="dropdown w-250" required>
+              <option value="">-- Select Section --</option>
+              {% for s in sections %}<option value="{{ s.id }}" {% if edit_rec.fk_secid == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext">Sub-Section</td><td class="colon">:</td>
+          <td>
+            <select name="fk_subsecid" class="dropdown w-250">
+              <option value="">-- Optional Sub-Section --</option>
+              {% for ss in subsections %}<option value="{{ ss.id }}" {% if edit_rec.fk_subsecid == ss.id %}selected{% endif %}>{{ ss.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Declared Amount (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="docsub_Amt" class="textbox w-150" value="{{ edit_rec.docsub_Amt if edit_rec.docsub_Amt is not none else 0 }}" required></td>
+          <td class="vtext">Verified / Actual Amt</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="Actual_Amount" class="textbox w-150" value="{{ edit_rec.Actual_Amount if edit_rec.Actual_Amount is not none else (edit_rec.docsub_Amt or 0) }}"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Document Status</td><td class="colon">:</td>
+          <td>
+            {% set st = (edit_rec.docsub_status or 'U')|trim|upper %}
+            <select name="docsub_status" class="dropdown w-150">
+              <option value="U" {% if st == 'U' %}selected{% endif %}>Submitted (U)</option>
+              <option value="V" {% if st == 'V' %}selected{% endif %}>Verified (V)</option>
+              <option value="R" {% if st == 'R' %}selected{% endif %}>Rejected (R)</option>
+            </select>
+          </td>
+          <td class="vtext">Bill No. / Date</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="billno" class="textbox" style="width:100px;" placeholder="Bill No." value="{{ edit_rec.billno or '' }}">
+            <input type="text" name="billdate" id="txtChapBillDt" class="textbox datepicker" style="width:110px; margin-left:4px;" placeholder="DD/MM/YYYY" value="{{ edit_rec.billdate.strftime('%d/%m/%Y') if edit_rec.billdate else '' }}">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtChapBillDt'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Remarks</td><td class="colon">:</td>
+          <td colspan="4">
+            <input type="text" name="remarks" class="textbox w-250" value="{{ edit_rec.remarks or '' }}">
+            <input type="submit" value="{{ 'UPDATE' if edit_rec.pk_docid else 'SAVE' }}" class="button-common" style="margin-left:10px;">
+            <a href="{{ url_for('tax.txn_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
           </td>
         </tr>
       </table>
     </form>
 
-    <div style="margin-top:16px; overflow-x:auto;">
-      <div class="tablesubheading"><span class="subheadingborderbottom">{{ heading }} ({{ pagination.total }} Records)</span></div>
-      <table class="table-grid-view" width="100%">
-        <thead><tr class="header-style">{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    {% elif slug == 'monthly_rent' %}
+    <div class="tablesubheading">{{ 'Edit' if edit_rec.pk_emprentid else 'Add' }} Employee Monthly Rent Details</div>
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'UPDATE' if edit_rec.pk_emprentid else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ edit_rec.pk_emprentid or '' }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="17%">Employee Code</td><td class="colon" width="1%">:</td>
+          <td width="32%"><input type="text" name="emp_lookup" class="textbox w-200" value="{{ edit_rec.empcode or '' }}" placeholder="e.g. HAU00445" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="17%">Financial Year</td><td class="colon" width="1%">:</td>
+          <td width="32%">
+            <select name="fk_finid" class="dropdown w-200" required>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if (edit_rec.fk_finid or active_fy.id) == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Month / Year</td><td class="colon">:</td>
+          <td>
+            <select name="fk_monthId" class="dropdown w-150">
+              {% for m_num, m_name in months %}<option value="{{ m_num }}" {% if (edit_rec.fk_monthId or 4)|int == m_num %}selected{% endif %}>{{ m_name }}</option>{% endfor %}
+            </select>
+            <select name="fk_yearId" class="dropdown" style="width:90px; margin-left:4px;">
+              {% for y in years %}<option value="{{ y }}" {% if (edit_rec.fk_yearId or 2026)|int == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Dated</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="dated" id="txtRentDt" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" value="{{ edit_rec.dated.strftime('%d/%m/%Y') if edit_rec.dated else today_dmy }}">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtRentDt'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Declared Rent (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="rentamount" class="textbox w-150" value="{{ edit_rec.rentamount if edit_rec.rentamount is not none else 0 }}" required></td>
+          <td class="vtext">Actual Verified Rent</td><td class="colon">:</td>
+          <td>
+            <input type="number" step="0.01" name="Actual_rentamount" class="textbox w-150" value="{{ edit_rec.Actual_rentamount if edit_rec.Actual_rentamount is not none else (edit_rec.rentamount or 0) }}">
+            <input type="submit" value="{{ 'UPDATE' if edit_rec.pk_emprentid else 'SAVE' }}" class="button-common" style="margin-left:10px;">
+            <a href="{{ url_for('tax.txn_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {% elif slug == 'other_income_loss' %}
+    <div class="tablesubheading">{{ 'Edit' if edit_rec.pk_trnid else 'Add' }} Employee Other Income / Loss</div>
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'UPDATE' if edit_rec.pk_trnid else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ edit_rec.pk_trnid or '' }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="17%">Employee Code</td><td class="colon" width="1%">:</td>
+          <td width="32%"><input type="text" name="emp_lookup" class="textbox w-200" value="{{ edit_rec.empcode or '' }}" placeholder="e.g. HAU00445" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="17%">Financial Year</td><td class="colon" width="1%">:</td>
+          <td width="32%">
+            <select name="fk_finid" class="dropdown w-200" required>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if (edit_rec.fk_finid or active_fy.id) == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">House Property (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="houseproperty" class="textbox w-150" value="{{ edit_rec.houseproperty or 0 }}"></td>
+          <td class="vtext">Interest Income (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="interestIncome" class="textbox w-150" value="{{ edit_rec.interestIncome or 0 }}"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Any Other Income</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="anyotherincome" class="textbox w-150" value="{{ edit_rec.anyotherincome or 0 }}"></td>
+          <td class="vtext">Other Income Interest</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="otherincomeInterest" class="textbox w-150" value="{{ edit_rec.otherincomeInterest or 0 }}"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Any Loss (HBL Int. etc.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="anyloss" class="textbox w-150" value="{{ edit_rec.anyloss or 0 }}"></td>
+          <td class="vtext">Dated</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="dated" id="txtOthDt" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" value="{{ edit_rec.dated.strftime('%d/%m/%Y') if edit_rec.dated else today_dmy }}">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtOthDt'); if(el && el._flatpickr) el._flatpickr.open();">
+            <input type="submit" value="{{ 'UPDATE' if edit_rec.pk_trnid else 'SAVE' }}" class="button-common" style="margin-left:10px;">
+            <a href="{{ url_for('tax.txn_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {% elif slug == 'pre_tax_details' %}
+    <div class="tablesubheading">{{ 'Edit' if edit_rec.pk_pretaxid else 'Add' }} Employee Previous Employer Tax Details</div>
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'UPDATE' if edit_rec.pk_pretaxid else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ edit_rec.pk_pretaxid or '' }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="17%">Employee Code</td><td class="colon" width="1%">:</td>
+          <td width="32%"><input type="text" name="emp_lookup" class="textbox w-200" value="{{ edit_rec.empcode or '' }}" placeholder="e.g. HAU00445" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="17%">Financial Year</td><td class="colon" width="1%">:</td>
+          <td width="32%">
+            <select name="fk_finid" class="dropdown w-200" required>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if (edit_rec.fk_finid or active_fy.id) == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">From Date</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="Fromdate" id="txtPtFrom" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" value="{{ edit_rec.Fromdate.strftime('%d/%m/%Y') if edit_rec.Fromdate else '' }}">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtPtFrom'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+          <td class="vtext">To Date</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="Todate" id="txtPtTo" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" value="{{ edit_rec.Todate.strftime('%d/%m/%Y') if edit_rec.Todate else '' }}">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtPtTo'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Prev. Salary Paid (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="SalaryPaid" class="textbox w-150" value="{{ edit_rec.SalaryPaid or 0 }}"></td>
+          <td class="vtext">80C / Chap VI Deduction</td><td class="colon">:</td>
+          <td>
+            <input type="number" step="0.01" name="Deduction_80C" class="textbox" style="width:110px;" placeholder="80C" value="{{ edit_rec.Deduction_80C or 0 }}">
+            <input type="number" step="0.01" name="OtherDedction_ChapterVI" class="textbox" style="width:110px; margin-left:4px;" placeholder="Other VI-A" value="{{ edit_rec.OtherDedction_ChapterVI or 0 }}">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">IT Paid / Prof. Tax</td><td class="colon">:</td>
+          <td>
+            <input type="number" step="0.01" name="ItaxPaid" class="textbox" style="width:110px;" placeholder="IT Paid" value="{{ edit_rec.ItaxPaid or 0 }}">
+            <input type="number" step="0.01" name="ProfTaxPaid" class="textbox" style="width:110px; margin-left:4px;" placeholder="Prof. Tax" value="{{ edit_rec.ProfTaxPaid or 0 }}">
+          </td>
+          <td class="vtext">Surcharge / Ed. Cess</td><td class="colon">:</td>
+          <td>
+            <input type="number" step="0.01" name="SurchargePaid" class="textbox" style="width:95px;" value="{{ edit_rec.SurchargePaid or 0 }}">
+            <input type="number" step="0.01" name="ECessPaid" class="textbox" style="width:95px; margin-left:4px;" value="{{ edit_rec.ECessPaid or 0 }}">
+            <input type="submit" value="{{ 'UPDATE' if edit_rec.pk_pretaxid else 'SAVE' }}" class="button-common" style="margin-left:8px;">
+            <a href="{{ url_for('tax.txn_page', slug=slug) }}" class="button-common" style="margin-left:4px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {% elif slug == 'it_computation' %}
+    <div class="tablesubheading">Compute Employee Annual Income Tax (SAL_ITaxComputation_Mst)</div>
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="SAVE">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="17%">Employee Code</td><td class="colon" width="1%">:</td>
+          <td width="32%"><input type="text" name="emp_lookup" class="textbox w-200" placeholder="e.g. HAU00445" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="17%">Financial Year</td><td class="colon" width="1%">:</td>
+          <td width="32%">
+            <select name="fk_finid" class="dropdown w-200" required>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if active_fy.id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+            <input type="submit" value="COMPUTE &amp; SAVE" class="button-common" style="margin-left:10px; background:#2d5a27; border-color:#1f431a;">
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {% elif slug == 'monthly_challan' %}
+    <div style="display:flex; gap:6px; margin-bottom:10px; border-bottom:2px solid #2d5a27;">
+      <a href="{{ url_for('tax.txn_page', slug='monthly_challan') }}" style="padding:6px 14px; font-weight:bold; font-size:11px; text-decoration:none; border-radius:4px 4px 0 0; {{ 'background:#2d5a27; color:#fff;' if filters.get('src') != 'bill_challan' else 'background:#eef4ee; color:#2d5a27;' }}">
+        1. Monthly Tax Challan Entry (SAL_TaxChallan_Mst)
+      </a>
+      <a href="{{ url_for('tax.txn_page', slug='monthly_challan', src='bill_challan') }}" style="padding:6px 14px; font-weight:bold; font-size:11px; text-decoration:none; border-radius:4px 4px 0 0; {{ 'background:#2d5a27; color:#fff;' if filters.get('src') == 'bill_challan' else 'background:#eef4ee; color:#2d5a27;' }}">
+        2. Salary Bill Challan Register (SAL_BillChallan_Mst)
+      </a>
+    </div>
+    {% if filters.get('src') != 'bill_challan' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'UPDATE' if edit_rec.pk_challanid else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ edit_rec.pk_challanid or '' }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="17%">DDO</td><td class="colon" width="1%">:</td>
+          <td width="32%">
+            <select name="fk_ddoid" class="dropdown w-250" required>
+              <option value="">-- Select DDO --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if edit_rec.fk_ddoid == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext" width="17%">Challan No. / Date</td><td class="colon" width="1%">:</td>
+          <td width="32%">
+            <input type="number" name="BnkChallanNo" class="textbox" style="width:105px;" placeholder="Challan No" value="{{ edit_rec.BnkChallanNo or '' }}" required>
+            <input type="text" name="BnkChallanDate" id="txtChDt" class="textbox datepicker" style="width:110px; margin-left:4px;" placeholder="DD/MM/YYYY" value="{{ edit_rec.BnkChallanDate.strftime('%d/%m/%Y') if edit_rec.BnkChallanDate else today_dmy }}">
+            <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Cal" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtChDt'); if(el && el._flatpickr) el._flatpickr.open();">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Month / Year / Fin Year</td><td class="colon">:</td>
+          <td>
+            <select name="fk_monthId" class="dropdown" style="width:105px;">
+              {% for m_num, m_name in months %}<option value="{{ m_num }}" {% if (edit_rec.fk_monthId or 12)|int == m_num %}selected{% endif %}>{{ m_name }}</option>{% endfor %}
+            </select>
+            <select name="fk_yearId" class="dropdown" style="width:75px; margin-left:3px;">
+              {% for y in years %}<option value="{{ y }}" {% if (edit_rec.fk_yearId or 2026)|int == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
+            </select>
+            <select name="fk_finid" class="dropdown" style="width:100px; margin-left:3px;">
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if (edit_rec.fk_finid or active_fy.id) == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext">Bank / Mode</td><td class="colon">:</td>
+          <td>
+            <select name="fk_bankid" class="dropdown w-150">
+              <option value="">-- Bank --</option>
+              {% for b in banks %}<option value="{{ b.id }}" {% if edit_rec.fk_bankid == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+            </select>
+            <select name="PaymentMode" class="dropdown" style="width:100px; margin-left:4px;">
+              <option value="C" {% if edit_rec.PaymentMode == 'C' %}selected{% endif %}>Cheque</option>
+              <option value="E" {% if edit_rec.PaymentMode == 'E' %}selected{% endif %}>E-Pay</option>
+              <option value="T" {% if edit_rec.PaymentMode == 'T' %}selected{% endif %}>Transfer</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">IT Paid / Surcharge / Cess</td><td class="colon">:</td>
+          <td colspan="4">
+            <input type="number" step="0.01" name="ITPaid" class="textbox" style="width:100px;" placeholder="IT Paid" value="{{ edit_rec.ITPaid or 0 }}">
+            <input type="number" step="0.01" name="SurchargPaid" class="textbox" style="width:90px; margin-left:4px;" placeholder="Surcharge" value="{{ edit_rec.SurchargPaid or 0 }}">
+            <input type="number" step="0.01" name="ECessPaid" class="textbox" style="width:90px; margin-left:4px;" placeholder="Ed. Cess" value="{{ edit_rec.ECessPaid or 0 }}">
+            <input type="number" step="0.01" name="IntrestPaid" class="textbox" style="width:85px; margin-left:4px;" placeholder="Interest" value="{{ edit_rec.IntrestPaid or 0 }}">
+            <input type="number" step="0.01" name="PenalityPaid" class="textbox" style="width:85px; margin-left:4px;" placeholder="Penalty" value="{{ edit_rec.PenalityPaid or 0 }}">
+            <input type="submit" value="{{ 'UPDATE' if edit_rec.pk_challanid else 'SAVE' }}" class="button-common" style="margin-left:10px;">
+            <a href="{{ url_for('tax.txn_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+    {% endif %}
+    {% endif %}
+
+    {# ================= SEARCH / FILTER BAR ================= #}
+    <form method="GET" style="margin-top:14px; padding-top:10px; border-top:1px dashed #cbd5e1;">
+      {% if filters.get('src') %}<input type="hidden" name="src" value="{{ filters.get('src') }}">{% endif %}
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="15%">DDO</td><td class="colon" width="1%">:</td>
+          <td width="34%"><select name="ddo_id" class="dropdown w-250"><option value="">-- All DDOs --</option>{% for d in ddos %}<option value="{{ d.id }}" {% if filters.get('ddo_id')==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td class="vtext" width="15%">Search / Emp Code</td><td class="colon" width="1%">:</td>
+          <td width="34%"><input type="text" name="emp_code" value="{{ filters.get('emp_code','') }}" class="textbox w-200" placeholder="Emp Code, Name or Challan"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Fin Year / Month</td><td class="colon">:</td>
+          <td colspan="4">
+            <select name="fin_id" class="dropdown w-150"><option value="">-- All Fin Years --</option>{% for f in fin_years %}<option value="{{ f.id }}" {% if filters.get('fin_id')==f.id|string %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select>
+            <select name="month" class="dropdown w-150" style="margin-left:6px;"><option value="">-- All Months --</option>{% for m_num, m_name in months %}<option value="{{ m_num }}" {% if filters.get('month')==m_num|string %}selected{% endif %}>{{ m_name }}</option>{% endfor %}</select>
+            <select name="year" class="dropdown" style="width:95px; margin-left:6px;"><option value="">-- Year --</option>{% for y in years %}<option value="{{ y }}" {% if filters.get('year')==y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+            <input type="submit" value="VIEW" class="button-common" style="margin-left:10px;">
+            <a href="{{ url_for('tax.txn_page', slug=slug, export='pdf', **filters) }}" target="_blank" class="button-common" style="margin-left:6px; text-decoration:none;">EXPORT PDF</a>
+            <a href="{{ url_for('tax.txn_page', slug=slug, export='excel', **filters) }}" class="button-common" style="margin-left:6px; text-decoration:none;">EXPORT EXCEL</a>
+            <a href="{{ url_for('tax.txn_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ================= DATA GRID ================= #}
+    {% set allow_row_actions = not (slug == 'monthly_challan' and filters.get('src') == 'bill_challan') %}
+    <div style="margin-top:14px; overflow-x:auto;">
+      <div class="tablesubheading">{{ heading }} ({{ '{:,}'.format(pagination.total) }} Records)</div>
+      <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+        <thead>
+          <tr class="header-style">
+            {% for c in cols %}<th>{{ c }}</th>{% endfor %}
+            {% if allow_row_actions %}
+            {% if slug != 'it_computation' %}<th width="6%">EDIT</th>{% endif %}
+            <th width="6%">DEL</th>
+            {% endif %}
+          </tr>
+        </thead>
         <tbody>
           {% for r in rows %}
           <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
@@ -41,9 +355,22 @@
             <td><b>{{ r.col1 }}</b></td><td align="left">{{ r.col2 }}</td>
             <td align="left">{{ r.col3 }}</td><td>{{ r.col4 }}</td>
             <td align="right">{{ r.col5 }}</td><td align="right">{{ r.col6 }}</td>
+            {% if allow_row_actions %}
+            {% if slug != 'it_computation' %}
+            <td><a href="{{ url_for('tax.txn_page', slug=slug, edit_id=r.id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+            {% endif %}
+            <td>
+              <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this record?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="DELETE">
+                <input type="hidden" name="delete_id" value="{{ r.id }}">
+                <button type="submit" style="background:none; border:none; cursor:pointer; padding:0;" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></button>
+              </form>
+            </td>
+            {% endif %}
           </tr>
           {% else %}
-          <tr><td colspan="7" align="center" style="padding:14px;">No records found for selected filters.</td></tr>
+          <tr><td colspan="{{ 9 if allow_row_actions else 7 }}" align="center" style="padding:14px;">No records found for selected filters.</td></tr>
           {% endfor %}
         </tbody>
       </table>

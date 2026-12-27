@@ -3,64 +3,298 @@
 <div class="hau-card">
   <div class="tableheading"><span class="mainheadingborderbottom">{{ heading }}</span></div>
   <div style="padding:10px;">
+
+    {# ================= 1. TAX CONFIGURATION ================= #}
     {% if slug == 'tax_config' %}
     <form method="POST">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="UPDATE">
       <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tr>
-          <td class="vtext" width="20%">Standard Deduction (Rs.)</td><td class="colon">:</td>
-          <td width="30%"><input type="number" step="0.01" name="std_ded" value="{{ cfg.std_ded or 50000 }}" class="textbox w-150"></td>
-          <td class="vtext" width="20%">Max 80C Limit (Rs.)</td><td class="colon">:</td>
-          <td width="30%"><input type="number" step="0.01" name="max_80c" value="{{ cfg.max_80c or 150000 }}" class="textbox w-150"></td>
+          <td class="vtext" width="22%">Standard Deduction (Rs.)</td><td class="colon" width="1%">:</td>
+          <td width="27%"><input type="number" step="0.01" name="std_ded" value="{{ cfg.std_ded or 50000 }}" class="textbox w-150"></td>
+          <td class="vtext" width="22%">Max 80C Limit (Rs.)</td><td class="colon" width="1%">:</td>
+          <td width="27%"><input type="number" step="0.01" name="max_80c" value="{{ cfg.max_80c or 150000 }}" class="textbox w-150"></td>
         </tr>
         <tr>
-          <td class="vtext">HBL Interest Max Limit</td><td class="colon">:</td>
+          <td class="vtext">Max Chap VI-A Deduction Limit</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="max_80_ded" value="{{ cfg.max_80_ded or 200000 }}" class="textbox w-150"></td>
+          <td class="vtext">HBL Loan Interest Max Limit</td><td class="colon">:</td>
           <td><input type="number" step="0.01" name="hbl_limit" value="{{ cfg.hbl_limit or 200000 }}" class="textbox w-150"></td>
-          <td class="vtext">Senior Citizen Age</td><td class="colon">:</td>
-          <td><input type="number" name="senior_age" value="{{ cfg.senior_age or 60 }}" class="textbox w-150"></td>
         </tr>
         <tr>
+          <td class="vtext">Surcharge Qualifying Amt Limit</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="surcharge_limit" value="{{ cfg.surcharge_limit or 0 }}" class="textbox w-150"></td>
           <td class="vtext">Surcharge (%)</td><td class="colon">:</td>
           <td><input type="number" step="0.01" name="surcharge_pct" value="{{ cfg.surcharge_pct or 0 }}" class="textbox w-150"></td>
-          <td class="vtext">Education Cess (%)</td><td class="colon">:</td>
-          <td><input type="number" step="0.01" name="cess_pct" value="{{ cfg.cess_pct or 4 }}" class="textbox w-150"></td>
         </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><input type="submit" value="UPDATE" class="button-common"></td></tr>
+        <tr>
+          <td class="vtext">Health &amp; Education Cess (%)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="cess_pct" value="{{ cfg.cess_pct or 4 }}" class="textbox w-150"></td>
+          <td class="vtext">Senior Citizen Age (Years)</td><td class="colon">:</td>
+          <td><input type="number" name="senior_age" value="{{ cfg.senior_age|int or 60 }}" class="textbox w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">HRA Exempt Metro (%)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="hra_metro" value="{{ cfg.hra_metro or 50 }}" class="textbox w-150"></td>
+          <td class="vtext">HRA Exempt Non-Metro (%)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="hra_non_metro" value="{{ cfg.hra_non_metro or 40 }}" class="textbox w-150"></td>
+        </tr>
+        <tr>
+          <td class="vtext">GPF Interest (%)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="gpf_int_pct" value="{{ cfg.gpf_int_pct or 8 }}" class="textbox w-150"></td>
+          <td class="vtext">Max Child / Edu. Fee (Rs.)</td><td class="colon">:</td>
+          <td>
+            <input type="number" name="max_child" value="{{ cfg.max_child or 2 }}" class="textbox" style="width:65px;">
+            <input type="number" step="0.01" name="child_edu_fee" value="{{ cfg.child_edu_fee or 1200 }}" class="textbox" style="width:95px; margin-left:4px;">
+          </td>
+        </tr>
+        <tr><td colspan="2"></td><td colspan="4" style="padding-top:10px;"><input type="submit" value="UPDATE CONFIGURATION" class="button-common"></td></tr>
       </table>
     </form>
+
+    {# ================= 2. TAX DEDUCTOR MASTER ================= #}
+    {% elif slug == 'tax_deductor' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'UPDATE' if edit_rec.pk_dedId else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ edit_rec.pk_dedId or '' }}">
+      <div class="tablesubheading">Deductor Details</div>
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="18%">DDO</td><td class="colon" width="1%">:</td>
+          <td width="31%">
+            <select name="fk_ddoid" class="dropdown w-250" required>
+              <option value="">-- Select DDO --</option>
+              {% for d in ddos %}<option value="{{ d.id }}" {% if edit_rec.fk_ddoid == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext" width="18%">Financial Year</td><td class="colon" width="1%">:</td>
+          <td width="31%">
+            <select name="fk_finid" class="dropdown w-200">
+              <option value="">-- Select Fin Year --</option>
+              {% for f in fin_years %}<option value="{{ f.id }}" {% if edit_rec.fk_finid == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Deductor Name</td><td class="colon">:</td>
+          <td><input type="text" name="name_dd" class="textbox w-250" value="{{ edit_rec.name_dd or '' }}" required> <span class="required-star">*</span></td>
+          <td class="vtext">Branch / Division</td><td class="colon">:</td>
+          <td><input type="text" name="branch_dd" class="textbox w-250" value="{{ edit_rec.branch_dd or '' }}"></td>
+        </tr>
+        <tr>
+          <td class="vtext">TAN</td><td class="colon">:</td>
+          <td><input type="text" name="tan" class="textbox w-200" maxlength="20" value="{{ edit_rec.tan or '' }}" required> <span class="required-star">*</span></td>
+          <td class="vtext">PAN</td><td class="colon">:</td>
+          <td><input type="text" name="pan" class="textbox w-200" maxlength="20" value="{{ edit_rec.pan or '' }}"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Address 1</td><td class="colon">:</td>
+          <td><input type="text" name="add1_dd" class="textbox w-250" value="{{ edit_rec.add1_dd or '' }}"></td>
+          <td class="vtext">State / PIN</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="state_dd" class="textbox w-150" placeholder="State" value="{{ edit_rec.state_dd or 'Haryana' }}">
+            <input type="text" name="pin_dd" class="textbox" style="width:85px; margin-left:4px;" placeholder="PIN" value="{{ edit_rec.pin_dd or '125004' }}">
+          </td>
+        </tr>
+        <tr>
+          <td class="vtext">Email / Phone</td><td class="colon">:</td>
+          <td colspan="4">
+            <input type="email" name="email_dd" class="textbox w-250" placeholder="Email" value="{{ edit_rec.email_dd or '' }}">
+            <input type="text" name="phone_dd" class="textbox w-150" style="margin-left:6px;" placeholder="Phone" value="{{ edit_rec.phone_dd or '' }}">
+          </td>
+        </tr>
+      </table>
+
+      <div class="tablesubheading" style="margin-top:10px;">Responsible Person Details</div>
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="18%">Responsible Person Name</td><td class="colon" width="1%">:</td>
+          <td width="31%"><input type="text" name="name_rp" class="textbox w-250" value="{{ edit_rec.name_rp or '' }}"></td>
+          <td class="vtext" width="18%">Designation</td><td class="colon" width="1%">:</td>
+          <td width="31%"><input type="text" name="desig_rp" class="textbox w-250" value="{{ edit_rec.desig_rp or '' }}"></td>
+        </tr>
+        <tr>
+          <td class="vtext">Father's Name</td><td class="colon">:</td>
+          <td><input type="text" name="fathername_rp" class="textbox w-250" value="{{ edit_rec.fathername_rp or '' }}"></td>
+          <td class="vtext">Address / Phone</td><td class="colon">:</td>
+          <td>
+            <input type="text" name="add1_rp" class="textbox w-150" placeholder="Address" value="{{ edit_rec.add1_rp or '' }}">
+            <input type="text" name="phone_rp" class="textbox" style="width:110px; margin-left:4px;" placeholder="Phone" value="{{ edit_rec.phone_rp or '' }}">
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="{{ 'UPDATE' if edit_rec.pk_dedId else 'SAVE' }}" class="button-common">
+            <a href="{{ url_for('tax.master_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ================= 3. TAX DEDUCTION SLAB ================= #}
+    {% elif slug == 'tax_slab' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'UPDATE' if edit_rec.pk_slabid else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ edit_rec.pk_slabid or '' }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="18%">Person Type</td><td class="colon" width="1%">:</td>
+          <td width="31%">
+            <select name="PersonType" class="dropdown w-200" required>
+              {% set pt = (edit_rec.PersonType or 'M')|trim|upper %}
+              <option value="M" {% if pt == 'M' %}selected{% endif %}>Male (M)</option>
+              <option value="F" {% if pt == 'F' %}selected{% endif %}>Female (F)</option>
+              <option value="S" {% if pt == 'S' %}selected{% endif %}>Senior Citizen (S)</option>
+            </select> <span class="required-star">*</span>
+          </td>
+          <td class="vtext" width="18%">Slab S.No.</td><td class="colon" width="1%">:</td>
+          <td width="31%"><input type="number" name="Sno" class="textbox w-150" value="{{ edit_rec.Sno or 1 }}" required> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Lower Limit (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="LowerLimit" class="textbox w-200" value="{{ edit_rec.LowerLimit if edit_rec.LowerLimit is not none else 0 }}" required> <span class="required-star">*</span></td>
+          <td class="vtext">Upper Limit (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="UpperLimit" class="textbox w-200" value="{{ edit_rec.UpperLimit if edit_rec.UpperLimit is not none else 0 }}" required> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td class="vtext">Tax Rate (%)</td><td class="colon">:</td>
+          <td colspan="4"><input type="number" step="0.01" name="Tax_Percent" class="textbox w-150" value="{{ edit_rec.Tax_Percent if edit_rec.Tax_Percent is not none else 0 }}" required> <span class="required-star">*</span></td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="{{ 'UPDATE' if edit_rec.pk_slabid else 'SAVE' }}" class="button-common">
+            <a href="{{ url_for('tax.master_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ================= 4. PROFESSIONAL TAX SLAB ================= #}
+    {% elif slug == 'prof_tax_slab' %}
+    <form method="POST">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="{{ 'UPDATE' if edit_rec.pk_slabid else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ edit_rec.pk_slabid or '' }}">
+      <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td class="vtext" width="18%">City</td><td class="colon" width="1%">:</td>
+          <td width="31%">
+            <select name="fk_cityid" class="dropdown w-250">
+              <option value="">-- All / Default City --</option>
+              {% for c in cities %}<option value="{{ c.id }}" {% if edit_rec.fk_cityid == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+          </td>
+          <td class="vtext" width="18%">Slab S.No.</td><td class="colon" width="1%">:</td>
+          <td width="31%"><input type="number" name="sno" class="textbox w-150" value="{{ edit_rec.sno or 1 }}" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Lower Limit (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="lowerlimit" class="textbox w-200" value="{{ edit_rec.lowerlimit if edit_rec.lowerlimit is not none else 0 }}" required></td>
+          <td class="vtext">Upper Limit (Rs.)</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="upperlimit" class="textbox w-200" value="{{ edit_rec.upperlimit if edit_rec.upperlimit is not none else 0 }}" required></td>
+        </tr>
+        <tr>
+          <td class="vtext">Prof. Tax Amount / %</td><td class="colon">:</td>
+          <td><input type="number" step="0.01" name="tax_percent" class="textbox w-150" value="{{ edit_rec.tax_percent if edit_rec.tax_percent is not none else 0 }}" required></td>
+          <td class="vtext">Effect Type</td><td class="colon">:</td>
+          <td>
+            {% set ef = (edit_rec.effecttype or 'A')|trim|upper %}
+            <select name="effecttype" class="dropdown w-150">
+              <option value="A" {% if ef == 'A' %}selected{% endif %}>Fixed Amount (A)</option>
+              <option value="P" {% if ef == 'P' %}selected{% endif %}>Percentage (P)</option>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="{{ 'UPDATE' if edit_rec.pk_slabid else 'SAVE' }}" class="button-common">
+            <a href="{{ url_for('tax.master_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
+      </table>
+    </form>
+
+    {# ================= 5 & 6. SECTIONS / SUB-SECTIONS MASTER ================= #}
     {% elif slug in ('sections_master', 'subsections_master') %}
     <form method="POST">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      {% set pk_val = edit_rec.pk_secid if slug == 'sections_master' else edit_rec.pk_subsecid %}
+      <input type="hidden" name="action" value="{{ 'UPDATE' if pk_val else 'SAVE' }}">
+      <input type="hidden" name="edit_id" value="{{ pk_val or '' }}">
       <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tr>
           {% if slug == 'sections_master' %}
-          <td class="vtext" width="18%">Section Code</td><td class="colon">:</td>
-          <td class="required" width="32%"><input type="text" name="code" class="textbox w-200" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Section Code</td><td class="colon" width="1%">:</td>
+          <td width="31%"><input type="text" name="code" class="textbox w-200" value="{{ edit_rec.code or '' }}" required> <span class="required-star">*</span></td>
           {% else %}
-          <td class="vtext" width="18%">Parent Section</td><td class="colon">:</td>
-          <td class="required" width="32%"><select name="sec_id" class="textbox w-250" required><option value="">-- Select Section --</option>{% for s in sections %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Parent Section</td><td class="colon" width="1%">:</td>
+          <td width="31%">
+            <select name="sec_id" class="dropdown w-250" required>
+              <option value="">-- Select Section --</option>
+              {% for s in sections %}<option value="{{ s.id }}" {% if edit_rec.fk_secid == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+            </select> <span class="required-star">*</span>
+          </td>
           {% endif %}
-          <td class="vtext" width="18%">Description</td><td class="colon">:</td>
-          <td class="required" width="32%"><input type="text" name="description" class="textbox w-250" required> <span class="required-star">*</span></td>
+          <td class="vtext" width="18%">Description</td><td class="colon" width="1%">:</td>
+          <td width="31%"><input type="text" name="description" class="textbox w-250" value="{{ edit_rec.description or '' }}" required> <span class="required-star">*</span></td>
         </tr>
         <tr>
           <td class="vtext">Max Limit (Rs.)</td><td class="colon">:</td>
-          <td><input type="number" step="0.01" name="maxlimit" class="textbox w-150" value="0"></td>
+          <td><input type="number" step="0.01" name="maxlimit" class="textbox w-150" value="{{ edit_rec.maxlimit if edit_rec.maxlimit is not none else 0 }}"></td>
           {% if slug == 'sections_master' %}
-          <td class="vtext">Part Of</td><td class="colon">:</td>
-          <td><input type="text" name="partof" class="textbox w-150" placeholder="Chapter VI-A"></td>
-          {% else %}<td colspan="3"></td>{% endif %}
+          <td class="vtext">Flags &amp; Display Order</td><td class="colon">:</td>
+          <td>
+            <label><input type="checkbox" name="partof" value="1" {% if edit_rec.partof %}checked{% endif %}> 80C Limit Part</label>
+            <label style="margin-left:10px;"><input type="checkbox" name="isSec89" value="1" {% if edit_rec.isSec89 %}checked{% endif %}> Sec 89</label>
+            <label style="margin-left:10px;"><input type="checkbox" name="active" value="1" {% if not pk_val or edit_rec.active %}checked{% endif %}> Active</label>
+            <input type="number" name="orderby" class="textbox" style="width:60px; margin-left:8px;" placeholder="Ord" value="{{ edit_rec.orderby or 0 }}">
+          </td>
+          {% else %}
+          <td class="vtext">Active</td><td class="colon">:</td>
+          <td><label><input type="checkbox" name="active" value="1" {% if not pk_val or edit_rec.active %}checked{% endif %}> Active</label></td>
+          {% endif %}
         </tr>
-        <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><input type="submit" value="SAVE" class="button-common"></td></tr>
+        <tr>
+          <td colspan="2"></td>
+          <td colspan="4" style="padding-top:8px;">
+            <input type="submit" value="{{ 'UPDATE' if pk_val else 'SAVE' }}" class="button-common">
+            <a href="{{ url_for('tax.master_page', slug=slug) }}" class="button-common" style="margin-left:6px; text-decoration:none;">RESET</a>
+          </td>
+        </tr>
       </table>
     </form>
     {% endif %}
 
+    {# ================= LIST GRID (ALL MASTERS EXCEPT TAX CONFIG) ================= #}
     {% if slug != 'tax_config' %}
-    <div style="margin-top:16px; overflow-x:auto;">
-      <div class="tablesubheading"><span class="subheadingborderbottom">List of {{ heading }} ({{ pagination.total }})</span></div>
-      <table class="table-grid-view" width="100%">
-        <thead><tr class="header-style">{% for c in cols %}{% if c %}<th>{{ c }}</th>{% endif %}{% endfor %}</tr></thead>
+    <div style="margin-top:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <form method="GET" style="display:flex; gap:6px; align-items:center;">
+        <input type="text" name="q" value="{{ search or '' }}" class="textbox w-250" placeholder="Search {{ heading }}...">
+        <input type="submit" value="SEARCH" class="button-common">
+        {% if search %}<a href="{{ url_for('tax.master_page', slug=slug) }}" class="button-common" style="text-decoration:none;">CLEAR</a>{% endif %}
+      </form>
+      <div>
+        <a href="{{ url_for('tax.master_page', slug=slug, q=search, export='pdf') }}" target="_blank" class="button-common" style="text-decoration:none;">EXPORT PDF</a>
+        <a href="{{ url_for('tax.master_page', slug=slug, q=search, export='excel') }}" class="button-common" style="margin-left:6px; text-decoration:none;">EXPORT EXCEL</a>
+      </div>
+    </div>
+
+    <div style="margin-top:10px; overflow-x:auto;">
+      <div class="tablesubheading">List of {{ heading }} ({{ pagination.total }})</div>
+      <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
+        <thead>
+          <tr class="header-style">
+            {% for c in cols %}{% if c %}<th>{{ c }}</th>{% endif %}{% endfor %}
+            <th width="7%">EDIT</th>
+            <th width="7%">DELETE</th>
+          </tr>
+        </thead>
         <tbody>
           {% for r in rows %}
           <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
@@ -70,9 +304,18 @@
             {% if cols[3] %}<td>{{ r.col3 }}</td>{% endif %}
             {% if cols[4] %}<td>{{ r.col4 }}</td>{% endif %}
             {% if cols[5] %}<td>{{ r.col5 }}</td>{% endif %}
+            <td><a href="{{ url_for('tax.master_page', slug=slug, edit_id=r.id) }}" title="Edit"><img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Edit"></a></td>
+            <td>
+              <form method="POST" style="display:inline;" onsubmit="return confirm('Delete this record?');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="DELETE">
+                <input type="hidden" name="delete_id" value="{{ r.id }}">
+                <button type="submit" style="background:none; border:none; cursor:pointer; padding:0;" title="Delete"><img src="{{ url_for('static', filename='images/Delete.gif') }}" alt="Delete"></button>
+              </form>
+            </td>
           </tr>
           {% else %}
-          <tr><td colspan="6" align="center" style="padding:14px;">No records found.</td></tr>
+          <tr><td colspan="8" align="center" style="padding:14px;">No records found.</td></tr>
           {% endfor %}
         </tbody>
       </table>

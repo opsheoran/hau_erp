@@ -3,27 +3,39 @@
 <div class="hau-card">
   <div class="tableheading"><span class="mainheadingborderbottom">Tax Management Dashboard</span></div>
   <div style="padding:14px;">
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:18px;">
-      <div style="background:#f0f6fc; border:1px solid #cbd5e1; border-radius:6px; padding:12px; text-align:center;">
-        <div style="font-size:11px; color:#475569; font-weight:bold;">TOTAL IT ENTRIES</div>
-        <div style="font-size:20px; font-weight:bold; color:#1b3a5c; margin-top:4px;">{{ '{:,}'.format(stats.it_rows) }}</div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px; margin-bottom:16px;">
+      <div style="background:#f0f6fc; border:1px solid #cbd5e1; border-left:4px solid #1b3a5c; border-radius:4px; padding:10px 12px;">
+        <div style="font-size:10px; color:#475569; font-weight:bold;">TOTAL IT ENTRIES</div>
+        <div style="font-size:19px; font-weight:bold; color:#1b3a5c; margin-top:3px;">{{ '{:,}'.format(stats.it_rows) }}</div>
       </div>
-      <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:12px; text-align:center;">
-        <div style="font-size:11px; color:#166534; font-weight:bold;">CUMULATIVE IT DEDUCTED</div>
-        <div style="font-size:18px; font-weight:bold; color:#15803d; margin-top:4px;">&#8377; {{ '{:,.0f}'.format(stats.it_total) }}</div>
+      <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #2d5a27; border-radius:4px; padding:10px 12px;">
+        <div style="font-size:10px; color:#166534; font-weight:bold;">CUMULATIVE IT DEDUCTED</div>
+        <div style="font-size:18px; font-weight:bold; color:#15803d; margin-top:3px;">&#8377; {{ '{:,.0f}'.format(stats.it_total) }}</div>
       </div>
-      <div style="background:#fefce8; border:1px solid #fef08a; border-radius:6px; padding:12px; text-align:center;">
-        <div style="font-size:11px; color:#854d0e; font-weight:bold;">SECTIONS / TAX SLABS</div>
-        <div style="font-size:20px; font-weight:bold; color:#a16207; margin-top:4px;">{{ stats.sec_cnt }} / {{ stats.slab_cnt }}</div>
+      <div style="background:#fefce8; border:1px solid #fef08a; border-left:4px solid #ca8a04; border-radius:4px; padding:10px 12px;">
+        <div style="font-size:10px; color:#854d0e; font-weight:bold;">SECTIONS / TAX SLABS</div>
+        <div style="font-size:19px; font-weight:bold; color:#a16207; margin-top:3px;">{{ stats.sec_cnt }} / {{ stats.slab_cnt }}</div>
       </div>
-      <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:12px; text-align:center;">
-        <div style="font-size:11px; color:#475569; font-weight:bold;">RENT / CHAP-VI / PRE-TAX</div>
-        <div style="font-size:18px; font-weight:bold; color:#1b3a5c; margin-top:4px;">{{ stats.rent_cnt }} / {{ stats.doc_cnt }} / {{ stats.pretax_cnt }}</div>
+      <div style="background:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #0284c7; border-radius:4px; padding:10px 12px;">
+        <div style="font-size:10px; color:#475569; font-weight:bold;">RENT / CHAP-VI / PRE-TAX</div>
+        <div style="font-size:17px; font-weight:bold; color:#1b3a5c; margin-top:3px;">{{ stats.rent_cnt }} / {{ stats.doc_cnt }} / {{ stats.pretax_cnt }}</div>
+      </div>
+      <div style="background:#fdf2f8; border:1px solid #fbcfe8; border-left:4px solid #be185d; border-radius:4px; padding:10px 12px;">
+        <div style="font-size:10px; color:#9d174d; font-weight:bold;">CHALLANS / FORM 16 SAVED</div>
+        <div style="font-size:17px; font-weight:bold; color:#9d174d; margin-top:3px;">{{ '{:,}'.format(stats.bill_challan_cnt + stats.challan_cnt) }} / {{ stats.form16_cnt }}</div>
       </div>
     </div>
 
-    <div class="tablesubheading"><span class="subheadingborderbottom">Year-wise Income Tax Deduction Summary</span></div>
-    <table class="table-grid-view" width="100%">
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+      <a href="{{ url_for('tax.txn_page', slug='it_process') }}" class="button-common" style="text-decoration:none;">Income Tax Process</a>
+      <a href="{{ url_for('tax.txn_page', slug='manual_it') }}" class="button-common" style="text-decoration:none;">Manual / Adjustment IT</a>
+      <a href="{{ url_for('tax.form16_report') }}" class="button-common" style="text-decoration:none; background:#2d5a27; border-color:#1f431a;">Form 16 Generation</a>
+      <a href="{{ url_for('tax.master_page', slug='tax_slab') }}" class="button-common" style="text-decoration:none;">Tax Deduction Slabs</a>
+      <a href="{{ url_for('tax.master_page', slug='tax_config') }}" class="button-common" style="text-decoration:none;">Tax Configuration</a>
+    </div>
+
+    <div class="tablesubheading">Year-wise Income Tax Deduction Summary</div>
+    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1">
       <thead><tr class="header-style"><th width="8%">S.No.</th><th>Calendar Year</th><th>Employees Covered</th><th>Total Income Tax + Cess (&#8377;)</th></tr></thead>
       <tbody>
         {% for y in stats.by_year %}
