@@ -1,110 +1,327 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+    .ut-tabs { display: flex; gap: 4px; border-bottom: 2px solid #2d5a27; margin-bottom: 14px; flex-wrap: wrap; }
+    .ut-tab {
+        padding: 7px 16px; font-weight: bold; font-size: 11px; text-decoration: none;
+        border: 1px solid #c5d4c5; border-bottom: none; border-radius: 4px 4px 0 0;
+        background: #f2f6f2; color: #2d5a27;
+    }
+    .ut-tab.active { background: #2d5a27; color: #fff; border-color: #2d5a27; }
+    .ut-badge { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: bold; }
+    .ut-ok { background: #d4edda; color: #155724; }
+    .ut-warn { background: #fff3cd; color: #856404; }
+    .ut-del { background: #f8d7da; color: #721c24; }
+    .ut-info { background: #d1ecf1; color: #0c5460; }
+    .ut-pill { background: #e8f4e8; color: #1b4d1b; border: 1px solid #b8d8b8; padding: 2px 8px; border-radius: 12px; font-size: 10.5px; font-weight: bold; margin-left: 8px; }
+</style>
 
-<form method="POST" id="aspnetForm">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+<div class="hau-card">
+    <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="mainheadingborderbottom">User Login Log Details &amp; Full User Tracking</span>
+        <span class="ut-pill">Online Users (8h): {{ online_now }}</span>
+    </div>
 
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
-        <tbody>
-            <tr>
-                <td colspan="3" class="tableheading">
-                    <span class="mainheadingborderbottom">User Login Log Details</span>
-                </td>
-            </tr>
-            <tr><td colspan="3" height="10"></td></tr>
+    <div class="ut-tabs no-print">
+        <a href="{{ url_for('umm.user_wise_log', tab='logins', user_id=sel_user, from_date=from_date, to_date=to_date) }}" class="ut-tab {{ 'active' if tab == 'logins' else '' }}">
+            1. Login / Logout History (UM_UserLoginLog)
+        </a>
+        <a href="{{ url_for('umm.user_wise_log', tab='audit', user_id=sel_user) }}" class="ut-tab {{ 'active' if tab == 'audit' else '' }}">
+            2. Full User Activity Audit Trail (AuditTrial)
+        </a>
+        <a href="{{ url_for('umm.user_wise_log', tab='sessions') }}" class="ut-tab {{ 'active' if tab == 'sessions' else '' }}">
+            3. Active / Online Sessions ({{ online_now }})
+        </a>
+    </div>
 
-            <tr>
-                <td class="vtext" width="20%">User Name</td>
-                <td class="colon">:</td>
-                <td>
-                    <select name="user_id" id="ddlUser" class="dropdown w-250">
-                        <option value="">--Select User--</option>
-                        {% for u in users %}
-                        <option value="{{ u.id }}" {% if (sel_user|string) == (u.id|string) %}selected{% endif %}>{{ u.loginname }}</option>
-                        {% endfor %}
-                    </select>
-                </td>
-            </tr>
-
-            <tr>
-                <td class="vtext">From Date</td>
-                <td class="colon">:</td>
-                <td>
-                    <input name="from_date" type="text" id="txtFromDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ from_date_dmy }}">
-                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar"
-                         style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtFromDate'); if(el && el._flatpickr) el._flatpickr.open();">
-                    <span class="required">*</span>
-                </td>
-            </tr>
-
-            <tr>
-                <td class="vtext">To Date</td>
-                <td class="colon">:</td>
-                <td>
-                    <input name="to_date" type="text" id="txtToDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ to_date_dmy }}">
-                    <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar"
-                         style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtToDate'); if(el && el._flatpickr) el._flatpickr.open();">
-                    <span class="required">*</span>
-                </td>
-            </tr>
-
-            <tr><td colspan="3" height="15"></td></tr>
-            <tr>
-                <td></td><td></td>
-                <td>
-                    <input type="submit" name="action" value="VIEW" id="btnSearch" class="button-common">
-                    <span style="margin-left:10px;"></span>
-                    <a href="{{ url_for('umm.user_wise_log_pdf', user_id=sel_user or '', from_date=from_date, to_date=to_date) }}" target="_blank" id="btnPrintPdf" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; vertical-align:middle;">VIEW REPORT (PDF)</a>
-                    <span style="margin-left:10px;"></span>
-                    <a href="{{ url_for('umm.user_wise_log_export', user_id=sel_user or '', from_date=from_date, to_date=to_date) }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; vertical-align:middle;">EXPORT EXCEL</a>
-                    <span style="margin-left:10px;"></span>
-                    <a href="{{ url_for('umm.user_wise_log') }}" class="button-common" style="text-decoration:none; display:inline-block; line-height:24px; padding:0 12px; vertical-align:middle;">RESET</a>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-
-    <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:30px;">
-        <tbody>
-            <tr>
-                <td class="tablesubheading" colspan="3">
-                    <span class="subheadingborderbottom">List of User Login Details (Showing {{ logs|length }} of {{ total_count|default(logs|length) }} records)</span>
-                </td>
-            </tr>
-            <tr><td height="10" colspan="3"></td></tr>
-            
-            <tr>
-                <td colspan="3">
-                    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="border-collapse:collapse;" id="dgDetails">
-                        <thead>
-                            <tr class="header-style">
-                                <th width="8%">S. No.</th>
-                                <th>User Name</th>
-                                <th>Login Time</th>
-                                <th>Logout Time</th>
-                                <th>IP Address</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for log in logs %}
-                            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                                <td align="center">{{ loop.index }}</td>
-                                <td>{{ log.user_name }}</td>
-                                <td align="center">{{ log.logintime.strftime('%d/%m/%Y %H:%M:%S') if log.logintime else '' }}</td>
-                                <td align="center">{{ log.logouttime.strftime('%d/%m/%Y %H:%M:%S') if log.logouttime else '' }}</td>
-                                <td align="center">{{ log.UserIP }}</td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="5" align="center" style="padding:10px;">No records found for the selected criteria.</td>
-                            </tr>
+    {# ===================== TAB 1: LOGIN / LOGOUT LOG ===================== #}
+    {% if tab == 'logins' %}
+    <form method="GET" action="{{ url_for('umm.user_wise_log') }}" id="aspnetForm">
+        <input type="hidden" name="tab" value="logins">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="vtext" width="16%">User Name</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <select name="user_id" id="ddlUser" class="dropdown w-250">
+                            <option value="">-- All Users --</option>
+                            {% for u in users %}
+                            <option value="{{ u.id }}" {% if (sel_user|string) == (u.id|string) %}selected{% endif %}>{{ u.loginname }}{% if u.name %} ({{ u.name }}){% endif %}</option>
                             {% endfor %}
-                        </tbody>
-                    </table>
+                        </select>
+                    </td>
+                    <td class="vtext" width="14%">IP Address</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="ip_filter" class="textbox w-200" placeholder="e.g. 14.139.232..." value="{{ ip_filter or '' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Date</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input name="from_date" type="text" id="txtFromDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ from_date_dmy }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtFromDate'); if(el && el._flatpickr) el._flatpickr.open();">
+                        <span class="required">*</span>
+                    </td>
+                    <td class="vtext">To Date</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input name="to_date" type="text" id="txtToDate" class="textbox datepicker w-150" maxlength="10" placeholder="DD/MM/YYYY" value="{{ to_date_dmy }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtToDate'); if(el && el._flatpickr) el._flatpickr.open();">
+                        <span class="required">*</span>
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="10"></td></tr>
+                <tr>
+                    <td></td><td></td>
+                    <td colspan="4">
+                        <input type="submit" value="VIEW" id="btnSearch" class="button-common">
+                        <a href="{{ url_for('umm.user_wise_log_pdf', user_id=sel_user or '', from_date=from_date, to_date=to_date) }}" target="_blank" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">VIEW REPORT (PDF)</a>
+                        <a href="{{ url_for('umm.user_wise_log_export', user_id=sel_user or '', from_date=from_date, to_date=to_date) }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">EXPORT EXCEL</a>
+                        {% if sel_user %}
+                        <a href="{{ url_for('umm.user_track', target_user_id=sel_user) }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block; background:#2d5a27; border-color:#1e3d1a;">OPEN FULL 360&deg; TRACK</a>
+                        {% endif %}
+                        <a href="{{ url_for('umm.user_wise_log', tab='logins') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+
+    <div class="tablesubheading" style="margin-top:16px;">
+        List of User Login Details (Total {{ pagination.total }} record(s), Page {{ pagination.page }} of {{ pagination.total_pages }})
+    </div>
+    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" id="dgDetails">
+        <thead>
+            <tr class="header-style">
+                <th width="6%">S. No.</th>
+                <th>User Name (Login ID)</th>
+                <th>Role</th>
+                <th width="16%">Login Time</th>
+                <th width="16%">Logout Time</th>
+                <th width="11%">Duration</th>
+                <th width="13%">IP Address</th>
+                <th width="9%">Full Track</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for log in logs %}
+            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                <td><b>{{ log.loginname }}</b>{% if log.full_name %} — {{ log.full_name }}{% endif %}</td>
+                <td>{{ log.rolename or '-' }}</td>
+                <td align="center">{{ log.logintime.strftime('%d/%m/%Y %H:%M:%S') if log.logintime else '' }}</td>
+                <td align="center">
+                    {% if log.logouttime %}{{ log.logouttime.strftime('%d/%m/%Y %H:%M:%S') }}
+                    {% else %}<span class="ut-badge ut-ok">Active / Open</span>{% endif %}
+                </td>
+                <td align="center">
+                    {% if log.duration_sec is not none %}
+                        {% set mins = (log.duration_sec // 60) %}
+                        {% set secs = (log.duration_sec % 60) %}
+                        {{ mins }}m {{ secs }}s
+                    {% else %}-{% endif %}
+                </td>
+                <td align="center">{{ log.UserIP or '-' }}</td>
+                <td align="center">
+                    {% if log.fk_userid %}
+                    <a href="{{ url_for('umm.user_track', target_user_id=log.fk_userid) }}" style="color:#1b5fa7; font-weight:bold; text-decoration:underline;">Track</a>
+                    {% else %}-{% endif %}
                 </td>
             </tr>
+            {% else %}
+            <tr><td colspan="8" align="center" style="padding:12px;">No login records found for the selected criteria.</td></tr>
+            {% endfor %}
         </tbody>
     </table>
-</form>
+    <div style="margin-top:8px;">{% include 'includes/pagination.html' %}</div>
 
+    {# ===================== TAB 2: FULL ACTIVITY AUDIT TRAIL ===================== #}
+    {% elif tab == 'audit' %}
+    <form method="GET" action="{{ url_for('umm.user_wise_log') }}">
+        <input type="hidden" name="tab" value="audit">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="vtext" width="16%">User Name</td>
+                    <td class="colon">:</td>
+                    <td width="34%">
+                        <select name="user_id" class="dropdown w-250">
+                            <option value="">-- All Users --</option>
+                            {% for u in users %}
+                            <option value="{{ u.id }}" {% if (sel_user|string) == (u.id|string) %}selected{% endif %}>{{ u.loginname }}{% if u.name %} ({{ u.name }}){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext" width="14%">Action Type</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="action_filter" class="dropdown w-200">
+                            <option value="">-- All Actions --</option>
+                            {% for act in ['SAVE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'FORCE_LOGOUT', 'FETCH_PASSWORD', 'RESET', 'SUBMIT'] %}
+                            <option value="{{ act }}" {% if action_filter == act %}selected{% endif %}>{{ act }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Form / Page / Key</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="form_filter" class="textbox w-250" placeholder="e.g. user_master, SAR, Leave..." value="{{ form_filter or '' }}"></td>
+                    <td class="vtext">IP Address</td>
+                    <td class="colon">:</td>
+                    <td><input type="text" name="ip_filter" class="textbox w-200" placeholder="e.g. 14.139..." value="{{ ip_filter or '' }}"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">From Date</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input name="from_date" type="text" id="txtAudFrom" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" value="{{ request.args.get('from_date') or '' }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtAudFrom'); if(el && el._flatpickr) el._flatpickr.open();">
+                    </td>
+                    <td class="vtext">To Date</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input name="to_date" type="text" id="txtAudTo" class="textbox datepicker w-150" placeholder="DD/MM/YYYY" value="{{ request.args.get('to_date') or '' }}">
+                        <img src="{{ url_for('static', filename='images/calbtn.gif') }}" alt="Calendar" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('txtAudTo'); if(el && el._flatpickr) el._flatpickr.open();">
+                    </td>
+                </tr>
+                <tr><td colspan="6" height="8"></td></tr>
+                <tr>
+                    <td></td><td></td>
+                    <td colspan="4">
+                        <input type="submit" value="SEARCH AUDIT TRAIL" class="button-common">
+                        <a href="{{ url_for('umm.audit_trail_pdf', user_id=sel_user, action_filter=action_filter, form_filter=form_filter, ip_filter=ip_filter, from_date=request.args.get('from_date') or '', to_date=request.args.get('to_date') or '') }}" target="_blank" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">EXPORT PDF</a>
+                        <a href="{{ url_for('umm.audit_trail_export', user_id=sel_user, action_filter=action_filter, form_filter=form_filter, ip_filter=ip_filter, from_date=request.args.get('from_date') or '', to_date=request.args.get('to_date') or '') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">EXPORT EXCEL</a>
+                        <a href="{{ url_for('umm.user_wise_log', tab='audit') }}" class="button-common" style="margin-left:8px; text-decoration:none; display:inline-block;">RESET</a>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+
+    <div class="tablesubheading" style="margin-top:16px;">
+        Full User Activity Audit Trail — Total {{ '{:,}'.format(pagination.total) }} event(s) (Page {{ pagination.page }} of {{ pagination.total_pages }})
+    </div>
+    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+        <thead>
+            <tr class="header-style">
+                <th width="5%">S.No.</th>
+                <th width="14%">Action Date</th>
+                <th width="14%">User</th>
+                <th width="9%">Action</th>
+                <th>Form / Page</th>
+                <th width="8%">Key</th>
+                <th width="11%">IP Address</th>
+                <th width="9%">Browser</th>
+                <th width="7%">Track</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in audit_rows %}
+            {% set act_u = (a.action or '')|upper %}
+            {% set b_cls = 'ut-del' if ('DEL' in act_u or 'FAIL' in act_u or 'FORCE' in act_u) else ('ut-ok' if act_u in ('SAVE', 'LOGIN', 'SUBMIT') else ('ut-warn' if 'UPD' in act_u or 'RESET' in act_u or 'FETCH' in act_u else 'ut-info')) %}
+            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
+                <td align="center">{{ a.actiondate.strftime('%d/%m/%Y %H:%M:%S') if a.actiondate else '-' }}</td>
+                <td><b>{{ a.loginname }}</b>{% if a.full_name %}<br><span style="color:#666; font-size:10px;">{{ a.full_name }}</span>{% endif %}</td>
+                <td align="center"><span class="ut-badge {{ b_cls }}">{{ act_u or 'ACTION' }}</span></td>
+                <td>
+                    <div>{{ a.formname or '-' }}</div>
+                    {% if a.details %}<div style="color:#666; font-size:9.5px; word-break:break-all; max-width:320px;">{{ a.details[:140] }}</div>{% endif %}
+                </td>
+                <td align="center">{{ a.primarykey or '-' }}</td>
+                <td align="center">{{ a.IPaddress or '-' }}</td>
+                <td align="center">{{ a.IEversion or '-' }}</td>
+                <td align="center">
+                    {% if a.fk_userid %}
+                    <a href="{{ url_for('umm.user_track', target_user_id=a.fk_userid) }}" style="color:#1b5fa7; font-weight:bold; text-decoration:underline;">Track</a>
+                    {% else %}-{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" align="center" style="padding:12px;">No audit records match the selected filters.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <div style="margin-top:8px;">{% include 'includes/pagination.html' %}</div>
+
+    {# ===================== TAB 3: ACTIVE / ONLINE SESSIONS ===================== #}
+    {% else %}
+    <form method="GET" action="{{ url_for('umm.user_wise_log') }}">
+        <input type="hidden" name="tab" value="sessions">
+        <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
+            <tbody>
+                <tr>
+                    <td class="vtext" width="16%">Search User</td>
+                    <td class="colon">:</td>
+                    <td width="30%"><input type="text" name="form_filter" class="textbox w-250" placeholder="Login ID or Name..." value="{{ form_filter or '' }}"></td>
+                    <td class="vtext" width="16%">Window (Hours)</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="hours" class="dropdown w-150">
+                            {% for h in [1, 8, 24, 72, 168] %}
+                            <option value="{{ h }}" {% if hours_window == h %}selected{% endif %}>Last {{ h }} hour(s)</option>
+                            {% endfor %}
+                        </select>
+                        <label style="margin-left:10px; font-size:11px;">
+                            <input type="checkbox" name="show_all" value="1" {% if show_all_active %}checked{% endif %}> Include Legacy Active Flag Rows
+                        </label>
+                        <input type="submit" value="VIEW" class="button-common" style="margin-left:10px;">
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+
+    <div class="tablesubheading" style="margin-top:16px;">
+        Active User Sessions (Common_UserLoginTrack — {{ active_sessions|length }} session(s))
+    </div>
+    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+        <thead>
+            <tr class="header-style">
+                <th width="6%">S.No.</th>
+                <th>User (Login ID)</th>
+                <th>Role</th>
+                <th>Default Location</th>
+                <th width="16%">Login Time</th>
+                <th width="12%">Last IP</th>
+                <th width="14%">Session Token</th>
+                <th width="8%">Track</th>
+                {% if is_admin %}<th width="10%">Action</th>{% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in active_sessions %}
+            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                <td align="center">{{ loop.index }}</td>
+                <td><b>{{ s.loginname }}</b>{% if s.full_name %} — {{ s.full_name }}{% endif %}</td>
+                <td>{{ s.rolename or '-' }}</td>
+                <td>{{ s.default_loc or '-' }}</td>
+                <td align="center">{{ s.logintime.strftime('%d/%m/%Y %H:%M:%S') if s.logintime else '-' }}</td>
+                <td align="center">{{ s.last_ip or '-' }}</td>
+                <td align="center" style="font-family:monospace; font-size:10px;">{{ (s.usersession or '')[:16] }}</td>
+                <td align="center">
+                    {% if s.fk_userid %}
+                    <a href="{{ url_for('umm.user_track', target_user_id=s.fk_userid) }}" style="color:#1b5fa7; font-weight:bold; text-decoration:underline;">Track</a>
+                    {% else %}-{% endif %}
+                </td>
+                {% if is_admin %}
+                <td align="center">
+                    <form method="POST" action="{{ url_for('umm.user_wise_log', tab='sessions') }}" onsubmit="return confirm('Force-logout this user session immediately?');">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="action" value="FORCE_LOGOUT">
+                        <input type="hidden" name="session_pk" value="{{ s.pk_sessionid }}">
+                        <button type="submit" class="button-common" style="background:#c9302c; border-color:#a5221e; padding:2px 8px; font-size:10px;">Force Logout</button>
+                    </form>
+                </td>
+                {% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 9 if is_admin else 8 }}" align="center" style="padding:14px;">No active sessions found in the selected time window.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</div>
 {% endblock %}

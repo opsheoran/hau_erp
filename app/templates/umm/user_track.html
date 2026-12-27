@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block content %}
+{% set u = dossier.user %}
+{% set st = dossier.stats %}
+<style>
+    .ut-kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 12px 0 16px; }
+    @media (max-width: 900px) { .ut-kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .ut-kpi { background: #fff; border: 1px solid #d4dcd4; border-left: 4px solid #2d5a27; border-radius: 4px; padding: 10px 12px; }
+    .ut-kpi-l { font-size: 10px; font-weight: bold; color: #556; text-transform: uppercase; }
+    .ut-kpi-v { font-size: 17px; font-weight: bold; color: #1b3a5c; margin-top: 3px; }
+    .ut-badge { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: bold; }
+    .ut-ok { background: #d4edda; color: #155724; }
+    .ut-warn { background: #fff3cd; color: #856404; }
+    .ut-del { background: #f8d7da; color: #721c24; }
+    .ut-info { background: #d1ecf1; color: #0c5460; }
+</style>
+
+<div class="hau-card">
+    <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span class="mainheadingborderbottom">Full 360&deg; User Track — {{ u.loginname }} ({{ u.name or u.empname or '-' }})</span>
+        <div class="no-print">
+            <a href="{{ url_for('umm.user_track_pdf', target_user_id=u.pk_userId) }}" target="_blank" class="button-common" style="text-decoration:none;">EXPORT PDF</a>
+            <a href="{{ url_for('umm.user_track_excel', target_user_id=u.pk_userId) }}" class="button-common" style="margin-left:6px; text-decoration:none;">EXPORT EXCEL</a>
+            <a href="{{ url_for('umm.user_wise_log', tab='logins', user_id=u.pk_userId) }}" class="button-common" style="margin-left:6px; text-decoration:none;">BACK TO LOGS</a>
+        </div>
+    </div>
+
+    {# 1. ACCOUNT IDENTITY & METADATA #}
+    <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+            <td class="vtext" width="17%">Login ID / User PK</td><td class="colon">:</td>
+            <td width="33%"><b>{{ u.loginname }}</b> <span style="color:#666;">({{ u.pk_userId }})</span></td>
+            <td class="vtext" width="17%">Account Status</td><td class="colon">:</td>
+            <td>
+                {% if u.active %}<span class="ut-badge ut-ok">Active</span>{% else %}<span class="ut-badge ut-del">Inactive</span>{% endif %}
+                &nbsp;|&nbsp; Role: <b>{{ u.rolename or '-' }}</b> {% if u.rolelevelname %}({{ u.rolelevelname }}){% endif %}
+            </td>
+        </tr>
+        <tr>
+            <td class="vtext">Employee Linked</td><td class="colon">:</td>
+            <td>{{ u.empname or u.name or '-' }}{% if u.empcode %} [{{ u.empcode }}]{% endif %}</td>
+            <td class="vtext">Default Location</td><td class="colon">:</td>
+            <td>{{ u.default_location or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="vtext">Department / Designation</td><td class="colon">:</td>
+            <td>{{ u.dept or '-' }} / {{ u.desig or '-' }}</td>
+            <td class="vtext">Created / Updated By</td><td class="colon">:</td>
+            <td>Ins: {{ u.created_by_login or u.fk_insUserID or '-' }} &nbsp;|&nbsp; Upd: {{ u.updated_by_login or u.fk_updUserID or '-' }}</td>
+        </tr>
+        <tr>
+            <td class="vtext">Last Login</td><td class="colon">:</td>
+            <td colspan="4">
+                {% if st.last_login and st.last_login.logintime %}
+                    <b>{{ st.last_login.logintime.strftime('%d/%m/%Y %H:%M:%S') }}</b>
+                    from IP <b>{{ st.last_login.UserIP or '-' }}</b>
+                    {% if st.last_login.logouttime %}(Logged out {{ st.last_login.logouttime.strftime('%d/%m/%Y %H:%M:%S') }}){% else %}<span class="ut-badge ut-ok">Open</span>{% endif %}
+                {% else %}Never logged in{% endif %}
+            </td>
+        </tr>
+    </table>
+
+    {# 2. KPI SUMMARY #}
+    <div class="ut-kpi-grid">
+        <div class="ut-kpi"><div class="ut-kpi-l">Total Logins</div><div class="ut-kpi-v">{{ '{:,}'.format(st.total_logins) }}</div></div>
+        <div class="ut-kpi" style="border-left-color:#2563eb;"><div class="ut-kpi-l">Distinct IPs</div><div class="ut-kpi-v">{{ st.distinct_ips }}</div></div>
+        <div class="ut-kpi" style="border-left-color:#d97706;"><div class="ut-kpi-l">Audit Actions</div><div class="ut-kpi-v">{{ '{:,}'.format(st.total_actions) }}</div></div>
+        <div class="ut-kpi" style="border-left-color:#0d9488;"><div class="ut-kpi-l">Modules Assigned</div><div class="ut-kpi-v">{{ st.modules_assigned }}</div></div>
+        <div class="ut-kpi" style="border-left-color:#e11d48;"><div class="ut-kpi-l">Active Sessions</div><div class="ut-kpi-v">{{ st.active_sessions }}</div></div>
+    </div>
+
+    {% if dossier.active_sessions %}
+    <div class="tablesubheading">Active Login Sessions ({{ dossier.active_sessions|length }})</div>
+    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-bottom:16px;">
+        <thead>
+            <tr class="header-style">
+                <th width="7%">S.No.</th><th>Session Token</th><th>Login Time</th><th>Status</th>
+                {% if is_admin %}<th width="14%">Action</th>{% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in dossier.active_sessions %}
+            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                <td align="center">{{ loop.index }}</td>
+                <td align="center" style="font-family:monospace;">{{ s.usersession }}</td>
+                <td align="center">{{ s.logintime.strftime('%d/%m/%Y %H:%M:%S') if s.logintime else '-' }}</td>
+                <td align="center"><span class="ut-badge ut-ok">Active</span></td>
+                {% if is_admin %}
+                <td align="center">
+                    <form method="POST" action="{{ url_for('umm.user_track', target_user_id=u.pk_userId) }}" onsubmit="return confirm('Terminate this session immediately?');">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="action" value="FORCE_LOGOUT">
+                        <input type="hidden" name="session_pk" value="{{ s.pk_sessionid }}">
+                        <button type="submit" class="button-common" style="background:#c9302c; border-color:#a5221e; padding:2px 8px; font-size:10px;">Force Logout</button>
+                    </form>
+                </td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    {# 3. ASSIGNED MODULES & PAGE RIGHTS SUMMARY #}
+    <div class="tablesubheading">Assigned Locations, Modules &amp; Page Rights ({{ dossier.module_rights|length }})</div>
+    <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="margin-bottom:16px;">
+        <thead>
+            <tr class="header-style">
+                <th width="6%">S.No.</th><th>Location</th><th>Module</th><th width="10%">View Pages</th><th width="10%">Add Pages</th><th width="10%">Update Pages</th><th width="10%">Delete Pages</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in dossier.module_rights %}
+            <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                <td align="center">{{ loop.index }}</td>
+                <td>{{ m.locname or '-' }}</td>
+                <td><b>{{ m.modulename }}</b></td>
+                <td align="center">{{ m.view_pages or 0 }}</td>
+                <td align="center">{{ m.add_pages or 0 }}</td>
+                <td align="center">{{ m.update_pages or 0 }}</td>
+                <td align="center">{{ m.delete_pages or 0 }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" align="center" style="padding:10px;">No explicit module assignments found (may inherit Super Admin / Software Manager role).</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {# 4. RECENT LOGIN / LOGOUT HISTORY #}
+    <div class="tablesubheading">Recent Login / Logout Sessions (Latest {{ dossier.recent_logins|length }})</div>
+    <div style="max-height:260px; overflow-y:auto; margin-bottom:16px; border:1px solid #d4dcd4;">
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="7%">S.No.</th><th>Login Time</th><th>Logout Time</th><th>Duration</th><th>IP Address</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for lg in dossier.recent_logins %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td align="center">{{ lg.logintime.strftime('%d/%m/%Y %H:%M:%S') if lg.logintime else '-' }}</td>
+                    <td align="center">{% if lg.logouttime %}{{ lg.logouttime.strftime('%d/%m/%Y %H:%M:%S') }}{% else %}<span class="ut-badge ut-ok">Open</span>{% endif %}</td>
+                    <td align="center">{% if lg.duration_sec is not none %}{{ lg.duration_sec // 60 }}m {{ lg.duration_sec % 60 }}s{% else %}-{% endif %}</td>
+                    <td align="center">{{ lg.UserIP or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" align="center" style="padding:10px;">No login records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {# 5. FULL AUDIT TRAIL ACTIONS #}
+    <div class="tablesubheading">Recent Activity Audit Trail — Latest {{ dossier.recent_audits|length }} of {{ '{:,}'.format(st.total_actions) }} action(s)</div>
+    <div style="max-height:360px; overflow-y:auto; border:1px solid #d4dcd4;">
+        <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
+            <thead>
+                <tr class="header-style">
+                    <th width="6%">S.No.</th><th width="15%">Date &amp; Time</th><th width="10%">Action</th><th>Form / Page</th><th width="10%">Key</th><th width="12%">IP Address</th><th width="10%">Browser</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in dossier.recent_audits %}
+                {% set act_u = (a.action or '')|upper %}
+                {% set b_cls = 'ut-del' if ('DEL' in act_u or 'FAIL' in act_u or 'FORCE' in act_u) else ('ut-ok' if act_u in ('SAVE', 'LOGIN', 'SUBMIT') else ('ut-warn' if 'UPD' in act_u or 'RESET' in act_u or 'FETCH' in act_u else 'ut-info')) %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td align="center">{{ a.actiondate.strftime('%d/%m/%Y %H:%M:%S') if a.actiondate else '-' }}</td>
+                    <td align="center"><span class="ut-badge {{ b_cls }}">{{ act_u or 'ACTION' }}</span></td>
+                    <td>
+                        <div>{{ a.formname or '-' }}</div>
+                        {% if a.details %}<div style="color:#666; font-size:9.5px; word-break:break-all;">{{ a.details[:150] }}</div>{% endif %}
+                    </td>
+                    <td align="center">{{ a.primarykey or '-' }}</td>
+                    <td align="center">{{ a.IPaddress or '-' }}</td>
+                    <td align="center">{{ a.IEversion or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" align="center" style="padding:10px;">No form activity audit actions recorded yet for this user.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

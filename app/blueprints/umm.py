@@ -19,9 +19,9 @@ import os
 umm_bp = Blueprint('umm', __name__)
 
 UMM_MENU_CONFIG = {
-    'Create Master': {
+    'Create Masters': {
         'Masters': {
-            'Create Master': [
+            'Create Masters': [
                 'District Master', 'DDO Master', 'Office Type Master', 'Location Master',
                 'Section Master', 'Department Master', 'Class Master', 'Grade Master',
                 'Designation Master', 'Religion Master', 'DDO Location Mapping',
@@ -140,7 +140,7 @@ def ddo_master():
             try:
                 DB.execute("DELETE FROM DDO_Mst WHERE pk_ddoid = ?", [delete_id])
                 flash("DDO deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.ddo_master'))
         
         edit_id = safe_str(request.form.get('edit_id'), 15)
@@ -176,7 +176,7 @@ def ddo_master():
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, [new_id] + params + [user_id, user_id, dt_id, dt_id])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.ddo_master'))
 
     s_type = safe_str(request.args.get('s_type'), 30) or '--Select--'
@@ -237,7 +237,7 @@ def office_type_master():
             try:
                 DB.execute("DELETE FROM OfficeTypeMaster WHERE OfficeTypeID = ?", [delete_id])
                 flash("Office Type deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.office_type_master'))
         
         name = request.form.get('name'); code = request.form.get('code'); edit_id = request.form.get('edit_id')
@@ -248,7 +248,7 @@ def office_type_master():
             else:
                 DB.execute("INSERT INTO OfficeTypeMaster (OfficeName, code) VALUES (?, ?)", [name, code])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.office_type_master'))
     
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("OfficeTypeMaster", page, order_by="ORDER BY OfficeName")
@@ -269,7 +269,7 @@ def section_master():
             try:
                 DB.execute("DELETE FROM SAL_Section_Mst WHERE pk_sectionid = ?", [delete_id])
                 flash("Section deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.section_master'))
         
         edit_id = safe_str(request.form.get('edit_id'), 15)
@@ -294,7 +294,7 @@ def section_master():
                     VALUES (?, ?, ?, ?, ?, ?)
                 """, [new_id, description, dept_id, sod_id, email, alias])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.section_master'))
 
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("SAL_Section_Mst S", page, order_by="ORDER BY S.description")
@@ -335,7 +335,7 @@ def grade_master():
                 DB.execute("DELETE FROM SAL_Grade_Mst WHERE pk_gradeid = ?", [delete_id])
                 DB.execute("DELETE FROM Sal_Grade_Dtl WHERE fk_gradeid = ?", [delete_id])
                 flash("Grade deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.grade_master'))
         
         if action == 'ADD_DETAIL':
@@ -366,7 +366,7 @@ def grade_master():
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """, [edit_id, g1, g2, g3, g4, g5, g6, order])
                     flash("Detail Added Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.grade_master', edit_id=edit_id))
 
         if action == 'DELETE_DETAIL':
@@ -374,7 +374,7 @@ def grade_master():
             try:
                 DB.execute("DELETE FROM Sal_Grade_Dtl WHERE pk_gdtlid = ?", [detail_id])
                 flash("Detail Deleted Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.grade_master', edit_id=edit_id))
 
         # Main Save/Update
@@ -404,7 +404,7 @@ def grade_master():
                 """, [new_id, gname, gname or 'Grade', gpay, inc_type, gcode, remarks, user_id, user_id, dt_id, dt_id])
                 flash("Record Saved Successfully !", "success")
                 edit_id = new_id
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.grade_master', edit_id=edit_id))
 
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("SAL_Grade_Mst", page, order_by="ORDER BY gradename")
@@ -428,7 +428,7 @@ def designation_master():
             try:
                 DB.execute("DELETE FROM SAL_Designation_Mst WHERE pk_desgid = ?", [delete_id])
                 flash("Designation deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.designation_master'))
         
         edit_id = request.form.get('edit_id')
@@ -470,7 +470,7 @@ def designation_master():
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, [new_id] + params + [user_id, user_id, dt_id, dt_id])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.designation_master'))
 
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("SAL_Designation_Mst D", page, order_by="ORDER BY D.designation")
@@ -537,7 +537,7 @@ def controlling_office_master():
             try:
                 DB.execute("DELETE FROM Sal_ControllingOffice_Mst WHERE pk_Controllid = ?", [delete_id])
                 flash("Controlling Office deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.controlling_office_master'))
         
         elif action == 'SAVE' or action == 'UPDATE':
@@ -574,7 +574,7 @@ def controlling_office_master():
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, [new_id] + params + [user_id, user_id, dt_id, dt_id])
                     flash("Record Saved Successfully !", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.controlling_office_master'))
 
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("Sal_ControllingOffice_Mst C", page, order_by="ORDER BY C.description")
@@ -615,7 +615,7 @@ def ddo_location_mapping():
             try:
                 DB.execute("DELETE FROM DDO_Loc_Mapping WHERE pk_mapid = ?", [delete_id])
                 flash("Mapping deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.ddo_location_mapping'))
         
         edit_id = request.form.get('edit_id'); ddo_id = request.form.get('ddo_id'); loc_id_target = request.form.get('loc_id')
@@ -630,7 +630,7 @@ def ddo_location_mapping():
                     new_id = next_prefixed_id('DDO_Loc_Mapping', 'pk_mapid', 'DM-')
                     DB.execute("INSERT INTO DDO_Loc_Mapping (pk_mapid, fk_ddoid, fk_locid) VALUES (?, ?, ?)", [new_id, ddo_id, loc_id_target])
                     flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         rargs = {}
         if request.args.get('page'):
             rargs['page'] = request.args.get('page')
@@ -711,7 +711,7 @@ def country_state_dist_city_master():
             try:
                 DB.execute("DELETE FROM Comm_Country_State_City_Mst WHERE Pk_Id = ?", [delete_id])
                 flash("Record deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.country_state_dist_city_master'))
         
         edit_id = safe_int(request.form.get('edit_id'), 0, 0)
@@ -729,7 +729,7 @@ def country_state_dist_city_master():
             else:
                 DB.execute("INSERT INTO Comm_Country_State_City_Mst (Fk_OfficeTypeId, Description, ParentId, Nationality, IsDefault) VALUES (?, ?, ?, ?, ?)", params)
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.country_state_dist_city_master'))
 
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("Comm_Country_State_City_Mst C", page, order_by="ORDER BY C.Description")
@@ -761,7 +761,7 @@ def district_master():
             try:
                 DB.execute("DELETE FROM distric_mst WHERE pk_districid = ?", [delete_id])
                 flash("District deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.district_master'))
         code = safe_str(request.form.get('code'), 5)
         name = safe_str(request.form.get('name'), 20)
@@ -773,7 +773,7 @@ def district_master():
             else:
                 DB.execute("INSERT INTO distric_mst (District_Code, Description, fk_Stateid) VALUES (?, ?, 5)", [code, name])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.district_master'))
     page = safe_int(request.args.get('page'), 1, 1, 10000)
     search_type = request.args.get('search_type')
@@ -805,7 +805,7 @@ def location_master():
             try:
                 DB.execute("DELETE FROM Location_Mst WHERE pk_locid = ?", [delete_id])
                 flash("Location deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.location_master'))
         name = safe_str(request.form.get('name'), 255); office_id = safe_int(request.form.get('office_id'), 1, 1); dist_id = safe_int(request.form.get('dist_id'), 0, 0) or None
         parent_id = safe_str(request.form.get('parent_id'), 15) or None; alias = safe_str(request.form.get('alias'), 2); address = safe_str(request.form.get('address'), 255)
@@ -836,7 +836,7 @@ def location_master():
                 new_id = next_prefixed_id('Location_Mst', 'pk_locid', 'LO-')
                 DB.execute("INSERT INTO Location_Mst (pk_locid, locname, fk_officeid, fk_districid, fk_locid, locationAlias, address, remarks, fk_holidaylocid, filename, contenttype, attachment, fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [new_id, name, office_id, dist_id, parent_id, alias, address, remarks, holiday_loc_id, up_filename, up_content_type, up_bytes, user_id, user_id, dt_id, dt_id])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.location_master'))
     page = safe_int(request.args.get('page'), 1, 1, 10000)
     s_type = request.args.get('s_type', '--Select--')
@@ -875,7 +875,7 @@ def class_master():
             try:
                 DB.execute("DELETE FROM SAL_Class_Mst WHERE pk_classid = ?", [delete_id])
                 flash("Class deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.class_master'))
         name = safe_str(request.form.get('name'), 50); gad_id = safe_str(request.form.get('gad_id'), 15); is_teaching = 1 if request.form.get('is_teaching') else 0
         is_non_teaching = 1 if request.form.get('is_non_teaching') else 0; edit_id = safe_str(request.form.get('edit_id'), 15)
@@ -888,7 +888,7 @@ def class_master():
                 new_id = next_prefixed_id('SAL_Class_Mst', 'pk_classid', 'CL-')
                 DB.execute("INSERT INTO SAL_Class_Mst (pk_classid, classname, fk_gadid, isTeaching, isOfficer, fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [new_id, name, gad_id, is_teaching, is_non_teaching, user_id, user_id, dt_id, dt_id])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.class_master'))
     classes = DB.fetch_all("SELECT C.pk_classid as id, C.classname as name, G.gadnongad as gad_name, CASE WHEN C.isTeaching = 1 THEN 'Yes' ELSE 'No' END as is_teaching, CASE WHEN C.isOfficer = 1 THEN 'Yes' ELSE 'No' END as is_non_teaching FROM SAL_Class_Mst C LEFT JOIN SAL_GadNongad_Mst G ON C.fk_gadid = G.pk_gadid ORDER BY C.classname")
     gad_list = DB.fetch_all("SELECT pk_gadid as id, gadnongad as name FROM SAL_GadNongad_Mst ORDER BY gadnongad")
@@ -909,7 +909,7 @@ def religion_master():
             try:
                 DB.execute("DELETE FROM Religion_Mst WHERE pk_religionid = ?", [delete_id])
                 flash("Religion deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.religion_master'))
         name = safe_str(request.form.get('name'), 50); edit_id = safe_str(request.form.get('edit_id'), 15)
         dt_id = date_id_15()
@@ -921,7 +921,7 @@ def religion_master():
                 new_id = next_prefixed_id('Religion_Mst', 'pk_religionid', 'RG-')
                 DB.execute("INSERT INTO Religion_Mst (pk_religionid, religiontype, fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID) VALUES (?, ?, ?, ?, ?, ?)", [new_id, name, user_id, user_id, dt_id, dt_id])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.religion_master'))
     religions = DB.fetch_all("SELECT pk_religionid as id, religiontype as name FROM Religion_Mst ORDER BY religiontype")
     edit_data = None
@@ -950,7 +950,7 @@ def designation_specialization_master():
             try:
                 DB.execute("DELETE FROM SMS_BranchMst WHERE Pk_BranchId = ?", [delete_id])
                 flash("Specialization deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.designation_specialization_master'))
         
         name = request.form.get('name'); edit_id = request.form.get('edit_id')
@@ -967,7 +967,7 @@ def designation_specialization_master():
                     return redirect(url_for('umm.designation_specialization_master'))
                 DB.execute("INSERT INTO SMS_BranchMst (Branchname, Remarks, Isactive) VALUES (?, ?, 1)", [name, name])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.designation_specialization_master'))
     
     # Search + Pagination
@@ -1002,7 +1002,7 @@ def page_type_master():
             try:
                 DB.execute("DELETE FROM UM_PageType_Mst WHERE pk_pagetypeId = ?", [delete_id])
                 flash("Page Type deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.page_type_master'))
         page_type = safe_str(request.form.get('page_type'), 50); remarks = safe_str(request.form.get('remarks'), 255) or ''; edit_id = safe_int(request.form.get('edit_id'), 0, 0)
         try:
@@ -1012,7 +1012,7 @@ def page_type_master():
             else:
                 DB.execute("INSERT INTO UM_PageType_Mst (pagetypename, remarks) VALUES (?, ?)", [page_type, remarks])
                 flash("Page Type created successfully.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.page_type_master'))
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("UM_PageType_Mst", page, order_by="ORDER BY pagetypename")
     page_types = DB.fetch_all(f"SELECT pk_pagetypeId as id, pagetypename, remarks FROM UM_PageType_Mst {sql_limit}")
@@ -1033,7 +1033,7 @@ def role_master():
             try:
                 DB.execute("DELETE FROM UM_Role_Mst WHERE pk_roleId = ?", [delete_id])
                 flash("Role deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.role_master'))
         role_name = safe_str(request.form.get('role_name'), 50); alias = safe_str(request.form.get('alias'), 3); role_level = safe_int(request.form.get('role_level'), 1, 1); remarks = safe_str(request.form.get('remarks'), 255); edit_id = safe_int(request.form.get('edit_id'), 0, 0)
         try:
@@ -1043,7 +1043,7 @@ def role_master():
             else:
                 DB.execute("INSERT INTO UM_Role_Mst (rolename, mappedalias, fk_rolelevelId, remarks) VALUES (?, ?, ?, ?)", [role_name, alias, role_level, remarks])
                 flash("Role created successfully.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.role_master'))
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("UM_Role_Mst R", page, order_by="ORDER BY R.rolename")
     roles = DB.fetch_all(f"SELECT R.pk_roleId as id, R.rolename, R.mappedalias as alias, L.rolelevelname as role_level, R.remarks FROM UM_Role_Mst R LEFT JOIN UM_RoleLevel_Mst L ON R.fk_rolelevelId = L.pk_rolelevelId {sql_limit}")
@@ -1066,7 +1066,7 @@ def user_master():
                 try:
                     DB.execute("DELETE FROM UM_Users_Mst WHERE pk_userId = ?", [delete_id])
                     flash("User deleted successfully.", "success")
-                except Exception as e: flash(f"Error: {str(e)}", "danger")
+                except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.user_master'))
         if action == 'RESET': return redirect(url_for('umm.user_master'))
         edit_id = safe_str(data.get('edit_id'), 15); password_plain = (data.get('password_plain') or data.get('password') or '').strip()
@@ -1098,6 +1098,10 @@ def user_master():
                 if not login_id or not password_hash:
                     flash("Login ID and Password are required to create a user.", "danger")
                     return redirect(url_for('umm.user_master'))
+                dup_u = DB.fetch_one("SELECT pk_userId FROM UM_Users_Mst WHERE LOWER(LTRIM(RTRIM(loginname))) = LOWER(?)", [login_id])
+                if dup_u:
+                    flash("A user with this Login ID already exists.", "warning")
+                    return redirect(url_for('umm.user_master'))
                 new_uid = next_prefixed_id('UM_Users_Mst', 'pk_userId', 'US-')
                 DB.execute(
                     "INSERT INTO UM_Users_Mst (pk_userId, fk_roleId, loginname, password, name, fathername, "
@@ -1107,7 +1111,8 @@ def user_master():
                     [new_uid] + params_common + [emp_id, user_id, user_id, dt_id, dt_id]
                 )
                 flash("User created successfully.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception:
+            flash("Unable to save user record. Please verify inputs and try again.", "danger")
         return redirect(url_for('umm.user_master'))
     office_types = DB.fetch_all("SELECT OfficeTypeID as id, OfficeName as name FROM OfficeTypeMaster ORDER BY OfficeName")
     locations = DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname")
@@ -1158,7 +1163,7 @@ def role_level_master():
             try:
                 DB.execute("DELETE FROM UM_RoleLevel_Mst WHERE pk_rolelevelId = ?", [delete_id])
                 flash("Role Level deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.role_level_master'))
         name = request.form.get('level_name'); priority = request.form.get('priority'); remarks = request.form.get('remarks'); edit_id = request.form.get('edit_id')
         try:
@@ -1168,7 +1173,7 @@ def role_level_master():
             else:
                 DB.execute("INSERT INTO UM_RoleLevel_Mst (rolelevelname, prioritylevel, remarks) VALUES (?, ?, ?)", [name, priority, remarks])
                 flash("Role Level created successfully.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.role_level_master'))
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("UM_RoleLevel_Mst", page, order_by="ORDER BY prioritylevel")
     levels = DB.fetch_all(f"SELECT pk_rolelevelId as id, rolelevelname as name, prioritylevel as priority, remarks FROM UM_RoleLevel_Mst {sql_limit}")
@@ -1188,7 +1193,7 @@ def module_master():
             try:
                 DB.execute("DELETE FROM UM_Module_Mst WHERE pk_moduleId = ?", [delete_id])
                 flash("Module deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.module_master'))
         name = safe_str(request.form.get('module_name'), 100); m_type = 1 if request.form.get('type') == 'rdoWeb' else 0
         active = 1 if request.form.get('active') else 0; alias_raw = (request.form.get('alias') or '').strip(); alias = safe_int(alias_raw, 0, 0) if alias_raw.isdigit() else None; remarks = safe_str(request.form.get('remarks'), 255); edit_id = safe_int(request.form.get('edit_id'), 0, 0)
@@ -1199,7 +1204,7 @@ def module_master():
             else:
                 DB.execute("INSERT INTO UM_Module_Mst (modulename, remarks, active, moduletype, mappedalias) VALUES (?, ?, ?, ?, ?)", [name, remarks, active, m_type, alias])
                 flash("Record Saved Successfully !", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.module_master'))
     page = safe_int(request.args.get('page'), 1, 1, 10000); pagination, sql_limit = get_pagination("UM_Module_Mst", page, order_by="ORDER BY pk_moduleId")
     modules = DB.fetch_all(f"SELECT pk_moduleId as id, modulename as name, CASE WHEN moduletype = 1 THEN 'Web' ELSE 'Window' END as type, mappedalias as alias, CASE WHEN active = 1 THEN 'Yes' ELSE 'No' END as active, remarks FROM UM_Module_Mst {sql_limit}")
@@ -1233,7 +1238,7 @@ def reset_password():
             )
             new_pwd_display = new_pwd
             flash("Password reset successfully for selected user (policy-compliant temporary password generated).", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
     users_list = DB.fetch_all("SELECT pk_userId as id, loginname FROM UM_Users_Mst ORDER BY active DESC, loginname ASC")
     return render_template('umm/reset_password.html', users_list=users_list, new_pwd_display=new_pwd_display, perm=perm)
 
@@ -1249,7 +1254,7 @@ def department_master():
             try:
                 DB.execute("DELETE FROM Department_Mst WHERE pk_deptid = ?", [delete_id])
                 flash("Department deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.department_master'))
         dept_name = safe_str(request.form.get('department'), 200); hod_id = safe_str(request.form.get('hod_id'), 15) or None
         email = safe_str(request.form.get('email'), 100); alias = safe_str(request.form.get('alias'), 50); edit_id = safe_str(request.form.get('edit_id'), 15)
@@ -1262,7 +1267,7 @@ def department_master():
                 new_id = next_prefixed_id('Department_Mst', 'pk_deptid', 'DP-')
                 DB.execute("INSERT INTO Department_Mst (pk_deptid, description, Hod_Id, Email_Id, DeptAlias, fk_insUserID, fk_updUserID, fk_insDateID, fk_updDateID) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [new_id, dept_name, hod_id, email, alias, user_id, user_id, dt_id, dt_id])
                 flash("Department created successfully.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.department_master'))
     s_type = safe_str(request.args.get('s_type'), 30) or '--Select--'
     s_val = safe_str(request.args.get('s_val'), 100)
@@ -1289,7 +1294,7 @@ def module_rights():
             DB.execute("DELETE FROM UM_UserModuleDetails WHERE fk_userId = ? AND fk_locid = ?", [target_user_id, target_loc_id])
             for mid in selected_modules: DB.execute("INSERT INTO UM_UserModuleDetails (fk_userId, fk_locid, fk_moduleId, Fk_InsUserId, Fk_UpdUserId, fk_insDateID, fk_updDateID) VALUES (?, ?, ?, ?, ?, ?, ?)", [target_user_id, target_loc_id, safe_int(mid, 0, 1), user_id, user_id, dt_id, dt_id])
             flash("Module rights updated successfully.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.module_rights', user_id=target_user_id, loc_id=target_loc_id))
     users = DB.fetch_all("SELECT pk_userId as id, loginname, name FROM UM_Users_Mst ORDER BY active DESC, loginname ASC")
     locations = DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname")
@@ -1362,7 +1367,7 @@ def multiple_user_page_rights():
                     if existing: DB.execute("UPDATE UM_UserPageRights SET AllowView=?, AllowAdd=?, AllowUpdate=?, AllowDelete=? WHERE pk_pagerightid = ?", [allow_view, allow_add, allow_update, allow_delete, existing['pk_pagerightid']])
                     else: DB.execute("INSERT INTO UM_UserPageRights (fk_usermoddetailId, fk_webpageId, AllowView, AllowAdd, AllowUpdate, AllowDelete) VALUES (?, ?, ?, ?, ?, ?)", [mod_detail_id, pid, allow_view, allow_add, allow_update, allow_delete])
             flash("Rights updated successfully for multiple users.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.multiple_user_page_rights', module_id=module_id, loc_id=loc_id_target, user_type=request.form.get('user_type', 'HOD')))
     modules = DB.fetch_all("SELECT pk_moduleId as id, modulename as name FROM UM_Module_Mst WHERE active = 1 ORDER BY modulename")
     locations = DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname")
@@ -1384,14 +1389,14 @@ def page_type_role_link():
         action = (request.form.get('action') or '').strip().upper(); role_id = request.form.get('role_id')
         if action == 'DELETE':
             try: DB.execute("DELETE FROM UM_PageTypeRoleDetails WHERE fk_roleId = ?", [role_id]); flash("Page type role mapping deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.page_type_role_link'))
         selected_page_types = request.form.getlist('page_type_ids')
         try:
             DB.execute("DELETE FROM UM_PageTypeRoleDetails WHERE fk_roleId = ?", [role_id])
             for ptid in selected_page_types: DB.execute("INSERT INTO UM_PageTypeRoleDetails (fk_roleId, fk_pagetypeId) VALUES (?, ?)", [role_id, ptid])
             flash("Page type role mapping updated.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.page_type_role_link', role_id=role_id))
     roles = DB.fetch_all("SELECT pk_roleId as id, rolename as name FROM UM_Role_Mst ORDER BY rolename"); page_types = DB.fetch_all("SELECT pk_pagetypeId as id, pagetypename as name FROM UM_PageType_Mst ORDER BY pagetypename")
     assigned_roles = DB.fetch_all("SELECT DISTINCT R.pk_roleId as id, R.rolename as name FROM UM_Role_Mst R INNER JOIN UM_PageTypeRoleDetails RD ON R.pk_roleId = RD.fk_roleId ORDER BY R.rolename")
@@ -1421,13 +1426,22 @@ def role_page_rights():
                 if existing: DB.execute("UPDATE UM_RolePage_Rights SET AllowView=?, AllowAdd=?, AllowUpdate=?, AllowDelete=? WHERE pk_rpagerightid = ?", [allow_view, allow_add, allow_update, allow_delete, existing['pk_rpagerightid']])
                 elif allow_view or allow_add or allow_update or allow_delete: DB.execute("INSERT INTO UM_RolePage_Rights (fk_rolemodid, fk_webpageId, AllowView, AllowAdd, AllowUpdate, AllowDelete) VALUES (?, ?, ?, ?, ?, ?)", [role_mod_id, pid, allow_view, allow_add, allow_update, allow_delete])
             flash("Role rights updated.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.role_page_rights', role_id=sel_role, module_id=sel_module))
     roles = DB.fetch_all("SELECT pk_roleId as id, rolename as name FROM UM_Role_Mst ORDER BY rolename"); all_modules = DB.fetch_all("SELECT pk_moduleId as id, modulename as name FROM UM_Module_Mst WHERE active = 1 ORDER BY modulename")
     sel_role = request.args.get('role_id'); sel_module = request.args.get('module_id'); pages = []
     if sel_role and sel_module:
         role_mod = DB.fetch_one("SELECT pk_rolemodid FROM UM_RoleModule_Details WHERE fk_roleId = ? AND fk_moduleId = ?", [sel_role, sel_module])
-        role_mod_id = role_mod['pk_rolemodid'] if role_mod else None; pages = DB.fetch_all("SELECT pk_webpageId as id, menucaption as name FROM UM_WebPage_Mst WHERE fk_moduleId = ? ORDER BY menucaption", [sel_module])
+        role_mod_id = role_mod['pk_rolemodid'] if role_mod else None
+        pages = DB.fetch_all("""
+            SELECT W.pk_webpageId as id, W.menucaption as name,
+                   ISNULL(W.pagedescription, '') as description,
+                   ISNULL(P.menucaption, '') as parent_name
+            FROM UM_WebPage_Mst W
+            LEFT JOIN UM_WebPage_Mst P ON W.parentId = P.pk_webpageId
+            WHERE W.fk_moduleId = ? AND ISNULL(W.activestatus, 1) = 1 AND ISNULL(W.selectable, 1) = 1
+            ORDER BY W.menucaption
+        """, [sel_module])
         for p in pages:
             p['rights'] = {'AllowView': 0, 'AllowAdd': 0, 'AllowUpdate': 0, 'AllowDelete': 0}
             if role_mod_id:
@@ -1458,7 +1472,7 @@ def manage_page_rights():
                 if existing: DB.execute("UPDATE UM_UserPageRights SET AllowView=?, AllowAdd=?, AllowUpdate=?, AllowDelete=? WHERE pk_pagerightid = ?", [allow_view, allow_add, allow_update, allow_delete, existing['pk_pagerightid']])
                 elif allow_view or allow_add or allow_update or allow_delete: DB.execute("INSERT INTO UM_UserPageRights (fk_usermoddetailId, fk_webpageId, AllowView, AllowAdd, AllowUpdate, AllowDelete) VALUES (?, ?, ?, ?, ?, ?)", [mod_detail_id, pid, allow_view, allow_add, allow_update, allow_delete])
             flash("User page rights updated successfully.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.manage_page_rights', loc_id=sel_loc, user_id=sel_user, module_id=sel_module))
     locations = DB.fetch_all("SELECT pk_locid as id, locname as name FROM Location_Mst ORDER BY locname"); all_modules = DB.fetch_all("SELECT pk_moduleId as id, modulename as name FROM UM_Module_Mst WHERE active = 1 ORDER BY modulename")
     sel_loc = request.args.get('loc_id'); sel_user = request.args.get('user_id'); sel_module = request.args.get('module_id')
@@ -1486,7 +1500,7 @@ def web_page_master():
         if action == 'DELETE':
             delete_id = data.get('delete_id')
             try: DB.execute("DELETE FROM UM_WebPage_Mst WHERE pk_webpageId = ?", [delete_id]); flash("Web Page deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.web_page_master'))
         edit_id = safe_int(data.get('edit_id'), 0, 0)
         caption = safe_str(data.get('menu_caption') or data.get('caption'), 150)
@@ -1504,7 +1518,7 @@ def web_page_master():
         try:
             if edit_id: DB.execute("UPDATE UM_WebPage_Mst SET menucaption=?, webpagename=?, pagepath=?, tooltip=?, parentId=?, displayorder=?, activestatus=?, fk_moduleId=?, fk_pagetypeId=?, pagedescription=?, selectable=? WHERE pk_webpageId=?", params + [edit_id]); flash("Web page updated successfully.", "success")
             else: DB.execute("INSERT INTO UM_WebPage_Mst (menucaption, webpagename, pagepath, tooltip, parentId, displayorder, activestatus, fk_moduleId, fk_pagetypeId, pagedescription, selectable) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", params); flash("Web page created successfully.", "success")
-        except Exception as e: flash(f"Error: {str(e)}", "danger")
+        except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.web_page_master'))
     page = safe_int(request.args.get('page'), 1, 1, 10000)
     pagination, sql_limit = get_pagination("UM_WebPage_Mst W LEFT JOIN UM_Module_Mst M ON W.fk_moduleId = M.pk_moduleId", 
@@ -1609,50 +1623,121 @@ def fetch_password():
     password_info = None; selected_user_id = None
     if request.method == 'POST':
         selected_user_id = safe_str(request.form.get('target_user_id'), 15)
-        if selected_user_id: password_info = DB.fetch_one("SELECT pk_userId as id, loginname, Plain_text as plain_text, password as password_hash FROM UM_Users_Mst WHERE pk_userId = ?", [selected_user_id])
+        if selected_user_id:
+            password_info = DB.fetch_one("SELECT pk_userId as id, loginname, Plain_text as plain_text, password as password_hash FROM UM_Users_Mst WHERE pk_userId = ?", [selected_user_id])
+            if password_info:
+                from app.models.audit import AuditModel, get_client_ip, parse_browser_version
+                AuditModel.log_action(
+                    user_id=user_id, formname='FetchPass.aspx (/umm/fetch_password)',
+                    action='FETCH_PASSWORD', ip_addr=get_client_ip(request),
+                    browser=parse_browser_version(request.headers.get('User-Agent', '')),
+                    primarykey=selected_user_id, tablename='UM_Users_Mst',
+                    details=f'{{"target_login":"{password_info.get("loginname") or ""}"}}',
+                    loc_id=loc_id or '',
+                )
     return render_template('umm/fetch_password.html', users_list=users_list, selected_user_id=selected_user_id, password_info=password_info, perm=perm)
 
 @umm_bp.route('/user_wise_log', methods=['GET', 'POST'])
 @permission_required('User Wise Log')
 def user_wise_log():
+    from app.models.audit import AuditModel, get_client_ip, parse_browser_version
+    from app.utils import get_pagination_range
+
     user_id = session['user_id']; loc_id = session.get('selected_loc'); perm = NavModel.check_permission(user_id, loc_id, 'User Wise Log')
+    tab = safe_str(request.values.get('tab'), 20).lower()
+    if tab not in ('logins', 'audit', 'sessions'):
+        tab = 'logins'
 
-    users = DB.fetch_all("SELECT pk_userId as id, loginname FROM UM_Users_Mst WHERE active = 1 ORDER BY loginname")
+    if request.method == 'POST' and (request.form.get('action') or '').strip().upper() == 'FORCE_LOGOUT':
+        if not is_portal_admin():
+            flash("Only Administrator users can terminate active sessions.", "danger")
+        else:
+            ok = AuditModel.force_logout_session(
+                request.form.get('session_pk'),
+                actor_user_id=user_id,
+                ip_addr=get_client_ip(request),
+                user_agent=request.headers.get('User-Agent', ''),
+                loc_id=loc_id or '',
+            )
+            flash("Active session terminated successfully." if ok else "Session not found or already inactive.", "success" if ok else "warning")
+        return redirect(url_for('umm.user_wise_log', tab='sessions'))
 
+    users = DB.fetch_all("SELECT pk_userId as id, loginname, ISNULL(name, '') as name FROM UM_Users_Mst ORDER BY active DESC, loginname ASC")
     today = datetime.now().strftime('%Y-%m-%d')
-    sel_user = safe_str(request.form.get('user_id') or request.args.get('user_id'), 20)
-    raw_from = request.form.get('from_date') or request.args.get('from_date')
-    raw_to = request.form.get('to_date') or request.args.get('to_date')
+    sel_user = safe_str(request.values.get('user_id'), 25)
+    ip_filter = safe_str(request.values.get('ip_filter'), 40)
+    action_filter = safe_str(request.values.get('action_filter'), 30)
+    form_filter = safe_str(request.values.get('form_filter'), 80)
+    hours_window = safe_int(request.values.get('hours'), 24, 1, 720)
+    show_all_active = (request.values.get('show_all') == '1')
+    page = safe_int(request.values.get('page'), 1, 1, 10000)
+
+    raw_from = request.values.get('from_date')
+    raw_to = request.values.get('to_date')
     from_date = safe_date_iso(raw_from) or today
     to_date = safe_date_iso(raw_to) or today
     if from_date > to_date:
         from_date, to_date = to_date, from_date
 
-    where = ["L.logintime >= ?", "L.logintime < DATEADD(DAY, 1, CAST(? AS DATE))"]
-    params = [from_date, to_date]
-    if sel_user:
-        where.append("L.fk_userid = ?")
-        params.append(sel_user)
+    logs, audit_rows, active_sessions = [], [], []
+    pagination = {'page': 1, 'per_page': 25, 'total': 0, 'total_pages': 1, 'has_prev': False, 'has_next': False}
 
-    where_sql = " AND ".join(where)
-    total_count = DB.fetch_scalar(f"SELECT COUNT(*) FROM UM_UserLoginLog L WHERE {where_sql}", params) or 0
-    query = f"""
-        SELECT TOP 500 U.loginname as user_name, L.logintime, L.logouttime, L.UserIP
-        FROM UM_UserLoginLog L
-        LEFT JOIN UM_Users_Mst U ON L.fk_userid = U.pk_userId
-        WHERE {where_sql}
-        ORDER BY L.logintime DESC
-    """
-    logs = DB.fetch_all(query, params)
+    if tab == 'logins':
+        logs, pagination, from_date, to_date = AuditModel.search_login_logs(
+            user_id=sel_user, from_date=from_date, to_date=to_date, ip_filter=ip_filter, page=page, per_page=25
+        )
+    elif tab == 'audit':
+        aud_from = safe_date_iso(raw_from) if raw_from else ''
+        aud_to = safe_date_iso(raw_to) if raw_to else ''
+        audit_rows, pagination = AuditModel.search_audit_trail(
+            user_id=sel_user, action_filter=action_filter, form_filter=form_filter,
+            ip_filter=ip_filter, from_date=aud_from, to_date=aud_to, page=page, per_page=25
+        )
+    else:
+        active_sessions = AuditModel.get_active_sessions(
+            hours=hours_window, user_filter=form_filter, show_all_active=show_all_active
+        )
 
-    from_date_dmy = datetime.strptime(from_date, '%Y-%m-%d').strftime('%d/%m/%Y')
-    to_date_dmy = datetime.strptime(to_date, '%Y-%m-%d').strftime('%d/%m/%Y')
+    page_range = get_pagination_range(pagination['page'], pagination['total_pages'])
+    from_date_dmy = datetime.strptime(from_date, '%Y-%m-%d').strftime('%d/%m/%Y') if from_date else ''
+    to_date_dmy = datetime.strptime(to_date, '%Y-%m-%d').strftime('%d/%m/%Y') if to_date else ''
+    online_now = AuditModel.get_online_users_count()
 
     return render_template('umm/user_wise_log.html',
-                           users=users, logs=logs, total_count=total_count,
-                           sel_user=sel_user, from_date=from_date, to_date=to_date,
+                           tab=tab, users=users, logs=logs, audit_rows=audit_rows,
+                           active_sessions=active_sessions, total_count=pagination['total'],
+                           pagination=pagination, page_range=page_range,
+                           sel_user=sel_user, ip_filter=ip_filter,
+                           action_filter=action_filter, form_filter=form_filter,
+                           hours_window=hours_window, show_all_active=show_all_active,
+                           from_date=from_date, to_date=to_date,
                            from_date_dmy=from_date_dmy, to_date_dmy=to_date_dmy,
-                           perm=perm)
+                           online_now=online_now, is_admin=is_portal_admin(), perm=perm)
+
+
+@umm_bp.route('/user_track/<target_user_id>', methods=['GET', 'POST'])
+@permission_required('User Wise Log')
+def user_track(target_user_id):
+    from app.models.audit import AuditModel, get_client_ip
+    user_id = session['user_id']; loc_id = session.get('selected_loc')
+    tid = safe_str(target_user_id, 25)
+    if request.method == 'POST' and (request.form.get('action') or '').strip().upper() == 'FORCE_LOGOUT':
+        if not is_portal_admin():
+            flash("Only Administrator users can terminate active sessions.", "danger")
+        else:
+            ok = AuditModel.force_logout_session(
+                request.form.get('session_pk'), actor_user_id=user_id,
+                ip_addr=get_client_ip(request), user_agent=request.headers.get('User-Agent', ''),
+                loc_id=loc_id or '',
+            )
+            flash("Session terminated successfully." if ok else "Session already inactive.", "success" if ok else "warning")
+        return redirect(url_for('umm.user_track', target_user_id=tid))
+
+    dossier = AuditModel.get_user_full_track(tid)
+    if not dossier:
+        flash("User record not found.", "warning")
+        return redirect(url_for('umm.user_wise_log'))
+    return render_template('umm/user_track.html', dossier=dossier, is_admin=is_portal_admin())
 
 @umm_bp.route('/send_message', methods=['GET', 'POST'])
 @permission_required('Send Message')
@@ -1674,7 +1759,7 @@ def send_message():
                 if delete_id:
                     DB.execute("DELETE FROM UM_CommonMessaging WHERE Pk_MsgId = ?", [delete_id])
                     flash("Message deleted successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.send_message'))
 
         if action == 'SAVE' or action == 'UPDATE':
@@ -1707,7 +1792,7 @@ def send_message():
                         VALUES (?, ?, ?)
                     """, [msg, pub_date, is_active])
                     flash("Message saved successfully.", "success")
-            except Exception as e: flash(f"Error: {str(e)}", "danger")
+            except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
             return redirect(url_for('umm.send_message'))
 
     messages_list = DB.fetch_all("""
@@ -1809,6 +1894,9 @@ from app.blueprints import umm_ext  # noqa: E402, F401
 def dashboard():
     if 'user_id' not in session:
         return redirect(url_for('auth.login'))
+    if not _has_umm_access():
+        flash('You do not have permission to access User Management.', 'danger')
+        return redirect(url_for('main.index'))
     session['current_module_id'] = '30'
     session['ui_mode'] = 'standard'
     roles = DB.fetch_all("SELECT pk_roleId AS id, LTRIM(RTRIM(rolename)) AS name FROM UM_Role_Mst ORDER BY rolename")
@@ -1819,11 +1907,14 @@ def dashboard():
 def api_umm_dashboard_stats():
     if 'user_id' not in session:
         return jsonify({'error': 'Unauthorized'}), 401
+    if not _has_umm_access():
+        return jsonify({'error': 'Forbidden'}), 403
     from app.cache import data_cache
+    from app.models.audit import AuditModel
     role_id = safe_int(request.args.get('role_id'), 0)
     active_f = safe_str(request.args.get('active'), 4)
 
-    cache_key = ('umm_dash_v1', role_id, active_f)
+    cache_key = ('umm_dash_v2', role_id, active_f)
     cached, hit = data_cache.get(cache_key)
     if hit:
         return jsonify(cached)
@@ -1860,6 +1951,12 @@ def api_umm_dashboard_stats():
         INNER JOIN sys.tables t ON p.object_id = t.object_id
         WHERE t.name = 'UM_UserLoginLog' AND p.index_id IN (0, 1)
     """) or 0
+    audit_total = DB.fetch_scalar("""
+        SELECT SUM(p.rows) FROM sys.partitions p
+        INNER JOIN sys.tables t ON p.object_id = t.object_id
+        WHERE t.name = 'AuditTrial' AND p.index_id IN (0, 1)
+    """) or 0
+    online_users = AuditModel.get_online_users_count()
 
     # 1. Users by Role
     role_rows = DB.fetch_all(f"""
@@ -1926,6 +2023,8 @@ def api_umm_dashboard_stats():
             'pages_cnt': int(pages_cnt),
             'rights_cnt': int(rights_cnt),
             'login_total': int(login_total),
+            'audit_total': int(audit_total),
+            'online_users': int(online_users),
         },
         'roles': {
             'categories': [r['name'] for r in role_rows],

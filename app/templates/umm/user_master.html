@@ -190,23 +190,26 @@
             <td colspan="7">
                 <table class="table-grid-view" cellspacing="1" cellpadding="1" rules="all" border="1" id="ctl00_ContentPlaceHolder1_dgDetails" style="width:100%;border:1px solid #D4D4D4;border-collapse:collapse;">
                     <tr class="header-style">
-                        <th scope="col">S. No.</th><th scope="col">LoginID</th><th scope="col">Name</th><th scope="col">Department</th><th scope="col">Designation</th><th scope="col">Role</th><th scope="col">Active</th><th scope="col">EDIT</th><th scope="col">DELETE</th>
+                        <th scope="col">S. No.</th><th scope="col">LoginID</th><th scope="col">Name</th><th scope="col">Department</th><th scope="col">Designation</th><th scope="col">Role</th><th scope="col">Active</th><th scope="col">TRACK</th><th scope="col">EDIT</th><th scope="col">DELETE</th>
                     </tr>
                     {% for u in users %}
                         <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
-                            <td align="center" style="width:8%;">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
+                            <td align="center" style="width:6%;">{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
                             <td>{{ u.loginname }}</td>
                             <td>{{ u.name or '' }}</td>
                             <td>{{ u.department or '' }}</td>
                             <td>{{ u.designation or '' }}</td>
                             <td>{{ u.role or '' }}</td>
-                            <td align="center" style="width:8%;">{{ u.active }}</td>
-                            <td align="center" style="width:8%;">
+                            <td align="center" style="width:7%;">{{ u.active }}</td>
+                            <td align="center" style="width:7%;">
+                                <a href="{{ url_for('umm.user_track', target_user_id=u.id) }}" title="View Full 360° User Track & Audit Trail" style="color:#1b5fa7; font-weight:bold; text-decoration:underline;">Track</a>
+                            </td>
+                            <td align="center" style="width:6%;">
                                 <a href="{{ url_for('umm.user_master', edit_id=u.id, page=pagination.page, s_login=s_login, s_name=s_name, s_dept=s_dept, s_desig=s_desig, s_role=s_role, s_active=s_active) }}">
                                     <img src="{{ url_for('static', filename='images/Edit.gif') }}" class="crud-icon" alt="Edit" border="0">
                                 </a>
                             </td>
-                            <td align="center" style="width:8%;">
+                            <td align="center" style="width:6%;">
                                 <form method="POST" onsubmit="return confirm('Delete this user?');" style="display:inline;">
                                     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="action" value="DELETE">

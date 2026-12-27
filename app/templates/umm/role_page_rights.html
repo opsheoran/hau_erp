@@ -93,12 +93,14 @@
                         <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="border-collapse:collapse;" id="ctl00_ContentPlaceHolder1_gvWebPages">
                             <thead>
                                 <tr class="header-style">
-                                    <th width="50px">S.No</th>
-                                    <th align="left">Web Page Name</th>
-                                    <th width="80px">VIEW <input id="chkAllView" type="checkbox" onclick="chkAll(this)"></th>
-                                    <th width="80px">ADD <input id="chkAllAdd" type="checkbox" onclick="chkAll(this)"></th>
-                                    <th width="80px">UPDATE <input id="chkAllUpdate" type="checkbox" onclick="chkAll(this)"></th>
-                                    <th width="80px">DELETE <input id="chkAllDelete" type="checkbox" onclick="chkAll(this)"></th>
+                                    <th width="45px">S.No</th>
+                                    <th align="left">Menu Name</th>
+                                    <th align="left">Description</th>
+                                    <th align="left">Parent Menu</th>
+                                    <th width="75px">ADD <input id="chkAllAdd" type="checkbox" onclick="chkAll(this)"></th>
+                                    <th width="75px">UPDATE <input id="chkAllUpdate" type="checkbox" onclick="chkAll(this)"></th>
+                                    <th width="75px">DELETE <input id="chkAllDelete" type="checkbox" onclick="chkAll(this)"></th>
+                                    <th width="75px">SEARCH <input id="chkAllView" type="checkbox" onclick="chkAll(this)"></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -106,9 +108,8 @@
                                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                                     <td align="center">{{ loop.index }}</td>
                                     <td style="font-weight:bold;">{{ p.name }}</td>
-                                    <td align="center">
-                                        <input type="checkbox" name="view_{{ p.id }}" class="chk-view" {% if p.rights.AllowView %}checked{% endif %}>
-                                    </td>
+                                    <td>{{ p.description or '' }}</td>
+                                    <td>{{ p.parent_name or '' }}</td>
                                     <td align="center">
                                         <input type="checkbox" name="add_{{ p.id }}" class="chk-add" {% if p.rights.AllowAdd %}checked{% endif %}>
                                     </td>
@@ -117,6 +118,9 @@
                                     </td>
                                     <td align="center">
                                         <input type="checkbox" name="delete_{{ p.id }}" class="chk-delete" {% if p.rights.AllowDelete %}checked{% endif %}>
+                                    </td>
+                                    <td align="center">
+                                        <input type="checkbox" name="view_{{ p.id }}" class="chk-view" {% if p.rights.AllowView %}checked{% endif %}>
                                     </td>
                                 </tr>
                                 {% endfor %}

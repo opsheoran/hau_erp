@@ -485,6 +485,7 @@ class NavModel:
                 INNER JOIN UM_WebPage_Mst W ON RP.fk_webpageId = W.pk_webpageId
                 INNER JOIN UM_Module_Mst M ON W.fk_moduleId = M.pk_moduleId
                 WHERE RMD.fk_roleId IN ({role_placeholders}){mod_filter_sql}
+                  AND W.fk_moduleId <> 30
                 GROUP BY M.modulename, M.pk_moduleId, W.pk_webpageId, W.menucaption, W.parentId
             """
             role_rows = DB.fetch_all(query_role, role_params)
@@ -583,10 +584,12 @@ class NavModel:
                 return any_loc_perm
 
         # 2) Fallback to role-based rights (only if the page's module is assigned to this user at loc_id).
+        # Security (OWASP A01): Module 30 (User Management) MUST enforce explicit UM_UserPageRights
+        # (never implicitly escalate Module Admins via UM_RolePage_Rights into User Master).
         if assigned_mod_ids and page_mod_id and page_mod_id not in assigned_mod_ids:
             return {'AllowView': 0, 'AllowAdd': 0, 'AllowUpdate': 0, 'AllowDelete': 0}
 
-        role_ids = NavModel._get_user_role_ids(user_id)
+        role_ids = [] if page_mod_id == '30' else NavModel._get_user_role_ids(user_id)
         if not role_ids:
             # Try support-team table as final fallback.
             try:

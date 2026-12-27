@@ -83,8 +83,11 @@ def database_backup():
                     'X-Content-Type-Options': 'nosniff',
                 },
             )
-        except Exception as e:
-            flash(f"Error generating backup snapshot: {str(e)}", "danger")
+        except ValueError as ve:
+            flash(str(ve), "warning")
+            return redirect(url_for('umm.database_backup'))
+        except Exception:
+            flash("Unable to generate backup snapshot.", "danger")
             return redirect(url_for('umm.database_backup'))
 
     summary = DatabaseBackupModel.get_db_summary()
@@ -124,8 +127,10 @@ def password_policies():
                 min_length, req_upper, req_numeric, req_special, allow_equal
             )
             flash("Password policy saved successfully !", "success")
-        except Exception as e:
-            flash(f"Error saving password policy: {str(e)}", "danger")
+        except ValueError as ve:
+            flash(str(ve), "warning")
+        except Exception:
+            flash("Unable to save password policy.", "danger")
         return redirect(url_for('umm.password_policies'))
 
     policy = PasswordPolicyModel.get_policy()
@@ -153,8 +158,10 @@ def scheme_master():
             try:
                 SchemeMasterModel.delete_scheme(request.form.get('delete_id'))
                 flash("Scheme deleted successfully.", "success")
-            except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+            except ValueError as ve:
+                flash(str(ve), "warning")
+            except Exception:
+                flash("Unable to delete scheme (it may be referenced by existing records).", "danger")
             return redirect(url_for('umm.scheme_master'))
 
         edit_id = request.form.get('edit_id')
@@ -171,8 +178,10 @@ def scheme_master():
                 "Record Updated Successfully !" if status == 'updated' else "Record Saved Successfully !",
                 "success",
             )
-        except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+        except ValueError as ve:
+            flash(str(ve), "warning")
+        except Exception:
+            flash("Unable to process request. Please check your inputs and try again.", "danger")
         return redirect(url_for('umm.scheme_master'))
 
     search_name = safe_str(request.args.get('s_name'), 100)
@@ -220,8 +229,10 @@ def user_location_scheme_map():
             try:
                 UserLocationSchemeMapModel.delete_mapping(request.form.get('delete_id'))
                 flash("Mapping deleted successfully.", "success")
-            except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+            except ValueError as ve:
+                flash(str(ve), "warning")
+            except Exception:
+                flash("Unable to delete scheme (it may be referenced by existing records).", "danger")
             return redirect(url_for('umm.user_location_scheme_map'))
 
         if not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
@@ -239,8 +250,10 @@ def user_location_scheme_map():
                 actor_user_id=user_id,
             )
             flash(f"User-Location-Scheme mapping saved ({cnt} location(s)) !", "success")
-        except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+        except ValueError as ve:
+            flash(str(ve), "warning")
+        except Exception:
+            flash("Unable to process request. Please check your inputs and try again.", "danger")
         return redirect(
             url_for(
                 'umm.user_location_scheme_map',
@@ -298,8 +311,10 @@ def financial_year_master():
             try:
                 UmmFinancialYearModel.delete_lrs_fin_year(request.form.get('delete_id'))
                 flash("Financial Year deleted successfully.", "success")
-            except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+            except ValueError as ve:
+                flash(str(ve), "warning")
+            except Exception:
+                flash("Unable to delete scheme (it may be referenced by existing records).", "danger")
             return redirect(url_for('umm.financial_year_master'))
 
         if action == 'CHANGE':
@@ -311,8 +326,10 @@ def financial_year_master():
                     request.form.get('active_fin_id'), user_id
                 )
                 flash("Active Financial Year updated successfully !", "success")
-            except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+            except ValueError as ve:
+                flash(str(ve), "warning")
+            except Exception:
+                flash("Unable to delete scheme (it may be referenced by existing records).", "danger")
             return redirect(url_for('umm.financial_year_master'))
 
         edit_id = request.form.get('edit_id')
@@ -329,8 +346,10 @@ def financial_year_master():
                 "Record Updated Successfully !" if status == 'updated' else "Record Saved Successfully !",
                 "success",
             )
-        except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+        except ValueError as ve:
+            flash(str(ve), "warning")
+        except Exception:
+            flash("Unable to process request. Please check your inputs and try again.", "danger")
         return redirect(url_for('umm.financial_year_master'))
 
     fin_years = UmmFinancialYearModel.list_lrs_fin_years()
@@ -370,8 +389,10 @@ def change_financial_year():
             sel_fin_id = safe_str(request.form.get('fin_id'), 15)
             UmmFinancialYearModel.set_active_lrs_fin_year(sel_fin_id, user_id)
             flash("Financial Year changed successfully !", "success")
-        except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+        except ValueError as ve:
+            flash(str(ve), "warning")
+        except Exception:
+            flash("Unable to process request. Please check your inputs and try again.", "danger")
         return redirect(url_for('umm.change_financial_year'))
 
     fin_years = UmmFinancialYearModel.list_lrs_fin_years()
@@ -878,3 +899,222 @@ def print_master_pdf(master_key):
     )
     fname = safe_filename(f"UMM_{key}_Master", ext='.pdf')
     return send_file(pdf_buf, mimetype='application/pdf', as_attachment=False, download_name=fname)
+
+
+# ---------------------------------------------------------------------------
+# 12. FULL USER ACTIVITY AUDIT TRAIL EXPORTS (Excel + PDF)
+# ---------------------------------------------------------------------------
+@umm_bp.route('/audit_trail/export', methods=['GET'])
+@permission_required('User Wise Log')
+def audit_trail_export():
+    from app.models.audit import AuditModel
+    from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+
+    sel_user = safe_str(request.args.get('user_id'), 25)
+    action_filter = safe_str(request.args.get('action_filter'), 30)
+    form_filter = safe_str(request.args.get('form_filter'), 80)
+    ip_filter = safe_str(request.args.get('ip_filter'), 40)
+    from_date = safe_date_iso(request.args.get('from_date')) or ''
+    to_date = safe_date_iso(request.args.get('to_date')) or ''
+
+    rows, _ = AuditModel.search_audit_trail(
+        user_id=sel_user, action_filter=action_filter, form_filter=form_filter,
+        ip_filter=ip_filter, from_date=from_date, to_date=to_date, page=1, per_page=2000,
+    )
+    headers = ['S.No.', 'Date & Time', 'Login ID', 'User Name', 'Action', 'Form / Page', 'Record Key', 'IP Address', 'Browser', 'Location', 'Details']
+    xl_rows = []
+    for i, r in enumerate(rows, 1):
+        ad = r.get('actiondate')
+        xl_rows.append([
+            i,
+            ad.strftime('%d/%m/%Y %H:%M:%S') if hasattr(ad, 'strftime') else safe_excel_cell(ad or ''),
+            safe_excel_cell(r.get('loginname') or ''),
+            safe_excel_cell(r.get('full_name') or ''),
+            safe_excel_cell(r.get('action') or ''),
+            safe_excel_cell(r.get('formname') or ''),
+            safe_excel_cell(r.get('primarykey') or ''),
+            safe_excel_cell(r.get('IPaddress') or ''),
+            safe_excel_cell(r.get('IEversion') or ''),
+            safe_excel_cell(r.get('loc_name') or ''),
+            safe_excel_cell(r.get('details') or ''),
+        ])
+    raw_xl = build_styled_excel_bytes(
+        headers=headers,
+        rows=xl_rows,
+        title='CCS HAU ERP — FULL USER ACTIVITY AUDIT TRAIL',
+        subtitle=f"Period: {from_date or 'All'} to {to_date or 'All'} | Records: {len(xl_rows)}",
+        sheet_name='Audit Trail',
+    )
+    fname = safe_filename(f"User_Audit_Trail_{datetime.now().strftime('%Y%m%d')}.xlsx", default="User_Audit_Trail.xlsx", ext=".xlsx")
+    return send_file(
+        io.BytesIO(raw_xl),
+        as_attachment=True,
+        download_name=fname,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+
+
+@umm_bp.route('/audit_trail/pdf', methods=['GET'])
+@permission_required('User Wise Log')
+def audit_trail_pdf():
+    from app.models.audit import AuditModel
+    from app.report_engine import generate_crystal_pdf
+
+    sel_user = safe_str(request.args.get('user_id'), 25)
+    action_filter = safe_str(request.args.get('action_filter'), 30)
+    form_filter = safe_str(request.args.get('form_filter'), 80)
+    ip_filter = safe_str(request.args.get('ip_filter'), 40)
+    from_date = safe_date_iso(request.args.get('from_date')) or ''
+    to_date = safe_date_iso(request.args.get('to_date')) or ''
+
+    rows, _ = AuditModel.search_audit_trail(
+        user_id=sel_user, action_filter=action_filter, form_filter=form_filter,
+        ip_filter=ip_filter, from_date=from_date, to_date=to_date, page=1, per_page=500,
+    )
+    data = []
+    for i, r in enumerate(rows, 1):
+        ad = r.get('actiondate')
+        data.append([
+            str(i),
+            ad.strftime('%d/%m/%Y %H:%M:%S') if hasattr(ad, 'strftime') else str(ad or ''),
+            r.get('loginname') or '',
+            r.get('action') or '',
+            (r.get('formname') or '')[:48],
+            r.get('primarykey') or '-',
+            r.get('IPaddress') or '',
+            r.get('IEversion') or '',
+        ])
+    pdf_buf = generate_crystal_pdf(
+        title='FULL USER ACTIVITY AUDIT TRAIL REPORT',
+        subtitle=f"Period: {from_date or 'All'} to {to_date or 'All'} | Records: {len(data)}",
+        headers=['S.No.', 'Date & Time', 'User', 'Action', 'Form / Page', 'Key', 'IP Address', 'Browser'],
+        rows=data or [['-', 'No audit records found', '-', '-', '-', '-', '-', '-']],
+        col_width_ratios=[35, 105, 80, 75, 195, 65, 90, 75],
+        landscape_mode=True,
+        show_logo=True,
+    )
+    fname = safe_filename(f"User_Audit_Trail_{datetime.now().strftime('%Y%m%d')}.pdf", default="User_Audit_Trail.pdf", ext=".pdf")
+    return send_file(pdf_buf, mimetype='application/pdf', as_attachment=False, download_name=fname)
+
+
+# ---------------------------------------------------------------------------
+# 13. PER-USER 360-DEGREE FULL TRACK EXPORTS (PDF + Excel)
+# ---------------------------------------------------------------------------
+@umm_bp.route('/user_track/<target_user_id>/pdf', methods=['GET'])
+@permission_required('User Wise Log')
+def user_track_pdf(target_user_id):
+    from app.models.audit import AuditModel
+    from app.report_engine import generate_crystal_pdf
+
+    dossier = AuditModel.get_user_full_track(target_user_id)
+    if not dossier:
+        flash("User record not found.", "warning")
+        return redirect(url_for('umm.user_wise_log'))
+    u = dossier['user']
+    st = dossier['stats']
+    rows = []
+    idx = 0
+    for mr in dossier['module_rights']:
+        idx += 1
+        rows.append([
+            str(idx), 'RIGHTS', mr.get('locname') or '-', mr.get('modulename') or '-',
+            f"View:{mr.get('view_pages') or 0} Add:{mr.get('add_pages') or 0} Upd:{mr.get('update_pages') or 0} Del:{mr.get('delete_pages') or 0}",
+            '-',
+        ])
+    for lg in dossier['recent_logins'][:30]:
+        idx += 1
+        lt = lg.get('logintime')
+        lo = lg.get('logouttime')
+        rows.append([
+            str(idx), 'LOGIN', lt.strftime('%d/%m/%Y %H:%M:%S') if hasattr(lt, 'strftime') else str(lt or ''),
+            f"Logout: {lo.strftime('%d/%m/%Y %H:%M:%S') if hasattr(lo, 'strftime') else 'Active/Open'}",
+            f"IP: {lg.get('UserIP') or '-'}",
+            str(lg.get('pk_ulogid') or ''),
+        ])
+    for au in dossier['recent_audits'][:60]:
+        idx += 1
+        ad = au.get('actiondate')
+        rows.append([
+            str(idx), au.get('action') or 'ACTION',
+            ad.strftime('%d/%m/%Y %H:%M:%S') if hasattr(ad, 'strftime') else str(ad or ''),
+            au.get('formname') or '-',
+            f"IP: {au.get('IPaddress') or '-'} | {au.get('IEversion') or ''}",
+            au.get('primarykey') or '-',
+        ])
+    pdf_buf = generate_crystal_pdf(
+        title='COMPLETE 360-DEGREE USER TRACK & AUDIT DOSSIER',
+        subtitle=f"User: {u.get('loginname')} ({u.get('name') or '-'}) | Role: {u.get('rolename') or '-'} | Total Logins: {st['total_logins']} | Total Actions: {st['total_actions']}",
+        headers=['S.No.', 'Type / Action', 'Timestamp / Location', 'Module / Form', 'IP / Browser / Rights', 'Key'],
+        rows=rows or [['-', 'No activity recorded', '-', '-', '-', '-']],
+        col_width_ratios=[35, 80, 125, 220, 185, 75],
+        landscape_mode=True,
+        show_logo=True,
+    )
+    fname = safe_filename(f"User_Track_{u.get('loginname') or target_user_id}.pdf", default="User_Track.pdf", ext=".pdf")
+    return send_file(pdf_buf, mimetype='application/pdf', as_attachment=False, download_name=fname)
+
+
+@umm_bp.route('/user_track/<target_user_id>/excel', methods=['GET'])
+@permission_required('User Wise Log')
+def user_track_excel(target_user_id):
+    from app.models.audit import AuditModel
+    from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+
+    dossier = AuditModel.get_user_full_track(target_user_id)
+    if not dossier:
+        flash("User record not found.", "warning")
+        return redirect(url_for('umm.user_wise_log'))
+    u = dossier['user']
+    st = dossier['stats']
+    headers = ['S.No.', 'Category', 'Date & Time', 'Action / Module', 'Form / Location', 'Record Key', 'IP Address', 'Browser / Rights Summary']
+    xl_rows = []
+    idx = 0
+    for mr in dossier['module_rights']:
+        idx += 1
+        xl_rows.append([
+            idx, 'MODULE RIGHTS', '-',
+            safe_excel_cell(mr.get('modulename') or ''),
+            safe_excel_cell(mr.get('locname') or ''),
+            safe_excel_cell(str(mr.get('pk_moduleId') or '')),
+            '-',
+            f"View:{mr.get('view_pages') or 0}, Add:{mr.get('add_pages') or 0}, Upd:{mr.get('update_pages') or 0}, Del:{mr.get('delete_pages') or 0}",
+        ])
+    for lg in dossier['recent_logins']:
+        idx += 1
+        lt = lg.get('logintime')
+        lo = lg.get('logouttime')
+        xl_rows.append([
+            idx, 'LOGIN SESSION',
+            lt.strftime('%d/%m/%Y %H:%M:%S') if hasattr(lt, 'strftime') else '',
+            'LOGIN',
+            f"Logout: {lo.strftime('%d/%m/%Y %H:%M:%S') if hasattr(lo, 'strftime') else 'Open'}",
+            str(lg.get('pk_ulogid') or ''),
+            safe_excel_cell(lg.get('UserIP') or ''),
+            f"{lg.get('duration_sec')} sec" if lg.get('duration_sec') is not None else 'Active',
+        ])
+    for au in dossier['recent_audits']:
+        idx += 1
+        ad = au.get('actiondate')
+        xl_rows.append([
+            idx, 'AUDIT ACTION',
+            ad.strftime('%d/%m/%Y %H:%M:%S') if hasattr(ad, 'strftime') else '',
+            safe_excel_cell(au.get('action') or ''),
+            safe_excel_cell(au.get('formname') or ''),
+            safe_excel_cell(au.get('primarykey') or ''),
+            safe_excel_cell(au.get('IPaddress') or ''),
+            safe_excel_cell(f"{au.get('IEversion') or ''} | {au.get('details') or ''}"),
+        ])
+    raw_xl = build_styled_excel_bytes(
+        headers=headers,
+        rows=xl_rows,
+        title=f"FULL USER TRACK DOSSIER — {u.get('loginname')} ({u.get('name') or ''})",
+        subtitle=f"Role: {u.get('rolename') or '-'} | Total Logins: {st['total_logins']} | Total Actions: {st['total_actions']}",
+        sheet_name='User Track',
+    )
+    fname = safe_filename(f"User_Track_{u.get('loginname') or target_user_id}.xlsx", default="User_Track.xlsx", ext=".xlsx")
+    return send_file(
+        io.BytesIO(raw_xl),
+        as_attachment=True,
+        download_name=fname,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )

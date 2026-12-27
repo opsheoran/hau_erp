@@ -86,9 +86,9 @@
       <div class="mod-kpi-sub">Granular permissions</div>
     </div>
     <div class="mod-kpi-card rose">
-      <div class="mod-kpi-lbl">Total Login Logs</div>
+      <div class="mod-kpi-lbl">Login Logs / Audit</div>
       <div class="mod-kpi-val" id="kLogins">-</div>
-      <div class="mod-kpi-sub">Historical audit trail</div>
+      <div class="mod-kpi-sub" id="kAuditSub">Audit trail &amp; online users</div>
     </div>
   </div>
 
@@ -166,6 +166,8 @@ function loadUmmDash() {
       document.getElementById('kRights').textContent = fmtNum(k.rights_cnt);
       document.getElementById('kLogins').textContent = (k.login_total >= 1000000)
         ? (k.login_total / 1000000).toFixed(2) + ' M' : fmtNum(k.login_total);
+      const audFmt = (k.audit_total >= 1000000) ? (k.audit_total / 1000000).toFixed(2) + 'M' : fmtNum(k.audit_total);
+      document.getElementById('kAuditSub').textContent = audFmt + ' audit | ' + fmtNum(k.online_users) + ' online';
 
       Highcharts.setOptions({ credits: { enabled: false }, lang: { thousandsSep: ',' } });
 

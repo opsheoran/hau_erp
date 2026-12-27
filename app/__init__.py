@@ -105,6 +105,18 @@ def normalize_double_prefixed_paths():
     return None
 
 @app.before_request
+def enforce_revoked_session():
+    tok = session.get('track_session_id')
+    if tok and session.get('user_id'):
+        from app.models.audit import AuditModel
+        if AuditModel.is_session_revoked(tok):
+            from flask import flash, redirect, url_for
+            session.clear()
+            flash('Your session was ended by an administrator. Please log in again.', 'warning')
+            return redirect(url_for('auth.login'))
+    return None
+
+@app.before_request
 def csrf_protect():
 
     if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
@@ -126,6 +138,46 @@ _COMPRESSIBLE_MIMES = (
     'text/html', 'text/css', 'text/plain', 'text/javascript',
     'application/javascript', 'application/json', 'image/svg+xml',
 )
+
+@app.after_request
+def record_global_audit_trail(response):
+    """Automatically log every authenticated state-changing action across all ERP modules to AuditTrial."""
+    try:
+        if (
+            request.method in ('POST', 'PUT', 'PATCH', 'DELETE')
+            and session.get('user_id')
+            and response.status_code < 500
+        ):
+            ep = request.endpoint or ''
+            if ep not in ('auth.login', 'auth.logout', 'static'):
+                from app.models.audit import (
+                    AuditModel, get_client_ip, infer_primary_key,
+                    parse_browser_version, sanitize_audit_payload,
+                )
+                act = (request.form.get('action') or '').strip().upper()
+                if not act:
+                    if 'delete' in (request.path or '').lower() or request.form.get('delete_id'):
+                        act = 'DELETE'
+                    elif request.form.get('edit_id'):
+                        act = 'UPDATE'
+                    else:
+                        act = 'SAVE'
+                if act != 'RESET':
+                    AuditModel.log_action(
+                        user_id=session.get('user_id'),
+                        formname=f"{ep or request.path} ({request.path})"[:150],
+                        action=act[:30],
+                        ip_addr=get_client_ip(request),
+                        browser=parse_browser_version(request.headers.get('User-Agent', '')),
+                        primarykey=infer_primary_key(request.form, request.view_args),
+                        tablename='',
+                        details=sanitize_audit_payload(request.form),
+                        loc_id=session.get('selected_loc') or '',
+                    )
+    except Exception:
+        pass
+    return response
+
 
 @app.after_request
 def set_owasp_security_headers(response):
@@ -491,6 +543,7 @@ def inject_navigation():
                 'umm.user_location_scheme_map': 'User Location Scheme Map',
                 'umm.financial_year_master': 'Financial Year Master',
                 'umm.change_financial_year': 'Change Financial Year',
+                'umm.user_track': 'User Wise Log',
             }
             if request.endpoint in umm_ep_map:
                 current_page = umm_ep_map[request.endpoint]
@@ -619,4 +672,11 @@ def inject_navigation():
     if session.get('cached_loc') != selected_loc:
         session['cached_loc'] = selected_loc
     
+    # Expose cached Online Users count for live header parity (Common_UserLoginTrack)
+    try:
+        from app.models.audit import AuditModel
+        ctx['online_users_count'] = AuditModel.get_online_users_count()
+    except Exception:
+        ctx['online_users_count'] = 0
+
     return ctx

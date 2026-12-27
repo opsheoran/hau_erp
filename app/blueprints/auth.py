@@ -90,20 +90,47 @@ def login():
                 if assigned:
                     session['selected_loc'] = str(assigned[0]['id'])
             
-            # Log login
-            session['login_log_id'] = AuthModel.log_login(user['pk_userId'], request.remote_addr)
-            
+            # Log login across UM_UserLoginLog + Common_UserLoginTrack + AuditTrial
+            from app.models.audit import get_client_ip
+            track_info = AuthModel.log_login(
+                user['pk_userId'],
+                get_client_ip(request),
+                user_agent=request.headers.get('User-Agent', ''),
+                loc_id=session.get('selected_loc') or '',
+            )
+            if isinstance(track_info, dict):
+                session['login_log_id'] = track_info.get('login_log_id')
+                session['track_session_id'] = track_info.get('track_session_id')
+                session['last_login_time'] = track_info.get('last_login_time') or ''
+                session['current_login_time'] = track_info.get('current_login_time') or ''
+            else:
+                session['login_log_id'] = track_info
+
             # Always start at My Modules (Modules Grid)
-            session.pop('current_module_id', None) 
+            session.pop('current_module_id', None)
             return redirect(url_for('main.index'))
         else:
+            from app.models.audit import AuditModel, get_client_ip
+            AuditModel.record_failed_login(
+                username,
+                ip_addr=get_client_ip(request),
+                user_agent=request.headers.get('User-Agent', ''),
+            )
             flash('Invalid Username or Password', 'danger')
-            
+
     return render_template('auth/login.html')
 
 @auth_bp.route('/logout')
 def logout():
-    AuthModel.log_logout(session.get('login_log_id'), session.get('user_id'))
+    from app.models.audit import get_client_ip
+    AuthModel.log_logout(
+        session.get('login_log_id'),
+        session.get('user_id'),
+        track_session_id=session.get('track_session_id'),
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get('User-Agent', ''),
+        loc_id=session.get('selected_loc') or '',
+    )
     session.clear()
     flash('You have been logged out successfully.', 'info')
     return redirect(url_for('auth.login'))
