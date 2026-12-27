@@ -2689,6 +2689,7 @@ class LeaveModel:
             INNER JOIN SAL_LeavesTaken_Mst T ON A.fk_leavetakenid = T.pk_leavetakenid
             INNER JOIN SAL_Leavetype_Mst L ON T.fk_leaveid = L.pk_leaveid
             WHERE A.fk_reportingto = ? AND A.leaveadjstatus = 'S'
+              AND ISNULL(A.issubmit, 'Y') = 'Y'
               AND ISNULL(A.iscancelled, 'N') = 'N'
             ORDER BY A.adjreqdate DESC, A.pk_leaveadjreqid DESC
         """
@@ -3017,6 +3018,7 @@ class LeaveModel:
         where = [
             "R.leavestatus = 'A'",
             "ISNULL(R.iscancelled,'N') = 'N'",
+            "R.JoiningDate IS NOT NULL",
             "L.leavetype NOT IN ('Casual Leave', 'Restricted Holiday', 'Station Leave', 'Duty Leave')",
             """NOT EXISTS (
                 SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A
@@ -3205,6 +3207,7 @@ class LeaveModel:
         where = [
             "R.leavestatus = 'A'",
             "ISNULL(R.iscancelled,'N') = 'N'",
+            "R.DepartureDate IS NOT NULL",
             "L.leavetype NOT IN ('Casual Leave', 'Restricted Holiday', 'Station Leave', 'Duty Leave')",
             """NOT EXISTS (
                 SELECT 1 FROM SAL_LeaveAdjustmentRequest_Mst A

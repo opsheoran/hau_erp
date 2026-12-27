@@ -15,6 +15,7 @@ from app.security import (
     safe_str,
     safe_int,
     safe_filename,
+    safe_excel_cell,
 )
 
 
@@ -877,6 +878,21 @@ def register_portal_ext_routes(hrms_bp):
         emp_id, redir = _require_portal_emp('Student List')
         if redir:
             return redir
+        # OWASP A01: ensure requesting user is Portal Admin, HOD/Dean, or on this student's advisory committee
+        if not is_portal_admin():
+            is_advisor = bool(DB.fetch_scalar("""
+                SELECT TOP 1 1
+                FROM SMS_Advisory_Committee_Mst ACM
+                INNER JOIN SMS_Advisory_Committee_Dtl ACD ON ACM.pk_adcid = ACD.fk_adcid
+                WHERE ACM.fk_stid = ? AND ACD.fk_empid = ?
+            """, [sid, emp_id]))
+            is_hod_or_dean = bool(DB.fetch_scalar(
+                "SELECT TOP 1 1 FROM Department_Mst WHERE Hod_Id = ?", [emp_id]
+            )) or bool(DB.fetch_scalar(
+                "SELECT TOP 1 1 FROM SMS_College_Mst WHERE fk_deanid = ?", [emp_id]
+            ))
+            if not (is_advisor or is_hod_or_dean):
+                abort(403)
         st = DB.fetch_one("""
             SELECT S.pk_sid, ISNULL(NULLIF(S.AdmissionNo,''), S.enrollmentno) as admission_no,
                    S.fullname, S.fname, DG.degreename, CL.collegename, BR.Branchname,
@@ -985,6 +1001,13 @@ def register_portal_ext_routes(hrms_bp):
             raise ValueError("File size should not be greater than 5MB.")
         if not data:
             return None
+        # OWASP A04: verify file magic bytes match claimed extension
+        if ext == '.pdf' and not data[:5].startswith(b'%PDF-'):
+            raise ValueError("Invalid PDF file signature. Please upload a valid PDF document.")
+        if ext == '.doc' and not data[:8].startswith(b'\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1'):
+            raise ValueError("Invalid DOC file signature. Please upload a valid Word document.")
+        if ext == '.docx' and not data[:4].startswith(b'PK\x03\x04'):
+            raise ValueError("Invalid DOCX file signature. Please upload a valid Word document.")
         up_dir, _ = _sar_upload_dirs(kind)
         os.makedirs(up_dir, exist_ok=True)
         stamp = datetime.now().strftime('%Y%m%d%H%M%S%f')[:17]
@@ -1173,18 +1196,12 @@ def register_portal_ext_routes(hrms_bp):
         if 'fin_year' in request.args:
             selected_fin = safe_str(request.args.get('fin_year'), 20)
         else:
-            latest_rev = DB.fetch_scalar("""
-                SELECT TOP 1 S.fk_finid
-                FROM SAR_Employee_Mst S
-                INNER JOIN SAL_Financial_Year F ON S.fk_finid = F.pk_finid
-                WHERE S.fk_categoryid = 1
-                  AND (
-                      EXISTS (SELECT 1 FROM SAR_Emp_Transaction_Details T WHERE T.fk_sarid = S.pk_sarid AND T.fk_approverid = ?)
-                      OR S.fk_empid1 = ? OR S.fk_empid2 = ? OR S.fk_empid3 = ?
-                  )
-                ORDER BY F.date1 DESC
-            """, [emp_id, emp_id, emp_id, emp_id])
-            selected_fin = str(latest_rev or '')
+            # Match live SAR_ReviewedForm.aspx: default to current active SAR assessment year (2025-2026 / latest open FY)
+            default_fy = next((fy['id'] for fy in fin_years if '2025-2026' in str(fy.get('name') or '')), None)
+            if not default_fy:
+                cur_fy = NavModel.get_current_fin_year()
+                default_fy = cur_fy.get('pk_finid') if cur_fy else ''
+            selected_fin = str(default_fy or '')
         records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), fin_id=selected_fin or None, category_id=1)
         grades = PortalExtModel.get_sar_grades()
         return render_template('hrms/portal_sar.html',
@@ -1521,6 +1538,41 @@ def register_portal_ext_routes(hrms_bp):
         resp = make_response(pdf_buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
         resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+        return resp
+
+    @hrms_bp.route('/sar/report/excel')
+    def sar_report_excel():
+        emp_id, redir = _require_portal_emp('SAR Report')
+        if redir:
+            return redir
+        from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+        selected_fin = safe_str(request.args.get('fin_year'), 20)
+        records = PortalExtModel.get_sar_for_review(emp_id, is_admin=is_portal_admin(), fin_id=selected_fin or None)
+        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Department', 'FY', 'Date', 'Submission', 'Final Approval']
+        xl_rows = [
+            [
+                i,
+                safe_excel_cell(r.get('empcode') or '-'),
+                safe_excel_cell(r.get('empname') or '-'),
+                safe_excel_cell(r.get('department') or '-'),
+                safe_excel_cell(r.get('fin_year') or '-'),
+                safe_excel_cell(r.get('submit_date') or '-'),
+                'Submitted' if r.get('is_submit') == 'Y' else 'Draft',
+                'Approved' if r.get('final_approval') else 'Pending',
+            ]
+            for i, r in enumerate(records, 1)
+        ]
+        raw_xl = build_styled_excel_bytes(
+            headers=headers,
+            rows=xl_rows,
+            title='SELF APPRAISAL REPORT (SAR) STATUS SUMMARY',
+            subtitle=f"FINANCIAL YEAR : {selected_fin or 'ALL YEARS'} | Records: {len(xl_rows)}",
+            sheet_name='SAR Report',
+        )
+        fname = safe_filename(f"SAR_Report_{selected_fin or 'ALL'}.xlsx", default="SAR_Report.xlsx", ext=".xlsx")
+        resp = make_response(raw_xl)
+        resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
         return resp
 
     @hrms_bp.route('/sar/report_controller')

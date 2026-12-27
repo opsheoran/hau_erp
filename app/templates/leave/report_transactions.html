@@ -194,6 +194,12 @@
                 {% for eid in selected_emp_ids %}<input type="hidden" name="emp_ids[]" value="{{ eid }}">{% endfor %}
                 <button type="submit" class="button-common no-ajax" style="height:20px; min-height:20px; font-size:10px; padding:1px 10px;">PRINT PDF</button>
             </form>
+            <form method="POST" action="{{ url_for('leave.leave_report_transactions_excel') }}" style="display:inline; margin-left:4px;" class="no-ajax">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                {% for k, v in filters.items() if k != 'emp_ids' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+                {% for eid in selected_emp_ids %}<input type="hidden" name="emp_ids[]" value="{{ eid }}">{% endfor %}
+                <button type="submit" class="button-common button-success no-ajax" style="height:20px; min-height:20px; font-size:10px; padding:1px 10px;">EXPORT EXCEL</button>
+            </form>
         </span>
     </div>
     <div class="hau-card">

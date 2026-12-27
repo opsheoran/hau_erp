@@ -907,12 +907,24 @@ class PortalExtModel:
     @staticmethod
     def get_pension_requests(emp_id):
         return DB.fetch_all("""
-            SELECT Pk_id, Emp_Code, Name, Gpf_Cpf_No, Pension_Proposed, Bank_Name,
-                   Account_No, Medical_Allowance, Status, Remarks,
-                   CONVERT(varchar, ReqDate, 103) as req_date
-            FROM Pen_Pension_Request_Mst
-            WHERE fk_empid = ?
-            ORDER BY ReqDate DESC
+            SELECT P.Pk_id, P.Emp_Code, P.Name, P.Gpf_Cpf_No,
+                   COALESCE(
+                       NULLIF(LTRIM(RTRIM(P.Pension_Proposed)), ''),
+                       CASE UPPER(LTRIM(RTRIM(ISNULL(P.Classification, ''))))
+                           WHEN 'S' THEN 'Superannuation Pension'
+                           WHEN 'R' THEN 'Retiring Pension'
+                           WHEN 'V' THEN 'Voluntary Pension'
+                           ELSE NULLIF(LTRIM(RTRIM(P.Classification)), '')
+                       END,
+                       '-'
+                   ) AS Pension_Proposed,
+                   COALESCE(NULLIF(LTRIM(RTRIM(B.bankname)), ''), P.Bank_Name, '-') AS Bank_Name,
+                   P.Account_No, P.Medical_Allowance, P.Status, P.Remarks,
+                   CONVERT(varchar, P.ReqDate, 103) as req_date
+            FROM Pen_Pension_Request_Mst P
+            LEFT JOIN PEN_Bank_Mst B ON P.Bank_Name = B.pk_bankid
+            WHERE P.fk_empid = ?
+            ORDER BY P.ReqDate DESC
         """, [emp_id])
 
     @staticmethod

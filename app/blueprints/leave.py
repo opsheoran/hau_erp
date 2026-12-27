@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response, current_app
 from app.db import DB
 from app.models import (
     LeaveModel,
@@ -14,7 +14,7 @@ from app.models import (
 )
 from app.models.leave import _date_id
 from app.report_engine import generate_crystal_pdf
-from app.security import safe_date_iso, safe_filename, resolve_portal_emp_id
+from app.security import safe_date_iso, safe_filename, safe_excel_cell, resolve_portal_emp_id
 from app.utils import clean_json_data
 from functools import wraps
 from datetime import datetime, timedelta
@@ -139,9 +139,32 @@ def permission_required(page_caption):
 # JSON & PRINT APIs
 # ==============================================================================
 
+def _can_view_leave_request(mst):
+    """OWASP A01: Verify current user may view a leave request (owner, RO, recommender, or Leave Admin)."""
+    if not mst:
+        return False
+    from app.security import is_portal_admin
+    user_id = session.get('user_id')
+    emp_id = session.get('emp_id')
+    loc_id = session.get('selected_loc')
+    if is_portal_admin(user_id):
+        return True
+    if str(mst.get('fk_reqempid')) == str(emp_id) or str(mst.get('fk_requesterid')) == str(user_id):
+        return True
+    if any(str(mst.get(k)) == str(emp_id) for k in ('fk_reportingto', 'recommendEmpCode', 'recommendEmpCode2', 'recommendEmpCode3')):
+        return True
+    if _has_any_permission(user_id, loc_id, ['Leave Transaction', 'Service Joining from Admin', 'Service Departure from Admin']):
+        return True
+    return False
+
+
 @leave_bp.route('/api/request_details/<req_id>')
 def api_request_details(req_id):
     res = LeaveModel.get_request_details(req_id)
+    if not res or not res.get('master'):
+        return jsonify({'error': 'Leave request not found'}), 404
+    if not _can_view_leave_request(res['master']):
+        return jsonify({'error': 'Forbidden'}), 403
     return jsonify(clean_json_data(res))
 
 
@@ -333,7 +356,16 @@ def api_common_holidays():
 
 @leave_bp.route('/api/el_balance')
 def api_el_balance():
-    emp_id = request.args.get('emp_id') or session.get('emp_id')
+    from app.security import is_portal_admin
+    req_emp = request.args.get('emp_id')
+    own_emp = session.get('emp_id')
+    if req_emp and str(req_emp) != str(own_emp):
+        if not (is_portal_admin() or _has_any_permission(
+            session.get('user_id'), session.get('selected_loc'),
+            ['Leave Transaction', 'Leave Encashment', 'Leave Approval', 'Update Earned Leave Balance']
+        )):
+            req_emp = own_emp
+    emp_id = req_emp or own_emp
     balance = 0.0
     if emp_id:
         try:
@@ -442,8 +474,9 @@ def api_calculate_days():
             'nearby_rh': nearby_rh,
             'is_commuted': is_commuted,
         })
-    except Exception as e:
-        return jsonify({'days': 0, 'total_days': 0, 'rows': [], 'error': str(e)})
+    except Exception:
+        current_app.logger.exception("Leave calculate_days failed")
+        return jsonify({'days': 0, 'total_days': 0, 'rows': [], 'error': 'Unable to calculate leave days for the selected dates.'})
 
 
 @leave_bp.route('/api/taken_daywise/<taken_id>')
@@ -625,6 +658,7 @@ def api_encashment_calc():
 
 
 @leave_bp.route('/api/leave_type/<lt_id>')
+@permission_required('Leave Type Master')
 def api_leave_type_master_details(lt_id):
     master = LeaveTypeModel.get_leave_type_by_id(lt_id)
     details = LeaveTypeModel.get_leave_type_details(lt_id)
@@ -632,12 +666,14 @@ def api_leave_type_master_details(lt_id):
 
 
 @leave_bp.route('/api/leave_type/detail/<did>')
+@permission_required('Leave Type Master')
 def api_leave_type_single_detail(did):
     detail = DB.fetch_one("SELECT * FROM SAL_Leavetype_Details WHERE pk_id = ?", [did])
     return jsonify(clean_json_data(detail))
 
 
 @leave_bp.route('/api/weekly_off/<woff_id>')
+@permission_required('Weekly Off Master')
 def api_weekly_off_details(woff_id):
     master = WeeklyOffModel.get_by_id(woff_id)
     employees = WeeklyOffModel.get_employees(woff_id)
@@ -678,7 +714,7 @@ def common_holiday_master():
                     DB.execute("DELETE FROM SAL_CommonHolidays_Mst WHERE pk_commonholidayid = ?", [h_id])
                     flash("Holiday deleted successfully.", "success")
             except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+                current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
             return redirect(url_for('leave.common_holiday_master'))
 
         data = {
@@ -692,7 +728,7 @@ def common_holiday_master():
             if HolidayModel.save_common_holiday(data, session['user_id']):
                 flash("Holiday saved successfully.", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.common_holiday_master'))
 
     from app.utils import get_pagination
@@ -734,7 +770,7 @@ def holiday_location_master():
                     DB.execute("DELETE FROM SAL_HolidayLocation_Mst WHERE pk_holidaylocid = ?", [loc_id])
                     flash("Holiday location deleted successfully.", "success")
             except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+                current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
             return redirect(url_for('leave.holiday_location_master'))
 
         data = {
@@ -747,7 +783,7 @@ def holiday_location_master():
             if HolidayModel.save_holiday_location(data, session['user_id']):
                 flash("Holiday location saved successfully.", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.holiday_location_master'))
 
     from app.utils import get_pagination
@@ -846,7 +882,7 @@ def loc_wise_holiday_master():
                 DB.execute("DELETE FROM SAL_LocationWiseHolidays_Mst WHERE pk_locholidayid = ?", [h_id])
                 flash("Location-wise holiday mapping deleted.", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.loc_wise_holiday_master'))
 
     hloc_id = request.args.get('hloc_id')
@@ -908,7 +944,7 @@ def weekly_off_master():
                 WeeklyOffModel.delete(woff_id)
                 flash("Weekly off mapping deleted successfully.", "success")
             except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+                current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
             return redirect(url_for('leave.weekly_off_master'))
 
         try:
@@ -928,7 +964,7 @@ def weekly_off_master():
             WeeklyOffModel.save(data, user_id)
             flash("Weekly off details saved successfully.", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.weekly_off_master'))
 
     page = request.args.get('page', 1, type=int)
@@ -1008,7 +1044,7 @@ def leave_type_master():
                 flash("Leave Type configuration detail deleted.", "success")
                 return redirect(url_for('leave.leave_type_master', edit_id=lt_id))
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
             return redirect(url_for('leave.leave_type_master'))
 
     page = request.args.get('page', 1, type=int)
@@ -1055,7 +1091,7 @@ def leave_request():
                 else:
                     flash("Unable to cancel this leave request (only pending requests can be cancelled).", "danger")
             except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+                current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
             return redirect(url_for('leave.leave_request'))
 
         sh = request.form.get('s_hour')
@@ -1134,7 +1170,7 @@ def leave_request():
                 if LeaveModel.save_leave_request(data, session['user_id']):
                     flash("Leave request submitted successfully.", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.leave_request'))
 
     emp_details = LeaveModel.get_employee_full_details(emp_id)
@@ -1205,7 +1241,7 @@ def approvals():
                 _ok, _cat, _msg = LeaveModel.take_action(req_id, action, user_id, emp_id, comments)
                 flash(_msg, _cat)
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.approvals'))
 
     search_name = (request.args.get('search_name') or '').strip()
@@ -1284,7 +1320,7 @@ def adj_approvals():
             _ok, _cat, _msg = LeaveModel.take_adj_action(adj_id, status, user_id, emp_id, comments)
             flash(_msg, _cat)
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.adj_approvals'))
 
     adj_id = request.args.get('adj_id')
@@ -1383,7 +1419,7 @@ def _render_leave_adjustment_extend(redirect_endpoint='leave.leave_extend_reques
                 new_req_id = LeaveModel.save_leave_request(data, user_id)
                 flash(f"Leave Extension request submitted successfully (ID: {new_req_id}).", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for(redirect_endpoint))
 
     selected_taken_id = request.args.get('taken_id')
@@ -1442,7 +1478,7 @@ def _render_cancel_leaves(page_mode='cancel_req'):
                 LeaveModel.create_cancel_request(data, emp_id, user_id, loc_id)
                 flash("Cancellation request submitted successfully.", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for(request.endpoint))
 
     selected_leave_id = request.args.get('leave_id')
@@ -1481,12 +1517,19 @@ def cancel_approved():
         remarks = (request.form.get('remarks') or '').strip()
         if req_id:
             try:
+                from app.security import is_portal_admin
+                det = LeaveModel.get_request_details(req_id)
+                mst = det.get('master') if det else None
+                if not mst or (not is_portal_admin(user_id) and str(mst.get('fk_reportingto')) != str(emp_id)):
+                    flash("You are not authorized to cancel this leave request.", "danger")
+                    return redirect(url_for('leave.cancel_approved'))
                 LeaveModel.cancel_leave_request(req_id, user_id)
                 if remarks:
                     DB.execute("UPDATE SAL_Leave_Request_Mst SET reasonforleave = LEFT(ISNULL(reasonforleave,'') + ' [Cancelled: ' + ? + ']', 500) WHERE pk_leavereqid = ?", [remarks, req_id])
                 flash("Approved leave cancelled successfully.", "success")
-            except Exception as e:
-                flash(f"Error cancelling approved leave: {str(e)}", "danger")
+            except Exception:
+                current_app.logger.exception("Error cancelling approved leave req_id=%s", req_id)
+                flash("Unable to cancel the approved leave. Please verify details and try again.", "danger")
         return redirect(url_for('leave.cancel_approved'))
 
     req_id = request.args.get('req_id')
@@ -1524,7 +1567,7 @@ def cancel_approvals():
             _ok, _cat, _msg = LeaveModel.take_cancel_action(adj_id, status, user_id, emp_id, comments)
             flash(_msg, _cat)
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.cancel_approvals'))
 
     adj_id = request.args.get('adj_id')
@@ -1558,7 +1601,7 @@ def cancel_approvals():
 @permission_required('Leave Transaction')
 def leave_transaction():
     user_id = session['user_id']
-    target_emp_id = request.form.get('emp_id') or request.args.get('emp_id') or session.get('emp_id')
+    target_emp_id = (request.form.get('emp_id') or request.args.get('emp_id') or '').strip()
 
     if request.method == 'POST':
         action = (request.form.get('action') or 'SAVE').upper().strip()
@@ -1595,7 +1638,7 @@ def leave_transaction():
                 tid = LeaveModel.save_leave_transaction(data, user_id)
                 flash(f"Leave transaction saved successfully (ID: {tid}).", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.leave_transaction', emp_id=target_emp_id))
 
     emp_details = LeaveModel.get_employee_full_details(target_emp_id) if target_emp_id else None
@@ -1658,7 +1701,7 @@ def leave_encashment():
                 LeaveEncashmentModel.apply_encashment(data, user_id)
                 flash("Leave encashment saved successfully.", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.leave_encashment', emp_id=emp_id or None))
 
     edit_id = request.args.get('edit_id')
@@ -1672,7 +1715,7 @@ def leave_encashment():
     cashable_types = LeaveEncashmentModel.get_cashable_leave_types()
 
     page = request.args.get('page', 1, type=int)
-    history, total = LeaveEncashmentModel.get_encashment_history(emp_id=emp_id or None, page=page, per_page=10)
+    history, total = LeaveEncashmentModel.get_encashment_history(emp_id=emp_id, page=page, per_page=10) if emp_id else ([], 0)
     all_lkp = LeaveAssignmentModel.get_all_filter_lookups()
     search_lookups = {
         'ddos': all_lkp['ddos'],
@@ -1760,7 +1803,7 @@ def leave_assignment():
                     LeaveAssignmentModel.unprocess_assignments(emp_ids, selected_leave, selected_fin, user_id)
                     flash(f"Successfully unlocked leave for {len(emp_ids)} employee(s).", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
 
     unassigned, assigned, locked = [], [], []
     if do_view and selected_leave and selected_fin:
@@ -1827,7 +1870,7 @@ def employee_previous_leave_assign():
                     cnt = LeaveAssignmentModel.unprocess_previous_leave_assign(emp_ids, selected_leave)
                     flash(f"Unprocessed previous leave assignment for {cnt} employee(s).", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
 
     not_assigned, assigned, locked = [], [], []
     if do_view and selected_leave:
@@ -1888,7 +1931,7 @@ def employee_cpl_assignment():
                         LeaveAssignmentModel.save_cpl_assignments([eid], selected_leave, selected_fin, dval, user_id)
                     flash(f"CPL assigned/processed for {len(emp_ids)} employee(s).", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
 
     employees, assigned = [], []
     if do_view:
@@ -1957,7 +2000,7 @@ def leave_update_el():
                 LeaveReportModel.update_el_ledger_rows(emp_id, rows_data, user_id)
                 flash(f"Updated {len(rows_data)} Earned Leave ledger row(s) successfully.", "success")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.leave_update_el', emp_id=emp_id, emp_code=emp_code, view=1))
 
     # Match live SAL_Update_EL_Balance.aspx: loads all employees (active + retired) for EL reconciliation
@@ -2000,12 +2043,17 @@ def service_joining_date():
         j_period = request.form.get('joining_period', '1')
         j_remark = request.form.get('joining_remark')
         try:
-            if LeaveModel.submit_joining_date(req_id, j_date, j_remark, user_id, period=j_period):
+            det = LeaveModel.get_request_details(req_id) if req_id else None
+            mst = det.get('master') if det else None
+            if not mst or str(mst.get('fk_reqempid')) != str(emp_id):
+                flash("You can only submit joining details for your own leave request.", "danger")
+            elif LeaveModel.submit_joining_date(req_id, j_date, j_remark, user_id, period=j_period):
                 flash("Joining date submitted successfully.", "success")
             else:
                 flash("Failed to submit joining date.", "danger")
-        except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+        except Exception:
+            current_app.logger.exception("Error submitting joining date req_id=%s", req_id)
+            flash("Unable to save joining date. Please check inputs and try again.", "danger")
         return redirect(url_for('leave.service_joining_date'))
 
     req_id = request.args.get('req_id')
@@ -2046,7 +2094,7 @@ def service_joining_admin():
             else:
                 flash("Please provide a valid Joining Date.", "warning")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.service_joining_admin', emp_code=emp_code, status=status))
 
     selected_req = None
@@ -2059,14 +2107,14 @@ def service_joining_admin():
     page = request.args.get('page', 1, type=int)
     ro_scope = None if NavModel._is_super_admin(user_id) else session.get('emp_id')
     rows, total = LeaveModel.get_admin_joining_leaves(
-        emp_code=emp_code, status=status, page=page, per_page=15, ro_emp_id=ro_scope
+        emp_code=emp_code, status=status, page=page, per_page=10, ro_emp_id=ro_scope
     )
     return render_template(
         'leave/service_joining_admin.html',
         rows=rows,
         selected_req=selected_req,
         filters={'emp_code': emp_code, 'status': status},
-        pagination=_make_pagination(page, total, 15),
+        pagination=_make_pagination(page, total, 10),
     )
 
 
@@ -2176,12 +2224,17 @@ def service_departure_details():
         d_period = request.form.get('departure_period', '1')
         d_remark = request.form.get('departure_remark')
         try:
-            if LeaveModel.submit_departure_date(req_id, d_date, d_remark, user_id, period=d_period):
+            det = LeaveModel.get_request_details(req_id) if req_id else None
+            mst = det.get('master') if det else None
+            if not mst or str(mst.get('fk_reqempid')) != str(emp_id):
+                flash("You can only submit departure details for your own leave request.", "danger")
+            elif LeaveModel.submit_departure_date(req_id, d_date, d_remark, user_id, period=d_period):
                 flash("Departure details submitted successfully.", "success")
             else:
                 flash("Failed to submit departure date.", "danger")
-        except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+        except Exception:
+            current_app.logger.exception("Error submitting departure date req_id=%s", req_id)
+            flash("Unable to save departure date. Please check inputs and try again.", "danger")
         return redirect(url_for('leave.service_departure_details'))
 
     req_id = request.args.get('req_id')
@@ -2221,7 +2274,7 @@ def departure_admin():
             else:
                 flash("Failed to submit departure details.", "danger")
         except Exception as e:
-            flash(f"Error: {str(e)}", "danger")
+            current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.departure_admin', emp_code=emp_code, status=status))
 
     selected_req = None
@@ -2234,14 +2287,14 @@ def departure_admin():
     page = request.args.get('page', 1, type=int)
     ro_scope = None if NavModel._is_super_admin(user_id) else session.get('emp_id')
     history, total = LeaveModel.get_admin_departure_leaves(
-        emp_code=emp_code, status=status, page=page, per_page=15, ro_emp_id=ro_scope
+        emp_code=emp_code, status=status, page=page, per_page=10, ro_emp_id=ro_scope
     )
     return render_template(
         'leave/departure_admin.html',
         history=history,
         selected_req=selected_req,
         filters={'emp_code': emp_code, 'status': status},
-        pagination=_make_pagination(page, total, 15),
+        pagination=_make_pagination(page, total, 10),
     )
 
 
@@ -2463,6 +2516,46 @@ def leave_report_transactions_pdf():
     return resp
 
 
+@leave_bp.route('/report/transactions/excel', methods=['GET', 'POST'])
+@permission_required('Leave Transaction Reports')
+def leave_report_transactions_excel():
+    from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+    filters, _ = _extract_trn_report_filters()
+    rows_raw = LeaveReportModel.get_leave_transactions(filters, "OFFSET 0 ROWS FETCH NEXT 2000 ROWS ONLY")
+    headers = ['S.No.', 'Emp Code', 'Employee Name', 'Department', 'Designation', 'Leave Type', 'From Date', 'To Date', 'Days', 'Remarks']
+    xl_rows = [
+        [
+            i,
+            safe_excel_cell(r.get('manualempcode') or r.get('empcode') or ''),
+            safe_excel_cell(r.get('empname') or ''),
+            safe_excel_cell(r.get('department') or ''),
+            safe_excel_cell(r.get('designation') or ''),
+            safe_excel_cell(r.get('leavetype') or ''),
+            safe_excel_cell(r.get('fromdate_fmt') or ''),
+            safe_excel_cell(r.get('todate_fmt') or ''),
+            round(float(r.get('totalleavedays') or 0), 2),
+            safe_excel_cell((r.get('remarks') or '')[:120]),
+        ]
+        for i, r in enumerate(rows_raw, 1)
+    ]
+    if xl_rows:
+        tot_days = round(sum(float(r.get('totalleavedays') or 0) for r in rows_raw), 2)
+        xl_rows.append(['', '', 'TOTAL', '', '', f'{len(rows_raw)} Record(s)', '', '', tot_days, ''])
+    sub = f"Period: {filters.get('from_date') or '-'} to {filters.get('to_date') or '-'} | Report Type: {filters.get('report_type') or 'Leave Transaction Details'}"
+    raw_xl = build_styled_excel_bytes(
+        headers=headers,
+        rows=xl_rows,
+        title=(filters.get('report_type') or 'LEAVE TRANSACTION REPORT').upper(),
+        subtitle=sub,
+        sheet_name='Leave Transactions',
+    )
+    fname = safe_filename(f"Leave_Transactions_{filters.get('report_type', 'Report')}.xlsx", default="Leave_Transactions_Report.xlsx", ext=".xlsx")
+    resp = make_response(raw_xl)
+    resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
+    return resp
+
+
 @leave_bp.route('/report/el_reconciliation', methods=['GET', 'POST'])
 @permission_required('Leave Reconcilliation Report')
 def leave_report_el_reconciliation():
@@ -2544,6 +2637,51 @@ def leave_report_el_reconciliation_pdf():
     resp = make_response(pdf_buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
     resp.headers['Content-Disposition'] = 'inline; filename="EL_Reconciliation_Report.pdf"'
+    return resp
+
+
+@leave_bp.route('/report/el_reconciliation/excel', methods=['GET', 'POST'])
+@permission_required('Leave Reconcilliation Report')
+def leave_report_el_reconciliation_excel():
+    from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+    filters = _extract_emp_filters()
+    selected_emp_ids = request.form.getlist('emp_ids[]') if request.method == 'POST' else request.args.getlist('emp_ids[]')
+    if selected_emp_ids:
+        target_ids = selected_emp_ids
+    elif filters.get('emp_id'):
+        target_ids = [filters['emp_id']]
+    else:
+        emps = LeaveReportModel.get_filtered_employees(filters)
+        target_ids = [e['pk_empid'] for e in emps[:50]]
+    results = LeaveReportModel.get_el_reconciliation(emp_ids=target_ids) if target_ids else []
+    headers = ['S.No.', 'Employee', 'Duty From', 'Duty To', 'Tot Days', 'Duty Days', 'EL Earned', 'EL Total', 'Leave From', 'Leave To', 'Availed', 'EL Balance']
+    xl_rows = [
+        [
+            i,
+            safe_excel_cell(f"{r.get('empname') or ''} ({r.get('empcode') or ''})"),
+            safe_excel_cell(r.get('dutyfrom_fmt') or '-'),
+            safe_excel_cell(r.get('dytyto_fmt') or '-'),
+            r.get('totaldays') if r.get('totaldays') is not None else '-',
+            r.get('dutydays') if r.get('dutydays') is not None else 0,
+            round(float(r.get('el_earned') or 0), 3),
+            round(float(r.get('el_total') or 0), 3),
+            safe_excel_cell(r.get('leavefrom_fmt') or '-'),
+            safe_excel_cell(r.get('leaveto_fmt') or '-'),
+            round(float(r.get('leave_days') or 0), 2),
+            round(float(r.get('el_balance') or 0), 3),
+        ]
+        for i, r in enumerate(results[:2000], 1)
+    ]
+    raw_xl = build_styled_excel_bytes(
+        headers=headers,
+        rows=xl_rows,
+        title='EARNED LEAVE RECONCILIATION REPORT (1/11th DUTY CALCULATION)',
+        subtitle=f"Records: {len(xl_rows)}",
+        sheet_name='EL Reconciliation',
+    )
+    resp = make_response(raw_xl)
+    resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    resp.headers['Content-Disposition'] = 'attachment; filename="EL_Reconciliation_Report.xlsx"'
     return resp
 
 
@@ -2635,6 +2773,62 @@ def employee_leave_details_pdf():
     return resp
 
 
+@leave_bp.route('/report/emp_details/excel')
+@permission_required('Employee Leave Details')
+def employee_leave_details_excel():
+    from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
+    filters = {
+        'controlling_id': (request.args.get('controlling_id') or '').strip(),
+        'ddo_id': (request.args.get('ddo_id') or '').strip(),
+        'dept_id': (request.args.get('dept_id') or '').strip(),
+        'section_id': (request.args.get('section_id') or '').strip(),
+        'from_date': (request.args.get('from_date') or today_dmy).strip(),
+        'to_date': (request.args.get('to_date') or today_dmy).strip(),
+        'type': (request.args.get('type') or 'Leave').strip(),
+    }
+    rows = LeaveReportModel.get_employee_leave_details_report(filters)
+    if filters['type'] == 'Balance':
+        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Department', 'Designation', 'Leave Type', 'Total Leaves', 'Availed', 'Balance']
+        xl_rows = [
+            [
+                i, safe_excel_cell(r.get('empcode') or ''), safe_excel_cell(r.get('empname') or ''),
+                safe_excel_cell(r.get('department') or ''), safe_excel_cell(r.get('designation') or ''),
+                safe_excel_cell(r.get('leavetype') or ''),
+                round(float(r.get('total_leaves') or 0), 2), round(float(r.get('availed_leaves') or 0), 2),
+                round(float(r.get('balance') or 0), 3),
+            ]
+            for i, r in enumerate(rows[:2000], 1)
+        ]
+        title = 'EMPLOYEE LEAVE BALANCE DETAILS'
+    else:
+        headers = ['S.No.', 'Employee Name', 'Department', 'Leave Type', 'Req Date', 'From Date', 'To Date', 'Days', 'Contact No.', 'Reason']
+        xl_rows = [
+            [
+                i, safe_excel_cell(f"{r.get('empname') or ''} ({r.get('empcode') or ''})"),
+                safe_excel_cell(r.get('department') or ''), safe_excel_cell(r.get('leavetype') or ''),
+                safe_excel_cell(r.get('req_date_fmt') or ''), safe_excel_cell(r.get('from_fmt') or ''),
+                safe_excel_cell(r.get('to_fmt') or ''), round(float(r.get('totalleavedays') or 0), 2),
+                safe_excel_cell(r.get('contactno') or ''), safe_excel_cell((r.get('reasonforleave') or '')[:100]),
+            ]
+            for i, r in enumerate(rows[:2000], 1)
+        ]
+        title = 'EMPLOYEE LEAVE DETAILS (APPROVED LEAVE REQUESTS)'
+
+    raw_xl = build_styled_excel_bytes(
+        headers=headers,
+        rows=xl_rows,
+        title=title,
+        subtitle=f"Period: {filters['from_date']} to {filters['to_date']} | Type: {filters['type']}",
+        sheet_name='Leave Details',
+    )
+    fname = safe_filename(f"Employee_Leave_Details_{filters['type']}.xlsx", default="Employee_Leave_Details.xlsx", ext=".xlsx")
+    resp = make_response(raw_xl)
+    resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
+    return resp
+
+
 @leave_bp.route('/workflow', methods=['GET', 'POST'])
 @permission_required(('Leave Work Flow', 'Employee Leave Assignment'))
 def leave_workflow():
@@ -2651,7 +2845,7 @@ def leave_workflow():
                 else:
                     flash("Failed to update workflow.", "danger")
             except Exception as e:
-                flash(f"Error: {str(e)}", "danger")
+                current_app.logger.exception("Leave module error"); flash("Unable to complete the requested leave operation. Please verify your inputs and try again.", "danger")
         return redirect(url_for('leave.leave_workflow'))
 
     approvers = LeaveConfigModel.get_approvers()

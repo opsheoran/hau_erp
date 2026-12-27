@@ -1163,6 +1163,7 @@ PAGE_URL_MAPPING = {
     'Loan Apply': 'hrms.loan_apply',
     'Income tax Certificate': 'hrms.income_tax_cert',
     'Income Tax Certificate': 'hrms.income_tax_cert',
+    'Manage IT Detail': 'hrms.income_tax_cert',
     'Apply for LTC': 'hrms.ltc_apply',
     'TA Bill': 'hrms.ta_bill_view',
     'House rent Detail Submission': 'hrms.rent_submission',
