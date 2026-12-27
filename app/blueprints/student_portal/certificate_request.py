@@ -1,4 +1,4 @@
-from flask import render_template, session, redirect, url_for, flash, request
+from flask import current_app, render_template, session, redirect, url_for, flash, request
 from app.blueprints.student_portal import student_portal_bp, student_login_required
 from app.db import DB
 
@@ -39,8 +39,9 @@ def certificate_request():
                     VALUES (?, ?, '0', ?, 0, GETDATE(), ?, 0)
                 """, [int(cert_id), student_id, note, loc_id])
                 flash('Document request submitted successfully!', 'success')
-            except Exception as e:
-                flash(f'Error submitting document request: {e}', 'danger')
+            except Exception:
+                current_app.logger.exception('Student portal certificate request failed for sid=%s', student_id)
+                flash('Unable to submit document request right now. Please try again later.', 'danger')
         else:
             flash('Please select a Document.', 'warning')
         return redirect(url_for('student_portal.certificate_request'))

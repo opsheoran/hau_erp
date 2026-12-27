@@ -1,6 +1,7 @@
-from flask import render_template, session, redirect, url_for, flash, request, make_response
+from flask import current_app, render_template, session, redirect, url_for, flash, request, make_response
 from app.blueprints.student_portal import student_portal_bp, student_login_required
 from app.db import DB
+from app.security import safe_filename
 import io, os
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import cm
@@ -551,8 +552,9 @@ def fee_details():
                 'resp_time': rt.strftime('%m/%d/%Y %I:%M:%S %p').lstrip('0').replace('/0', '/').replace(' 0', ' ') if rt else '',
                 'payment_id': t['payment_id'],
             })
-    except Exception as e:
-        flash(f'Could not load fee data: {e}', 'danger')
+    except Exception:
+        current_app.logger.exception('Student portal fee data load failed for sid=%s', student_id)
+        flash('Could not load fee details right now. Please try again later.', 'danger')
 
     summary = {
         'total_due':   total_due,
@@ -625,8 +627,9 @@ def download_fee_structure():
             exemp_total = float(ex['extra'])
             if exemp_total > 0:
                 extra_fee = -exemp_total   # negative = deduction
-    except Exception as e:
-        flash(f'Could not fetch fee structure: {e}', 'danger')
+    except Exception:
+        current_app.logger.exception('Student portal fee structure load failed for sid=%s', student_id)
+        flash('Could not fetch fee structure right now. Please try again later.', 'danger')
         return redirect(url_for('student_portal.fee_details'))
 
     # If no rows found with specific seat type, try without seat filter
@@ -682,9 +685,10 @@ def download_fee_structure():
 
     pdf_bytes = _build_fee_structure_pdf(student, pivot_heads, sem_list, category_label, extra_fee)
     enroll = student['enrollmentno'] or 'student'
+    fname = safe_filename(f"{enroll}_Fee_Structure.pdf", default="Fee_Structure.pdf", ext=".pdf")
     resp = make_response(pdf_bytes)
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{enroll}_Fee_Structure.pdf"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -712,7 +716,8 @@ def download_receipt(col_id):
     buf = generate_fee_receipt_pdf(full)
     enroll = full.get('enrollment_no') or session.get('student_enrollment') or 'student'
     receipt_no_clean = (full.get('receipt_no') or str(col_id)).replace('/', '-')
+    fname = safe_filename(f"{enroll}_Receipt_{receipt_no_clean}.pdf", default=f"Receipt_{col_id}.pdf", ext=".pdf")
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="{enroll}_Receipt_{receipt_no_clean}.pdf"'
+    resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
     return resp

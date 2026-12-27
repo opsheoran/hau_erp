@@ -1,17 +1,17 @@
 import io
 import math
 import os
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
-from openpyxl import Workbook
+from flask import Blueprint, abort, current_app, render_template, request, jsonify, session, redirect, url_for, flash, make_response
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image, PageBreak
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.models import NavModel
 from app.models.pre_examination import PreExamModel
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_excel_cell, safe_int
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_int
 from app.utils import get_pagination_range
 
 pre_exam_bp = Blueprint('pre_exam', __name__, template_folder='../templates/pre_examination')
@@ -154,18 +154,79 @@ def _paginate(page, per_page, total):
     )
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+PRE_EXAM_SITTING_CAPTIONS = {
+    'roll_generation': 'Roll Number Generation',
+    'slot_creation': 'Examination Slot Creation',
+    'slot_config': 'Examination Slot Configuration',
+    'schedule_creation': 'Examination Schedule Creation',
+    'center_master': 'Examination Centre Master',
+    'center_config': 'Examination Centre Configuration',
+    'sitting_config': 'Sitting plan Configuration',
+    'sitting_allocation': 'Sitting Allocation',
+    'assign_invigilator': 'Assign Invigilator in Hall',
+    'invigilator_duties': 'Invigilator DutiesCount',
+}
+
+PRE_EXAM_REPORT_CAPTIONS = {
+    'admit_card': 'Admit Card Generation',
+    'attendance_sheet': 'Center-Hall- Attendance Sheet',
+    'hall_seat_allocation': 'Center - Hall Seat Allocation Report',
+    'exam_schedule_report': 'Exam Schedule Report',
+    'invigilator_report': 'Exam Center Invigilator Report',
+    'center_seat_allocation': 'Center Seat Allocation Report',
+    'roll_number_report': 'Roll Number Report',
+    'stationary_report': 'Exam Stationary Report',
+}
+
+
+def _require_pre_exam_perm(slug, caption_map, write_action=None):
+    """OWASP A01: Enforce per-page UM_UserPageRights/RolePageRights on every Pre-Exam slug."""
+    caption = caption_map.get(slug)
+    if not caption:
+        abort(404)
+    uid = session.get('user_id')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+    loc_id = session.get('selected_loc') or ''
+    perm = NavModel.check_permission(uid, loc_id, caption)
+    if not (perm and perm.get('AllowView')):
+        abort(403)
+    if write_action == 'DELETE' and not perm.get('AllowDelete'):
+        abort(403)
+    if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
+        abort(403)
+    return perm
+
+
+def _excel_safe_val(v):
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v if v is not None else '').strip()
+    if not s:
+        return ''
+    try:
+        float(s.replace(',', ''))
+        return s
+    except ValueError:
+        return safe_excel_cell(s)
+
+
+def _export_excel(filename, headers, rows, title='PRE-EXAMINATION REPORT', subtitle=''):
+    safe_headers = [safe_excel_cell(h) for h in (headers or ['Details'])]
+    safe_rows = [[_excel_safe_val(v) for v in r] for r in (rows or [])]
+    data_bytes = build_styled_excel_bytes(
+        headers=safe_headers,
+        rows=safe_rows,
+        title=title or 'PRE-EXAMINATION REPORT',
+        subtitle=subtitle or '',
+        sheet_name='Pre-Exam Report',
+    )
+    fname = safe_filename(filename or 'pre_exam_report.xlsx')
+    if not fname.lower().endswith('.xlsx'):
+        fname += '.xlsx'
+    resp = make_response(data_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -184,10 +245,12 @@ def dashboard():
 
 @pre_exam_bp.route('/sitting/<slug>', methods=['GET', 'POST'])
 def sitting_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_pre_exam_perm(slug, PRE_EXAM_SITTING_CAPTIONS, write_action=act_req)
     page = max(1, safe_int(request.args.get('page'), 1))
 
     if request.method == 'POST':
-        act = (request.form.get('action') or 'SAVE').strip().upper()
+        act = act_req
         ok, msg = False, 'Operation completed.'
         try:
             if slug == 'roll_generation':
@@ -206,8 +269,9 @@ def sitting_page(slug):
                 ok, msg = PreExamModel.save_hall_invigilators(request.form)
             else:
                 ok, msg = True, 'Pre-Examination action processed successfully.'
-        except Exception as exc:
-            ok, msg = False, f'Error: {exc}'
+        except Exception:
+            current_app.logger.exception('Pre-Exam sitting action failed for slug=%s', slug)
+            ok, msg = False, 'Unable to process the Pre-Examination request. Please verify the entered values and try again.'
         flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('pre_exam.sitting_page', slug=slug, **request.args.to_dict()))
 
@@ -325,7 +389,11 @@ def sitting_page(slug):
             xl_rows = []
             for mr in mat['matrix']:
                 xl_rows.append([f"Row {mr['row_no']}"] + [f"{c['roll_no']} ({c['course_code']})" if c else '' for c in mr['cells']])
-            return _export_excel(f'seat_allocation_hall_{rid}.xlsx', headers, xl_rows)
+            return _export_excel(
+                f'seat_allocation_hall_{rid}.xlsx', headers, xl_rows,
+                title='HALL SEAT ALLOCATION MATRIX',
+                subtitle=f"Exam Date: {edate or '-'} | Rows: {mat['rows_cnt']} x Cols: {mat['cols_cnt']}",
+            )
         return render_template(
             'pre_examination/sitting_allocation.html',
             slug=slug, heading='Seat Allocation',
@@ -551,6 +619,7 @@ def _build_admit_card_pdf(cards):
 
 @pre_exam_bp.route('/report/<slug>')
 def report_page(slug):
+    _require_pre_exam_perm(slug, PRE_EXAM_REPORT_CAPTIONS)
     titles = {
         'admit_card': 'Admit Card Generation',
         'attendance_sheet': 'Center Hall Seat Attendance',
@@ -572,7 +641,7 @@ def report_page(slug):
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
         enr = filters.get('enrollment_no') or 'batch'
-        resp.headers['Content-Disposition'] = f'inline; filename="Admit_Card_{enr}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"Admit_Card_{enr}.pdf")}"'
         return resp
 
     headers, data = ([], [])
@@ -580,7 +649,11 @@ def report_page(slug):
         headers, data = PreExamModel.get_report_data(slug, filters)
 
     if request.args.get('export') == 'excel' or (viewed and fmt == 'excel'):
-        return _export_excel(f'pre_exam_{slug}.xlsx', headers, data)
+        return _export_excel(
+            f'pre_exam_{slug}.xlsx', headers, data,
+            title=heading.upper(),
+            subtitle=f'Pre-Examination Report | Records: {len(data)}',
+        )
     if request.args.get('export') == 'pdf' or (viewed and fmt == 'pdf' and request.args.get('download') == '1'):
         buf = generate_crystal_pdf(
             title=heading.upper(),
@@ -591,7 +664,7 @@ def report_page(slug):
         )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="pre_exam_{slug}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"pre_exam_{slug}.pdf")}"'
         return resp
 
     col_id = safe_int(filters.get('college_id'), 0)

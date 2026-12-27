@@ -1,13 +1,12 @@
-import io
 import math
 from datetime import datetime
 from functools import wraps
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
-from openpyxl import Workbook
+from flask import Blueprint, abort, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.models import NavModel
 from app.models.student_attendance import StudentAttendanceModel
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_excel_cell, safe_float, safe_int, safe_str
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_float, safe_int, safe_str
 from app.utils import get_pagination_range
 
 attendance_bp = Blueprint('attendance', __name__, template_folder='../templates/student_attendance')
@@ -91,9 +90,39 @@ def ensure_attendance_module():
     session['ui_mode'] = 'standard'
 
 
+def _is_att_admin():
+    uid = session.get('user_id')
+    return bool(uid and (is_portal_admin(uid) or NavModel._is_super_admin(uid)))
+
+
+def _require_att_perm(caption, write_action=None):
+    """OWASP A01: Enforce per-page UM_UserPageRights/RolePageRights on every Student Attendance route."""
+    if _is_att_admin():
+        return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+    uid = session.get('user_id')
+    loc_id = session.get('selected_loc') or ''
+    captions = caption if isinstance(caption, (list, tuple)) else [caption]
+    perm = None
+    for cap in captions:
+        p = NavModel.check_permission(uid, loc_id, cap)
+        if p and p.get('AllowView'):
+            perm = p
+            break
+    if not perm:
+        abort(403)
+    if write_action == 'DELETE' and not perm.get('AllowDelete'):
+        abort(403)
+    if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
+        abort(403)
+    return perm
+
+
 def _attendance_tabs(active_caption):
     tabs = []
     breadcrumb = []
+    is_adm = _is_att_admin()
+    uid = session.get('user_id')
+    loc_id = session.get('selected_loc') or ''
     for main_cat, subs in ATTENDANCE_MENU_CONFIG.items():
         for _, folders in subs.items():
             for folder_name, pages in folders.items():
@@ -101,6 +130,10 @@ def _attendance_tabs(active_caption):
                     breadcrumb = [main_cat, folder_name, active_caption]
                     from app.utils import get_page_url
                     for p in pages:
+                        if not is_adm:
+                            pr = NavModel.check_permission(uid, loc_id, p)
+                            if not (pr and pr.get('AllowView')):
+                                continue
                         tabs.append({'name': p, 'url': get_page_url(p), 'active': (p == active_caption)})
                     return tabs, breadcrumb
     return tabs, breadcrumb
@@ -127,18 +160,35 @@ def _base_lookups(filters):
     }
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+def _excel_safe_val(v):
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v if v is not None else '').strip()
+    if not s:
+        return ''
+    try:
+        float(s.replace(',', ''))
+        return s
+    except ValueError:
+        return safe_excel_cell(s)
+
+
+def _export_excel(filename, headers, rows, title='STUDENT ATTENDANCE REPORT', subtitle=''):
+    safe_headers = [safe_excel_cell(h) for h in (headers or ['Details'])]
+    safe_rows = [[_excel_safe_val(v) for v in r] for r in (rows or [])]
+    data_bytes = build_styled_excel_bytes(
+        headers=safe_headers,
+        rows=safe_rows,
+        title=title or 'STUDENT ATTENDANCE REPORT',
+        subtitle=subtitle or '',
+        sheet_name='Attendance Report',
+    )
+    fname = safe_filename(filename or 'attendance_report.xlsx')
+    if not fname.lower().endswith('.xlsx'):
+        fname += '.xlsx'
+    resp = make_response(data_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -194,6 +244,8 @@ def api_exam_configs():
 # ------------------------------------------------------------------
 @attendance_bp.route('/config', methods=['GET', 'POST'])
 def attendance_config():
+    act = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_att_perm('Attendance Configuration', write_action=act)
     if request.method == 'POST':
         action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'DELETE':
@@ -222,6 +274,8 @@ def attendance_config():
 # 2-4. MARK ATTENDANCE (UG/MBA, PG, BACK)
 # ------------------------------------------------------------------
 def _render_mark_attendance(page_caption, heading, is_back=False, is_pg=False):
+    act = (request.form.get('action') or '').strip().upper() if request.method == 'POST' else None
+    _require_att_perm(page_caption, write_action='SAVE' if act == 'SAVE' else None)
     today_dmy = datetime.now().strftime('%d/%m/%Y')
     filters = {
         'college_id': request.values.get('college_id', ''),
@@ -280,6 +334,8 @@ def mark_back():
 # ------------------------------------------------------------------
 @attendance_bp.route('/suspend_classes', methods=['GET', 'POST'])
 def suspend_classes():
+    act = (request.form.get('action') or 'SUSPEND').strip().upper() if request.method == 'POST' else None
+    _require_att_perm('College Wise Suspend Classes', write_action=act)
     today_dmy = datetime.now().strftime('%d/%m/%Y')
     filters = {
         'college_id': request.values.get('college_id', ''),
@@ -314,6 +370,8 @@ def suspend_classes():
 # 6-7. ATTENDANCE LIST (HOD / ALL)
 # ------------------------------------------------------------------
 def _render_attendance_list(page_caption):
+    act = (request.form.get('action') or '').strip().upper() if request.method == 'POST' else None
+    _require_att_perm(page_caption, write_action=act if act in ('LOCK', 'UNLOCK') else None)
     today_dmy = datetime.now().strftime('%d/%m/%Y')
     first_of_month = datetime.now().strftime('01/%m/%Y')
     filters = {
@@ -356,6 +414,8 @@ def list_all():
 # ------------------------------------------------------------------
 @attendance_bp.route('/student_approval', methods=['GET', 'POST'])
 def student_approval():
+    act = (request.form.get('action') or '').strip().upper() if request.method == 'POST' else None
+    _require_att_perm('Student Approval', write_action=act if act == 'APPROVE' else None)
     filters = {
         'college_id': request.values.get('college_id', ''),
         'session_id': request.values.get('session_id', ''),
@@ -412,6 +472,8 @@ def student_approval():
 # ------------------------------------------------------------------
 @attendance_bp.route('/benefits', methods=['GET', 'POST'])
 def attendance_benefits():
+    act = (request.form.get('action') or '').strip().upper() if request.method == 'POST' else None
+    _require_att_perm('Attendance Benefits', write_action=act if act in ('SAVE', 'DELETE') else None)
     admission_no = safe_str(request.values.get('admission_no'), 50)
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
@@ -435,6 +497,7 @@ def attendance_benefits():
 # 10-19. ALL 10 ATTENDANCE REPORTS
 # ------------------------------------------------------------------
 def _render_report(page_caption, mode):
+    _require_att_perm(page_caption)
     today_dmy = datetime.now().strftime('%d/%m/%Y')
     filters = {
         'college_id': request.values.get('college_id', ''),
@@ -492,7 +555,11 @@ def _render_report(page_caption, mode):
         r_rows = [[i + 1, r['admission_no'], r['fullname'], r['total_classes'], r.get('effective_present', r.get('present_cnt', 0)), r['absent_cnt'], f"{r['percentage']}%"] for i, r in enumerate(rows)]
 
     if exp == 'excel':
-        return _export_excel(f'attendance_{mode}.xlsx', r_headers, r_rows)
+        return _export_excel(
+            f'attendance_{mode}.xlsx', r_headers, r_rows,
+            title=f'STUDENT ATTENDANCE — {page_caption.upper()}',
+            subtitle=f"Month: {filters['month']} / Year: {filters['year']} | Records: {len(rows)}" if mode.startswith('monthly') else f'CCS HAU Student Attendance Register | Records: {len(rows)}',
+        )
     if exp == 'pdf':
         buf = generate_crystal_pdf(
             title=f'STUDENT ATTENDANCE — {page_caption.upper()}',
@@ -506,7 +573,7 @@ def _render_report(page_caption, mode):
         )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="attendance_{mode}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"attendance_{mode}.pdf")}"'
         return resp
 
     tabs, bc = _attendance_tabs(page_caption)
@@ -572,7 +639,9 @@ def report_coursewise():
 # ------------------------------------------------------------------
 @attendance_bp.route('/timetable', methods=['GET', 'POST'])
 def timetable():
-    if request.method == 'POST' and (request.form.get('action') or '').strip().upper() == 'DELETE':
+    act = (request.form.get('action') or '').strip().upper() if request.method == 'POST' else None
+    _require_att_perm('Time Table', write_action=act if act == 'DELETE' else None)
+    if request.method == 'POST' and act == 'DELETE':
         if StudentAttendanceModel.delete_roster(request.form.get('id')):
             flash('Time Table roster deleted successfully.', 'success')
         else:
@@ -623,6 +692,7 @@ def timetable():
 
 @attendance_bp.route('/timetable/download/<int:roster_id>')
 def timetable_download(roster_id):
+    _require_att_perm(['Time Table', 'Time Table Day Wise Report'])
     roster = StudentAttendanceModel.get_roster_by_id(roster_id)
     rows = StudentAttendanceModel.get_timetable_rows({'roster_id': roster_id})
     tt_headers = ['S.No.', 'Day', 'Time', 'Course', 'Type', 'Teacher', 'Room', 'Applied From']
@@ -648,12 +718,13 @@ def timetable_download(roster_id):
     )
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="timetable_roster_{roster_id}.pdf"'
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"timetable_roster_{roster_id}.pdf")}"'
     return resp
 
 
 @attendance_bp.route('/timetable_report')
 def timetable_report():
+    _require_att_perm('Time Table Day Wise Report')
     filters = {
         'session_id': request.args.get('session_id', ''),
         'college_id': request.args.get('college_id', ''),
@@ -668,7 +739,11 @@ def timetable_report():
     tt_headers = ['S.No.', 'Day', 'Time', 'Course', 'Type', 'Teacher', 'Room', 'College', 'Degree / Sem']
     tt_rows = [[i + 1, r['day_name'], f"{r['start_time']}-{r['end_time']}", f"{r['coursecode']} - {r['coursename']}", r['lecture_type'], r['teacher_name'], r['room_no'], r['collegename'], f"{r['degreename']} ({r['semester_roman']})"] for i, r in enumerate(rows)]
     if exp == 'excel':
-        return _export_excel('timetable_daywise.xlsx', tt_headers, tt_rows)
+        return _export_excel(
+            'timetable_daywise.xlsx', tt_headers, tt_rows,
+            title='TIME TABLE DAY WISE REPORT',
+            subtitle=f"CCS HAU Class Schedule | Entries: {len(rows)}",
+        )
     if exp == 'pdf':
         buf = generate_crystal_pdf(
             title='TIME TABLE DAY WISE REPORT',
@@ -679,7 +754,7 @@ def timetable_report():
         )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = 'inline; filename="timetable_daywise.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename("timetable_daywise.pdf")}"'
         return resp
     lookups = _base_lookups(filters)
     # Live Time Table Day Wise Report lists ALL university colleges & degrees

@@ -1,6 +1,7 @@
 from flask import render_template, session, redirect, url_for, flash, request, make_response
 from app.blueprints.student_portal import student_portal_bp, student_login_required
 from app.db import DB
+from app.security import safe_filename
 import io, datetime, os
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm, mm
@@ -196,7 +197,7 @@ def download_registration_card():
     pdf_bytes = _build_registration_card(student, semester_id, courses, submit_date)
 
     enroll   = student['enrollmentno'] or 'student'
-    filename = f"{enroll} Semester {semester_id} Report.pdf"
+    filename = safe_filename(f"{enroll}_Semester_{semester_id}_Report.pdf", default=f"Registration_Card_{semester_id}.pdf", ext=".pdf")
 
     resp = make_response(pdf_bytes)
     resp.headers['Content-Type']        = 'application/pdf'

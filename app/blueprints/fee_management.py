@@ -1,8 +1,7 @@
-import io
 import math
 from datetime import datetime
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
-from openpyxl import Workbook
+from flask import Blueprint, abort, current_app, render_template, request, jsonify, session, redirect, url_for, flash, make_response
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.db import DB
 from app.models import NavModel
 from app.models.fee_management import FeeManagementModel
@@ -87,10 +86,40 @@ def ensure_fee_module():
     session['ui_mode'] = 'standard'
 
 
+def _is_fee_admin():
+    uid = session.get('user_id')
+    return bool(uid and (is_portal_admin(uid) or NavModel._is_super_admin(uid)))
+
+
+def _require_fee_perm(caption, write_action=None):
+    """OWASP A01: Enforce per-page UM_UserPageRights/RolePageRights on every Fee Management route."""
+    if _is_fee_admin():
+        return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+    uid = session.get('user_id')
+    loc_id = session.get('selected_loc') or ''
+    captions = caption if isinstance(caption, (list, tuple)) else [caption]
+    perm = None
+    for cap in captions:
+        p = NavModel.check_permission(uid, loc_id, cap)
+        if p and p.get('AllowView'):
+            perm = p
+            break
+    if not perm:
+        abort(403)
+    if write_action == 'DELETE' and not perm.get('AllowDelete'):
+        abort(403)
+    if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
+        abort(403)
+    return perm
+
+
 def _fee_tabs(active_caption):
     tabs = []
     breadcrumb = []
     from app.utils import get_page_url
+    is_adm = _is_fee_admin()
+    uid = session.get('user_id')
+    loc_id = session.get('selected_loc') or ''
     for main_cat, subs in FEE_MENU_CONFIG.items():
         for _, folders in subs.items():
             for folder_name, pages in folders.items():
@@ -98,23 +127,44 @@ def _fee_tabs(active_caption):
                     breadcrumb = [main_cat, folder_name, active_caption]
                     if len(pages) > 1:
                         for p in pages:
+                            if not is_adm:
+                                pr = NavModel.check_permission(uid, loc_id, p)
+                                if not (pr and pr.get('AllowView')):
+                                    continue
                             tabs.append({'name': p.replace(' (Fee)', ''), 'url': get_page_url(p), 'active': (p == active_caption)})
                     return tabs, breadcrumb
     return tabs, breadcrumb
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+def _excel_safe_val(v):
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v if v is not None else '').strip()
+    if not s:
+        return ''
+    try:
+        float(s.replace(',', ''))
+        return s
+    except ValueError:
+        return safe_excel_cell(s)
+
+
+def _export_excel(filename, headers, rows, title='FEE MANAGEMENT REPORT', subtitle=''):
+    safe_headers = [safe_excel_cell(h) for h in (headers or ['Details'])]
+    safe_rows = [[_excel_safe_val(v) for v in r] for r in (rows or [])]
+    data_bytes = build_styled_excel_bytes(
+        headers=safe_headers,
+        rows=safe_rows,
+        title=title or 'FEE MANAGEMENT REPORT',
+        subtitle=subtitle or '',
+        sheet_name='Fee Report',
+    )
+    fname = safe_filename(filename or 'fee_report.xlsx')
+    if not fname.lower().endswith('.xlsx'):
+        fname += '.xlsx'
+    resp = make_response(data_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -131,6 +181,7 @@ def _paginate_meta(page, per_page, total):
 # ------------------------------------------------------------------
 @fee_bp.route('/api/structure_details/<int:st_id>')
 def api_structure_details(st_id):
+    _require_fee_perm(['Fee Structure', 'Fee Structure Report', 'Fee Collection', 'Fee Refund'])
     return jsonify(FeeManagementModel.get_fee_structure_details(st_id))
 
 
@@ -139,6 +190,7 @@ def api_structure_details(st_id):
 # ------------------------------------------------------------------
 @fee_bp.route('/structure_config', methods=['GET', 'POST'])
 def structure_config():
+    _require_fee_perm('Fee Structure Configuration', write_action='SAVE' if request.method == 'POST' else None)
     if request.method == 'POST':
         ok, msg = FeeManagementModel.save_structure_config(request.form.get('degree_id'), request.form.get('is_dept_based'))
         flash(msg, 'success' if ok else 'danger')
@@ -158,6 +210,8 @@ def structure_config():
 # ------------------------------------------------------------------
 @fee_bp.route('/fee_type_master', methods=['GET', 'POST'])
 def fee_type_master():
+    act = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_fee_perm('Fee Type Master', write_action=act)
     if request.method == 'POST':
         action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'DELETE':
@@ -178,6 +232,8 @@ def fee_type_master():
 # ------------------------------------------------------------------
 @fee_bp.route('/fee_head_master', methods=['GET', 'POST'])
 def fee_head_master():
+    act = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_fee_perm('Fee Head Master', write_action=act)
     if request.method == 'POST':
         action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'DELETE':
@@ -202,6 +258,8 @@ def fee_head_master():
 # ------------------------------------------------------------------
 @fee_bp.route('/bank_master', methods=['GET', 'POST'])
 def bank_master():
+    act = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_fee_perm('Bank Master', write_action=act)
     if request.method == 'POST':
         action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'DELETE':
@@ -222,6 +280,8 @@ def bank_master():
 # ------------------------------------------------------------------
 @fee_bp.route('/fee_structure', methods=['GET', 'POST'])
 def fee_structure():
+    act = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_fee_perm('Fee Structure', write_action=act)
     if request.method == 'POST':
         action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'DELETE':
@@ -252,6 +312,7 @@ def fee_structure():
 # ------------------------------------------------------------------
 @fee_bp.route('/late_fee_structure', methods=['GET', 'POST'])
 def late_fee_structure():
+    _require_fee_perm('Late Fee Structure', write_action='SAVE' if request.method == 'POST' else None)
     if request.method == 'POST':
         ok, msg = FeeManagementModel.save_late_fee(request.form, session.get('user_id'))
         flash(msg, 'success' if ok else 'danger')
@@ -275,6 +336,7 @@ def late_fee_structure():
 # ------------------------------------------------------------------
 @fee_bp.route('/exam_fee_config', methods=['GET', 'POST'])
 def exam_fee_config():
+    _require_fee_perm('Exam Fee Configuration', write_action='SAVE' if request.method == 'POST' else None)
     if request.method == 'POST':
         ok, msg = FeeManagementModel.save_exam_fee_config(request.form, session.get('user_id'))
         flash(msg, 'success' if ok else 'danger')
@@ -297,6 +359,8 @@ def exam_fee_config():
 # ------------------------------------------------------------------
 @fee_bp.route('/exemption', methods=['GET', 'POST'])
 def exemption():
+    act = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_fee_perm('Fee Exemption Details', write_action=act)
     if request.method == 'POST':
         action = (request.form.get('action') or 'SAVE').strip().upper()
         if action == 'DELETE':
@@ -324,6 +388,7 @@ def exemption():
 # ------------------------------------------------------------------
 @fee_bp.route('/student_list')
 def student_list():
+    _require_fee_perm('Student List')
     filters = {k: request.args.get(k, '') for k in ('college_id', 'session_id', 'degree_id', 'department_id', 'semester_id', 'student_name', 'admission_no', 'fetch')}
     rows = FeeManagementModel.get_student_list(filters) if filters['fetch'] == '1' else []
     tabs, bc = _fee_tabs('Student List')
@@ -342,6 +407,8 @@ def student_list():
 # ------------------------------------------------------------------
 def _render_collection_or_refund(mode):
     caption = 'Fee Collection' if mode == 'C' else 'Fee Refund'
+    act = (request.form.get('action') or '').strip().upper() if request.method == 'POST' else None
+    _require_fee_perm(caption, write_action='SAVE' if act == 'SAVE' else None)
     admission_no = safe_str(request.values.get('admission_no'), 50)
     if request.method == 'POST' and (request.form.get('action') or '').upper() == 'SAVE':
         ok, msg, _ = FeeManagementModel.save_fee_transaction(request.form, session.get('user_id'), mode=mode)
@@ -377,6 +444,8 @@ def fee_refund():
 # ------------------------------------------------------------------
 @fee_bp.route('/cancel_refund_approval', methods=['GET', 'POST'])
 def cancel_refund_approval():
+    act = (request.form.get('action') or '').strip().upper() if request.method == 'POST' else None
+    _require_fee_perm('Fee Cancel/Refund Approval', write_action=act if act in ('APPROVE', 'REJECT') else None)
     filters = {k: request.values.get(k, '') for k in ('session_id', 'college_id', 'degree_id', 'department_id', 'semester_id', 'req_type', 'fetch')}
     if request.method == 'POST':
         action = (request.form.get('action') or '').strip().upper()
@@ -408,6 +477,7 @@ def cancel_refund_approval():
 # ------------------------------------------------------------------
 @fee_bp.route('/report_structure')
 def report_structure():
+    _require_fee_perm('Fee Structure Report')
     ses_id = safe_int(request.args.get('session_id'), 0)
     deg_id = safe_int(request.args.get('degree_id'), 0)
     page = max(1, safe_int(request.args.get('page'), 1))
@@ -416,7 +486,7 @@ def report_structure():
     f_headers = ['S.No.', 'Admitted Session', 'Degree Name', 'Total Amount (Rs.)']
     f_rows = [[i + 1, r['sessionname'], r['degree_display'], f"{float(r['total_amount'] or 0):.2f}"] for i, r in enumerate(items)]
     if exp == 'excel':
-        return _export_excel('fee_structure_report.xlsx', f_headers, f_rows)
+        return _export_excel('fee_structure_report.xlsx', f_headers, f_rows, title='FEE STRUCTURE REPORT', subtitle=f'Total Structures: {total}')
     if exp == 'pdf':
         buf = generate_crystal_pdf(
             title='FEE STRUCTURE REPORT', subtitle='University Approved Semester Fee Structures',
@@ -439,6 +509,7 @@ def report_structure():
 @fee_bp.route('/report_structure/<int:st_id>/<fmt>')
 def report_structure_single(st_id, fmt):
     """Per-row FeeStructure.pdf / Excel export matching live FeeStructurerpt.aspx."""
+    _require_fee_perm(['Fee Structure Report', 'Fee Structure'])
     rows = FeeManagementModel.get_fee_structure_details(st_id)
     from app.db import DB
     hdr = DB.fetch_one("""
@@ -454,7 +525,11 @@ def report_structure_single(st_id, fmt):
     data = [[i + 1, r['semester_name'], r['head_name'], f"{float(r['amount'] or 0):.2f}"] for i, r in enumerate(rows)]
     tot = sum(float(r['amount'] or 0) for r in rows)
     if fmt.lower() == 'excel':
-        return _export_excel(f'FeeStructure_{st_id}.xlsx', headers, data)
+        return _export_excel(
+            f'FeeStructure_{st_id}.xlsx', headers, data + [['', '', 'TOTAL', f'{tot:.2f}']],
+            title='FEE STRUCTURE DETAILS',
+            subtitle=f"{hdr['degree_display']} — Session: {hdr['sessionname']}",
+        )
     buf = generate_crystal_pdf(
         title='FEE STRUCTURE DETAILS',
         subtitle=f"{hdr['degree_display']} — Session: {hdr['sessionname']}",
@@ -465,11 +540,12 @@ def report_structure_single(st_id, fmt):
     )
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="FeeStructure_{st_id}.pdf"'
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"FeeStructure_{st_id}.pdf")}"'
     return resp
 
 
 def _render_collections(caption, headwise=False, is_receipt=False):
+    _require_fee_perm(caption)
     today_dmy = datetime.now().strftime('%d/%m/%Y')
     first_dmy = datetime.now().strftime('01/%m/%Y')
     filters = {
@@ -502,7 +578,12 @@ def _render_collections(caption, headwise=False, is_receipt=False):
         tot_paid = sum(float(r['pay_amt'] or 0) for r in rows)
         tot_row = ['', '', 'GRAND TOTAL', '', f'{len(rows)} Receipts', '', '', f"{sum(float(r['due_amt'] or 0) for r in rows):,.2f}", f'{tot_paid:,.2f}', f"{sum(float(r['exemp_amt'] or 0) for r in rows):,.2f}", f"{sum(float(r['late_fine'] or 0) for r in rows):,.2f}"]
     if exp == 'excel':
-        return _export_excel('fee_collections_headwise.xlsx' if headwise else 'fee_collections.xlsx', c_headers, c_rows)
+        return _export_excel(
+            'fee_collections_headwise.xlsx' if headwise else 'fee_collections.xlsx',
+            c_headers, c_rows + ([tot_row] if c_rows else []),
+            title=f'FEE MANAGEMENT — {caption.upper()}',
+            subtitle=f"Period: {filters['from_date']} to {filters['to_date']} | Records: {len(c_rows)}",
+        )
     if exp == 'pdf':
         if is_receipt:
             from app.fee_receipt_pdf import generate_fee_receipt_pdf
@@ -546,6 +627,7 @@ def _render_collections(caption, headwise=False, is_receipt=False):
 @fee_bp.route('/receipt/<int:col_id>/pdf')
 def receipt_pdf(col_id):
     """Official CCS HAU Fee Receipt PDF (Original + Duplicate) matching live Recept.aspx."""
+    _require_fee_perm(['Fee Receipt', 'Fee Collection', 'Fee Refund', 'Fee Collections'])
     from app.fee_receipt_pdf import generate_fee_receipt_pdf
     rec = FeeManagementModel.get_receipt_full_details(col_id)
     if not rec:
@@ -562,6 +644,7 @@ def receipt_pdf(col_id):
 @fee_bp.route('/receipt/<int:col_id>/view')
 def receipt_view(col_id):
     """Official Fee Collection Details view matching live FeeCollection_View.aspx."""
+    _require_fee_perm(['Fee Receipt', 'Fee Collection', 'Fee Refund', 'Fee Collections'])
     rec = FeeManagementModel.get_receipt_full_details(col_id)
     if not rec:
         flash('Fee receipt not found.', 'warning')
@@ -588,6 +671,7 @@ def report_receipt():
 
 @fee_bp.route('/report_dues')
 def report_dues():
+    _require_fee_perm('Student Dues')
     filters = {k: request.args.get(k, '') for k in ('session_id', 'college_id', 'degree_id', 'department_id', 'semester_id', 'admission_no', 'student_name', 'only_dues', 'fetch')}
     exp = (request.args.get('export') or '').lower()
     rows = FeeManagementModel.get_student_dues(filters) if (filters['fetch'] == '1' or exp in ('excel', 'pdf')) else []
@@ -598,7 +682,10 @@ def report_dues():
     tot_bal = sum(float(r['balance_due'] or 0) for r in rows)
     tot_row = ['', '', 'GRAND TOTAL', f'{len(rows)} Students', '', f"{sum(float(r['total_due'] or 0) for r in rows):,.2f}", f"{sum(float(r['total_paid'] or 0) for r in rows):,.2f}", f"{sum(float(r['total_exempt'] or 0) for r in rows):,.2f}", f'{tot_bal:,.2f}']
     if exp == 'excel':
-        return _export_excel('student_dues.xlsx', d_headers, d_rows)
+        return _export_excel(
+            'student_dues.xlsx', d_headers, d_rows + ([tot_row] if d_rows else []),
+            title='STUDENT FEE DUES REPORT', subtitle=f'Pending Fee Balance Statement | Students: {len(rows)}',
+        )
     if exp == 'pdf':
         buf = generate_crystal_pdf(
             title='STUDENT FEE DUES REPORT', subtitle='Pending Fee Balance Statement',
@@ -623,6 +710,7 @@ def report_dues():
 
 @fee_bp.route('/online_transactions')
 def online_transactions():
+    _require_fee_perm(['Student Online Transactions', 'Online Payment', 'Online Transaction Details'])
     enroll_no = safe_str(request.args.get('enroll_no'), 50)
     student, txns = FeeManagementModel.get_online_transactions(enroll_no) if enroll_no else (None, [])
     tabs, bc = _fee_tabs('Student Online Transactions')
