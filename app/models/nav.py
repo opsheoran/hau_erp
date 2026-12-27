@@ -241,12 +241,12 @@ class NavModel:
             current_mod_id = None
 
         if current_mod_id and str(current_mod_id).isdigit():
-            sql_mod = sql + " AND fk_moduleId = ?"
+            sql_mod = sql + " AND fk_moduleId = ? ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC"
             row = DB.fetch_one(sql_mod, [page_caption, int(current_mod_id)])
             if row:
                 return row
 
-        return DB.fetch_one(sql, [page_caption])
+        return DB.fetch_one(sql + " ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption])
 
     @staticmethod
     def get_assigned_locations(user_id):

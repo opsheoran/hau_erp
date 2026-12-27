@@ -64,7 +64,7 @@ def coe_marks_approval():
                         INNER JOIN SMS_Exam_Mst E ON DEM.fk_examid = E.pk_examid
                         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND DC.fk_semesterid = ?
                           AND DC.fk_degreeyearid = ? AND A.fk_courseid = ? AND ISNULL(E.isinternal, 0) = ?
-                          AND S.fk_collegeid = ? AND ISNULL(C.isNC, 0) = 0
+                          AND S.fk_collegeid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND ISNULL(C.isNC, 0) = 0
                           AND ISNULL(D.IsApprovedByRegistrar, 0) = 0
                           {cat_sql} {cfg_sql}
                     """, u_params) or {}
@@ -82,7 +82,7 @@ def coe_marks_approval():
                             INNER JOIN SMS_Exam_Mst E ON DEM.fk_examid = E.pk_examid
                             WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND DC.fk_semesterid = ?
                               AND DC.fk_degreeyearid = ? AND A.fk_courseid = ? AND ISNULL(E.isinternal, 0) = ?
-                              AND S.fk_collegeid = ? AND ISNULL(C.isNC, 0) = 0
+                              AND S.fk_collegeid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND ISNULL(C.isNC, 0) = 0
                               AND ISNULL(D.islocked, 0) = 1
                               AND ISNULL(D.IsApprovedByRegistrar, 0) = 0
                               {hod_req_sql} {cat_sql} {cfg_sql}
@@ -184,6 +184,7 @@ def get_coe_approval_courses():
         INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
         LEFT JOIN SMS_ExamConfig_Dtl ECD ON ECD.fk_exconfigid = A.fk_exconfigid AND ECD.fk_semesterid = DC.fk_semesterid
         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
+          AND ISNULL(S.IsRegCancel, 0) = 0
           AND ISNULL(C.isNC, 0) = 0
           AND ISNULL(D.islocked, 0) = 1
           AND ISNULL(E.isinternal, 0) = ?
@@ -281,6 +282,7 @@ def get_coe_course_marks_sheet():
             ) RND
             WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
               AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ? AND A.fk_courseid = ?
+              AND ISNULL(S.IsRegCancel, 0) = 0
               AND ISNULL(D.islocked, 0) = 1 AND ISNULL(E.isinternal, 0) = ?
               {cat_sql} {cfg_sql}
         )
@@ -384,8 +386,8 @@ def coe_approval_form():
                                         WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
                                     """, [mark_val, max_val, 1 if is_absent else 0, user_id, alloc_id, emap_id])
                         flash('Marks approved successfully by COE.', 'success')
-            except Exception as e:
-                flash(f"Error approving marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to approve marks. Please verify and try again.", 'danger')
         elif action == 'UNLOCK':
             try:
                 alloc_ids_str = request.form.get('alloc_ids')
@@ -401,8 +403,8 @@ def coe_approval_form():
                                 WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
                             """, [alloc_id, emap_id])
                     flash('Marks unlocked successfully.', 'success')
-            except Exception as e:
-                flash(f"Error unlocking marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to unlock marks. Please try again.", 'danger')
 
         return redirect(url_for(
             'examination.coe_approval_form',

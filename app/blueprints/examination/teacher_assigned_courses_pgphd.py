@@ -59,6 +59,7 @@ def get_assigned_courses_pgphd():
                CASE WHEN ISNULL(sca.isbacklog, 0) = 1 THEN 'B' ELSE 'R' END as regular_back
         FROM SMS_TCourseAlloc_Dtl ad
         INNER JOIN SMS_TCourseAlloc_Mst a ON a.pk_tcourseallocid = ad.fk_tcourseallocid
+        LEFT JOIN SMS_Semester_Mst a_sem ON a.fk_semesterid = a_sem.pk_semesterid
         INNER JOIN SMS_Course_Mst c ON c.pk_courseid = ad.fk_courseid
         INNER JOIN SMS_Degree_Mst d ON d.pk_degreeid = a.fk_degreeid
         INNER JOIN SMS_StuCourseAllocation sca
@@ -73,10 +74,12 @@ def get_assigned_courses_pgphd():
         WHERE a.fk_sessionid = ?
           AND a.fk_employeeid = ?
           AND ISNULL(ad.Isactive, 1) = 1
+          AND ISNULL(s.IsRegCancel, 0) = 0
+          AND ISNULL(sca.IsSummer, 0) = 0
           AND d.fk_degreetypeid IN (2, 4)
           AND d.degreename NOT LIKE '%MBA%'
           AND sem.semesterorder % 2 = ?
-          AND (a.fk_semesterid IS NULL OR a.fk_semesterid = 0 OR a.fk_semesterid = sem.pk_semesterid)
+          AND (a.fk_semesterid IS NULL OR a.fk_semesterid = 0 OR a_sem.semesterorder % 2 = sem.semesterorder % 2)
         ORDER BY collegename, degreename, semester_name, coursecode
     """, [session_id, emp_id, semester_mod])
 

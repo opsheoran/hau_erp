@@ -108,8 +108,8 @@ def student_marks_entry_supplementary():
                     flash(f'Supplementary marks {"submitted and locked" if is_submit else "saved"} successfully ({saved_cnt} entries).', 'success')
                 else:
                     flash('No unlocked marks were modified.', 'info')
-            except Exception as e:
-                flash(f"Error saving marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to save supplementary marks. Please verify the entered values and try again.", 'danger')
 
         return redirect(url_for(
             'examination.student_marks_entry_supplementary',

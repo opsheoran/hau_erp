@@ -249,8 +249,8 @@ def rollno_encryption():
                     flash(f"Roll numbers and encrypted roll numbers saved successfully for {saved_cnt} student(s).", "success")
                     action = 'VIEW'
                     mst = _get_rollno_mst(filters['college_id'], filters['session_id'], filters['semester_id'], filters['config_id'])
-                except Exception as e:
-                    flash(f"Error saving coding generation: {str(e)}", "danger")
+                except Exception:
+                    flash("Unable to save coding generation. Please verify inputs and try again.", "danger")
 
         if action in ('VIEW', 'GET_STUDENTS'):
             view_triggered = True

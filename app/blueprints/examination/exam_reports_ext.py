@@ -142,39 +142,15 @@ def _sem_parity_clause(sem_type, col='DC.fk_semesterid'):
 
 
 def _export_excel(title, subtitle, headers, rows, filename_prefix):
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Report"
-    hdr_fill = PatternFill(start_color="2D5A27", end_color="2D5A27", fill_type="solid")
-    hdr_font = Font(bold=True, color="FFFFFF", name="Verdana", size=10)
-    title_font = Font(bold=True, name="Verdana", size=12)
-
-    ncols = max(1, len(headers))
-    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=ncols)
-    ws.cell(row=1, column=1, value=safe_excel_cell(f"CCS HAU HISAR - {title}")).font = title_font
-    ws.cell(row=1, column=1).alignment = Alignment(horizontal='center')
-
-    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=ncols)
-    ws.cell(row=2, column=1, value=safe_excel_cell(subtitle)).alignment = Alignment(horizontal='center')
-
-    for cidx, h in enumerate(headers, 1):
-        c = ws.cell(row=4, column=cidx, value=safe_excel_cell(h))
-        c.fill = hdr_fill
-        c.font = hdr_font
-        c.alignment = Alignment(horizontal='center')
-
-    for ridx, r in enumerate(rows, 5):
-        for cidx, val in enumerate(r, 1):
-            ws.cell(row=ridx, column=cidx, value=safe_excel_cell(val))
-
-    from openpyxl.utils import get_column_letter
-    for col_idx in range(1, ncols + 1):
-        col_letter = get_column_letter(col_idx)
-        max_len = max((len(str(ws.cell(row=r_i, column=col_idx).value or '')) for r_i in range(4, len(rows) + 5)), default=10)
-        ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 42)
-
-    out = io.BytesIO()
-    wb.save(out)
+    from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
+    raw_bytes = build_styled_excel_bytes(
+        headers=[safe_excel_cell(h) for h in headers],
+        rows=[[v if isinstance(v, (int, float)) else safe_excel_cell(v) for v in r] for r in rows],
+        title=str(title or 'EXAMINATION REPORT').upper(),
+        subtitle=subtitle or 'Examination & Results Module',
+        sheet_name='Report',
+    )
+    out = io.BytesIO(raw_bytes)
     out.seek(0)
     fname = safe_filename(f"{filename_prefix}_{datetime.now().strftime('%Y%m%d')}", ext='.xlsx')
     return send_file(
@@ -628,13 +604,24 @@ def _marks_entry_status_handler(mode):
                 INNER JOIN SMS_Degree_Mst DG ON DC.fk_degreeid = DG.pk_degreeid
                 INNER JOIN SMS_Semester_Mst SEM ON DC.fk_semesterid = SEM.pk_semesterid
                 INNER JOIN SMS_Course_Mst CM ON A.fk_courseid = CM.pk_courseid
+                INNER JOIN SMS_AcademicSession_Mst CUR ON CUR.pk_sessionid = A.fk_dgacasessionid
                 LEFT JOIN SMS_StuExamMarks_Dtl MD ON MD.fk_stucourseallocid = A.Pk_stucourseallocid
                 WHERE S.fk_collegeid = ? AND A.fk_dgacasessionid = ?
                   AND {sem_sql}
                   AND ISNULL(S.IsRegCancel, 0) = 0
                   AND ISNULL(A.IsSummer, 0) = 0
-                  AND DG.fk_degreetypeid IN (1, 2, 4)
+                  AND DG.fk_degreetypeid IN (2, 4)
                   AND DG.degreename NOT LIKE '%MBA%'
+                  AND EXISTS (
+                      SELECT 1 FROM SMS_Course_Mst_Dtl CMD
+                      INNER JOIN SMS_AcademicSession_Mst SF ON CMD.fk_sessionid_from = SF.pk_sessionid
+                      LEFT JOIN SMS_AcademicSession_Mst ST ON CMD.fk_sessionid_upto = ST.pk_sessionid
+                      WHERE CMD.fk_courseid = A.fk_courseid
+                        AND CMD.fk_degreeid = DC.fk_degreeid
+                        AND ISNULL(CMD.isactive, 1) = 1
+                        AND SF.sessionorder <= CUR.sessionorder
+                        AND (ST.pk_sessionid IS NULL OR ST.sessionorder >= CUR.sessionorder)
+                  )
                 GROUP BY DG.pk_degreeid, LTRIM(RTRIM(ISNULL(DG.degreename, ''))),
                          DC.fk_semesterid, LTRIM(RTRIM(ISNULL(SEM.semester_roman, ''))), SEM.semesterorder,
                          CM.pk_courseid, LTRIM(RTRIM(ISNULL(CM.coursecode, ''))),
@@ -669,11 +656,23 @@ def _marks_entry_status_handler(mode):
                 )
 
         else:
+            ec_join = ""
+            ec_where = ""
+            having_sql = ""
             if mode == 'UG':
                 mode_where = """
                     AND ISNULL(A.IsSupplementary, 0) = 0 AND ISNULL(A.IsSummer, 0) = 0
                     AND (DG.fk_degreetypeid = 3 OR DG.degreename LIKE '%MBA%')
                 """
+                ec_join = """
+                    INNER JOIN SMS_ExamConfig_Mst EC ON A.fk_exconfigid = EC.pk_exconfigid
+                    LEFT JOIN SMS_ExamConfig_Dtl ECD ON ECD.fk_exconfigid = EC.pk_exconfigid AND ECD.fk_semesterid = DC.fk_semesterid
+                """
+                if str(filters['sem_type']) == '1':
+                    ec_where = "AND EC.fk_monthid_from >= 7 AND ISNULL(ECD.ExamType, 'R') = 'R'"
+                elif str(filters['sem_type']) == '2':
+                    ec_where = "AND EC.fk_monthid_from < 7 AND ISNULL(ECD.ExamType, 'R') = 'R'"
+                having_sql = "HAVING COUNT(DISTINCT CASE WHEN MD.Pk_Stumarksdtlid IS NOT NULL THEN A.fk_sturegid END) > 0"
             else:
                 mode_where = "AND (ISNULL(A.IsSupplementary, 0) = 1 OR ISNULL(A.IsSummer, 0) = 1)"
 
@@ -701,6 +700,7 @@ def _marks_entry_status_handler(mode):
                 INNER JOIN SMS_Degree_Mst DG ON DC.fk_degreeid = DG.pk_degreeid
                 INNER JOIN SMS_Semester_Mst SEM ON DC.fk_semesterid = SEM.pk_semesterid
                 INNER JOIN SMS_Course_Mst CM ON A.fk_courseid = CM.pk_courseid
+                {ec_join}
                 {grace_join}
                 LEFT JOIN SMS_StuExamMarks_Dtl MD ON MD.fk_stucourseallocid = A.Pk_stucourseallocid
                 LEFT JOIN SMS_DgExam_Mst DM ON MD.fk_dgexammapid = DM.pk_dgexammapid
@@ -709,18 +709,28 @@ def _marks_entry_status_handler(mode):
                   AND {sem_sql}
                   AND ISNULL(S.IsRegCancel, 0) = 0
                   {mode_where}
+                  {ec_where}
                   {grace_where}
                 GROUP BY LTRIM(RTRIM(ISNULL(DG.degreename, ''))),
                          LTRIM(RTRIM(ISNULL(SEM.semester_roman, ''))), SEM.semesterorder,
                          CM.pk_courseid, LTRIM(RTRIM(ISNULL(CM.coursecode, ''))),
                          ISNULL(CM.crhr_theory, 0), ISNULL(CM.crhr_practical, 0),
                          ISNULL(A.isbacklog, 0)
-                ORDER BY LTRIM(RTRIM(ISNULL(DG.degreename, ''))), SEM.semesterorder, CM.pk_courseid
+                {having_sql}
+                ORDER BY LTRIM(RTRIM(ISNULL(DG.degreename, ''))),
+                         SEM.semesterorder,
+                         CASE WHEN COUNT(DISTINCT CASE WHEN ISNULL(EM.isinternal, 0) = 0 AND MD.Pk_Stumarksdtlid IS NOT NULL THEN A.fk_sturegid END) = 0
+                               AND COUNT(DISTINCT CASE WHEN ISNULL(MD.IsApprovedByRegistrar, 0) = 1 THEN A.fk_sturegid END) > 0
+                              THEN 0 ELSE 1 END,
+                         LTRIM(RTRIM(ISNULL(CM.coursecode, '')))
             """, [filters['college_id'], filters['session_id']])
 
             for r in raw:
                 tag = '[C]' if (mode == 'SUPPLY' or r['is_back']) else '[R]'
-                r['course_disp'] = f"{r['coursecode']}({r['cr_th']} + {r['cr_pr']}) {tag}"
+                r['course_disp'] = f"{r['coursecode']}({r['cr_th']} + {r['cr_pr']}){tag}"
+                # Match live: internal-only / NC courses approved directly to Registrar show 0 under COE Approval Internal
+                if mode == 'UG' and r['ext_save'] == 0 and r['reg_app'] > 0:
+                    r['coe_int'] = 0
                 all_done = (
                     r['stu_cnt'] > 0 and (
                         r['reg_app'] >= r['stu_cnt']

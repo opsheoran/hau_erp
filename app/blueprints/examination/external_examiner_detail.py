@@ -135,8 +135,8 @@ def external_examiner_detail():
                     flash('Examiner deleted successfully!', 'success')
                 else:
                     flash('Error deleting examiner.', 'danger')
-            except Exception as e:
-                flash(f"Constraint error. Cannot delete: {str(e)}", 'danger')
+            except Exception:
+                flash("Cannot delete examiner because dependent records exist.", 'danger')
 
         elif action == 'DELETE_COURSE':
             dtl_id = request.form.get('dtl_id')
@@ -145,8 +145,8 @@ def external_examiner_detail():
                     flash('Mapped course deleted successfully!', 'success')
                 else:
                     flash('Error deleting mapped course.', 'danger')
-            except Exception as e:
-                flash(f"Constraint error. Cannot delete mapped course: {str(e)}", 'danger')
+            except Exception:
+                flash("Cannot delete mapped course because dependent records exist.", 'danger')
 
         else:
             is_update = bool((request.form.get('pk_id') or '').strip())
@@ -171,8 +171,10 @@ def external_examiner_detail():
                             'CoursePaperCode': pcode,
                         })
                 flash('Examiner detail updated successfully!' if is_update else 'Examiner detail saved successfully!', 'success')
-            except Exception as e:
-                flash(str(e), 'danger')
+            except ValueError as ve:
+                flash(str(ve), 'danger')
+            except Exception:
+                flash('Unable to save examiner detail. Please verify your inputs and try again.', 'danger')
 
         return redirect(url_for('examination.external_examiner_detail'))
 

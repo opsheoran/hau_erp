@@ -53,8 +53,8 @@ def student_marks_entry_revised():
                             """, [existing['Pk_Stumarksdtlid']])
                             unlocked_cnt += 1
                 flash(f'Revised marks unlocked successfully ({unlocked_cnt} entries). You can now edit and save.', 'success')
-            except Exception as e:
-                flash(f"Error unlocking marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to unlock marks. Please try again.", 'danger')
 
         elif action in ['SAVE', 'SUBMIT']:
             try:
@@ -129,8 +129,8 @@ def student_marks_entry_revised():
                     flash(f'Revised marks {"submitted and locked" if is_submit else "saved"} successfully ({saved_cnt} entries).', 'success')
                 else:
                     flash('No unlocked marks were modified.', 'info')
-            except Exception as e:
-                flash(f"Error saving revised marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to save revised marks. Please verify the entered values and try again.", 'danger')
 
         return redirect(url_for(
             'examination.student_marks_entry_revised',

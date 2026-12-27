@@ -49,8 +49,10 @@ def degree_exam_master():
                     flash('Degree Exam map deleted successfully!', 'success')
                 else:
                     flash('Error deleting mapping.', 'danger')
-            except Exception as e:
-                flash(str(e), 'danger')
+            except ValueError as ve:
+                flash(str(ve), 'danger')
+            except Exception:
+                flash('Unable to delete mapping because it is referenced by existing records.', 'danger')
         else:
             is_update = bool((request.form.get('pk_id') or '').strip())
             try:
@@ -58,8 +60,10 @@ def degree_exam_master():
                     flash('Degree Exam map updated successfully!' if is_update else 'Degree Exam map saved successfully!', 'success')
                 else:
                     flash('Error saving map.', 'danger')
-            except Exception as e:
-                flash(str(e), 'danger')
+            except ValueError as ve:
+                flash(str(ve), 'danger')
+            except Exception:
+                flash('Unable to save degree exam mapping. Please check your inputs and try again.', 'danger')
         return redirect(url_for('examination.degree_exam_master', **{k: v for k, v in redir_args.items() if v}))
 
     filter_session = (request.args.get('filter_session') or '').strip()

@@ -306,8 +306,8 @@ def deanpgs_approval_form():
                                   AND (ISNULL(D.islockedbyHOD, 0) = 1 OR ISNULL(D.IsApprovedByHOD, 0) = 1)
                             """, [alloc_id])
                         flash('Marks approved successfully by DeanPGS.', 'success')
-            except Exception as e:
-                flash(f"Error approving marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to approve marks. Please verify and try again.", 'danger')
 
         elif action == 'UNLOCK':
             try:
@@ -327,8 +327,8 @@ def deanpgs_approval_form():
                                 WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
                             """, [alloc_id, emap_id])
                     flash('Marks unlocked successfully. Please submit the marks again at Teacher, HOD, COE and Dean PGS level.', 'success')
-            except Exception as e:
-                flash(f"Error unlocking marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to unlock marks. Please try again.", 'danger')
 
         return redirect(url_for(
             'examination.deanpgs_approval_form',

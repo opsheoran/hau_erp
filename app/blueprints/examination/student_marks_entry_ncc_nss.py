@@ -264,8 +264,8 @@ def student_marks_entry_ncc_nss():
                     flash(f'Student grading {"submitted and locked" if is_submit else "saved"} successfully ({saved_cnt} records).', 'success')
                 else:
                     flash('No grading records were modified.', 'info')
-            except Exception as e:
-                flash(f"Error saving student grading: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to save student grading. Please try again.", 'danger')
 
         return redirect(url_for(
             'examination.student_marks_entry_ncc_nss',

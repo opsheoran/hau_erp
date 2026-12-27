@@ -6,7 +6,10 @@ from app.db import DB
 from app.security import is_portal_admin
 import json
 from .student_marks_entry_coe import _get_coe_colleges
-from .student_marks_entry_pg_phd import _get_pg_degrees
+from .student_marks_entry_pg_phd import (
+    _get_pg_degrees, _get_pg_teacher_emp_id,
+    _is_pg_course_assigned_to_teacher, _are_pg_allocs_assigned_to_teacher,
+)
 
 
 def _get_summer_pg_students_and_marks(college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=''):
@@ -196,7 +199,11 @@ def student_marks_entry_pg_phd_summer():
 
         if action == 'UNLOCK':
             try:
+                emp_id = _get_pg_teacher_emp_id()
                 alloc_ids = json.loads(request.form.get('alloc_ids') or '[]')
+                if emp_id and not _are_pg_allocs_assigned_to_teacher(emp_id, alloc_ids):
+                    flash('Forbidden: You are not assigned to unlock marks for one or more selected students.', 'danger')
+                    return redirect(url_for('examination.student_marks_entry_pg_phd_summer'))
                 exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
                 unlocked_cnt = 0
                 for alloc_id in alloc_ids:
@@ -215,12 +222,16 @@ def student_marks_entry_pg_phd_summer():
                             """, [existing['Pk_Stumarksdtlid']])
                             unlocked_cnt += 1
                 flash(f'PG/PhD Summer marks unlocked successfully ({unlocked_cnt} entries). You can now edit and save.', 'success')
-            except Exception as e:
-                flash(f"Error unlocking marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to unlock marks. Please try again.", 'danger')
 
         elif action in ['SAVE', 'SUBMIT']:
             try:
+                emp_id = _get_pg_teacher_emp_id()
                 alloc_ids = json.loads(request.form.get('alloc_ids') or '[]')
+                if emp_id and not _are_pg_allocs_assigned_to_teacher(emp_id, alloc_ids):
+                    flash('Forbidden: You are not assigned to enter marks for one or more selected students.', 'danger')
+                    return redirect(url_for('examination.student_marks_entry_pg_phd_summer'))
                 exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
                 is_submit = (action == 'SUBMIT')
                 saved_cnt = 0
@@ -325,8 +336,8 @@ def student_marks_entry_pg_phd_summer():
                     flash(f'PG/PhD Summer marks {"submitted and locked" if is_submit else "saved"} successfully ({saved_cnt} entries).', 'success')
                 else:
                     flash('No unlocked marks were modified.', 'info')
-            except Exception as e:
-                flash(f"Error saving marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to save PG/PhD Summer marks. Please verify entered values and try again.", 'danger')
 
         return redirect(url_for(
             'examination.student_marks_entry_pg_phd_summer',
@@ -435,6 +446,10 @@ def get_students_for_marks_entry_pg_phd_summer():
     if not all([college_id, session_id, degree_id, class_id, course_id, year_id]):
         return jsonify({'error': 'Missing parameters'})
 
+    emp_id = _get_pg_teacher_emp_id()
+    if emp_id and not _is_pg_course_assigned_to_teacher(emp_id, college_id, session_id, degree_id, course_id):
+        return jsonify({'error': 'Forbidden: You are not assigned to this course.'}), 403
+
     exam_columns, exam_map_ids, formatted_students, alloc_ids, grades, all_locked = _get_summer_pg_students_and_marks(
         college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id
     )
@@ -462,6 +477,10 @@ def generate_marks_report_pg_phd_summer():
 
     if not all([college_id, session_id, degree_id, class_id, course_id, year_id]):
         return "Missing parameters", 400
+
+    emp_id = _get_pg_teacher_emp_id()
+    if emp_id and not _is_pg_course_assigned_to_teacher(emp_id, college_id, session_id, degree_id, course_id):
+        return "Forbidden: You are not assigned to this course.", 403
 
     exam_columns, _, formatted_students, _, _, all_locked = _get_summer_pg_students_and_marks(
         college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id

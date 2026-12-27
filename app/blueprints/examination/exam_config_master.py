@@ -59,8 +59,8 @@ def exam_config_master():
                     flash('Exam config deleted successfully!', 'success')
                 else:
                     flash('Error deleting config.', 'danger')
-            except Exception as e:
-                flash(str(e), 'danger')
+            except Exception:
+                flash('Unable to delete exam configuration because dependent records exist.', 'danger')
         else:
             is_update = bool((request.form.get('pk_id') or '').strip())
             try:
@@ -69,15 +69,17 @@ def exam_config_master():
                     flash('Exam config updated successfully!' if is_update else 'Exam config saved successfully!', 'success')
                 else:
                     flash('Error saving config.', 'danger')
-            except Exception as e:
-                flash(str(e), 'danger')
+            except ValueError as ve:
+                flash(str(ve), 'danger')
+            except Exception:
+                flash('Unable to save exam configuration. Please verify your inputs and try again.', 'danger')
         return redirect(url_for('examination.exam_config_master', **{k: v for k, v in redir_args.items() if v}))
 
     filter_session = (request.args.get('filter_session') or '').strip()
     filter_degree = (request.args.get('filter_degree') or '').strip()
 
-    # Exact live behavior: List of Exam Configuration displays active configs (isactive = 1)
-    where_parts = ["ISNULL(C.isactive, 0) = 1"]
+    # Exact live behavior: List of Exam Configuration displays active configs (isactive = 1), excluding placeholder degrees
+    where_parts = ["ISNULL(C.isactive, 0) = 1", "D.degreename NOT LIKE '%---%'"]
     params = []
     if filter_session and filter_session != '0':
         where_parts.append("C.fk_sessionid = ?")
@@ -104,7 +106,7 @@ def exam_config_master():
         per_page=10,
         where=where_clause,
         params=params,
-        order_by="ORDER BY LTRIM(RTRIM(D.degreename)) ASC, C.pk_exconfigid ASC",
+        order_by="ORDER BY S.sessionorder DESC, C.pk_exconfigid DESC",
     )
 
     configs = DB.fetch_all(f"""

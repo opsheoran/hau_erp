@@ -61,6 +61,7 @@ def _load_special_student_lists(mode, filters):
         ) RND
         WHERE S.fk_collegeid = ? AND A.fk_dgacasessionid = ? AND DC.fk_degreeid = ?
           AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
+          AND ISNULL(S.IsRegCancel, 0) = 0
           AND {flag_sql}
           {cfg_clause}
           {branch_clause}

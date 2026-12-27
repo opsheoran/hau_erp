@@ -8,12 +8,15 @@ from .student_marks_entry_re_evaluation import _get_all_college_degrees
 
 
 def _get_hod_dept_filter():
-    """Return (sql_clause, params, blocked_error) for HOD department scoping (Admin sees all)."""
+    """Return (sql_clause, params, blocked_error) for HOD department scoping (Admin/Exam office sees all)."""
     user_id = session.get('user_id')
     if is_portal_admin(user_id):
         return "", [], None
     emp_id = session.get('emp_id')
-    dept_ctx = AcademicsModel.get_hod_department_context(emp_id) if emp_id else {}
+    if not emp_id:
+        # Non-employee Examination office logins (e.g. Ayush) explicitly granted HOD Marks Approval see all depts (matches live)
+        return "", [], None
+    dept_ctx = AcademicsModel.get_hod_department_context(emp_id)
     sms_dept_ids = dept_ctx.get('sms_dept_ids', [])
     hr_dept_ids = [d['id'] for d in dept_ctx.get('hr_departments', [])]
     if not sms_dept_ids and not hr_dept_ids:
@@ -94,6 +97,7 @@ def hod_marks_approval():
                         INNER JOIN SMS_Exam_Mst E ON DEM.fk_examid = E.pk_examid
                         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND DC.fk_semesterid = ?
                           AND DC.fk_degreeyearid = ? AND A.fk_courseid = ? AND S.fk_collegeid = ?
+                          AND ISNULL(S.IsRegCancel, 0) = 0
                           AND ISNULL(E.isinternal, 0) = 1
                           {cat_sql} {cfg_sql} {dept_sql}
                     """, q_params) or {}
@@ -215,6 +219,7 @@ def get_hod_approval_courses():
         INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
         LEFT JOIN SMS_ExamConfig_Dtl ECD ON ECD.fk_exconfigid = A.fk_exconfigid AND ECD.fk_semesterid = DC.fk_semesterid
         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
+          AND ISNULL(S.IsRegCancel, 0) = 0
           AND ISNULL(D.islocked, 0) = 1
           AND ISNULL(E.isinternal, 0) = 1
           {sem_sql}
@@ -299,6 +304,7 @@ def get_hod_course_marks_sheet():
         INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
           AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ? AND A.fk_courseid = ?
+          AND ISNULL(S.IsRegCancel, 0) = 0
           AND ISNULL(D.islocked, 0) = 1 AND ISNULL(E.isinternal, 0) = 1
           {cat_sql} {cfg_sql} {dept_sql}
         ORDER BY UPPER(LTRIM(RTRIM(ISNULL(S.fullname, '')))), LTRIM(RTRIM(ISNULL(S.enrollmentno, '')))

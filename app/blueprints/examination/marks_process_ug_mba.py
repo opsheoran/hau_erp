@@ -62,6 +62,7 @@ def _load_ug_mba_student_lists(filters):
         ) RND
         WHERE S.fk_collegeid = ? AND A.fk_dgacasessionid = ? AND DC.fk_degreeid = ?
           AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
+          AND ISNULL(S.IsRegCancel, 0) = 0
           AND ISNULL(A.IsSummer, 0) = 0 AND ISNULL(A.IsSupplementary, 0) = 0
           AND (CLD.ID IS NOT NULL OR EXISTS (
               SELECT 1 FROM SMS_StuExamMarks_Dtl D WHERE D.fk_stucourseallocid = A.Pk_stucourseallocid
@@ -522,8 +523,8 @@ def save_umc_ug_mba():
             else:
                 DB.execute("INSERT INTO sms_CourseUnFairMeans_dtl (fk_stucourseallocid, IsUnfareMeans, LastUpdated) VALUES (?, 1, GETDATE())", [aid])
         return jsonify({'ok': True, 'message': f'Unfair Mean action recorded for {len(alloc_ids)} course(s).'})
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'Unable to record Unfair Mean action. Please try again.'}), 500
 
 
 @examination_bp.route('/api/get_college_ug_mba_degrees')

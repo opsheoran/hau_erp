@@ -3,9 +3,84 @@ from app.blueprints.examination import examination_bp, permission_required
 from app.models.examination import ExaminationModel
 from app.models import InfrastructureModel
 from app.db import DB
+from app.security import is_portal_admin
 import json
 from .marks_report import generate_internal_marks_report_pdf
 from .student_marks_entry_coe import _get_coe_colleges, _get_coe_degrees, _get_coe_branches
+
+
+def _get_scoped_teacher_emp_id():
+    """Return emp_id for employee teacher accounts; empty string for portal admins / non-employee Exam office accounts."""
+    user_id = session.get('user_id')
+    if not user_id or is_portal_admin(user_id):
+        return ''
+    emp_id = (session.get('emp_id') or '').strip()
+    if not emp_id:
+        row = DB.fetch_one("SELECT TOP 1 fk_empId FROM UM_Users_Mst WHERE pk_userId = ?", [user_id])
+        emp_id = (row['fk_empId'] or '').strip() if row and row.get('fk_empId') else ''
+    return emp_id
+
+
+def _is_ug_course_assigned_to_teacher(emp_id, college_id, session_id, degree_id, class_id, course_id,
+                                      exam_config_id='', th_pr='', batch_id=''):
+    """Verify an employee teacher is assigned to this UG/MBA course in SMS_TCourseAlloc_Mst/Dtl (OWASP A01)."""
+    if not emp_id:
+        return True
+    conds = [
+        "tcam.fk_employeeid = ?",
+        "tcam.fk_sessionid = ?",
+        "tcam.fk_collegeid = ?",
+        "tcam.fk_degreeid = ?",
+        "tcam.fk_semesterid = ?",
+        "tcad.fk_courseid = ?",
+        "ISNULL(tcad.Isactive, 1) = 1",
+    ]
+    params = [emp_id, session_id, college_id, degree_id, class_id, course_id]
+    if exam_config_id and str(exam_config_id).isdigit():
+        conds.append("(tcam.fk_exconfigid IS NULL OR tcam.fk_exconfigid = 0 OR tcam.fk_exconfigid = ?)")
+        params.append(exam_config_id)
+    if th_pr and th_pr.upper() in ('T', 'P'):
+        conds.append("(NULLIF(LTRIM(RTRIM(ISNULL(tcam.coursetype, ''))), '') IS NULL OR UPPER(LTRIM(RTRIM(tcam.coursetype))) = ?)")
+        params.append(th_pr.upper())
+    if batch_id and str(batch_id).isdigit():
+        conds.append("(tcam.fk_batchdtlid IS NULL OR tcam.fk_batchdtlid = 0 OR tcam.fk_batchdtlid = ?)")
+        params.append(batch_id)
+    row = DB.fetch_one(f"""
+        SELECT TOP 1 1 AS ok
+        FROM SMS_TCourseAlloc_Mst tcam
+        INNER JOIN SMS_TCourseAlloc_Dtl tcad ON tcam.pk_tcourseallocid = tcad.fk_tcourseallocid
+        WHERE {' AND '.join(conds)}
+    """, params)
+    return bool(row)
+
+
+def _are_ug_allocs_assigned_to_teacher(emp_id, alloc_ids):
+    """Verify every submitted student allocation belongs to a course assigned to this teacher (OWASP A01)."""
+    if not emp_id or not alloc_ids:
+        return True
+    clean_ids = [int(a) for a in alloc_ids if str(a).strip().isdigit()]
+    if not clean_ids:
+        return False
+    ph = ','.join(['?'] * len(clean_ids))
+    unauth = DB.fetch_one(f"""
+        SELECT TOP 1 A.Pk_stucourseallocid
+        FROM SMS_StuCourseAllocation A
+        INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
+        INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
+        WHERE A.Pk_stucourseallocid IN ({ph})
+          AND NOT EXISTS (
+              SELECT 1 FROM SMS_TCourseAlloc_Mst tcam
+              INNER JOIN SMS_TCourseAlloc_Dtl tcad ON tcam.pk_tcourseallocid = tcad.fk_tcourseallocid
+              WHERE tcam.fk_employeeid = ?
+                AND tcam.fk_sessionid = A.fk_dgacasessionid
+                AND tcam.fk_collegeid = S.fk_collegeid
+                AND tcam.fk_degreeid = DC.fk_degreeid
+                AND tcam.fk_semesterid = DC.fk_semesterid
+                AND tcad.fk_courseid = A.fk_courseid
+                AND ISNULL(tcad.Isactive, 1) = 1
+          )
+    """, clean_ids + [emp_id])
+    return unauth is None
 
 
 def _get_ug_students_and_marks(college_id, session_id, degree_id, class_id, year_id, course_id,
@@ -185,9 +260,13 @@ def student_marks_entry_ug():
         if action in ['SAVE', 'SUBMIT']:
             try:
                 user_id = session.get('user_id')
+                emp_id = _get_scoped_teacher_emp_id()
                 alloc_ids_str = request.form.get('alloc_ids')
                 if alloc_ids_str:
                     alloc_ids = json.loads(alloc_ids_str)
+                    if emp_id and not _are_ug_allocs_assigned_to_teacher(emp_id, alloc_ids):
+                        flash('Forbidden: You are not assigned to enter marks for one or more selected students.', 'danger')
+                        return redirect(url_for('examination.student_marks_entry_ug'))
                     exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
                     is_submit = (action == 'SUBMIT')
                     saved_cnt = 0
@@ -263,8 +342,8 @@ def student_marks_entry_ug():
                         flash(f'Marks {"submitted and locked" if is_submit else "saved"} successfully ({saved_cnt} entries).', 'success')
                     else:
                         flash('No unlocked marks were modified.', 'info')
-            except Exception as e:
-                flash(f"Error saving marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to save marks. Please verify the entered values and try again.", 'danger')
 
         return redirect(url_for(
             'examination.student_marks_entry_ug',
@@ -362,6 +441,37 @@ def get_courses_for_marks_entry_ug():
     branch_sql = " AND S.fk_branchid = ?" if department_id else ""
     branch_params = [department_id] if department_id else []
 
+    emp_id = _get_scoped_teacher_emp_id()
+    teacher_sql = ""
+    teacher_params = []
+    if emp_id:
+        t_conds = [
+            "tcam.fk_employeeid = ?",
+            "tcam.fk_sessionid = A.fk_dgacasessionid",
+            "tcam.fk_collegeid = S.fk_collegeid",
+            "tcam.fk_degreeid = DC.fk_degreeid",
+            "tcam.fk_semesterid = DC.fk_semesterid",
+            "tcad.fk_courseid = C.pk_courseid",
+            "ISNULL(tcad.Isactive, 1) = 1",
+        ]
+        teacher_params.append(emp_id)
+        if exam_config_id and str(exam_config_id).isdigit():
+            t_conds.append("(tcam.fk_exconfigid IS NULL OR tcam.fk_exconfigid = 0 OR tcam.fk_exconfigid = ?)")
+            teacher_params.append(exam_config_id)
+        if th_pr and th_pr.upper() in ('T', 'P'):
+            t_conds.append("(NULLIF(LTRIM(RTRIM(ISNULL(tcam.coursetype, ''))), '') IS NULL OR UPPER(LTRIM(RTRIM(tcam.coursetype))) = ?)")
+            teacher_params.append(th_pr.upper())
+        if batch_id and str(batch_id).isdigit():
+            t_conds.append("(tcam.fk_batchdtlid IS NULL OR tcam.fk_batchdtlid = 0 OR tcam.fk_batchdtlid = ?)")
+            teacher_params.append(batch_id)
+        teacher_sql = f"""
+            AND EXISTS (
+                SELECT 1 FROM SMS_TCourseAlloc_Mst tcam
+                INNER JOIN SMS_TCourseAlloc_Dtl tcad ON tcam.pk_tcourseallocid = tcad.fk_tcourseallocid
+                WHERE {' AND '.join(t_conds)}
+            )
+        """
+
     courses = DB.fetch_all(f"""
         SELECT DISTINCT C.pk_courseid as id,
                LTRIM(RTRIM(C.coursecode)) + ' || ' + LTRIM(RTRIM(C.coursename)) as name,
@@ -381,11 +491,13 @@ def get_courses_for_marks_entry_ug():
         LEFT JOIN SMS_AcademicSession_Mst ST ON CMD.fk_sessionid_upto = ST.pk_sessionid
         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
           AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
+          AND ISNULL(S.IsRegCancel, 0) = 0
           AND SF.sessionorder <= CUR.sessionorder
           AND (ST.pk_sessionid IS NULL OR ST.sessionorder >= CUR.sessionorder)
           {branch_sql}
+          {teacher_sql}
         ORDER BY C.pk_courseid
-    """, [session_id, degree_id, college_id, class_id, year_id] + branch_params)
+    """, [session_id, degree_id, college_id, class_id, year_id] + branch_params + teacher_params)
 
     if not courses:
         courses = DB.fetch_all(f"""
@@ -400,9 +512,11 @@ def get_courses_for_marks_entry_ug():
             INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
             WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
               AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
+              AND ISNULL(S.IsRegCancel, 0) = 0
               {branch_sql}
+              {teacher_sql}
             ORDER BY C.pk_courseid
-        """, [session_id, degree_id, college_id, class_id, year_id] + branch_params)
+        """, [session_id, degree_id, college_id, class_id, year_id] + branch_params + teacher_params)
 
     return jsonify({'courses': courses})
 
@@ -420,6 +534,12 @@ def get_students_for_marks_entry_ug():
 
     if not all([college_id, session_id, degree_id, class_id, course_id, year_id]):
         return jsonify({'error': 'Missing parameters'})
+
+    emp_id = _get_scoped_teacher_emp_id()
+    if emp_id and not _is_ug_course_assigned_to_teacher(
+        emp_id, college_id, session_id, degree_id, class_id, course_id, exam_config_id=exam_config_id
+    ):
+        return jsonify({'error': 'Forbidden: You are not assigned to this course.'}), 403
 
     exam_columns, exam_map_ids, formatted_students, alloc_ids, total_student_count, all_locked = _get_ug_students_and_marks(
         college_id, session_id, degree_id, class_id, year_id, course_id,
@@ -456,6 +576,12 @@ def generate_marks_report_ug():
 
     if not all([college_id, session_id, degree_id, class_id, course_id, year_id]):
         return "Missing parameters", 400
+
+    emp_id = _get_scoped_teacher_emp_id()
+    if emp_id and not _is_ug_course_assigned_to_teacher(
+        emp_id, college_id, session_id, degree_id, class_id, course_id, exam_config_id=exam_config_id
+    ):
+        return "Forbidden: You are not assigned to this course.", 403
 
     exam_columns, _, formatted_students, _, _, all_locked = _get_ug_students_and_marks(
         college_id, session_id, degree_id, class_id, year_id, course_id,

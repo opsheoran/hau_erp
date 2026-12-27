@@ -72,8 +72,8 @@ def student_marks_entry_re_evaluation():
                             """, [existing['Pk_Stumarksdtlid']])
                             unlocked_cnt += 1
                 flash(f'Re-Evaluation marks unlocked successfully ({unlocked_cnt} entries). You can now edit and save.', 'success')
-            except Exception as e:
-                flash(f"Error unlocking marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to unlock marks. Please try again.", 'danger')
 
         elif action in ['SAVE', 'SUBMIT']:
             try:
@@ -170,8 +170,8 @@ def student_marks_entry_re_evaluation():
                     flash(f'Re-Evaluation marks {"submitted and locked" if is_submit else "saved"} successfully ({saved_cnt} entries).', 'success')
                 else:
                     flash('No marks were modified.', 'info')
-            except Exception as e:
-                flash(f"Error saving Re-Evaluation marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to save Re-Evaluation marks. Please verify the entered values and try again.", 'danger')
 
         return redirect(url_for(
             'examination.student_marks_entry_re_evaluation',

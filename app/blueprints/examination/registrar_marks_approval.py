@@ -79,8 +79,8 @@ def registrar_approval():
                         flash(f'Marks approved successfully by Registrar ({updated_cnt} entries).', 'success')
                     else:
                         flash('No marks entries were updated.', 'info')
-            except Exception as e:
-                flash(f"Error approving marks: {str(e)}", 'danger')
+            except Exception:
+                flash('Unable to approve marks. Please verify the entered values and try again.', 'danger')
 
         elif action == 'UNLOCK':
             try:
@@ -100,8 +100,8 @@ def registrar_approval():
                                 WHERE fk_stucourseallocid = ? AND fk_dgexammapid = ?
                             """, [alloc_id, emap_id])
                     flash('Marks unlocked successfully. Please submit the marks again at Teacher, HOD, COE and Registrar level.', 'success')
-            except Exception as e:
-                flash(f"Error unlocking marks: {str(e)}", 'danger')
+            except Exception:
+                flash('Unable to unlock marks. Please try again.', 'danger')
         else:
             flash('No valid approval action submitted.', 'warning')
 
@@ -195,6 +195,7 @@ def get_registrar_courses():
         INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
           AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ? AND A.fk_exconfigid = ?
+          AND ISNULL(S.IsRegCancel, 0) = 0
           AND ISNULL(D.islocked, 0) = 1
           AND (ISNULL(D.islockedbyHOD, 0) = 1 OR ISNULL(D.IsApprovedByHOD, 0) = 1)
           AND ISNULL(E.isinternal, 0) = 1
@@ -271,6 +272,7 @@ def get_students_for_registrar_approval():
             ) RND
             WHERE A.fk_courseid = ? AND A.fk_dgacasessionid = ? AND DC.fk_degreeid = ?
               AND S.fk_collegeid = ? AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
+              AND ISNULL(S.IsRegCancel, 0) = 0
               AND ISNULL(D.islocked, 0) = 1
               AND (ISNULL(D.islockedbyHOD, 0) = 1 OR ISNULL(D.IsApprovedByHOD, 0) = 1)
               AND ISNULL(E.isinternal, 0) = 1

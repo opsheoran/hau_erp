@@ -34,8 +34,8 @@ def degree_exam_wise_weightage():
                     flash('Weightage deleted successfully!', 'success')
                 else:
                     flash('Error deleting weightage.', 'danger')
-            except Exception as e:
-                flash(f"Constraint error. Cannot delete: {str(e)}", 'danger')
+            except Exception:
+                flash("Cannot delete this weightage because dependent records exist.", 'danger')
         else:
             is_update = bool((request.form.get('pk_id') or '').strip())
             try:
@@ -43,8 +43,10 @@ def degree_exam_wise_weightage():
                     flash('Weightage updated successfully!' if is_update else 'Weightage saved successfully!', 'success')
                 else:
                     flash('Error saving weightage.', 'danger')
-            except Exception as e:
-                flash(str(e), 'danger')
+            except ValueError as ve:
+                flash(str(ve), 'danger')
+            except Exception:
+                flash('Unable to save exam weightage. Please verify your inputs and try again.', 'danger')
         return redirect(url_for('examination.degree_exam_wise_weightage'))
 
     base_query = """
@@ -59,7 +61,7 @@ def degree_exam_wise_weightage():
         base_query,
         page,
         per_page=15,
-        order_by="ORDER BY S1.sessionorder DESC, W.pk_dgexamweid DESC",
+        order_by="ORDER BY S1.sessionorder DESC, M.fk_degreeid ASC, W.pk_dgexamweid ASC",
     )
 
     weightages = DB.fetch_all(f"""

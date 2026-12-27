@@ -7,6 +7,61 @@ from app.security import is_portal_admin
 import json
 
 
+def _get_pg_teacher_emp_id():
+    user_id = session.get('user_id')
+    if not user_id or is_portal_admin(user_id):
+        return ''
+    emp_id = (session.get('emp_id') or '').strip()
+    if not emp_id:
+        row = DB.fetch_one("SELECT TOP 1 fk_empId FROM UM_Users_Mst WHERE pk_userId = ?", [user_id])
+        emp_id = (row['fk_empId'] or '').strip() if row and row.get('fk_empId') else ''
+    return emp_id
+
+
+def _is_pg_course_assigned_to_teacher(emp_id, college_id, session_id, degree_id, course_id):
+    if not emp_id:
+        return True
+    row = DB.fetch_one("""
+        SELECT TOP 1 1 AS ok
+        FROM SMS_TCourseAlloc_Mst tcam
+        INNER JOIN SMS_TCourseAlloc_Dtl tcad ON tcam.pk_tcourseallocid = tcad.fk_tcourseallocid
+        WHERE tcam.fk_employeeid = ?
+          AND tcam.fk_sessionid = ?
+          AND tcam.fk_collegeid = ?
+          AND tcam.fk_degreeid = ?
+          AND tcad.fk_courseid = ?
+          AND ISNULL(tcad.Isactive, 1) = 1
+    """, [emp_id, session_id, college_id, degree_id, course_id])
+    return bool(row)
+
+
+def _are_pg_allocs_assigned_to_teacher(emp_id, alloc_ids):
+    if not emp_id or not alloc_ids:
+        return True
+    clean_ids = [int(a) for a in alloc_ids if str(a).strip().isdigit()]
+    if not clean_ids:
+        return False
+    ph = ','.join(['?'] * len(clean_ids))
+    unauth = DB.fetch_one(f"""
+        SELECT TOP 1 A.Pk_stucourseallocid
+        FROM SMS_StuCourseAllocation A
+        INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
+        INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
+        WHERE A.Pk_stucourseallocid IN ({ph})
+          AND NOT EXISTS (
+              SELECT 1 FROM SMS_TCourseAlloc_Mst tcam
+              INNER JOIN SMS_TCourseAlloc_Dtl tcad ON tcam.pk_tcourseallocid = tcad.fk_tcourseallocid
+              WHERE tcam.fk_employeeid = ?
+                AND tcam.fk_sessionid = A.fk_dgacasessionid
+                AND tcam.fk_collegeid = S.fk_collegeid
+                AND tcam.fk_degreeid = DC.fk_degreeid
+                AND tcad.fk_courseid = A.fk_courseid
+                AND ISNULL(tcad.Isactive, 1) = 1
+          )
+    """, clean_ids + [emp_id])
+    return unauth is None
+
+
 def _get_pg_colleges():
     return DB.fetch_all("""
         SELECT pk_collegeid as id,
@@ -274,7 +329,11 @@ def student_marks_entry_pg_phd():
         if action in ['SAVE', 'SUBMIT']:
             try:
                 user_id = session.get('user_id')
+                emp_id = _get_pg_teacher_emp_id()
                 alloc_ids = json.loads(request.form.get('alloc_ids') or '[]')
+                if emp_id and not _are_pg_allocs_assigned_to_teacher(emp_id, alloc_ids):
+                    flash('Forbidden: You are not assigned to enter marks for one or more selected students.', 'danger')
+                    return redirect(url_for('examination.student_marks_entry_pg_phd'))
                 exam_map_ids = json.loads(request.form.get('exam_map_ids') or '[]')
                 is_submit = (action == 'SUBMIT')
                 saved_cnt = 0
@@ -379,8 +438,8 @@ def student_marks_entry_pg_phd():
                     flash(f'Marks {"submitted and locked" if is_submit else "saved"} successfully ({saved_cnt} entries).', 'success')
                 else:
                     flash('No unlocked marks were modified.', 'info')
-            except Exception as e:
-                flash(f"Error saving marks: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to save marks. Please verify the entered values and try again.", 'danger')
 
         return redirect(url_for(
             'examination.student_marks_entry_pg_phd',
@@ -519,6 +578,10 @@ def get_students_for_marks_entry_pg_phd():
     if not all([college_id, session_id, degree_id, class_id, course_id, year_id]):
         return jsonify({'error': 'Missing parameters'})
 
+    emp_id = _get_pg_teacher_emp_id()
+    if emp_id and not _is_pg_course_assigned_to_teacher(emp_id, college_id, session_id, degree_id, course_id):
+        return jsonify({'error': 'Forbidden: You are not assigned to this course.'}), 403
+
     exam_columns, exam_map_ids, formatted_students, alloc_ids, summary_rows, grades, all_locked, deg_name = _get_pg_students_and_marks(
         college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id
     )
@@ -552,6 +615,10 @@ def generate_marks_report_pg_phd():
 
     if not all([college_id, session_id, degree_id, class_id, course_id, year_id]):
         return "Missing parameters", 400
+
+    emp_id = _get_pg_teacher_emp_id()
+    if emp_id and not _is_pg_course_assigned_to_teacher(emp_id, college_id, session_id, degree_id, course_id):
+        return "Forbidden: You are not assigned to this course.", 403
 
     exam_columns, _, formatted_students, _, _, _, all_locked, deg_name = _get_pg_students_and_marks(
         college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id

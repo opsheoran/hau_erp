@@ -19,8 +19,8 @@ def update_weightage_post_marks_entry():
                     flash('Please load student marks and enter valid Maximum Marks.', 'danger')
                 elif ExaminationModel.update_weightage_post_marks(dgexammapid, course_id, new_max, user_id):
                     flash('Maximum marks and weightage updated successfully!', 'success')
-            except Exception as e:
-                flash(f"Error updating: {str(e)}", 'danger')
+            except Exception:
+                flash("Unable to update maximum marks and weightage. Please verify inputs and try again.", 'danger')
         return redirect(url_for('examination.update_weightage_post_marks_entry'))
 
     degrees = DB.fetch_all("""

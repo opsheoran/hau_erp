@@ -199,90 +199,57 @@ EXAMINATION_MENU_CONFIG = {
 
 
 @examination_bp.app_context_processor
-
 def inject_examination_navigation():
-
     if 'user_id' not in session or str(session.get('current_module_id')) != '56':
-
         return dict(examination_tabs=[], examination_breadcrumb=[])
 
-
-
-    rights = session.get('current_user_rights', [])
-
-    allowed_pages = {r['PageName'] for r in rights if r['AllowView']}
-
+    uid = session.get('user_id')
+    from app.security import is_portal_admin
+    is_admin = is_portal_admin(uid)
+    rights = session.get('current_user_rights')
+    if rights is None:
+        rights = NavModel.get_user_page_rights(uid, session.get('selected_loc') or '')
+    allowed_pages = {r['PageName'] for r in rights if r.get('AllowView')}
     curr_path = request.path.rstrip('/').lower()
 
-    
-
     examination_tabs = []
-
     examination_breadcrumb = []
 
-
-
     # Detect position in 4-tier structure
-
     for main_cat, subs in EXAMINATION_MENU_CONFIG.items():
-
         for sub_cat, sub_subs in subs.items():
-
             for folder_name, pages in sub_subs.items():
-
-                if not pages: continue
-
-                
+                if not pages:
+                    continue
 
                 is_active_group = False
-
                 tab_list = []
-
                 for p_name in pages:
-
-                    # if p_name not in allowed_pages: continue 
-
                     p_url = get_page_url(p_name).rstrip('/')
 
-                    
-
                     # Custom alias logic for background pages
-
                     is_current = (curr_path == p_url.lower())
-
                     if not is_current and p_name == 'COE Marks Approval' and 'coe_approval_form' in curr_path:
-
                         is_current = True
-
                     if not is_current and p_name == 'DeanPGS Marks Approval' and 'deanpgs_approval_form' in curr_path:
-
                         is_current = True
 
-                        
+                    if not is_admin and not is_current and p_name not in allowed_pages:
+                        continue
 
                     active = is_current
-
                     tab_list.append({'name': p_name, 'url': p_url, 'active': active})
-
                     if active:
-
                         is_active_group = True
-
                         examination_breadcrumb = [main_cat, folder_name, p_name]
 
-                
-
                 if is_active_group:
-
                     examination_tabs = tab_list
-
                     break
-
-            if examination_tabs: break
-
-        if examination_tabs: break
-
-
+            if examination_tabs:
+                break
+        if examination_tabs:
+            break
 
     return dict(examination_tabs=examination_tabs, examination_breadcrumb=examination_breadcrumb)
 

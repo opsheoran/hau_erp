@@ -17,8 +17,8 @@ def exam_master():
                     flash('Exam deleted successfully!', 'success')
                 else:
                     flash('Error deleting exam.', 'danger')
-            except Exception as e:
-                flash(str(e), 'danger')
+            except Exception:
+                flash('Unable to delete exam because dependent records exist.', 'danger')
         else:
             is_update = bool((request.form.get('pk_id') or '').strip())
             try:
@@ -26,8 +26,10 @@ def exam_master():
                     flash('Exam updated successfully!' if is_update else 'Exam saved successfully!', 'success')
                 else:
                     flash('Error saving exam.', 'danger')
-            except Exception as e:
-                flash(str(e), 'danger')
+            except ValueError as ve:
+                flash(str(ve), 'danger')
+            except Exception:
+                flash('Unable to save exam. Please verify your inputs and try again.', 'danger')
         return redirect(url_for('examination.exam_master'))
 
     page = max(1, int(request.args.get('page', 1) or 1))
