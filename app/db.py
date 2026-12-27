@@ -142,6 +142,24 @@ class Database:
             except Exception:
                 pass
 
+    @staticmethod
+    def _apply_param_types(cursor, params):
+        """Bind pure-ASCII strings as SQL_VARCHAR (bucketed sizes) so SQL Server uses VARCHAR B-tree index seeks instead of CONVERT_IMPLICIT scans."""
+        if not params or not isinstance(params, (list, tuple)):
+            return
+        sizes = []
+        has_ascii = False
+        for p in params:
+            if isinstance(p, str) and len(p) <= 4000 and p.isascii():
+                n = len(p)
+                sz = 50 if n <= 50 else (250 if n <= 250 else (1000 if n <= 1000 else 4000))
+                sizes.append((pyodbc.SQL_VARCHAR, sz, 0))
+                has_ascii = True
+            else:
+                sizes.append(None)
+        if has_ascii:
+            cursor.setinputsizes(sizes)
+
     def fetch_all(self, query, params=None):
         in_ctx = has_app_context()
         conn = self.get_connection()
@@ -151,6 +169,7 @@ class Database:
             cursor = conn.cursor()
             self._apply_timeout(cursor)
             if params:
+                self._apply_param_types(cursor, params)
                 cursor.execute(query, params)
             else:
                 cursor.execute(query)
@@ -180,6 +199,7 @@ class Database:
             cursor = conn.cursor()
             self._apply_timeout(cursor)
             if params:
+                self._apply_param_types(cursor, params)
                 cursor.execute(query, params)
             else:
                 cursor.execute(query)
@@ -210,6 +230,7 @@ class Database:
             cursor = conn.cursor()
             self._apply_timeout(cursor)
             if params:
+                self._apply_param_types(cursor, params)
                 cursor.execute(query, params)
             else:
                 cursor.execute(query)
@@ -237,6 +258,7 @@ class Database:
             cursor = conn.cursor()
             self._apply_timeout(cursor)
             if params:
+                self._apply_param_types(cursor, params)
                 cursor.execute(query, params)
             else:
                 cursor.execute(query)

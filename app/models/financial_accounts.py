@@ -1,4 +1,5 @@
 from datetime import datetime
+from app.cache import cached_call, data_cache
 from app.db import DB
 from app.security import safe_date_iso, safe_float, safe_int, safe_str
 
@@ -11,238 +12,302 @@ class FinancialAccountsModel:
     # ------------------------------------------------------------------
     @staticmethod
     def get_locations():
-        return DB.fetch_all("SELECT pk_locid AS id, locname AS name FROM Location_Mst WHERE ISNULL(locname,'') <> '' ORDER BY locname")
+        return cached_call(
+            data_cache, ('fa_locations',), 300,
+            lambda: DB.fetch_all("SELECT pk_locid AS id, locname AS name FROM Location_Mst WHERE ISNULL(locname,'') <> '' ORDER BY locname"),
+        )
+
+    @staticmethod
+    def get_location_name(loc_id):
+        lid = safe_str(loc_id, 25)
+        if not lid:
+            return 'Comptroller, Hisar'
+        for loc in FinancialAccountsModel.get_locations():
+            if str(loc['id']) == lid:
+                return loc['name']
+        return 'Comptroller, Hisar'
 
     @staticmethod
     def get_default_dashboard_fin_id():
-        row = DB.fetch_one("""
-            SELECT TOP 1 V.fk_finid AS id
-            FROM Acct_Voucher_Master V
-            INNER JOIN SAL_Financial_Year FY ON V.fk_finid = FY.pk_finid
-            ORDER BY FY.date1 DESC
-        """)
-        if row:
-            return row['id']
-        return FinancialAccountsModel.get_active_fin_year()['id']
+        def _load():
+            row = DB.fetch_one("""
+                SELECT TOP 1 V.fk_finid AS id
+                FROM Acct_Voucher_Master V
+                INNER JOIN SAL_Financial_Year FY ON V.fk_finid = FY.pk_finid
+                ORDER BY FY.date1 DESC
+            """)
+            return row['id'] if row else FinancialAccountsModel.get_active_fin_year()['id']
+        return cached_call(data_cache, ('fa_default_dash_fin',), 120, _load)
 
     @staticmethod
     def get_dashboard_voucher_stats(fin_id='', loc_id=''):
-        where, params = "WHERE ISNULL(V.IsCancel, 0) = 0", []
-        if fin_id:
-            where += " AND V.fk_finid = ?"
-            params.append(fin_id)
-        if loc_id:
-            where += " AND V.fk_locid = ?"
-            params.append(loc_id)
-        rows = DB.fetch_all(f"""
-            SELECT ISNULL(VT.VoucherName, 'VOUCHER') AS vtype,
-                   COUNT(*) AS total,
-                   SUM(CASE WHEN ISNULL(V.Approved, 0) = 1 THEN 1 ELSE 0 END) AS approved,
-                   SUM(CASE WHEN ISNULL(V.Approved, 0) = 0 THEN 1 ELSE 0 END) AS disapproved
-            FROM Acct_Voucher_Master V
-            LEFT JOIN Acct_VoucherType_Master VT ON V.fk_vtid = VT.pk_vtid
-            {where}
-            GROUP BY ISNULL(VT.VoucherName, 'VOUCHER')
-            ORDER BY vtype ASC
-        """, params)
-        return {
-            'categories': [r['vtype'] for r in rows],
-            'totals': [int(r['total'] or 0) for r in rows],
-            'approved': [int(r['approved'] or 0) for r in rows],
-            'disapproved': [int(r['disapproved'] or 0) for r in rows],
-        }
+        def _load():
+            where, params = "WHERE ISNULL(V.IsCancel, 0) = 0", []
+            if fin_id:
+                where += " AND V.fk_finid = ?"
+                params.append(fin_id)
+            if loc_id:
+                where += " AND V.fk_locid = ?"
+                params.append(loc_id)
+            rows = DB.fetch_all(f"""
+                SELECT ISNULL(VT.VoucherName, 'VOUCHER') AS vtype,
+                       COUNT(*) AS total,
+                       SUM(CASE WHEN ISNULL(V.Approved, 0) = 1 THEN 1 ELSE 0 END) AS approved,
+                       SUM(CASE WHEN ISNULL(V.Approved, 0) = 0 THEN 1 ELSE 0 END) AS disapproved
+                FROM Acct_Voucher_Master V
+                LEFT JOIN Acct_VoucherType_Master VT ON V.fk_vtid = VT.pk_vtid
+                {where}
+                GROUP BY ISNULL(VT.VoucherName, 'VOUCHER')
+                ORDER BY vtype ASC
+            """, params)
+            return {
+                'categories': [r['vtype'] for r in rows],
+                'totals': [int(r['total'] or 0) for r in rows],
+                'approved': [int(r['approved'] or 0) for r in rows],
+                'disapproved': [int(r['disapproved'] or 0) for r in rows],
+            }
+        return cached_call(data_cache, ('fa_dash_stats', str(fin_id or ''), str(loc_id or '')), 60, _load)
 
     # ------------------------------------------------------------------
-    # COMMON LOOKUPS
+    # COMMON LOOKUPS (Cached in data_cache — instant invalidation on any DB write)
     # ------------------------------------------------------------------
     @staticmethod
     def get_fin_years():
-        return DB.fetch_all("""
-            SELECT pk_finid AS id,
-                   CAST(YEAR(date1) AS VARCHAR(4)) + '-' + CAST(YEAR(date2) AS VARCHAR(4)) AS name,
-                   CONVERT(VARCHAR(10), date1, 103) AS start_dmy,
-                   CONVERT(VARCHAR(10), date2, 103) AS end_dmy,
-                   CONVERT(VARCHAR(10), date1, 23) AS start_iso,
-                   CONVERT(VARCHAR(10), date2, 23) AS end_iso
-            FROM SAL_Financial_Year ORDER BY date1 DESC
-        """)
+        return cached_call(
+            data_cache, ('fa_fin_years',), 300,
+            lambda: DB.fetch_all("""
+                SELECT pk_finid AS id,
+                       CAST(YEAR(date1) AS VARCHAR(4)) + '-' + CAST(YEAR(date2) AS VARCHAR(4)) AS name,
+                       CONVERT(VARCHAR(10), date1, 103) AS start_dmy,
+                       CONVERT(VARCHAR(10), date2, 103) AS end_dmy,
+                       CONVERT(VARCHAR(10), date1, 23) AS start_iso,
+                       CONVERT(VARCHAR(10), date2, 23) AS end_iso
+                FROM SAL_Financial_Year ORDER BY date1 DESC
+            """),
+        )
 
     @staticmethod
     def get_active_fin_year(user_id=None):
-        if user_id:
+        uid = str(user_id or '')
+        def _load():
+            if uid:
+                row = DB.fetch_one("""
+                    SELECT TOP 1 FY.pk_finid AS id,
+                           CAST(YEAR(FY.date1) AS VARCHAR(4)) + '-' + CAST(YEAR(FY.date2) AS VARCHAR(4)) AS name,
+                           CONVERT(VARCHAR(10), FY.date1, 103) AS start_dmy,
+                           CONVERT(VARCHAR(10), FY.date2, 103) AS end_dmy
+                    FROM Acct_User_Configuration C
+                    INNER JOIN SAL_Financial_Year FY ON C.finid = FY.pk_finid
+                    WHERE C.userid = ?
+                """, [uid])
+                if row:
+                    row['is_customized'] = True
+                    return row
             row = DB.fetch_one("""
-                SELECT TOP 1 FY.pk_finid AS id,
-                       CAST(YEAR(FY.date1) AS VARCHAR(4)) + '-' + CAST(YEAR(FY.date2) AS VARCHAR(4)) AS name,
-                       CONVERT(VARCHAR(10), FY.date1, 103) AS start_dmy,
-                       CONVERT(VARCHAR(10), FY.date2, 103) AS end_dmy
-                FROM Acct_User_Configuration C
-                INNER JOIN SAL_Financial_Year FY ON C.finid = FY.pk_finid
-                WHERE C.userid = ?
-            """, [str(user_id)])
+                SELECT TOP 1 pk_finid AS id,
+                       CAST(YEAR(date1) AS VARCHAR(4)) + '-' + CAST(YEAR(date2) AS VARCHAR(4)) AS name,
+                       CONVERT(VARCHAR(10), date1, 103) AS start_dmy,
+                       CONVERT(VARCHAR(10), date2, 103) AS end_dmy
+                FROM SAL_Financial_Year WHERE active = 'Y' OR active = '1' ORDER BY date1 DESC
+            """)
             if row:
+                row['is_customized'] = False
                 return row
-        row = DB.fetch_one("""
-            SELECT TOP 1 pk_finid AS id,
-                   CAST(YEAR(date1) AS VARCHAR(4)) + '-' + CAST(YEAR(date2) AS VARCHAR(4)) AS name,
-                   CONVERT(VARCHAR(10), date1, 103) AS start_dmy,
-                   CONVERT(VARCHAR(10), date2, 103) AS end_dmy
-            FROM SAL_Financial_Year WHERE active = 'Y' OR active = '1' ORDER BY date1 DESC
-        """)
-        if row:
-            return row
-        return DB.fetch_one("""
-            SELECT TOP 1 pk_finid AS id,
-                   CAST(YEAR(date1) AS VARCHAR(4)) + '-' + CAST(YEAR(date2) AS VARCHAR(4)) AS name,
-                   CONVERT(VARCHAR(10), date1, 103) AS start_dmy,
-                   CONVERT(VARCHAR(10), date2, 103) AS end_dmy
-            FROM SAL_Financial_Year ORDER BY date1 DESC
-        """) or {'id': 'ES-28', 'name': '2025-2026', 'start_dmy': '01/04/2025', 'end_dmy': '31/03/2026'}
+            fallback = DB.fetch_one("""
+                SELECT TOP 1 pk_finid AS id,
+                       CAST(YEAR(date1) AS VARCHAR(4)) + '-' + CAST(YEAR(date2) AS VARCHAR(4)) AS name,
+                       CONVERT(VARCHAR(10), date1, 103) AS start_dmy,
+                       CONVERT(VARCHAR(10), date2, 103) AS end_dmy
+                FROM SAL_Financial_Year ORDER BY date1 DESC
+            """) or {'id': 'ES-28', 'name': '2025-2026', 'start_dmy': '01/04/2025', 'end_dmy': '31/03/2026'}
+            fallback['is_customized'] = False
+            return fallback
+        return dict(cached_call(data_cache, ('fa_active_fy', uid), 120, _load))
 
     @staticmethod
     def get_default_ddo_for_location(loc_id=''):
         lid = safe_str(loc_id, 25)
-        if lid:
-            row = DB.fetch_one("""
-                SELECT TOP 1 D.pk_ddoid AS id, D.Description AS name
-                FROM DDO_Loc_Mapping DL
-                INNER JOIN DDO_Mst D ON DL.fk_ddoid = D.pk_ddoid
-                WHERE DL.fk_locid = ? AND ISNULL(D.Description, '') <> ''
-                ORDER BY D.Description
-            """, [lid])
-            if row:
-                return row['id'], row['name']
-        row = DB.fetch_one("SELECT TOP 1 pk_ddoid AS id, Description AS name FROM DDO_Mst WHERE Description = 'Comptroller'")
-        if row:
-            return row['id'], row['name']
-        return 'VC-37', 'Comptroller'
-
-    @staticmethod
-    def get_ddos(loc_id=None, location_scoped=False):
-        lid = safe_str(loc_id, 25) if loc_id else ''
-        if lid and location_scoped:
-            default_ddo_id, _ = FinancialAccountsModel.get_default_ddo_for_location(lid)
-            # Central Comptroller office (VC-52 / VC-37) operates across all DDOs;
-            # college / station locations are scoped to their mapped DDO(s).
-            if default_ddo_id != 'VC-37':
-                rows = DB.fetch_all("""
-                    SELECT DISTINCT D.pk_ddoid AS id, D.Description AS name
+        def _load():
+            if lid:
+                row = DB.fetch_one("""
+                    SELECT TOP 1 D.pk_ddoid AS id, D.Description AS name
                     FROM DDO_Loc_Mapping DL
                     INNER JOIN DDO_Mst D ON DL.fk_ddoid = D.pk_ddoid
                     WHERE DL.fk_locid = ? AND ISNULL(D.Description, '') <> ''
                     ORDER BY D.Description
                 """, [lid])
-                if rows:
-                    return rows
-        return DB.fetch_all("SELECT pk_ddoid AS id, Description AS name FROM DDO_Mst WHERE ISNULL(Description, '') <> '' ORDER BY Description")
+                if row:
+                    return (row['id'], row['name'])
+            row = DB.fetch_one("SELECT TOP 1 pk_ddoid AS id, Description AS name FROM DDO_Mst WHERE Description = 'Comptroller'")
+            if row:
+                return (row['id'], row['name'])
+            return ('VC-37', 'Comptroller')
+        return cached_call(data_cache, ('fa_def_ddo', lid), 300, _load)
+
+    @staticmethod
+    def get_ddos(loc_id=None, location_scoped=False):
+        lid = safe_str(loc_id, 25) if loc_id else ''
+        def _load():
+            if lid and location_scoped:
+                default_ddo_id, _ = FinancialAccountsModel.get_default_ddo_for_location(lid)
+                if default_ddo_id != 'VC-37':
+                    rows = DB.fetch_all("""
+                        SELECT DISTINCT D.pk_ddoid AS id, D.Description AS name
+                        FROM DDO_Loc_Mapping DL
+                        INNER JOIN DDO_Mst D ON DL.fk_ddoid = D.pk_ddoid
+                        WHERE DL.fk_locid = ? AND ISNULL(D.Description, '') <> ''
+                        ORDER BY D.Description
+                    """, [lid])
+                    if rows:
+                        return rows
+            return DB.fetch_all("SELECT pk_ddoid AS id, Description AS name FROM DDO_Mst WHERE ISNULL(Description, '') <> '' ORDER BY Description")
+        return cached_call(data_cache, ('fa_ddos', lid, bool(location_scoped)), 300, _load)
 
     @staticmethod
     def get_departments(loc_id=None, ddo_id=None):
         """Return departments mapped to the selected DDO or active Location via DDO_Loc_Mapping + Sal_DDO_Dept_Map_Mst/Dtl."""
         did = safe_str(ddo_id, 25) if ddo_id else ''
         lid = safe_str(loc_id, 25) if loc_id else ''
-        if did:
-            rows = DB.fetch_all("""
-                SELECT DISTINCT D.pk_deptid AS id, D.description AS name
-                FROM Sal_DDO_Dept_Map_Mst M
-                INNER JOIN Sal_DDO_Dept_Map_Dtl MD ON M.pk_ddmid = MD.fk_ddmid
-                INNER JOIN Department_Mst D ON MD.fk_deptid = D.pk_deptid
-                WHERE M.fk_ddoid = ? AND ISNULL(D.description, '') <> ''
-                ORDER BY D.description
-            """, [did])
-            if rows:
-                return rows
-            # Fallback for edge DDOs with no Sal_DDO_Dept_Map rows: distinct departments of employees under that DDO
-            rows = DB.fetch_all("""
-                SELECT DISTINCT D.pk_deptid AS id, D.description AS name
-                FROM SAL_Employee_Mst E
-                INNER JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
-                WHERE E.fk_ddoid = ? AND ISNULL(D.description, '') <> ''
-                ORDER BY D.description
-            """, [did])
-            if rows:
-                return rows
-        if lid:
-            rows = DB.fetch_all("""
-                SELECT DISTINCT D.pk_deptid AS id, D.description AS name
-                FROM DDO_Loc_Mapping DL
-                INNER JOIN Sal_DDO_Dept_Map_Mst M ON DL.fk_ddoid = M.fk_ddoid
-                INNER JOIN Sal_DDO_Dept_Map_Dtl MD ON M.pk_ddmid = MD.fk_ddmid
-                INNER JOIN Department_Mst D ON MD.fk_deptid = D.pk_deptid
-                WHERE DL.fk_locid = ? AND ISNULL(D.description, '') <> ''
-                ORDER BY D.description
-            """, [lid])
-            if rows:
-                return rows
-            # Fallback for edge locations (e.g. Campus Hospital, ABIC, RRS Kaul)
-            rows = DB.fetch_all("""
-                SELECT DISTINCT D.pk_deptid AS id, D.description AS name
-                FROM SAL_Employee_Mst E
-                INNER JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
-                WHERE E.fk_locid = ? AND ISNULL(D.description, '') <> ''
-                ORDER BY D.description
-            """, [lid])
-            if rows:
-                return rows
-        return DB.fetch_all("SELECT pk_deptid AS id, description AS name FROM Department_Mst WHERE ISNULL(description, '') <> '' ORDER BY description")
+        def _load():
+            if did:
+                rows = DB.fetch_all("""
+                    SELECT DISTINCT D.pk_deptid AS id, D.description AS name
+                    FROM Sal_DDO_Dept_Map_Mst M
+                    INNER JOIN Sal_DDO_Dept_Map_Dtl MD ON M.pk_ddmid = MD.fk_ddmid
+                    INNER JOIN Department_Mst D ON MD.fk_deptid = D.pk_deptid
+                    WHERE M.fk_ddoid = ? AND ISNULL(D.description, '') <> ''
+                    ORDER BY D.description
+                """, [did])
+                if rows:
+                    return rows
+                rows = DB.fetch_all("""
+                    SELECT DISTINCT D.pk_deptid AS id, D.description AS name
+                    FROM SAL_Employee_Mst E
+                    INNER JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
+                    WHERE E.fk_ddoid = ? AND ISNULL(D.description, '') <> ''
+                    ORDER BY D.description
+                """, [did])
+                if rows:
+                    return rows
+            if lid:
+                rows = DB.fetch_all("""
+                    SELECT DISTINCT D.pk_deptid AS id, D.description AS name
+                    FROM DDO_Loc_Mapping DL
+                    INNER JOIN Sal_DDO_Dept_Map_Mst M ON DL.fk_ddoid = M.fk_ddoid
+                    INNER JOIN Sal_DDO_Dept_Map_Dtl MD ON M.pk_ddmid = MD.fk_ddmid
+                    INNER JOIN Department_Mst D ON MD.fk_deptid = D.pk_deptid
+                    WHERE DL.fk_locid = ? AND ISNULL(D.description, '') <> ''
+                    ORDER BY D.description
+                """, [lid])
+                if rows:
+                    return rows
+                rows = DB.fetch_all("""
+                    SELECT DISTINCT D.pk_deptid AS id, D.description AS name
+                    FROM SAL_Employee_Mst E
+                    INNER JOIN Department_Mst D ON E.fk_deptid = D.pk_deptid
+                    WHERE E.fk_locid = ? AND ISNULL(D.description, '') <> ''
+                    ORDER BY D.description
+                """, [lid])
+                if rows:
+                    return rows
+            return DB.fetch_all("SELECT pk_deptid AS id, description AS name FROM Department_Mst WHERE ISNULL(description, '') <> '' ORDER BY description")
+        return cached_call(data_cache, ('fa_depts', lid, did), 300, _load)
 
     @staticmethod
     def get_sections(dept_id=None):
         dep = safe_str(dept_id, 25) if dept_id else ''
         if not dep:
             return []
-        return DB.fetch_all("""
-            SELECT pk_sectionid AS id, description AS name
-            FROM SAL_Section_Mst
-            WHERE fk_deptid = ? AND ISNULL(description, '') <> ''
-            ORDER BY description
-        """, [dep])
+        return cached_call(
+            data_cache, ('fa_sections', dep), 300,
+            lambda: DB.fetch_all("""
+                SELECT pk_sectionid AS id, description AS name
+                FROM SAL_Section_Mst
+                WHERE fk_deptid = ? AND ISNULL(description, '') <> ''
+                ORDER BY description
+            """, [dep]),
+        )
 
     @staticmethod
     def get_sectors(ddo_id=None):
         did = safe_str(ddo_id, 25) if ddo_id else ''
-        if did:
-            rows = DB.fetch_all("""
-                SELECT DISTINCT S.Pk_SectorId AS id, S.Description AS name, ISNULL(S.Sorder, 9999) AS ord
-                FROM BMS_Sector_Mst S
-                WHERE S.Pk_SectorId IN (
-                    SELECT fk_sectorid FROM BMS_DDOBudgetHeadMapp_Mst WHERE fk_ddoid = ? AND fk_sectorid IS NOT NULL
-                    UNION
-                    SELECT Fk_SectorId FROM Acct_Bill_Master WHERE Fk_ddoId = ? AND Fk_SectorId IS NOT NULL
-                )
-                ORDER BY ISNULL(S.Sorder, 9999), S.Description
-            """, [did, did])
-            if rows:
-                return [{'id': r['id'], 'name': r['name']} for r in rows]
-        return DB.fetch_all("SELECT Pk_SectorId AS id, Description AS name FROM BMS_Sector_Mst ORDER BY ISNULL(Sorder, 9999), Description")
+        # Central Comptroller (VC-37) operates across all Sub-Departments (matches live 109-item dropdown)
+        eff_did = '' if (not did or did == 'VC-37') else did
+        def _load():
+            if eff_did:
+                rows = DB.fetch_all("""
+                    SELECT DISTINCT S.Pk_SectorId AS id, S.Description AS name, ISNULL(S.Sorder, 9999) AS ord
+                    FROM BMS_Sector_Mst S
+                    INNER JOIN BMS_DDOBudgetHeadMapp_Mst M ON M.fk_sectorid = S.Pk_SectorId
+                    WHERE M.fk_ddoid = ?
+                    ORDER BY ISNULL(S.Sorder, 9999), S.Description
+                """, [eff_did])
+                if rows:
+                    return [{'id': r['id'], 'name': r['name']} for r in rows]
+            return DB.fetch_all("SELECT Pk_SectorId AS id, Description AS name FROM BMS_Sector_Mst ORDER BY ISNULL(Sorder, 9999), Description")
+        return cached_call(data_cache, ('fa_sectors', eff_did), 300, _load)
 
     @staticmethod
     def get_fund_types():
-        return DB.fetch_all("SELECT pk_fundid AS id, fundtype AS name FROM fundtype_master WHERE ISNULL(fundtype, '') NOT IN ('', '---') ORDER BY fundtype")
+        return cached_call(
+            data_cache, ('fa_fund_types',), 300,
+            lambda: DB.fetch_all("SELECT pk_fundid AS id, fundtype AS name FROM fundtype_master WHERE ISNULL(fundtype, '') NOT IN ('', '---') ORDER BY fundtype"),
+        )
 
     @staticmethod
     def get_schemes(fund_id=None, limit=1000):
         fid = safe_str(fund_id, 25) if fund_id else ''
-        if fid:
+        lim = int(limit)
+        def _load():
+            if fid:
+                return DB.fetch_all(f"""
+                    SELECT TOP {lim} pk_anc AS id, ISNULL(Headcode, '') + ' - ' + ISNULL(HeadDescription, '') AS name
+                    FROM Acct_HeadCode WHERE fk_fundid = ? AND ISNULL(Active, 1) = 1 ORDER BY Headcode, HeadDescription
+                """, [fid])
             return DB.fetch_all(f"""
-                SELECT TOP {int(limit)} pk_anc AS id, ISNULL(Headcode, '') + ' - ' + ISNULL(HeadDescription, '') AS name
-                FROM Acct_HeadCode WHERE fk_fundid = ? AND ISNULL(Active, 1) = 1 ORDER BY Headcode, HeadDescription
-            """, [fid])
-        return DB.fetch_all(f"""
-            SELECT TOP {int(limit)} pk_anc AS id, ISNULL(Headcode, '') + ' - ' + ISNULL(HeadDescription, '') AS name
-            FROM Acct_HeadCode WHERE ISNULL(Active, 1) = 1 ORDER BY Headcode, HeadDescription
-        """)
+                SELECT TOP {lim} pk_anc AS id, ISNULL(Headcode, '') + ' - ' + ISNULL(HeadDescription, '') AS name
+                FROM Acct_HeadCode WHERE ISNULL(Active, 1) = 1 ORDER BY Headcode, HeadDescription
+            """)
+        return cached_call(data_cache, ('fa_schemes', fid, lim), 300, _load)
 
     @staticmethod
     def get_voucher_types():
-        return DB.fetch_all("SELECT pk_vtid AS id, VoucherName AS name FROM Acct_VoucherType_Master ORDER BY pk_vtid")
+        return cached_call(
+            data_cache, ('fa_vtypes',), 300,
+            lambda: DB.fetch_all("SELECT pk_vtid AS id, VoucherName AS name FROM Acct_VoucherType_Master ORDER BY pk_vtid"),
+        )
+
+    @staticmethod
+    def get_voucher_codes():
+        return cached_call(
+            data_cache, ('fa_vcodes',), 300,
+            lambda: DB.fetch_all("SELECT pk_vrcodeid AS id, LTRIM(RTRIM(description)) AS name FROM Acct_VoucherCode_Mst WHERE ISNULL(LTRIM(RTRIM(description)), '') <> '' ORDER BY description ASC"),
+        )
+
+    @staticmethod
+    def get_user_mapped_fund_id(user_id):
+        """Return locked fk_fundid from Acct_Fundtype_User_Mapping for section users (acc_plan=VC-3, acc_icar=VC-5, acc_non=VC-1)."""
+        uid = safe_str(user_id, 25)
+        if not uid:
+            return ''
+        def _load():
+            val = DB.fetch_scalar("SELECT TOP 1 fk_fundid FROM Acct_Fundtype_User_Mapping WHERE fk_userid = ?", [uid])
+            return safe_str(val, 20) if val else ''
+        return cached_call(data_cache, ('fa_user_fund', uid), 300, _load)
 
     @staticmethod
     def get_payment_modes():
-        return DB.fetch_all("SELECT Pk_PaymentMode AS id, Description AS name FROM Acct_PaymentMode ORDER BY Pk_PaymentMode")
+        return cached_call(
+            data_cache, ('fa_pay_modes',), 300,
+            lambda: DB.fetch_all("SELECT Pk_PaymentMode AS id, Description AS name FROM Acct_PaymentMode ORDER BY Pk_PaymentMode"),
+        )
 
     @staticmethod
     def get_payment_modes_alpha():
-        return DB.fetch_all("SELECT Pk_PaymentMode AS id, Description AS name FROM Acct_PaymentMode ORDER BY Description")
+        return cached_call(
+            data_cache, ('fa_pay_modes_alpha',), 300,
+            lambda: DB.fetch_all("SELECT Pk_PaymentMode AS id, Description AS name FROM Acct_PaymentMode ORDER BY Description"),
+        )
 
     @staticmethod
     def get_next_receipt_challan_no(ddo_id, fy):
@@ -560,64 +625,89 @@ class FinancialAccountsModel:
 
     @staticmethod
     def get_next_voucher_no(vtid, fin_id, loc_id='', ddo_id=''):
-        prefix_map = {1: 'BR', 2: 'BP', 3: 'CV', 4: 'JV'}
-        vcode = prefix_map.get(safe_int(vtid, 0), 'VC')
-        alias = ''
-        if ddo_id:
-            alias = (DB.fetch_scalar("SELECT ddoAlias FROM DDO_Mst WHERE pk_ddoid = ?", [ddo_id]) or '').strip()
-        if not alias and loc_id:
-            did, _ = FinancialAccountsModel.get_default_ddo_for_location(loc_id)
-            alias = (DB.fetch_scalar("SELECT ddoAlias FROM DDO_Mst WHERE pk_ddoid = ?", [did]) or '').strip()
-        alias = alias or 'CO'
-        where, params = "WHERE fk_vtid = ? AND fk_finid = ?", [vtid, fin_id]
-        if loc_id:
-            where += " AND fk_locid = ?"
-            params.append(loc_id)
-        cnt = (DB.fetch_scalar(f"SELECT COUNT(*) + 1 FROM Acct_Voucher_Master {where}", params) or 1)
-        return f"{alias}/{vcode}-{int(cnt)}"[:15]
+        def _load_next_vno():
+            prefix_map = {1: 'BR', 2: 'BP', 3: 'CV', 4: 'JV'}
+            vcode = prefix_map.get(safe_int(vtid, 0), 'VC')
+            alias = ''
+            if loc_id:
+                alias = (DB.fetch_scalar("SELECT locationAlias FROM Location_Mst WHERE pk_locid = ?", [loc_id]) or '').strip()
+            if not alias and ddo_id:
+                alias = (DB.fetch_scalar("SELECT ddoAlias FROM DDO_Mst WHERE pk_ddoid = ?", [ddo_id]) or '').strip()
+            if not alias and loc_id:
+                did, _ = FinancialAccountsModel.get_default_ddo_for_location(loc_id)
+                alias = (DB.fetch_scalar("SELECT ddoAlias FROM DDO_Mst WHERE pk_ddoid = ?", [did]) or '').strip()
+            alias = alias or 'CO'
+            where, params = "WHERE fk_vtid = ? AND fk_finid = ?", [vtid, fin_id]
+            if loc_id:
+                where += " AND fk_locid = ?"
+                params.append(loc_id)
+            max_no = DB.fetch_scalar(f"""
+                SELECT ISNULL(MAX(TRY_CAST(SUBSTRING(voucherNo, CHARINDEX('-', voucherNo) + 1, 20) AS INT)), 0)
+                FROM Acct_Voucher_Master {where} AND CHARINDEX('-', ISNULL(voucherNo, '')) > 0
+            """, params)
+            cnt = int(max_no or 0) + 1 if max_no else int(DB.fetch_scalar(f"SELECT COUNT(*) + 1 FROM Acct_Voucher_Master {where}", params) or 1)
+            return f"{alias}/{vcode}-{cnt}"[:15]
+        return cached_call(data_cache, ('fa_next_vno', safe_int(vtid, 0), str(fin_id or ''), str(loc_id or ''), str(ddo_id or '')), 60, _load_next_vno)
 
     @staticmethod
     def get_groups():
-        return DB.fetch_all("""
-            SELECT G.pk_grid AS id, G.GroupName AS name, ISNULL(P.GroupName, '-') AS parent_name,
-                   ISNULL(G.GroupNature, '') AS nature, ISNULL(G.GroupType, '') AS group_type,
-                   ISNULL(G.GroupAlias, '') AS alias, ISNULL(G.IsSchemeDependent, 0) AS is_scheme_dep,
-                   G.fk_Parentgrid
-            FROM Acct_Group_Master G
-            LEFT JOIN Acct_Group_Master P ON G.fk_Parentgrid = P.pk_grid
-            ORDER BY G.GroupName
-        """)
+        return cached_call(
+            data_cache, ('fa_groups',), 300,
+            lambda: DB.fetch_all("""
+                SELECT G.pk_grid AS id, G.GroupName AS name, ISNULL(P.GroupName, '-') AS parent_name,
+                       ISNULL(G.GroupNature, '') AS nature, ISNULL(G.GroupType, '') AS group_type,
+                       ISNULL(G.GroupAlias, '') AS alias, ISNULL(G.IsSchemeDependent, 0) AS is_scheme_dep,
+                       G.fk_Parentgrid
+                FROM Acct_Group_Master G
+                LEFT JOIN Acct_Group_Master P ON G.fk_Parentgrid = P.pk_grid
+                ORDER BY G.GroupName
+            """),
+        )
 
     @staticmethod
     def get_ledgers(group_id=None, group_type=None, limit=800):
-        where, params = "WHERE 1=1", []
-        if group_id:
-            where += " AND L.fk_grid = ?"
-            params.append(safe_int(group_id, 0))
-        if group_type:
-            where += " AND LTRIM(RTRIM(ISNULL(G.GroupType, ''))) = ?"
-            params.append(group_type)
-        return DB.fetch_all(f"""
-            SELECT TOP {int(limit)} L.pk_lid AS id, L.LedgerName AS name,
-                   ISNULL(L.DisplayLedgerName, L.LedgerName) AS display_name,
-                   ISNULL(G.GroupName, '') AS group_name, ISNULL(G.GroupNature, '') AS nature,
-                   ISNULL(G.GroupType, '') AS group_type, L.fk_grid
-            FROM Acct_Ledger_Master L
-            LEFT JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
-            {where} ORDER BY L.LedgerName
-        """, params)
+        gid = safe_int(group_id, 0) if group_id else 0
+        gt = safe_str(group_type, 5) if group_type else ''
+        lim = int(limit)
+        def _load():
+            where, params = "WHERE 1=1", []
+            if gid:
+                where += " AND L.fk_grid = ?"
+                params.append(gid)
+            if gt:
+                where += " AND LTRIM(RTRIM(ISNULL(G.GroupType, ''))) = ?"
+                params.append(gt)
+            return DB.fetch_all(f"""
+                SELECT TOP {lim} L.pk_lid AS id, L.LedgerName AS name,
+                       ISNULL(L.DisplayLedgerName, L.LedgerName) AS display_name,
+                       ISNULL(G.GroupName, '') AS group_name, ISNULL(G.GroupNature, '') AS nature,
+                       ISNULL(G.GroupType, '') AS group_type, L.fk_grid
+                FROM Acct_Ledger_Master L
+                LEFT JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
+                {where} ORDER BY L.LedgerName
+            """, params)
+        return cached_call(data_cache, ('fa_ledgers', gid, gt, lim), 300, _load)
 
     @staticmethod
     def get_soes():
-        return DB.fetch_all("SELECT Pk_BudgetHeadId AS id, LTRIM(RTRIM(Description)) AS name FROM BMS_BudgetHead_Mst WHERE ISNULL(LTRIM(RTRIM(Description)), '') <> '' ORDER BY Description ASC")
+        return cached_call(
+            data_cache, ('fa_soes',), 300,
+            lambda: DB.fetch_all("SELECT Pk_BudgetHeadId AS id, LTRIM(RTRIM(Description)) AS name FROM BMS_BudgetHead_Mst WHERE ISNULL(LTRIM(RTRIM(Description)), '') <> '' ORDER BY Description ASC"),
+        )
 
     @staticmethod
     def get_bill_types():
-        return DB.fetch_all("SELECT pk_billTypeId AS id, Billtype AS name FROM Acct_BillType_Mst WHERE ISNULL(Active, 1) = 1 ORDER BY Billtype")
+        return cached_call(
+            data_cache, ('fa_bill_types',), 300,
+            lambda: DB.fetch_all("SELECT pk_billTypeId AS id, Billtype AS name FROM Acct_BillType_Mst WHERE ISNULL(Active, 1) = 1 ORDER BY Billtype"),
+        )
 
     @staticmethod
     def get_fee_types():
-        return DB.fetch_all("SELECT Pk_FeeId AS id, FeeType AS name, ISNULL(Remarks, '') AS remarks, ISNULL(IsForCashReceipt, 0) AS is_cash FROM Acct_FeeType_Mst ORDER BY FeeType")
+        return cached_call(
+            data_cache, ('fa_fee_types',), 300,
+            lambda: DB.fetch_all("SELECT Pk_FeeId AS id, FeeType AS name, ISNULL(Remarks, '') AS remarks, ISNULL(IsForCashReceipt, 0) AS is_cash FROM Acct_FeeType_Mst ORDER BY Pk_FeeId ASC"),
+        )
 
     @staticmethod
     def get_groups_paginated(page=1, per_page=10, parent_id='', nature=''):
@@ -668,14 +758,17 @@ class FinancialAccountsModel:
 
     @staticmethod
     def get_schedules():
-        return DB.fetch_all("""
-            SELECT S.pk_sc AS id, ISNULL(S.Code, CAST(S.pk_sc AS VARCHAR(10))) AS code,
-                   S.schedulename AS name, ISNULL(S.scheduledescription, '') AS description,
-                   ISNULL(G.GroupName, '-') AS group_name, S.fk_grid
-            FROM Acct_Schedule_Mst S
-            LEFT JOIN Acct_Group_Master G ON S.fk_grid = G.pk_grid
-            ORDER BY ISNULL(G.GroupName, 'ZZZ') ASC, S.pk_sc ASC
-        """)
+        return cached_call(
+            data_cache, ('fa_schedules',), 300,
+            lambda: DB.fetch_all("""
+                SELECT S.pk_sc AS id, ISNULL(S.Code, CAST(S.pk_sc AS VARCHAR(10))) AS code,
+                       S.schedulename AS name, ISNULL(S.scheduledescription, '') AS description,
+                       ISNULL(G.GroupName, '-') AS group_name, S.fk_grid
+                FROM Acct_Schedule_Mst S
+                LEFT JOIN Acct_Group_Master G ON S.fk_grid = G.pk_grid
+                ORDER BY ISNULL(G.GroupName, 'ZZZ') ASC, S.pk_sc ASC
+            """),
+        )
 
     # ------------------------------------------------------------------
     # ACCOUNT MASTERS CRUD (11 LIVE PAGES)
@@ -804,7 +897,7 @@ class FinancialAccountsModel:
                    ISNULL(C.IsIncome, 0) AS is_inc, ISNULL(C.IsExpenses, 0) AS is_exp, ISNULL(C.OrderLevel, 0) AS ord
             FROM Acct_LedgerCode_Mst C
             LEFT JOIN Acct_GovLedgerCode_Mst G ON C.fk_GovLedCodeID = G.Pk_GovLedgerCodeID
-            ORDER BY C.OrderLevel, C.Pk_LedgerCodeID
+            ORDER BY C.Description ASC, C.Pk_LedgerCodeID ASC
         """)
 
     @staticmethod
@@ -856,10 +949,42 @@ class FinancialAccountsModel:
             LEFT JOIN Acct_LedgerCategory_Mst LC ON L.fk_lcid = LC.PK_LCID
             LEFT JOIN Acct_LedgerCode_Mst LCO ON L.fk_ledgercodeid = LCO.Pk_LedgerCodeID
             {where}
-            ORDER BY L.LedgerName
+            ORDER BY G.GroupName ASC, L.pk_lid ASC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """, params)
         return rows, int(total)
+
+    @staticmethod
+    def get_salary_payment_mapping(loc_id=''):
+        """Return the 9 live Salary Payment Mapping rows from Acct_Salary_Head_Define for Salary/Salary Arrear Configuration."""
+        row = None
+        if loc_id:
+            row = DB.fetch_one("SELECT TOP 1 * FROM Acct_Salary_Head_Define WHERE fk_locid = ?", [safe_str(loc_id, 20)])
+        if not row:
+            row = DB.fetch_one("SELECT TOP 1 * FROM Acct_Salary_Head_Define ORDER BY pk_saldef ASC")
+        fields = [
+            ('Pay', 'SALARY'),
+            ('DA', 'DA'),
+            ('GPF/NPS/CPF', 'BONUS'),
+            ('Transfer Salary To Bank', 'BANK'),
+            ('Pay Salary through Cheque', 'CHEQUE'),
+            ('Pay Salary through Cash', 'CASH'),
+            ('Net Payable', 'Net_Payable'),
+            ('IT', 'IT'),
+            ('Edu. Sur Charge', 'PT'),
+        ]
+        lids = list({row.get(col) for _, col in fields if row and row.get(col)})
+        lmap = {}
+        if lids:
+            ph = ','.join(['?'] * len(lids))
+            for r in DB.fetch_all(f"""
+                SELECT L.pk_lid, L.LedgerName, ISNULL(G.GroupName, '') AS GroupName
+                FROM Acct_Ledger_Master L
+                LEFT JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
+                WHERE L.pk_lid IN ({ph})
+            """, lids):
+                lmap[r['pk_lid']] = f"{r['LedgerName']} (Under Group : {r['GroupName']})"
+        return [{'label': lbl, 'col': col, 'ledger_id': (row.get(col) if row else '') or '', 'display': lmap.get(row.get(col) if row else '', '-')} for lbl, col in fields]
 
     @staticmethod
     def save_ledger(data, user_id):
@@ -1023,8 +1148,9 @@ class FinancialAccountsModel:
     # VOUCHER TRANSACTIONS, APPROVAL, UNAPPROVAL, CANCELLATION & FIXED ASSETS
     # ------------------------------------------------------------------
     @staticmethod
-    def get_vouchers(filters, vtid=None, page=1, per_page=15):
+    def get_vouchers(filters, vtid=None, page=1, per_page=15, sort_dir='DESC'):
         offset = max(0, (page - 1) * per_page)
+        direction = 'ASC' if str(sort_dir).upper() == 'ASC' else 'DESC'
         where, params = "WHERE 1=1", []
         if vtid:
             where += " AND V.fk_vtid = ?"
@@ -1054,44 +1180,75 @@ class FinancialAccountsModel:
             where += " AND (V.voucherNo LIKE ? OR V.manualvno LIKE ?)"
             params.extend([f"%{filters['voucher_no']}%", f"%{filters['voucher_no']}%"])
         if filters.get('manual_vno'):
-            where += " AND V.manualvno LIKE ?"
-            params.append(f"%{filters['manual_vno']}%")
+            mv = f"%{filters['manual_vno']}%"
+            where += """ AND (V.manualvno LIKE ? OR EXISTS (
+                SELECT 1 FROM Acct_Voucher_BillDetail VB
+                INNER JOIN Acct_Comp_Voucher_Mst CV ON CV.fk_billid = VB.fk_billid
+                LEFT JOIN Acct_VoucherCode_Mst VC ON CV.Cvouchercode = VC.pk_vrcodeid
+                WHERE VB.fk_voucherid = V.pk_voucherid
+                  AND (LTRIM(RTRIM(ISNULL(CV.Cvoucherno, ''))) + ' ' + LTRIM(RTRIM(ISNULL(VC.description, '')))) LIKE ?
+            ))"""
+            params.extend([mv, mv])
         if filters.get('amount'):
             amt_v = safe_float(filters['amount'], -1.0)
             if amt_v >= 0:
                 where += " AND ABS(ISNULL(V.VoucherTotal, 0) - ?) < 0.01"
                 params.append(amt_v)
+        # Live "Show Search By Bill" criteria on Voucher Approval (Acct_VoucherPosting.aspx)
+        if filters.get('bill_no') or filters.get('manual_bill_no') or filters.get('bill_gross') or filters.get('bill_net') or filters.get('warrant_no'):
+            bw, bp = "VB.fk_voucherid = V.pk_voucherid", []
+            if filters.get('bill_no'):
+                bw += " AND B.AutogenerateBillNo LIKE ?"; bp.append(f"%{filters['bill_no']}%")
+            if filters.get('manual_bill_no'):
+                bw += " AND B.ManualBillNo LIKE ?"; bp.append(f"%{filters['manual_bill_no']}%")
+            if filters.get('warrant_no'):
+                bw += " AND B.scroll_no LIKE ?"; bp.append(f"%{filters['warrant_no']}%")
+            if filters.get('bill_gross'):
+                bg = safe_float(filters['bill_gross'], -1.0)
+                if bg >= 0:
+                    bw += " AND ABS(ISNULL(B.GrossBillAmount, B.BillAmount) - ?) < 0.01"; bp.append(bg)
+            if filters.get('bill_net'):
+                bn = safe_float(filters['bill_net'], -1.0)
+                if bn >= 0:
+                    bw += " AND ABS(ISNULL(B.BillAmount, 0) - ?) < 0.01"; bp.append(bn)
+            where += f" AND EXISTS (SELECT 1 FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Bill_Master B ON VB.fk_billid = B.Pk_BillId WHERE {bw})"
+            params.extend(bp)
         if filters.get('from_receipt_challan'):
             where += " AND EXISTS (SELECT 1 FROM Acct_DDOIncomeLedgerExcel_Mst M WHERE M.fk_voucherid = V.pk_voucherid)"
             where += " AND ISNULL(V.IsCancel, 0) = 0"
         if filters.get('from_date'):
             fd = safe_date_iso(filters['from_date'])
             if fd:
-                where += " AND V.voucherDate >= ?"
+                where += " AND V.voucherDate >= CAST(? AS DATE)"
                 params.append(fd)
         if filters.get('to_date'):
             td = safe_date_iso(filters['to_date'])
             if td:
-                where += " AND V.voucherDate <= DATEADD(day, 1, CAST(? AS DATE))"
+                where += " AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))"
                 params.append(td)
         if filters.get('status') == 'P':
             where += " AND ISNULL(V.Approved, 0) = 0 AND ISNULL(V.IsCancel, 0) = 0"
         elif filters.get('status') == 'A':
             where += " AND ISNULL(V.Approved, 0) = 1 AND ISNULL(V.IsCancel, 0) = 0"
+        elif filters.get('status') == 'CANCELLABLE':
+            # Live Voucher Cancellation lists unapproved, non-cancelled non-JV vouchers (Payment/Receipt/Contra)
+            where += " AND ISNULL(V.Approved, 0) = 0 AND ISNULL(V.IsCancel, 0) = 0 AND V.fk_vtid <> 4"
         elif filters.get('status') == 'C':
             where += " AND ISNULL(V.IsCancel, 0) = 1"
 
         total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Voucher_Master V {where}", params) or 0
         rows = DB.fetch_all(f"""
             SELECT V.pk_voucherid AS id, ISNULL(V.voucherNo, V.pk_voucherid) AS voucher_no,
-                   ISNULL(V.manualvno, '') AS manual_vno,
+                   LTRIM(RTRIM(ISNULL(V.manualvno, ''))) AS manual_vno,
                    CONVERT(VARCHAR(10), V.voucherDate, 103) AS voucher_date,
                    ISNULL(VT.VoucherName, '') AS voucher_type,
                    ISNULL(D.Description, V.fk_ddoid) AS ddo_name,
                    ISNULL(F.fundtype, '') AS fund_type,
+                   ISNULL(H.Headcode, '') AS scheme_code,
                    ISNULL(H.Headcode, '') + CASE WHEN ISNULL(H.HeadDescription, '') <> '' THEN ' - ' + H.HeadDescription ELSE '' END AS scheme_name,
                    ISNULL(V.VoucherTotal, 0) AS amount,
                    ISNULL(V.Narration, '') AS narration,
+                   ISNULL(PD.Instno, '') AS inst_no,
                    ISNULL(V.Approved, 0) AS is_approved,
                    ISNULL(V.IsCancel, 0) AS is_cancel,
                    ISNULL(V.CancelReason, '') AS cancel_reason
@@ -1100,10 +1257,42 @@ class FinancialAccountsModel:
             LEFT JOIN DDO_Mst D ON V.fk_ddoid = D.pk_ddoid
             LEFT JOIN fundtype_master F ON V.fk_fundid = F.pk_fundid
             LEFT JOIN Acct_HeadCode H ON V.fk_anc = H.pk_anc
+            OUTER APPLY (
+                SELECT TOP 1 LTRIM(RTRIM(ISNULL(P.Instno, ''))) AS Instno
+                FROM Acct_Voucher_PaymentDetail P
+                WHERE P.fk_voucherid = V.pk_voucherid
+                ORDER BY P.Pk_PDID ASC
+            ) PD
             {where}
-            ORDER BY V.voucherDate DESC, V.pk_voucherid DESC
+            ORDER BY V.voucherDate {direction},
+                     TRY_CAST(SUBSTRING(V.voucherNo, CHARINDEX('-', V.voucherNo) + 1, 20) AS INT) {direction},
+                     V.pk_voucherid {direction}
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """, params)
+        # Populate live Manual Voucher No. ("984 A, 985 A" / "1 PA") from Acct_Comp_Voucher_Mst for rows where V.manualvno is blank
+        blank_ids = [r['id'] for r in rows if not r.get('manual_vno')]
+        if blank_ids:
+            ph = ','.join(['?'] * len(blank_ids))
+            mv_rows = DB.fetch_all(f"""
+                SELECT VB.fk_voucherid AS vid,
+                       LTRIM(RTRIM(ISNULL(CV.Cvoucherno, ''))) AS cno,
+                       LTRIM(RTRIM(ISNULL(VC.description, ''))) AS vcd
+                FROM Acct_Voucher_BillDetail VB
+                INNER JOIN Acct_Comp_Voucher_Mst CV ON CV.fk_billid = VB.fk_billid
+                LEFT JOIN Acct_VoucherCode_Mst VC ON CV.Cvouchercode = VC.pk_vrcodeid
+                WHERE VB.fk_voucherid IN ({ph})
+                ORDER BY VB.pk_BDtlId ASC
+            """, blank_ids)
+            mv_map = {}
+            for mvr in mv_rows:
+                lbl = f"{mvr['cno']} {mvr['vcd']}".strip() if mvr['cno'] else ''
+                if lbl:
+                    lst = mv_map.setdefault(mvr['vid'], [])
+                    if lbl not in lst:
+                        lst.append(lbl)
+            for r in rows:
+                if not r.get('manual_vno') and r['id'] in mv_map:
+                    r['manual_vno'] = ', '.join(mv_map[r['id']])
         return rows, int(total)
 
     @staticmethod
@@ -1310,6 +1499,25 @@ class FinancialAccountsModel:
     # BANK RECONCILIATION, CHEQUE PRINTING & RTGS PAYMENTS
     # ------------------------------------------------------------------
     @staticmethod
+    def get_bank_reconcile_masters(bank_id='', loc_id=''):
+        """Return master rows from Acct_BankReconcileMst for Bank Reconciliation Entry (matches live 1-row grid)."""
+        where, params = "WHERE 1=1", []
+        if bank_id:
+            where += " AND CAST(M.fk_BankId AS VARCHAR(20)) = ?"
+            params.append(str(bank_id))
+        return DB.fetch_all(f"""
+            SELECT M.Pk_Id AS id,
+                   CONVERT(VARCHAR(10), M.EntryDate, 103) AS entry_date,
+                   ISNULL(L.LedgerName, CAST(M.fk_BankId AS VARCHAR(30))) AS bank_name,
+                   ISNULL(M.StatementNo, '') AS stmt_no,
+                   CAST(M.fk_BankId AS VARCHAR(20)) AS bank_id
+            FROM Acct_BankReconcileMst M
+            LEFT JOIN Acct_Ledger_Master L ON CAST(M.fk_BankId AS VARCHAR(20)) = L.pk_lid
+            {where}
+            ORDER BY M.Pk_Id DESC
+        """, params)
+
+    @staticmethod
     def get_bank_reconciliation(bank_id='', month='', loc_id=''):
         where, params = "WHERE 1=1", []
         if bank_id:
@@ -1411,14 +1619,25 @@ class FinancialAccountsModel:
     # ACCOUNTS POSTING, SALARY POSTING & RECEIPT ACCOUNTING
     # ------------------------------------------------------------------
     @staticmethod
-    def get_bill_posting_queue(mode='post', filters=None, page=1, per_page=15, loc_id=''):
+    def get_bill_posting_queue(mode='post', filters=None, page=1, per_page=25, loc_id=''):
         filters = filters or {}
         offset = max(0, (page - 1) * per_page)
         where, params = "WHERE ISNULL(B.IsReject, 0) = 0", []
-        if mode == 'post':
-            where += " AND ISNULL(B.IsSenttoAcc, 0) = 1 AND NOT EXISTS (SELECT 1 FROM Acct_Voucher_BillDetail VB WHERE VB.fk_billid = B.Pk_BillId)"
+        if mode in ('post', 'reversal'):
+            # Un-Posted bills sent to Accounts (used by both Bill Posting [Un-Posted] and Bill Reversal Process)
+            where += """ AND ISNULL(B.IsSenttoAcc, 0) = 1
+                AND NOT EXISTS (
+                    SELECT 1 FROM Acct_Voucher_BillDetail VB
+                    INNER JOIN Acct_Voucher_Master V ON VB.fk_voucherid = V.pk_voucherid
+                    WHERE VB.fk_billid = B.Pk_BillId AND ISNULL(V.IsCancel, 0) = 0
+                )"""
         else:
-            where += " AND EXISTS (SELECT 1 FROM Acct_Voucher_BillDetail VB WHERE VB.fk_billid = B.Pk_BillId)"
+            # Posted bills (linked to non-cancelled voucher)
+            where += """ AND EXISTS (
+                SELECT 1 FROM Acct_Voucher_BillDetail VB
+                INNER JOIN Acct_Voucher_Master V ON VB.fk_voucherid = V.pk_voucherid
+                WHERE VB.fk_billid = B.Pk_BillId AND ISNULL(V.IsCancel, 0) = 0
+            )"""
         if filters.get('fin_id'):
             where += " AND B.Fk_FinId = ?"
             params.append(filters['fin_id'])
@@ -1445,16 +1664,21 @@ class FinancialAccountsModel:
         if filters.get('bill_type_id'):
             where += " AND B.Fk_BillTypeId = ?"
             params.append(safe_int(filters['bill_type_id'], 0))
-        if filters.get('month'):
-            m_v = safe_int(filters['month'], 0)
-            if m_v:
-                where += " AND (B.Fk_MonthId = ? OR MONTH(B.BillDate) = ?)"
+        m_v = safe_int(filters.get('month'), 0)
+        y_v = safe_int(filters.get('year'), 0)
+        if m_v:
+            if mode == 'posted':
+                where += """ AND (
+                    EXISTS (SELECT 1 FROM Acct_Comp_Voucher_Mst CV2 WHERE CV2.fk_billid = B.Pk_BillId AND CV2.fk_monthid = ? AND (? = 0 OR CV2.fk_yearID = ?))
+                    OR (MONTH(B.BillDate) = ? AND (? = 0 OR YEAR(B.BillDate) = ?))
+                )"""
+                params.extend([m_v, y_v, y_v, m_v, y_v, y_v])
+            else:
+                where += " AND (MONTH(B.BillDate) = ? OR B.Fk_MonthId = ?)"
                 params.extend([m_v, m_v])
-        if filters.get('year') and filters.get('month'):
-            y_v = safe_int(filters['year'], 0)
-            if y_v:
-                where += " AND (B.Fk_YearId = ? OR YEAR(B.BillDate) = ?)"
-                params.extend([y_v, y_v])
+                if y_v:
+                    where += " AND (YEAR(B.BillDate) = ? OR B.Fk_YearId = ?)"
+                    params.extend([y_v, y_v])
         if filters.get('bill_no'):
             where += " AND (B.AutogenerateBillNo LIKE ? OR B.ManualBillNo LIKE ?)"
             params.extend([f"%{filters['bill_no']}%", f"%{filters['bill_no']}%"])
@@ -1477,26 +1701,201 @@ class FinancialAccountsModel:
         fdt = safe_date_iso(filters.get('from_date'))
         tdt = safe_date_iso(filters.get('to_date'))
         if fdt:
-            where += " AND B.BillDate >= ?"
+            where += " AND B.BillDate >= CAST(? AS DATE)"
             params.append(fdt)
         if tdt:
-            where += " AND B.BillDate <= ?"
+            where += " AND B.BillDate <= CAST(? AS DATE)"
             params.append(tdt)
+
+        order_sql = (
+            "ORDER BY B.BillDate ASC, B.Pk_BillId ASC"
+            if mode == 'reversal'
+            else (
+                "ORDER BY ISNULL(PV.voucherDate, B.BillDate) DESC, TRY_CAST(CV.Cvoucherno AS INT) ASC, B.Pk_BillId DESC"
+                if mode == 'posted'
+                else "ORDER BY B.BillDate DESC, B.Pk_BillId DESC"
+            )
+        )
 
         total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Bill_Master B {where}", params) or 0
         rows = DB.fetch_all(f"""
-            SELECT B.Pk_BillId AS id, CONVERT(VARCHAR(10), B.BillDate, 103) AS bill_date,
+            SELECT B.Pk_BillId AS id,
+                   CONVERT(VARCHAR(10), B.BillDate, 103) AS bill_date,
                    ISNULL(B.AutogenerateBillNo, B.ManualBillNo) AS bill_no,
-                   ISNULL(BT.Billtype, '') AS bill_type, ISNULL(D.Description, B.Fk_ddoId) AS ddo_name,
-                   ISNULL(F.fundtype, '') AS fund_type, ISNULL(H.Headcode, '') AS scheme_code,
-                   ISNULL(B.GrossBillAmount, B.BillAmount) AS gross_amt, ISNULL(B.BillAmount, 0) AS net_amt,
-                   ISNULL((SELECT TOP 1 V.voucherNo FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Voucher_Master V ON VB.fk_voucherid = V.pk_voucherid WHERE VB.fk_billid = B.Pk_BillId), '-') AS voucher_no
+                   LTRIM(RTRIM(ISNULL(CV.Cvoucherno, ''))) + CASE WHEN ISNULL(VC.description, '') <> '' THEN ' ' + LTRIM(RTRIM(VC.description)) ELSE '' END AS vr_no,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   ISNULL(D.Description, B.Fk_ddoId) AS ddo_name,
+                   ISNULL(F.fundtype, '') AS fund_type,
+                   ISNULL(H.Headcode, '') AS scheme_code,
+                   ISNULL(H.Headcode, '') + CASE WHEN ISNULL(H.HeadDescription, '') <> '' THEN '/' + H.HeadDescription ELSE '' END AS scheme_disp,
+                   COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(B.InFavourOf, ''))), ''), NULLIF(LTRIM(RTRIM(ISNULL(FVP.party_name, ''))), ''), '') AS party_name,
+                   ISNULL(B.GrossBillAmount, B.BillAmount) AS gross_amt,
+                   ISNULL(B.BillAmount, 0) AS net_amt,
+                   ISNULL(B.scroll_no, '') AS scroll_no,
+                   ISNULL(B.Remarks, '') AS remarks,
+                   LTRIM(RTRIM(ISNULL(AU.name, ''))) + CASE WHEN ISNULL(AM.LevelName, '') <> '' THEN ' (' + AM.LevelName + ')' ELSE '' END AS approved_by,
+                   CONVERT(VARCHAR(10), B.AuditorApprovedTime, 103) AS auditor_date,
+                   CONVERT(VARCHAR(10), PV.voucherDate, 103) AS posting_date,
+                   ISNULL(PV.pk_voucherid, '') AS voucher_id,
+                   ISNULL(PV.voucherNo, '-') AS voucher_no
             FROM Acct_Bill_Master B
             LEFT JOIN Acct_BillType_Mst BT ON B.Fk_BillTypeId = BT.pk_billTypeId
             LEFT JOIN DDO_Mst D ON B.Fk_ddoId = D.pk_ddoid
             LEFT JOIN fundtype_master F ON B.Fk_FundId = F.pk_fundid
             LEFT JOIN Acct_HeadCode H ON B.Fk_Anc = H.pk_anc
-            {where} ORDER BY B.BillDate DESC, B.Pk_BillId DESC
+            LEFT JOIN UM_Users_Mst AU ON B.AuditorId = AU.pk_userId
+            OUTER APPLY (
+                SELECT TOP 1 CV1.Cvoucherno, CV1.Cvouchercode
+                FROM Acct_Comp_Voucher_Mst CV1
+                WHERE CV1.fk_billid = B.Pk_BillId
+                ORDER BY CV1.pk_vnoid DESC
+            ) CV
+            LEFT JOIN Acct_VoucherCode_Mst VC ON CV.Cvouchercode = VC.pk_vrcodeid
+            OUTER APPLY (
+                SELECT TOP 1 P1.[Party Name] AS party_name
+                FROM Acct_Fvc_Bill FB1
+                INNER JOIN Acct_Party_Mst P1 ON FB1.fk_partyId = P1.pk_partyid
+                WHERE FB1.fk_billId = B.Pk_BillId
+                ORDER BY FB1.pkId ASC
+            ) FVP
+            OUTER APPLY (
+                SELECT TOP 1 AM1.LevelName
+                FROM Acct_AuditorApproval_Details AAD1
+                INNER JOIN Acct_Auditor_Mst AM1 ON AAD1.Fk_AuditorId = AM1.Pk_auditorId
+                WHERE AAD1.Fk_BillId = B.Pk_BillId
+                ORDER BY AAD1.Pk_Id DESC
+            ) AM
+            OUTER APPLY (
+                SELECT TOP 1 V1.pk_voucherid, V1.voucherNo, V1.voucherDate
+                FROM Acct_Voucher_BillDetail VB1
+                INNER JOIN Acct_Voucher_Master V1 ON VB1.fk_voucherid = V1.pk_voucherid
+                WHERE VB1.fk_billid = B.Pk_BillId AND ISNULL(V1.IsCancel, 0) = 0
+                ORDER BY CASE WHEN V1.fk_vtid = 2 THEN 0 ELSE 1 END, V1.voucherDate DESC
+            ) PV
+            {where}
+            {order_sql}
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def get_bill_unposting_vouchers(filters=None, page=1, per_page=25, loc_id=''):
+        """Return posted Payment Vouchers linked to bills for Bill Un-Posting(Reject Bills) — matches live 6-col ASC grid."""
+        filters = filters or {}
+        offset = max(0, (page - 1) * per_page)
+        where = "WHERE V.fk_vtid = 2 AND ISNULL(V.IsCancel, 0) = 0 AND ISNULL(V.Approved, 0) = 0"
+        params = []
+        if filters.get('fin_id'):
+            where += " AND V.fk_finid = ?"
+            params.append(filters['fin_id'])
+        if loc_id:
+            where += " AND V.fk_locid = ?"
+            params.append(loc_id)
+        fdt = safe_date_iso(filters.get('from_date'))
+        tdt = safe_date_iso(filters.get('to_date'))
+        if fdt:
+            where += " AND V.voucherDate >= CAST(? AS DATE)"
+            params.append(fdt)
+        if tdt:
+            where += " AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))"
+            params.append(tdt)
+        if filters.get('net_amt'):
+            na = safe_float(filters['net_amt'], -1.0)
+            if na >= 0:
+                where += " AND ABS(ISNULL(V.VoucherTotal, 0) - ?) < 0.01"
+                params.append(na)
+
+        # Combine all bill-level criteria into ONE sargable EXISTS (uses IX_Acct_Bill_Master_BillDate!)
+        bw, bp = "VB.fk_voucherid = V.pk_voucherid", []
+        m_v = safe_int(filters.get('month'), 0)
+        y_v = safe_int(filters.get('year'), 0)
+        if m_v and 1 <= m_v <= 12:
+            if y_v and 1990 <= y_v <= 2100:
+                start_m = f"{y_v:04d}-{m_v:02d}-01"
+                end_m = f"{y_v + 1:04d}-01-01" if m_v == 12 else f"{y_v:04d}-{m_v + 1:02d}-01"
+                bw += " AND B.BillDate >= CAST(? AS DATE) AND B.BillDate < CAST(? AS DATE)"
+                bp.extend([start_m, end_m])
+            else:
+                bw += " AND MONTH(B.BillDate) = ?"
+                bp.append(m_v)
+        if filters.get('ddo_id') and filters.get('ddo_id') != 'VC-37':
+            bw += " AND B.Fk_ddoId = ?"
+            bp.append(filters['ddo_id'])
+        if filters.get('fund_id'):
+            bw += " AND B.Fk_FundId = ?"
+            bp.append(filters['fund_id'])
+        if filters.get('anc_id'):
+            bw += " AND B.Fk_Anc = ?"
+            bp.append(safe_int(filters['anc_id'], 0))
+        if filters.get('bill_type_id'):
+            bw += " AND B.Fk_BillTypeId = ?"
+            bp.append(safe_int(filters['bill_type_id'], 0))
+        if bp:
+            where += f" AND EXISTS (SELECT 1 FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Bill_Master B ON VB.fk_billid = B.Pk_BillId WHERE {bw})"
+            params.extend(bp)
+        else:
+            where += " AND EXISTS (SELECT 1 FROM Acct_Voucher_BillDetail VB WHERE VB.fk_voucherid = V.pk_voucherid)"
+        if filters.get('bill_no'):
+            bn = f"%{filters['bill_no']}%"
+            where += " AND (V.voucherNo LIKE ? OR EXISTS (SELECT 1 FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Bill_Master B ON VB.fk_billid = B.Pk_BillId WHERE VB.fk_voucherid = V.pk_voucherid AND (B.AutogenerateBillNo LIKE ? OR B.ManualBillNo LIKE ?)))"
+            params.extend([bn, bn, bn])
+
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_Voucher_Master V {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT V.pk_voucherid AS id,
+                   ISNULL(V.voucherNo, V.pk_voucherid) AS voucher_no,
+                   CONVERT(VARCHAR(10), V.voucherDate, 103) AS voucher_date,
+                   ISNULL(V.VoucherTotal, 0) AS amount,
+                   ISNULL(V.Narration, '') AS narration
+            FROM Acct_Voucher_Master V
+            {where}
+            ORDER BY V.voucherDate ASC,
+                     TRY_CAST(SUBSTRING(V.voucherNo, CHARINDEX('-', V.voucherNo) + 1, 20) AS INT) ASC,
+                     V.pk_voucherid ASC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
+    @staticmethod
+    def get_posted_receipt_challans_for_verification(filters=None, page=1, per_page=50):
+        """Return posted receipt challans (fk_voucherid present) ordered ASC for Receipt Challan Posting Verification."""
+        filters = filters or {}
+        offset = max(0, (page - 1) * per_page)
+        where = (
+            "WHERE ISNULL(M.Is_Reject, 0) = 0 "
+            "AND M.fk_voucherid IS NOT NULL AND LTRIM(RTRIM(M.fk_voucherid)) <> ''"
+        )
+        params = []
+        if filters.get('ddo_id'):
+            where += " AND M.fk_ddoId = ?"
+            params.append(filters['ddo_id'])
+        if filters.get('fee_id'):
+            where += " AND M.fk_feeId = ?"
+            params.append(safe_int(filters['fee_id'], 0))
+        if filters.get('q'):
+            where += " AND M.ExcelNo LIKE ?"
+            params.append(f"%{filters['q']}%")
+        fdt = safe_date_iso(filters.get('from_date'))
+        tdt = safe_date_iso(filters.get('to_date'))
+        if fdt:
+            where += " AND M.ExcelDate >= CAST(? AS DATE)"
+            params.append(fdt)
+        if tdt:
+            where += " AND M.ExcelDate <= CAST(? AS DATE)"
+            params.append(tdt)
+        total = DB.fetch_scalar(f"SELECT COUNT(*) FROM Acct_DDOIncomeLedgerExcel_Mst M {where}", params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT M.Pk_Id AS id,
+                   ISNULL(M.ExcelNo, CAST(M.Pk_Id AS VARCHAR(20))) AS challan_no,
+                   CONVERT(VARCHAR(10), M.ExcelDate, 103) AS challan_date,
+                   ISNULL(D.Description, M.fk_ddoId) AS ddo_name,
+                   ISNULL(FT.FeeType, '-') AS fee_type,
+                   LTRIM(RTRIM(ISNULL(M.fk_voucherid, ''))) AS voucher_id
+            FROM Acct_DDOIncomeLedgerExcel_Mst M
+            LEFT JOIN DDO_Mst D ON M.fk_ddoId = D.pk_ddoid
+            LEFT JOIN Acct_FeeType_Mst FT ON M.fk_feeId = FT.Pk_FeeId
+            {where}
+            ORDER BY M.Pk_Id ASC
             OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
         """, params)
         return rows, int(total)
@@ -1504,16 +1903,37 @@ class FinancialAccountsModel:
     @staticmethod
     def post_or_unpost_bills(bill_ids, mode, reason, user_id, loc_id=''):
         if not bill_ids:
-            return False, 'warning', 'Please select at least one bill.'
+            return False, 'warning', 'Please select at least one record.'
         uid = safe_str(user_id, 20)
         ok_cnt = 0
+        if mode == 'bill_unposting':
+            # Bill Un-Posting (Reject Bills) operates on voucher IDs linked to posted bills
+            for raw_vid in bill_ids:
+                vid = safe_str(raw_vid, 30)
+                vrow = DB.fetch_one("SELECT pk_voucherid FROM Acct_Voucher_Master WHERE pk_voucherid = ? AND ISNULL(IsCancel, 0) = 0", [vid])
+                if not vrow:
+                    continue
+                linked = [r['fk_billid'] for r in DB.fetch_all("SELECT fk_billid FROM Acct_Voucher_BillDetail WHERE fk_voucherid = ?", [vid])]
+                DB.execute(
+                    "UPDATE Acct_Voucher_Master SET IsCancel = 1, Approved = 0, CancelReason = ?, canceldate = GETDATE() WHERE pk_voucherid = ?",
+                    [safe_str(reason, 200) or 'Un-Posted by Accounts', vid],
+                )
+                DB.execute("DELETE FROM Acct_Voucher_BillDetail WHERE fk_voucherid = ?", [vid])
+                for bid in linked:
+                    DB.execute("INSERT INTO Acct_UnPostBill_Trn (fk_billid, RejectionReason, fk_InsUserId) VALUES (?, ?, ?)",
+                               [bid, safe_str(reason, 200) or 'Bill Un-Posting', uid])
+                ok_cnt += 1
+            if ok_cnt == 0:
+                return False, 'warning', 'Selected voucher(s) are already un-posted or ineligible.'
+            return True, 'success', f'{ok_cnt} voucher(s) un-posted successfully.'
+
         for raw_bid in bill_ids:
             bid = safe_str(raw_bid, 40)
-            b = DB.fetch_one("SELECT Pk_BillId, Fk_FinId, Fk_ddoId, Fk_FundId, Fk_Anc, Fk_SectorId, BillAmount, GrossBillAmount, AutogenerateBillNo, Fk_BudgetHeadId FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
+            b = DB.fetch_one("SELECT Pk_BillId, Fk_FinId, Fk_ddoId, Fk_FundId, Fk_Anc, Fk_SectorId, BillAmount, GrossBillAmount, AutogenerateBillNo, Fk_BudgetHeadId, ISNULL(IsSenttoAcc, 0) AS sent FROM Acct_Bill_Master WHERE Pk_BillId = ?", [bid])
             if not b:
                 continue
             if mode == 'post':
-                if DB.fetch_scalar("SELECT COUNT(*) FROM Acct_Voucher_BillDetail WHERE fk_billid = ?", [bid]):
+                if DB.fetch_scalar("SELECT COUNT(*) FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Voucher_Master V ON VB.fk_voucherid = V.pk_voucherid WHERE VB.fk_billid = ? AND ISNULL(V.IsCancel, 0) = 0", [bid]):
                     continue
                 vid = f"BP-{datetime.now().strftime('%y%m%d%H%M%S')}"[:15]
                 eff_loc = safe_str(loc_id, 15) or 'VC-52'
@@ -1523,10 +1943,20 @@ class FinancialAccountsModel:
                     INSERT INTO Acct_Voucher_Master
                         (pk_voucherid, voucherNo, manualvno, voucherDate, fk_locid, fk_fundid, fk_ddoid, fk_vtid,
                          VoucherTotal, Narration, fk_finid, fk_anc, voucherentrydate, fk_InsUserId, Approved, IsCancel, fk_sectorid)
-                    VALUES (?, ?, ?, GETDATE(), ?, ?, ?, 2, ?, ?, ?, ?, GETDATE(), ?, 1, 0, ?)
+                    VALUES (?, ?, ?, GETDATE(), ?, ?, ?, 2, ?, ?, ?, ?, GETDATE(), ?, 0, 0, ?)
                 """, [vid, vno, safe_str(b['AutogenerateBillNo'] or vno, 50), eff_loc, b['Fk_FundId'], b['Fk_ddoId'],
                       amt, f"Posted Bill {b['AutogenerateBillNo'] or bid}", b['Fk_FinId'], b['Fk_Anc'], uid[:15], b['Fk_SectorId']])
                 DB.execute("INSERT INTO Acct_Voucher_BillDetail (fk_voucherid, fk_billid, IsFullFinal) VALUES (?, ?, 1)", [vid, bid])
+                ok_cnt += 1
+            elif mode == 'bill_reversal':
+                # Reverses an unposted bill sent to Accounts back out of the Accounts queue
+                if not b['sent']:
+                    continue
+                if DB.fetch_scalar("SELECT COUNT(*) FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Voucher_Master V ON VB.fk_voucherid = V.pk_voucherid WHERE VB.fk_billid = ? AND ISNULL(V.IsCancel, 0) = 0", [bid]):
+                    continue
+                DB.execute("UPDATE Acct_Bill_Master SET IsSenttoAcc = 0, SentToAccDate = NULL WHERE Pk_BillId = ?", [bid])
+                DB.execute("INSERT INTO Acct_UnPostBill_Trn (fk_billid, RejectionReason, fk_InsUserId) VALUES (?, ?, ?)",
+                           [bid, safe_str(reason, 200) or 'Bill Reversal Process', uid])
                 ok_cnt += 1
             else:
                 vids = [r['fk_voucherid'] for r in DB.fetch_all("SELECT fk_voucherid FROM Acct_Voucher_BillDetail WHERE fk_billid = ?", [bid])]
@@ -1876,6 +2306,80 @@ class FinancialAccountsModel:
         """, params)
         return rows, int(total)
 
+    @staticmethod
+    def get_alloted_bills(filters=None, page=1, per_page=50, loc_id='', user_id=''):
+        """Return Alloted Bills from Acct_Comp_Voucher_Mst + Acct_Bill_Master scoped to the operator (C.fk_userid) matching live."""
+        filters = filters or {}
+        offset = max(0, (page - 1) * per_page)
+        where, params = "WHERE ISNULL(B.IsReject, 0) = 0", []
+        if user_id:
+            where += " AND C.fk_userid = ?"
+            params.append(safe_str(user_id, 25))
+        if filters.get('fund_id'):
+            where += " AND B.Fk_FundId = ?"
+            params.append(filters['fund_id'])
+        if loc_id:
+            default_ddo_id, _ = FinancialAccountsModel.get_default_ddo_for_location(loc_id)
+            if default_ddo_id != 'VC-37':
+                where += " AND (B.fk_locid = ? OR B.Fk_ddoId = ?)"
+                params.extend([loc_id, default_ddo_id])
+        m_v = safe_int(filters.get('allot_month'), 0)
+        y_v = safe_int(filters.get('allot_year'), 0)
+        if m_v:
+            where += " AND C.fk_monthid = ?"
+            params.append(m_v)
+        if y_v:
+            where += " AND C.fk_yearID = ?"
+            params.append(y_v)
+        if filters.get('allot_net_amt'):
+            na = safe_float(filters['allot_net_amt'], -1.0)
+            if na >= 0:
+                where += " AND ABS(ISNULL(B.BillAmount, 0) - ?) < 0.01"
+                params.append(na)
+        if filters.get('allot_vno'):
+            where += " AND C.Cvoucherno LIKE ?"
+            params.append(f"%{filters['allot_vno']}%")
+        if filters.get('allot_vcode'):
+            where += " AND C.Cvouchercode = ?"
+            params.append(safe_int(filters['allot_vcode'], 0))
+
+        total = DB.fetch_scalar(f"""
+            SELECT COUNT(*)
+            FROM Acct_Comp_Voucher_Mst C
+            INNER JOIN Acct_Bill_Master B ON C.fk_billid = B.Pk_BillId
+            {where}
+        """, params) or 0
+        rows = DB.fetch_all(f"""
+            SELECT C.pk_vnoid AS id,
+                   CONVERT(VARCHAR(10), B.BillDate, 103) AS bill_date,
+                   ISNULL(B.AutogenerateBillNo, B.ManualBillNo) AS bill_no,
+                   LTRIM(RTRIM(ISNULL(C.Cvoucherno, ''))) + CASE WHEN ISNULL(VC.description, '') <> '' THEN ' ' + LTRIM(RTRIM(VC.description)) ELSE '' END AS vr_no,
+                   ISNULL(D.Description, B.Fk_ddoId) AS ddo_name,
+                   ISNULL(H.Headcode, '') + CASE WHEN ISNULL(H.HeadDescription, '') <> '' THEN '/' + H.HeadDescription ELSE '' END AS scheme_disp,
+                   COALESCE(NULLIF(LTRIM(RTRIM(ISNULL(B.InFavourOf, ''))), ''), NULLIF(LTRIM(RTRIM(ISNULL(FVP.party_name, ''))), ''), '') AS party_name,
+                   ISNULL(BT.Billtype, '') AS bill_type,
+                   ISNULL(B.GrossBillAmount, B.BillAmount) AS gross_amt,
+                   ISNULL(B.BillAmount, 0) AS net_amt,
+                   ISNULL(B.Remarks, '') AS remarks
+            FROM Acct_Comp_Voucher_Mst C
+            INNER JOIN Acct_Bill_Master B ON C.fk_billid = B.Pk_BillId
+            LEFT JOIN Acct_VoucherCode_Mst VC ON C.Cvouchercode = VC.pk_vrcodeid
+            LEFT JOIN DDO_Mst D ON B.Fk_ddoId = D.pk_ddoid
+            LEFT JOIN Acct_HeadCode H ON B.Fk_Anc = H.pk_anc
+            LEFT JOIN Acct_BillType_Mst BT ON B.Fk_BillTypeId = BT.pk_billTypeId
+            OUTER APPLY (
+                SELECT TOP 1 P1.[Party Name] AS party_name
+                FROM Acct_Fvc_Bill FB1
+                INNER JOIN Acct_Party_Mst P1 ON FB1.fk_partyId = P1.pk_partyid
+                WHERE FB1.fk_billId = B.Pk_BillId
+                ORDER BY FB1.pkId ASC
+            ) FVP
+            {where}
+            ORDER BY C.Cvoucherno DESC, C.pk_vnoid ASC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """, params)
+        return rows, int(total)
+
     # ------------------------------------------------------------------
     # CORE ACCOUNTS REPORTS + ALL 22 ANNUAL SCHEDULES + RECEIPT REPORTS
     # ------------------------------------------------------------------
@@ -2031,105 +2535,619 @@ class FinancialAccountsModel:
                 data.append(['', 'TOTAL', '', f'{len(data)} Ledgers', f"{tot_dr:,.2f}", f"{tot_cr:,.2f}", f"{tot_cdr:,.2f}", f"{tot_ccr:,.2f}"])
             return headers, data
 
-        # 3. Balance Sheet / Income & Expenditure / Consolidated Schedule
-        if slug in ('balance_sheet', 'income_expenditure', 'schedule_summary'):
-            where, p = "WHERE ISNULL(V.IsCancel, 0) = 0", []
-            if fin_id: where += " AND V.fk_finid = ?"; p.append(fin_id)
-            if loc_id: where += " AND V.fk_locid = ?"; p.append(loc_id)
-            if ddo_id: where += " AND V.fk_ddoid = ?"; p.append(ddo_id)
-            if fund_id: where += " AND V.fk_fundid = ?"; p.append(fund_id)
-            if anc_id: where += " AND V.fk_anc = ?"; p.append(anc_id)
-            if sector_id: where += " AND V.fk_sectorid = ?"; p.append(sector_id)
-            if group_id: where += " AND (G.pk_grid = ? OR G.fk_Parentgrid = ?)"; p.extend([group_id, group_id])
-            if schedule_id: where += " AND S.pk_sc = ?"; p.append(schedule_id)
-            if as_on_dt: where += " AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))"; p.append(as_on_dt)
-            if slug == 'balance_sheet':
-                where += " AND G.GroupNature IN ('A', 'L')"
-            elif slug == 'income_expenditure':
-                where += " AND G.GroupNature IN ('I', 'E')"
-            rows = DB.fetch_all(f"""
-                SELECT ISNULL(S.Code, '-') AS sch_code, ISNULL(S.schedulename, G.GroupName) AS head_name,
-                       CASE G.GroupNature WHEN 'A' THEN 'Asset' WHEN 'L' THEN 'Liability' WHEN 'I' THEN 'Income' WHEN 'E' THEN 'Expenditure' ELSE G.GroupNature END AS nature_lbl,
-                       SUM(CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'DR' THEN ISNULL(D.Amount, 0) ELSE 0 END) AS dr_amt,
-                       SUM(CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'CR' THEN ISNULL(D.Amount, 0) ELSE 0 END) AS cr_amt
+        # 3A. Balance Sheet (Single-Pass SQL for Schedules 1-11, Current vs Previous Year — ~20x faster)
+        if slug == 'balance_sheet':
+            fy_row = DB.fetch_one("SELECT pk_finid, date1, date2 FROM SAL_Financial_Year WHERE pk_finid = ?", [fin_id]) if fin_id else None
+            fy_start = fy_row['date1'].strftime('%Y-%m-%d') if (fy_row and fy_row.get('date1')) else '2026-04-01'
+            cur_as_on = as_on_dt or (fy_row['date2'].strftime('%Y-%m-%d') if (fy_row and fy_row.get('date2')) else datetime.now().strftime('%Y-%m-%d'))
+            prev_row = DB.fetch_one("SELECT TOP 1 pk_finid, date1, date2 FROM SAL_Financial_Year WHERE date1 < CAST(? AS DATE) ORDER BY date1 DESC", [fy_start])
+            prev_fin = prev_row['pk_finid'] if prev_row else ''
+            prev_start = prev_row['date1'].strftime('%Y-%m-%d') if (prev_row and prev_row.get('date1')) else ''
+            prev_end = prev_row['date2'].strftime('%Y-%m-%d') if (prev_row and prev_row.get('date2')) else ''
+
+            liab_defs = [
+                ('CORPUS/CAPITAL FUND', '1'),
+                ('RESERVES AND SURPLUS', '2'),
+                ('Earmarked/Endowment Fund', '3'),
+                ('Secured Loans and Borrowings', '4'),
+                ('Unsecured Loans and Borrowings', '5'),
+                ('DEFERRED CREDIT LIABILITIES', '6'),
+                ('Current Liabilities & Provisions', '7'),
+            ]
+            asset_defs = [
+                ('Fixed Assets', '8'),
+                ('Investments from Earmarked/Endowment Funds', '9'),
+                ('Investment Others', '10'),
+                ('Current Assets, Loans And Advances Etc.', '11'),
+            ]
+
+            # 1) Single-pass voucher aggregation across ALL BS Schedules (1-7, 9-11 + Loans & Advances grid=19)
+            w, p = "WHERE ISNULL(V.IsCancel, 0) = 0 AND ISNULL(V.Approved, 0) = 1", []
+            if loc_id: w += " AND V.fk_locid = ?"; p.append(loc_id)
+            if ddo_id: w += " AND V.fk_ddoid = ?"; p.append(ddo_id)
+            if fund_id: w += " AND V.fk_fundid = ?"; p.append(fund_id)
+            if anc_id: w += " AND V.fk_anc = ?"; p.append(anc_id)
+            min_dt = prev_start or fy_start
+            max_dt = cur_as_on if (not prev_end or cur_as_on >= prev_end) else prev_end
+            bal_rows = DB.fetch_all(f"""
+                WITH Roots AS (
+                    SELECT Code AS sc_code, fk_grid AS root_gid
+                    FROM Acct_Schedule_Mst
+                    WHERE Code IN ('1','2','3','4','5','6','7','9','10','11') AND fk_grid IS NOT NULL
+                    UNION ALL
+                    SELECT CAST('11' AS VARCHAR(20)) AS sc_code, 19 AS root_gid
+                ),
+                GTree AS (
+                    SELECT sc_code, root_gid AS pk_grid FROM Roots
+                    UNION ALL
+                    SELECT T.sc_code, G.pk_grid FROM Acct_Group_Master G INNER JOIN GTree T ON G.fk_Parentgrid = T.pk_grid
+                )
+                SELECT T.sc_code,
+                       SUM(CASE WHEN V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))
+                                THEN CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'CR' THEN ISNULL(D.Amount, 0) ELSE -ISNULL(D.Amount, 0) END ELSE 0 END) AS cur_cr_net,
+                       SUM(CASE WHEN ? <> '' AND ? <> '' AND V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))
+                                THEN CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'CR' THEN ISNULL(D.Amount, 0) ELSE -ISNULL(D.Amount, 0) END ELSE 0 END) AS prev_cr_net
                 FROM Acct_Voucher_Details D
                 INNER JOIN Acct_Voucher_Master V ON D.fk_voucherid = V.pk_voucherid
                 INNER JOIN Acct_Ledger_Master L ON D.fk_ledgerid = L.pk_lid
-                INNER JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
-                LEFT JOIN Acct_Schedule_Mst S ON S.fk_grid = G.pk_grid OR S.fk_grid = G.fk_Parentgrid
-                {where}
-                GROUP BY S.Code, S.schedulename, G.GroupName, G.GroupNature
-                ORDER BY nature_lbl, sch_code, head_name
-            """, p)
+                INNER JOIN GTree T ON L.fk_grid = T.pk_grid
+                {w} AND V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))
+                GROUP BY T.sc_code
+            """, [fy_start, cur_as_on, prev_start or '', prev_end or '', prev_start or '1900-01-01', prev_end or '1900-01-01'] + p + [min_dt, max_dt])
+            cr_map = {str(r['sc_code']): (float(r['cur_cr_net'] or 0), float(r['prev_cr_net'] or 0)) for r in bal_rows}
+
+            # 2) Single query for Schedule 8 (Fixed Assets) across cur & prev FY
+            s8_c, s8_p = 0.0, 0.0
+            f8_ids = [x for x in (fin_id, prev_fin) if x]
+            if f8_ids:
+                w8, p8 = f"WHERE M.fk_finid IN ({','.join(['?'] * len(f8_ids))})", list(f8_ids)
+                if loc_id: w8 += " AND M.fk_locid = ?"; p8.append(loc_id)
+                if ddo_id: w8 += " AND M.fk_ddoid = ?"; p8.append(ddo_id)
+                if fund_id: w8 += " AND M.fk_fundid = ?"; p8.append(fund_id)
+                if anc_id: w8 += " AND M.fk_anc = ?"; p8.append(anc_id)
+                for r8 in DB.fetch_all(f"SELECT M.fk_finid, SUM(ISNULL(T.net_curyear_end, 0)) AS amt FROM Acct_Schedule8_Trn T INNER JOIN Acct_Schedule8_mst M ON T.fk_scid = M.scdl_id {w8} GROUP BY M.fk_finid", p8):
+                    if str(r8['fk_finid']) == str(fin_id):
+                        s8_c = float(r8['amt'] or 0)
+                    if prev_fin and str(r8['fk_finid']) == str(prev_fin):
+                        s8_p = float(r8['amt'] or 0)
+
+            headers = ['CORPUS/CAPITAL FUND AND LIABILITIES', 'Schedule', 'Current Year (Rs.)', 'Previous Year (Rs.)']
+            data = []
+            liab_c, liab_p = 0.0, 0.0
+            for lbl, sc in liab_defs:
+                vc, vp = cr_map.get(sc, (0.0, 0.0))
+                liab_c += vc; liab_p += vp
+                data.append([lbl, sc, f"{vc:,.2f}", f"{vp:,.2f}"])
+            data.append(['TOTAL', '', f"{liab_c:,.2f}", f"{liab_p:,.2f}"])
+            data.append(['ASSETS', '', '', ''])
+            ass_c, ass_p = 0.0, 0.0
+            for lbl, sc in asset_defs:
+                if sc == '8':
+                    vc, vp = s8_c, s8_p
+                else:
+                    raw_c, raw_p = cr_map.get(sc, (0.0, 0.0))
+                    vc, vp = -raw_c, -raw_p  # Asset side is DR - CR
+                ass_c += vc; ass_p += vp
+                data.append([lbl, sc, f"{vc:,.2f}", f"{vp:,.2f}"])
+            data.append(['TOTAL', '', f"{ass_c:,.2f}", f"{ass_p:,.2f}"])
+            return headers, data
+
+        # 3B. Income & Expenditure Report (Single-Pass SQL for Schedules 12-23 — ~30x faster)
+        if slug == 'income_expenditure':
+            fy_row = DB.fetch_one("SELECT pk_finid, date1, date2 FROM SAL_Financial_Year WHERE pk_finid = ?", [fin_id]) if fin_id else None
+            fy_start = fy_row['date1'].strftime('%Y-%m-%d') if (fy_row and fy_row.get('date1')) else '2026-04-01'
+            cur_as_on = as_on_dt or fy_start
+            prev_row = DB.fetch_one("SELECT TOP 1 pk_finid, date1, date2 FROM SAL_Financial_Year WHERE date1 < CAST(? AS DATE) ORDER BY date1 DESC", [fy_start])
+            prev_start = prev_row['date1'].strftime('%Y-%m-%d') if (prev_row and prev_row.get('date1')) else ''
+            prev_end = prev_row['date2'].strftime('%Y-%m-%d') if (prev_row and prev_row.get('date2')) else ''
+
+            w, p = "WHERE ISNULL(V.IsCancel, 0) = 0 AND ISNULL(V.Approved, 0) = 1", []
+            if loc_id: w += " AND V.fk_locid = ?"; p.append(loc_id)
+            if ddo_id: w += " AND V.fk_ddoid = ?"; p.append(ddo_id)
+            if fund_id: w += " AND V.fk_fundid = ?"; p.append(fund_id)
+            if anc_id: w += " AND V.fk_anc = ?"; p.append(anc_id)
+            if sector_id: w += " AND V.fk_sectorid = ?"; p.append(sector_id)
+            min_dt = prev_start or fy_start
+            max_dt = cur_as_on if (not prev_end or cur_as_on >= prev_end) else prev_end
+            ie_rows = DB.fetch_all(f"""
+                WITH GTree AS (
+                    SELECT Code AS sc_code, fk_grid AS pk_grid
+                    FROM Acct_Schedule_Mst
+                    WHERE Code IN ('12','13','14','15','16','17','18','19','20','21','22','23') AND fk_grid IS NOT NULL
+                    UNION ALL
+                    SELECT T.sc_code, G.pk_grid FROM Acct_Group_Master G INNER JOIN GTree T ON G.fk_Parentgrid = T.pk_grid
+                )
+                SELECT T.sc_code,
+                       SUM(CASE WHEN V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))
+                                THEN CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'CR' THEN ISNULL(D.Amount, 0) ELSE -ISNULL(D.Amount, 0) END ELSE 0 END) AS cur_cr_net,
+                       SUM(CASE WHEN ? <> '' AND ? <> '' AND V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))
+                                THEN CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'CR' THEN ISNULL(D.Amount, 0) ELSE -ISNULL(D.Amount, 0) END ELSE 0 END) AS prev_cr_net
+                FROM Acct_Voucher_Details D
+                INNER JOIN Acct_Voucher_Master V ON D.fk_voucherid = V.pk_voucherid
+                INNER JOIN Acct_Ledger_Master L ON D.fk_ledgerid = L.pk_lid
+                INNER JOIN GTree T ON L.fk_grid = T.pk_grid
+                {w} AND V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))
+                GROUP BY T.sc_code
+            """, [fy_start, cur_as_on, prev_start or '', prev_end or '', prev_start or '1900-01-01', prev_end or '1900-01-01'] + p + [min_dt, max_dt])
+            cr_map = {str(r['sc_code']): (float(r['cur_cr_net'] or 0), float(r['prev_cr_net'] or 0)) for r in ie_rows}
+
+            inc_defs = [
+                ('By Income from Sales / Services', '12'),
+                ('By Grants / Subsidies', '13'),
+                ('By Fees / Subscriptions', '14'),
+                ('By Income from Investments', '15'),
+                ('By Income from Royalty, Publication etc.', '16'),
+                ('By Interest Earned', '17'),
+                ('By Other Income', '18'),
+                ('By Increase / (decrease) in stock of Finished goods & WIP', '19'),
+            ]
+            exp_defs = [
+                ('To Establishment Expenses', '20'),
+                ('To Other Administrative Expenses etc.', '21'),
+                ('To Expenditue on Grants, Subsidies etc.', '22'),
+                ('To Interest', '23'),
+            ]
+            headers = ['S.No.', 'INCOME / EXPENDITURE', 'Schedule', 'Current Year (Rs.)', 'Previous Year (Rs.)']
+            data = [['', 'INCOME', '', '', '']]
+            inc_c, inc_p = 0.0, 0.0
+            for idx, (lbl, sc) in enumerate(inc_defs, 1):
+                vc, vp = cr_map.get(sc, (0.0, 0.0))
+                inc_c += vc; inc_p += vp
+                data.append([idx, lbl, sc, f"{vc:,.2f}", f"{vp:,.2f}"])
+            data.append(['', 'Total (A)', '', f"{inc_c:,.2f}", f"{inc_p:,.2f}"])
+            data.append(['', 'EXPENDITURE', '', '', ''])
+            exp_c, exp_p = 0.0, 0.0
+            for idx, (lbl, sc) in enumerate(exp_defs, 1):
+                raw_c, raw_p = cr_map.get(sc, (0.0, 0.0))
+                vc, vp = -raw_c, -raw_p  # Expense side is DR - CR
+                exp_c += vc; exp_p += vp
+                data.append([idx, lbl, sc, f"{vc:,.2f}", f"{vp:,.2f}"])
+            data.append([5, 'Depreciation (Net Total at the year-end - corresponding to Schedule 8)', '', '0.00', '0.00'])
+            data.append(['', 'Total (B)', '', f"{exp_c:,.2f}", f"{exp_p:,.2f}"])
+            data.append(['', 'Balance being excess of Income over Expenditure (A-B)', '', f"{abs(inc_c - exp_c):,.2f}", f"{abs(inc_p - exp_p):,.2f}"])
+            data.append(['', 'SIGNIFICANT ACCOUNTING POLICIES', '24', '', ''])
+            data.append(['', 'CONTINGENT LIB. AND NOTES ON ACCOUNTS', '25', '', ''])
+            return headers, data
+
+        # 3C. Consolidated Schedule (Standard Format — Single-Pass SQL across all Schedules)
+        if slug == 'schedule_summary':
+            fy_row = DB.fetch_one("SELECT pk_finid, date1, date2 FROM SAL_Financial_Year WHERE pk_finid = ?", [fin_id]) if fin_id else None
+            fy_start = fy_row['date1'].strftime('%Y-%m-%d') if (fy_row and fy_row.get('date1')) else '2026-04-01'
+            cur_as_on = as_on_dt or (fy_row['date2'].strftime('%Y-%m-%d') if (fy_row and fy_row.get('date2')) else datetime.now().strftime('%Y-%m-%d'))
+            sw, sp = "WHERE 1=1", []
+            if schedule_id: sw += " AND S.pk_sc = ?"; sp.append(schedule_id)
+            if group_id: sw += " AND S.fk_grid = ?"; sp.append(group_id)
+            sch_list = DB.fetch_all(f"""
+                SELECT S.pk_sc, S.Code, S.schedulename, S.fk_grid,
+                       CASE G.GroupNature WHEN 'A' THEN 'Asset' WHEN 'L' THEN 'Liability' WHEN 'I' THEN 'Income' WHEN 'E' THEN 'Expenditure' ELSE ISNULL(G.GroupNature, '-') END AS nature_lbl
+                FROM Acct_Schedule_Mst S
+                LEFT JOIN Acct_Group_Master G ON S.fk_grid = G.pk_grid
+                {sw}
+                ORDER BY TRY_CAST(S.Code AS INT), S.pk_sc
+            """, sp)
+            vw, vp = "WHERE ISNULL(V.IsCancel, 0) = 0 AND ISNULL(V.Approved, 0) = 1", []
+            if loc_id: vw += " AND V.fk_locid = ?"; vp.append(loc_id)
+            if ddo_id: vw += " AND V.fk_ddoid = ?"; vp.append(ddo_id)
+            if fund_id: vw += " AND V.fk_fundid = ?"; vp.append(fund_id)
+            if anc_id: vw += " AND V.fk_anc = ?"; vp.append(anc_id)
+            if sector_id: vw += " AND V.fk_sectorid = ?"; vp.append(sector_id)
+            vw += " AND V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))"
+            vp.extend([fy_start, cur_as_on])
+            bal_map = {}
+            if sch_list:
+                bal_rows = DB.fetch_all(f"""
+                    WITH GTree AS (
+                        SELECT S.pk_sc, S.fk_grid AS pk_grid
+                        FROM Acct_Schedule_Mst S
+                        {sw} AND S.fk_grid IS NOT NULL
+                        UNION ALL
+                        SELECT T.pk_sc, G.pk_grid FROM Acct_Group_Master G INNER JOIN GTree T ON G.fk_Parentgrid = T.pk_grid
+                    )
+                    SELECT T.pk_sc,
+                           SUM(CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'DR' THEN ISNULL(D.Amount, 0) ELSE 0 END) AS dr_amt,
+                           SUM(CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'CR' THEN ISNULL(D.Amount, 0) ELSE 0 END) AS cr_amt
+                    FROM Acct_Voucher_Details D
+                    INNER JOIN Acct_Voucher_Master V ON D.fk_voucherid = V.pk_voucherid
+                    INNER JOIN Acct_Ledger_Master L ON D.fk_ledgerid = L.pk_lid
+                    INNER JOIN GTree T ON L.fk_grid = T.pk_grid
+                    {vw}
+                    GROUP BY T.pk_sc
+                """, sp + vp)
+                bal_map = {r['pk_sc']: (float(r['dr_amt'] or 0), float(r['cr_amt'] or 0)) for r in bal_rows}
             headers = ['S.No.', 'Schedule', 'Category', 'Account Head / Group', 'Debit (Rs.)', 'Credit (Rs.)', 'Net Balance (Rs.)']
             data = []
-            for i, r in enumerate(rows):
-                dr, cr = float(r['dr_amt'] or 0), float(r['cr_amt'] or 0)
+            tot_dr, tot_cr = 0.0, 0.0
+            for sc in sch_list:
+                dr, cr = bal_map.get(sc['pk_sc'], (0.0, 0.0))
                 net = abs(dr - cr)
                 if suppress_zero and net < 0.005:
                     continue
-                data.append([len(data)+1, r['sch_code'], r['nature_lbl'], r['head_name'], f"{dr:,.2f}", f"{cr:,.2f}", f"{net:,.2f}"])
+                tot_dr += dr; tot_cr += cr
+                data.append([len(data)+1, sc['Code'], sc['nature_lbl'], (sc['schedulename'] or '').strip(), f"{dr:,.2f}", f"{cr:,.2f}", f"{net:,.2f}"])
+            if data:
+                data.append(['', '', '', 'TOTAL', f"{tot_dr:,.2f}", f"{tot_cr:,.2f}", f"{abs(tot_dr - tot_cr):,.2f}"])
             return headers, data
 
-        # 4. Annual Account Schedules 1 to 23
+        # 4. Annual Account Schedules 1 to 23 (Full Live Hierarchy: All Heads Always Shown with 0.00 + Current & Previous Year)
         if slug.startswith('schedule_'):
             sch_num = slug.replace('schedule_', '')
+            fy_row = DB.fetch_one("SELECT pk_finid, date1, date2 FROM SAL_Financial_Year WHERE pk_finid = ?", [fin_id]) if fin_id else None
+            fy_start = fy_row['date1'].strftime('%Y-%m-%d') if (fy_row and fy_row.get('date1')) else '2026-04-01'
+            cur_as_on = as_on_dt or (fy_row['date2'].strftime('%Y-%m-%d') if (fy_row and fy_row.get('date2')) else datetime.now().strftime('%Y-%m-%d'))
+            prev_row = DB.fetch_one("SELECT TOP 1 pk_finid, date1, date2 FROM SAL_Financial_Year WHERE date1 < CAST(? AS DATE) ORDER BY date1 DESC", [fy_start])
+            prev_start = prev_row['date1'].strftime('%Y-%m-%d') if (prev_row and prev_row.get('date1')) else ''
+            prev_end = prev_row['date2'].strftime('%Y-%m-%d') if (prev_row and prev_row.get('date2')) else ''
+
             if sch_num == '8':
-                where, p = "WHERE 1=1", []
-                if fin_id: where += " AND M.fk_finid = ?"; p.append(fin_id)
-                if loc_id: where += " AND M.fk_locid = ?"; p.append(loc_id)
-                if ddo_id: where += " AND M.fk_ddoid = ?"; p.append(ddo_id)
-                if fund_id: where += " AND M.fk_fundid = ?"; p.append(fund_id)
-                if anc_id: where += " AND M.fk_anc = ?"; p.append(anc_id)
-                rows = DB.fetch_all(f"""
-                    SELECT ISNULL(A.Description, CAST(T.fk_asstid AS VARCHAR(20))) AS asset_name,
-                           ISNULL(T.rate, 0) AS rate, ISNULL(T.gross_cost_beg, 0) AS g_beg,
-                           ISNULL(T.gross_addition, 0) AS g_add, ISNULL(T.gross_deduction, 0) AS g_ded,
-                           ISNULL(T.gross_cost_end, 0) AS g_end, ISNULL(T.depr_total, 0) AS dep_tot,
-                           ISNULL(T.net_curyear_end, 0) AS net_cur, ISNULL(T.net_prev_end, 0) AS net_prev
+                # Always list every Fixed Asset head from Acct_Fixed_Asset_Mst (0.00 when no Schedule 8 entry exists)
+                w8, p8 = "WHERE 1=1", []
+                if fin_id: w8 += " AND M.fk_finid = ?"; p8.append(fin_id)
+                if loc_id: w8 += " AND M.fk_locid = ?"; p8.append(loc_id)
+                if ddo_id: w8 += " AND M.fk_ddoid = ?"; p8.append(ddo_id)
+                if fund_id: w8 += " AND M.fk_fundid = ?"; p8.append(fund_id)
+                if anc_id: w8 += " AND M.fk_anc = ?"; p8.append(anc_id)
+                trn_rows = DB.fetch_all(f"""
+                    SELECT T.fk_asstid,
+                           MAX(ISNULL(T.rate, 0)) AS rate,
+                           SUM(ISNULL(T.gross_cost_beg, 0)) AS g_beg,
+                           SUM(ISNULL(T.gross_addition, 0)) AS g_add,
+                           SUM(ISNULL(T.gross_deduction, 0)) AS g_ded,
+                           SUM(ISNULL(T.gross_cost_end, 0)) AS g_end,
+                           SUM(ISNULL(T.depr_total, 0)) AS dep_tot,
+                           SUM(ISNULL(T.net_curyear_end, 0)) AS net_cur,
+                           SUM(ISNULL(T.net_prev_end, 0)) AS net_prev
                     FROM Acct_Schedule8_Trn T
                     INNER JOIN Acct_Schedule8_mst M ON T.fk_scid = M.scdl_id
-                    LEFT JOIN Acct_Fixed_Asset_Mst A ON T.fk_asstid = A.pk_asstid
-                    {where} ORDER BY T.Tscdl_id
-                """, p)
+                    {w8} GROUP BY T.fk_asstid
+                """, p8)
+                tmap = {r['fk_asstid']: r for r in trn_rows}
+                assets = DB.fetch_all("SELECT pk_asstid AS id, Description AS name FROM Acct_Fixed_Asset_Mst ORDER BY pk_asstid ASC")
                 headers = ['S.No.', 'Fixed Asset Description', 'Rate %', 'Gross Opening', 'Additions', 'Deductions', 'Gross Closing', 'Total Depr.', 'Net Current Year', 'Net Prev Year']
-                data = [[i+1, r['asset_name'], f"{float(r['rate'] or 0):.1f}%", f"{float(r['g_beg'] or 0):,.2f}",
-                         f"{float(r['g_add'] or 0):,.2f}", f"{float(r['g_ded'] or 0):,.2f}", f"{float(r['g_end'] or 0):,.2f}",
-                         f"{float(r['dep_tot'] or 0):,.2f}", f"{float(r['net_cur'] or 0):,.2f}", f"{float(r['net_prev'] or 0):,.2f}"] for i, r in enumerate(rows)]
+                data = []
+                tots = [0.0] * 7
+                for idx, a in enumerate(assets, 1):
+                    r = tmap.get(a['id']) or {}
+                    vals = [float(r.get(k) or 0) for k in ('g_beg', 'g_add', 'g_ded', 'g_end', 'dep_tot', 'net_cur', 'net_prev')]
+                    for j, v in enumerate(vals):
+                        tots[j] += v
+                    data.append([idx, a['name'], f"{float(r.get('rate') or 0):.1f}%"] + [f"{v:,.2f}" for v in vals])
+                data.append(['', 'TOTAL', ''] + [f"{v:,.2f}" for v in tots])
                 return headers, data
 
             sch = DB.fetch_one("SELECT pk_sc, Code, schedulename, fk_grid FROM Acct_Schedule_Mst WHERE Code = ?", [sch_num])
             grid = sch['fk_grid'] if sch else 0
+            nature_raw = (DB.fetch_scalar("SELECT GroupNature FROM Acct_Group_Master WHERE pk_grid = ?", [grid]) or 'E').strip().upper() if grid else 'E'
+            sign_expr = (
+                "CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'CR' THEN ISNULL(D.Amount, 0) ELSE -ISNULL(D.Amount, 0) END"
+                if nature_raw in ('L', 'I')
+                else "CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'DR' THEN ISNULL(D.Amount, 0) ELSE -ISNULL(D.Amount, 0) END"
+            )
+
+            def _build_tree_rows(root_gid):
+                if not root_gid:
+                    return [], 0.0, 0.0
+                nodes = DB.fetch_all("""
+                    WITH GTree AS (
+                        SELECT pk_grid, GroupName, fk_Parentgrid, 0 AS lvl,
+                               CAST(RIGHT('0000' + CAST(pk_grid AS VARCHAR(10)), 4) AS VARCHAR(400)) AS path
+                        FROM Acct_Group_Master WHERE pk_grid = ?
+                        UNION ALL
+                        SELECT G.pk_grid, G.GroupName, G.fk_Parentgrid, T.lvl + 1,
+                               CAST(T.path + '.' + RIGHT('0000' + CAST(G.pk_grid AS VARCHAR(10)), 4) AS VARCHAR(400))
+                        FROM Acct_Group_Master G INNER JOIN GTree T ON G.fk_Parentgrid = T.pk_grid
+                    )
+                    SELECT pk_grid, GroupName, fk_Parentgrid, lvl, path FROM GTree ORDER BY path
+                """, [root_gid])
+                w_common, p_common = "WHERE ISNULL(V.IsCancel, 0) = 0 AND ISNULL(V.Approved, 0) = 1", []
+                if loc_id: w_common += " AND V.fk_locid = ?"; p_common.append(loc_id)
+                if ddo_id: w_common += " AND V.fk_ddoid = ?"; p_common.append(ddo_id)
+                if fund_id: w_common += " AND V.fk_fundid = ?"; p_common.append(fund_id)
+                if anc_id: w_common += " AND V.fk_anc = ?"; p_common.append(anc_id)
+                if sector_id: w_common += " AND V.fk_sectorid = ?"; p_common.append(sector_id)
+                min_dt = prev_start or fy_start
+                max_dt = cur_as_on if (not prev_end or cur_as_on >= prev_end) else prev_end
+                bal_rows = DB.fetch_all(f"""
+                    WITH GTree AS (
+                        SELECT pk_grid FROM Acct_Group_Master WHERE pk_grid = ?
+                        UNION ALL
+                        SELECT G.pk_grid FROM Acct_Group_Master G INNER JOIN GTree T ON G.fk_Parentgrid = T.pk_grid
+                    )
+                    SELECT L.fk_grid AS gid, D.fk_ledgerid AS lid, L.LedgerName AS lname,
+                           SUM(CASE WHEN V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE)) THEN {sign_expr} ELSE 0 END) AS cur_amt,
+                           SUM(CASE WHEN ? <> '' AND ? <> '' AND V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE)) THEN {sign_expr} ELSE 0 END) AS prev_amt
+                    FROM Acct_Voucher_Details D
+                    INNER JOIN Acct_Voucher_Master V ON D.fk_voucherid = V.pk_voucherid
+                    INNER JOIN Acct_Ledger_Master L ON D.fk_ledgerid = L.pk_lid
+                    INNER JOIN GTree T ON L.fk_grid = T.pk_grid
+                    {w_common} AND V.voucherDate >= CAST(? AS DATE) AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))
+                    GROUP BY L.fk_grid, D.fk_ledgerid, L.LedgerName
+                """, [root_gid, fy_start, cur_as_on, prev_start or '', prev_end or '', prev_start or '1900-01-01', prev_end or '1900-01-01'] + p_common + [min_dt, max_dt])
+
+                direct_grp_cur, direct_grp_prev = {}, {}
+                led_by_grp = {}
+                for br in bal_rows:
+                    g = br['gid']
+                    cv, pv = float(br['cur_amt'] or 0), float(br['prev_amt'] or 0)
+                    direct_grp_cur[g] = direct_grp_cur.get(g, 0.0) + cv
+                    direct_grp_prev[g] = direct_grp_prev.get(g, 0.0) + pv
+                    if abs(cv) >= 0.005 or abs(pv) >= 0.005:
+                        led_by_grp.setdefault(g, []).append((br['lname'].strip(), cv, pv))
+
+                children_map = {}
+                for n in nodes:
+                    if n['lvl'] > 0:
+                        children_map.setdefault(n['fk_Parentgrid'], []).append(n['pk_grid'])
+
+                sub_cur, sub_prev = {}, {}
+                for n in sorted(nodes, key=lambda x: -x['lvl']):
+                    g = n['pk_grid']
+                    c_sum = direct_grp_cur.get(g, 0.0)
+                    p_sum = direct_grp_prev.get(g, 0.0)
+                    for ch in children_map.get(g, []):
+                        c_sum += sub_cur.get(ch, 0.0)
+                        p_sum += sub_prev.get(ch, 0.0)
+                    sub_cur[g] = c_sum
+                    sub_prev[g] = p_sum
+
+                out = []
+                sno = 0
+                child_nodes = [n for n in nodes if n['lvl'] > 0]
+                if not child_nodes:
+                    # Single-group schedules (e.g. Schedule 15, Schedule 16, Schedule 19): list every ledger under root group with 0.00
+                    root_ledgers = DB.fetch_all("SELECT pk_lid, LedgerName FROM Acct_Ledger_Master WHERE fk_grid = ? ORDER BY LedgerName ASC", [root_gid])
+                    bal_by_lid = {br['lid']: (float(br['cur_amt'] or 0), float(br['prev_amt'] or 0)) for br in bal_rows}
+                    for rl in root_ledgers:
+                        sno += 1
+                        cv, pv = bal_by_lid.get(rl['pk_lid'], (0.0, 0.0))
+                        out.append([sno, rl['LedgerName'].strip(), f"{cv:,.2f}", f"{pv:,.2f}"])
+                    if not out:
+                        root_nm = nodes[0]['GroupName'].strip() if nodes else f'Schedule {sch_num}'
+                        out.append([1, root_nm, f"{sub_cur.get(root_gid, 0.0):,.2f}", f"{sub_prev.get(root_gid, 0.0):,.2f}"])
+                    return out, sub_cur.get(root_gid, 0.0), sub_prev.get(root_gid, 0.0)
+
+                # If root itself has direct non-zero ledgers (e.g., Schedule 7 Net Payable), display them first
+                if root_gid in led_by_grp:
+                    for lname, cv, pv in sorted(led_by_grp[root_gid]):
+                        sno += 1
+                        out.append([sno, lname, f"{cv:,.2f}", f"{pv:,.2f}"])
+
+                for n in child_nodes:
+                    g = n['pk_grid']
+                    prefix = ('\u00a0\u00a0\u00a0\u00a0' * (n['lvl'] - 1)) + ('- ' if n['lvl'] > 1 else '')
+                    cv, pv = sub_cur.get(g, 0.0), sub_prev.get(g, 0.0)
+                    if n['lvl'] == 1:
+                        sno += 1
+                        row_sno = sno
+                    else:
+                        row_sno = ''
+                    out.append([row_sno, f"{prefix}{n['GroupName'].strip()}", f"{cv:,.2f}", f"{pv:,.2f}"])
+                    # Show non-zero ledger breakdown under leaf sub-groups (e.g. Schedule 22 -> Salary -> Pay, DA; Schedule 7 -> Duties & Taxes -> GPF, IT, NPS)
+                    if g in led_by_grp and len(led_by_grp[g]) <= 25:
+                        lprefix = '\u00a0\u00a0\u00a0\u00a0' * n['lvl'] + '• '
+                        for lname, lcv, lpv in sorted(led_by_grp[g]):
+                            out.append(['', f"{lprefix}{lname}", f"{lcv:,.2f}", f"{lpv:,.2f}"])
+
+                return out, sub_cur.get(root_gid, 0.0), sub_prev.get(root_gid, 0.0)
+
+            headers = ['S.No.', 'Particulars', 'Current Year (Rs.)', 'Previous Year (Rs.)']
+
+            # Schedule 1: Standard CCS HAU Non-Profit Corpus / Capital Fund lines (always rendered with 0.00)
+            if sch_num == '1':
+                _, c_add, p_add = _build_tree_rows(grid)
+                data = [
+                    [1, 'Balance as at the beginning of the year', '0.00', '0.00'],
+                    [2, 'Add: Contributions towards Corpus/Capital Fund', f"{c_add:,.2f}", f"{p_add:,.2f}"],
+                    [3, 'Add/(Deduct): Balance of net income/(expenditure) transferred from the Income and Expenditure Account', '0.00', '0.00'],
+                    ['', 'BALANCE AS AT THE YEAR-END', f"{c_add:,.2f}", f"{p_add:,.2f}"],
+                ]
+                return headers, data
+
+            # Schedule 11: Combines Section A (Current Assets, grid=4) + Section B (Loans, Advances & Other Assets, grid=19)
+            if sch_num == '11':
+                rows_a, ca, pa = _build_tree_rows(grid)
+                rows_b, cb, pb = _build_tree_rows(19)
+                data = [['', 'A. CURRENT ASSETS', '', '']]
+                data.extend(rows_a)
+                data.append(['', 'TOTAL (A)', f"{ca:,.2f}", f"{pa:,.2f}"])
+                data.append(['', 'B. LOANS, ADVANCES AND OTHER ASSETS', '', ''])
+                data.extend(rows_b)
+                data.append(['', 'TOTAL (B)', f"{cb:,.2f}", f"{pb:,.2f}"])
+                data.append(['', 'TOTAL (A + B)', f"{ca + cb:,.2f}", f"{pa + pb:,.2f}"])
+                return headers, data
+
+            # All other Schedules (2, 3, 4, 5, 6, 7, 9, 10, 12-23)
+            sch_rows, tot_c, tot_p = _build_tree_rows(grid)
+            data = sch_rows + [['', 'TOTAL', f"{tot_c:,.2f}", f"{tot_p:,.2f}"]]
+            return headers, data
+
+        # 5A. Month Wise Expense Report (Exact Live 16-Col Apr..Mar Pivot on Acct_Bill_Master.GrossBillAmount)
+        if slug == 'month_wise_expense':
+            fy_row = DB.fetch_one("SELECT date1, date2 FROM SAL_Financial_Year WHERE pk_finid = ?", [fin_id]) if fin_id else None
+            y1 = str(fy_row['date1'].year)[2:] if (fy_row and fy_row.get('date1')) else '26'
+            y2 = str(fy_row['date2'].year)[2:] if (fy_row and fy_row.get('date2')) else '27'
+            crit = (filters.get('report_criteria') or 'SUB').strip().upper()
+            where, p = "WHERE ISNULL(B.IsReject, 0) = 0", []
+            if crit == 'ACC':
+                where += " AND ISNULL(B.IsSenttoAcc, 0) = 1"
+            elif crit == 'POST':
+                where += " AND EXISTS (SELECT 1 FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Voucher_Master V ON VB.fk_voucherid = V.pk_voucherid WHERE VB.fk_billid = B.Pk_BillId AND ISNULL(V.IsCancel, 0) = 0)"
+            elif crit == 'CHQ':
+                where += " AND EXISTS (SELECT 1 FROM Acct_Voucher_BillDetail VB INNER JOIN Acct_Voucher_Master V ON VB.fk_voucherid = V.pk_voucherid INNER JOIN Acct_Voucher_PaymentDetail P ON P.fk_voucherid = V.pk_voucherid WHERE VB.fk_billid = B.Pk_BillId AND ISNULL(V.IsCancel, 0) = 0 AND ISNULL(P.Instno, '') <> '')"
+            else:
+                where += " AND ISNULL(B.IsBillSubmit, 0) = 1"
+            if fin_id: where += " AND B.Fk_FinId = ?"; p.append(fin_id)
+            if ddo_id: where += " AND B.Fk_ddoId = ?"; p.append(ddo_id)
+            if fund_id: where += " AND B.Fk_FundId = ?"; p.append(fund_id)
+            if anc_id: where += " AND B.Fk_Anc = ?"; p.append(anc_id)
+            if sector_id: where += " AND B.Fk_SectorId = ?"; p.append(sector_id)
+            rows = DB.fetch_all(f"""
+                SELECT ISNULL(D.Description, B.Fk_ddoId) AS ddo_name,
+                       ISNULL(S.Description, '-') AS sec_name,
+                       ISNULL(H.Headcode, '') AS scheme_code,
+                       MONTH(B.BillDate) AS mn,
+                       SUM(ISNULL(B.GrossBillAmount, ISNULL(B.BillAmount, 0))) AS amt
+                FROM Acct_Bill_Master B
+                LEFT JOIN DDO_Mst D ON B.Fk_ddoId = D.pk_ddoid
+                LEFT JOIN BMS_Sector_Mst S ON B.Fk_SectorId = S.Pk_SectorId
+                LEFT JOIN Acct_HeadCode H ON B.Fk_Anc = H.pk_anc
+                {where}
+                GROUP BY D.Description, B.Fk_ddoId, S.Description, H.Headcode, MONTH(B.BillDate)
+                ORDER BY ddo_name, scheme_code
+            """, p)
+            fy_months = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]
+            m_labels = [f'Apr-{y1}', f'May-{y1}', f'Jun-{y1}', f'Jul-{y1}', f'Aug-{y1}', f'Sep-{y1}', f'Oct-{y1}', f'Nov-{y1}', f'Dec-{y1}', f'Jan-{y2}', f'Feb-{y2}', f'Mar-{y2}']
+            grouped = {}
+            for r in rows:
+                key = (f"{r['ddo_name']} ({r['sec_name']})", r['scheme_code'])
+                bucket = grouped.setdefault(key, {m: 0.0 for m in fy_months})
+                mn = int(r['mn'] or 0)
+                if mn in bucket:
+                    bucket[mn] += float(r['amt'] or 0)
+            headers = ['Sr.No.', 'Department', 'Scheme'] + m_labels + ['Total']
+            data = []
+            col_tots = [0.0] * 13
+            for (dept_lbl, sch_cd), mp in sorted(grouped.items()):
+                vals = [mp[m] for m in fy_months]
+                row_tot = sum(vals)
+                if suppress_zero and row_tot < 0.005:
+                    continue
+                for idx_c, v in enumerate(vals):
+                    col_tots[idx_c] += v
+                col_tots[12] += row_tot
+                data.append([len(data) + 1, dept_lbl, sch_cd] + [f"{v:,.2f}" for v in vals] + [f"{row_tot:,.2f}"])
+            if data:
+                data.append(['', 'Total', ''] + [f"{v:,.2f}" for v in col_tots])
+            return headers, data
+
+        # 5B. Month Wise Ledger Dr/Cr Report (Exact Live 4-Col Monthly Table + Opening Balance)
+        if slug == 'month_wise_ledger':
+            fy_row = DB.fetch_one("SELECT date1, date2 FROM SAL_Financial_Year WHERE pk_finid = ?", [fin_id]) if fin_id else None
+            fy_start_dmy = fy_row['date1'].strftime('%d/%m/%Y') if (fy_row and fy_row.get('date1')) else '01/04/2026'
             where, p = "WHERE ISNULL(V.IsCancel, 0) = 0", []
             if fin_id: where += " AND V.fk_finid = ?"; p.append(fin_id)
             if loc_id: where += " AND V.fk_locid = ?"; p.append(loc_id)
             if ddo_id: where += " AND V.fk_ddoid = ?"; p.append(ddo_id)
             if fund_id: where += " AND V.fk_fundid = ?"; p.append(fund_id)
             if anc_id: where += " AND V.fk_anc = ?"; p.append(anc_id)
-            if sector_id: where += " AND V.fk_sectorid = ?"; p.append(sector_id)
-            if as_on_dt: where += " AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))"; p.append(as_on_dt)
-            if grid:
-                where += " AND (G.pk_grid = ? OR G.fk_Parentgrid = ? OR G.fk_BaseGroupID = ?)"
-                p.extend([grid, grid, grid])
+            if ledger_id: where += " AND D.fk_ledgerid = ?"; p.append(ledger_id)
+            op_w, op_p = "WHERE 1=1", []
+            if fin_id: op_w += " AND fk_finid = ?"; op_p.append(fin_id)
+            if loc_id: op_w += " AND fk_locid = ?"; op_p.append(loc_id)
+            if anc_id: op_w += " AND fk_anc = ?"; op_p.append(anc_id)
+            if ledger_id: op_w += " AND fk_lid = ?"; op_p.append(ledger_id)
+            op_val = float(DB.fetch_scalar(f"SELECT SUM(ISNULL(opbaldr, 0) - ISNULL(opbalcr, 0)) FROM Acct_Opening_balance {op_w}", op_p) or 0)
             rows = DB.fetch_all(f"""
-                SELECT TOP 300 ISNULL(G.GroupName, '') AS group_name, L.LedgerName AS ledger_name,
+                SELECT YEAR(V.voucherDate) AS yr, MONTH(V.voucherDate) AS mn,
                        SUM(CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'DR' THEN ISNULL(D.Amount, 0) ELSE 0 END) AS dr_amt,
                        SUM(CASE WHEN UPPER(LTRIM(RTRIM(D.crdr))) = 'CR' THEN ISNULL(D.Amount, 0) ELSE 0 END) AS cr_amt
                 FROM Acct_Voucher_Details D
                 INNER JOIN Acct_Voucher_Master V ON D.fk_voucherid = V.pk_voucherid
-                INNER JOIN Acct_Ledger_Master L ON D.fk_ledgerid = L.pk_lid
-                INNER JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
-                {where} GROUP BY G.GroupName, L.LedgerName ORDER BY G.GroupName, L.LedgerName
+                {where}
+                GROUP BY YEAR(V.voucherDate), MONTH(V.voucherDate)
+                ORDER BY yr ASC, mn ASC
             """, p)
-            headers = ['S.No.', 'Sub-Group', 'Ledger Account', 'Debit (Rs.)', 'Credit (Rs.)', 'Net Schedule Amount (Rs.)']
-            data = [[i+1, r['group_name'], r['ledger_name'], f"{float(r['dr_amt'] or 0):,.2f}",
-                     f"{float(r['cr_amt'] or 0):,.2f}", f"{abs(float(r['dr_amt'] or 0) - float(r['cr_amt'] or 0)):,.2f}"] for i, r in enumerate(rows)]
+            m_names = {1:'January',2:'February',3:'March',4:'April',5:'May',6:'June',7:'July',8:'August',9:'September',10:'October',11:'November',12:'December'}
+            headers = ['S.No.', 'Month', 'Dr Amount (Rs.)', 'Cr Amount (Rs.)']
+            data = [['', f"Opening Balance As On {fy_start_dmy} ({abs(op_val):,.2f} {'Dr' if op_val >= 0 else 'Cr'})", '', '']]
+            t_dr, t_cr = 0.0, 0.0
+            for idx, r in enumerate(rows, 1):
+                dr, cr = float(r['dr_amt'] or 0), float(r['cr_amt'] or 0)
+                t_dr += dr; t_cr += cr
+                data.append([idx, f"{m_names.get(int(r['mn'] or 0), r['mn'])} {r['yr']}", f"{dr:,.2f}", f"{cr:,.2f}"])
+            data.append(['', 'Total', f"{t_dr:,.2f}", f"{t_cr:,.2f}"])
             return headers, data
 
-        # 5. Receipt Accounting Income Reports (6 reports) & Cash Receipt/Payment Income
+        # 5C. Receipt Accounting Income Reports (6 reports) & Cash Receipt/Payment Income
         if slug in ('month_wise_income', 'date_wise_income', 'dept_monthly_income', 'dept_yearly_income', 'security_report', 'monthwise_income_stmt', 'cash_rp_income'):
+            if slug == 'dept_yearly_income':
+                where, p = "WHERE ISNULL(M.Is_Reject, 0) = 0 AND ISNULL(M.IsApproved, 0) = 1", []
+                if fin_id: where += " AND M.fk_finId = ?"; p.append(fin_id)
+                if ddo_id: where += " AND M.fk_ddoId = ?"; p.append(ddo_id)
+                if fund_id: where += " AND M.Fk_FundTypeId = ?"; p.append(fund_id)
+                if anc_id: where += " AND M.Fk_anc = ?"; p.append(anc_id)
+                rows = DB.fetch_all(f"""
+                    SELECT MONTH(M.ExcelDate) AS mn, SUM(ISNULL(C.GrossAmt, ISNULL(C.Amount, 0))) AS amt
+                    FROM Acct_DDOIncomeLedgerExcel_Mst M
+                    LEFT JOIN Acct_DDOIncomeLedgerExcel_Tran T ON T.Fk_ExcelId = M.Pk_Id
+                    LEFT JOIN Acct_DDOIncomeLedgerExcelChequeDetail_Tran C ON C.Fk_DDOIncomeLedgerExcelLedgerId = T.Pk_Id
+                    {where} GROUP BY MONTH(M.ExcelDate)
+                """, p)
+                mp = {int(r['mn'] or 0): float(r['amt'] or 0) for r in rows}
+                fy_m = [(4,'April'),(5,'May'),(6,'June'),(7,'July'),(8,'August'),(9,'September'),(10,'October'),(11,'November'),(12,'December'),(1,'January'),(2,'February'),(3,'March')]
+                headers = ['S.No.', 'Month', 'Income (Rs.)']
+                data, tot_inc = [], 0.0
+                for i, (mnum, mnm) in enumerate(fy_m, 1):
+                    v = mp.get(mnum, 0.0)
+                    tot_inc += v
+                    data.append([i, mnm, f"{v:,.2f}"])
+                data.append(['', 'Total', f"{tot_inc:,.2f}"])
+                return headers, data
+
+            if slug == 'monthwise_income_stmt':
+                where, p = "WHERE ISNULL(M.Is_Reject, 0) = 0 AND ISNULL(M.IsApproved, 0) = 1 AND ISNULL(M.fk_voucherid, '') <> ''", []
+                if from_dt: where += " AND M.ExcelDate >= CAST(? AS DATE)"; p.append(from_dt)
+                if to_dt: where += " AND M.ExcelDate <= CAST(? AS DATE)"; p.append(to_dt)
+                if fund_id: where += " AND M.Fk_FundTypeId = ?"; p.append(fund_id)
+                rows = DB.fetch_all(f"""
+                    SELECT CONVERT(VARCHAR(10), M.ExcelDate, 103) AS dt, M.ExcelDate AS raw_dt,
+                           ISNULL(H.Headcode, '') + ' ' + ISNULL(F.fundtype, '') + ' ' + ISNULL(D.Description, M.fk_ddoId) AS sch_dept,
+                           SUM(CASE WHEN M.fk_feeId = 8 OR LOWER(ISNULL(FT.FeeType, '')) LIKE '%security%' THEN ISNULL(C.GrossAmt, ISNULL(C.Amount, 0)) ELSE 0 END) AS sec_amt,
+                           SUM(CASE WHEN NOT (M.fk_feeId = 8 OR LOWER(ISNULL(FT.FeeType, '')) LIKE '%security%') THEN ISNULL(C.GrossAmt, ISNULL(C.Amount, 0)) ELSE 0 END) AS inc_amt
+                    FROM Acct_DDOIncomeLedgerExcel_Mst M
+                    INNER JOIN Acct_DDOIncomeLedgerExcel_Tran T ON T.Fk_ExcelId = M.Pk_Id
+                    INNER JOIN Acct_DDOIncomeLedgerExcelChequeDetail_Tran C ON C.Fk_DDOIncomeLedgerExcelLedgerId = T.Pk_Id
+                    LEFT JOIN DDO_Mst D ON M.fk_ddoId = D.pk_ddoid
+                    LEFT JOIN Acct_FeeType_Mst FT ON M.fk_feeId = FT.Pk_FeeId
+                    LEFT JOIN fundtype_master F ON M.Fk_FundTypeId = F.pk_fundid
+                    LEFT JOIN Acct_HeadCode H ON M.Fk_anc = H.pk_anc
+                    {where}
+                    GROUP BY M.ExcelDate, H.Headcode, F.fundtype, D.Description, M.fk_ddoId
+                    ORDER BY M.ExcelDate ASC, sch_dept ASC
+                """, p)
+                headers = ['S.No.', 'Date', 'Scheme / Department', 'Income (Rs.)', 'Security (Rs.)', 'Total (Rs.)', 'Deposit in Bank (Rs.)']
+                data, g_inc, g_sec = [], 0.0, 0.0
+                for idx, r in enumerate(rows, 1):
+                    iv, sv = float(r['inc_amt'] or 0), float(r['sec_amt'] or 0)
+                    tot_v = iv + sv
+                    g_inc += iv; g_sec += sv
+                    data.append([idx, r['dt'], r['sch_dept'], f"{iv:,.2f}", f"{sv:,.2f}", f"{tot_v:,.2f}", f"{tot_v:,.2f}"])
+                if data:
+                    data.append(['', 'Total', '', f"{g_inc:,.2f}", f"{g_sec:,.2f}", f"{g_inc + g_sec:,.2f}", f"{g_inc + g_sec:,.2f}"])
+                return headers, data
+
+            if slug == 'date_wise_income':
+                where, p = "WHERE ISNULL(M.Is_Reject, 0) = 0 AND ISNULL(M.IsApproved, 0) = 1", []
+                if from_dt: where += " AND M.ExcelDate >= CAST(? AS DATE)"; p.append(from_dt)
+                if to_dt: where += " AND M.ExcelDate <= CAST(? AS DATE)"; p.append(to_dt)
+                if fund_id: where += " AND M.Fk_FundTypeId = ?"; p.append(fund_id)
+                if anc_id: where += " AND M.Fk_anc = ?"; p.append(anc_id)
+                if ddo_id: where += " AND M.fk_ddoId = ?"; p.append(ddo_id)
+                rows = DB.fetch_all(f"""
+                    SELECT CONVERT(VARCHAR(10), M.ExcelDate, 103) AS dt, M.ExcelDate AS raw_dt,
+                           ISNULL(H.Headcode, '') + ' ' + ISNULL(H.HeadDescription, '') AS scheme_name,
+                           SUM(ISNULL(C.GrossAmt, ISNULL(C.Amount, 0))) AS amt
+                    FROM Acct_DDOIncomeLedgerExcel_Mst M
+                    INNER JOIN Acct_DDOIncomeLedgerExcel_Tran T ON T.Fk_ExcelId = M.Pk_Id
+                    INNER JOIN Acct_DDOIncomeLedgerExcelChequeDetail_Tran C ON C.Fk_DDOIncomeLedgerExcelLedgerId = T.Pk_Id
+                    LEFT JOIN Acct_HeadCode H ON M.Fk_anc = H.pk_anc
+                    {where}
+                    GROUP BY M.ExcelDate, H.Headcode, H.HeadDescription
+                    ORDER BY M.ExcelDate ASC, scheme_name ASC
+                """, p)
+                headers = ['Sr.No.', 'Date', 'Scheme', 'Total (Rs.)']
+                data, gt = [], 0.0
+                for r in rows:
+                    v = float(r['amt'] or 0)
+                    if suppress_zero and v < 0.005:
+                        continue
+                    gt += v
+                    data.append([len(data)+1, r['dt'], r['scheme_name'], f"{v:,.2f}"])
+                if data:
+                    data.append(['', 'Total', '', f"{gt:,.2f}"])
+                return headers, data
+
             where, p = "WHERE ISNULL(M.Is_Reject, 0) = 0", []
-            if slug in ('month_wise_income', 'dept_monthly_income', 'dept_yearly_income'):
+            if slug in ('month_wise_income', 'dept_monthly_income'):
                 where += " AND ISNULL(M.IsApproved, 0) = 1"
                 if fin_id: where += " AND M.fk_finId = ?"; p.append(fin_id)
             else:
@@ -2194,10 +3212,10 @@ class FinancialAccountsModel:
             data = [[i+1, r['ddo_name'], r['fund_type'], r['scheme_name'], r['authority'], r['letter_no'], r['dt'] or '-', f"{float(r['amount'] or 0):,.2f}", r['details']] for i, r in enumerate(rows)]
             return headers, data
 
-        # 7. Classified Abstract / Month Wise Expense / Cash RP Expense / Month Wise Ledger / Undrawn / Bank Statement Consolidate / NPS
+        # 7. Classified Abstract / Cash RP Expense / Undrawn / Bank Statement Consolidate / NPS
         where, p = "WHERE ISNULL(V.IsCancel, 0) = 0", []
         if fin_id: where += " AND V.fk_finid = ?"; p.append(fin_id)
-        if loc_id and slug not in ('classified_abstract', 'month_wise_expense'):
+        if loc_id and slug != 'classified_abstract':
             where += " AND V.fk_locid = ?"; p.append(loc_id)
         if ddo_id: where += " AND V.fk_ddoid = ?"; p.append(ddo_id)
         if sector_id: where += " AND V.fk_sectorid = ?"; p.append(sector_id)
@@ -2210,9 +3228,6 @@ class FinancialAccountsModel:
                 where += " AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))"; p.append(from_dt)
         if to_dt and date_mode == 'between' and slug in ('cash_rp_expense', 'monthly_undrawn'):
             where += " AND V.voucherDate < DATEADD(day, 1, CAST(? AS DATE))"; p.append(to_dt)
-        if ledger_id and slug == 'month_wise_ledger':
-            where += " AND EXISTS (SELECT 1 FROM Acct_Voucher_Details D WHERE D.fk_voucherid = V.pk_voucherid AND D.fk_ledgerid = ?)"
-            p.append(ledger_id)
         if slug == 'monthly_undrawn':
             where += " AND ISNULL(V.Approved, 0) = 0"
         rows = DB.fetch_all(f"""

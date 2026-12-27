@@ -241,7 +241,7 @@
       <div style="text-align:right; margin:6px 0; font-size:11px;">
         GridSize:
         <select class="dropdown" style="width:65px;" onchange="const u=new URL(location.href); u.searchParams.set('grid_size', this.value); u.searchParams.set('page','1'); location.href=u.toString();">
-          {% for gs in [10, 20, 50, 100] %}<option value="{{ gs }}" {% if grid_size == gs %}selected{% endif %}>{{ gs }}</option>{% endfor %}
+          {% for gs in [10, 15, 20, 25, 30, 35, 50] %}<option value="{{ gs }}" {% if grid_size == gs %}selected{% endif %}>{{ gs }}</option>{% endfor %}
         </select>
       </div>
       <div id="faEditBanner" style="display:none; background:#fff8e1; border:1px solid #ffe082; padding:6px 10px; margin-bottom:6px; font-size:11px;"><b>Editing selected record.</b> <a href="javascript:void(0)" onclick="cancelFaEdit()" style="color:#1565c0; font-weight:bold; margin-left:8px;">Show All Records</a></div>
@@ -352,7 +352,7 @@
       <table class="form-table" width="100%">
         <tr><td class="vtext" width="22%">DDO</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ ddo_name }}</option></select></td></tr>
         <tr><td class="vtext">Location</td><td class="colon">:</td><td><select class="dropdown w-250" disabled><option selected>{{ loc_name }}</option></select></td></tr>
-        <tr><td class="vtext">Current Financial Year</td><td class="colon">:</td><td><b>{{ fy.name }} ( Customized )</b></td></tr>
+        <tr><td class="vtext">Current Financial Year</td><td class="colon">:</td><td><b>{{ fy.name }} ( {{ 'Customized' if fy.is_customized else 'Default' }} )</b></td></tr>
         <tr>
           <td class="vtext">Change Financial Year To <span class="required">*</span></td><td class="colon">:</td>
           <td><select name="fin_id" class="dropdown w-250" required><option value="">--Select Change Financial Year To--</option>{% for f in fin_years %}<option value="{{ f.id }}">F.Y {{ f.name }}</option>{% endfor %}</select></td>
@@ -499,13 +499,22 @@
     {% elif slug == 'receipt_config' %}
     <form method="POST">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="ddo_id" id="rc_ddo" value="{{ default_ddo_id }}">
+      {% if not is_central_ddo %}<input type="hidden" name="ddo_id" id="rc_ddo" value="{{ default_ddo_id }}">{% endif %}
       <table class="form-table" width="100%">
         <tr>
           <td class="vtext" width="16%">DDO <span class="required">*</span></td><td class="colon">:</td>
-          <td width="34%"><select class="dropdown w-250" disabled>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></td>
+          <td width="34%">
+            {% if is_central_ddo %}
+            <select name="ddo_id" id="rc_ddo" class="dropdown w-250" required onchange="loadRcConfigMap()">
+              <option value="">-- Select DDO --</option>
+              {% for d in ddos %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+            </select>
+            {% else %}
+            <select class="dropdown w-250" disabled>{% for d in ddos %}<option value="{{ d.id }}" {% if d.id == default_ddo_id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+            {% endif %}
+          </td>
           <td class="vtext" width="16%">Fee Type <span class="required">*</span></td><td class="colon">:</td>
-          <td><select name="fee_id" id="rc_fee" class="dropdown w-200" required onchange="loadRcConfigMap()">{% for ft in fee_types %}<option value="{{ ft.id }}">{{ ft.name }}</option>{% endfor %}</select></td>
+          <td><select name="fee_id" id="rc_fee" class="dropdown w-200" required onchange="loadRcConfigMap()"><option value="">-- Select Fee Type --</option>{% for ft in fee_types %}<option value="{{ ft.id }}">{{ ft.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">Fund Type <span class="required">*</span></td><td class="colon">:</td>
@@ -542,10 +551,10 @@
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
       <div class="tablesubheading" style="margin-bottom:8px;"><span class="subheadingborderbottom">Salary Payment Mapping</span></div>
       <table class="form-table" width="100%">
-        {% for lbl in ['Pay','DA','GPF/NPS/CPF','Transfer Salary To Bank','Pay Salary through Cheque','Pay Salary through Cash','Net Payable','IT','Edu. Sur Charge'] %}
+        {% for sp in sal_payment_map %}
         <tr>
-          <td class="vtext" width="24%">{{ lbl }}</td><td class="colon">:</td>
-          <td><select class="dropdown w-350">{% for l in ledgers[:60] %}<option value="{{ l.id }}">{{ l.name }} (Under Group : {{ l.group_name }})</option>{% endfor %}</select></td>
+          <td class="vtext" width="24%">{{ sp.label }}</td><td class="colon">:</td>
+          <td style="color:#c62828; font-weight:bold; font-size:11.5px;">{{ sp.display }}</td>
         </tr>
         {% endfor %}
       </table>
@@ -619,7 +628,7 @@
         <tr><td colspan="2"></td><td colspan="4" style="padding-top:8px;"><button type="submit" class="button-common">SAVE</button> <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a></td></tr>
       </table>
     </form>
-    <div style="text-align:right; font-weight:bold; font-size:12px; margin-top:8px;">Total Amount : {{ rows|length }} records</div>
+    <div style="text-align:right; font-weight:bold; font-size:12px; margin-top:8px;">Total Amount : {{ '%.2f'|format(guc_total_amt or 0) }}</div>
     <div class="tablesubheading" style="margin-top:6px;"><span class="subheadingborderbottom">List of GUC Detail</span></div>
     <table class="table-grid-view" width="100%">
       <thead><tr class="header-style"><th>S.No.</th><th>DDO</th><th>Fund</th><th>Scheme</th><th>Authority</th><th>Letter No.</th><th>Date</th><th>Amount</th><th>Details</th></tr></thead>

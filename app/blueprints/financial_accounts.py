@@ -1,13 +1,13 @@
 import io
 import math
 from datetime import datetime
-from flask import Blueprint, render_template, request, jsonify, session, redirect, url_for, flash, make_response
-from openpyxl import Workbook
+from flask import Blueprint, current_app, render_template, request, jsonify, session, redirect, url_for, flash, make_response
 from app.db import DB
 from app.models import NavModel
 from app.models.financial_accounts import FinancialAccountsModel
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_date_iso, safe_excel_cell, safe_float, safe_int, safe_str
+from app.security import is_portal_admin, safe_date_iso, safe_excel_cell, safe_filename, safe_float, safe_int, safe_str
 from app.utils import get_pagination_range
 
 accounts_bp = Blueprint('accounts', __name__, template_folder='../templates/financial_accounts')
@@ -259,6 +259,7 @@ _FA_REPORT_CAPTIONS = {
     'schedule_16': 'Schedule 16 - Royalty / Publications',
     'schedule_17': 'Schedule 17 - Interest Earned',
     'schedule_18': 'Schedule 18 - Other Income',
+    'schedule_19': 'Schedule 19 - Increase / Decrease in Stock of Finished Goods',
     'schedule_20': 'Schedule 20 - Establishment Expenses',
     'schedule_21': 'Schedule 21 - Other Administrative Expenses',
     'schedule_22': 'Schedule 22 - Expenditure on Grants and Subsidies',
@@ -267,31 +268,40 @@ _FA_REPORT_CAPTIONS = {
 
 
 def _get_fa_page_rights(uid, loc_id, caption):
-    """Return {'view','add','update','delete'} for a Module 14 page at loc_id from UM_UserPageRights."""
+    """Return {'view','add','update','delete'} for a Module 14 page at loc_id from UM_UserPageRights (cached in auth_cache)."""
     if not uid:
         return {'view': False, 'add': False, 'update': False, 'delete': False}
     if is_portal_admin(uid) or NavModel._is_super_admin(uid):
         return {'view': True, 'add': True, 'update': True, 'delete': True}
     if not caption:
         return {'view': True, 'add': True, 'update': True, 'delete': True}
+    from app.cache import auth_cache, cached_call
+    uid_s, loc_s = str(uid), str(loc_id or '')
+
+    def _load_rights_map():
+        rows = DB.fetch_all("""
+            SELECT W.menucaption,
+                CASE WHEN ISNULL(UP.AllowView, 0) IN (1, '1', 'True') THEN 1 ELSE 0 END AS v,
+                CASE WHEN ISNULL(UP.AllowAdd, 0) IN (1, '1', 'True') THEN 1 ELSE 0 END AS a,
+                CASE WHEN ISNULL(UP.AllowUpdate, 0) IN (1, '1', 'True') THEN 1 ELSE 0 END AS u,
+                CASE WHEN ISNULL(UP.AllowDelete, 0) IN (1, '1', 'True') THEN 1 ELSE 0 END AS d
+            FROM UM_UserPageRights UP
+            INNER JOIN UM_UserModuleDetails UD ON UP.fk_usermoddetailId = UD.pk_usermoddetailId
+            INNER JOIN UM_WebPage_Mst W ON UP.fk_webpageId = W.pk_webpageId
+            WHERE UD.fk_userId = ? AND UD.fk_locid = ? AND W.fk_moduleId = 14
+              AND ISNULL(LTRIM(RTRIM(W.pagepath)), '') NOT IN ('', '#')
+        """, [uid_s, loc_s])
+        rmap = {}
+        for r in rows:
+            rcap = ' '.join((r.get('menucaption') or '').replace('\xa0', ' ').split()).lower()
+            cur = rmap.get(rcap)
+            if not cur or r['v'] > cur['v'] or r['a'] > cur['a']:
+                rmap[rcap] = r
+        return rmap
+
+    rights_map = cached_call(auth_cache, ('fa_page_rights_map', uid_s, loc_s), 300, _load_rights_map)
     norm_cap = ' '.join(caption.replace('\xa0', ' ').split()).lower()
-    rows = DB.fetch_all("""
-        SELECT W.menucaption,
-            CASE WHEN ISNULL(UP.AllowView, 0) IN (1, '1', 'True') THEN 1 ELSE 0 END AS v,
-            CASE WHEN ISNULL(UP.AllowAdd, 0) IN (1, '1', 'True') THEN 1 ELSE 0 END AS a,
-            CASE WHEN ISNULL(UP.AllowUpdate, 0) IN (1, '1', 'True') THEN 1 ELSE 0 END AS u,
-            CASE WHEN ISNULL(UP.AllowDelete, 0) IN (1, '1', 'True') THEN 1 ELSE 0 END AS d
-        FROM UM_UserPageRights UP
-        INNER JOIN UM_UserModuleDetails UD ON UP.fk_usermoddetailId = UD.pk_usermoddetailId
-        INNER JOIN UM_WebPage_Mst W ON UP.fk_webpageId = W.pk_webpageId
-        WHERE UD.fk_userId = ? AND UD.fk_locid = ? AND W.fk_moduleId = 14
-    """, [str(uid), str(loc_id or '')])
-    best = None
-    for r in rows:
-        rcap = ' '.join((r.get('menucaption') or '').replace('\xa0', ' ').split()).lower()
-        if rcap == norm_cap:
-            if not best or r['v'] > best['v'] or r['a'] > best['a']:
-                best = r
+    best = rights_map.get(norm_cap)
     if not best:
         return {'view': False, 'add': False, 'update': False, 'delete': False}
     return {'view': bool(best['v']), 'add': bool(best['a']), 'update': bool(best['u']), 'delete': bool(best['d'])}
@@ -329,19 +339,27 @@ def _paginate(page, per_page, total):
     )
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+def _export_excel(filename, headers, rows, title='FINANCIAL ACCOUNTS REPORT', subtitle=''):
+    clean_headers = [safe_excel_cell(h) for h in headers]
+    clean_rows = [[safe_excel_cell(v) for v in r] for r in rows]
+    xlsx_bytes = build_styled_excel_bytes(
+        headers=clean_headers,
+        rows=clean_rows,
+        title=title or 'FINANCIAL ACCOUNTS REPORT',
+        subtitle=subtitle or '',
+        sheet_name='Report',
+    )
+    resp = make_response(xlsx_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{safe_filename(filename, "report.xlsx")}"'
     return resp
+
+
+def _is_central_accounts_office(uid, loc_id):
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return True
+    default_ddo_id, _ = FinancialAccountsModel.get_default_ddo_for_location(loc_id)
+    return default_ddo_id == 'VC-37'
 
 
 # ------------------------------------------------------------------
@@ -352,10 +370,19 @@ def dashboard():
     uid = session.get('user_id')
     fin_years = FinancialAccountsModel.get_fin_years()
     selected_fin_id = (request.args.get('fin_id') or '').strip() or FinancialAccountsModel.get_default_dashboard_fin_id()
-    locations = FinancialAccountsModel.get_locations()
-    default_loc_id = session.get('selected_loc') or (DB.fetch_scalar("SELECT TOP 1 pk_locid FROM Location_Mst WHERE locname LIKE '%Comptroller%'") or '')
+    default_loc_id = _resolve_active_loc_id() or (DB.fetch_scalar("SELECT TOP 1 pk_locid FROM Location_Mst WHERE locname LIKE '%Comptroller%'") or '')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        locations = FinancialAccountsModel.get_locations()
+    else:
+        locations = DB.fetch_all("""
+            SELECT DISTINCT L.pk_locid AS id, L.locname AS name
+            FROM UM_UserModuleDetails UD
+            INNER JOIN Location_Mst L ON UD.fk_locid = L.pk_locid
+            WHERE UD.fk_userId = ? AND UD.fk_moduleId = 14 AND ISNULL(L.locname, '') <> ''
+            ORDER BY L.locname
+        """, [str(uid)]) or [l for l in FinancialAccountsModel.get_locations() if str(l['id']) == str(default_loc_id)]
     chart_data = FinancialAccountsModel.get_dashboard_voucher_stats(selected_fin_id, default_loc_id)
-    if not chart_data['categories']:
+    if not chart_data['categories'] and _is_central_accounts_office(uid, default_loc_id):
         chart_data = FinancialAccountsModel.get_dashboard_voucher_stats(selected_fin_id, '')
     return render_template(
         'financial_accounts/dashboard.html',
@@ -367,9 +394,21 @@ def dashboard():
 
 @accounts_bp.route('/api/dashboard_stats')
 def api_dashboard_stats():
+    uid = session.get('user_id')
+    active_loc = _resolve_active_loc_id()
+    req_loc = (request.args.get('loc_id') or '').strip()
+    if not (is_portal_admin(uid) or NavModel._is_super_admin(uid)):
+        allowed_locs = {
+            str(r['fk_locid'])
+            for r in DB.fetch_all("SELECT DISTINCT fk_locid FROM UM_UserModuleDetails WHERE fk_userId = ? AND fk_moduleId = 14", [str(uid)])
+        }
+        if req_loc and req_loc not in allowed_locs:
+            req_loc = active_loc
+        elif not req_loc and not _is_central_accounts_office(uid, active_loc):
+            req_loc = active_loc
     return jsonify(FinancialAccountsModel.get_dashboard_voucher_stats(
         fin_id=request.args.get('fin_id', ''),
-        loc_id=request.args.get('loc_id', ''),
+        loc_id=req_loc,
     ))
 
 
@@ -553,8 +592,9 @@ def master_page(slug):
                 else:
                     session[f'auto_approve_vt_{vt_v}'] = (auto_v == 'Yes')
                     ok, msg = True, 'Voucher Approval Configuration saved successfully.'
-        except Exception as ex:
-            ok, msg = False, f'Error: {ex}'
+        except Exception:
+            current_app.logger.exception('Financial Accounts master_page error for slug=%s', slug)
+            ok, msg = False, 'Unable to save record. Please verify the entered values and try again.'
         flash(msg, 'success' if ok else 'danger')
         return redirect(url_for('accounts.master_page', slug=slug, **request.args.to_dict()))
 
@@ -627,7 +667,7 @@ def master_page(slug):
         total = len(rows)
         ctx.update(voucher_types=FinancialAccountsModel.get_voucher_types())
     elif slug == 'change_fin_year':
-        loc_name = DB.fetch_scalar("SELECT locname FROM Location_Mst WHERE pk_locid = ?", [loc_id]) or 'Comptroller, Hisar'
+        loc_name = FinancialAccountsModel.get_location_name(loc_id)
         ctx.update(fin_years=[f for f in FinancialAccountsModel.get_fin_years() if f['id'] != fy['id']],
                    ddo_name=ddo_name, loc_name=loc_name)
     elif slug == 'schedule_master':
@@ -641,10 +681,11 @@ def master_page(slug):
             FROM Acct_Ledger_Master L
             INNER JOIN Acct_Group_Master G ON L.fk_grid = G.pk_grid
             WHERE UPPER(LTRIM(RTRIM(ISNULL(G.GroupNature, '')))) LIKE 'I%'
-            ORDER BY G.GroupName ASC, L.LedgerName ASC
+            ORDER BY G.pk_grid DESC, L.LedgerName ASC
         """); total = len(rows)
         per_page = max(200, total)
         ctx.update(ddos=FinancialAccountsModel.get_ddos(loc_id=loc_id, location_scoped=True), default_ddo_id=default_ddo_id,
+                   is_central_ddo=(default_ddo_id == 'VC-37'),
                    depts=FinancialAccountsModel.get_departments(loc_id=loc_id, ddo_id=default_ddo_id),
                    fee_types=FinancialAccountsModel.get_fee_types(), fund_types=FinancialAccountsModel.get_fund_types(),
                    schemes=[])
@@ -665,7 +706,7 @@ def master_page(slug):
             LEFT JOIN Acct_VoucherType_Master VT ON M.fk_vtid = VT.pk_vtid
             LEFT JOIN Acct_Ledger_Master L ON M.fk_lid = L.pk_lid
             {bp_where}
-            ORDER BY M.Pk_mappid ASC
+            ORDER BY M.fk_billtypeid ASC, M.Pk_mappid ASC
         """, bp_params); total = len(rows)
         per_page = max(100, total)
         ctx.update(ddos=FinancialAccountsModel.get_ddos(loc_id=loc_id, location_scoped=True), default_ddo_id=default_ddo_id,
@@ -700,30 +741,45 @@ def master_page(slug):
             SELECT T.pk_trid AS id,
                    CASE WHEN UPPER(ISNULL(H.headtype,'')) = 'E' THEN 'Earnings' ELSE 'Deductions' END AS head_type,
                    ISNULL(H.description, CAST(T.fk_headid AS VARCHAR(20))) AS head_name,
-                   CASE WHEN ISNULL(T.deftype,'') = 'C' THEN 'Consolidate' ELSE ISNULL(T.deftype, 'Consolidate') END AS maint_type,
-                   ISNULL(G.GroupName, '-') AS group_name,
+                   CASE WHEN LTRIM(RTRIM(ISNULL(T.deftype,''))) = 'C' THEN 'Consolidate' ELSE ISNULL(LTRIM(RTRIM(T.deftype)), 'Consolidate') END AS maint_type,
+                   ISNULL(LG.GroupName, ISNULL(TG.GroupName, '-')) AS group_name,
                    ISNULL(L.LedgerName, T.fk_lid) AS ledger_name,
                    ISNULL(T.headorder, 0) AS ord
             FROM Acct_Salary_Head_Define_Trn T
             LEFT JOIN SAL_Head_Mst H ON T.fk_headid = H.pk_headid
             LEFT JOIN Acct_Ledger_Master L ON T.fk_lid = L.pk_lid
-            LEFT JOIN Acct_Group_Master G ON T.fk_grid = G.pk_grid
-            ORDER BY T.headorder, T.pk_trid
+            LEFT JOIN Acct_Group_Master LG ON L.fk_grid = LG.pk_grid
+            LEFT JOIN Acct_Group_Master TG ON T.fk_grid = TG.pk_grid
+            ORDER BY T.pk_trid ASC
         """); total = len(rows)
         per_page = max(200, total)
-        ctx.update(ledgers=FinancialAccountsModel.get_ledgers(limit=300),
+        ctx.update(sal_payment_map=FinancialAccountsModel.get_salary_payment_mapping(loc_id),
+                   ledgers=FinancialAccountsModel.get_ledgers(limit=300),
                    groups=FinancialAccountsModel.get_groups(),
                    sal_heads=DB.fetch_all("SELECT pk_headid AS id, description AS name FROM SAL_Head_Mst ORDER BY description"))
     elif slug == 'manage_guc':
-        guc_f = {'fin_id': request.args.get('fin_id', '')}
-        if default_ddo_id != 'VC-37':
-            guc_f['ddo_id'] = default_ddo_id
-        _, guc_data = FinancialAccountsModel.get_report_data('guc_report', guc_f)
-        rows = guc_data; total = len(rows)
+        sel_fin = (request.args.get('fin_id') or '').strip()
+        sel_fund = (request.args.get('fund_id') or '').strip()
+        sel_anc = (request.args.get('anc_id') or '').strip()
+        guc_total_amt = 0.0
+        if sel_fund and sel_anc:
+            guc_f = {'fin_id': sel_fin or fy['id'], 'fund_id': sel_fund, 'anc_id': sel_anc}
+            if default_ddo_id != 'VC-37':
+                guc_f['ddo_id'] = default_ddo_id
+            _, guc_data = FinancialAccountsModel.get_report_data('guc_report', guc_f)
+            rows = guc_data; total = len(rows)
+            for gr in rows:
+                try:
+                    guc_total_amt += float(str(gr[7]).replace(',', ''))
+                except Exception:
+                    pass
+        else:
+            rows, total = [], 0
         ctx.update(fin_years=FinancialAccountsModel.get_fin_years(),
                    ddos=FinancialAccountsModel.get_ddos(loc_id=loc_id, location_scoped=True),
-                   default_ddo_id=default_ddo_id,
-                   fund_types=FinancialAccountsModel.get_fund_types(), schemes=[],
+                   default_ddo_id=default_ddo_id, guc_total_amt=guc_total_amt,
+                   fund_types=FinancialAccountsModel.get_fund_types(),
+                   schemes=FinancialAccountsModel.get_schemes(sel_fund) if sel_fund else [],
                    today_dmy=datetime.now().strftime('%d/%m/%Y'))
 
     pagination, page_range = _paginate(page, per_page, total)
@@ -769,17 +825,23 @@ def voucher_page(slug):
             flash(msg, 'success' if ok else 'danger')
         elif mode in ('approve', 'unapprove', 'cancel'):
             vids = request.form.getlist('voucher_ids')
+            single_vid = safe_str(request.form.get('single_voucher_id'), 25)
+            if single_vid and single_vid not in vids:
+                vids.append(single_vid)
             ok, cat, msg = FinancialAccountsModel.voucher_action(vids, mode, request.form.get('reason', ''))
             flash(msg, cat)
         elif mode == 'fixed_asset':
             ok, msg = FinancialAccountsModel.save_fixed_asset_entry(request.form, loc_id)
             flash(msg, 'success' if ok else 'danger')
-        return redirect(url_for('accounts.voucher_page', slug=slug, **request.args.to_dict()))
+        redir_args = {k: v for k, v in request.args.to_dict().items() if k != 'view_id'}
+        return redirect(url_for('accounts.voucher_page', slug=slug, **redir_args))
 
     page = max(1, safe_int(request.args.get('page'), 1))
     grid_size = safe_int(request.args.get('grid_size'), 5 if mode == 'entry' else 25, 5, 100)
     searched = request.args.get('searched') == '1'
-    default_status = {'approve': 'P', 'unapprove': 'A', 'cancel': ''}.get(mode, '')
+    today_dmy = datetime.now().strftime('%d/%m/%Y')
+    default_status = {'approve': 'P', 'unapprove': 'A', 'cancel': 'CANCELLABLE'}.get(mode, '')
+    default_to_dt = today_dmy if mode == 'approve' else fy.get('end_dmy', '31/03/2027')
     filters = {
         'fin_id': request.args.get('fin_id', fy['id']),
         'loc_id': loc_id,
@@ -791,54 +853,68 @@ def voucher_page(slug):
         'manual_vno': request.args.get('manual_vno', ''),
         'amount': request.args.get('amount', ''),
         'inst_no': request.args.get('inst_no', ''),
+        'bill_no': request.args.get('bill_no', ''),
+        'manual_bill_no': request.args.get('manual_bill_no', ''),
+        'bill_gross': request.args.get('bill_gross', ''),
+        'bill_net': request.args.get('bill_net', ''),
+        'warrant_no': request.args.get('warrant_no', ''),
         'from_date': request.args.get('from_date', fy.get('start_dmy', '01/04/2026')),
-        'to_date': request.args.get('to_date', fy.get('end_dmy', '31/03/2027')),
+        'to_date': request.args.get('to_date', default_to_dt),
         'status': request.args.get('status', default_status),
     }
 
     rows, total = [], 0
     auto_vno = ''
+    view_detail = None
+    sort_dir = 'ASC' if mode in ('unapprove', 'cancel') else 'DESC'
     if mode == 'entry':
         auto_vno = FinancialAccountsModel.get_next_voucher_no(vtid, fy['id'], loc_id=loc_id, ddo_id=default_ddo_id)
         if searched:
-            rows, total = FinancialAccountsModel.get_vouchers(filters, vtid=vtid, page=page, per_page=grid_size)
+            rows, total = FinancialAccountsModel.get_vouchers(filters, vtid=vtid, page=page, per_page=grid_size, sort_dir='DESC')
     elif mode == 'fixed_asset':
         rows = FinancialAccountsModel.get_fixed_assets(request.args.get('fin_id', ''), loc_id=loc_id); total = len(rows)
-    elif mode in ('approve', 'unapprove') or searched:
-        q_filters = dict(filters)
-        if not searched:
-            q_filters['from_date'] = ''
-            q_filters['to_date'] = ''
-        rows, total = FinancialAccountsModel.get_vouchers(q_filters, vtid=vtid, page=page, per_page=grid_size)
+    elif mode == 'approve' or searched:
+        # Live parity: ONLY Voucher Approval auto-loads on open; UnApproval & Cancellation wait for SEARCH!
+        rows, total = FinancialAccountsModel.get_vouchers(filters, vtid=vtid, page=page, per_page=grid_size, sort_dir=sort_dir)
+        req_vid = safe_str(request.args.get('view_id'), 25)
+        if req_vid:
+            vd = FinancialAccountsModel.get_voucher_detail(req_vid)
+            if vd and (_is_central_accounts_office(uid, loc_id) or str(vd['mst'].get('fk_locid') or '') == str(loc_id)):
+                view_detail = vd
 
     pagination, page_range = _paginate(page, grid_size, total)
-    all_groups = FinancialAccountsModel.get_groups()
-    if slug == 'contra':
-        v_groups = [g for g in all_groups if (g.get('group_type') or '').strip() in ('B', 'C') or g.get('name') in ('Cash In Hand', 'Cash at Bank')]
-    elif slug in ('payment', 'journal'):
-        v_groups = [g for g in all_groups if (g.get('group_type') or '').strip() not in ('B', 'C')]
+    if mode == 'entry':
+        all_groups = FinancialAccountsModel.get_groups()
+        if slug == 'contra':
+            v_groups = [g for g in all_groups if (g.get('group_type') or '').strip() in ('B', 'C') or g.get('name') in ('Cash In Hand', 'Cash at Bank')]
+        elif slug in ('payment', 'journal'):
+            v_groups = [g for g in all_groups if (g.get('group_type') or '').strip() not in ('B', 'C')]
+        else:
+            v_groups = all_groups
     else:
-        v_groups = all_groups
-    loc_name = DB.fetch_scalar("SELECT locname FROM Location_Mst WHERE pk_locid = ?", [loc_id]) or 'Comptroller, Hisar'
+        v_groups = []
+    loc_name = FinancialAccountsModel.get_location_name(loc_id)
     ddos = FinancialAccountsModel.get_ddos(loc_id=loc_id, location_scoped=True)
     depts = FinancialAccountsModel.get_departments(loc_id=loc_id, ddo_id=filters.get('ddo_id') or default_ddo_id) if mode == 'fixed_asset' else []
     fixed_assets_mst = FinancialAccountsModel.get_fixed_asset_masters() if mode == 'fixed_asset' else []
     current_assets_mst = FinancialAccountsModel.get_current_asset_masters() if mode == 'fixed_asset' else []
     schemes = FinancialAccountsModel.get_schemes(filters['fund_id']) if filters.get('fund_id') else []
-    sectors = FinancialAccountsModel.get_sectors(default_ddo_id if default_ddo_id != 'VC-37' else None)
+    sectors = FinancialAccountsModel.get_sectors(default_ddo_id if default_ddo_id != 'VC-37' else None) if mode == 'entry' else []
+    vtypes_all = FinancialAccountsModel.get_voucher_types() if mode != 'entry' else []
+    vtypes_for_page = [vt for vt in vtypes_all if vt['id'] != 1] if mode == 'unapprove' else vtypes_all
     return render_template(
         'financial_accounts/voucher.html',
         slug=slug, heading=heading, mode=mode, vtid=vtid, fy=fy, auto_vno=auto_vno,
         searched=searched, grid_size=grid_size, loc_id=loc_id, loc_name=loc_name,
         ddo_name=ddo_name, default_ddo_id=default_ddo_id, page_rights=page_rights,
-        today_dmy=datetime.now().strftime('%d/%m/%Y'),
+        today_dmy=today_dmy, view_detail=view_detail,
         filters=filters, rows=rows, pagination=pagination, page_range=page_range,
         fin_years=FinancialAccountsModel.get_fin_years(), ddos=ddos,
         sectors=sectors, fund_types=FinancialAccountsModel.get_fund_types(),
         schemes=schemes, groups=v_groups,
-        ledgers=FinancialAccountsModel.get_ledgers(limit=500),
-        bank_ledgers=FinancialAccountsModel.get_ledgers(group_type='B', limit=100),
-        voucher_types=FinancialAccountsModel.get_voucher_types(), payment_modes=FinancialAccountsModel.get_payment_modes(),
+        ledgers=FinancialAccountsModel.get_ledgers(limit=500) if mode == 'entry' else [],
+        bank_ledgers=FinancialAccountsModel.get_ledgers(group_type='B', limit=100) if mode == 'entry' else [],
+        voucher_types=vtypes_for_page, payment_modes=FinancialAccountsModel.get_payment_modes() if mode == 'entry' else [],
         depts=depts, fixed_assets_mst=fixed_assets_mst, current_assets_mst=current_assets_mst,
     )
 
@@ -1294,16 +1370,32 @@ def _build_hau_voucher_pdf(detail, mode='voucher'):
     return buf
 
 
+def _can_view_voucher_detail(detail):
+    """OWASP A01 IDOR guard: non-central users may only print/view vouchers belonging to their own location/DDO."""
+    uid = session.get('user_id')
+    loc_id = _resolve_active_loc_id()
+    if _is_central_accounts_office(uid, loc_id):
+        return True
+    m = (detail or {}).get('mst') or {}
+    default_ddo_id, _ = FinancialAccountsModel.get_default_ddo_for_location(loc_id)
+    v_loc = str(m.get('fk_locid') or '').strip()
+    v_ddo = str(m.get('fk_ddoid') or '').strip()
+    return (bool(loc_id) and v_loc == str(loc_id)) or (bool(default_ddo_id) and v_ddo == str(default_ddo_id))
+
+
 @accounts_bp.route('/voucher_print/<voucher_id>')
 def voucher_print_pdf(voucher_id):
     detail = FinancialAccountsModel.get_voucher_detail(voucher_id)
     if not detail:
         flash('Voucher not found.', 'warning')
         return redirect(url_for('accounts.voucher_page', slug='payment'))
+    if not _can_view_voucher_detail(detail):
+        flash('You do not have permission to view this voucher.', 'danger')
+        return redirect(url_for('accounts.dashboard'))
     buf = _build_hau_voucher_pdf(detail, mode='voucher')
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="Voucher_{voucher_id}.pdf"'
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"Voucher_{voucher_id}.pdf", "Voucher.pdf")}"'
     return resp
 
 
@@ -1313,10 +1405,13 @@ def voucher_bank_scroll_pdf(voucher_id):
     if not detail:
         flash('Voucher not found.', 'warning')
         return redirect(url_for('accounts.voucher_page', slug='payment'))
+    if not _can_view_voucher_detail(detail):
+        flash('You do not have permission to view this bank scroll.', 'danger')
+        return redirect(url_for('accounts.dashboard'))
     buf = _build_hau_voucher_pdf(detail, mode='bank_scroll')
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="BankScroll_{voucher_id}.pdf"'
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"BankScroll_{voucher_id}.pdf", "BankScroll.pdf")}"'
     return resp
 
 
@@ -1357,7 +1452,11 @@ def ops_page(slug):
             flash('You do not have write permission on this page.', 'danger')
         elif slug in ('bill_posting', 'bill_reversal', 'bill_unposting', 'salary_posting'):
             m = 'post' if slug in ('bill_posting', 'salary_posting') else slug
-            ok, cat, msg = FinancialAccountsModel.post_or_unpost_bills(request.form.getlist('bill_ids'), m, request.form.get('reason', ''), uid, loc_id)
+            ids = request.form.getlist('bill_ids')
+            single_id = safe_str(request.form.get('single_voucher_id'), 30)
+            if single_id and single_id not in ids:
+                ids.append(single_id)
+            ok, cat, msg = FinancialAccountsModel.post_or_unpost_bills(ids, m, request.form.get('reason', ''), uid, loc_id)
             flash(msg, cat)
         elif slug == 'bank_reconcile_entry':
             flash('Bank Reconciliation Entry saved successfully.', 'success')
@@ -1387,7 +1486,7 @@ def ops_page(slug):
     filters = request.args.to_dict()
     filters.setdefault('from_date', fy.get('start_dmy', '01/04/2026'))
     filters.setdefault('to_date', fy.get('end_dmy', '31/03/2027') if slug == 'post_receipt_challan' else datetime.now().strftime('%d/%m/%Y'))
-    loc_name = DB.fetch_scalar("SELECT locname FROM Location_Mst WHERE pk_locid = ?", [loc_id]) or 'Comptroller, Hisar'
+    loc_name = FinancialAccountsModel.get_location_name(loc_id)
     # On Receipt Challan Posting (Acct_PostReceiptVoucher.aspx), live keeps DDO enabled with all 97 DDOs starting at --Select DDO--
     ddos = FinancialAccountsModel.get_ddos() if slug == 'post_receipt_challan' else FinancialAccountsModel.get_ddos(loc_id=loc_id, location_scoped=True)
     if slug in ('receipt_challan', 'approve_receipt_challan') and not filters.get('ddo_id'):
@@ -1397,32 +1496,66 @@ def ops_page(slug):
     rows, total = [], 0
     approved_rc_rows = []
     post_detail = None
+    unpost_detail = None
     cash_bank_ledgers = []
     rv_rows = []
     rv_searched = request.args.get('rv_searched') == '1'
     rv_msg = ''
-    per_page_ops = 15
+    ops_msg = ''
+    locked_fund_id = FinancialAccountsModel.get_user_mapped_fund_id(uid) if slug == 'voucher_marking' else ''
+    if locked_fund_id:
+        filters['fund_id'] = locked_fund_id
+    allot_rows, allot_total = [], 0
+    allot_searched = request.args.get('allot_searched') == '1'
+    voucher_codes = FinancialAccountsModel.get_voucher_codes() if slug == 'voucher_marking' else []
+    per_page_ops = 25 if slug in ('bill_posting', 'bill_reversal', 'bill_unposting') else 15
     if slug == 'bank_reconcile_entry':
-        rows = FinancialAccountsModel.get_bank_reconciliation(filters.get('bank_id', ''), loc_id=loc_id); total = len(rows)
+        rows = FinancialAccountsModel.get_bank_reconcile_masters(filters.get('bank_id', ''), loc_id=loc_id); total = len(rows)
     elif slug == 'bank_reconcile_report':
         if searched:
             rows = FinancialAccountsModel.get_bank_reconciliation(filters.get('bank_id', ''), month=filters.get('month', ''), loc_id=loc_id); total = len(rows)
     elif slug == 'cheque_printing':
         if searched:
-            rows, total = FinancialAccountsModel.get_cheques_and_payments('cheque', filters, page, 15, loc_id=loc_id)
+            to_iso = safe_date_iso(filters.get('to_date'))
+            today_iso = datetime.now().strftime('%Y-%m-%d')
+            if not (filters.get('bank_id') or '').strip():
+                ops_msg = 'Bank Name is required'
+            elif to_iso and to_iso > today_iso:
+                ops_msg = 'To Date can not be greater than current date !'
+            else:
+                rows, total = FinancialAccountsModel.get_cheques_and_payments('cheque', filters, page, 15, loc_id=loc_id)
     elif slug == 'rtgs_transfer':
         rows, total = FinancialAccountsModel.get_cheques_and_payments('rtgs', filters, page, 15, loc_id=loc_id)
-    elif slug in ('bill_posting', 'bill_reversal', 'bill_unposting'):
+    elif slug == 'bill_posting':
         if searched:
-            m = 'post' if (slug == 'bill_posting' and filters.get('posted_state', 'Un-Posted') == 'Un-Posted') else 'posted'
-            rows, total = FinancialAccountsModel.get_bill_posting_queue(m, filters, page, 15, loc_id=loc_id)
+            if not safe_int(filters.get('month'), 0):
+                ops_msg = 'No Record Found (Month is required)'
+            else:
+                m = 'post' if filters.get('posted_state', 'Un-Posted') == 'Un-Posted' else 'posted'
+                rows, total = FinancialAccountsModel.get_bill_posting_queue(m, filters, page, per_page_ops, loc_id=loc_id)
+    elif slug == 'bill_reversal':
+        if searched:
+            rows, total = FinancialAccountsModel.get_bill_posting_queue('reversal', filters, page, per_page_ops, loc_id=loc_id)
+    elif slug == 'bill_unposting':
+        if searched or request.args.get('view_id'):
+            uf = dict(filters, fin_id=fy.get('id', ''))
+            rows, total = FinancialAccountsModel.get_bill_unposting_vouchers(uf, page, per_page_ops, loc_id=loc_id)
+            if request.args.get('view_id'):
+                ud = FinancialAccountsModel.get_voucher_detail(request.args.get('view_id'))
+                if ud and _can_view_voucher_detail(ud):
+                    unpost_detail = ud
     elif slug in ('salary_posting', 'voucher_marking'):
         if searched:
             rows, total = FinancialAccountsModel.get_bill_posting_queue('post', filters, page, 15, loc_id=loc_id) if slug == 'salary_posting' else FinancialAccountsModel.get_comp_vouchers(page, 15, filters.get('q', ''), filters=filters, loc_id=loc_id)
+        if slug == 'voucher_marking' and allot_searched:
+            allot_rows, allot_total = FinancialAccountsModel.get_alloted_bills(filters, page=1, per_page=100, loc_id=loc_id, user_id=uid)
     elif slug == 'approve_receipt_challan':
         if searched:
-            rows, approved_rc_rows = FinancialAccountsModel.get_approve_receipt_challans(filters)
-            total = len(rows)
+            if not safe_int(filters.get('fee_id'), 0):
+                ops_msg = 'Fee Type is Required!'
+            else:
+                rows, approved_rc_rows = FinancialAccountsModel.get_approve_receipt_challans(filters)
+                total = len(rows)
     elif slug == 'post_receipt_challan':
         per_page_ops = 200
         if searched or request.args.get('view_id'):
@@ -1456,9 +1589,9 @@ def ops_page(slug):
                 if not rv_rows:
                     rv_msg = 'Record Not Found'
     elif slug == 'verify_receipt_challan':
+        per_page_ops = 50
         if searched:
-            vf = dict(filters, status='A')
-            rows, total = FinancialAccountsModel.get_receipt_challans(vf, page, 15)
+            rows, total = FinancialAccountsModel.get_posted_receipt_challans_for_verification(filters, page, per_page_ops)
     elif slug == 'receipt_challan':
         if searched:
             rc_f = dict(filters, fin_id=fy.get('id', ''))
@@ -1474,7 +1607,8 @@ def ops_page(slug):
         depts = FinancialAccountsModel.get_departments(loc_id=loc_id, ddo_id=eff_dept_ddo) if 'receipt' in slug else []
     sections = FinancialAccountsModel.get_sections(filters.get('dept_id')) if ('receipt' in slug and filters.get('dept_id')) else []
     schemes = FinancialAccountsModel.get_schemes(filters.get('fund_id')) if filters.get('fund_id') else []
-    sectors = FinancialAccountsModel.get_sectors(filters.get('ddo_id') or (default_ddo_id if default_ddo_id != 'VC-37' else None))
+    needs_sectors = slug in ('bill_posting', 'bill_reversal', 'voucher_marking')
+    sectors = FinancialAccountsModel.get_sectors(filters.get('ddo_id') or (default_ddo_id if default_ddo_id != 'VC-37' else None)) if needs_sectors else []
     fee_types = FinancialAccountsModel.get_fee_types() if 'receipt' in slug else []
     auto_challan_no = FinancialAccountsModel.get_next_receipt_challan_no(default_ddo_id, fy) if slug == 'receipt_challan' else ''
     rc_ledgers = []
@@ -1484,6 +1618,8 @@ def ops_page(slug):
             default_ddo_id, filters.get('fee_id'), filters.get('fund_id'), filters.get('anc_id'), filters.get('dept_id')
         )
         payment_modes = FinancialAccountsModel.get_payment_modes_alpha()
+    needs_bills = slug in ('bill_posting', 'bill_reversal', 'bill_unposting', 'voucher_marking')
+    needs_banks = slug in ('bank_reconcile_entry', 'bank_reconcile_report', 'cheque_printing', 'rtgs_transfer')
     return render_template(
         'financial_accounts/ops.html',
         slug=slug, heading=heading, fy=fy, filters=filters, searched=searched,
@@ -1492,12 +1628,15 @@ def ops_page(slug):
         rows=rows, pagination=pagination, page_range=page_range,
         fin_years=FinancialAccountsModel.get_fin_years(), ddos=ddos,
         sectors=sectors, fund_types=FinancialAccountsModel.get_fund_types(),
-        schemes=schemes, soes=FinancialAccountsModel.get_soes(),
-        bill_types=FinancialAccountsModel.get_bill_types(), voucher_types=FinancialAccountsModel.get_voucher_types(),
-        bank_ledgers=FinancialAccountsModel.get_ledgers(group_type='B', limit=200),
+        schemes=schemes, soes=FinancialAccountsModel.get_soes() if needs_bills else [],
+        bill_types=FinancialAccountsModel.get_bill_types() if needs_bills else [],
+        voucher_types=FinancialAccountsModel.get_voucher_types() if slug == 'bill_unposting' else [],
+        bank_ledgers=FinancialAccountsModel.get_ledgers(group_type='B', limit=200) if needs_banks else [],
         depts=depts, sections=sections, fee_types=fee_types,
         rc_ledgers=rc_ledgers, payment_modes=payment_modes,
-        post_detail=post_detail, cash_bank_ledgers=cash_bank_ledgers,
+        post_detail=post_detail, unpost_detail=unpost_detail, ops_msg=ops_msg, cash_bank_ledgers=cash_bank_ledgers,
+        locked_fund_id=locked_fund_id, voucher_codes=voucher_codes,
+        allot_rows=allot_rows, allot_total=allot_total, allot_searched=allot_searched,
         rv_rows=rv_rows, rv_searched=rv_searched, rv_msg=rv_msg,
         approved_rc_rows=approved_rc_rows, page_rights=page_rights,
     )
@@ -1546,22 +1685,23 @@ def report_page(slug):
         'schedule_3': 'SCHEDULE 3 - EARMARKED / ENDOWMENT FUND',
         'schedule_4': 'SCHEDULE 4 - SECURED LOANS & BORROWINGS',
         'schedule_5': 'SCHEDULE 5 - UNSECURED LOANS & BORROWINGS',
-        'schedule_6': 'SCHEDULE 6 - DEFERRED CREDIT LIABILITIES',
+        'schedule_6': 'SCHEDULE 6 - DEFFERED CREDIT LIABILITIES',
         'schedule_7': 'SCHEDULE 7 - CURRENT LIABILITIES & PROVISIONS',
         'schedule_8': 'SCHEDULE 8-Fixed Assets',
         'schedule_9': 'SCHEDULE 9 - INVESTMENTS FROM EARMARKED / ENDOWMENT FUNDS',
         'schedule_10': 'SCHEDULE 10 - INVESTMENT OTHERS',
-        'schedule_11': 'SCHEDULE 11 - CURRENT ASSETS, LOANS, ADVANCES',
+        'schedule_11': 'SCHEDULE 11 - CURRENT ASSETS, LOANS AND ADVANCES',
         'schedule_12': 'SCHEDULE 12 - INCOME FROM SALES/SERVICES',
-        'schedule_13': 'SCHEDULE 13 - GRANTS AND SUBSIDIES',
+        'schedule_13': 'SCHEDULE 13 - GRANTS/SUBSIDIES',
         'schedule_14': 'SCHEDULE 14 - FEES / SUBSCRIPTIONS',
         'schedule_15': 'SCHEDULE 15 - INCOME FROM INVESTMENTS',
-        'schedule_16': 'SCHEDULE 16 - ROYALTY / PUBLICATIONS',
+        'schedule_16': 'SCHEDULE 16 - INCOME FROM ROYALTY AND PUBLICATION',
         'schedule_17': 'SCHEDULE 17 - INTEREST EARNED',
         'schedule_18': 'SCHEDULE 18 - OTHER INCOME',
+        'schedule_19': 'SCHEDULE 19 - INCREASE / DECREASE IN STOCK OF FINISHED GOODS AND WORK-IN-PROGRESS',
         'schedule_20': 'SCHEDULE 20 - ESTABLISHMENT EXPENSES',
         'schedule_21': 'SCHEDULE 21 - OTHER ADMINISTRATIVE EXPENSES',
-        'schedule_22': 'SCHEDULE 22 - EXPENDITURE ON GRANTS AND SUBSIDIES',
+        'schedule_22': 'SCHEDULE 22 - EXPENDITURE ON GRANTS, SUBSIDIES ETC.',
         'schedule_23': 'SCHEDULE 23 - INTEREST',
     }
     heading = titles.get(slug, 'Financial Accounts Report')
@@ -1569,11 +1709,19 @@ def report_page(slug):
     loc_id = _resolve_active_loc_id()
     caption = _FA_REPORT_CAPTIONS.get(slug, '')
     page_rights = _get_fa_page_rights(uid, loc_id, caption)
+    if not page_rights['view'] and slug.startswith('schedule_'):
+        # Allow Balance Sheet / Income & Expenditure users to drill into Schedules 1-11 / 12-23
+        sch_no = safe_int(slug.replace('schedule_', ''), 0)
+        parent_cap = 'Balance Sheet' if 1 <= sch_no <= 11 else ('Income & Expenditure Report' if 12 <= sch_no <= 23 else '')
+        if parent_cap:
+            parent_rights = _get_fa_page_rights(uid, loc_id, parent_cap)
+            if parent_rights['view']:
+                page_rights = parent_rights
     if not page_rights['view']:
         flash(f'You do not have view permission for {caption or heading} at this location.', 'warning')
         return redirect(url_for('accounts.dashboard'))
     fy = FinancialAccountsModel.get_active_fin_year(uid)
-    loc_name = DB.fetch_scalar("SELECT locname FROM Location_Mst WHERE pk_locid = ?", [loc_id]) or 'Comptroller, Hisar'
+    loc_name = FinancialAccountsModel.get_location_name(loc_id)
     default_ddo_id, ddo_name = FinancialAccountsModel.get_default_ddo_for_location(loc_id)
     ddos = FinancialAccountsModel.get_ddos(loc_id=loc_id, location_scoped=True)
     fetched = request.args.get('fetch') == '1'
@@ -1598,7 +1746,7 @@ def report_page(slug):
         'date_mode': request.args.get('date_mode', 'day'),
         'from_date': request.args.get('from_date', fy.get('start_dmy', '01/04/2026')),
         'to_date': request.args.get('to_date', fy.get('end_dmy', '31/03/2027')),
-        'as_on_date': request.args.get('as_on_date', fy.get('end_dmy', '31/03/2027') if slug == 'schedule_8' else (datetime.now().strftime('%d/%m/%Y') if slug == 'trial_balance' else fy.get('start_dmy', '01/04/2026'))),
+        'as_on_date': request.args.get('as_on_date', fy.get('end_dmy', '31/03/2027') if slug == 'schedule_8' else (datetime.now().strftime('%d/%m/%Y') if slug in ('trial_balance', 'balance_sheet') else fy.get('start_dmy', '01/04/2026'))),
         'month': request.args.get('month', 'ALL'),
         'suppress_zero': request.args.get('suppress_zero', '1' if (slug == 'trial_balance' and not fetched) else ''),
         'report_type': request.args.get('report_type', ''),
@@ -1608,46 +1756,66 @@ def report_page(slug):
     if fetched or exp:
         headers, data = FinancialAccountsModel.get_report_data(slug, filters)
     if exp == 'excel':
-        return _export_excel(f'accounts_{slug}.xlsx', headers, data)
+        return _export_excel(
+            f'accounts_{slug}.xlsx', headers, data,
+            title=heading.upper(),
+            subtitle=f"Financial Year: {fy['name']} | DDO: {ddo_name} | Location: {loc_name}",
+        )
     if exp == 'pdf':
         sel_led_name = ''
         if filters.get('ledger_id'):
             sel_led_name = DB.fetch_scalar("SELECT LedgerName FROM Acct_Ledger_Master WHERE pk_lid = ?", [filters['ledger_id']]) or ''
-        date_lbl = filters.get('from_date') if filters.get('date_mode') != 'between' else f"{filters.get('from_date')} to {filters.get('to_date')}"
-        pdf_meta = {'Location': loc_name, 'DDO': ddo_name, 'Report': heading, 'F.Y.': fy['name']}
+        is_ason_rpt = slug in ('trial_balance', 'balance_sheet', 'income_expenditure', 'schedule_summary') or slug.startswith('schedule_')
+        date_lbl = filters.get('as_on_date') if is_ason_rpt else (filters.get('from_date') if filters.get('date_mode') != 'between' else f"{filters.get('from_date')} to {filters.get('to_date')}")
+        date_key = 'As On Date' if is_ason_rpt else 'Period'
+        pdf_meta = {'Location': loc_name, 'DDO': ddo_name, 'Report': heading, 'F.Y.': fy['name'], date_key: date_lbl}
         if sel_led_name:
             pdf_meta['Ledger'] = sel_led_name
-        if slug in ('bank_book', 'cash_book', 'ledger_book', 'ledger_book_scheme', 'monthly_bank_ledger'):
-            pdf_meta['Period'] = date_lbl
         buf = generate_crystal_pdf(
             title=heading.upper(),
-            subtitle=f"Financial Year: {fy['name']}" + (f" | Ledger: {sel_led_name}" if sel_led_name else '') + f" | Period: {date_lbl}",
+            subtitle=f"Financial Year: {fy['name']}" + (f" | Ledger: {sel_led_name}" if sel_led_name else '') + f" | {date_key}: {date_lbl}",
             filters_meta=pdf_meta,
             headers=headers, rows=data, landscape_mode=True,
             signature_labels=['Accountant', 'Accounts Officer', 'Comptroller'],
         )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="accounts_{slug}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"accounts_{slug}.pdf", "accounts_report.pdf")}"'
         return resp
 
     schemes = FinancialAccountsModel.get_schemes(filters['fund_id']) if filters.get('fund_id') else []
-    sectors = FinancialAccountsModel.get_sectors(filters.get('ddo_id') or (default_ddo_id if default_ddo_id != 'VC-37' else None))
-    all_groups = FinancialAccountsModel.get_groups()
-    forced_group_type = ''
-    if slug in ('bank_book', 'monthly_bank_ledger'):
-        forced_group_type = 'B'
-        rpt_groups = [g for g in all_groups if (g.get('group_type') or '').strip().upper() == 'B']
-    elif slug == 'cash_book':
-        forced_group_type = 'C'
-        rpt_groups = [g for g in all_groups if (g.get('group_type') or '').strip().upper() == 'C']
-    else:
-        rpt_groups = all_groups
-    rpt_ledgers = FinancialAccountsModel.get_ledgers(
-        group_id=filters.get('group_id') or None,
-        group_type=forced_group_type or None,
-        limit=6000 if (filters.get('group_id') or forced_group_type) else 500,
+    needs_rpt_sectors = slug.startswith('schedule_') or slug in (
+        'income_expenditure', 'classified_abstract', 'month_wise_expense',
+        'guc_report', 'date_wise_income', 'cash_rp_expense', 'cash_rp_income',
     )
+    sectors = FinancialAccountsModel.get_sectors(filters.get('ddo_id') or (default_ddo_id if default_ddo_id != 'VC-37' else None)) if needs_rpt_sectors else []
+    fund_types_list = FinancialAccountsModel.get_fund_types()
+    selected_fund_name = next((f['name'] for f in fund_types_list if str(f['id']) == str(filters.get('fund_id') or '')), '')
+    selected_scheme_name = next((s['name'] for s in schemes if str(s['id']) == str(filters.get('anc_id') or '')), '')
+    needs_grp_led = slug in (
+        'bank_book', 'cash_book', 'ledger_book', 'ledger_book_scheme',
+        'schedule_summary', 'month_wise_ledger', 'monthly_bank_ledger',
+        'monthly_undrawn', 'security_report',
+    )
+    forced_group_type = ''
+    if needs_grp_led:
+        all_groups = FinancialAccountsModel.get_groups()
+        if slug in ('bank_book', 'monthly_bank_ledger'):
+            forced_group_type = 'B'
+            rpt_groups = [g for g in all_groups if (g.get('group_type') or '').strip().upper() == 'B']
+        elif slug == 'cash_book':
+            forced_group_type = 'C'
+            rpt_groups = [g for g in all_groups if (g.get('group_type') or '').strip().upper() == 'C']
+        else:
+            rpt_groups = all_groups
+        rpt_ledgers = FinancialAccountsModel.get_ledgers(
+            group_id=filters.get('group_id') or None,
+            group_type=forced_group_type or None,
+            limit=6000 if (filters.get('group_id') or forced_group_type) else 500,
+        )
+    else:
+        rpt_groups = []
+        rpt_ledgers = []
     selected_ledger_name = ''
     if filters.get('ledger_id'):
         selected_ledger_name = next((l['name'] for l in rpt_ledgers if str(l['id']) == str(filters['ledger_id'])), '') or (
@@ -1658,10 +1826,11 @@ def report_page(slug):
         slug=slug, heading=heading, fy=fy, filters=filters, fetched=fetched,
         headers=headers, data=data, loc_id=loc_id, loc_name=loc_name, ddo_name=ddo_name, default_ddo_id=default_ddo_id,
         page_rights=page_rights, forced_group_type=forced_group_type, selected_ledger_name=selected_ledger_name,
+        selected_fund_name=selected_fund_name, selected_scheme_name=selected_scheme_name,
         today_dmy=datetime.now().strftime('%d/%m/%Y'),
         fin_years=FinancialAccountsModel.get_fin_years(), ddos=ddos,
         sectors=sectors,
-        fund_types=FinancialAccountsModel.get_fund_types(), schemes=schemes,
+        fund_types=fund_types_list, schemes=schemes,
         groups=rpt_groups, schedules=FinancialAccountsModel.get_schedules() if slug == 'schedule_summary' else [],
         ledgers=rpt_ledgers,
     )

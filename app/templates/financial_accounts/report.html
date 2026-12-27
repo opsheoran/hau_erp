@@ -38,10 +38,10 @@
         </tr>
         {% if slug in ('ledger_book_scheme', 'monthly_undrawn') %}
         <tr>
-          <td class="vtext">Fund Type {% if slug == 'ledger_book_scheme' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
-          <td><select name="fund_id" id="rFund" class="dropdown w-200" {% if slug == 'ledger_book_scheme' %}required{% endif %} onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Scheme {% if slug == 'ledger_book_scheme' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
-          <td><select name="anc_id" id="rScheme" class="dropdown w-250" {% if slug == 'ledger_book_scheme' %}required{% endif %}><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Fund Type {% if slug == 'monthly_undrawn' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td>
+          <td><select name="fund_id" id="rFund" class="dropdown w-200" onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme</td><td class="colon">:</td>
+          <td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
         </tr>
         {% endif %}
         {% if slug != 'cash_rp_expense' %}
@@ -117,7 +117,7 @@
         </tr>
         <tr>
           <td class="vtext">As AT Date <span class="required">*</span></td><td class="colon">:</td>
-          <td colspan="4"><input type="text" id="rAsOn" name="as_on_date" value="{{ filters.as_on_date if fetched else '' }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rAsOn'); if(el && el._flatpickr) el._flatpickr.open();"></td>
+          <td colspan="4"><input type="text" id="rAsOn" name="as_on_date" value="{{ filters.as_on_date }}" class="textbox datepicker w-150" required> <img src="{{ url_for('static', filename='images/calbtn.gif') }}" style="cursor:pointer; vertical-align:middle;" onclick="var el=document.getElementById('rAsOn'); if(el && el._flatpickr) el._flatpickr.open();"></td>
         </tr>
 
         {# ===== E. INCOME & EXPENDITURE + ANNUAL SCHEDULES 1-23 (22 PAGES) ===== #}
@@ -161,12 +161,12 @@
         </tr>
         <tr>
           <td class="vtext">Fund Type {% if slug != 'classified_abstract' %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td><td><select name="fund_id" id="rFund" class="dropdown w-200" {% if slug != 'classified_abstract' %}required{% endif %} onchange="loadRptSchemes()"><option value="">-- Select Fund Type --</option>{% for f in fund_types %}<option value="{{ f.id }}" {% if filters.fund_id == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></td>
-          <td class="vtext">Scheme</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250"><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
+          <td class="vtext">Scheme {% if slug in ('month_wise_expense', 'guc_report') %}<span class="required">*</span>{% endif %}</td><td class="colon">:</td><td><select name="anc_id" id="rScheme" class="dropdown w-250" {% if slug in ('month_wise_expense', 'guc_report') %}required{% endif %}><option value="">--Select Scheme--</option>{% for sc in schemes %}<option value="{{ sc.id }}" {% if filters.anc_id == sc.id|string %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></td>
         </tr>
         <tr>
           <td class="vtext">Sub-Department</td><td class="colon">:</td><td><select name="sector_id" id="rSec" class="dropdown w-200"><option value="">--Select Sub-Department--</option>{% for s in sectors %}<option value="{{ s.id }}" {% if filters.sector_id == s.id|string %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></td>
           {% if slug == 'month_wise_expense' %}
-          <td class="vtext">Report Criteria <span class="required">*</span></td><td class="colon">:</td><td><select name="report_criteria" class="dropdown w-200" required><option value="">-- Select Report Criteria --</option><option value="SUB" {% if filters.report_criteria=='SUB' %}selected{% endif %}>On Bill Submission</option><option value="ACC" {% if filters.report_criteria=='ACC' %}selected{% endif %}>Send To Account</option><option value="POST" {% if filters.report_criteria=='POST' %}selected{% endif %}>Posted Bill</option></select></td>
+          <td class="vtext">Report Criteria <span class="required">*</span></td><td class="colon">:</td><td><select name="report_criteria" class="dropdown w-200" required><option value="">-- Select Report Criteria --</option><option value="SUB" {% if filters.report_criteria=='SUB' %}selected{% endif %}>On Bill Submission</option><option value="ACC" {% if filters.report_criteria=='ACC' %}selected{% endif %}>Send To Account</option><option value="POST" {% if filters.report_criteria=='POST' %}selected{% endif %}>Posted Bill</option><option value="CHQ" {% if filters.report_criteria=='CHQ' %}selected{% endif %}>After Cheque Printing</option></select></td>
           {% else %}
           <td class="vtext">Month</td><td class="colon">:</td><td><select name="month" class="dropdown w-150"><option value="ALL">ALL</option>{% for mn in ['APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER','JANUARY','FEBRUARY','MARCH'] %}<option value="{{ mn }}" {% if filters.month == mn %}selected{% endif %}>{{ mn }}</option>{% endfor %}</select></td>
           {% endif %}
@@ -323,7 +323,24 @@
         <img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU" style="height:40px; vertical-align:middle; margin-right:8px;">
         <span style="font-size:13.5px; font-weight:bold; color:#1b5e20;">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</span>
         <div style="font-size:11.5px; font-weight:bold; margin-top:2px;">
-          {% if is_schedule %}SCHEDULES FORMING PARTS OF BALANCE SHEET AS AT : {{ filters.as_on_date }} ({{ heading }}) — Amount in Rs.
+          {% if slug == 'balance_sheet' %}
+            FORM OF FINANCIAL STATEMENTS (NON-PROFIT ORGANISATIONS)<br>
+            <u>BALANCE SHEET AS AT {{ filters.as_on_date }}</u>
+            <div style="font-size:10.5px; font-weight:normal; margin-top:3px;">
+              Fund Type :- [{{ selected_fund_name or 'All' }}] &nbsp;&nbsp;|&nbsp;&nbsp; Scheme :- [{{ selected_scheme_name or 'All' }}] &nbsp;&nbsp;|&nbsp;&nbsp; Amount In Rs.
+            </div>
+          {% elif slug == 'income_expenditure' %}
+            <u>Income &amp; Expenditure A/c for the Financial Year : {{ fy.name }}</u>
+            <div style="font-size:10.5px; font-weight:normal; margin-top:3px;">
+              As on Date :- {{ filters.as_on_date }} &nbsp;&nbsp;|&nbsp;&nbsp; Fund Type :- [{{ selected_fund_name or 'All' }}] &nbsp;&nbsp;|&nbsp;&nbsp; Scheme :- [{{ selected_scheme_name or 'All' }}] &nbsp;&nbsp;|&nbsp;&nbsp; Amount in Rs.
+            </div>
+          {% elif is_schedule %}
+            {% set sch_no = slug.replace('schedule_', '')|int %}
+            SCHEDULES FORMING PART OF {{ 'BALANCE SHEET' if sch_no <= 11 else 'INCOME & EXPENDITURE' }} AS AT : {{ filters.as_on_date }}<br>
+            <u>{{ heading }}</u>
+            <div style="font-size:10.5px; font-weight:normal; margin-top:3px;">
+              Fund Type :- [{{ selected_fund_name or 'All' }}] &nbsp;&nbsp;|&nbsp;&nbsp; Scheme :- [{{ selected_scheme_name or 'All' }}] &nbsp;&nbsp;|&nbsp;&nbsp; Amount in Rs.
+            </div>
           {% elif slug in ('bank_book','cash_book','ledger_book','ledger_book_scheme','monthly_bank_ledger') %}
             {{ heading }} (F.Y. {{ fy.name }})
             {% if selected_ledger_name %} — {{ selected_ledger_name }}{% endif %}
@@ -331,6 +348,8 @@
               {% if filters.date_mode == 'between' %}Between Dates: {{ filters.from_date }} to {{ filters.to_date }}{% else %}Date: {{ filters.from_date }}{% endif %}
               | DDO: {{ ddo_name }} | Location: {{ loc_name }}
             </div>
+          {% elif slug == 'month_wise_ledger' %}
+            Month Wise {{ selected_ledger_name or 'Ledger' }} Dr/Cr Report (Amount In Rs.)
           {% else %}{{ heading }} (F.Y. {{ fy.name }}){% endif %}
         </div>
       </div>
@@ -338,10 +357,24 @@
         <thead><tr class="header-style">{% for h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for row in data %}
-          {% set is_summary = (row|length >= 4 and row[0] == '' and row[3] in ('Opening Balance', 'Total', 'Closing Balance')) %}
+          {% set c0 = (row[0]|string) if row|length >= 1 else '' %}
+          {% set c1 = (row[1]|string) if row|length >= 2 else '' %}
+          {% set c3 = (row[3]|string) if row|length >= 4 else '' %}
+          {% set is_summary = (c0 in ('TOTAL', 'ASSETS') or c1 in ('Total', 'TOTAL', 'TOTAL (A)', 'TOTAL (B)', 'TOTAL (A + B)', 'BALANCE AS AT THE YEAR-END', 'A. CURRENT ASSETS', 'B. LOANS, ADVANCES AND OTHER ASSETS', 'INCOME', 'EXPENDITURE', 'Total (A)', 'Total (B)', 'Balance being excess of Income over Expenditure (A-B)') or c1.startswith('Opening Balance') or (c0 == '' and c3 in ('Opening Balance', 'Total', 'Closing Balance')) or (slug == 'schedule_summary' and c3 == 'TOTAL')) %}
+          {% set bs_row_sch = (c1|string) if (slug == 'balance_sheet' and (c1|string).isdigit() and (c1|int) >= 1 and (c1|int) <= 11) else '' %}
           <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" {% if is_summary %}style="font-weight:bold; background:#eef5ee;"{% endif %}>
             {% for cell in row %}
-            <td {% if loop.first %}align="center"{% elif cell is string and ((',' in cell or cell.endswith('Dr') or cell.endswith('Cr') or cell == '0.00') and '.' in cell) %}align="right"{% endif %}>{{ cell }}</td>
+            {% set is_sch_col = ((slug == 'balance_sheet' and loop.index == 2) or (slug == 'income_expenditure' and loop.index == 3)) and (cell|string).isdigit() and (cell|int) >= 1 and (cell|int) <= 23 %}
+            {% set is_bs_head_link = (slug == 'balance_sheet' and loop.first and bs_row_sch != '') %}
+            <td {% if (loop.first and slug != 'balance_sheet') or is_sch_col %}align="center"{% elif cell is string and ((',' in cell or cell.endswith('Dr') or cell.endswith('Cr') or cell == '0.00') and '.' in cell) %}align="right"{% endif %}>
+              {% if is_sch_col %}
+                <a href="{{ url_for('accounts.report_page', slug='schedule_' ~ cell, fetch='1', as_on_date=filters.as_on_date, fund_id=filters.fund_id, anc_id=filters.anc_id, sector_id=filters.sector_id) }}" style="color:#1565c0; font-weight:bold; text-decoration:underline;">{{ cell }}</a>
+              {% elif is_bs_head_link %}
+                <a href="{{ url_for('accounts.report_page', slug='schedule_' ~ bs_row_sch, fetch='1', as_on_date=filters.as_on_date, fund_id=filters.fund_id, anc_id=filters.anc_id, sector_id=filters.sector_id) }}" style="color:#1565c0; font-weight:bold; text-decoration:none;">{{ cell }}</a>
+              {% else %}
+                {{ cell }}
+              {% endif %}
+            </td>
             {% endfor %}
           </tr>
           {% else %}
@@ -349,6 +382,13 @@
           {% endfor %}
         </tbody>
       </table>
+      {% if slug == 'month_wise_expense' and data %}
+      <div style="margin-top:8px; padding:8px 10px; border:1px solid #d4e2d4; background:#f8fbf8; font-size:10.5px; color:#333;">
+        <b>Note : -</b><br>
+        1. Certified that the expenditure has been reconciled with the Comptroller's office record.<br>
+        2. Amounts reflect Gross Bill Amount per selected report criteria for Financial Year {{ fy.name }}.
+      </div>
+      {% endif %}
     </div>
     {% endif %}
   </div>

@@ -4,7 +4,7 @@
   <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center;">
     <span class="mainheadingborderbottom">{{ heading }}</span>
     {% if mode != 'fixed_asset' %}
-    <span style="font-size:11px; font-weight:bold; color:#fff;">F.Y {{ fy.name }}{{ '(Customized)' if slug in ('receipt', 'contra', 'approval', 'unapproval', 'cancellation') else '' }}</span>
+    <span style="font-size:11px; font-weight:bold; color:#fff;">F.Y {{ fy.name }}{{ ('(Customized)' if fy.is_customized else '(Default)') if slug in ('receipt', 'contra', 'approval', 'unapproval', 'cancellation') else '' }}</span>
     {% endif %}
   </div>
   <div style="padding:10px;">
@@ -214,13 +214,15 @@
         </select>
       </div>
       <table class="table-grid-view" width="100%">
-        <thead><tr class="header-style"><th width="4%">S.No.</th><th width="12%">Voucher No.</th><th width="10%">Manual Voucher No.</th><th>Scheme</th><th width="9%">Voucher Date</th><th>Narration</th><th width="10%">Voucher Total</th><th width="10%">Voucher Status</th><th width="8%">Voucher Print</th>{% if slug == 'payment' %}<th width="8%">Bank Scroll</th>{% endif %}</tr></thead>
+        <thead><tr class="header-style"><th width="4%">S.No.</th><th width="11%">Voucher No.</th><th width="10%">Manual Voucher No.</th>{% if slug == 'payment' %}<th width="9%">Instrument No</th>{% endif %}<th>Scheme</th><th width="9%">Voucher Date</th><th>Narration</th><th width="10%">Voucher Total</th><th width="9%">Voucher Status</th><th width="7%">Voucher Print</th>{% if slug == 'payment' %}<th width="7%">Bank Scroll</th>{% endif %}</tr></thead>
         <tbody>
           {% for r in rows %}
           <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
             <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
             <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" style="color:#1565c0; font-weight:bold;">{{ r.voucher_no }}</a></td>
-            <td>{{ r.manual_vno or '' }}</td><td align="left">{{ r.scheme_name }}</td><td>{{ r.voucher_date or '-' }}</td>
+            <td>{{ r.manual_vno or '' }}</td>
+            {% if slug == 'payment' %}<td>{{ r.inst_no or '' }}</td>{% endif %}
+            <td align="left">{{ r.scheme_name }}</td><td>{{ r.voucher_date or '-' }}</td>
             <td align="left">{{ (r.narration or '')[:100] }}</td><td align="right"><b>{{ '%.2f'|format(r.amount or 0) }}</b></td>
             <td>{% if r.is_cancel %}Cancelled{% elif r.is_approved %}Approved{% else %}Un-Approved{% endif %}</td>
             <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" title="Print Voucher"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none; vertical-align:middle;"></a></td>
@@ -228,7 +230,7 @@
             <td><a href="{{ url_for('accounts.voucher_bank_scroll_pdf', voucher_id=r.id) }}" target="_blank" title="Print Bank Scroll"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Bank Scroll" style="border:none; vertical-align:middle;"></a></td>
             {% endif %}
           </tr>
-          {% else %}<tr><td colspan="{{ 10 if slug == 'payment' else 9 }}" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+          {% else %}<tr><td colspan="{{ 11 if slug == 'payment' else 9 }}" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
         </tbody>
       </table>
       {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
@@ -353,15 +355,51 @@
           <td colspan="4" style="padding-top:8px;">
             <input type="submit" value="SEARCH" class="button-common">
             <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+            {% if mode == 'approve' %}
+            {% set bill_open = filters.bill_no or filters.manual_bill_no or filters.bill_gross or filters.bill_net or filters.warrant_no %}
+            <a href="javascript:void(0)" id="vaBillToggle" onclick="const b=document.getElementById('vaBillSearch'); const s=b.style.display==='none'; b.style.display=s?'block':'none'; this.textContent=s?'Hide Search By Bill':'Show Search By Bill';" style="float:right; color:#1565c0; font-weight:bold; font-size:12px; text-decoration:underline;">{{ 'Hide Search By Bill' if bill_open else 'Show Search By Bill' }}</a>
+            {% endif %}
           </td>
         </tr>
       </table>
     </form>
 
-    {% if mode in ('approve', 'unapprove') or searched %}
+    {% if mode == 'approve' %}
+    {% set bill_open = filters.bill_no or filters.manual_bill_no or filters.bill_gross or filters.bill_net or filters.warrant_no %}
+    <div id="vaBillSearch" style="display:{{ 'block' if bill_open else 'none' }}; margin-top:10px; padding:8px; border:1px solid #d4e2d4; background:#f8fbf8;">
+      <div class="tablesubheading" style="margin-bottom:6px;"><span class="subheadingborderbottom">Search Voucher (By Bill)</span></div>
+      <form method="GET">
+        <input type="hidden" name="searched" value="1">
+        <table class="form-table" width="100%">
+          <tr>
+            <td class="vtext" width="18%">Auto Generated Bill No.</td><td class="colon">:</td>
+            <td width="32%"><input type="text" name="bill_no" value="{{ filters.bill_no }}" class="textbox w-200"></td>
+            <td class="vtext" width="18%">Manual Bill No.</td><td class="colon">:</td>
+            <td><input type="text" name="manual_bill_no" value="{{ filters.manual_bill_no }}" class="textbox w-200"></td>
+          </tr>
+          <tr>
+            <td class="vtext">Gross Amount</td><td class="colon">:</td>
+            <td><input type="text" name="bill_gross" value="{{ filters.bill_gross }}" class="textbox w-150"></td>
+            <td class="vtext">Net Payable Amount</td><td class="colon">:</td>
+            <td><input type="text" name="bill_net" value="{{ filters.bill_net }}" class="textbox w-150"></td>
+          </tr>
+          <tr>
+            <td class="vtext">Warrant No.</td><td class="colon">:</td>
+            <td colspan="4">
+              <input type="text" name="warrant_no" value="{{ filters.warrant_no }}" class="textbox w-200">
+              <input type="submit" value="SEARCH" class="button-common" style="margin-left:8px;">
+              <a href="{{ request.path }}" class="button-common" style="background:#6c757d; margin-left:4px; text-decoration:none; display:inline-block;">RESET</a>
+            </td>
+          </tr>
+        </table>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if mode == 'approve' or searched %}
     <form method="POST" style="margin-top:12px;">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
-      {% if rows %}
+      {% if rows and page_rights.update %}
       <div style="padding:7px 10px; background:#fffbe6; border:1px solid #e6d899; margin-bottom:8px; display:flex; gap:10px; align-items:center;">
         {% if mode == 'cancel' %}<label><b>Cancel Reason:</b> <input type="text" name="reason" class="textbox w-250" required></label>{% endif %}
         <button type="submit" class="button-common">{{ 'APPROVE SELECTED' if mode=='approve' else ('UN-POST SELECTED' if mode=='unapprove' else 'CANCEL SELECTED') }}</button>
@@ -372,31 +410,126 @@
           <thead>
             <tr class="header-style">
               <th width="3%"><input type="checkbox" onclick="document.querySelectorAll('.vchk').forEach(c=>c.checked=this.checked)"></th>
-              <th width="4%">S.No.</th><th width="12%">Auto Voucher No.</th><th width="10%">Manual Voucher No.</th>
-              <th width="9%">Voucher Date</th><th width="8%">Fund Type</th><th>Scheme</th>
-              <th width="10%">Voucher Amount</th><th width="11%">Voucher Type</th><th>Narration</th>
-              <th width="8%">View</th><th width="6%">Print</th><th width="7%">Bank Scroll</th>
+              <th width="4%">S.No.</th>
+              <th width="10%">Auto Voucher No.</th>
+              <th width="11%">Manual Voucher No.</th>
+              <th width="8%">Voucher Date</th>
+              <th width="7%">Fund Type</th>
+              <th width="10%">Scheme</th>
+              <th width="9%">Voucher Amount</th>
+              {% if mode == 'approve' %}<th width="8%">Cheque Number</th>{% endif %}
+              <th width="11%">Voucher Type</th>
+              <th>Narration</th>
+              <th width="7%">View</th>
+              {% if mode != 'cancel' %}<th width="5%">Print</th>{% endif %}
             </tr>
           </thead>
           <tbody>
             {% for r in rows %}
-            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center" {% if view_detail and view_detail.mst.pk_voucherid == r.id %}style="background:#d9edf7;"{% endif %}>
               <td><input type="checkbox" class="vchk" name="voucher_ids" value="{{ r.id }}"></td>
               <td>{{ (pagination.page-1)*pagination.per_page + loop.index }}</td>
               <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" style="color:#1565c0; font-weight:bold;">{{ r.voucher_no }}</a></td>
-              <td>{{ r.manual_vno or '' }}</td><td>{{ r.voucher_date or '-' }}</td><td>{{ r.fund_type }}</td>
-              <td align="left">{{ r.scheme_name }}</td><td align="right"><b>{{ '%.2f'|format(r.amount or 0) }}</b></td>
-              <td>{{ r.voucher_type }}</td><td align="left">{{ (r.narration or '')[:80] }}</td>
-              <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" style="color:#1b5e20;"><img src="{{ url_for('static', filename='images/view.gif') }}" class="crud-icon" alt="View" title="View"></a></td>
+              <td>{{ r.manual_vno or '' }}</td>
+              <td>{{ r.voucher_date or '-' }}</td>
+              <td>{{ r.fund_type or '---' }}</td>
+              <td align="left">{{ r.scheme_code or r.scheme_name or '---' }}</td>
+              <td align="right"><b>{{ '%.2f'|format(r.amount or 0) }}</b></td>
+              {% if mode == 'approve' %}<td>{{ r.inst_no or '' }}</td>{% endif %}
+              <td>{{ r.voucher_type }}</td>
+              <td align="left">{{ (r.narration or '')[:90] }}</td>
+              <td>
+                <a href="{{ url_for('accounts.voucher_page', slug=slug, searched='1', from_date=filters.from_date, to_date=filters.to_date, fund_id=filters.fund_id, anc_id=filters.anc_id, manual_vno=filters.manual_vno, amount=filters.amount, vtid=filters.vtid, inst_no=filters.inst_no, page=pagination.page, view_id=r.id) }}" style="color:#1565c0; font-weight:bold; text-decoration:underline;">View Details</a>
+              </td>
+              {% if mode != 'cancel' %}
               <td><a href="{{ url_for('accounts.voucher_print_pdf', voucher_id=r.id) }}" target="_blank" title="Print Voucher"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Print" style="border:none;"></a></td>
-              <td><a href="{{ url_for('accounts.voucher_bank_scroll_pdf', voucher_id=r.id) }}" target="_blank" title="Print Bank Scroll"><img src="{{ url_for('static', filename='images/print.gif') }}" alt="Bank Scroll" style="border:none;"></a></td>
+              {% endif %}
             </tr>
-            {% else %}<tr><td colspan="13" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
+            {% else %}<tr><td colspan="{{ 13 if mode == 'approve' else (12 if mode == 'unapprove' else 11) }}" align="center" style="padding:12px;">No Record Found!</td></tr>{% endfor %}
           </tbody>
         </table>
       </div>
     </form>
     {% if pagination.total_pages > 1 %}{% include "includes/pagination.html" %}{% endif %}
+
+    {# ===== INLINE VIEW DETAILS PANEL (EXACT LIVE APPROVAL / UNPOSTING / CANCELLATION DETAIL) ===== #}
+    {% if view_detail %}
+    <div style="margin-top:14px; padding:10px; border:2px solid #2d5a27; background:#fbfdfb;">
+      <div class="tablesubheading" style="margin-bottom:8px;"><span class="subheadingborderbottom">Voucher Details</span></div>
+      <table class="form-table" width="100%">
+        <tr>
+          <td class="vtext" width="16%">DDO</td><td class="colon">:</td><td width="34%"><b>{{ view_detail.mst.ddo_name }}</b></td>
+          <td class="vtext" width="16%">Location</td><td class="colon">:</td><td><b>{{ loc_name }}</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">Voucher No.</td><td class="colon">:</td><td><b style="color:#c62828;">{{ view_detail.mst.voucherNo }}</b></td>
+          <td class="vtext">Manual Voucher No.</td><td class="colon">:</td><td><b>{{ view_detail.mst.manualvno or '-' }}</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">Voucher Name</td><td class="colon">:</td><td><b>{{ view_detail.mst.voucher_type }}</b></td>
+          <td class="vtext">Voucher Date</td><td class="colon">:</td><td><b>{{ view_detail.mst.voucher_date_fmt }}</b></td>
+        </tr>
+        <tr>
+          <td class="vtext">Narration</td><td class="colon">:</td><td colspan="4">{{ view_detail.mst.Narration or '' }}</td>
+        </tr>
+      </table>
+
+      {% if view_detail.lines %}
+      <table class="table-grid-view" width="100%" style="margin-top:8px;">
+        <thead><tr class="header-style"><th width="5%">S.No.</th><th>Group Name</th><th>Ledger Name</th><th width="14%">Dr. Amt (Rs.)</th><th width="14%">Cr. Amt (Rs.)</th></tr></thead>
+        <tbody>
+          {% for ln in view_detail.lines %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td><td align="left">{{ ln.group_name }}</td><td align="left">{{ ln.ledger_name }}</td>
+            <td align="right">{{ '%.2f'|format(ln.amount or 0) if (ln.crdr or '').strip().upper() == 'DR' else '0.00' }}</td>
+            <td align="right">{{ '%.2f'|format(ln.amount or 0) if (ln.crdr or '').strip().upper() != 'DR' else '0.00' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+
+      {% if view_detail.payments %}
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Instrument Details</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style"><th width="5%">S.No.</th><th>Instrument No.</th><th>Instrument Date</th><th>Instrument Bank Name</th><th width="12%">Amount</th><th>In Favour of</th></tr></thead>
+        <tbody>
+          {% for p in view_detail.payments %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td><td>{{ p.Instno }}</td><td>{{ p.inst_date or '-' }}</td><td align="left">{{ p.InstBankName }}</td>
+            <td align="right"><b>{{ '%.2f'|format(p.amount or 0) }}</b></td><td align="left">{{ p.Infavourof }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+
+      {% if view_detail.bills %}
+      <div class="tablesubheading" style="margin-top:10px;"><span class="subheadingborderbottom">Bill Details</span></div>
+      <table class="table-grid-view" width="100%">
+        <thead><tr class="header-style"><th width="5%">S.No.</th><th>Bill No.</th><th>Bill Date</th><th>Bill Type</th><th>Department</th><th width="12%">Amount</th></tr></thead>
+        <tbody>
+          {% for b in view_detail.bills %}
+          <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" align="center">
+            <td>{{ loop.index }}</td><td><b>{{ b.bill_no }}</b></td><td>{{ b.bill_date or '-' }}</td><td>{{ b.bill_type }}</td><td align="left">{{ b.department }}</td>
+            <td align="right"><b>{{ '%.2f'|format(b.amount or 0) }}</b></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+
+      {% if page_rights.update %}
+      <form method="POST" style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="single_voucher_id" value="{{ view_detail.mst.pk_voucherid }}">
+        {% if mode == 'cancel' %}<label><b>Cancel Reason <span class="required">*</span>:</b> <input type="text" name="reason" class="textbox w-250" required></label>{% endif %}
+        <button type="submit" class="button-common">{{ 'Approve Selected Voucher' if mode == 'approve' else ('UnPost Selected Voucher' if mode == 'unapprove' else 'Cancel Selected Voucher') }}</button>
+        <a href="{{ url_for('accounts.voucher_page', slug=slug, searched='1', from_date=filters.from_date, to_date=filters.to_date, fund_id=filters.fund_id, anc_id=filters.anc_id, manual_vno=filters.manual_vno, amount=filters.amount, vtid=filters.vtid, inst_no=filters.inst_no, page=pagination.page) }}" class="button-common" style="background:#6c757d; text-decoration:none; display:inline-block;">RESET</a>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
     {% endif %}
     {% endif %}
   </div>

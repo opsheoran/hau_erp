@@ -118,6 +118,60 @@
 
         .tableheading { background: #f4f4f4; padding: 10px; font-weight: bold; color: #3c8dbc; font-size: 11px; margin-bottom: 15px; border-bottom: 1px solid #ddd; border-radius: 6px 6px 0 0; }
         .tablesubheading { background: #f9f9f9; padding: 6px 10px; font-weight: bold; color: #333; font-size: 11px; margin-bottom: 10px; border-bottom: 1px solid #eee; }
+
+        /* GLOBAL PLEASE WAIT LOADING POPUP */
+        #hau-loading-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            background: rgba(15, 23, 42, 0.38);
+            backdrop-filter: blur(1.5px);
+            -webkit-backdrop-filter: blur(1.5px);
+            align-items: center;
+            justify-content: center;
+        }
+        #hau-loading-overlay.hau-loader-visible {
+            display: flex;
+        }
+        .hau-loader-box {
+            background: #ffffff;
+            border: 1px solid #d2e0d2;
+            border-top: 4px solid #2d5a27;
+            border-radius: 8px;
+            padding: 22px 34px;
+            min-width: 240px;
+            text-align: center;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+            font-family: Verdana, Arial, sans-serif;
+        }
+        .hau-loader-spinner {
+            width: 44px;
+            height: 44px;
+            margin: 0 auto 12px auto;
+            border: 4px solid #e3ece3;
+            border-top-color: #2d5a27;
+            border-right-color: #3c8dbc;
+            border-radius: 50%;
+            animation: hauSpin 0.8s linear infinite;
+        }
+        .hau-loader-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: #1b4d1b;
+            margin-bottom: 4px;
+            letter-spacing: 0.2px;
+        }
+        .hau-loader-sub {
+            font-size: 11px;
+            color: #555;
+        }
+        @keyframes hauSpin {
+            to { transform: rotate(360deg); }
+        }
+        @media print {
+            #hau-loading-overlay { display: none !important; }
+        }
         .mainheadingborderbottom { border-bottom: 2px solid #3c8dbc; padding-bottom: 2px; }
         .subheadingborderbottom { border-bottom: 1px solid #666; padding-bottom: 1px; }
         
@@ -369,6 +423,15 @@
     {% endif %}
 
     <div id="toast-container" style="position: fixed; bottom: 30px; right: 30px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; pointer-events: none;"></div>
+
+    <!-- GLOBAL PLEASE WAIT / LOADING POPUP -->
+    <div id="hau-loading-overlay" class="no-print" role="status" aria-live="polite" aria-busy="true">
+        <div class="hau-loader-box">
+            <div class="hau-loader-spinner" aria-hidden="true"></div>
+            <div id="hau-loader-title" class="hau-loader-title">Please Wait...</div>
+            <div id="hau-loader-sub" class="hau-loader-sub">Loading, please wait a moment</div>
+        </div>
+    </div>
 
     <div class="d-flex" style="min-height: calc(100vh - 100px); background: #fdfdfd; align-items: stretch;">
         {% if session.ui_mode == 'portal' %}
@@ -861,6 +924,131 @@ window.ajaxLoadBranches = function(degreeId) {
             });
         }).catch(err => console.error(err));
 };
+
+// Global "Please Wait... Loading" Popup Controller (Navigation, Forms, Reports & Slow AJAX)
+(function() {
+    var overlay = null;
+    var titleEl = null;
+    var subEl = null;
+    var autoHideTimer = null;
+    var fetchDelayTimer = null;
+    var activeFetches = 0;
+
+    function _els() {
+        if (!overlay) {
+            overlay = document.getElementById('hau-loading-overlay');
+            titleEl = document.getElementById('hau-loader-title');
+            subEl = document.getElementById('hau-loader-sub');
+        }
+        return overlay;
+    }
+
+    window.showHauLoader = function(title, subtitle, autoHideMs) {
+        var ov = _els();
+        if (!ov) return;
+        if (autoHideTimer) { clearTimeout(autoHideTimer); autoHideTimer = null; }
+        if (titleEl) titleEl.textContent = title || 'Please Wait...';
+        if (subEl) subEl.textContent = subtitle || 'Loading, please wait a moment';
+        ov.classList.add('hau-loader-visible');
+        if (autoHideMs && autoHideMs > 0) {
+            autoHideTimer = setTimeout(function() {
+                window.hideHauLoader();
+            }, autoHideMs);
+        }
+    };
+
+    window.hideHauLoader = function() {
+        if (autoHideTimer) { clearTimeout(autoHideTimer); autoHideTimer = null; }
+        if (fetchDelayTimer) { clearTimeout(fetchDelayTimer); fetchDelayTimer = null; }
+        var ov = _els();
+        if (ov) ov.classList.remove('hau-loader-visible');
+    };
+
+    function _isDownloadUrl(u) {
+        if (!u) return false;
+        var s = String(u).toLowerCase();
+        return s.indexOf('export=pdf') !== -1 ||
+               s.indexOf('export=excel') !== -1 ||
+               s.indexOf('export=doc') !== -1 ||
+               s.indexOf('export=word') !== -1 ||
+               s.indexOf('export=csv') !== -1 ||
+               s.indexOf('download=1') !== -1 ||
+               /\/(pdf|excel|export_excel|export_pdf|download)(\?|$)/.test(s);
+    }
+
+    // 1. Hide cleanly on load & browser Back/Forward bfcache restore
+    window.addEventListener('pageshow', function() { window.hideHauLoader(); });
+    window.addEventListener('load', function() { window.hideHauLoader(); });
+
+    // 2. Navigation link clicks (bubble phase so onclick="return confirm(...)" cancellations are respected)
+    document.addEventListener('click', function(e) {
+        if (e.defaultPrevented) return;
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!a) return;
+        if (a.dataset.noLoader === '1' || a.hasAttribute('download')) return;
+        var tgt = (a.getAttribute('target') || '').trim().toLowerCase();
+        if (tgt && tgt !== '_self') return;
+        var href = (a.getAttribute('href') || '').trim();
+        if (!href || href === '#' || href.indexOf('#') === 0 || /^javascript:/i.test(href) || /^mailto:/i.test(href) || /^tel:/i.test(href)) return;
+        if (_isDownloadUrl(href)) {
+            window.showHauLoader('Generating Report...', 'Please wait while your file prepares', 2500);
+            return;
+        }
+        window.showHauLoader('Please Wait...', 'Loading page, please wait...');
+    }, false);
+
+    // 3. Form submissions (VIEW, SEARCH, SAVE, APPROVE, POST, etc.)
+    document.addEventListener('submit', function(e) {
+        if (e.defaultPrevented) return;
+        var form = e.target;
+        if (!form || form.tagName !== 'FORM' || form.dataset.noLoader === '1') return;
+        var submitter = e.submitter || document.activeElement;
+        var ft = (submitter && submitter.getAttribute && submitter.getAttribute('formtarget')) || form.getAttribute('target') || '';
+        if (ft && ft.trim().toLowerCase() !== '_self') return;
+
+        var sName = (submitter && submitter.name) ? String(submitter.name).toLowerCase() : '';
+        var sVal = (submitter && submitter.value) ? String(submitter.value).toLowerCase() : '';
+        var fAct = (submitter && submitter.getAttribute && submitter.getAttribute('formaction')) || form.getAttribute('action') || '';
+        var isExport = (sName === 'export' && (sVal === 'excel' || sVal === 'pdf' || sVal === 'doc' || sVal === 'word' || sVal === 'csv')) || _isDownloadUrl(fAct);
+        if (isExport) {
+            window.showHauLoader('Generating Report...', 'Please wait while your file prepares', 2500);
+            return;
+        }
+
+        var method = (form.getAttribute('method') || 'GET').toUpperCase();
+        if (method === 'POST') {
+            window.showHauLoader('Please Wait...', 'Processing your request...');
+        } else {
+            window.showHauLoader('Please Wait...', 'Loading data, please wait...');
+        }
+    }, false);
+
+    // 4. Slow AJAX fetch() calls (debounced 220ms so instant dropdowns never flicker)
+    if (typeof window.fetch === 'function') {
+        var _origFetch = window.fetch.bind(window);
+        window.fetch = function() {
+            activeFetches += 1;
+            if (activeFetches === 1 && !fetchDelayTimer) {
+                fetchDelayTimer = setTimeout(function() {
+                    fetchDelayTimer = null;
+                    if (activeFetches > 0) {
+                        window.showHauLoader('Please Wait...', 'Loading, please wait...');
+                    }
+                }, 220);
+            }
+            return _origFetch.apply(window, arguments).then(function(resp) {
+                activeFetches = Math.max(0, activeFetches - 1);
+                if (activeFetches === 0) window.hideHauLoader();
+                return resp;
+            }, function(err) {
+                activeFetches = Math.max(0, activeFetches - 1);
+                if (activeFetches === 0) window.hideHauLoader();
+                throw err;
+            });
+        };
+    }
+})();
 </script>
 </body>
 
