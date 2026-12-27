@@ -1709,7 +1709,7 @@ class ResearchModel:
     # ALL 14 RESEARCH REPORTS (LIVE BIT-BY-BIT PARITY)
     # ------------------------------------------------------------------
     @staticmethod
-    def get_report_data(slug, filters):
+    def get_report_data(slug, filters, user_id=None):
         rid = safe_int(filters.get('research_id'), 0)
         dept_id = safe_str(filters.get('dept_id'), 30)
         sec_id = safe_str(filters.get('section_id'), 30)
@@ -1944,10 +1944,13 @@ class ResearchModel:
 
         # tp_details, tp_details_hod, tp_details_user -> exact live List of Research Observations Year Wise grid
         where, p = ["ISNULL(LTRIM(RTRIM(R.Research_title)), '') <> ''"], []
+        if slug == 'tp_details_user' and user_id:
+            where.append("R.fk_insUserID = ?")
+            p.append(safe_str(user_id, 30))
         if dept_id: where.append("R.Implementation_Dept = ?"); p.append(dept_id)
         if sch_id: where.append("CAST(R.fk_Scid AS VARCHAR(30)) = ?"); p.append(sch_id)
         if sec_id: where.append("CAST(R.Research_fk_rsid AS VARCHAR(30)) = ?"); p.append(sec_id)
-        top_n = 50 if slug == 'tp_details_user' else 250
+        top_n = 250
         rows = DB.fetch_all(f"""
             SELECT TOP {top_n} R.pk_research_ID AS id,
                    LEFT(LTRIM(RTRIM(ISNULL(R.Research_title, ''))), 140) AS title,

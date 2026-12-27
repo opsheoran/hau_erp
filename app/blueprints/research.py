@@ -1,15 +1,14 @@
-import io
 import math
 import os
 import re
 import html as html_lib
 from datetime import datetime
-from flask import Blueprint, render_template, request, session, redirect, url_for, flash, make_response, jsonify, send_from_directory
-from openpyxl import Workbook
+from flask import Blueprint, abort, current_app, render_template, request, session, redirect, url_for, flash, make_response, jsonify, send_from_directory
+from app.blueprints.budget_reports_pdf import build_styled_excel_bytes
 from app.models import NavModel
 from app.models.research import ResearchModel
 from app.report_engine import generate_crystal_pdf
-from app.security import is_portal_admin, safe_excel_cell, safe_int
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_int
 from app.utils import get_pagination_range
 
 research_bp = Blueprint('research', __name__, template_folder='../templates/research')
@@ -109,12 +108,109 @@ def _has_research_access():
 
 @research_bp.before_request
 def ensure_research_module():
+    is_api = (request.path or '').startswith('/research/api/')
     if 'user_id' not in session:
+        if is_api:
+            return jsonify({'error': 'Unauthorized'}), 401
         return redirect(url_for('auth.login'))
     if not _has_research_access():
+        if is_api:
+            return jsonify({'error': 'Forbidden'}), 403
         return redirect(url_for('main.index'))
     session['current_module_id'] = 59
     session['ui_mode'] = 'standard'
+
+
+RESEARCH_MASTER_CAPTIONS = {
+    'research_center': 'Research Center Master',
+    'financer_category': 'Financer Category Master',
+    'financer_master': 'Financer Master',
+    'publication_master': 'Publication Master',
+    'research_category': 'Research Category Master',
+    'research_sector': 'Research Sector Master',
+    'research_agency': 'Research Agency Master',
+    'role_master': 'Role Master',
+    'member_master': 'Member Master',
+    'committee_master': 'Committee Master',
+}
+
+RESEARCH_SUBMISSION_CAPTIONS = {
+    'proposal_details': 'Research Project Proposal Details',
+    'meeting_detail': 'Meeting Detail',
+    'submission_to_dr': 'Submission to DR',
+    'research_approval': 'Research Approval',
+    'tp_meeting': 'Technical Program Meeting',
+    'hod_report': 'Submission of HOD Report',
+    'tp_work': 'Technical Program Work',
+    'pg_students_list': 'Technical/Research Programme Wise PG Students List',
+    'dept_scheme_detail': 'Department wise Scheme Detail',
+    'intimation_members': 'Intimation To Committee Members',
+    'obj_exp_result': 'Objective Experiment-wise Result Achieved',
+    'scheme_budget_detail': 'Research Scheme Budget Detail',
+}
+
+RESEARCH_PROGRESS_CAPTIONS = {
+    'soe_head': 'Research component or SOE head',
+    'half_yearly': 'Half yearly Research Progress Detail',
+    'yearly': 'Yearly Research Progress Detail',
+    'final_submission': 'Final Research Submission Detail',
+    'utilization_cert': 'Utilization Certificate Detail',
+}
+
+RESEARCH_IPR_CAPTIONS = {
+    'publication_mgmt': 'Publication Management',
+    'patent_mgmt': 'Patent Management',
+    'tech_mgmt': 'Technology Management',
+    'tech_issuance': 'Technology Issuance Management',
+}
+
+RESEARCH_REPORT_CAPTIONS = {
+    'mpr_report': 'Monthly Progress Research Report',
+    'tp_performa': 'TP Performa Report',
+    'annual_performa': 'Annual Performa Report',
+    'district_target': 'District wise Target Achievements',
+    'annual_progress': 'Annual Progress Report',
+    'project_completion': 'Project Completion Report',
+    'cost_detail_report': 'Cost Detail Report',
+    'publication_report': 'Publication Report',
+    'scheme_staff_details': 'Scheme-wise Staff Details',
+    'observation_action_report': 'Research Observation & Action Report',
+    'tp_details': 'Technical Program Details',
+    'tp_details_hod': 'Technical Program Details HOD-wise',
+    'tp_details_user': 'Technical Program Details User-wise',
+    'hod_report_download': 'HOD Report Download',
+}
+
+
+def _require_research_perm(slug, caption_map, write_action=None):
+    """OWASP A01: Enforce per-page UM_UserPageRights/RolePageRights on every Research slug."""
+    caption = caption_map.get(slug)
+    if not caption:
+        abort(404)
+    uid = session.get('user_id')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+    loc_id = session.get('selected_loc') or ''
+    perm = NavModel.check_permission(uid, loc_id, caption)
+    if not (perm and perm.get('AllowView')):
+        abort(403)
+    if write_action == 'DELETE' and not perm.get('AllowDelete'):
+        abort(403)
+    if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
+        abort(403)
+    return perm
+
+
+def _require_any_research_perm(captions):
+    uid = session.get('user_id')
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return True
+    loc_id = session.get('selected_loc') or ''
+    for cap in captions:
+        perm = NavModel.check_permission(uid, loc_id, cap)
+        if perm and perm.get('AllowView'):
+            return True
+    abort(403)
 
 
 def _paginate(page, per_page, total):
@@ -125,18 +221,35 @@ def _paginate(page, per_page, total):
     )
 
 
-def _export_excel(filename, headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append([safe_excel_cell(h) for h in headers])
-    for r in rows:
-        ws.append([safe_excel_cell(v) for v in r])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    resp = make_response(buf.getvalue())
+def _excel_safe_val(v):
+    if isinstance(v, (int, float)):
+        return v
+    s = str(v if v is not None else '').strip()
+    if not s:
+        return ''
+    try:
+        float(s.replace(',', ''))
+        return s
+    except ValueError:
+        return safe_excel_cell(s)
+
+
+def _export_excel(filename, headers, rows, title='RESEARCH REPORT', subtitle=''):
+    safe_headers = [safe_excel_cell(h) for h in (headers or ['Details'])]
+    safe_rows = [[_excel_safe_val(v) for v in r] for r in (rows or [])]
+    data_bytes = build_styled_excel_bytes(
+        headers=safe_headers,
+        rows=safe_rows,
+        title=title or 'DIRECTORATE OF RESEARCH REPORT',
+        subtitle=subtitle or '',
+        sheet_name='Research Report',
+    )
+    fname = safe_filename(filename or 'research_report.xlsx')
+    if not fname.lower().endswith('.xlsx'):
+        fname += '.xlsx'
+    resp = make_response(data_bytes)
     resp.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    resp.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    resp.headers['Content-Disposition'] = f'attachment; filename="{fname}"'
     return resp
 
 
@@ -217,6 +330,7 @@ def api_meeting_detail(macid):
 
 @research_bp.route('/meeting/file/<int:doc_id>')
 def meeting_file_download(doc_id):
+    _require_any_research_perm(['Meeting Detail', 'Submission to DR'])
     doc = ResearchModel.get_meeting_document(doc_id)
     if not doc or not doc.get('uploadfile'):
         flash('Uploaded document not found.', 'danger')
@@ -231,14 +345,19 @@ def meeting_file_download(doc_id):
 
 @research_bp.route('/master/<slug>', methods=['GET', 'POST'])
 def master_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_research_perm(slug, RESEARCH_MASTER_CAPTIONS, write_action=act_req)
     if request.method == 'POST':
-        act = (request.form.get('action') or 'SAVE').strip().upper()
-        if act == 'DELETE':
-            ok = ResearchModel.delete_master(slug, request.form.get('id'))
-            flash('Record deleted successfully.' if ok else 'Unable to delete record.', 'success' if ok else 'danger')
-        else:
-            ok, msg = ResearchModel.save_master(slug, request.form, session.get('user_id'))
-            flash(msg, 'success' if ok else 'danger')
+        try:
+            if act_req == 'DELETE':
+                ok = ResearchModel.delete_master(slug, request.form.get('id'))
+                flash('Record deleted successfully.' if ok else 'Unable to delete record.', 'success' if ok else 'danger')
+            else:
+                ok, msg = ResearchModel.save_master(slug, request.form, session.get('user_id'))
+                flash(msg, 'success' if ok else 'danger')
+        except Exception:
+            current_app.logger.exception('Research master action failed for slug=%s', slug)
+            flash('Unable to process the request. Please verify the entered values and try again.', 'danger')
         return redirect(url_for('research.master_page', slug=slug))
 
     titles = {
@@ -272,23 +391,29 @@ def master_page(slug):
 
 @research_bp.route('/submission/<slug>', methods=['GET', 'POST'])
 def submission_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_research_perm(slug, RESEARCH_SUBMISSION_CAPTIONS, write_action=act_req)
     if request.method == 'POST':
-        ok, msg = ResearchModel.save_submission(slug, request.form, session.get('user_id'), files=request.files)
-        flash(msg, 'success' if ok else 'danger')
+        try:
+            ok, msg = ResearchModel.save_submission(slug, request.form, session.get('user_id'), files=request.files)
+            flash(msg, 'success' if ok else 'danger')
+        except Exception:
+            current_app.logger.exception('Research submission action failed for slug=%s', slug)
+            flash('Unable to process the submission. Please verify the entered values and try again.', 'danger')
         return redirect(url_for('research.submission_page', slug=slug))
 
     if slug == 'pg_students_list' and request.args.get('print') == '1':
         cols, rows, _ = ResearchModel.get_submission_rows(slug, request.args.to_dict(), 1, 500)
         pdf_rows = [[i, r['adm_no'], r['active_lbl'], r['dept_name'], r['student_name'], r['advisor_name'], r['title_problem']] for i, r in enumerate(rows, 1)]
-        pdf_bytes = generate_crystal_pdf(
+        pdf_buf = generate_crystal_pdf(
             title='Technical/Research Programme Wise PG Students List',
             headers=cols, rows=pdf_rows,
             subtitle='Chaudhary Charan Singh Haryana Agricultural University, Hisar',
             landscape_mode=True,
         )
-        resp = make_response(pdf_bytes)
+        resp = make_response(pdf_buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = 'inline; filename="PG_Students_List.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename("PG_Students_List.pdf")}"'
         return resp
 
     titles = {
@@ -336,9 +461,15 @@ def submission_page(slug):
 
 @research_bp.route('/progress/<slug>', methods=['GET', 'POST'])
 def progress_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_research_perm(slug, RESEARCH_PROGRESS_CAPTIONS, write_action=act_req)
     if request.method == 'POST':
-        ok, msg = ResearchModel.save_progress(slug, request.form, session.get('user_id'))
-        flash(msg, 'success' if ok else 'danger')
+        try:
+            ok, msg = ResearchModel.save_progress(slug, request.form, session.get('user_id'))
+            flash(msg, 'success' if ok else 'danger')
+        except Exception:
+            current_app.logger.exception('Research progress action failed for slug=%s', slug)
+            flash('Unable to process progress entry. Please verify the entered values and try again.', 'danger')
         return redirect(url_for('research.progress_page', slug=slug))
 
     titles = {
@@ -373,9 +504,15 @@ def progress_page(slug):
 
 @research_bp.route('/ipr/<slug>', methods=['GET', 'POST'])
 def ipr_page(slug):
+    act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
+    _require_research_perm(slug, RESEARCH_IPR_CAPTIONS, write_action=act_req)
     if request.method == 'POST':
-        ok, msg = ResearchModel.save_ipr(slug, request.form)
-        flash(msg, 'success' if ok else 'danger')
+        try:
+            ok, msg = ResearchModel.save_ipr(slug, request.form)
+            flash(msg, 'success' if ok else 'danger')
+        except Exception:
+            current_app.logger.exception('Research IPR action failed for slug=%s', slug)
+            flash('Unable to save IPR entry. Please verify the entered values and try again.', 'danger')
         return redirect(url_for('research.ipr_page', slug=slug))
 
     titles = {
@@ -407,6 +544,7 @@ def ipr_page(slug):
 
 @research_bp.route('/report/hod_pdf/<int:pk_id>')
 def hod_report_single_pdf(pk_id):
+    _require_any_research_perm(['HOD Report Download', 'Submission of HOD Report'])
     rec = ResearchModel.get_hod_report_single(pk_id)
     if not rec:
         flash('HOD Report record not found.', 'danger')
@@ -448,12 +586,13 @@ def hod_report_single_pdf(pk_id):
     )
     resp = make_response(buf.getvalue())
     resp.headers['Content-Type'] = 'application/pdf'
-    resp.headers['Content-Disposition'] = f'inline; filename="HOD_Report_{pk_id}.pdf"'
+    resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"HOD_Report_{pk_id}.pdf")}"'
     return resp
 
 
 @research_bp.route('/report/<slug>')
 def report_page(slug):
+    _require_research_perm(slug, RESEARCH_REPORT_CAPTIONS)
     titles = {
         'mpr_report': 'Monthly Progress Research Report',
         'tp_performa': 'TP Performa Report',
@@ -479,11 +618,17 @@ def report_page(slug):
         exp = 'excel'
     headers, data = ([], [])
     if viewed or exp in ('pdf', 'excel'):
-        headers, data = ResearchModel.get_report_data(slug, filters)
+        uid = session.get('user_id')
+        scoped_uid = uid if (slug == 'tp_details_user' and not (is_portal_admin(uid) or NavModel._is_super_admin(uid))) else None
+        headers, data = ResearchModel.get_report_data(slug, filters, user_id=scoped_uid)
     # Trim trailing hidden PK column before exporting PDF/Excel
     export_rows = [r[:len(headers)] for r in data]
     if exp == 'excel':
-        return _export_excel(f'research_{slug}.xlsx', headers, export_rows)
+        return _export_excel(
+            f'research_{slug}.xlsx', headers, export_rows,
+            title=heading.upper(),
+            subtitle=f'Directorate of Research — CCS HAU, Hisar | Records: {len(export_rows)}',
+        )
     if exp == 'pdf':
         buf = generate_crystal_pdf(
             title=heading.upper(),
@@ -494,7 +639,7 @@ def report_page(slug):
         )
         resp = make_response(buf.getvalue())
         resp.headers['Content-Type'] = 'application/pdf'
-        resp.headers['Content-Disposition'] = f'inline; filename="research_{slug}.pdf"'
+        resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename(f"research_{slug}.pdf")}"'
         return resp
 
     now = datetime.now()
