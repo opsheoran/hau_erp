@@ -243,14 +243,17 @@ function renderGrid(tbodyId, rows, isPending) {
     const coll = document.getElementById('college_id').value;
     const sess = document.getElementById('session_id').value;
     const cat = document.querySelector('input[name="exam_category"]:checked').value;
+    const hlCourse = isPending ? (new URLSearchParams(window.location.search).get('highlight_course') || '') : '';
 
     let html = '';
     rows.forEach((c, idx) => {
-        const bg = idx % 2 === 0 ? 'White' : '#FAFAFA';
+        const isHl = hlCourse && String(c.id) === String(hlCourse);
+        const bg = isHl ? '#fef9c3' : (idx % 2 === 0 ? 'White' : '#FAFAFA');
+        const hlStyle = isHl ? 'background-color:#fef9c3; outline:2px solid #f59e0b; font-weight:bold;' : `background-color:${bg};`;
         const val = `${c.id}|${c.semester_id}|${c.year_id}|${c.degree_id}|${c.exam_config_id || ''}`;
         const viewUrl = `{{ url_for('examination.deanpgs_approval_form') }}?college_id=${encodeURIComponent(coll)}&session_id=${encodeURIComponent(sess)}&degree_id=${encodeURIComponent(c.degree_id)}&class_id=${encodeURIComponent(c.semester_id)}&year_id=${encodeURIComponent(c.year_id)}&exam_config_id=${encodeURIComponent(c.exam_config_id || '')}&exam_category=${encodeURIComponent(cat)}&course_id=${encodeURIComponent(c.id)}`;
 
-        html += `<tr class="item-style" style="background-color:${bg};">
+        html += `<tr class="item-style${isHl ? ' hl-course-row' : ''}" style="${hlStyle}">
             <td align="center">${idx + 1}</td>
             <td align="left" style="padding:3px 6px;">${escapeHtml(c.name)}</td>
             <td align="center">${escapeHtml(c.session_name)}</td>
@@ -260,11 +263,15 @@ function renderGrid(tbodyId, rows, isPending) {
             <td align="center">${c.student_count}</td>
             <td align="center"><a href="${viewUrl}" target="_blank" style="text-decoration:underline; color:#1b4f8a;">View</a></td>`;
         if (isPending) {
-            html += `<td align="center"><input type="checkbox" name="chkselectCourse" value="${escapeHtml(val)}" class="chk-pending"></td>`;
+            html += `<td align="center"><input type="checkbox" name="chkselectCourse" value="${escapeHtml(val)}" class="chk-pending"${isHl ? ' checked' : ''}></td>`;
         }
         html += `</tr>`;
     });
     tbody.innerHTML = html;
+    if (isPending) {
+        const hlEl = tbody.querySelector('.hl-course-row');
+        if (hlEl && hlEl.scrollIntoView) hlEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
 }
 
 function toggleAllPending(src) {

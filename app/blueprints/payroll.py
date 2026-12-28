@@ -6092,22 +6092,25 @@ def dashboard():
     session['current_module_id'] = '13'
     session['ui_mode'] = 'standard'
 
-    # Default to the latest full processed payroll month (>= 50 employees)
-    latest = DB.fetch_one("""
-        SELECT TOP 1 fk_yearId AS yr, fk_monthId AS mo
-        FROM SAL_Salary_Master
-        GROUP BY fk_yearId, fk_monthId
-        HAVING COUNT(*) >= 50
-        ORDER BY fk_yearId DESC, fk_monthId DESC
-    """) or DB.fetch_one("""
-        SELECT TOP 1 fk_yearId AS yr, fk_monthId AS mo
-        FROM SAL_Salary_Master
-        ORDER BY fk_yearId DESC, fk_monthId DESC
-    """) or {'yr': 2026, 'mo': 1}
+    from app.cache import data_cache, cached_call
+    def _load_payroll_dash_meta():
+        lat = DB.fetch_one("""
+            SELECT TOP 1 fk_yearId AS yr, fk_monthId AS mo
+            FROM SAL_Salary_Master
+            GROUP BY fk_yearId, fk_monthId
+            HAVING COUNT(*) >= 50
+            ORDER BY fk_yearId DESC, fk_monthId DESC
+        """) or DB.fetch_one("""
+            SELECT TOP 1 fk_yearId AS yr, fk_monthId AS mo
+            FROM SAL_Salary_Master
+            ORDER BY fk_yearId DESC, fk_monthId DESC
+        """) or {'yr': 2026, 'mo': 1}
+        yrs = [int(r['yr']) for r in (DB.fetch_all(
+            "SELECT DISTINCT fk_yearId AS yr FROM SAL_Salary_Master WHERE fk_yearId IS NOT NULL ORDER BY fk_yearId DESC"
+        ) or [])]
+        return (lat, yrs)
 
-    years = [int(r['yr']) for r in (DB.fetch_all(
-        "SELECT DISTINCT fk_yearId AS yr FROM SAL_Salary_Master WHERE fk_yearId IS NOT NULL ORDER BY fk_yearId DESC"
-    ) or [])]
+    latest, years = cached_call(data_cache, ('payroll_dash_meta_v1',), 180.0, _load_payroll_dash_meta)
     months = [
         {'id': i, 'name': n}
         for i, n in enumerate([

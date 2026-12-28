@@ -1432,13 +1432,17 @@ def register_portal_ext_routes(hrms_bp):
         selected_fin = safe_str(request.args.get('fin_year'), 20) or (cur_fy.get('pk_finid') if cur_fy else '')
         reviewed_nt = PortalExtModel.get_sar_for_review(emp_id, category_id=2, class_type='D')
         grades = PortalExtModel.get_sar_grades()
-        employees_list = DB.fetch_all("""
-            SELECT E.pk_empid, E.empcode, E.empname, D.designation
-            FROM SAL_Employee_Mst E
-            LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
-            WHERE ISNULL(E.employeeleftstatus, 'N') = 'N'
-            ORDER BY E.empname
-        """)
+        from app.cache import data_cache, cached_call
+        employees_list = cached_call(
+            data_cache, ('sar_active_emps',), 180.0,
+            lambda: DB.fetch_all("""
+                SELECT E.pk_empid, E.empcode, E.empname, D.designation
+                FROM SAL_Employee_Mst E
+                LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
+                WHERE ISNULL(E.employeeleftstatus, 'N') = 'N'
+                ORDER BY E.empname
+            """)
+        )
         emp = PayrollModel.get_employee_rent_header(emp_id) if emp_id else None
         return render_template('hrms/portal_sar.html',
                                page_title="ACR Performa Class D",
@@ -1481,13 +1485,17 @@ def register_portal_ext_routes(hrms_bp):
         selected_fin = safe_str(request.args.get('fin_year'), 20) or (cur_fy.get('pk_finid') if cur_fy else '')
         reviewed_nt = PortalExtModel.get_sar_for_review(emp_id, category_id=2, class_type='NT')
         grades = PortalExtModel.get_sar_grades()
-        employees_list = DB.fetch_all("""
-            SELECT E.pk_empid, E.empcode, E.empname, D.designation
-            FROM SAL_Employee_Mst E
-            LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
-            WHERE ISNULL(LTRIM(RTRIM(E.empname)), '') <> ''
-            ORDER BY E.empname
-        """)
+        from app.cache import data_cache, cached_call
+        employees_list = cached_call(
+            data_cache, ('sar_all_emps',), 180.0,
+            lambda: DB.fetch_all("""
+                SELECT E.pk_empid, E.empcode, E.empname, D.designation
+                FROM SAL_Employee_Mst E
+                LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
+                WHERE ISNULL(LTRIM(RTRIM(E.empname)), '') <> ''
+                ORDER BY E.empname
+            """)
+        )
         emp = PayrollModel.get_employee_rent_header(emp_id) if emp_id else None
         return render_template('hrms/portal_sar.html',
                                page_title="ACR Form",
@@ -1946,13 +1954,17 @@ def register_portal_ext_routes(hrms_bp):
         selected_fin = safe_str(request.args.get('fin_year'), 20) or (cur_fy.get('pk_finid') if cur_fy else '')
         records = PortalExtModel.get_grade_a_performas(emp_id)
         grades = PortalExtModel.get_sar_grades()
-        employees_list = DB.fetch_all("""
-            SELECT E.pk_empid, E.empcode, E.empname, D.designation
-            FROM SAL_Employee_Mst E
-            LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
-            WHERE ISNULL(LTRIM(RTRIM(E.empname)), '') <> ''
-            ORDER BY E.empname
-        """)
+        from app.cache import data_cache, cached_call
+        employees_list = cached_call(
+            data_cache, ('sar_all_emps',), 180.0,
+            lambda: DB.fetch_all("""
+                SELECT E.pk_empid, E.empcode, E.empname, D.designation
+                FROM SAL_Employee_Mst E
+                LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
+                WHERE ISNULL(LTRIM(RTRIM(E.empname)), '') <> ''
+                ORDER BY E.empname
+            """)
+        )
         return render_template('hrms/portal_sar.html',
                                page_title="Grade A Performa Form",
                                mode="grade_a", records=records,

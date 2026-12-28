@@ -5,19 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>CCS HAU ERP</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js" defer></script>
     
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/hau_popcalendar.css') }}?v=1">
-    <script src="{{ url_for('static', filename='js/hau_popcalendar.js') }}?v=1"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/hau_popcalendar.css') }}?v=20261227">
+    <script src="{{ url_for('static', filename='js/hau_popcalendar.js') }}?v=20261227"></script>
     
     {% block extra_head %}{% endblock %}
 
     <style>
         /* CORE ERP THEME - MAXIMUM VISIBILITY & PATTERN MATCHING */
         :root { --hau-blue: #3c8dbc; --hau-border: #d4d4d4; }
-        body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 18px; margin: 0; padding: 0; background: #fff; color: #333; }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; line-height: 1.5; margin: 0; padding: 0; background: #fff; color: #111827; -webkit-font-smoothing: antialiased; }
         
         /* Calendar Icon trigger style - positioned to the right of the input */
         .date-container { display: inline-flex; align-items: center; vertical-align: middle; }
@@ -73,12 +75,13 @@
         select.dropdownlong,
         select.dropdownshowhide,
         textarea.textbox { 
-            border: 1px solid #ccc; 
-            padding: 3px 5px; 
-            font-family: Verdana, Arial, sans-serif; 
-            font-size: 11px; 
+            border: 1px solid #8c9ba8; 
+            padding: 4px 10px; 
+            font-family: Arial, Helvetica, sans-serif; 
+            font-size: 12.5px; 
+            color: #000000;
             box-sizing: border-box; 
-            height: 22px; /* Standard ERP height */
+            height: 31px; /* Comfortable ERP height */
         }
         textarea.textbox { height: auto; }
 
@@ -178,55 +181,55 @@
         .table-grid-view { 
             width: 100%; 
             border-collapse: collapse; 
-            border: 1px solid #d0d0d0;
+            border: 1px solid #b8c4d0;
             background-color: #ffffff;
-            font-size: 11px;
+            font-size: 12.5px;
         }
         .header-style th, .header-style td { 
-            background: linear-gradient(to bottom, #f6f6f6 0%, #e9e9e9 100%);
-            background-color: #efefef; 
-            border: 1px solid #d0d0d0; 
-            padding: 6px 6px; 
+            background: linear-gradient(to bottom, #f4f6f9 0%, #e4e9ef 100%);
+            background-color: #eaedf2; 
+            border: 1px solid #b4c0cc; 
+            padding: 8px 8px; 
             text-align: center; 
-            font-weight: bold; 
-            color: #333333; 
+            font-weight: 700; 
+            color: #0f172a; 
             text-transform: none;
         }
         .item-style td, .item-style-alt td { 
-            border: 1px solid #dcdcdc; 
-            padding: 5px 6px; 
-            color: #333333;
+            border: 1px solid #cbd4de; 
+            padding: 7px 8px; 
+            color: #111827;
         }
         .item-style { background: #ffffff; }
-        .item-style-alt { background: #fafafa; }
-        .table-grid-view tr:hover td { background-color: #f2f7fc; }
+        .item-style-alt { background: #f6f9fc; }
+        .table-grid-view tr:hover td { background-color: #eaf3fc; }
 
         .form-table { 
             width: 100%; 
             border-collapse: separate; 
-            border-spacing: 0 3px;
-            background: #fdfdfd; /* Subtle background shade for forms */
+            border-spacing: 0 7px;
+            background: #fdfdfd;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-            border: 1px solid #eaeaea;
+            border: 1px solid #cfd9e3;
             border-radius: 8px;
             overflow: hidden;
             margin-bottom: 20px;
         }
-        .form-table td { padding: 0px 12px; vertical-align: middle; }
+        .form-table td { padding: 5px 8px; vertical-align: middle; }
         
         .hau-card {
             background: #ffffff;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-            border: 1px solid #eaeaea;
+            border: 1px solid #d5dde5;
             border-radius: 8px;
             padding: 15px;
             margin-bottom: 20px;
         }
 
         .filter-table { width: 100%; border-collapse: collapse; }
-        .filter-table td { padding: 3px 5px; vertical-align: middle; }
-        .vtext { font-weight: bold; color: #333; font-size: 11.5px; }
-        .colon { width: 15px; text-align: center; font-weight: bold; }
+        .filter-table td { padding: 5px 6px; vertical-align: middle; }
+        .vtext { font-weight: 700; color: #0f172a; font-size: 12.5px; }
+        .colon { width: 15px; text-align: center; font-weight: 700; color: #111827; }
 
         .pager-style { margin-top: 15px; text-align: center; font-family: Arial, Helvetica, sans-serif; font-size: 11px; width: 100%; }
         .pager-style a, .pager-style span { padding: 2px 8px; border: 1px solid #ddd; margin: 0 2px; text-decoration: none; color: #333; display: inline-block; min-width: 20px; text-align: center; }
@@ -255,16 +258,21 @@
             object-fit: contain;
         }
     </style>
-    <link rel="stylesheet" href="{{ url_for('static', filename='portal_ui.css') }}?v=20261224">
-    <link rel="stylesheet" href="{{ url_for('static', filename='hau_erp_unified.css') }}?v=20261224">
-    <link rel="stylesheet" href="{{ url_for('static', filename='marks_entry.css') }}?v=20261224">
+    <link rel="stylesheet" href="{{ url_for('static', filename='portal_ui.css') }}?v=20261227b">
+    <link rel="stylesheet" href="{{ url_for('static', filename='hau_erp_unified.css') }}?v=20261227b">
+    <link rel="stylesheet" href="{{ url_for('static', filename='marks_entry.css') }}?v=20261227b">
 </head>
 <body>
     {% if session.user_id %}
     <div class="header-top no-print">
         <div class="logo-text">CCS HAU ERP</div>
-        <div style="display: flex; gap: 20px; align-items: center;">
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
             <span>Welcome: <b>{{ session.user_name }}</b></span>
+            <button type="button" id="btnHeaderPendingApprovals" class="hau-appr-hdr-btn" onclick="openPendingApprovalsModal(false)" title="View all activities awaiting your approval">
+                <i class="fas fa-bell"></i>
+                <span>Pending Approvals</span>
+                <span id="hdrPendingBadge" class="hau-appr-badge">...</span>
+            </button>
             <a href="{{ url_for('main.reset_module') }}" class="button-common button-secondary">My Modules</a>
             <a href="{{ url_for('auth.logout') }}" class="button-common button-danger">Logout</a>
         </div>
@@ -383,10 +391,11 @@
     </div>
 
     <!-- BREADCRUMBS -->
-    {% if academic_breadcrumb or umm_breadcrumb or establishment_breadcrumb or leave_breadcrumb or examination_breadcrumb or attendance_breadcrumb or fee_breadcrumb or hrms_breadcrumb %}
+    {% set breadcrumb = academic_breadcrumb or umm_breadcrumb or establishment_breadcrumb or leave_breadcrumb or examination_breadcrumb or attendance_breadcrumb or fee_breadcrumb or hrms_breadcrumb or module_breadcrumb %}
+    {% if breadcrumb %}
     <div class="brdcums no-print">
         <div class="brdcrmsinnerdiv" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="display: flex; align-items: center;">
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px;">
                 {% if current_mod_icon %}
                 <div class="module-icon-circle">
                     <img src="{{ url_for('static', filename='images/' + current_mod_icon) }}" alt="Icon">
@@ -394,12 +403,12 @@
                 {% else %}
                 <img style="margin-right: 10px; height: 24px;" src="{{ url_for('static', filename='images/inside-pg-logo.png') }}">
                 {% endif %}
-                {% set breadcrumb = academic_breadcrumb or umm_breadcrumb or establishment_breadcrumb or leave_breadcrumb or examination_breadcrumb or attendance_breadcrumb or fee_breadcrumb or hrms_breadcrumb %}
                 {% for item in breadcrumb %}
                     {% if not loop.last %}
-                        <span>{{ item }}</span>&nbsp;&gt;&nbsp;
+                        <span class="hau-bc-item">{{ item }}</span>
+                        <span class="hau-bc-sep">&rsaquo;</span>
                     {% else %}
-                        <strong>{{ item }}</strong>
+                        <strong class="hau-bc-active">{{ item }}</strong>
                     {% endif %}
                 {% endfor %}
             </div>
@@ -410,20 +419,54 @@
     </div>
     {% endif %}
 
-    <!-- TABBED MENU -->
-    {% if academic_tabs or umm_tabs or establishment_tabs or leave_tabs or examination_tabs or attendance_tabs or fee_tabs or hrms_tabs %}
+    <!-- UNIFIED IMPRESSIVE TABBED MENU ACROSS ALL MODULES -->
+    {% set active_tabs = academic_tabs or umm_tabs or establishment_tabs or leave_tabs or examination_tabs or attendance_tabs or fee_tabs or hrms_tabs or module_tabs %}
+    {% if active_tabs %}
     <table class="tabbing-table no-print" border="0" cellspacing="0" cellpadding="0">
         <tr>
             <td class="tabbing-td">
-                <div style="display: flex; flex-wrap: wrap; gap: 2px;">
-                    {% set active_tabs = academic_tabs or umm_tabs or establishment_tabs or leave_tabs or examination_tabs or attendance_tabs or fee_tabs or hrms_tabs %}
+                {% if active_tabs|length > 1 %}
+                <div class="hau-tabbar-meta">
+                    <span class="hau-tabbar-group">
+                        <i class="fas fa-layer-group"></i>
+                        <span>{{ module_tab_group or (breadcrumb[-2] if breadcrumb and breadcrumb|length >= 2 else (current_mod.modulename if current_mod else 'Section Menu')) }}</span>
+                        <span class="hau-tabbar-count">{{ active_tabs|length }}</span>
+                    </span>
+                    {% if active_tabs|length >= 8 %}
+                    <div class="hau-tabbar-search-wrap">
+                        <i class="fas fa-search"></i>
+                        <input type="text" id="hauTabQuickFilter" class="hau-tabbar-search" placeholder="Filter {{ active_tabs|length }} tabs..." autocomplete="off" oninput="filterModuleTabs(this.value)">
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+                <div class="hau-tabbar-strip" id="hauModuleTabStrip">
                     {% for tab in active_tabs %}
-                    <a href="{{ tab.url }}" class="{{ 'tabgs' if tab.active else 'tabg' }}" style="float: none; margin-bottom: 2px;">{{ tab.name }}</a>
+                    <a href="{{ tab.url }}"
+                       class="{{ 'tabgs' if tab.active else 'tabg' }}"
+                       {% if tab.active %}aria-current="page"{% endif %}
+                       data-tab-label="{{ tab.name|lower }}">
+                        {% if tab.active %}<span class="hau-tab-dot" aria-hidden="true"></span>{% endif %}
+                        <span>{{ tab.name }}</span>
+                    </a>
                     {% endfor %}
                 </div>
             </td>
         </tr>
     </table>
+    <script>
+    function filterModuleTabs(q) {
+        var strip = document.getElementById('hauModuleTabStrip');
+        if (!strip) return;
+        var needle = String(q || '').trim().toLowerCase();
+        var links = strip.querySelectorAll('a[data-tab-label]');
+        for (var i = 0; i < links.length; i++) {
+            var lbl = links[i].getAttribute('data-tab-label') || '';
+            var isAct = links[i].classList.contains('tabgs');
+            links[i].style.display = (!needle || isAct || lbl.indexOf(needle) !== -1) ? '' : 'none';
+        }
+    }
+    </script>
     {% endif %}
 
     {% endif %}
@@ -436,6 +479,7 @@
             <div class="hau-loader-spinner" aria-hidden="true"></div>
             <div id="hau-loader-title" class="hau-loader-title">Please Wait...</div>
             <div id="hau-loader-sub" class="hau-loader-sub">Loading, please wait a moment</div>
+            <button type="button" id="hau-loader-dismiss" onclick="window.hideHauLoader()" style="display:none; margin-top:10px; padding:3px 12px; font-size:11px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; border-radius:4px; cursor:pointer;">Dismiss (Esc)</button>
         </div>
     </div>
 
@@ -823,7 +867,8 @@ document.addEventListener('DOMContentLoaded', function() {
             // Check if response is a file download
             const contentType = res.headers.get('content-type');
             const disposition = res.headers.get('content-disposition');
-            if (disposition && disposition.indexOf('attachment') !== -1 || (contentType && contentType.includes('application/pdf'))) {
+            if ((disposition && disposition.indexOf('attachment') !== -1) ||
+                (contentType && (contentType.includes('application/pdf') || contentType.includes('spreadsheet') || contentType.includes('ms-excel') || contentType.includes('text/csv') || contentType.includes('msword')))) {
                 const blob = await res.blob();
                 const downloadUrl = window.URL.createObjectURL(blob);
                 const a = document.createElement('a');
@@ -839,14 +884,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 a.download = filename;
                 document.body.appendChild(a);
                 a.click();
+                a.remove();
                 window.URL.revokeObjectURL(downloadUrl);
-                
-                // Restore button
-                if (submitter) {
-                    submitter.disabled = false;
-                    if (submitter.tagName === 'INPUT') submitter.value = origValue;
-                    else submitter.innerText = origValue;
-                }
                 return;
             }
             
@@ -890,6 +929,15 @@ document.addEventListener('DOMContentLoaded', function() {
         } catch(err) {
             console.error('AJAX form error:', err);
             form.submit(); // fallback
+        } finally {
+            if (submitter && origValue) {
+                submitter.disabled = false;
+                if (submitter.tagName === 'INPUT') submitter.value = origValue;
+                else submitter.innerText = origValue;
+            }
+            if (typeof window.hideHauLoader === 'function') {
+                window.hideHauLoader();
+            }
         }
     });
 });
@@ -932,11 +980,15 @@ window.ajaxLoadBranches = function(degreeId) {
 };
 
 // Global "Please Wait... Loading" Popup Controller (Navigation, Forms, Reports & Slow AJAX)
+// Hardened against stuck overlays: checks defaultPrevented in microtask after all child handlers,
+// auto-clears downloads/exports, handles Headers objects & fetch errors, and includes a safety failsafe + Esc dismiss.
 (function() {
     var overlay = null;
     var titleEl = null;
     var subEl = null;
+    var dismissBtn = null;
     var autoHideTimer = null;
+    var dismissShowTimer = null;
     var fetchDelayTimer = null;
     var activeFetches = 0;
 
@@ -945,6 +997,7 @@ window.ajaxLoadBranches = function(degreeId) {
             overlay = document.getElementById('hau-loading-overlay');
             titleEl = document.getElementById('hau-loader-title');
             subEl = document.getElementById('hau-loader-sub');
+            dismissBtn = document.getElementById('hau-loader-dismiss');
         }
         return overlay;
     }
@@ -953,40 +1006,70 @@ window.ajaxLoadBranches = function(degreeId) {
         var ov = _els();
         if (!ov) return;
         if (autoHideTimer) { clearTimeout(autoHideTimer); autoHideTimer = null; }
+        if (dismissShowTimer) { clearTimeout(dismissShowTimer); dismissShowTimer = null; }
         if (titleEl) titleEl.textContent = title || 'Please Wait...';
         if (subEl) subEl.textContent = subtitle || 'Loading, please wait a moment';
+        if (dismissBtn) dismissBtn.style.display = 'none';
         ov.classList.add('hau-loader-visible');
-        if (autoHideMs && autoHideMs > 0) {
-            autoHideTimer = setTimeout(function() {
-                window.hideHauLoader();
-            }, autoHideMs);
-        }
+
+        // Reveal manual dismiss button if loader remains visible > 5s (e.g., slow report or cancelled download)
+        dismissShowTimer = setTimeout(function() {
+            if (dismissBtn && ov.classList.contains('hau-loader-visible')) {
+                dismissBtn.style.display = 'inline-block';
+            }
+        }, 5000);
+
+        // Hard safety auto-hide cap so overlay can NEVER stay permanently stuck
+        var capMs = (autoHideMs && autoHideMs > 0) ? autoHideMs : 15000;
+        autoHideTimer = setTimeout(function() {
+            window.hideHauLoader();
+        }, capMs);
     };
 
     window.hideHauLoader = function() {
         if (autoHideTimer) { clearTimeout(autoHideTimer); autoHideTimer = null; }
+        if (dismissShowTimer) { clearTimeout(dismissShowTimer); dismissShowTimer = null; }
         if (fetchDelayTimer) { clearTimeout(fetchDelayTimer); fetchDelayTimer = null; }
         var ov = _els();
         if (ov) ov.classList.remove('hau-loader-visible');
+        if (dismissBtn) dismissBtn.style.display = 'none';
     };
 
     function _isDownloadUrl(u) {
         if (!u) return false;
         var s = String(u).toLowerCase();
-        return s.indexOf('export=pdf') !== -1 ||
-               s.indexOf('export=excel') !== -1 ||
-               s.indexOf('export=doc') !== -1 ||
-               s.indexOf('export=word') !== -1 ||
-               s.indexOf('export=csv') !== -1 ||
-               s.indexOf('download=1') !== -1 ||
-               /\/(pdf|excel|export_excel|export_pdf|download)(\?|$)/.test(s);
+        return /(?:[?&](?:export|download|print|status_mode|rpt_format|format)=)/.test(s) ||
+               /(?:pdf|excel|xlsx|xls|csv|doc|word|print|download|export|receipt|challan|payslip|form16|ppo|pran|grade_sheet|transcript|certificate_pdf|report_pdf)/.test(s);
     }
 
-    // 1. Hide cleanly on load & browser Back/Forward bfcache restore
+    function _isExportButton(submitter) {
+        if (!submitter) return false;
+        var nm = String(submitter.name || '').toLowerCase();
+        var vl = String(submitter.value || submitter.textContent || '').toLowerCase();
+        var id = String(submitter.id || '').toLowerCase();
+        if (submitter.classList && submitter.classList.contains('no-ajax')) return true;
+        return /(?:export|download|pdf|excel|csv|word|print|rpt_format|status_mode)/.test(nm + ' ' + vl + ' ' + id);
+    }
+
+    function _isSilentFetch(resource, opts) {
+        var url = (typeof resource === 'string') ? resource : ((resource && resource.url) ? resource.url : '');
+        if (url && url.indexOf('/api/pending_approvals') !== -1) return true;
+        var hdrs = (opts && opts.headers) ? opts.headers : null;
+        if (!hdrs) return false;
+        if (typeof Headers !== 'undefined' && hdrs instanceof Headers) {
+            return hdrs.get('X-Silent-Fetch') === '1';
+        }
+        return (hdrs['X-Silent-Fetch'] === '1') || (hdrs['x-silent-fetch'] === '1');
+    }
+
+    // 1. Hide cleanly on load, bfcache restore, Escape key, and when returning focus after a file download
     window.addEventListener('pageshow', function() { window.hideHauLoader(); });
     window.addEventListener('load', function() { window.hideHauLoader(); });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') window.hideHauLoader();
+    });
 
-    // 2. Navigation link clicks (bubble phase so onclick="return confirm(...)" cancellations are respected)
+    // 2. Navigation link clicks — check defaultPrevented AFTER all child bubble listeners via Promise microtask
     document.addEventListener('click', function(e) {
         if (e.defaultPrevented) return;
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -997,14 +1080,21 @@ window.ajaxLoadBranches = function(degreeId) {
         if (tgt && tgt !== '_self') return;
         var href = (a.getAttribute('href') || '').trim();
         if (!href || href === '#' || href.indexOf('#') === 0 || /^javascript:/i.test(href) || /^mailto:/i.test(href) || /^tel:/i.test(href)) return;
-        if (_isDownloadUrl(href)) {
-            window.showHauLoader('Generating Report...', 'Please wait while your file prepares', 2500);
-            return;
-        }
-        window.showHauLoader('Please Wait...', 'Loading page, please wait...');
+        // Skip links that only toggle/open modals or point to same URL hash
+        if (a.getAttribute('data-bs-toggle') || a.getAttribute('data-toggle')) return;
+
+        var isDl = _isDownloadUrl(href);
+        Promise.resolve().then(function() {
+            if (e.defaultPrevented) return;
+            if (isDl) {
+                window.showHauLoader('Generating Report...', 'Please wait while your file prepares', 2200);
+            } else {
+                window.showHauLoader('Please Wait...', 'Loading page, please wait...', 15000);
+            }
+        });
     }, false);
 
-    // 3. Form submissions (VIEW, SEARCH, SAVE, APPROVE, POST, etc.)
+    // 3. Form submissions — defer decision to microtask so child validation & .ajax-card e.preventDefault() run first!
     document.addEventListener('submit', function(e) {
         if (e.defaultPrevented) return;
         var form = e.target;
@@ -1013,49 +1103,575 @@ window.ajaxLoadBranches = function(degreeId) {
         var ft = (submitter && submitter.getAttribute && submitter.getAttribute('formtarget')) || form.getAttribute('target') || '';
         if (ft && ft.trim().toLowerCase() !== '_self') return;
 
-        var sName = (submitter && submitter.name) ? String(submitter.name).toLowerCase() : '';
-        var sVal = (submitter && submitter.value) ? String(submitter.value).toLowerCase() : '';
         var fAct = (submitter && submitter.getAttribute && submitter.getAttribute('formaction')) || form.getAttribute('action') || '';
-        var isExport = (sName === 'export' && (sVal === 'excel' || sVal === 'pdf' || sVal === 'doc' || sVal === 'word' || sVal === 'csv')) || _isDownloadUrl(fAct);
-        if (isExport) {
-            window.showHauLoader('Generating Report...', 'Please wait while your file prepares', 2500);
-            return;
-        }
-
+        var isExport = _isExportButton(submitter) || _isDownloadUrl(fAct) ||
+                       !!(form.querySelector && form.querySelector('select[name="rpt_format"], input[name="export"][value="1"], input[name="export"][value="pdf"], input[name="export"][value="excel"]'));
         var method = (form.getAttribute('method') || 'GET').toUpperCase();
-        if (method === 'POST') {
-            window.showHauLoader('Please Wait...', 'Processing your request...');
-        } else {
-            window.showHauLoader('Please Wait...', 'Loading data, please wait...');
-        }
+
+        Promise.resolve().then(function() {
+            // If validation failed or .ajax-card / custom JS handled the submit via fetch(), DO NOT lock screen!
+            // (.ajax-card's fetch() triggers the debounced AJAX loader automatically if > 220ms and hides on completion)
+            if (e.defaultPrevented) return;
+            if (isExport) {
+                window.showHauLoader('Generating Report...', 'Please wait while your file prepares', 2400);
+                return;
+            }
+            if (method === 'POST') {
+                window.showHauLoader('Please Wait...', 'Processing your request...', 15000);
+            } else {
+                window.showHauLoader('Please Wait...', 'Loading data, please wait...', 15000);
+            }
+        });
     }, false);
 
-    // 4. Slow AJAX fetch() calls (debounced 220ms so instant dropdowns never flicker)
+    // 4. Slow AJAX fetch() calls (debounced 240ms so fast dropdowns/tabs never flicker, always cleared in finally)
     if (typeof window.fetch === 'function') {
         var _origFetch = window.fetch.bind(window);
-        window.fetch = function() {
+        window.fetch = function(resource, opts) {
+            if (_isSilentFetch(resource, opts)) {
+                return _origFetch.apply(window, arguments);
+            }
             activeFetches += 1;
             if (activeFetches === 1 && !fetchDelayTimer) {
                 fetchDelayTimer = setTimeout(function() {
                     fetchDelayTimer = null;
                     if (activeFetches > 0) {
-                        window.showHauLoader('Please Wait...', 'Loading, please wait...');
+                        window.showHauLoader('Please Wait...', 'Loading, please wait...', 20000);
                     }
-                }, 220);
+                }, 240);
             }
-            return _origFetch.apply(window, arguments).then(function(resp) {
+            var _done = function() {
                 activeFetches = Math.max(0, activeFetches - 1);
                 if (activeFetches === 0) window.hideHauLoader();
-                return resp;
-            }, function(err) {
-                activeFetches = Math.max(0, activeFetches - 1);
-                if (activeFetches === 0) window.hideHauLoader();
-                throw err;
-            });
+            };
+            try {
+                return _origFetch.apply(window, arguments).then(function(resp) {
+                    _done();
+                    return resp;
+                }, function(err) {
+                    _done();
+                    throw err;
+                });
+            } catch (syncErr) {
+                _done();
+                throw syncErr;
+            }
         };
     }
 })();
 </script>
+
+{% if session.user_id %}
+<style>
+    .hau-appr-hdr-btn {
+        display: inline-flex; align-items: center; gap: 6px;
+        background: #fff7ed; color: #9a3412; border: 1.5px solid #f97316;
+        border-radius: 20px; padding: 4px 12px; font-size: 11px; font-weight: bold;
+        cursor: pointer; transition: all 0.2s ease; box-shadow: 0 1px 4px rgba(249,115,22,0.18);
+    }
+    .hau-appr-hdr-btn:hover { background: #ffedd5; transform: translateY(-1px); }
+    .hau-appr-hdr-btn.is-zero { background: #f0fdf4; color: #166534; border-color: #86efac; box-shadow: none; }
+    .hau-appr-badge {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 20px; height: 18px; padding: 0 6px; border-radius: 10px;
+        background: #dc2626; color: #fff; font-size: 10.5px; font-weight: bold;
+    }
+    .hau-appr-hdr-btn.is-zero .hau-appr-badge { background: #16a34a; }
+    @keyframes hauPulseBadge { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.45); } 50% { box-shadow: 0 0 0 6px rgba(220,38,38,0); } }
+    .hau-appr-hdr-btn.has-pending .hau-appr-badge { animation: hauPulseBadge 2.2s infinite; }
+
+    /* PENDING APPROVALS POPUP MODAL */
+    #hauApprOverlay {
+        display: none; position: fixed; inset: 0; z-index: 99990;
+        background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(2px);
+        align-items: center; justify-content: center; padding: 16px;
+    }
+    #hauApprOverlay.open { display: flex; }
+    .hau-appr-modal {
+        background: #fff; width: 920px; max-width: 96vw; max-height: 88vh;
+        border-radius: 8px; overflow: hidden; display: flex; flex-direction: column;
+        box-shadow: 0 20px 50px rgba(0,0,0,0.32); border: 1px solid #cbd5e1;
+        font-family: Arial, Helvetica, sans-serif;
+    }
+    .hau-appr-mhead {
+        background: linear-gradient(135deg, #1f4e23, #2d5a27); color: #fff;
+        padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .hau-appr-mhead h3 { margin: 0; font-size: 14.5px; font-weight: bold; display: flex; align-items: center; gap: 8px; }
+    .hau-appr-roles { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+    .hau-appr-role-pill {
+        background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35);
+        color: #fff; font-size: 10px; padding: 1px 7px; border-radius: 10px; font-weight: bold;
+    }
+    .hau-appr-filters {
+        padding: 8px 16px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+        display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    }
+    .hau-appr-fpill {
+        border: 1px solid #cbd5e1; background: #fff; color: #334155;
+        border-radius: 14px; padding: 3px 11px; font-size: 11px; font-weight: bold; cursor: pointer;
+    }
+    .hau-appr-fpill.active { background: #2d5a27; color: #fff; border-color: #2d5a27; }
+    .hau-appr-mbody { padding: 12px 16px; overflow-y: auto; flex: 1; background: #fcfdfd; }
+    .hau-appr-item {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid #3c8dbc;
+        border-radius: 6px; padding: 10px 14px; margin-bottom: 8px;
+        transition: all 0.15s ease; text-decoration: none !important; color: inherit;
+    }
+    .hau-appr-item.prio-high { border-left-color: #dc2626; }
+    .hau-appr-item:hover { background: #f0f9ff; border-color: #3c8dbc; transform: translateX(2px); box-shadow: 0 2px 8px rgba(15,23,42,0.08); }
+    .hau-appr-ico {
+        width: 34px; height: 34px; border-radius: 50%; background: #eef6ff; color: #1d4ed8;
+        display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;
+    }
+    .hau-appr-item.prio-high .hau-appr-ico { background: #fef2f2; color: #dc2626; }
+    .hau-appr-meta { flex: 1; min-width: 0; }
+    .hau-appr-title { font-weight: bold; font-size: 12.5px; color: #0f172a; }
+    .hau-appr-sub { font-size: 11px; color: #64748b; margin-top: 2px; }
+    .hau-appr-mod {
+        display: inline-block; font-size: 9.5px; font-weight: bold; text-transform: uppercase;
+        background: #e2e8f0; color: #334155; padding: 1px 6px; border-radius: 4px; margin-right: 6px;
+    }
+    .hau-appr-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .hau-appr-cnt {
+        background: #fee2e2; color: #991b1b; font-weight: bold; font-size: 12px;
+        padding: 3px 10px; border-radius: 12px; white-space: nowrap;
+    }
+    .hau-appr-go {
+        background: #2d5a27; color: #fff; font-size: 11px; font-weight: bold;
+        padding: 5px 11px; border-radius: 5px; white-space: nowrap;
+    }
+    .hau-appr-go.is-drill { background: #1d4ed8; }
+    .hau-appr-drill-bar {
+        display: flex; justify-content: space-between; align-items: center; gap: 10px;
+        flex-wrap: wrap; padding: 9px 14px; background: #eff6ff; border-bottom: 1px solid #bfdbfe;
+    }
+    .hau-appr-drill-search {
+        padding: 4px 10px; border: 1px solid #93c5fd; border-radius: 5px; font-size: 11.5px;
+        width: 240px; max-width: 100%; background: #fff;
+    }
+    .hau-appr-drill-tbl {
+        width: 100%; border-collapse: collapse; font-size: 12.5px; background: #fff;
+    }
+    .hau-appr-drill-tbl th {
+        background: #2d5a27; color: #fff; padding: 8px 9px; text-align: left;
+        font-size: 12px; position: sticky; top: 0; z-index: 2; border: 1px solid #244a1f;
+    }
+    .hau-appr-drill-tbl td {
+        padding: 8px 9px; border: 1px solid #cbd4de; vertical-align: middle; color: #111827;
+    }
+    .hau-appr-drill-tbl tbody tr { cursor: pointer; transition: background 0.12s; }
+    .hau-appr-drill-tbl tbody tr:nth-child(even) { background: #f8fafc; }
+    .hau-appr-drill-tbl tbody tr:hover { background: #fef9c3; }
+    .hau-appr-course-code { font-weight: bold; color: #1e3a8a; font-size: 11.5px; }
+    .hau-appr-course-name { color: #334155; font-size: 11px; margin-top: 1px; }
+    .hau-appr-mini-badge {
+        display: inline-block; font-size: 9.5px; font-weight: bold; padding: 1px 6px;
+        border-radius: 8px; background: #dbeafe; color: #1e40af; margin-left: 5px;
+    }
+    .hau-appr-mfoot {
+        padding: 9px 16px; background: #f8fafc; border-top: 1px solid #e2e8f0;
+        display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #475569;
+    }
+</style>
+
+<div id="hauApprOverlay" class="no-print" onclick="if(event.target===this) closePendingApprovalsModal();">
+    <div class="hau-appr-modal" role="dialog" aria-modal="true" aria-label="Pending Approvals">
+        <div class="hau-appr-mhead">
+            <div>
+                <h3><i class="fas fa-tasks"></i> Pending Approvals Awaiting Your Action</h3>
+                <div id="hauApprRoleBadges" class="hau-appr-roles"></div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" class="button-common" style="background:rgba(255,255,255,0.18); border-color:rgba(255,255,255,0.4); padding:3px 10px; font-size:10.5px;" onclick="openPendingApprovalsModal(true)">
+                    <i class="fas fa-sync-alt"></i> Refresh
+                </button>
+                <button type="button" onclick="closePendingApprovalsModal()" style="background:none; border:none; color:#fff; font-size:20px; line-height:1; cursor:pointer;" aria-label="Close">&times;</button>
+            </div>
+        </div>
+        <div class="hau-appr-filters">
+            <div id="hauApprGroupPills" style="display:flex; gap:5px; flex-wrap:wrap;"></div>
+            <div id="hauApprSummaryTxt" style="font-size:11px; font-weight:bold; color:#1f4e23;"></div>
+        </div>
+        <div id="hauApprBody" class="hau-appr-mbody"></div>
+        <div class="hau-appr-mfoot">
+            <span id="hauApprUpdated">Click any pending item above to jump directly to its approval screen.</span>
+            <button type="button" class="button-common" onclick="closePendingApprovalsModal()">Close</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var _cachedData = null;
+    var _activeGroup = 'ALL';
+    var _drillState = null;
+
+    function updateHeaderBadge(data) {
+        var btn = document.getElementById('btnHeaderPendingApprovals');
+        var badge = document.getElementById('hdrPendingBadge');
+        if (!btn || !badge || !data) return;
+        var tot = Number(data.total_pending || 0);
+        badge.textContent = tot > 9999 ? '9999+' : String(tot);
+        btn.classList.remove('is-zero', 'has-pending');
+        if (tot > 0) {
+            btn.classList.add('has-pending');
+        } else {
+            btn.classList.add('is-zero');
+        }
+    }
+
+    function renderDrilldownView(detail, filterText) {
+        var body = document.getElementById('hauApprBody');
+        var filtersBar = document.getElementById('hauApprGroupPills').parentNode;
+        var updEl = document.getElementById('hauApprUpdated');
+        if (!body) return;
+        _drillState = detail;
+        if (filtersBar) filtersBar.style.display = 'none';
+        if (updEl) updEl.textContent = 'Click any course row below to open the approval form with all filters pre-filled automatically.';
+
+        var q = String(filterText || '').trim().toLowerCase();
+        var allRows = detail.rows || [];
+        var rows = !q ? allRows : allRows.filter(function(r) {
+            var hay = [r.course_code, r.course_name, r.college_name, r.session_name, r.degree_name, r.semester_label, r.badge].join(' ').toLowerCase();
+            return hay.indexOf(q) !== -1;
+        });
+
+        body.textContent = '';
+
+        // Top drill-down toolbar
+        var bar = document.createElement('div');
+        bar.className = 'hau-appr-drill-bar';
+
+        var leftWrap = document.createElement('div');
+        leftWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+        var backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'button-common';
+        backBtn.style.cssText = 'padding:4px 10px; font-size:11px; background:#334155; border-color:#1e293b;';
+        backBtn.textContent = '\u2190 All Queues';
+        backBtn.onclick = function() {
+            _drillState = null;
+            if (filtersBar) filtersBar.style.display = 'flex';
+            if (_cachedData) renderModal(_cachedData);
+            else window.openPendingApprovalsModal(false);
+        };
+        var titleWrap = document.createElement('div');
+        var tEl = document.createElement('div');
+        tEl.style.cssText = 'font-weight:bold; font-size:12.5px; color:#1e3a8a;';
+        tEl.textContent = (detail.title || 'Pending Courses') + ' (' + rows.length + (q ? ' of ' + allRows.length : '') + ')';
+        var sEl = document.createElement('div');
+        sEl.style.cssText = 'font-size:10.5px; color:#475569;';
+        sEl.textContent = detail.subtitle || '';
+        titleWrap.append(tEl, sEl);
+        leftWrap.append(backBtn, titleWrap);
+
+        var rightWrap = document.createElement('div');
+        rightWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+        var searchInp = document.createElement('input');
+        searchInp.type = 'text';
+        searchInp.className = 'hau-appr-drill-search';
+        searchInp.placeholder = 'Filter course, degree, college...';
+        searchInp.value = filterText || '';
+        searchInp.oninput = function() {
+            var pos = this.selectionStart;
+            renderDrilldownView(detail, this.value);
+            var inp = body.querySelector('.hau-appr-drill-search');
+            if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (e) {} }
+        };
+        if (detail.blank_go_url) {
+            var blankA = document.createElement('a');
+            blankA.href = detail.blank_go_url;
+            blankA.style.cssText = 'font-size:11px; font-weight:bold; color:#1d4ed8; text-decoration:underline; white-space:nowrap;';
+            blankA.textContent = 'Open Blank Form \u2192';
+            rightWrap.append(searchInp, blankA);
+        } else {
+            rightWrap.append(searchInp);
+        }
+        bar.append(leftWrap, rightWrap);
+        body.appendChild(bar);
+
+        if (!rows.length) {
+            var empty = document.createElement('div');
+            empty.style.cssText = 'text-align:center; padding:32px 16px; color:#475569; font-size:12px;';
+            empty.textContent = q ? 'No pending courses match your filter.' : 'No pending courses currently awaiting your approval in this queue.';
+            body.appendChild(empty);
+            return;
+        }
+
+        var tbl = document.createElement('table');
+        tbl.className = 'hau-appr-drill-tbl';
+        var thead = document.createElement('thead');
+        var htr = document.createElement('tr');
+        ['#', 'Course / Batch', 'College', 'Session', 'Degree & Semester', 'Students', 'Action'].forEach(function(lbl, idx) {
+            var th = document.createElement('th');
+            th.textContent = lbl;
+            if (idx === 0 || idx === 5 || idx === 6) th.style.textAlign = 'center';
+            htr.appendChild(th);
+        });
+        thead.appendChild(htr);
+        tbl.appendChild(thead);
+
+        var tbody = document.createElement('tbody');
+        rows.forEach(function(r, i) {
+            var tr = document.createElement('tr');
+            tr.onclick = function(ev) {
+                if (ev.target && ev.target.closest && ev.target.closest('a')) return;
+                if (typeof window.showHauLoader === 'function') {
+                    window.showHauLoader('Opening Approval Form...', 'Pre-filling selected course details...');
+                }
+                window.location.href = r.go_url;
+            };
+
+            var td0 = document.createElement('td');
+            td0.style.textAlign = 'center';
+            td0.textContent = String(i + 1);
+
+            var td1 = document.createElement('td');
+            var cCode = document.createElement('div');
+            cCode.className = 'hau-appr-course-code';
+            cCode.textContent = r.course_code || '';
+            if (r.badge) {
+                var bd = document.createElement('span');
+                bd.className = 'hau-appr-mini-badge';
+                bd.textContent = r.badge;
+                cCode.appendChild(bd);
+            }
+            var cName = document.createElement('div');
+            cName.className = 'hau-appr-course-name';
+            cName.textContent = r.course_name || '';
+            td1.append(cCode, cName);
+
+            var td2 = document.createElement('td');
+            td2.textContent = r.college_name || '';
+
+            var td3 = document.createElement('td');
+            td3.style.whiteSpace = 'nowrap';
+            td3.textContent = r.session_name || '';
+
+            var td4 = document.createElement('td');
+            var degDiv = document.createElement('div');
+            degDiv.style.fontWeight = 'bold';
+            degDiv.textContent = r.degree_name || '';
+            var semDiv = document.createElement('div');
+            semDiv.style.cssText = 'font-size:10.5px; color:#64748b;';
+            semDiv.textContent = r.semester_label || '';
+            td4.append(degDiv, semDiv);
+
+            var td5 = document.createElement('td');
+            td5.style.textAlign = 'center';
+            var stSp = document.createElement('span');
+            stSp.className = 'hau-appr-cnt';
+            stSp.style.fontSize = '11px';
+            stSp.textContent = String(r.student_count || 0);
+            td5.appendChild(stSp);
+
+            var td6 = document.createElement('td');
+            td6.style.textAlign = 'center';
+            var openA = document.createElement('a');
+            openA.href = r.go_url;
+            openA.className = 'hau-appr-go';
+            openA.style.cssText = 'display:inline-block; text-decoration:none; padding:4px 9px; font-size:10.5px;';
+            openA.textContent = 'Open Form \u2192';
+            td6.appendChild(openA);
+
+            tr.append(td0, td1, td2, td3, td4, td5, td6);
+            tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        body.appendChild(tbl);
+    }
+
+    window.openPendingApprovalsDrilldown = function(queueKey, fallbackTitle) {
+        var ov = document.getElementById('hauApprOverlay');
+        var body = document.getElementById('hauApprBody');
+        var filtersBar = document.getElementById('hauApprGroupPills') ? document.getElementById('hauApprGroupPills').parentNode : null;
+        if (!ov || !body) return;
+        ov.classList.add('open');
+        if (filtersBar) filtersBar.style.display = 'none';
+        body.innerHTML = '<div style="text-align:center; padding:34px; color:#1e3a8a;"><i class="fas fa-spinner fa-spin" style="font-size:22px;"></i><div style="margin-top:8px; font-weight:bold;">Loading pending courses for ' + String(fallbackTitle || 'this queue').replace(/[<>&"]/g, '') + '...</div></div>';
+        fetch('/api/pending_approvals/details/' + encodeURIComponent(queueKey), {
+            credentials: 'same-origin',
+            headers: { 'X-Silent-Fetch': '1' }
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (!d || d.error) {
+                body.innerHTML = '<div style="text-align:center; padding:30px; color:#b91c1c; font-weight:bold;">' + String((d && d.error) || 'Unable to load courses list.').replace(/[<>&"]/g, '') + '</div>';
+                return;
+            }
+            renderDrilldownView(d, '');
+        })
+        .catch(function() {
+            body.textContent = 'Unable to load courses list. Please try again.';
+        });
+    };
+
+    function renderModal(data) {
+        var body = document.getElementById('hauApprBody');
+        var pills = document.getElementById('hauApprGroupPills');
+        var filtersBar = pills ? pills.parentNode : null;
+        var rolesEl = document.getElementById('hauApprRoleBadges');
+        var sumEl = document.getElementById('hauApprSummaryTxt');
+        var updEl = document.getElementById('hauApprUpdated');
+        if (!body) return;
+        _drillState = null;
+        if (filtersBar) filtersBar.style.display = 'flex';
+
+        // Role badges
+        rolesEl.textContent = '';
+        (data.role_badges || []).forEach(function(rb) {
+            var sp = document.createElement('span');
+            sp.className = 'hau-appr-role-pill';
+            sp.textContent = rb;
+            rolesEl.appendChild(sp);
+        });
+
+        var items = data.items || [];
+        var groups = ['ALL'];
+        items.forEach(function(it) {
+            if (it.group && groups.indexOf(it.group) === -1) groups.push(it.group);
+        });
+        if (groups.indexOf(_activeGroup) === -1) _activeGroup = 'ALL';
+
+        pills.textContent = '';
+        groups.forEach(function(g) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'hau-appr-fpill' + (g === _activeGroup ? ' active' : '');
+            var gCnt = g === 'ALL' ? items.length : items.filter(function(x) { return x.group === g; }).length;
+            b.textContent = (g === 'ALL' ? 'All Queues' : g) + ' (' + gCnt + ')';
+            b.onclick = function() { _activeGroup = g; renderModal(data); };
+            pills.appendChild(b);
+        });
+
+        sumEl.textContent = 'Total Pending: ' + Number(data.total_pending || 0).toLocaleString() + ' across ' + items.length + ' queue(s)';
+        if (data.generated_at) {
+            updEl.textContent = 'Updated: ' + data.generated_at + ' — Course queues open a selectable Courses List with auto-filled forms.';
+        }
+
+        var visible = _activeGroup === 'ALL' ? items : items.filter(function(x) { return x.group === _activeGroup; });
+        body.textContent = '';
+        if (!visible.length) {
+            var empty = document.createElement('div');
+            empty.style.cssText = 'text-align:center; padding:34px 16px; color:#15803d;';
+            var ic = document.createElement('i');
+            ic.className = 'fas fa-check-circle';
+            ic.style.cssText = 'font-size:36px; display:block; margin-bottom:10px;';
+            var h = document.createElement('div');
+            h.style.cssText = 'font-size:14px; font-weight:bold;';
+            h.textContent = 'All Caught Up — Zero Pending Approvals!';
+            var p = document.createElement('div');
+            p.style.cssText = 'font-size:11.5px; color:#475569; margin-top:4px;';
+            p.textContent = 'There are currently no pending approval activities awaiting your action.';
+            empty.append(ic, h, p);
+            body.appendChild(empty);
+            return;
+        }
+
+        visible.forEach(function(it) {
+            var a = document.createElement('a');
+            a.className = 'hau-appr-item' + (it.priority === 'high' ? ' prio-high' : '');
+            if (it.has_drilldown) {
+                a.href = '#';
+                a.dataset.noLoader = '1';
+                a.onclick = function(ev) {
+                    ev.preventDefault();
+                    window.openPendingApprovalsDrilldown(it.key, it.title);
+                };
+            } else {
+                a.href = it.go_url || it.url || '#';
+            }
+
+            var icoWrap = document.createElement('div');
+            icoWrap.className = 'hau-appr-ico';
+            var ico = document.createElement('i');
+            ico.className = 'fas ' + (it.icon || 'fa-tasks');
+            icoWrap.appendChild(ico);
+
+            var meta = document.createElement('div');
+            meta.className = 'hau-appr-meta';
+            var titleDiv = document.createElement('div');
+            titleDiv.className = 'hau-appr-title';
+            var modSp = document.createElement('span');
+            modSp.className = 'hau-appr-mod';
+            modSp.textContent = it.module_name || it.group || '';
+            titleDiv.appendChild(modSp);
+            titleDiv.appendChild(document.createTextNode(it.title || ''));
+            var subDiv = document.createElement('div');
+            subDiv.className = 'hau-appr-sub';
+            subDiv.textContent = it.subtitle || '';
+            meta.append(titleDiv, subDiv);
+
+            var right = document.createElement('div');
+            right.className = 'hau-appr-right';
+            var cntSp = document.createElement('span');
+            cntSp.className = 'hau-appr-cnt';
+            cntSp.textContent = Number(it.count || 0).toLocaleString() + ' ' + (it.unit_label || 'pending');
+            var goSp = document.createElement('span');
+            goSp.className = 'hau-appr-go' + (it.has_drilldown ? ' is-drill' : '');
+            goSp.textContent = it.has_drilldown ? 'View Courses \u2192' : 'Open \u2192';
+            right.append(cntSp, goSp);
+
+            a.append(icoWrap, meta, right);
+            body.appendChild(a);
+        });
+    }
+
+    function fetchPendingApprovals(forceRefresh, silent) {
+        var url = '/api/pending_approvals' + (forceRefresh ? '?refresh=1' : '');
+        var opts = { credentials: 'same-origin' };
+        if (silent) opts.headers = { 'X-Silent-Fetch': '1' };
+        return fetch(url, opts)
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                if (d) {
+                    _cachedData = d;
+                    updateHeaderBadge(d);
+                }
+                return d;
+            })
+            .catch(function() { return null; });
+    }
+
+    window.openPendingApprovalsModal = function(forceRefresh) {
+        var ov = document.getElementById('hauApprOverlay');
+        var body = document.getElementById('hauApprBody');
+        if (!ov) return;
+        ov.classList.add('open');
+        if (_cachedData && !forceRefresh) {
+            renderModal(_cachedData);
+            return;
+        }
+        body.innerHTML = '<div style="text-align:center; padding:30px; color:#475569;"><i class="fas fa-spinner fa-spin" style="font-size:22px;"></i><div style="margin-top:8px; font-weight:bold;">Loading pending approvals...</div></div>';
+        fetchPendingApprovals(!!forceRefresh, true).then(function(d) {
+            if (d) renderModal(d);
+            else body.textContent = 'Unable to load pending approvals. Please try refreshing.';
+        });
+    };
+
+    window.closePendingApprovalsModal = function() {
+        var ov = document.getElementById('hauApprOverlay');
+        if (ov) ov.classList.remove('open');
+    };
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') window.closePendingApprovalsModal();
+    });
+
+    // Silent background fetch to populate top header badge on every page with 0ms UI blocking
+    document.addEventListener('DOMContentLoaded', function() {
+        if (window.__INITIAL_PENDING_APPROVALS__) {
+            _cachedData = window.__INITIAL_PENDING_APPROVALS__;
+            updateHeaderBadge(_cachedData);
+        } else {
+            fetchPendingApprovals(false, true);
+        }
+    });
+})();
+</script>
+{% endif %}
 </body>
 
 </html>

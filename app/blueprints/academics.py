@@ -3926,8 +3926,13 @@ def course_offer_hod():
             'branch_id': request.form.get('branch_id', type=int) or 0
         }
         course_ids = request.form.getlist('course_ids[]')
+        all_course_ids = request.form.getlist('all_course_ids[]')
         try:
-            AcademicsModel.save_course_offer_by_hod(filters, course_ids, user_id, emp_id, hod_hr_dept_ids=hod_hr_dept_ids)
+            AcademicsModel.save_course_offer_by_hod(
+                filters, course_ids, user_id, emp_id,
+                hod_hr_dept_ids=hod_hr_dept_ids,
+                all_course_ids=all_course_ids,
+            )
             flash('Course offer updated successfully!', 'success')
         except Exception:
             flash('Error updating course offer.', 'danger')
@@ -3987,6 +3992,7 @@ def course_offer_hod():
 
     courses = []
     selected_ids = set()
+    has_existing_offer = False
     if filters['degree_id'] and filters['semester_id']:
         degree_info = DB.fetch_one("SELECT fk_degreetypeid FROM SMS_Degree_Mst WHERE pk_degreeid = ?", [filters['degree_id']])
         is_ug = False
@@ -3994,19 +4000,18 @@ def course_offer_hod():
             dtype = DB.fetch_one("SELECT isug FROM SMS_DegreeType_Mst WHERE pk_degreetypeid = ?", [degree_info['fk_degreetypeid']])
             is_ug = (dtype and dtype.get('isug') == 'B')
 
-        use_hod_filter = (not is_ug) and bool(sms_dept_ids)
-        year_semesters = []
-        if not is_ug and filters.get('year_id'):
-            year_semesters = AcademicsModel.get_semesters_for_degree_year(filters['degree_id'], filters['year_id'])
-
-        if year_semesters:
-            raw_courses = AcademicsModel.get_courses_for_degree_semesters(
-                filters['degree_id'], year_semesters, None, sms_dept_ids if use_hod_filter else None, code_prefixes, is_hod_view=use_hod_filter
-            )
-        else:
-            raw_courses = AcademicsModel.get_courses_for_degree_semester(
-                filters['degree_id'], filters['semester_id'], None, sms_dept_ids if use_hod_filter else None, code_prefixes, is_hod_view=use_hod_filter
-            )
+        from app.security import is_portal_admin
+        use_hod_filter = (not is_portal_admin(user_id)) and bool(hod_hr_dept_ids or sms_dept_ids)
+        raw_courses = AcademicsModel.get_courses_for_degree_semester(
+            filters['degree_id'],
+            filters['semester_id'],
+            None,
+            sms_dept_ids if use_hod_filter else None,
+            code_prefixes,
+            is_hod_view=use_hod_filter,
+            hod_hr_dept_ids=hod_hr_dept_ids if use_hod_filter else None,
+            is_ug=is_ug,
+        )
 
         seen = set()
         for c in raw_courses:
@@ -4022,12 +4027,13 @@ def course_offer_hod():
 
         master = AcademicsModel.get_course_offer_master(filters, emp_id=emp_id, hod_hr_dept_ids=hod_hr_dept_ids)
         if master:
+            has_existing_offer = True
             selected_ids = set(AcademicsModel.get_course_offer_selected_course_ids(master['Pk_courseallocid']))
-        else:
-            # Auto-check ONLY the courses that are officially mapped to this semester in the syllabus
+        elif is_ug:
+            # For new UG offerings, pre-check active compulsory syllabus courses for this semester
             branch_filter = " AND fk_branchid = ?" if filters.get('branch_id') else ""
             b_params = [filters.get('degree_id'), filters.get('semester_id')] + ([filters.get('branch_id')] if filters.get('branch_id') else [])
-            default_courses = DB.fetch_all(f"SELECT fk_courseid FROM SMS_Course_Mst_Dtl WHERE fk_degreeid = ? AND fk_semesterid = ?{branch_filter}", b_params)
+            default_courses = DB.fetch_all(f"SELECT fk_courseid FROM SMS_Course_Mst_Dtl WHERE fk_degreeid = ? AND fk_semesterid = ? AND ISNULL(isactive, 1) = 1{branch_filter}", b_params)
             selected_ids = set(c['fk_courseid'] for c in default_courses)
 
     return render_template('academics/course_offer_hod.html',
@@ -4035,6 +4041,7 @@ def course_offer_hod():
                            filters=filters,
                            courses=courses,
                            selected_ids=selected_ids,
+                           has_existing_offer=has_existing_offer,
                            hod_departments=dept_ctx.get('hr_departments', []))
 
 @academics_bp.route('/teacher_course_assignment', methods=['GET', 'POST'])
@@ -4148,7 +4155,7 @@ def teacher_course_assignment():
             )
         if not raw_courses:
             raw_courses = AcademicsModel.get_courses_offered_by_hod(
-                filters, filters.get('coursetype'), sms_dept_ids, code_prefixes
+                filters, filters.get('coursetype'), sms_dept_ids, code_prefixes, hod_hr_dept_ids=hod_hr_dept_ids
             )
         
         # Uniqueness and formatting
@@ -6282,6 +6289,29 @@ def api_get_batches():
     batches = BatchModel.get_batches(college_id, degree_id, semester_id, type_tp)
     return jsonify(batches)
 
+def _get_approval_colleges(loc_id, include_college_id=None):
+    if loc_id:
+        colleges = DB.fetch_all("""
+            SELECT pk_collegeid as id,
+                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                        ELSE LTRIM(RTRIM(collegename)) END as name
+            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
+        """, [loc_id])
+        if include_college_id and str(include_college_id).isdigit():
+            cid_int = int(include_college_id)
+            if not any(int(c['id']) == cid_int for c in colleges):
+                extra = DB.fetch_one("""
+                    SELECT pk_collegeid as id,
+                           CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                                ELSE LTRIM(RTRIM(collegename)) END as name
+                    FROM SMS_College_Mst WHERE pk_collegeid = ?
+                """, [cid_int])
+                if extra:
+                    colleges = list(colleges) + [extra]
+        return colleges
+    return AcademicsModel.get_colleges_simple()
+
+
 @academics_bp.route('/student_course_approval_advisor', methods=['GET', 'POST'])
 @permission_required('Course Allocation Approval For UG/PG[By Advisor]')
 def student_course_approval_advisor():
@@ -6315,16 +6345,7 @@ def student_course_approval_advisor():
         students = AdvisorApprovalModel.get_students_for_approval(filters, emp_id)
 
     # Lookups
-    loc_id = session.get('selected_loc')
-    if loc_id:
-        colleges = DB.fetch_all("""
-            SELECT pk_collegeid as id,
-                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
-                        ELSE LTRIM(RTRIM(collegename)) END as name
-            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
-        """, [loc_id])
-    else:
-        colleges = AcademicsModel.get_colleges_simple()
+    colleges = _get_approval_colleges(session.get('selected_loc'), filters.get('college_id'))
 
     lookups = {
         'colleges': colleges,
@@ -6353,7 +6374,8 @@ def course_allocation_approval():
             ('teach_aprrovalstatus', 'teach_approvalstatus', 'teacher_approvalstatus', 'teacherstatus',
              'teacher_aprrovalstatus', 'teacheraprrovalstatus', 'teach_appr_status'),
             request.form, emp_id, user_id,
-            label='Teacher Approval'
+            label='Teacher Approval',
+            teacher_emp_id=emp_id
         )
         flash(_msg, _cat)
         return redirect(url_for('academics.course_allocation_approval', **request.args))
@@ -6373,16 +6395,7 @@ def course_allocation_approval():
         students = TeacherApprovalModel.get_students_for_approval(filters, emp_id)
 
     # Lookups
-    loc_id = session.get('selected_loc')
-    if loc_id:
-        colleges = DB.fetch_all("""
-            SELECT pk_collegeid as id,
-                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
-                        ELSE LTRIM(RTRIM(collegename)) END as name
-            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
-        """, [loc_id])
-    else:
-        colleges = AcademicsModel.get_colleges_simple()
+    colleges = _get_approval_colleges(session.get('selected_loc'), filters.get('college_id'))
 
     lookups = {
         'colleges': colleges,
@@ -6415,8 +6428,7 @@ def student_course_approval_dsw():
             ('dsw_aprrovalstatus', 'dsw_approvalstatus', 'dsw_approval_status', 'dswstatus',
              'dswaprrovalstatus', 'dswapprovalstatus'),
             request.form, emp_id, user_id,
-            label='DSW Approval',
-            pgs_only=True
+            label='DSW Approval'
         )
         flash(_msg, _cat)
         return redirect(url_for('academics.student_course_approval_dsw', **request.args))
@@ -6436,16 +6448,7 @@ def student_course_approval_dsw():
     if filters['view'] == '1' and all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id'], filters['exconfig_id']]):
         students = DswApprovalModel.get_students_for_approval(filters, emp_id)
 
-    loc_id = session.get('selected_loc')
-    if loc_id:
-        colleges = DB.fetch_all("""
-            SELECT pk_collegeid as id,
-                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
-                        ELSE LTRIM(RTRIM(collegename)) END as name
-            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
-        """, [loc_id])
-    else:
-        colleges = AcademicsModel.get_colleges_simple()
+    colleges = _get_approval_colleges(session.get('selected_loc'), filters.get('college_id'))
 
     lookups = {
         'colleges': colleges,
@@ -6497,8 +6500,7 @@ def student_course_approval_library():
             ('lib_aprrovalstatus', 'lib_approvalstatus', 'library_aprrovalstatus', 'library_approvalstatus',
              'librarian_aprrovalstatus', 'librarian_approvalstatus', 'libstatus', 'librarystatus'),
             request.form, emp_id, user_id,
-            label='Library Approval',
-            pgs_only=True
+            label='Library Approval'
         )
         flash(_msg, _cat)
         return redirect(url_for('academics.student_course_approval_library', **request.args))
@@ -6517,16 +6519,7 @@ def student_course_approval_library():
     if filters['view'] == '1' and all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id'], filters['exconfig_id']]):
         students = LibraryApprovalModel.get_students_for_approval(filters, emp_id)
 
-    loc_id = session.get('selected_loc')
-    if loc_id:
-        colleges = DB.fetch_all("""
-            SELECT pk_collegeid as id,
-                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
-                        ELSE LTRIM(RTRIM(collegename)) END as name
-            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
-        """, [loc_id])
-    else:
-        colleges = AcademicsModel.get_colleges_simple()
+    colleges = _get_approval_colleges(session.get('selected_loc'), filters.get('college_id'))
 
     lookups = {
         'colleges': colleges,
@@ -6599,16 +6592,7 @@ def student_course_approval_fee():
     if filters['view'] == '1' and all([filters['college_id'], filters['session_id'], filters['degree_id'], filters['semester_id'], filters['exconfig_id']]):
         students = FeeApprovalModel.get_students_for_approval(filters, emp_id)
 
-    loc_id = session.get('selected_loc')
-    if loc_id:
-        colleges = DB.fetch_all("""
-            SELECT pk_collegeid as id,
-                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
-                        ELSE LTRIM(RTRIM(collegename)) END as name
-            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
-        """, [loc_id])
-    else:
-        colleges = AcademicsModel.get_colleges_simple()
+    colleges = _get_approval_colleges(session.get('selected_loc'), filters.get('college_id'))
 
     lookups = {
         'colleges': colleges,
@@ -6684,16 +6668,7 @@ def student_course_approval_dean():
         if filters.get('pending') == '1':
             pending_students = DeanApprovalModel.get_pending_students(filters, emp_id)
 
-    loc_id = session.get('selected_loc')
-    if loc_id:
-        colleges = DB.fetch_all("""
-            SELECT pk_collegeid as id,
-                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
-                        ELSE LTRIM(RTRIM(collegename)) END as name
-            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
-        """, [loc_id])
-    else:
-        colleges = AcademicsModel.get_colleges_simple()
+    colleges = _get_approval_colleges(session.get('selected_loc'), filters.get('college_id'))
 
     lookups = {
         'colleges': colleges,
@@ -6752,16 +6727,7 @@ def student_course_approval_deanpgs():
         if filters.get('pending') == '1':
             pending_students = DeanPgsApprovalModel.get_pending_students(filters, emp_id)
 
-    loc_id = session.get('selected_loc')
-    if loc_id:
-        colleges = DB.fetch_all("""
-            SELECT pk_collegeid as id,
-                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
-                        ELSE LTRIM(RTRIM(collegename)) END as name
-            FROM SMS_College_Mst WHERE fk_locid = ? ORDER BY collegename
-        """, [loc_id])
-    else:
-        colleges = AcademicsModel.get_colleges_simple()
+    colleges = _get_approval_colleges(session.get('selected_loc'), filters.get('college_id'))
 
     lookups = {
         'colleges': colleges,

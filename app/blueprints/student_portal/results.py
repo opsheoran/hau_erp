@@ -47,6 +47,11 @@ def _get_marks_rows(student_id):
         INNER JOIN SMS_DgExam_Mst DE ON M.fk_dgexammapid = DE.pk_dgexammapid
         INNER JOIN SMS_Exam_Mst E ON DE.fk_examid = E.pk_examid
         WHERE SCA.fk_sturegid = ?
+          AND (
+              ISNULL(M.IsApprovedByHOD, 0) = 1
+              OR ISNULL(M.IsApprovedByCOE, 0) = 1
+              OR ISNULL(M.IsApprovedByRegistrar, 0) = 1
+          )
         ORDER BY ISNULL(SM.semesterorder, 99), ISNULL(SESS.sessionorder, 0), SCA.Pk_stucourseallocid, E.examorder
     """, [student_id])
 

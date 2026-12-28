@@ -49,8 +49,10 @@
         {% endfor %}
       </tbody>
     </table>
-    <div style="margin-top:10px;">
-      <button type="submit" class="btn-orange" onclick="return confirm('Are you sure you want to apply for I-Grade for selected course(s)?');">Apply I-Grade</button>
+    <div style="margin-top:12px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+      <label for="igReason" style="font-weight:600; color:#014d4e; margin:0;">Reason (Optional) :</label>
+      <input type="text" name="reason" id="igReason" placeholder="Medical / Valid reason for I-Grade" style="flex:1; min-width:240px; max-width:480px;">
+      <button type="submit" class="btn-orange" style="margin-top:0;" onclick="return confirm('Are you sure you want to apply for I-Grade for selected course(s)?');">Apply I-Grade</button>
     </div>
   </form>
 
@@ -59,31 +61,49 @@
   <table class="sp-table" style="width:100%;">
     <thead>
       <tr>
-        <th style="width:6%; text-align:center;">S.No.</th>
+        <th style="width:5%; text-align:center;">S.No.</th>
         <th>Course Name</th>
         <th style="text-align:center;">Session</th>
         <th style="text-align:center;">Semester</th>
         <th style="text-align:center;">Date</th>
-        <th style="text-align:center;">Teacher</th>
-        <th style="text-align:center;">HOD</th>
-        <th style="text-align:center;">College Dean</th>
+        <th style="text-align:center;">Course Teacher</th>
+        <th style="text-align:center;">Dean PGS</th>
+        <th style="text-align:center;">Final Status</th>
       </tr>
     </thead>
     <tbody>
       {% for r in applied_courses %}
+      {% set final_ok = (r.Is_finalApproved or (r.Teach_approv == 'A' and r.dean_approv == 'A')) %}
+      {% set final_rej = (r.Teach_approv == 'R' or r.dean_approv == 'R') %}
       <tr>
         <td style="text-align:center;">{{ loop.index }}</td>
         <td>{{ r.coursename }} [ {{ r.coursecode }} ]</td>
         <td style="text-align:center;">{{ r.sessionname }}</td>
         <td style="text-align:center;">{{ r.semester_roman }}</td>
         <td style="text-align:center;">{{ r.apply_date or '' }}</td>
-        <td style="text-align:center;">{{ 'Approved' if r.Teach_approv in ('A', 1, True) else ('Rejected' if r.Teach_approv == 'R' else 'Pending') }}</td>
-        <td style="text-align:center;">{{ 'Approved' if r.Hod_approv in ('A', 1, True) else ('Rejected' if r.Hod_approv == 'R' else 'Pending') }}</td>
-        <td style="text-align:center;">{{ 'Approved' if r.dean_approv in ('A', 1, True) else ('Rejected' if r.dean_approv == 'R' else 'Pending') }}</td>
+        <td style="text-align:center;">
+          <span style="font-weight:600; color:{{ '#155724' if r.Teach_approv == 'A' else ('#c0392b' if r.Teach_approv == 'R' else '#856404') }};">
+            {{ 'Approved' if r.Teach_approv == 'A' else ('Rejected' if r.Teach_approv == 'R' else 'Pending') }}
+          </span>
+          {% if r.Remarks_By_Teach %}<div style="font-size:11px; color:#555;">{{ r.Remarks_By_Teach }}</div>{% endif %}
+        </td>
+        <td style="text-align:center;">
+          <span style="font-weight:600; color:{{ '#155724' if r.dean_approv == 'A' else ('#c0392b' if r.dean_approv == 'R' else '#856404') }};">
+            {{ 'Approved' if r.dean_approv == 'A' else ('Rejected' if r.dean_approv == 'R' else 'Pending') }}
+          </span>
+          {% if r.Remarks_By_Dean %}<div style="font-size:11px; color:#555;">{{ r.Remarks_By_Dean }}</div>{% endif %}
+        </td>
+        <td style="text-align:center;">
+          <span style="font-weight:700; color:{{ '#155724' if final_ok else ('#c0392b' if final_rej else '#856404') }};">
+            {{ 'Approved' if final_ok else ('Rejected' if final_rej else 'Pending') }}
+          </span>
+        </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  {% else %}
+  <div style="text-align:center; color:#777; padding:12px;">No I-Grade requests submitted yet.</div>
   {% endif %}
 </div>
 {% endblock %}

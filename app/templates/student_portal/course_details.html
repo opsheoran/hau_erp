@@ -7,6 +7,8 @@
 .cd-sub{background:#e9f2f2;color:#014d4e;border-left:4px solid #014d4e;padding:6px 10px;font-size:13.5px;font-weight:700;margin:18px 0 10px}
 .badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
 .badge-approved{background:#d4edda;color:#155724}
+.badge-partial{background:#cce5ff;color:#004085}
+.badge-na{background:#e9ecef;color:#495057}
 .badge-pending{background:#fff3cd;color:#856404}
 .btn-orange{background:#e67e22;color:#fff;border:none;padding:8px 20px;border-radius:3px;font-size:13.5px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
 .btn-orange:hover{background:#d35400;color:#fff}
@@ -63,12 +65,14 @@
   </div>
 
   {# Table 2: Multi-Authority Registration Approval Status (gvCourse1) #}
-  <div style="overflow-x:auto; margin-top:16px;">
+  <div class="cd-sub">Multi-Authority Course Registration Approval Status</div>
+  <div style="overflow-x:auto; margin-top:8px;">
     <table class="sp-table" style="width:100%;">
       <thead>
         <tr>
           <th>S.No.</th>
           <th>AdvisorStatus</th><th>Remarks</th>
+          <th>TeacherStatus</th><th>Remarks</th>
           <th>DSWStatus</th><th>Remarks</th>
           <th>LibraryStatus</th><th>Remarks</th>
           <th>FeeStatus</th><th>Remarks</th>
@@ -80,10 +84,11 @@
       <tbody>
         <tr>
           <td style="text-align:center;">1</td>
-          {% for key in ['advisor', 'dsw', 'library', 'fee', 'dean', 'dean_pgs', 'registrar'] %}
+          {% for key in ['advisor', 'teacher', 'dsw', 'library', 'fee', 'dean', 'dean_pgs', 'registrar'] %}
+            {% set st_val = approval[key] %}
             <td style="text-align:center;">
-              <span class="badge {% if approval[key] == 'Approved' %}badge-approved{% else %}badge-pending{% endif %}">
-                {{ approval[key] }}
+              <span class="badge {% if st_val == 'Approved' %}badge-approved{% elif st_val == 'N/A' %}badge-na{% elif st_val.startswith('Partial') %}badge-partial{% else %}badge-pending{% endif %}">
+                {{ st_val }}
               </span>
             </td>
             <td>{{ approval[key ~ '_rem'] or '' }}</td>

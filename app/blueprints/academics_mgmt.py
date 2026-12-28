@@ -894,6 +894,16 @@ def course_approval_status():
 @academics_mgmt_bp.route('/rechecking_approval_hod_pg', methods=['GET', 'POST'])
 @permission_required('rechecking Approval By Hod(PG)')
 def rechecking_approval_hod_pg():
+    if request.method == 'POST':
+        pk_id = request.form.get('pk_id')
+        action = request.form.get('action', 'A')
+        remarks = request.form.get('remarks', '')
+        _ok, _cat, _msg = RecheckingModel.update_rechecking_decision(
+            pk_id, 'HOD', action, remarks, emp_id=session.get('emp_id'), user_id=session.get('user_id')
+        )
+        flash(_msg, _cat)
+        return redirect(url_for('academics_mgmt.rechecking_approval_hod_pg', **request.args))
+
     filters = {
         'session_id': request.args.get('session_id', type=int),
         'role': 'HOD',
@@ -918,9 +928,19 @@ def rechecking_approval_hod_pg():
                            pending=clean_json_data(pending),
                            processed=clean_json_data(processed))
 
-@academics_mgmt_bp.route('/rechecking_approval_advisor_ug', methods=['GET'])
+@academics_mgmt_bp.route('/rechecking_approval_advisor_ug', methods=['GET', 'POST'])
 @permission_required('Rechecking Approval By Advisor[UG]')
 def rechecking_approval_advisor_ug():
+    if request.method == 'POST':
+        pk_id = request.form.get('pk_id')
+        action = request.form.get('action', 'A')
+        remarks = request.form.get('remarks', '')
+        _ok, _cat, _msg = RecheckingModel.update_rechecking_decision(
+            pk_id, 'ADVISOR', action, remarks, emp_id=session.get('emp_id'), user_id=session.get('user_id')
+        )
+        flash(_msg, _cat)
+        return redirect(url_for('academics_mgmt.rechecking_approval_advisor_ug', **request.args))
+
     filters = {
         'session_id': request.args.get('session_id', type=int),
         'view': request.args.get('view', ''),
@@ -938,9 +958,19 @@ def rechecking_approval_advisor_ug():
                            pending=clean_json_data(pending), processed=clean_json_data(processed),
                            lookups=lookups, filters=filters)
 
-@academics_mgmt_bp.route('/rechecking_approval_dean_ug', methods=['GET'])
+@academics_mgmt_bp.route('/rechecking_approval_dean_ug', methods=['GET', 'POST'])
 @permission_required('Rechecking Approval By Dean[UG]')
 def rechecking_approval_dean_ug():
+    if request.method == 'POST':
+        pk_id = request.form.get('pk_id')
+        action = request.form.get('action', 'A')
+        remarks = request.form.get('remarks', '')
+        _ok, _cat, _msg = RecheckingModel.update_rechecking_decision(
+            pk_id, 'DEAN', action, remarks, emp_id=session.get('emp_id'), user_id=session.get('user_id')
+        )
+        flash(_msg, _cat)
+        return redirect(url_for('academics_mgmt.rechecking_approval_dean_ug', **request.args))
+
     filters = {
         'session_id': request.args.get('session_id', type=int),
         'view': request.args.get('view', ''),

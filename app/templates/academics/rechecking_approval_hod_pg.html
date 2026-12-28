@@ -46,6 +46,7 @@
                         <th width="70">Semester</th>
                         <th>Course Name</th>
                         <th width="80">Status</th>
+                        <th width="80">Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -59,10 +60,13 @@
                         <td align="center">{{ r.semester_roman }}</td>
                         <td>{{ r.course_display }}</td>
                         <td align="center">{{ r.status_label or 'Pending' }}</td>
+                        <td align="center">
+                            <button type="button" class="button-common" onclick="openRecheckModal({{ r.pk_id|tojson }}, {{ r.studentname|tojson }}, {{ r.course_display|tojson }})">ACTION</button>
+                        </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" align="center" style="color:#888; padding: 12px;">No pending requests found.</td>
+                        <td colspan="9" align="center" style="color:#888; padding: 12px;">No pending requests found.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -110,4 +114,43 @@
         </div>
     </div>
 </div>
+
+<div id="recheckModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:center; justify-content:center;">
+    <div class="hau-card" style="background:#fff; width:480px; max-width:94%; padding:18px; border-radius:6px; box-shadow:0 8px 28px rgba(0,0,0,0.28);">
+        <div class="tableheading"><span class="mainheadingborderbottom">Approve / Reject Rechecking Request (HOD)</span></div>
+        <form method="POST">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="pk_id" id="rc_pk_id">
+            <table width="100%" class="form-table" style="margin-top:8px;">
+                <tr><td class="vtext" width="28%">Student</td><td class="colon">:</td><td id="rc_stu"></td></tr>
+                <tr><td class="vtext">Course</td><td class="colon">:</td><td id="rc_crs"></td></tr>
+                <tr>
+                    <td class="vtext">Decision</td><td class="colon">:</td>
+                    <td>
+                        <label style="margin-right:14px;"><input type="radio" name="action" value="A" checked> Approve</label>
+                        <label><input type="radio" name="action" value="R"> Reject</label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Remarks</td><td class="colon">:</td>
+                    <td><input type="text" name="remarks" class="textbox w-250" maxlength="100"></td>
+                </tr>
+                <tr>
+                    <td colspan="3" align="center" style="padding-top:12px;">
+                        <input type="submit" value="SUBMIT" class="button-common">
+                        <button type="button" class="button-common" style="margin-left:8px;" onclick="document.getElementById('recheckModal').style.display='none'">CANCEL</button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+<script>
+function openRecheckModal(id, stu, crs) {
+    document.getElementById('rc_pk_id').value = id;
+    document.getElementById('rc_stu').textContent = stu || '';
+    document.getElementById('rc_crs').textContent = crs || '';
+    document.getElementById('recheckModal').style.display = 'flex';
+}
+</script>
 {% endblock %}

@@ -1729,9 +1729,17 @@ class LeaveModel:
 
     @staticmethod
     def get_leave_balance(emp_id):
-        """Exact live gvEmpLeaves query using live SQL Server scalar functions."""
+        """Exact live gvEmpLeaves query using live SQL Server scalar functions (cached with instant write invalidation)."""
         if not emp_id:
             return []
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('leave_balance_v1', str(emp_id).strip()), 60.0,
+            lambda: LeaveModel._get_leave_balance_uncached(emp_id),
+        )
+
+    @staticmethod
+    def _get_leave_balance_uncached(emp_id):
         query = """
             SELECT L.leavetype, L.pk_leaveid,
                    (ISNULL(B.currentyearleaves, 0) + ISNULL(B.totalleavesearned, 0)) AS total,

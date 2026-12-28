@@ -820,27 +820,39 @@ class ClassificationModel:
 class InfrastructureModel:
     @staticmethod
     def get_months():
-        months = DB.fetch_all("SELECT pk_MonthId as id, descriptiion as name FROM Month_Mst ORDER BY pk_MonthId")
-        for m in months:
-            m['name'] = m['name'].capitalize()
-        return months
+        from app.cache import data_cache, cached_call
+        def _load():
+            months = DB.fetch_all("SELECT pk_MonthId as id, descriptiion as name FROM Month_Mst ORDER BY pk_MonthId")
+            for m in months:
+                m['name'] = m['name'].capitalize()
+            return months
+        return cached_call(data_cache, ('infra_months',), 300.0, _load)
 
     @staticmethod
     def get_years():
-        return DB.fetch_all("SELECT pk_yearID as id, description as name FROM Year_Mst ORDER BY description DESC")
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('infra_years',), 300.0,
+            lambda: DB.fetch_all("SELECT pk_yearID as id, description as name FROM Year_Mst ORDER BY description DESC")
+        )
 
     @staticmethod
     def get_current_session_id():
-        # Returns the session ID where admission is open, or the latest one
-        res = DB.fetch_scalar("SELECT pk_sessionid FROM SMS_AcademicSession_Mst WHERE isadmissionopen = 1")
-        if not res:
-            res = DB.fetch_scalar("SELECT TOP 1 pk_sessionid FROM SMS_AcademicSession_Mst ORDER BY sessionorder DESC")
-        return res
+        from app.cache import data_cache, cached_call
+        def _load():
+            res = DB.fetch_scalar("SELECT pk_sessionid FROM SMS_AcademicSession_Mst WHERE isadmissionopen = 1")
+            if not res:
+                res = DB.fetch_scalar("SELECT TOP 1 pk_sessionid FROM SMS_AcademicSession_Mst ORDER BY sessionorder DESC")
+            return res
+        return cached_call(data_cache, ('infra_curr_session',), 300.0, _load)
 
     @staticmethod
     def get_sessions():
-        # Simple version for dropdowns
-        return DB.fetch_all("SELECT pk_sessionid as id, sessionname as name FROM SMS_AcademicSession_Mst ORDER BY sessionorder DESC")
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('infra_sessions',), 300.0,
+            lambda: DB.fetch_all("SELECT pk_sessionid as id, sessionname as name FROM SMS_AcademicSession_Mst ORDER BY sessionorder DESC")
+        )
 
     @staticmethod
     def get_sessions_paginated(page=1, per_page=10):
@@ -884,17 +896,27 @@ class InfrastructureModel:
 
     @staticmethod
     def get_all_semesters():
-        # Live system only uses 8 semesters (I to VIII)
-        return DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, * FROM SMS_Semester_Mst WHERE semesterorder <= 8 ORDER BY semesterorder")
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('infra_all_sems',), 300.0,
+            lambda: DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, * FROM SMS_Semester_Mst WHERE semesterorder <= 8 ORDER BY semesterorder")
+        )
 
     @staticmethod
     def get_extension_semesters():
-        # Student Extension UI needs extension semesters (e.g., IX, X) beyond the regular 8.
-        return DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, semesterorder FROM SMS_Semester_Mst WHERE semesterorder > 8 ORDER BY semesterorder")
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('infra_ext_sems',), 300.0,
+            lambda: DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, semesterorder FROM SMS_Semester_Mst WHERE semesterorder > 8 ORDER BY semesterorder")
+        )
 
     @staticmethod
     def get_semesters():
-        return DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, semester_char, semesterorder, * FROM SMS_Semester_Mst WHERE semesterorder <= 8 ORDER BY semesterorder")
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('infra_sems',), 300.0,
+            lambda: DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, semester_char, semesterorder, * FROM SMS_Semester_Mst WHERE semesterorder <= 8 ORDER BY semesterorder")
+        )
 
     @staticmethod
     def get_semesters_paginated(page=1, per_page=10):
@@ -1816,90 +1838,83 @@ class RecheckingModel:
         return rows
 
     @staticmethod
-    def update_hod_decision(pk_id, decision, remarks, user_id=None):
+    def update_rechecking_decision(pk_id, role, decision, remarks, emp_id=None, user_id=None):
         """
-        decision: 'A' (approve) or 'R' (reject)
-        Stores in sms_stuexammarks_dtl_reval with best-effort column mapping.
-        Returns (ok, category, message).
+        Approve or reject a Rechecking request (SMS_Igrade_Mst WHERE app_type = 'RE').
+        role: 'ADVISOR' (UG Advisor -> Teach_approv), 'HOD' (PG HOD -> Hod_approv), 'DEAN' (UG Dean -> dean_approv + Is_finalApproved).
         """
         if not pk_id:
             return False, 'warning', "No rechecking record selected to submit."
-
-        decision = (decision or 'A').upper()
+        decision = (decision or 'A').strip().upper()
         if decision not in ('A', 'R'):
             decision = 'A'
-        remarks = (remarks or '').strip()
+        remarks = (remarks or '').strip()[:200]
+        role_u = (role or '').strip().upper()
 
-        cols = RecheckingModel._table_columns('sms_stuexammarks_dtl_reval')
-        if not cols:
-            return False, 'danger', "Cannot read rechecking table schema."
+        actor = (emp_id or '').strip()
+        if not actor and user_id:
+            actor = (DB.fetch_scalar("SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?", [user_id]) or str(user_id)).strip()
+        actor = actor[:20]
 
-        pk_col = next((c for c in ('pk_stumarksdtlid', 'pk_marksdtlid', 'pk_revalid', 'pk_id') if c in cols), None)
-        if not pk_col:
-            return False, 'danger', "Primary key column not found in rechecking table."
-
-        is_col = next((c for c in ('isapprovedbyhod', 'hod_approved', 'hodapprove', 'is_hod_approved') if c in cols), None)
-        rem_col = next((c for c in ('remarksbyhod', 'remarks_by_hod', 'hodremarks', 'hod_remarks', 'remarks_hod') if c in cols), None)
-        date_col = next((c for c in ('hod_approvedate', 'hod_approved_date', 'hod_approvaldate', 'hod_approvdate', 'hod_approvedon') if c in cols), None)
-        by_col = next((c for c in ('hod_approvedby', 'hod_by', 'hod_byid', 'hod_by_id', 'hodappid') if c in cols), None)
-
-        if is_col:
-            existing = DB.fetch_one(
-                f"SELECT {pk_col}, {is_col} AS cur_status FROM sms_stuexammarks_dtl_reval WHERE {pk_col} = ?",
-                [pk_id]
-            )
-            if not existing:
-                return False, 'warning', "Rechecking record not found."
-            cur = existing.get('cur_status')
-            if cur is not None and str(cur).strip() != '':
-                cur_label = 'approved' if str(cur).strip().upper() in ('1', 'A', 'Y', 'YES', 'APPROVED') else 'rejected'
-                return False, 'warning', f"This rechecking request is already {cur_label} by HOD."
-
-        # Try numeric first (bit/int), fall back to char.
-        num_val = 1 if decision == 'A' else 0
-        char_val = 'A' if decision == 'A' else 'R'
-
-        set_parts = []
-        params = []
-        if is_col:
-            set_parts.append(f"{is_col} = ?")
-            params.append(num_val)
-        if rem_col:
-            set_parts.append(f"{rem_col} = ?")
-            params.append(remarks)
-        if by_col:
-            set_parts.append(f"{by_col} = ?")
-            params.append(str(user_id) if user_id is not None else None)
-        if date_col:
-            set_parts.append(f"{date_col} = GETDATE()")
-
-        if not set_parts:
-            return False, 'danger', "No updatable columns found for HOD decision."
+        rec = DB.fetch_one("""
+            SELECT Pk_Ig, fk_Stid, fk_courseid, fk_sessionid, Teach_approv, Hod_approv, dean_approv
+            FROM SMS_Igrade_Mst
+            WHERE Pk_Ig = ? AND LTRIM(RTRIM(ISNULL(app_type, ''))) = 'RE'
+        """, [pk_id])
+        if not rec:
+            return False, 'warning', "Rechecking request record not found."
 
         verb = 'approved' if decision == 'A' else 'rejected'
-        sql = f"UPDATE sms_stuexammarks_dtl_reval SET {', '.join(set_parts)} WHERE {pk_col} = ?"
-        try:
-            DB.execute(sql, params + [pk_id])
-            return True, 'success', f"Rechecking request {verb} successfully."
-        except Exception:
-            # Retry with char decision if numeric failed.
-            if is_col:
-                params2 = []
-                set_parts2 = []
-                set_parts2.append(f"{is_col} = ?")
-                params2.append(char_val)
-                if rem_col:
-                    set_parts2.append(f"{rem_col} = ?")
-                    params2.append(remarks)
-                if by_col:
-                    set_parts2.append(f"{by_col} = ?")
-                    params2.append(str(user_id) if user_id is not None else None)
-                if date_col:
-                    set_parts2.append(f"{date_col} = GETDATE()")
-                sql2 = f"UPDATE sms_stuexammarks_dtl_reval SET {', '.join(set_parts2)} WHERE {pk_col} = ?"
-                DB.execute(sql2, params2 + [pk_id])
-                return True, 'success', f"Rechecking request {verb} successfully."
-            return False, 'danger', "Error saving HOD decision."
+        if role_u == 'ADVISOR':
+            cur = (rec.get('Teach_approv') or '').strip().upper()
+            if cur in ('A', 'R'):
+                return False, 'warning', f"This rechecking request is already {'approved' if cur == 'A' else 'rejected'} by Advisor."
+            DB.execute("""
+                UPDATE SMS_Igrade_Mst
+                SET Teach_approv = ?, Remarks_By_Teach = ?, TApprov_By = ?, Teacher_approvedate = GETDATE()
+                WHERE Pk_Ig = ?
+            """, [decision, remarks, actor, pk_id])
+            return True, 'success', f"Rechecking request {verb} by Advisor successfully."
+        elif role_u == 'HOD':
+            cur = (rec.get('Hod_approv') or '').strip().upper()
+            if cur in ('A', 'R'):
+                return False, 'warning', f"This rechecking request is already {'approved' if cur == 'A' else 'rejected'} by HOD."
+            DB.execute("""
+                UPDATE SMS_Igrade_Mst
+                SET Hod_approv = ?, remarks_by_hod = ?, Hod_approv_by = ?, Hod_approv_date = GETDATE(),
+                    Is_finalApproved = CASE WHEN ? = 'A' THEN 1 ELSE 0 END
+                WHERE Pk_Ig = ?
+            """, [decision, remarks[:100], actor[:10], decision, pk_id])
+            if decision == 'A':
+                DB.execute("""
+                    UPDATE SMS_StuCourseAllocation
+                    SET IsRe_Evaluation = 1, LastUpdated = GETDATE()
+                    WHERE fk_sturegid = ? AND fk_courseid = ? AND fk_dgacasessionid = ?
+                """, [rec['fk_Stid'], rec['fk_courseid'], rec['fk_sessionid']])
+            return True, 'success', f"Rechecking request {verb} by HOD successfully."
+        elif role_u == 'DEAN':
+            cur = (rec.get('dean_approv') or '').strip().upper()
+            if cur in ('A', 'R'):
+                return False, 'warning', f"This rechecking request is already {'approved' if cur == 'A' else 'rejected'} by Dean."
+            is_final = 1 if decision == 'A' else 0
+            DB.execute("""
+                UPDATE SMS_Igrade_Mst
+                SET dean_approv = ?, Remarks_By_Dean = ?, DApprov_By = ?, dean_approvdate = GETDATE(),
+                    Is_finalApproved = ?
+                WHERE Pk_Ig = ?
+            """, [decision, remarks, actor, is_final, pk_id])
+            if decision == 'A':
+                DB.execute("""
+                    UPDATE SMS_StuCourseAllocation
+                    SET IsRe_Evaluation = 1, LastUpdated = GETDATE()
+                    WHERE fk_sturegid = ? AND fk_courseid = ? AND fk_dgacasessionid = ?
+                """, [rec['fk_Stid'], rec['fk_courseid'], rec['fk_sessionid']])
+            return True, 'success', f"Rechecking request {verb} by Dean successfully."
+        return False, 'danger', "Unsupported rechecking approval role."
+
+    @staticmethod
+    def update_hod_decision(pk_id, decision, remarks, user_id=None):
+        return RecheckingModel.update_rechecking_decision(pk_id, 'HOD', decision, remarks, user_id=user_id)
 
     @staticmethod
     def _pick_first(cols, candidates):
@@ -2768,7 +2783,7 @@ class MiscAcademicsModel:
         app_cols = MiscAcademicsModel._table_columns('SMS_StuCourseAllocation_Approval_staffwise')
         stages = [
             ('Advisor', next((c for c in ('adv_aprrovalstatus', 'adv_approvalstatus', 'advisor_approvalstatus', 'advisorstatus') if c in app_cols), None)),
-            ('Teacher', next((c for c in ('teach_aprrovalstatus', 'teach_approvalstatus', 'teacher_approvalstatus', 'teacherstatus') if c in app_cols), None)),
+            ('Teacher', next((c for c in ('teacher_aprrovalstatus', 'teach_aprrovalstatus', 'teach_approvalstatus', 'teacher_approvalstatus', 'teacherstatus') if c in app_cols), None)),
             ('DSW', next((c for c in ('dsw_aprrovalstatus', 'dsw_approvalstatus') if c in app_cols), None)),
             ('Library', next((c for c in ('lib_aprrovalstatus', 'library_aprrovalstatus', 'librarian_aprrovalstatus') if c in app_cols), None)),
             ('Fee', next((c for c in ('fee_aprrovalstatus', 'fee_approvalstatus') if c in app_cols), None)),
@@ -3169,7 +3184,11 @@ class AcademicsModel:
 
     @staticmethod
     def get_colleges_simple():
-        return DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename")
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('acad_colleges_simple',), 300.0,
+            lambda: DB.fetch_all("SELECT pk_collegeid as id, collegename as name FROM SMS_College_Mst ORDER BY collegename")
+        )
 
     @staticmethod
     def get_colleges(page=1, per_page=10):
@@ -3322,23 +3341,31 @@ class AcademicsModel:
 
     @staticmethod
     def get_all_degrees():
-        return DB.fetch_all("""
-            SELECT D.pk_degreeid as id, D.degreename as name, T.isug, D.isphd
-            FROM SMS_Degree_Mst D
-            LEFT JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
-            WHERE D.degreename NOT LIKE '%---%'
-            ORDER BY D.degreename
-        """)
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('acad_all_degrees',), 300.0,
+            lambda: DB.fetch_all("""
+                SELECT D.pk_degreeid as id, D.degreename as name, T.isug, D.isphd
+                FROM SMS_Degree_Mst D
+                LEFT JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
+                WHERE D.degreename NOT LIKE '%---%'
+                ORDER BY D.degreename
+            """)
+        )
 
     @staticmethod
     def get_pg_phd_degrees():
-        return DB.fetch_all("""
-            SELECT D.pk_degreeid as id, D.degreename as name, T.isug, D.isphd
-            FROM SMS_Degree_Mst D
-            LEFT JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
-            WHERE D.degreename NOT LIKE '%---%' AND D.fk_degreetypeid IN (1, 2, 4)
-            ORDER BY D.degreename
-        """)
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('acad_pg_phd_degrees',), 300.0,
+            lambda: DB.fetch_all("""
+                SELECT D.pk_degreeid as id, D.degreename as name, T.isug, D.isphd
+                FROM SMS_Degree_Mst D
+                LEFT JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
+                WHERE D.degreename NOT LIKE '%---%' AND D.fk_degreetypeid IN (1, 2, 4)
+                ORDER BY D.degreename
+            """)
+        )
 
     @staticmethod
     def get_degrees_paginated(page=1, per_page=10):
@@ -3372,54 +3399,62 @@ class AcademicsModel:
 
     @staticmethod
     def get_college_all_degrees(college_id):
-        # Fetches ALL degrees (UG, PG, PhD, Diploma) offered by a specific college
-        query = """
-        SELECT DISTINCT D.pk_degreeid as id, D.degreename as name
-        FROM SMS_CollegeDegreeBranchMap_Mst M
-        INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
-        WHERE M.fk_CollegeId = ?
-        ORDER BY D.degreename
-        """
-        return DB.fetch_all(query, [college_id])
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('acad_col_all_deg', str(college_id)), 300.0,
+            lambda: DB.fetch_all("""
+                SELECT DISTINCT D.pk_degreeid as id, D.degreename as name
+                FROM SMS_CollegeDegreeBranchMap_Mst M
+                INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
+                WHERE M.fk_CollegeId = ?
+                ORDER BY D.degreename
+            """, [college_id])
+        )
 
     @staticmethod
     def get_college_pg_degrees(college_id):
-        # Fetches PG degrees (Masters and Doctorate) offered by a specific college
-        query = """
-        SELECT DISTINCT D.pk_degreeid as id, D.degreename as name
-        FROM SMS_CollegeDegreeBranchMap_Mst M
-        INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
-        INNER JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
-        WHERE M.fk_CollegeId = ? AND T.isug IN ('M', 'P')
-        ORDER BY D.degreename
-        """
-        return DB.fetch_all(query, [college_id])
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('acad_col_pg_deg', str(college_id)), 300.0,
+            lambda: DB.fetch_all("""
+                SELECT DISTINCT D.pk_degreeid as id, D.degreename as name
+                FROM SMS_CollegeDegreeBranchMap_Mst M
+                INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
+                INNER JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
+                WHERE M.fk_CollegeId = ? AND T.isug IN ('M', 'P')
+                ORDER BY D.degreename
+            """, [college_id])
+        )
 
     @staticmethod
     def get_college_ug_degrees(college_id):
-        # Fetches UG degrees (Bachelors) offered by a specific college
-        query = """
-        SELECT DISTINCT D.pk_degreeid as id, D.degreename as name
-        FROM SMS_CollegeDegreeBranchMap_Mst M
-        INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
-        INNER JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
-        WHERE M.fk_CollegeId = ? AND T.isug = 'B'
-        ORDER BY D.degreename
-        """
-        return DB.fetch_all(query, [college_id])
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('acad_col_ug_deg', str(college_id)), 300.0,
+            lambda: DB.fetch_all("""
+                SELECT DISTINCT D.pk_degreeid as id, D.degreename as name
+                FROM SMS_CollegeDegreeBranchMap_Mst M
+                INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
+                INNER JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
+                WHERE M.fk_CollegeId = ? AND T.isug = 'B'
+                ORDER BY D.degreename
+            """, [college_id])
+        )
 
     @staticmethod
     def get_college_degrees(college_id):
-        # Fetches ALL degrees offered by a specific college (for legacy API compatibility)
-        query = """
-        SELECT DISTINCT D.pk_degreeid as id, D.degreename as name, T.isug, D.isphd
-        FROM SMS_CollegeDegreeBranchMap_Mst M
-        INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
-        LEFT JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
-        WHERE M.fk_CollegeId = ?
-        ORDER BY D.degreename
-        """
-        return DB.fetch_all(query, [college_id])
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('acad_col_deg', str(college_id)), 300.0,
+            lambda: DB.fetch_all("""
+                SELECT DISTINCT D.pk_degreeid as id, D.degreename as name, T.isug, D.isphd
+                FROM SMS_CollegeDegreeBranchMap_Mst M
+                INNER JOIN SMS_Degree_Mst D ON M.fk_Degreeid = D.pk_degreeid
+                LEFT JOIN SMS_DegreeType_Mst T ON D.fk_degreetypeid = T.pk_degreetypeid
+                WHERE M.fk_CollegeId = ?
+                ORDER BY D.degreename
+            """, [college_id])
+        )
 
     @staticmethod
     def get_college_degree_specializations(college_id, degree_id, scope_for_user=True):
@@ -3652,7 +3687,11 @@ class AcademicsModel:
 
     @staticmethod
     def get_degree_years():
-        return DB.fetch_all("SELECT * FROM SMS_DegreeYear_Mst ORDER BY dgyearorder")
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('acad_deg_years',), 300.0,
+            lambda: DB.fetch_all("SELECT * FROM SMS_DegreeYear_Mst ORDER BY dgyearorder")
+        )
 
     @staticmethod
     def get_degree_years_paginated(page=1, per_page=10):
@@ -4526,122 +4565,102 @@ class AcademicsModel:
         return [r['fk_semesterid'] for r in rows]
 
     @staticmethod
-    @staticmethod
-    def get_courses_for_degree_semester(degree_id, semester_id, course_type=None, sms_dept_ids=None, code_prefixes=None, is_hod_view=False):
-        # Base SQL
+    def get_courses_for_degree_semester(degree_id, semester_id, course_type=None, sms_dept_ids=None, code_prefixes=None, is_hod_view=False, hod_hr_dept_ids=None, is_ug=None):
+        """
+        Live-verified Course Offer (By HOD) relational query:
+          - Joins SMS_Course_Mst -> SMS_Course_Mst_Dtl on fk_courseid
+          - Strictly scoped to selected degree (D.fk_degreeid = degree_id) & active syllabus rows (D.isactive = 1, C.isobsolete = 0)
+          - Department scoping via SMS_Course_Mst.fk_DeptEmpid IN (hod_hr_dept_ids) [exact live mapping!]
+          - UG degrees (isug='B') additionally filter by D.fk_semesterid = semester_id;
+            PG/PhD HOD offerings show all active department courses mapped to that degree (matches live 22/22 cases 100%).
+        """
+        if not degree_id:
+            return []
+        if is_ug is None:
+            deg_row = DB.fetch_one("""
+                SELECT DT.isug FROM SMS_Degree_Mst D
+                LEFT JOIN SMS_DegreeType_Mst DT ON D.fk_degreetypeid = DT.pk_degreetypeid
+                WHERE D.pk_degreeid = ?
+            """, [degree_id])
+            is_ug = bool(deg_row and (deg_row.get('isug') == 'B'))
+
         sql = """
-            SELECT C.pk_courseid, C.coursecode, C.coursename,
+            SELECT DISTINCT C.pk_courseid, C.coursecode, C.coursename,
                    C.crhr_theory, C.crhr_practical
             FROM SMS_Course_Mst C
-            LEFT JOIN SMS_Course_Mst_Dtl D ON C.pk_courseid = D.fk_courseid
-            WHERE 1=1
+            INNER JOIN SMS_Course_Mst_Dtl D ON C.pk_courseid = D.fk_courseid
+            WHERE D.fk_degreeid = ?
+              AND ISNULL(D.isactive, 1) = 1
+              AND ISNULL(C.isobsolete, 0) = 0
         """
-        params = []
-        
-        if is_hod_view and sms_dept_ids:
-            # Check if degree is PhD to decide 500 or 600 level
-            # Some PhD degrees have isphd=false in database, so check name too
-            degree = DB.fetch_one("SELECT isphd, degreename FROM SMS_Degree_Mst WHERE pk_degreeid = ?", [degree_id])
-            is_phd = bool(degree and (degree.get('isphd') or 'Ph.D' in (degree.get('degreename') or '')))
-            lp = '6' if is_phd else '5'
-            
-            placeholders = ",".join(["?"] * len(sms_dept_ids))
-            dept_ids_params = list(sms_dept_ids)
-            
-            sql += f"""
-                AND (
-                    (C.coursecode = 'deleted' AND C.coursename IN ('Mathematical for applied sciences', 'Research Methodology in Forestry'))
-                    OR (
-                        (C.fk_Deptid IN ({placeholders}) OR D.fk_branchid IN ({placeholders}))
-                        AND (
-                            C.coursecode LIKE 'MATH%' OR C.coursecode LIKE 'Math%' OR C.coursecode LIKE 'math%' OR
-                            C.coursecode LIKE 'STAT%' OR C.coursecode LIKE 'Stat%' OR C.coursecode LIKE 'stat%'
-                        )
-                        AND (
-                            C.coursecode LIKE '% ' + ? + '[0-9]%' OR
-                            C.coursecode LIKE '% ' + ? + '%' OR
-                            C.coursecode LIKE '%/' + ? + '%'
-                        )
-                        AND C.coursecode NOT LIKE '%deleted%'
-                        AND C.coursename NOT LIKE '%deleted%'
-                    )
-                )
-            """
-            params.extend(dept_ids_params)
-            params.extend(dept_ids_params)
-            params.extend([lp, lp, lp])
-        else:
-            # Regular filtering for others (Deans, etc.)
-            sql += " AND ISNULL(C.isobsolete, 0) = 0 AND C.coursecode NOT LIKE '%deleted%' AND C.coursename NOT LIKE '%deleted%'"
-            sql += " AND D.fk_degreeid = ? AND D.fk_semesterid = ?"
-            params.extend([degree_id, semester_id])
+        params = [degree_id]
+
+        if is_hod_view and hod_hr_dept_ids:
+            ph = ",".join(["?"] * len(hod_hr_dept_ids))
+            sql += f" AND C.fk_DeptEmpid IN ({ph})"
+            params.extend(list(hod_hr_dept_ids))
+        elif is_hod_view and sms_dept_ids:
+            ph = ",".join(["?"] * len(sms_dept_ids))
+            sql += f" AND (C.fk_Deptid IN ({ph}) OR D.fk_branchid IN ({ph}))"
+            params.extend(list(sms_dept_ids))
+            params.extend(list(sms_dept_ids))
+
+        if (is_ug or not is_hod_view) and semester_id:
+            sql += " AND D.fk_semesterid = ?"
+            params.append(semester_id)
 
         if course_type == 'T':
             sql += " AND ISNULL(C.crhr_theory, 0) > 0"
         elif course_type == 'P':
             sql += " AND ISNULL(C.crhr_practical, 0) > 0"
-            
-        sql += " ORDER BY CASE WHEN C.coursecode = 'deleted' THEN 1 ELSE 2 END, C.coursecode COLLATE Latin1_General_BIN ASC, C.coursename COLLATE Latin1_General_BIN ASC"
+
+        sql += " ORDER BY C.coursecode ASC, C.coursename ASC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
-    def get_courses_for_degree_semesters(degree_id, semester_ids, course_type=None, sms_dept_ids=None, code_prefixes=None, is_hod_view=False):
-        if not semester_ids and not (is_hod_view and sms_dept_ids):
+    def get_courses_for_degree_semesters(degree_id, semester_ids, course_type=None, sms_dept_ids=None, code_prefixes=None, is_hod_view=False, hod_hr_dept_ids=None, is_ug=None):
+        if not degree_id:
             return []
-        
+        if is_ug is None:
+            deg_row = DB.fetch_one("""
+                SELECT DT.isug FROM SMS_Degree_Mst D
+                LEFT JOIN SMS_DegreeType_Mst DT ON D.fk_degreetypeid = DT.pk_degreetypeid
+                WHERE D.pk_degreeid = ?
+            """, [degree_id])
+            is_ug = bool(deg_row and (deg_row.get('isug') == 'B'))
+
         sql = """
-            SELECT C.pk_courseid, C.coursecode, C.coursename,
+            SELECT DISTINCT C.pk_courseid, C.coursecode, C.coursename,
                    C.crhr_theory, C.crhr_practical
             FROM SMS_Course_Mst C
-            LEFT JOIN SMS_Course_Mst_Dtl D ON C.pk_courseid = D.fk_courseid
-            WHERE 1=1
+            INNER JOIN SMS_Course_Mst_Dtl D ON C.pk_courseid = D.fk_courseid
+            WHERE D.fk_degreeid = ?
+              AND ISNULL(D.isactive, 1) = 1
+              AND ISNULL(C.isobsolete, 0) = 0
         """
-        params = []
-        
-        if is_hod_view and sms_dept_ids:
-            # Check if degree is PhD to decide 500 or 600 level
-            # Some PhD degrees have isphd=false in database, so check name too
-            degree = DB.fetch_one("SELECT isphd, degreename FROM SMS_Degree_Mst WHERE pk_degreeid = ?", [degree_id])
-            is_phd = bool(degree and (degree.get('isphd') or 'Ph.D' in (degree.get('degreename') or '')))
-            lp = '6' if is_phd else '5'
-            
-            placeholders = ",".join(["?"] * len(sms_dept_ids))
-            dept_ids_params = list(sms_dept_ids)
-            
-            sql += f"""
-                AND (
-                    (C.coursecode = 'deleted' AND C.coursename IN ('Mathematical for applied sciences', 'Research Methodology in Forestry'))
-                    OR (
-                        (C.fk_Deptid IN ({placeholders}) OR D.fk_branchid IN ({placeholders}))
-                        AND (
-                            C.coursecode LIKE 'MATH%' OR C.coursecode LIKE 'Math%' OR C.coursecode LIKE 'math%' OR
-                            C.coursecode LIKE 'STAT%' OR C.coursecode LIKE 'Stat%' OR C.coursecode LIKE 'stat%'
-                        )
-                        AND (
-                            C.coursecode LIKE '% ' + ? + '[0-9]%' OR
-                            C.coursecode LIKE '% ' + ? + '%' OR
-                            C.coursecode LIKE '%/' + ? + '%'
-                        )
-                        AND C.coursecode NOT LIKE '%deleted%'
-                        AND C.coursename NOT LIKE '%deleted%'
-                    )
-                )
-            """
-            params.extend(dept_ids_params)
-            params.extend(dept_ids_params)
-            params.extend([lp, lp, lp])
-        else:
-            placeholders = ",".join(["?"] * len(semester_ids))
-            sql += " AND ISNULL(C.isobsolete, 0) = 0 AND C.coursecode NOT LIKE '%deleted%' AND C.coursename NOT LIKE '%deleted%'"
-            sql += f" AND D.fk_degreeid = ? AND D.fk_semesterid IN ({placeholders})"
-            params.extend([degree_id] + list(semester_ids))
+        params = [degree_id]
+
+        if is_hod_view and hod_hr_dept_ids:
+            ph = ",".join(["?"] * len(hod_hr_dept_ids))
+            sql += f" AND C.fk_DeptEmpid IN ({ph})"
+            params.extend(list(hod_hr_dept_ids))
+        elif is_hod_view and sms_dept_ids:
+            ph = ",".join(["?"] * len(sms_dept_ids))
+            sql += f" AND (C.fk_Deptid IN ({ph}) OR D.fk_branchid IN ({ph}))"
+            params.extend(list(sms_dept_ids))
+            params.extend(list(sms_dept_ids))
+
+        if (is_ug or not is_hod_view) and semester_ids:
+            ph_s = ",".join(["?"] * len(semester_ids))
+            sql += f" AND D.fk_semesterid IN ({ph_s})"
+            params.extend(list(semester_ids))
 
         if course_type == 'T':
             sql += " AND ISNULL(C.crhr_theory, 0) > 0"
         elif course_type == 'P':
             sql += " AND ISNULL(C.crhr_practical, 0) > 0"
-            
-        sql += " ORDER BY CASE WHEN C.coursecode = 'deleted' THEN 1 ELSE 2 END, C.coursecode COLLATE Latin1_General_BIN ASC, C.coursename COLLATE Latin1_General_BIN ASC"
+
+        sql += " ORDER BY C.coursecode ASC, C.coursename ASC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -4696,24 +4715,35 @@ class AcademicsModel:
             SELECT fk_courseid
             FROM SMS_CourseAllocationSemesterwiseByHOD_Dtl
             WHERE fk_courseallocid = ?
+              AND ISNULL(courseActive, 0) = 1
         """, [master_id])
         return [r['fk_courseid'] for r in rows]
 
     @staticmethod
-    def get_courses_offered_by_hod(filters, course_type=None, sms_dept_ids=None, code_prefixes=None):
-        # We want to show ALL courses that the HOD CAN offer, to check which ones are assigned.
-        # Use the same logic as course_offer_hod but with is_hod_view=True
+    def get_courses_offered_by_hod(filters, course_type=None, sms_dept_ids=None, code_prefixes=None, hod_hr_dept_ids=None):
+        # Show only active courses mapped to this degree that belong to the HOD's HR department(s)
         return AcademicsModel.get_courses_for_degree_semester(
             filters.get('degree_id'),
             filters.get('semester_id'),
             course_type,
             sms_dept_ids,
             code_prefixes,
-            is_hod_view=True
+            is_hod_view=bool(hod_hr_dept_ids or sms_dept_ids),
+            hod_hr_dept_ids=hod_hr_dept_ids,
         )
 
     @staticmethod
     def get_hod_department_context(emp_id):
+        if not emp_id:
+            return {'hr_departments': [], 'sms_dept_ids': [], 'branch_ids': [], 'branches': [], 'code_prefixes': []}
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('hod_dept_ctx', str(emp_id).strip()), 180.0,
+            lambda: AcademicsModel._get_hod_department_context_uncached(emp_id),
+        )
+
+    @staticmethod
+    def _get_hod_department_context_uncached(emp_id):
         dept_rows = DB.fetch_all("SELECT pk_deptid, description FROM Department_Mst WHERE Hod_Id = ?", [emp_id])
         if not dept_rows:
             emp_row = DB.fetch_one("SELECT fk_deptid FROM SAL_Employee_Mst WHERE pk_empid = ?", [emp_id])
@@ -4919,7 +4949,7 @@ class AcademicsModel:
         return DB.fetch_all(sql, params)
 
     @staticmethod
-    def save_course_offer_by_hod(filters, course_ids, user_id, emp_id, hod_hr_dept_ids=None):
+    def save_course_offer_by_hod(filters, course_ids, user_id, emp_id, hod_hr_dept_ids=None, all_course_ids=None):
         conn = DB.get_connection()
         cursor = conn.cursor()
         try:
@@ -4961,12 +4991,19 @@ class AcademicsModel:
                 course_alloc_id = cursor.fetchone()[0]
 
             cursor.execute("DELETE FROM SMS_CourseAllocationSemesterwiseByHOD_Dtl WHERE fk_courseallocid = ?", [course_alloc_id])
-            for cid in course_ids:
+            selected_set = set(str(cid) for cid in (course_ids or []))
+            save_list = list(dict.fromkeys([str(c) for c in (all_course_ids or course_ids or [])]))
+            # Ensure any checked course not in all_course_ids is still saved
+            for sc in selected_set:
+                if sc not in save_list:
+                    save_list.append(sc)
+            for cid in save_list:
+                is_act = 1 if cid in selected_set else 0
                 cursor.execute("""
                     INSERT INTO SMS_CourseAllocationSemesterwiseByHOD_Dtl
                     (fk_courseallocid, fk_courseid, semesterid, branchid, courseActive, lastupdated, Lastupdatedby)
                     VALUES (?, ?, ?, ?, ?, GETDATE(), ?)
-                """, [course_alloc_id, cid, filters.get('semester_id'), branch_id, 1, str(user_id)])
+                """, [course_alloc_id, int(cid), filters.get('semester_id'), branch_id, is_act, str(user_id)])
             conn.commit()
             return True
         except Exception as e:
@@ -4977,7 +5014,7 @@ class AcademicsModel:
 
     @staticmethod
     def get_courses_assigned_to_hod_offering(filters, emp_id=None, hod_hr_dept_ids=None):
-        # Fetches courses offered by HOD for this College, Session, Degree, Semester, Exam Config
+        # Fetches courses actively offered (courseActive=1) by HOD for this College, Session, Degree, Semester, Exam Config
         sql = """
             SELECT DISTINCT C.pk_courseid, C.coursecode, C.coursename,
                    C.crhr_theory, C.crhr_practical
@@ -4989,6 +5026,7 @@ class AcademicsModel:
               AND MST.degreeid = ?
               AND MST.fk_semesterid = ?
               AND MST.fk_exconfigid = ?
+              AND ISNULL(DTL.courseActive, 0) = 1
         """
         params = [filters['session_id'], filters['degree_id'], filters['semester_id'], filters['exconfig_id']]
         if filters.get('college_id'):
@@ -7734,7 +7772,7 @@ class StaffwiseApprovalHelper:
     and accurate updated counts."""
 
     @staticmethod
-    def save_with_feedback(model_cls, status_col_candidates, data, emp_id, user_id, label, pgs_only=False):
+    def save_with_feedback(model_cls, status_col_candidates, data, emp_id, user_id, label, pgs_only=False, teacher_emp_id=None):
         import re
         action = (data.get('action') or 'APPROVE').strip().upper()
         student_ids = [str(s).strip() for s in data.getlist('student_ids') if str(s).strip()]
@@ -7754,6 +7792,16 @@ class StaffwiseApprovalHelper:
         approved_expr = f"(TRY_CONVERT(INT, APP.{status_col}) > 0 OR UPPER(CONVERT(VARCHAR(20), APP.{status_col})) IN ('A','Y','YES','APPROVED'))"
         pgs_join = "INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid" if pgs_only else ""
         pgs_where = "AND C.coursecode LIKE 'PGS%'" if pgs_only else ""
+        teach_where = ""
+        teach_params = []
+        if teacher_emp_id:
+            teach_where = """AND EXISTS (
+                SELECT 1 FROM SMS_TCourseAlloc_Mst TM
+                INNER JOIN SMS_TCourseAlloc_Dtl TD ON TM.pk_tcourseallocid = TD.fk_tcourseallocid
+                WHERE TM.fk_employeeid = ? AND TM.fk_exconfigid = A.fk_exconfigid AND TD.fk_courseid = A.fk_courseid
+                  AND ISNULL(TD.Isactive, 1) = 1
+            )"""
+            teach_params = [teacher_emp_id]
 
         total_allocs_all = 0
         already_approved_selected = 0
@@ -7771,8 +7819,8 @@ class StaffwiseApprovalHelper:
                   ON A.fk_sturegid = APP.fk_sturegid
                  AND A.fk_courseid = APP.fk_courseid
                  AND A.fk_exconfigid = APP.fk_exconfigid
-                WHERE A.fk_sturegid = ? AND A.fk_exconfigid = ? {pgs_where}
-            """, [sid, exconfig_id]) or {}
+                WHERE A.fk_sturegid = ? AND A.fk_exconfigid = ? {pgs_where} {teach_where}
+            """, [sid, exconfig_id] + teach_params) or {}
             tot = int(row.get('tot_cnt') or 0)
             app_cnt = int(row.get('app_cnt') or 0)
             total_allocs_all += tot
@@ -7834,30 +7882,41 @@ class AdvisorApprovalModel:
         
         is_ug = (degree_info and degree_info.get('isug') == 'B')
         
-        # Base SQL for student info and their allocated courses
+        # Base SQL for student info and their allocated courses (properly grouped per student)
         sql = """
-            SELECT DISTINCT S.pk_sid, S.enrollmentno as AdmissionNo, S.fullname,
-                   (SELECT STUFF((SELECT '|' + C.coursename + ' / ' + C.coursecode + ' [' + SES.sessionname + ' ](' + CAST(A.crhrth as varchar) + '+' + CAST(A.crhrpr as varchar) + ')'
+            SELECT S.pk_sid,
+                   COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), '')) AS AdmissionNo,
+                   S.fullname,
+                   (SELECT STUFF((SELECT '|' + C.coursename + ' / ' + C.coursecode + ' [' + SES.sessionname + ' ](' + CAST(ISNULL(A.crhrth1, ISNULL(A.crhrth, 0)) as varchar) + '+' + CAST(ISNULL(A.crhrpr1, ISNULL(A.crhrpr, 0)) as varchar) + ')'
                                   FROM SMS_StuCourseAllocation A
                                   INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
                                   INNER JOIN SMS_AcademicSession_Mst SES ON A.fk_dgacasessionid = SES.pk_sessionid
                                   WHERE A.fk_sturegid = S.pk_sid AND A.fk_exconfigid = ?
-                                  FOR XML PATH('')), 1, 1, '')) as courses_info,
-                   CAST(ISNULL(APP.Adv_AprrovalStatus, 0) AS BIT) as approved,
-                   APP.Remarks_by_Adv as remarks
+                                  FOR XML PATH('')), 1, 1, '')) AS courses_info,
+                   CASE
+                       WHEN COUNT(APP.fk_courseid) = 0 THEN CAST(0 AS BIT)
+                       WHEN SUM(CASE WHEN ISNULL(APP.Adv_AprrovalStatus, 0) = 1 THEN 0 ELSE 1 END) = 0 THEN CAST(1 AS BIT)
+                       ELSE CAST(0 AS BIT)
+                   END AS approved,
+                   MAX(CONVERT(VARCHAR(2000), APP.Remarks_by_Adv)) AS remarks
             FROM SMS_Student_Mst S
             INNER JOIN SMS_StuCourseAllocation SCA ON S.pk_sid = SCA.fk_sturegid
-            LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP ON SCA.fk_sturegid = APP.fk_sturegid 
+            LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
+            LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP ON SCA.fk_sturegid = APP.fk_sturegid
                  AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
-            WHERE S.fk_collegeid = ? AND S.fk_curr_session = ? AND S.fk_degreeid = ? 
+            WHERE S.fk_collegeid = ? AND SCA.fk_dgacasessionid = ? AND S.fk_degreeid = ?
               AND SCA.fk_exconfigid = ?
         """
         params = [filters.get('exconfig_id'), filters.get('college_id'), filters.get('session_id'), filters.get('degree_id'), filters.get('exconfig_id')]
-        
+
+        if filters.get('semester_id') and str(filters['semester_id']) != '0':
+            sql += " AND DC.fk_semesterid = ?"
+            params.append(filters['semester_id'])
+
         if filters.get('branch_id') and str(filters['branch_id']) != '0':
             sql += " AND S.fk_branchid = ?"
             params.append(filters['branch_id'])
-            
+
         if is_ug:
             # UG Advisor Mapping
             sql += """ AND EXISTS (
@@ -7871,10 +7930,10 @@ class AdvisorApprovalModel:
                 INNER JOIN SMS_Advisory_Committee_Mst ACM ON ACD.fk_adcid = ACM.pk_adcid
                 WHERE ACM.fk_stid = S.pk_sid AND ACD.fk_empid = ? AND ACD.fk_statusid = 1
             )"""
-        
+
         params.append(advisor_id)
-        
-        sql += " ORDER BY S.fullname"
+
+        sql += " GROUP BY S.pk_sid, S.enrollmentno, S.AdmissionNo, S.fullname ORDER BY S.fullname"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -7950,7 +8009,7 @@ class TeacherApprovalModel:
         teacher_id_col = next(
             (
                 c for c in (
-                    'fk_teacherid', 'fk_teachid', 'fk_teacher_id', 'teacherid', 'teachid'
+                    'fk_teaid', 'fk_teacherid', 'fk_teachid', 'fk_teacher_id', 'teacherid', 'teachid'
                 )
                 if c in cols
             ),
@@ -7961,8 +8020,8 @@ class TeacherApprovalModel:
     @staticmethod
     def _approved_expr(col_name):
         return f"""(
-            TRY_CONVERT(INT, {col_name}) > 0
-            OR UPPER(CONVERT(VARCHAR(20), {col_name})) IN ('A','Y','YES','APPROVED')
+            ISNULL(TRY_CONVERT(INT, {col_name}), 0) > 0
+            OR UPPER(LTRIM(RTRIM(ISNULL(CONVERT(VARCHAR(20), {col_name}), '')))) IN ('A','Y','YES','APPROVED')
         )"""
 
     @staticmethod
@@ -8059,13 +8118,22 @@ class TeacherApprovalModel:
         if not status_col:
             return False
 
+        ts_col = _safe_col('lastupdated_teacher')
         for i, sid in enumerate(student_ids):
             is_approved = 0 if action == 'Hold' else (1 if sid in approved_ids else 0)
             rem = (remarks[i] if i < len(remarks) else '') if remarks_col else None
 
+            # Strictly scope to courses taught by THIS teacher so Teacher A never overwrites Teacher B's courses
             allocations = DB.fetch_all(
-                "SELECT * FROM SMS_StuCourseAllocation WHERE fk_sturegid = ? AND fk_exconfigid = ?",
-                [sid, exconfig_id]
+                """SELECT A.* FROM SMS_StuCourseAllocation A
+                   WHERE A.fk_sturegid = ? AND A.fk_exconfigid = ?
+                     AND EXISTS (
+                         SELECT 1 FROM SMS_TCourseAlloc_Mst TM
+                         INNER JOIN SMS_TCourseAlloc_Dtl TD ON TM.pk_tcourseallocid = TD.fk_tcourseallocid
+                         WHERE TM.fk_employeeid = ? AND TM.fk_exconfigid = A.fk_exconfigid AND TD.fk_courseid = A.fk_courseid
+                           AND ISNULL(TD.Isactive, 1) = 1
+                     )""",
+                [sid, exconfig_id, teacher_id]
             )
 
             for alloc in allocations:
@@ -8087,6 +8155,8 @@ class TeacherApprovalModel:
                     if teacher_id_col:
                         sets.insert(1, f"{teacher_id_col} = ?")
                         params.insert(1, teacher_id)
+                    if ts_col:
+                        sets.append(f"{ts_col} = GETDATE()")
                     sql = f"""
                         UPDATE SMS_StuCourseAllocation_Approval_staffwise
                         SET {", ".join(sets)}
@@ -8113,16 +8183,16 @@ class TeacherApprovalModel:
                         insert_cols.append(teacher_id_col)
                         insert_vals.append(teacher_id)
 
-                    placeholders = ",".join(["?"] * len(insert_cols))
                     lastupdated_idx = insert_cols.index("lastupdated")
-                    # Replace placeholder for lastupdated with GETDATE()
-                    cols_sql = ", ".join(insert_cols)
                     placeholders_list = ["?"] * len(insert_cols)
                     placeholders_list[lastupdated_idx] = "GETDATE()"
+                    insert_vals.pop(lastupdated_idx)
+                    if ts_col:
+                        insert_cols.append(ts_col)
+                        placeholders_list.append("GETDATE()")
+                    cols_sql = ", ".join(insert_cols)
                     placeholders_sql = ", ".join(placeholders_list)
                     sql = f"INSERT INTO SMS_StuCourseAllocation_Approval_staffwise ({cols_sql}) VALUES ({placeholders_sql})"
-                    # Remove value for lastupdated (None placeholder)
-                    insert_vals.pop(lastupdated_idx)
                     DB.execute(sql, insert_vals)
 
         return True
@@ -8174,8 +8244,8 @@ class DswApprovalModel:
     @staticmethod
     def _approved_expr(col_name):
         return f"""(
-            TRY_CONVERT(INT, {col_name}) > 0
-            OR UPPER(CONVERT(VARCHAR(20), {col_name})) IN ('A','Y','YES','APPROVED')
+            ISNULL(TRY_CONVERT(INT, {col_name}), 0) > 0
+            OR UPPER(LTRIM(RTRIM(ISNULL(CONVERT(VARCHAR(20), {col_name}), '')))) IN ('A','Y','YES','APPROVED')
         )"""
 
     @staticmethod
@@ -8199,18 +8269,16 @@ class DswApprovalModel:
                 S.pk_sid,
                 COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), '')) AS AdmissionNo,
                 S.fullname,
-                (SELECT STUFF((SELECT '|' + C.coursename + ' / ' + C.coursecode + ' [' + SES.sessionname + ' ](' + CAST(A.crhrth as varchar) + '+' + CAST(A.crhrpr as varchar) + ')'
+                (SELECT STUFF((SELECT '|' + C.coursename + ' / ' + C.coursecode + ' [' + SES.sessionname + ' ](' + CAST(ISNULL(A.crhrth1, ISNULL(A.crhrth, 0)) as varchar) + '+' + CAST(ISNULL(A.crhrpr1, ISNULL(A.crhrpr, 0)) as varchar) + ')'
                               FROM SMS_StuCourseAllocation A
                               INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
                               INNER JOIN SMS_AcademicSession_Mst SES ON A.fk_dgacasessionid = SES.pk_sessionid
                               WHERE A.fk_sturegid = S.pk_sid AND A.fk_exconfigid = SCA.fk_exconfigid
-                                AND C.coursecode LIKE 'PGS%'
                               FOR XML PATH('')), 1, 1, '')) AS courses_info,
                 {approved_case} AS approved,
                 {remarks_select_sql} AS remarks
             FROM SMS_Student_Mst S
             INNER JOIN SMS_StuCourseAllocation SCA ON S.pk_sid = SCA.fk_sturegid
-            INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
             LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
             LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
               ON SCA.fk_sturegid = APP.fk_sturegid
@@ -8218,7 +8286,6 @@ class DswApprovalModel:
              AND SCA.fk_exconfigid = APP.fk_exconfigid
             WHERE S.fk_collegeid = ? AND SCA.fk_dgacasessionid = ? AND S.fk_degreeid = ?
               AND SCA.fk_exconfigid = ?
-              AND CM.coursecode LIKE 'PGS%'
         """
         params = [
             filters.get('college_id'),
@@ -8230,6 +8297,10 @@ class DswApprovalModel:
         if filters.get('semester_id') and str(filters['semester_id']) != '0':
             sql += " AND DC.fk_semesterid = ?"
             params.append(filters['semester_id'])
+
+        if filters.get('branch_id') and str(filters['branch_id']) != '0':
+            sql += " AND S.fk_branchid = ?"
+            params.append(filters['branch_id'])
 
         sql += " GROUP BY S.pk_sid, S.enrollmentno, S.AdmissionNo, S.fullname, SCA.fk_exconfigid ORDER BY S.fullname"
         return DB.fetch_all(sql, params)
@@ -8248,9 +8319,6 @@ class DswApprovalModel:
                 return DswApprovalModel._approved_expr('APP.' + col)
             return "1=1"
 
-        # The user wants to see EXACTLY what is pending at what level.
-        # The live system shows multiple rows per student if multiple levels are pending.
-        
         sql = f"""
             SELECT * FROM (
                 SELECT
@@ -8263,18 +8331,16 @@ class DswApprovalModel:
                 WHERE S.fk_collegeid = ? AND S.fk_degreeid = ?
                   AND EXISTS (
                       SELECT 1 FROM SMS_StuCourseAllocation SCA
-                      INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
                       LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
                         ON SCA.fk_sturegid = APP.fk_sturegid AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
                       LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
-                      WHERE SCA.fk_sturegid = S.pk_sid 
+                      WHERE SCA.fk_sturegid = S.pk_sid
                         AND SCA.fk_dgacasessionid = ?
                         AND SCA.fk_exconfigid = ?
-                        AND CM.coursecode LIKE 'PGS%'
                         AND ({'1=1' if not filters.get('semester_id') or str(filters['semester_id']) == '0' else 'DC.fk_semesterid = ?'})
                         AND NOT ({_get_status_expr(adv_status_col)})
                   )
-                
+
                 UNION ALL
 
                 SELECT
@@ -8287,14 +8353,12 @@ class DswApprovalModel:
                 WHERE S.fk_collegeid = ? AND S.fk_degreeid = ?
                   AND EXISTS (
                       SELECT 1 FROM SMS_StuCourseAllocation SCA
-                      INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
                       LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
                         ON SCA.fk_sturegid = APP.fk_sturegid AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
                       LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
-                      WHERE SCA.fk_sturegid = S.pk_sid 
+                      WHERE SCA.fk_sturegid = S.pk_sid
                         AND SCA.fk_dgacasessionid = ?
                         AND SCA.fk_exconfigid = ?
-                        AND CM.coursecode LIKE 'PGS%'
                         AND ({'1=1' if not filters.get('semester_id') or str(filters['semester_id']) == '0' else 'DC.fk_semesterid = ?'})
                         AND ({_get_status_expr(adv_status_col)})
                         AND NOT ({_get_status_expr(teacher_status_col)})
@@ -8312,14 +8376,12 @@ class DswApprovalModel:
                 WHERE S.fk_collegeid = ? AND S.fk_degreeid = ?
                   AND EXISTS (
                       SELECT 1 FROM SMS_StuCourseAllocation SCA
-                      INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
                       LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
                         ON SCA.fk_sturegid = APP.fk_sturegid AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
                       LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
-                      WHERE SCA.fk_sturegid = S.pk_sid 
+                      WHERE SCA.fk_sturegid = S.pk_sid
                         AND SCA.fk_dgacasessionid = ?
                         AND SCA.fk_exconfigid = ?
-                        AND CM.coursecode LIKE 'PGS%'
                         AND ({'1=1' if not filters.get('semester_id') or str(filters['semester_id']) == '0' else 'DC.fk_semesterid = ?'})
                         AND ({_get_status_expr(adv_status_col)})
                         AND ({_get_status_expr(teacher_status_col)})
@@ -8362,14 +8424,13 @@ class DswApprovalModel:
         if not status_col:
             return False
 
+        ts_col = _safe_col('lastupdated_dsw')
         for i, sid in enumerate(student_ids):
             is_approved = 0 if action == 'Hold' else (1 if sid in approved_ids else 0)
             rem = (remarks[i] if i < len(remarks) else '') if remarks_col else None
 
             allocations = DB.fetch_all(
-                """SELECT A.* FROM SMS_StuCourseAllocation A
-                   INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
-                   WHERE A.fk_sturegid = ? AND A.fk_exconfigid = ? AND C.coursecode LIKE 'PGS%'""",
+                "SELECT * FROM SMS_StuCourseAllocation WHERE fk_sturegid = ? AND fk_exconfigid = ?",
                 [sid, exconfig_id]
             )
 
@@ -8392,6 +8453,8 @@ class DswApprovalModel:
                     if dsw_id_col:
                         sets.insert(1, f"{dsw_id_col} = ?")
                         params.insert(1, dsw_emp_id)
+                    if ts_col:
+                        sets.append(f"{ts_col} = GETDATE()")
                     sql = f"""
                         UPDATE SMS_StuCourseAllocation_Approval_staffwise
                         SET {", ".join(sets)}
@@ -8419,12 +8482,15 @@ class DswApprovalModel:
                         insert_vals.append(dsw_emp_id)
 
                     lastupdated_idx = insert_cols.index("lastupdated")
-                    cols_sql = ", ".join(insert_cols)
                     placeholders_list = ["?"] * len(insert_cols)
                     placeholders_list[lastupdated_idx] = "GETDATE()"
+                    insert_vals.pop(lastupdated_idx)
+                    if ts_col:
+                        insert_cols.append(ts_col)
+                        placeholders_list.append("GETDATE()")
+                    cols_sql = ", ".join(insert_cols)
                     placeholders_sql = ", ".join(placeholders_list)
                     sql = f"INSERT INTO SMS_StuCourseAllocation_Approval_staffwise ({cols_sql}) VALUES ({placeholders_sql})"
-                    insert_vals.pop(lastupdated_idx)
                     DB.execute(sql, insert_vals)
 
         return True
@@ -8446,7 +8512,7 @@ class LibraryApprovalModel:
         remarks_col = next(
             (
                 c for c in (
-                    'remarks_by_library', 'remarks_by_librarian', 'lib_remarks', 'library_remarks', 'remarks_library'
+                    'remarks_by_lib', 'remarks_by_library', 'remarks_by_librarian', 'lib_remarks', 'library_remarks', 'remarks_library'
                 )
                 if c in cols
             ),
@@ -8476,8 +8542,8 @@ class LibraryApprovalModel:
     @staticmethod
     def _approved_expr(col_name):
         return f"""(
-            TRY_CONVERT(INT, {col_name}) > 0
-            OR UPPER(CONVERT(VARCHAR(20), {col_name})) IN ('A','Y','YES','APPROVED')
+            ISNULL(TRY_CONVERT(INT, {col_name}), 0) > 0
+            OR UPPER(LTRIM(RTRIM(ISNULL(CONVERT(VARCHAR(20), {col_name}), '')))) IN ('A','Y','YES','APPROVED')
         )"""
 
     @staticmethod
@@ -8501,18 +8567,16 @@ class LibraryApprovalModel:
                 S.pk_sid,
                 COALESCE(NULLIF(LTRIM(RTRIM(S.enrollmentno)), ''), NULLIF(LTRIM(RTRIM(S.AdmissionNo)), '')) AS AdmissionNo,
                 S.fullname,
-                (SELECT STUFF((SELECT '|' + C.coursename + ' / ' + C.coursecode + ' [' + SES.sessionname + ' ](' + CAST(A.crhrth as varchar) + '+' + CAST(A.crhrpr as varchar) + ')'
+                (SELECT STUFF((SELECT '|' + C.coursename + ' / ' + C.coursecode + ' [' + SES.sessionname + ' ](' + CAST(ISNULL(A.crhrth1, ISNULL(A.crhrth, 0)) as varchar) + '+' + CAST(ISNULL(A.crhrpr1, ISNULL(A.crhrpr, 0)) as varchar) + ')'
                               FROM SMS_StuCourseAllocation A
                               INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
                               INNER JOIN SMS_AcademicSession_Mst SES ON A.fk_dgacasessionid = SES.pk_sessionid
                               WHERE A.fk_sturegid = S.pk_sid AND A.fk_exconfigid = SCA.fk_exconfigid
-                                AND C.coursecode LIKE 'PGS%'
                               FOR XML PATH('')), 1, 1, '')) AS courses_info,
                 {approved_case} AS approved,
                 {remarks_select_sql} AS remarks
             FROM SMS_Student_Mst S
             INNER JOIN SMS_StuCourseAllocation SCA ON S.pk_sid = SCA.fk_sturegid
-            INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
             LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
             LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
               ON SCA.fk_sturegid = APP.fk_sturegid
@@ -8520,7 +8584,6 @@ class LibraryApprovalModel:
              AND SCA.fk_exconfigid = APP.fk_exconfigid
             WHERE S.fk_collegeid = ? AND SCA.fk_dgacasessionid = ? AND S.fk_degreeid = ?
               AND SCA.fk_exconfigid = ?
-              AND CM.coursecode LIKE 'PGS%'
         """
         params = [
             filters.get('college_id'),
@@ -8568,14 +8631,13 @@ class LibraryApprovalModel:
         if not status_col:
             return False
 
+        ts_col = _safe_col('lastupdated_lib')
         for i, sid in enumerate(student_ids):
             is_approved = 0 if action == 'Hold' else (1 if sid in approved_ids else 0)
             rem = (remarks[i] if i < len(remarks) else '') if remarks_col else None
 
             allocations = DB.fetch_all(
-                """SELECT A.* FROM SMS_StuCourseAllocation A
-                   INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
-                   WHERE A.fk_sturegid = ? AND A.fk_exconfigid = ? AND C.coursecode LIKE 'PGS%'""",
+                "SELECT * FROM SMS_StuCourseAllocation WHERE fk_sturegid = ? AND fk_exconfigid = ?",
                 [sid, exconfig_id]
             )
 
@@ -8598,6 +8660,8 @@ class LibraryApprovalModel:
                     if lib_id_col:
                         sets.insert(1, f"{lib_id_col} = ?")
                         params.insert(1, lib_emp_id)
+                    if ts_col:
+                        sets.append(f"{ts_col} = GETDATE()")
                     sql = f"""
                         UPDATE SMS_StuCourseAllocation_Approval_staffwise
                         SET {', '.join(sets)}
@@ -8625,12 +8689,15 @@ class LibraryApprovalModel:
                         insert_vals.append(lib_emp_id)
 
                     lastupdated_idx = insert_cols.index("lastupdated")
-                    cols_sql = ", ".join(insert_cols)
                     placeholders_list = ["?"] * len(insert_cols)
                     placeholders_list[lastupdated_idx] = "GETDATE()"
+                    insert_vals.pop(lastupdated_idx)
+                    if ts_col:
+                        insert_cols.append(ts_col)
+                        placeholders_list.append("GETDATE()")
+                    cols_sql = ", ".join(insert_cols)
                     placeholders_sql = ", ".join(placeholders_list)
                     sql = f"INSERT INTO SMS_StuCourseAllocation_Approval_staffwise ({cols_sql}) VALUES ({placeholders_sql})"
-                    insert_vals.pop(lastupdated_idx)
                     DB.execute(sql, insert_vals)
 
         return True
@@ -8643,11 +8710,11 @@ class LibraryApprovalModel:
 
         # Previous level status columns
         adv_status_col = next((c for c in ('adv_aprrovalstatus', 'adv_approvalstatus', 'advisor_approvalstatus') if c in cols), None)
-        teacher_status_col = next((c for c in ('teach_aprrovalstatus', 'teach_approvalstatus', 'teacher_approvalstatus', 'teacherstatus') if c in cols), None)
+        teacher_status_col = next((c for c in ('teacher_aprrovalstatus', 'teach_aprrovalstatus', 'teach_approvalstatus', 'teacher_approvalstatus', 'teacherstatus') if c in cols), None)
 
         def _get_status_expr(col):
             if col:
-                return LibraryApprovalModel._approved_expr('APP2.' + col)
+                return LibraryApprovalModel._approved_expr('APP.' + col)
             return "1=1"
 
         sql = f"""
@@ -8662,18 +8729,16 @@ class LibraryApprovalModel:
                 WHERE S.fk_collegeid = ? AND S.fk_degreeid = ?
                   AND EXISTS (
                       SELECT 1 FROM SMS_StuCourseAllocation SCA
-                      INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
                       LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
                         ON SCA.fk_sturegid = APP.fk_sturegid AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
                       LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
-                      WHERE SCA.fk_sturegid = S.pk_sid 
+                      WHERE SCA.fk_sturegid = S.pk_sid
                         AND SCA.fk_dgacasessionid = ?
                         AND SCA.fk_exconfigid = ?
-                        AND CM.coursecode LIKE 'PGS%'
                         AND ({'1=1' if not filters.get('semester_id') or str(filters['semester_id']) == '0' else 'DC.fk_semesterid = ?'})
                         AND NOT ({_get_status_expr(adv_status_col)})
                   )
-                
+
                 UNION ALL
 
                 SELECT
@@ -8686,14 +8751,12 @@ class LibraryApprovalModel:
                 WHERE S.fk_collegeid = ? AND S.fk_degreeid = ?
                   AND EXISTS (
                       SELECT 1 FROM SMS_StuCourseAllocation SCA
-                      INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
                       LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
                         ON SCA.fk_sturegid = APP.fk_sturegid AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
                       LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
-                      WHERE SCA.fk_sturegid = S.pk_sid 
+                      WHERE SCA.fk_sturegid = S.pk_sid
                         AND SCA.fk_dgacasessionid = ?
                         AND SCA.fk_exconfigid = ?
-                        AND CM.coursecode LIKE 'PGS%'
                         AND ({'1=1' if not filters.get('semester_id') or str(filters['semester_id']) == '0' else 'DC.fk_semesterid = ?'})
                         AND ({_get_status_expr(adv_status_col)})
                         AND NOT ({_get_status_expr(teacher_status_col)})
@@ -8711,14 +8774,12 @@ class LibraryApprovalModel:
                 WHERE S.fk_collegeid = ? AND S.fk_degreeid = ?
                   AND EXISTS (
                       SELECT 1 FROM SMS_StuCourseAllocation SCA
-                      INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
                       LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
                         ON SCA.fk_sturegid = APP.fk_sturegid AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
                       LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
-                      WHERE SCA.fk_sturegid = S.pk_sid 
+                      WHERE SCA.fk_sturegid = S.pk_sid
                         AND SCA.fk_dgacasessionid = ?
                         AND SCA.fk_exconfigid = ?
-                        AND CM.coursecode LIKE 'PGS%'
                         AND ({'1=1' if not filters.get('semester_id') or str(filters['semester_id']) == '0' else 'DC.fk_semesterid = ?'})
                         AND ({_get_status_expr(adv_status_col)})
                         AND ({_get_status_expr(teacher_status_col)})
@@ -8737,14 +8798,12 @@ class LibraryApprovalModel:
                 WHERE S.fk_collegeid = ? AND S.fk_degreeid = ?
                   AND EXISTS (
                       SELECT 1 FROM SMS_StuCourseAllocation SCA
-                      INNER JOIN SMS_Course_Mst CM ON SCA.fk_courseid = CM.pk_courseid
                       LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
                         ON SCA.fk_sturegid = APP.fk_sturegid AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
                       LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
-                      WHERE SCA.fk_sturegid = S.pk_sid 
+                      WHERE SCA.fk_sturegid = S.pk_sid
                         AND SCA.fk_dgacasessionid = ?
                         AND SCA.fk_exconfigid = ?
-                        AND CM.coursecode LIKE 'PGS%'
                         AND ({'1=1' if not filters.get('semester_id') or str(filters['semester_id']) == '0' else 'DC.fk_semesterid = ?'})
                         AND ({_get_status_expr(adv_status_col)})
                         AND ({_get_status_expr(teacher_status_col)})
@@ -8811,8 +8870,8 @@ class FeeApprovalModel:
     @staticmethod
     def _approved_expr(col_name):
         return f"""(
-            TRY_CONVERT(INT, {col_name}) > 0
-            OR UPPER(CONVERT(VARCHAR(20), {col_name})) IN ('A','Y','YES','APPROVED')
+            ISNULL(TRY_CONVERT(INT, {col_name}), 0) > 0
+            OR UPPER(LTRIM(RTRIM(ISNULL(CONVERT(VARCHAR(20), {col_name}), '')))) IN ('A','Y','YES','APPROVED')
         )"""
 
     @staticmethod
@@ -8974,12 +9033,12 @@ class FeeApprovalModel:
 
         # Previous level status columns
         adv_status_col = next((c for c in ('adv_aprrovalstatus', 'adv_approvalstatus', 'advisor_approvalstatus') if c in cols), None)
-        teacher_status_col = next((c for c in ('teach_aprrovalstatus', 'teach_approvalstatus', 'teacher_approvalstatus', 'teacherstatus') if c in cols), None)
+        teacher_status_col = next((c for c in ('teacher_aprrovalstatus', 'teach_aprrovalstatus', 'teach_approvalstatus', 'teacher_approvalstatus', 'teacherstatus') if c in cols), None)
         dsw_status_col = next((c for c in ('dsw_aprrovalstatus', 'dsw_approvalstatus', 'dsw_approval_status') if c in cols), None)
 
         def _get_status_expr(col):
             if col:
-                return FeeApprovalModel._approved_expr('APP2.' + col)
+                return FeeApprovalModel._approved_expr('APP.' + col)
             return "1=1"
 
         sql = f"""
@@ -9159,8 +9218,8 @@ class DeanApprovalModel:
     @staticmethod
     def _approved_expr(col_name):
         return f"""(
-            TRY_CONVERT(INT, {col_name}) > 0
-            OR UPPER(CONVERT(VARCHAR(20), {col_name})) IN ('A','Y','YES','APPROVED')
+            ISNULL(TRY_CONVERT(INT, {col_name}), 0) > 0
+            OR UPPER(LTRIM(RTRIM(ISNULL(CONVERT(VARCHAR(20), {col_name}), '')))) IN ('A','Y','YES','APPROVED')
         )"""
 
     @staticmethod
@@ -9351,6 +9410,16 @@ class DeanApprovalModel:
                     insert_vals.pop(lastupdated_idx)
                     DB.execute(sql, insert_vals)
 
+                # Sync College Dean approval back to SMS_StuCourseAllocation
+                DB.execute(
+                    """UPDATE SMS_StuCourseAllocation
+                       SET IsCollegeApproved = ?,
+                           CollegeApproveDate = CASE WHEN ? = 1 THEN GETDATE() ELSE NULL END,
+                           LastUpdated = GETDATE()
+                       WHERE Pk_stucourseallocid = ?""",
+                    [is_approved, is_approved, alloc['Pk_stucourseallocid']]
+                )
+
         return True
 
     @staticmethod
@@ -9475,8 +9544,8 @@ class DeanPgsApprovalModel:
     @staticmethod
     def _approved_expr(col_name):
         return f"""(
-            TRY_CONVERT(INT, {col_name}) > 0
-            OR UPPER(CONVERT(VARCHAR(20), {col_name})) IN ('A','Y','YES','APPROVED')
+            ISNULL(TRY_CONVERT(INT, {col_name}), 0) > 0
+            OR UPPER(LTRIM(RTRIM(ISNULL(CONVERT(VARCHAR(20), {col_name}), '')))) IN ('A','Y','YES','APPROVED')
         )"""
 
     @staticmethod
@@ -9908,6 +9977,14 @@ class RegistrarApprovalModel:
                         f"INSERT INTO SMS_StuCourseAllocation_Approval_staffwise ({', '.join(insert_cols)}) VALUES ({', '.join(placeholders)})",
                         insert_vals,
                     )
+                # Sync Registrar final approval back to SMS_StuCourseAllocation
+                DB.execute(
+                    """UPDATE SMS_StuCourseAllocation
+                       SET fk_UnivApproveid = CASE WHEN ? = 1 THEN 1 ELSE fk_UnivApproveid END,
+                           LastUpdated = GETDATE()
+                       WHERE Pk_stucourseallocid = ?""",
+                    [is_approved, alloc['Pk_stucourseallocid']]
+                )
         return True
 
     @staticmethod
@@ -10347,11 +10424,17 @@ class CourseAllocationModel:
 
 class AddWithModel:
     @staticmethod
+    def _resolve_emp_id(user_id):
+        if not user_id:
+            return ''
+        emp_id = DB.fetch_scalar("SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?", [user_id])
+        return str(emp_id or user_id).strip()
+
+    @staticmethod
     def get_teacher_requests(filters, teacher_id, processed=False):
-        # Filtering logic for teacher approvals
-        # Processed means Teach_approv is not null (A/R)
+        # Filtering logic for teacher approvals (strictly matched on session + active teacher allocation)
         sql = """
-            SELECT AW.*, S.fullname, S.enrollmentno, C.coursecode, C.coursename, 
+            SELECT AW.*, S.fullname, S.enrollmentno, C.coursecode, C.coursename,
                    SES.sessionname, SEM.semester_roman
             FROM SMS_CourseAdditionWithdrawal_Mst AW
             INNER JOIN SMS_Student_Mst S ON AW.fk_Stid = S.pk_sid
@@ -10359,25 +10442,25 @@ class AddWithModel:
             INNER JOIN SMS_AcademicSession_Mst SES ON AW.fk_sessionid = SES.pk_sessionid
             INNER JOIN SMS_Semester_Mst SEM ON AW.fk_semesterid = SEM.pk_semesterid
             WHERE AW.fk_sessionid = ?
+              AND ISNULL(S.IsRegCancel, 0) = 0
+              AND EXISTS (
+                  SELECT 1
+                  FROM SMS_TCourseAlloc_Dtl DTL
+                  INNER JOIN SMS_TCourseAlloc_Mst MST ON DTL.fk_tcourseallocid = MST.pk_tcourseallocid
+                  WHERE MST.fk_employeeid = (SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?)
+                    AND MST.fk_sessionid = AW.fk_sessionid
+                    AND DTL.fk_courseid = AW.fk_courseid
+                    AND ISNULL(DTL.Isactive, 1) = 1
+              )
         """
-        params = [filters.get('session_id')]
-        
-        # Teacher filter - Join with TCoursesAlloc to find courses taught by this teacher
-        sql += """ 
-            AND AW.fk_courseid IN (
-                SELECT DTL.fk_courseid 
-                FROM SMS_TCourseAlloc_Dtl DTL
-                INNER JOIN SMS_TCourseAlloc_Mst MST ON DTL.fk_tcourseallocid = MST.pk_tcourseallocid
-                WHERE MST.fk_employeeid = (SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?)
-            )
-        """
-        params.append(teacher_id)
+        params = [filters.get('session_id'), teacher_id]
 
         if processed:
-            sql += " AND AW.Teach_approv IS NOT NULL"
+            sql += " AND AW.Teach_approv IN ('A', 'R')"
         else:
-            sql += " AND AW.Teach_approv IS NULL"
-            
+            sql += " AND (AW.Teach_approv IS NULL OR LTRIM(RTRIM(AW.Teach_approv)) = '')"
+
+        sql += " ORDER BY AW.DateOfApply DESC, AW.Pk_AddWith DESC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -10395,48 +10478,64 @@ class AddWithModel:
         if cur in ('A', 'R'):
             cur_txt = 'approved' if cur == 'A' else 'rejected'
             return False, 'warning', f'This request is already {cur_txt} by Teacher.'
+        approver_emp = AddWithModel._resolve_emp_id(user_id)[:20]
         sql = """
             UPDATE SMS_CourseAdditionWithdrawal_Mst
             SET Teach_approv = ?, Remarks_By_Teach = ?, TApprov_By = ?, Teach_approv_date = GETDATE()
             WHERE Pk_AddWith = ?
         """
-        DB.execute(sql, [status, remarks, str(user_id), pk_id])
+        DB.execute(sql, [status, (remarks or '').strip()[:200], approver_emp, pk_id])
         verb = 'approved' if status == 'A' else 'rejected'
         return True, 'success', f'Request {verb} successfully.'
 
     @staticmethod
     def get_major_advisor_requests(filters, advisor_id, processed=False):
-        # Advisor filter - Join with Advisory Committee to find students under this advisor
+        # Supports BOTH PG Major Advisor (SMS_Advisory_Committee_Dtl) AND UG Advisor (sms_AdvisoryStudentApproval)
         sql = """
-            SELECT AW.*, S.fullname, S.enrollmentno, C.coursecode, C.coursename, 
+            SELECT AW.*, S.fullname, S.enrollmentno, C.coursecode, C.coursename,
                    SES.sessionname, SEM.semester_roman
             FROM SMS_CourseAdditionWithdrawal_Mst AW
             INNER JOIN SMS_Student_Mst S ON AW.fk_Stid = S.pk_sid
             INNER JOIN SMS_Course_Mst C ON AW.fk_courseid = C.pk_courseid
             INNER JOIN SMS_AcademicSession_Mst SES ON AW.fk_sessionid = SES.pk_sessionid
             INNER JOIN SMS_Semester_Mst SEM ON AW.fk_semesterid = SEM.pk_semesterid
-            INNER JOIN SMS_Advisory_Committee_Mst ACM ON S.pk_sid = ACM.fk_stid
-            INNER JOIN SMS_Advisory_Committee_Dtl ACD ON ACM.pk_adcid = ACD.fk_adcid
-            WHERE AW.fk_sessionid = ? 
-              AND ACD.fk_empid = (SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?)
-              AND ACD.fk_statusid = 1 -- Major Advisor
+            WHERE AW.fk_sessionid = ?
+              AND ISNULL(S.IsRegCancel, 0) = 0
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM SMS_Advisory_Committee_Mst ACM
+                      INNER JOIN SMS_Advisory_Committee_Dtl ACD ON ACM.pk_adcid = ACD.fk_adcid
+                      WHERE ACM.fk_stid = S.pk_sid
+                        AND ACD.fk_empid = (SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?)
+                        AND ACD.fk_statusid = 1
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                      WHERE ASA.fk_sturegid = S.pk_sid
+                        AND ASA.fk_empid = (SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?)
+                        AND ASA.fk_stid = 1
+                  )
+              )
         """
-        params = [filters.get('session_id'), advisor_id]
+        params = [filters.get('session_id'), advisor_id, advisor_id]
 
         if processed:
-            sql += " AND AW.dean_approv IS NOT NULL"
+            sql += " AND AW.dean_approv IN ('A', 'R')"
         else:
-            sql += " AND AW.dean_approv IS NULL AND AW.Teach_approv = 'A'"
-            
+            sql += " AND (AW.dean_approv IS NULL OR LTRIM(RTRIM(AW.dean_approv)) = '') AND AW.Teach_approv = 'A'"
+
+        sql += " ORDER BY AW.DateOfApply DESC, AW.Pk_AddWith DESC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
     def approve_by_major_advisor(pk_id, status, remarks, user_id):
-        # Major Advisor approval updates dean_approv (as per legacy mappings)
+        # Major Advisor approval updates dean_approv AND applies Addition/Withdrawal to SMS_StuCourseAllocation!
         if not pk_id or not str(pk_id).strip():
             return False, 'warning', 'No course addition/withdrawal request selected to submit.'
         existing = DB.fetch_one(
-            "SELECT Pk_AddWith, dean_approv FROM SMS_CourseAdditionWithdrawal_Mst WHERE Pk_AddWith = ?",
+            """SELECT Pk_AddWith, fk_Stid, fk_courseid, fk_sessionid, fk_semesterid, fk_degreeid,
+                      Addwith_type, crhr_th, crhr_pr, Teach_approv, dean_approv
+               FROM SMS_CourseAdditionWithdrawal_Mst WHERE Pk_AddWith = ?""",
             [pk_id]
         )
         if not existing:
@@ -10445,14 +10544,112 @@ class AddWithModel:
         if cur in ('A', 'R'):
             cur_txt = 'approved' if cur == 'A' else 'rejected'
             return False, 'warning', f'This request is already {cur_txt} by Major Advisor.'
+        if (existing.get('Teach_approv') or '').strip().upper() != 'A':
+            return False, 'warning', 'Course Teacher approval is required before Major Advisor sanction.'
+
+        approver_emp = AddWithModel._resolve_emp_id(user_id)[:20]
         sql = """
             UPDATE SMS_CourseAdditionWithdrawal_Mst
             SET dean_approv = ?, Remarks_By_Dean = ?, DApprov_By = ?, dean_approv_date = GETDATE()
             WHERE Pk_AddWith = ?
         """
-        DB.execute(sql, [status, remarks, str(user_id), pk_id])
+        DB.execute(sql, [status, (remarks or '').strip()[:200], approver_emp, pk_id])
+
+        # Synchronize approved Addition or Withdrawal directly into SMS_StuCourseAllocation
+        sync_note = ''
+        if status == 'A':
+            req_type = (existing.get('Addwith_type') or '').strip().upper()
+            sid = existing['fk_Stid']
+            cid = existing['fk_courseid']
+            ses_id = existing['fk_sessionid']
+            sem_id = existing['fk_semesterid']
+            deg_id = existing['fk_degreeid']
+
+            if req_type == 'W':
+                # Withdrawal: remove allocation & staffwise rows for this course in this session/semester (if no marks exist)
+                allocs = DB.fetch_all("""
+                    SELECT A.Pk_stucourseallocid
+                    FROM SMS_StuCourseAllocation A
+                    LEFT JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid_alloc = DC.pk_degreecycleid
+                    WHERE A.fk_sturegid = ? AND A.fk_courseid = ? AND A.fk_dgacasessionid = ?
+                      AND (? IS NULL OR DC.fk_semesterid = ?)
+                """, [sid, cid, ses_id, sem_id, sem_id])
+                removed = 0
+                for a in allocs:
+                    has_marks = DB.fetch_scalar(
+                        "SELECT COUNT(*) FROM SMS_StuExamMarks_Dtl WHERE fk_stucourseallocid = ?",
+                        [a['Pk_stucourseallocid']]
+                    ) or 0
+                    if not has_marks:
+                        DB.execute("DELETE FROM SMS_StuCourseAllocation_Approval_staffwise WHERE fk_stucourseallocid = ?", [a['Pk_stucourseallocid']])
+                        DB.execute("DELETE FROM SMS_StuCourseAllocation WHERE Pk_stucourseallocid = ?", [a['Pk_stucourseallocid']])
+                        removed += 1
+                if removed:
+                    sync_note = ' Course removed from student registration.'
+            elif req_type == 'A':
+                # Addition: insert into SMS_StuCourseAllocation if not already allocated
+                already = DB.fetch_scalar("""
+                    SELECT COUNT(*) FROM SMS_StuCourseAllocation A
+                    LEFT JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid_alloc = DC.pk_degreecycleid
+                    WHERE A.fk_sturegid = ? AND A.fk_courseid = ? AND A.fk_dgacasessionid = ?
+                      AND (? IS NULL OR DC.fk_semesterid = ?)
+                """, [sid, cid, ses_id, sem_id, sem_id]) or 0
+                if not already:
+                    stu = DB.fetch_one("SELECT fk_degreecycleidcurrent, fk_degreeid FROM SMS_Student_Mst WHERE pk_sid = ?", [sid]) or {}
+                    dc_id = stu.get('fk_degreecycleidcurrent')
+                    if not dc_id and deg_id and sem_id:
+                        dc_id = DB.fetch_scalar(
+                            "SELECT TOP 1 pk_degreecycleid FROM SMS_DegreeCycle_Mst WHERE fk_degreeid = ? AND fk_semesterid = ?",
+                            [deg_id, sem_id]
+                        )
+                    exconfig_id = DB.fetch_scalar("""
+                        SELECT TOP 1 fk_exconfigid FROM SMS_StuCourseAllocation
+                        WHERE fk_sturegid = ? AND fk_dgacasessionid = ? AND fk_exconfigid IS NOT NULL
+                        ORDER BY Pk_stucourseallocid DESC
+                    """, [sid, ses_id]) or DB.fetch_scalar("""
+                        SELECT TOP 1 pk_exconfigid FROM SMS_ExamConfig_Mst
+                        WHERE fk_degreeid = ? AND fk_sessionid = ? AND ISNULL(isactive, 1) = 1
+                        ORDER BY pk_exconfigid DESC
+                    """, [deg_id or stu.get('fk_degreeid'), ses_id])
+                    if dc_id and exconfig_id:
+                        pow_row = DB.fetch_one(
+                            "SELECT TOP 1 courseplan, fk_coursetypeid, crhrth, crhrpr FROM Sms_course_Approval WHERE fk_sturegid = ? AND fk_courseid = ?",
+                            [sid, cid]
+                        ) or {}
+                        cm = DB.fetch_one("SELECT crhr_theory, crhr_practical, ISNULL(isNC, 0) AS isNC FROM SMS_Course_Mst WHERE pk_courseid = ?", [cid]) or {}
+                        cp_map = {'MA': 1, 'MI': 2, 'SU': 7, 'NC': 9, 'CP': 9, 'DF': 36}
+                        ctype_id = pow_row.get('fk_coursetypeid') or cp_map.get((pow_row.get('courseplan') or '').strip().upper(), 9 if cm.get('isNC') else 1)
+                        th = existing.get('crhr_th') if existing.get('crhr_th') is not None else (pow_row.get('crhrth') or cm.get('crhr_theory') or 0)
+                        pr = existing.get('crhr_pr') if existing.get('crhr_pr') is not None else (pow_row.get('crhrpr') or cm.get('crhr_practical') or 0)
+                        DB.execute("""
+                            INSERT INTO SMS_StuCourseAllocation (
+                                fk_sturegid, fk_courseid, fk_degreecycleid_alloc, fk_degreecycleid,
+                                fk_dgacasessionid_alloc, fk_dgacasessionid,
+                                ispassed, isbacklog, isyearback, trialorder, AllocDate,
+                                fk_exconfigid, isstudentApproved, stuapprovedDate,
+                                IsCollegeApproved, IsAllowed, Remarks,
+                                LastUpdated, Lastupdatedby, fk_coursetypeid,
+                                crhrth, crhrpr, Allocated_By_Stud, crhrth1, crhrpr1
+                            ) VALUES (
+                                ?, ?, ?, ?,
+                                ?, ?,
+                                0, 0, 0, 0, GETDATE(),
+                                ?, 1, GETDATE(),
+                                0, 0, 'Added via Add/Drop Approval',
+                                GETDATE(), ?, ?,
+                                ?, ?, ?, ?, ?
+                            )
+                        """, [
+                            sid, cid, dc_id, dc_id,
+                            ses_id, ses_id,
+                            exconfig_id,
+                            approver_emp[:15], ctype_id,
+                            th, pr, str(sid)[:8], th, pr,
+                        ])
+                        sync_note = ' Course added to student registration.'
+
         verb = 'approved' if status == 'A' else 'rejected'
-        return True, 'success', f'Request {verb} successfully.'
+        return True, 'success', f'Request {verb} successfully.{sync_note}'
 
     @staticmethod
     def get_add_with_status(filters):
@@ -11014,11 +11211,17 @@ class AdvisorAllocationModel:
 
 class IGradeModel:
     @staticmethod
+    def _resolve_emp_id(user_id):
+        if not user_id:
+            return ''
+        emp_id = DB.fetch_scalar("SELECT fk_empId FROM UM_Users_Mst WHERE pk_userId = ?", [user_id])
+        return str(emp_id or user_id).strip()
+
+    @staticmethod
     def get_teacher_requests(filters, teacher_id, processed=False):
-        # Teacher filter - Join with TCoursesAlloc to find courses taught by this teacher
-        # Fetching crhr from Course_Mst as IG table might have 0
+        # Strictly I-Grade requests (app_type = 'I'), excluding Rechecking ('RE')
         sql = """
-            SELECT IG.*, S.fullname, S.enrollmentno as AdmissionNo, C.coursecode, C.coursename, 
+            SELECT IG.*, S.fullname, S.enrollmentno as AdmissionNo, C.coursecode, C.coursename,
                    C.crhr_theory as crhr_th, C.crhr_practical as crhr_pr,
                    D.degreename, B.Branchname, SEM.semester_roman
             FROM SMS_Igrade_Mst IG
@@ -11029,6 +11232,7 @@ class IGradeModel:
             LEFT JOIN SMS_Degree_Mst D ON IG.fk_degreeid = D.pk_degreeid
             LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
             WHERE IG.fk_sessionid = ?
+              AND LTRIM(RTRIM(ISNULL(IG.app_type, 'I'))) = 'I'
               AND ISNULL(S.IsRegCancel, 0) = 0
               AND EXISTS (
                 SELECT 1
@@ -11045,10 +11249,11 @@ class IGradeModel:
         params = [filters.get('session_id'), teacher_id]
 
         if processed:
-            sql += " AND IG.Teach_approv IS NOT NULL"
+            sql += " AND IG.Teach_approv IN ('A', 'R')"
         else:
-            sql += " AND IG.Teach_approv IS NULL"
-            
+            sql += " AND (IG.Teach_approv IS NULL OR LTRIM(RTRIM(IG.Teach_approv)) = '')"
+
+        sql += " ORDER BY IG.DateOfApply DESC, IG.Pk_Ig DESC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
@@ -11063,21 +11268,21 @@ class IGradeModel:
         if cur in ('A', 'R'):
             cur_txt = 'approved' if cur == 'A' else 'rejected'
             return False, 'warning', f'This I-Grade request is already {cur_txt} by Teacher.'
+        approver_emp = IGradeModel._resolve_emp_id(user_id)[:20]
         sql = """
             UPDATE SMS_Igrade_Mst
             SET Teach_approv = ?, Remarks_By_Teach = ?, TApprov_By = ?, Teacher_approvedate = GETDATE()
             WHERE Pk_Ig = ?
         """
-        DB.execute(sql, [status, remarks, str(user_id), pk_id])
+        DB.execute(sql, [status, (remarks or '').strip()[:200], approver_emp, pk_id])
         verb = 'approved' if status == 'A' else 'rejected'
         return True, 'success', f'I-Grade request {verb} successfully.'
 
     @staticmethod
     def get_dean_requests(filters, processed=False):
-        # Dean PGS requests - only if approved by Teacher
-        # Fetching crhr from Course_Mst as IG table might have 0
+        # Dean PGS requests - strictly I-Grade (app_type='I') & Teacher-approved
         sql = """
-            SELECT IG.*, S.fullname, S.enrollmentno as AdmissionNo, C.coursecode, C.coursename, 
+            SELECT IG.*, S.fullname, S.enrollmentno as AdmissionNo, C.coursecode, C.coursename,
                    C.crhr_theory as crhr_th, C.crhr_practical as crhr_pr,
                    D.degreename, B.Branchname, SEM.semester_roman
             FROM SMS_Igrade_Mst IG
@@ -11087,36 +11292,55 @@ class IGradeModel:
             INNER JOIN SMS_Semester_Mst SEM ON IG.fk_semesterid = SEM.pk_semesterid
             LEFT JOIN SMS_Degree_Mst D ON IG.fk_degreeid = D.pk_degreeid
             LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
-            WHERE IG.fk_sessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND IG.Teach_approv = 'A'
+            WHERE IG.fk_sessionid = ?
+              AND LTRIM(RTRIM(ISNULL(IG.app_type, 'I'))) = 'I'
+              AND ISNULL(S.IsRegCancel, 0) = 0
         """
         params = [filters.get('session_id')]
 
         if processed:
-            sql = sql.replace("WHERE IG.fk_sessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND IG.Teach_approv = 'A'", "WHERE IG.fk_sessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0 AND IG.dean_approv IN ('A', 'R')")
+            sql += " AND IG.dean_approv IN ('A', 'R')"
         else:
-            sql += " AND IG.dean_approv IS NULL"
-            
+            sql += " AND IG.Teach_approv = 'A' AND (IG.dean_approv IS NULL OR LTRIM(RTRIM(IG.dean_approv)) = '')"
+
+        sql += " ORDER BY IG.DateOfApply DESC, IG.Pk_Ig DESC"
         return DB.fetch_all(sql, params)
 
     @staticmethod
     def approve_by_dean(pk_id, status, remarks, user_id):
         if not pk_id or not str(pk_id).strip():
             return False, 'warning', 'No I-Grade request selected to submit.'
-        existing = DB.fetch_one("SELECT Pk_Ig, dean_approv FROM SMS_Igrade_Mst WHERE Pk_Ig = ?", [pk_id])
+        existing = DB.fetch_one(
+            "SELECT Pk_Ig, fk_Stid, fk_courseid, fk_sessionid, Teach_approv, dean_approv FROM SMS_Igrade_Mst WHERE Pk_Ig = ?",
+            [pk_id]
+        )
         if not existing:
             return False, 'warning', 'I-Grade request record not found.'
         cur = (existing.get('dean_approv') or '').strip().upper()
         if cur in ('A', 'R'):
             cur_txt = 'approved' if cur == 'A' else 'rejected'
             return False, 'warning', f'This I-Grade request is already {cur_txt} by Dean PGS.'
+        if (existing.get('Teach_approv') or '').strip().upper() != 'A':
+            return False, 'warning', 'Course Teacher approval is required before Dean PGS sanction.'
+
+        approver_emp = IGradeModel._resolve_emp_id(user_id)[:20]
+        is_final = 1 if status == 'A' else 0
         sql = """
             UPDATE SMS_Igrade_Mst
             SET dean_approv = ?, Remarks_By_Dean = ?, DApprov_By = ?, dean_approvdate = GETDATE(),
                 Is_finalApproved = ?
             WHERE Pk_Ig = ?
         """
-        is_final = 1 if status == 'A' else 0
-        DB.execute(sql, [status, remarks, str(user_id), is_final, pk_id])
+        DB.execute(sql, [status, (remarks or '').strip()[:200], approver_emp, is_final, pk_id])
+
+        # Sync final Dean PGS I-Grade approval to SMS_StuCourseAllocation.Is_Igrade
+        if status == 'A':
+            DB.execute("""
+                UPDATE SMS_StuCourseAllocation
+                SET Is_Igrade = 1, LastUpdated = GETDATE()
+                WHERE fk_sturegid = ? AND fk_courseid = ? AND fk_dgacasessionid = ?
+            """, [existing['fk_Stid'], existing['fk_courseid'], existing['fk_sessionid']])
+
         verb = 'approved' if status == 'A' else 'rejected'
         return True, 'success', f'I-Grade request {verb} by Dean PGS successfully.'
 
@@ -11127,19 +11351,19 @@ class IGradeModel:
                    SEM.semester_roman, C.coursecode + ' ' + C.coursename as CourseName,
                    C.crhr_theory as crhr_th, C.crhr_practical as crhr_pr,
                    CASE WHEN IG.Teach_approv = 'A' THEN 'Approved [' + ISNULL(ET.empname, 'Teacher') + ']'
-                        WHEN IG.Teach_approv = 'R' THEN 'Rejected' 
+                        WHEN IG.Teach_approv = 'R' THEN 'Rejected'
                         ELSE 'Pending' END as TeacherStatus,
                    CONVERT(VARCHAR, IG.Teacher_approvedate, 103) as TeacherDate,
                    CASE WHEN IG.dean_approv = 'A' THEN 'Approved [' + ISNULL(ED.empname, 'Dean') + ']'
-                        WHEN IG.dean_approv = 'R' THEN 'Rejected' 
+                        WHEN IG.dean_approv = 'R' THEN 'Rejected'
                         ELSE 'Pending' END as DeanStatus,
                    CONVERT(VARCHAR, IG.dean_approvdate, 103) as DeanDate,
                    (SELECT TOP 1 F.ReceptNo + ' [' + CONVERT(VARCHAR, F.Paydate, 103) + ']'
                     FROM FMS_Feecollection_Mst F
                     INNER JOIN FMS_Feecollection_Dtls FD ON F.Pk_colId = FD.Fk_colId
-                    WHERE F.Fk_Sid = IG.fk_Stid 
+                    WHERE F.Fk_Sid = IG.fk_Stid
                       AND FD.Fk_Headid IN (32, 83) -- I Grade Fees
-                      AND F.Iscancel IS NULL
+                      AND ISNULL(F.Iscancel, 0) = 0
                     ORDER BY F.Paydate DESC) as FeePaidInfo
             FROM SMS_Igrade_Mst IG
             INNER JOIN SMS_Student_Mst S ON IG.fk_Stid = S.pk_sid
@@ -11147,9 +11371,10 @@ class IGradeModel:
             INNER JOIN SMS_AcademicSession_Mst SES ON IG.fk_sessionid = SES.pk_sessionid
             INNER JOIN SMS_Semester_Mst SEM ON IG.fk_semesterid = SEM.pk_semesterid
             LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
-            LEFT JOIN SAL_Employee_Mst ET ON IG.TApprov_By = ET.pk_empid
-            LEFT JOIN SAL_Employee_Mst ED ON IG.DApprov_By = ED.pk_empid
+            LEFT JOIN SAL_Employee_Mst ET ON LTRIM(RTRIM(IG.TApprov_By)) = ET.pk_empid
+            LEFT JOIN SAL_Employee_Mst ED ON LTRIM(RTRIM(IG.DApprov_By)) = ED.pk_empid
             WHERE IG.fk_sessionid = ? AND IG.fk_degreeid = ?
+              AND LTRIM(RTRIM(ISNULL(IG.app_type, 'I'))) = 'I'
         """
         params = [filters.get('session_id'), filters.get('degree_id')]
         

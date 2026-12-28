@@ -210,6 +210,15 @@ def _lookup_names(filters):
 def _common_lookups(filters, pg_only=False):
     colleges = _get_colleges_for_user()
     cid = filters.get('college_id')
+    if cid and str(cid).isdigit() and not any(int(c['id']) == int(cid) for c in colleges):
+        extra = DB.fetch_one("""
+            SELECT pk_collegeid as id,
+                   CASE WHEN ISNULL(collegecode, '') <> '' THEN LTRIM(RTRIM(collegename)) + ' ( ' + LTRIM(RTRIM(collegecode)) + ' )'
+                        ELSE LTRIM(RTRIM(collegename)) END as name
+            FROM SMS_College_Mst WHERE pk_collegeid = ?
+        """, [int(cid)])
+        if extra:
+            colleges = list(colleges) + [extra]
     did = filters.get('degree_id')
     sid = filters.get('session_id')
     semid = filters.get('semester_id')

@@ -145,7 +145,7 @@ def registrar_approval():
     exam_configs = ExaminationModel.get_formatted_exam_configs(filters['degree_id'], filters['session_id']) if (filters['degree_id'] and filters['session_id']) else []
 
     lookups = {
-        'colleges': _get_coe_colleges(session.get('selected_loc')),
+        'colleges': _get_coe_colleges(session.get('selected_loc'), filters['college_id']),
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': degrees,
         'classes': classes,

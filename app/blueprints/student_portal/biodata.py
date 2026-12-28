@@ -46,6 +46,16 @@ def biodata():
 
     if request.method == 'POST':
         step = request.form.get('step', '1')
+        if not (bd and bd.get('PK_BDid')):
+            # Create initial biodata record for newly admitted students
+            DB.execute("""
+                INSERT INTO SMS_StuBioData_DTL (fk_Sid, AdmissionNo, FullName, Submitstatus)
+                VALUES (?, ?, ?, 0)
+            """, [sid, enr, (student.get('fullname') or '').strip()])
+            bd = DB.fetch_one(
+                "SELECT TOP 1 * FROM SMS_StuBioData_DTL WHERE fk_Sid = ? ORDER BY PK_BDid DESC",
+                [sid],
+            )
         if bd and bd.get('PK_BDid'):
             bdid = bd['PK_BDid']
             if step == '1':

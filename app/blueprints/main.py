@@ -49,12 +49,20 @@ def index():
     current_mod_id = session.get('current_module_id')
     modules = NavModel.get_user_modules(user_id, selected_loc)
     
-    # Stage 1: My Modules Selection Grid
+    # Stage 1: My Modules Selection Grid (with live role-scoped Pending Approvals Center!)
     if not current_mod_id:
+        from app.models.approvals import PendingApprovalsModel
+        pending_approvals = PendingApprovalsModel.get_for_user(
+            user_id,
+            emp_id=session.get('emp_id'),
+            loc_id=selected_loc,
+            portal_emp_emulated=bool(session.get('portal_emp_emulated')),
+        )
         return render_template('main/modules_grid.html', 
                                locations=locations, 
                                selected_loc=selected_loc,
-                               modules=modules)
+                               modules=modules,
+                               pending_approvals=pending_approvals)
     
     current_mod = next((m for m in modules if str(m['pk_moduleId']) == str(current_mod_id)), None)
     
@@ -386,4 +394,64 @@ def analytics_module_dashboard(mod_id):
 
     data_cache.set(cache_key, ctx, ttl=120)
     return render_template('main/analytics_dashboard.html', **ctx)
+
+
+@main_bp.route('/api/pending_approvals')
+def api_pending_approvals():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Authentication required'}), 401
+    from app.models.approvals import PendingApprovalsModel
+    force = (request.args.get('refresh') == '1')
+    data = PendingApprovalsModel.get_for_user(
+        session['user_id'],
+        emp_id=session.get('emp_id'),
+        loc_id=session.get('selected_loc'),
+        portal_emp_emulated=bool(session.get('portal_emp_emulated')),
+        force_refresh=force,
+    )
+    return jsonify(data)
+
+
+@main_bp.route('/api/pending_approvals/details/<queue_key>')
+def api_pending_approvals_details(queue_key):
+    if 'user_id' not in session:
+        return jsonify({'error': 'Authentication required'}), 401
+    from app.models.approvals import PendingApprovalsModel
+    data = PendingApprovalsModel.get_queue_details(
+        queue_key,
+        session['user_id'],
+        emp_id=session.get('emp_id'),
+        loc_id=session.get('selected_loc'),
+        portal_emp_emulated=bool(session.get('portal_emp_emulated')),
+    )
+    if data.get('error'):
+        return jsonify(data), 403
+    return jsonify(data)
+
+
+@main_bp.route('/go_approval')
+def go_approval():
+    """One-click safe jump from Pending Approvals Popup directly into the exact module & pre-filled approval page."""
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
+    mod_id = request.args.get('mod', '').strip()
+    nxt = (request.args.get('next') or '/').strip()
+    req_loc = request.args.get('loc', '').strip()
+    # Strict OWASP open-redirect protection: only allow single-leading-slash relative app paths
+    if not nxt.startswith('/') or nxt.startswith('//') or '\\' in nxt or '://' in nxt:
+        nxt = url_for('main.index')
+    # Only switch selected_loc if the requested campus is explicitly authorized for this user
+    if req_loc and req_loc != str(session.get('selected_loc') or ''):
+        try:
+            user_locs = NavModel.get_user_locations(session['user_id']) or []
+            allowed_loc_ids = {str(l.get('id') or '').strip() for l in user_locs}
+            if req_loc in allowed_loc_ids:
+                session['selected_loc'] = req_loc
+        except Exception:
+            pass
+    if mod_id.isdigit():
+        session['current_module_id'] = mod_id
+        session['ui_mode'] = 'portal' if mod_id == '63' else 'standard'
+    return redirect(nxt)
+
 

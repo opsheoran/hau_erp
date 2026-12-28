@@ -289,14 +289,17 @@ function fetchApprovalData() {
             const approved = data.approved || [];
 
             const pendingTbody = document.getElementById('pendingGridBody');
+            const hlCourse = new URLSearchParams(window.location.search).get('highlight_course') || '';
             if (pending.length === 0) {
                 pendingTbody.innerHTML = '<tr><td colspan="9" align="center" style="padding:8px; color:#666;">No pending sheets found.</td></tr>';
             } else {
                 let pHtml = '';
                 pending.forEach((c, idx) => {
-                    const bg = idx % 2 === 0 ? 'White' : '#FAFAFA';
+                    const isHl = hlCourse && String(c.id) === String(hlCourse);
+                    const bg = isHl ? '#fef9c3' : (idx % 2 === 0 ? 'White' : '#FAFAFA');
+                    const hlStyle = isHl ? 'background-color:#fef9c3; outline:2px solid #f59e0b; font-weight:bold;' : `background-color:${bg};`;
                     const val = `${c.id}|${c.semester_id}|${c.degreeyear_id}|${c.exam_config_id || ''}`;
-                    pHtml += `<tr class="item-style" style="background-color:${bg};">
+                    pHtml += `<tr class="item-style${isHl ? ' hl-course-row' : ''}" style="${hlStyle}">
                         <td align="center">${idx + 1}</td>
                         <td align="left" style="padding:3px 6px;">${escapeHtml(c.name)}</td>
                         <td align="center">${escapeHtml(c.session_name)}</td>
@@ -309,6 +312,8 @@ function fetchApprovalData() {
                     </tr>`;
                 });
                 pendingTbody.innerHTML = pHtml;
+                const hlEl = pendingTbody.querySelector('.hl-course-row');
+                if (hlEl && hlEl.scrollIntoView) hlEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
             document.getElementById('pendingGridRow').style.display = 'table-row';
 

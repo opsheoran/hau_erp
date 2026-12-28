@@ -6,9 +6,9 @@ from app.db import DB
 import json
 
 
-def _get_coe_colleges(loc_id):
+def _get_coe_colleges(loc_id, include_college_id=None):
     if loc_id:
-        return DB.fetch_all("""
+        rows = DB.fetch_all("""
             SELECT pk_collegeid as id,
                    LTRIM(RTRIM(collegename)) + CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(collegecode, ''))), '') IS NOT NULL
                        THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END as name
@@ -16,6 +16,19 @@ def _get_coe_colleges(loc_id):
             WHERE fk_locid = ?
             ORDER BY collegename
         """, [loc_id])
+        if include_college_id and str(include_college_id).isdigit():
+            cid_int = int(include_college_id)
+            if not any(int(r['id']) == cid_int for r in rows):
+                extra = DB.fetch_one("""
+                    SELECT pk_collegeid as id,
+                           LTRIM(RTRIM(collegename)) + CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(collegecode, ''))), '') IS NOT NULL
+                               THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END as name
+                    FROM SMS_College_Mst
+                    WHERE pk_collegeid = ?
+                """, [cid_int])
+                if extra:
+                    rows.append(extra)
+        return rows
     return DB.fetch_all("""
         SELECT pk_collegeid as id,
                LTRIM(RTRIM(collegename)) + CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(collegecode, ''))), '') IS NOT NULL

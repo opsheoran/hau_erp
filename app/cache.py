@@ -76,7 +76,12 @@ auth_cache = _BoundedTTLCache(maxsize=8192)
 data_cache = _BoundedTTLCache(maxsize=4096)
 
 _AUTH_TABLE_RE = re.compile(
-    r'\b(UM_|Support_Team|Location_Mst|SMS_College_Mst|SAL_Employee_Mst)\w*\b',
+    r'\b(UM_(?!UserLoginLog\b)|Support_Team|Location_Mst|SMS_College_Mst|SAL_Employee_Mst)\w*\b',
+    re.IGNORECASE,
+)
+
+_AUDIT_ONLY_WRITE_RE = re.compile(
+    r'^\s*(?:INSERT\s+INTO|UPDATE)\s+(?:\[?dbo\]?\.)?\[?(?:AuditTrial|Common_UserLoginTrack|UM_UserLoginLog)\]?\b',
     re.IGNORECASE,
 )
 
@@ -92,6 +97,9 @@ def cached_call(cache_obj, key, ttl, loader):
 
 def invalidate_on_db_write(query_sql=''):
     """Called immediately after every committed DB.execute() for instant DB refresh."""
+    # Pure audit/login-tracking writes must never flush read caches for all users
+    if query_sql and _AUDIT_ONLY_WRITE_RE.search(query_sql):
+        return
     data_cache.invalidate_all()
     if not query_sql or _AUTH_TABLE_RE.search(query_sql):
         auth_cache.invalidate_all()

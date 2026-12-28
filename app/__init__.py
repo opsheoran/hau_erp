@@ -88,6 +88,8 @@ app.teardown_appcontext(teardown_db)
 
 @app.before_request
 def csrf_init():
+    if (request.path or '').startswith('/static/'):
+        return None
     if '_csrf_token' not in session:
         session['_csrf_token'] = secrets.token_urlsafe(32)
         session.modified = True
@@ -96,8 +98,10 @@ def csrf_init():
 def normalize_double_prefixed_paths():
     # Backward-compat for mistakenly generated URLs like /umm/umm/...
     # Normalize to /umm/... so users don't see blank pages or template errors.
-    from flask import redirect
     p = request.path or ''
+    if p.startswith('/static/'):
+        return None
+    from flask import redirect
     for seg in ('umm', 'establishment', 'hrms', 'leave', 'payroll', 'academics', 'examination', 'attendance', 'fee', 'preadmission', 'sar_admin', 'bill_tracking', 'budget', 'accounts', 'pension', 'pf', 'pre_exam', 'research', 'tax', 'rti', 'farm', 'auth'):
         double = f"/{seg}/{seg}/"
         if p.startswith(double):
@@ -106,6 +110,8 @@ def normalize_double_prefixed_paths():
 
 @app.before_request
 def enforce_revoked_session():
+    if (request.path or '').startswith('/static/'):
+        return None
     tok = session.get('track_session_id')
     if tok and session.get('user_id'):
         from app.models.audit import AuditModel
@@ -174,6 +180,11 @@ def record_global_audit_trail(response):
                         details=sanitize_audit_payload(request.form),
                         loc_id=session.get('selected_loc') or '',
                     )
+                    try:
+                        from app.models.approvals import PendingApprovalsModel
+                        PendingApprovalsModel.invalidate_user_cache(session.get('user_id'))
+                    except Exception:
+                        pass
     except Exception:
         pass
     return response
@@ -243,6 +254,9 @@ def inject_navigation():
         'umm_tabs': [],
         'academic_breadcrumb': [],
         'umm_breadcrumb': [],
+        'module_tabs': [],
+        'module_breadcrumb': [],
+        'module_tab_group': '',
         # Default so templates never crash if a route forgets to pass pagination
         'pagination': {'page': 1, 'per_page': 10, 'total': 0, 'total_pages': 1, 'has_prev': False, 'has_next': False}
     }
@@ -328,154 +342,150 @@ def inject_navigation():
     )
     ctx['current_loc_name'] = (loc_row.get('locname') if loc_row else None) or session.get('campus') or 'COBS&H, Hisar'
 
-    # MENU ENGINE
+    # MENU ENGINE (Cached per user + location + module in auth_cache for instant form loading)
     menu = {}
     if current_mod_id:
-        def build_configured_menu(config, all_rights, mod_id_filter=None):
-            is_super = NavModel._is_super_admin(user_id)
-            if mod_id_filter is not None:
-                allowed_pages = {
-                    r['PageName'] for r in all_rights
-                    if r.get('AllowView') and str(r.get('fk_moduleId')) == str(mod_id_filter)
-                }
-            else:
-                allowed_pages = {r['PageName'] for r in all_rights if r.get('AllowView')}
-            allowed_pages_norm = {_norm(p) for p in allowed_pages}
-            built_menu = {}
-            for main_cat, subs in config.items():
-                cat_obj = {'subs': [], 'pages': []}
-                for sub_cat, sub_subs in subs.items():
-                    # Check if 'sub_subs' is actually a list (flat) or a dict (nested folders)
-                    if isinstance(sub_subs, list):
-                        visible_pages = []
-                        for p in sub_subs:
-                            if is_super or _norm(p) in allowed_pages_norm:
-                                visible_pages.append({'name': p, 'url': get_page_url(p)})
-                        if visible_pages:
-                            # If sub_cat is "Main Menu", we might want to put pages directly in cat_obj.pages
-                            if sub_cat == 'Main Menu':
-                                cat_obj['pages'].extend(visible_pages)
-                            else:
-                                cat_obj['subs'].append({
-                                    'name': sub_cat,
-                                    'url': visible_pages[0]['url'],
-                                    'pages': visible_pages
-                                })
-                    elif isinstance(sub_subs, dict):
-                        for folder_name, pages in sub_subs.items():
+        def _build_menu_for_mod():
+            def build_configured_menu(config, all_rights, mod_id_filter=None):
+                is_super = NavModel._is_super_admin(user_id)
+                if mod_id_filter is not None:
+                    allowed_pages = {
+                        r['PageName'] for r in all_rights
+                        if r.get('AllowView') and str(r.get('fk_moduleId')) == str(mod_id_filter)
+                    }
+                else:
+                    allowed_pages = {r['PageName'] for r in all_rights if r.get('AllowView')}
+                allowed_pages_norm = {_norm(p) for p in allowed_pages}
+                built_menu = {}
+                for main_cat, subs in config.items():
+                    cat_obj = {'subs': [], 'pages': []}
+                    for sub_cat, sub_subs in subs.items():
+                        if isinstance(sub_subs, list):
                             visible_pages = []
-                            for p in pages:
+                            for p in sub_subs:
                                 if is_super or _norm(p) in allowed_pages_norm:
                                     visible_pages.append({'name': p, 'url': get_page_url(p)})
                             if visible_pages:
-                                # If folder name matches the main category or is "Main Menu", 
-                                # pull pages up to the top level to avoid double menu entries.
-                                if _norm(folder_name) == _norm(main_cat) or _norm(folder_name) == 'main menu':
+                                if sub_cat == 'Main Menu':
                                     cat_obj['pages'].extend(visible_pages)
                                 else:
                                     cat_obj['subs'].append({
-                                        'name': folder_name,
+                                        'name': sub_cat,
                                         'url': visible_pages[0]['url'],
                                         'pages': visible_pages
                                     })
-                if cat_obj['subs'] or cat_obj['pages']:
-                    built_menu[main_cat] = cat_obj
-            return built_menu
+                        elif isinstance(sub_subs, dict):
+                            for folder_name, pages in sub_subs.items():
+                                visible_pages = []
+                                for p in pages:
+                                    if is_super or _norm(p) in allowed_pages_norm:
+                                        visible_pages.append({'name': p, 'url': get_page_url(p)})
+                                if visible_pages:
+                                    if _norm(folder_name) == _norm(main_cat) or _norm(folder_name) == 'main menu':
+                                        cat_obj['pages'].extend(visible_pages)
+                                    else:
+                                        cat_obj['subs'].append({
+                                            'name': folder_name,
+                                            'url': visible_pages[0]['url'],
+                                            'pages': visible_pages
+                                        })
+                    if cat_obj['subs'] or cat_obj['pages']:
+                        built_menu[main_cat] = cat_obj
+                return built_menu
 
-        if str(current_mod_id) == '30':
-            menu = {}
-        elif str(current_mod_id) == '55':
-            from app.blueprints.academics import ACADEMIC_MENU_CONFIG
-            menu = build_configured_menu(ACADEMIC_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '56':
-            from app.blueprints.examination import EXAMINATION_MENU_CONFIG
-            menu = build_configured_menu(EXAMINATION_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '75':
-            from app.blueprints.leave import LEAVE_MENU_CONFIG
-            menu = build_configured_menu(LEAVE_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '63':
-            from app.blueprints.auth import PORTAL_MENU_CONFIG
-            menu = build_configured_menu(PORTAL_MENU_CONFIG, all_rights, mod_id_filter='63')
-        elif str(current_mod_id) == '74':
-            from app.blueprints.student_attendance import ATTENDANCE_MENU_CONFIG
-            menu = build_configured_menu(ATTENDANCE_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '64':
-            from app.blueprints.fee_management import FEE_MENU_CONFIG
-            menu = build_configured_menu(FEE_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '13':
-            from app.blueprints.payroll import HRMS_MENU_CONFIG
-            menu = build_configured_menu(HRMS_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '84':
-            from app.blueprints.preadmission import PREADMISSION_MENU_CONFIG
-            menu = build_configured_menu(PREADMISSION_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '81':
-            from app.blueprints.sar_admin import SAR_ADMIN_MENU_CONFIG
-            menu = build_configured_menu(SAR_ADMIN_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '82':
-            from app.blueprints.bill_tracking import BILL_TRACKING_MENU_CONFIG
-            menu = build_configured_menu(BILL_TRACKING_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '47':
-            from app.blueprints.budget_management import BUDGET_MENU_CONFIG
-            menu = build_configured_menu(BUDGET_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '14':
-            from app.blueprints.financial_accounts import ACCOUNTS_MENU_CONFIG
-            menu = build_configured_menu(ACCOUNTS_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '76':
-            from app.blueprints.pension import PENSION_MENU_CONFIG
-            menu = build_configured_menu(PENSION_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '87':
-            from app.blueprints.pf import PF_MENU_CONFIG
-            menu = build_configured_menu(PF_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '86':
-            from app.blueprints.pre_examination import PRE_EXAM_MENU_CONFIG
-            menu = build_configured_menu(PRE_EXAM_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '59':
-            from app.blueprints.research import RESEARCH_MENU_CONFIG
-            menu = build_configured_menu(RESEARCH_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '73':
-            from app.blueprints.tax_management import TAX_MENU_CONFIG
-            menu = build_configured_menu(TAX_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '85':
-            from app.blueprints.rti import RTI_MENU_CONFIG
-            menu = build_configured_menu(RTI_MENU_CONFIG, all_rights)
-        elif str(current_mod_id) == '88':
-            from app.blueprints.farm_management import FARM_MENU_CONFIG
-            menu = build_configured_menu(FARM_MENU_CONFIG, all_rights)
-        else:
-            # Truly Recursive N-Tier Builder
-            all_pages = [r for r in all_rights if str(r['fk_moduleId']) == str(current_mod_id) and r['AllowView']]
-            for p in all_pages:
-                p['pk_webpageId'] = str(p['pk_webpageId'])
-                p['parentId'] = str(p['parentId']) if p['parentId'] is not None and str(p['parentId']) != 'None' else '0'
-            
-            pages_by_parent = {}
-            for p in all_pages:
-                pid = p['parentId']
-                if pid not in pages_by_parent:
-                    pages_by_parent[pid] = []
-                pages_by_parent[pid].append(p)
+            if str(current_mod_id) == '30':
+                return {}
+            elif str(current_mod_id) == '55':
+                from app.blueprints.academics import ACADEMIC_MENU_CONFIG
+                return build_configured_menu(ACADEMIC_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '56':
+                from app.blueprints.examination import EXAMINATION_MENU_CONFIG
+                return build_configured_menu(EXAMINATION_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '75':
+                from app.blueprints.leave import LEAVE_MENU_CONFIG
+                return build_configured_menu(LEAVE_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '63':
+                from app.blueprints.auth import PORTAL_MENU_CONFIG
+                return build_configured_menu(PORTAL_MENU_CONFIG, all_rights, mod_id_filter='63')
+            elif str(current_mod_id) == '74':
+                from app.blueprints.student_attendance import ATTENDANCE_MENU_CONFIG
+                return build_configured_menu(ATTENDANCE_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '64':
+                from app.blueprints.fee_management import FEE_MENU_CONFIG
+                return build_configured_menu(FEE_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '13':
+                from app.blueprints.payroll import HRMS_MENU_CONFIG
+                return build_configured_menu(HRMS_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '84':
+                from app.blueprints.preadmission import PREADMISSION_MENU_CONFIG
+                return build_configured_menu(PREADMISSION_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '81':
+                from app.blueprints.sar_admin import SAR_ADMIN_MENU_CONFIG
+                return build_configured_menu(SAR_ADMIN_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '82':
+                from app.blueprints.bill_tracking import BILL_TRACKING_MENU_CONFIG
+                return build_configured_menu(BILL_TRACKING_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '47':
+                from app.blueprints.budget_management import BUDGET_MENU_CONFIG
+                return build_configured_menu(BUDGET_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '14':
+                from app.blueprints.financial_accounts import ACCOUNTS_MENU_CONFIG
+                return build_configured_menu(ACCOUNTS_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '76':
+                from app.blueprints.pension import PENSION_MENU_CONFIG
+                return build_configured_menu(PENSION_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '87':
+                from app.blueprints.pf import PF_MENU_CONFIG
+                return build_configured_menu(PF_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '86':
+                from app.blueprints.pre_examination import PRE_EXAM_MENU_CONFIG
+                return build_configured_menu(PRE_EXAM_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '59':
+                from app.blueprints.research import RESEARCH_MENU_CONFIG
+                return build_configured_menu(RESEARCH_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '73':
+                from app.blueprints.tax_management import TAX_MENU_CONFIG
+                return build_configured_menu(TAX_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '85':
+                from app.blueprints.rti import RTI_MENU_CONFIG
+                return build_configured_menu(RTI_MENU_CONFIG, all_rights)
+            elif str(current_mod_id) == '88':
+                from app.blueprints.farm_management import FARM_MENU_CONFIG
+                return build_configured_menu(FARM_MENU_CONFIG, all_rights)
+            else:
+                all_pages = [dict(r) for r in all_rights if str(r['fk_moduleId']) == str(current_mod_id) and r['AllowView']]
+                for p in all_pages:
+                    p['pk_webpageId'] = str(p['pk_webpageId'])
+                    p['parentId'] = str(p['parentId']) if p['parentId'] is not None and str(p['parentId']) != 'None' else '0'
+                pages_by_parent = {}
+                for p in all_pages:
+                    pages_by_parent.setdefault(p['parentId'], []).append(p)
 
-            def build_recursive(pid):
-                node = {'pages': [], 'subs': []}
-                for p in pages_by_parent.get(pid, []):
-                    if p['pk_webpageId'] in pages_by_parent:
-                        child_node = build_recursive(p['pk_webpageId'])
-                        node['subs'].append({
-                            'name': p['PageName'],
-                            'pages': child_node['pages'],
-                            'subs': child_node['subs']
-                        })
-                    else:
-                        page_name = p.get('PageName')
-                        node['pages'].append({'name': page_name, 'url': get_page_url(page_name)})
-                return node
+                def build_recursive(pid):
+                    node = {'pages': [], 'subs': []}
+                    for p in pages_by_parent.get(pid, []):
+                        if p['pk_webpageId'] in pages_by_parent:
+                            child_node = build_recursive(p['pk_webpageId'])
+                            node['subs'].append({'name': p['PageName'], 'pages': child_node['pages'], 'subs': child_node['subs']})
+                        else:
+                            page_name = p.get('PageName')
+                            node['pages'].append({'name': page_name, 'url': get_page_url(page_name)})
+                    return node
 
-            root = build_recursive('0')
-            menu = {}
-            for sub in root['subs']:
-                menu[sub['name']] = {'pages': sub['pages'], 'subs': sub['subs']}
-            if root['pages']:
-                menu['General'] = {'pages': root['pages'], 'subs': []}
+                root = build_recursive('0')
+                m_out = {}
+                for sub in root['subs']:
+                    m_out[sub['name']] = {'pages': sub['pages'], 'subs': sub['subs']}
+                if root['pages']:
+                    m_out['General'] = {'pages': root['pages'], 'subs': []}
+                return m_out
+
+        menu = cached_call(
+            auth_cache,
+            ('built_menu', NAV_CACHE_VERSION, str(user_id), str(selected_loc), str(current_mod_id)),
+            180.0,
+            _build_menu_for_mod,
+        )
 
     ctx['menu'] = menu
 
@@ -665,6 +675,170 @@ def inject_navigation():
             
             if cat_item['subs'] or cat_item['pages']:
                 ctx[processed_menu_key].append(cat_item)
+
+    # =========================================================================
+    # UNIVERSAL TABBED MENU & BREADCRUMB ENGINE (ALL 21 ERP MODULES!)
+    # Gives every module the exact Admission & Academics sibling-tab experience
+    # with permission scoping, parameterized URL matching, and auth_cache speed.
+    # =========================================================================
+    _ALL_MODULE_CONFIG_SPECS = {
+        '30': ('app.blueprints.umm', 'UMM_MENU_CONFIG'),
+        '55': ('app.blueprints.academics', 'ACADEMIC_MENU_CONFIG'),
+        '56': ('app.blueprints.examination', 'EXAMINATION_MENU_CONFIG'),
+        '72': ('app.blueprints.establishment', 'ESTABLISHMENT_MENU_CONFIG'),
+        '75': ('app.blueprints.leave', 'LEAVE_MENU_CONFIG'),
+        '63': ('app.blueprints.auth', 'PORTAL_MENU_CONFIG'),
+        '74': ('app.blueprints.student_attendance', 'ATTENDANCE_MENU_CONFIG'),
+        '64': ('app.blueprints.fee_management', 'FEE_MENU_CONFIG'),
+        '13': ('app.blueprints.payroll', 'HRMS_MENU_CONFIG'),
+        '84': ('app.blueprints.preadmission', 'PREADMISSION_MENU_CONFIG'),
+        '81': ('app.blueprints.sar_admin', 'SAR_ADMIN_MENU_CONFIG'),
+        '82': ('app.blueprints.bill_tracking', 'BILL_TRACKING_MENU_CONFIG'),
+        '47': ('app.blueprints.budget_management', 'BUDGET_MENU_CONFIG'),
+        '14': ('app.blueprints.financial_accounts', 'ACCOUNTS_MENU_CONFIG'),
+        '76': ('app.blueprints.pension', 'PENSION_MENU_CONFIG'),
+        '87': ('app.blueprints.pf', 'PF_MENU_CONFIG'),
+        '86': ('app.blueprints.pre_examination', 'PRE_EXAM_MENU_CONFIG'),
+        '59': ('app.blueprints.research', 'RESEARCH_MENU_CONFIG'),
+        '73': ('app.blueprints.tax_management', 'TAX_MENU_CONFIG'),
+        '85': ('app.blueprints.rti', 'RTI_MENU_CONFIG'),
+        '88': ('app.blueprints.farm_management', 'FARM_MENU_CONFIG'),
+    }
+
+    mod_str = str(current_mod_id or '')
+    if mod_str in _ALL_MODULE_CONFIG_SPECS:
+        import importlib
+        from urllib.parse import urlsplit, parse_qsl
+
+        def _build_mod_tab_index():
+            mod_path, attr_name = _ALL_MODULE_CONFIG_SPECS[mod_str]
+            cfg = getattr(importlib.import_module(mod_path), attr_name, {}) or {}
+            is_sup = NavModel._is_super_admin(user_id)
+            if mod_str == '63':
+                mod_allowed = {_norm(r['PageName']) for r in all_rights if r.get('AllowView') and str(r.get('fk_moduleId')) == '63'}
+            else:
+                mod_allowed = allowed_pages_norm
+            folders = []
+            for cat, subs in cfg.items():
+                if isinstance(subs, list):
+                    f_pages = []
+                    for p in subs:
+                        np = _norm(p)
+                        if is_sup or np in mod_allowed:
+                            u = get_page_url(p)
+                            sp = urlsplit(u or '')
+                            f_pages.append({
+                                'name': p, 'norm': np, 'url': u,
+                                'path': (sp.path or '').rstrip('/') or '/',
+                                'qs': dict(parse_qsl(sp.query)) if sp.query else {},
+                            })
+                    if f_pages:
+                        folders.append({'cat': cat, 'sub': '', 'folder': cat, 'pages': f_pages})
+                elif isinstance(subs, dict):
+                    for sub_cat, fls in subs.items():
+                        if isinstance(fls, list):
+                            f_pages = []
+                            for p in fls:
+                                np = _norm(p)
+                                if is_sup or np in mod_allowed:
+                                    u = get_page_url(p)
+                                    sp = urlsplit(u or '')
+                                    f_pages.append({
+                                        'name': p, 'norm': np, 'url': u,
+                                        'path': (sp.path or '').rstrip('/') or '/',
+                                        'qs': dict(parse_qsl(sp.query)) if sp.query else {},
+                                    })
+                            if f_pages:
+                                folders.append({'cat': cat, 'sub': sub_cat, 'folder': sub_cat, 'pages': f_pages})
+                        elif isinstance(fls, dict):
+                            for fname, pages in fls.items():
+                                f_pages = []
+                                for p in (pages or []):
+                                    np = _norm(p)
+                                    if is_sup or np in mod_allowed:
+                                        u = get_page_url(p)
+                                        sp = urlsplit(u or '')
+                                        f_pages.append({
+                                            'name': p, 'norm': np, 'url': u,
+                                            'path': (sp.path or '').rstrip('/') or '/',
+                                            'qs': dict(parse_qsl(sp.query)) if sp.query else {},
+                                        })
+                                if f_pages:
+                                    folders.append({'cat': cat, 'sub': sub_cat, 'folder': fname, 'pages': f_pages})
+            return folders
+
+        mod_folders = cached_call(
+            auth_cache,
+            ('mod_tab_idx_v1', NAV_CACHE_VERSION, str(user_id), str(selected_loc), mod_str),
+            180.0,
+            _build_mod_tab_index,
+        )
+
+        req_path = (request.path or '/').rstrip('/') or '/'
+        req_args = {k: v for k, v in request.args.items()}
+        norm_cur = _norm(current_page) if current_page else ''
+
+        matched_folder = None
+        matched_page = None
+
+        # Pass 1: Exact path + query-param match (for URLs distinguished by query args)
+        for fld in mod_folders:
+            for fp in fld['pages']:
+                if fp['qs'] and fp['path'] == req_path:
+                    if all(str(req_args.get(k, '')) == str(v) for k, v in fp['qs'].items()):
+                        matched_folder, matched_page = fld, fp
+                        break
+            if matched_page:
+                break
+
+        # Pass 2: Exact path match (handles all static AND parameterized /master/<slug> routes!)
+        if not matched_page:
+            for fld in mod_folders:
+                for fp in fld['pages']:
+                    if not fp['qs'] and fp['path'] == req_path:
+                        matched_folder, matched_page = fld, fp
+                        break
+                if matched_page:
+                    break
+
+        # Pass 3: Fallback path match ignoring query string or caption match
+        if not matched_page:
+            for fld in mod_folders:
+                for fp in fld['pages']:
+                    if fp['path'] == req_path or (norm_cur and fp['norm'] == norm_cur):
+                        matched_folder, matched_page = fld, fp
+                        break
+                if matched_page:
+                    break
+
+        if matched_folder and matched_page:
+            # Build clean deduplicated breadcrumb (dropping 'Main Menu' and adjacent duplicates)
+            bc_parts = []
+            for part in (matched_folder['cat'], matched_folder['sub'], matched_folder['folder'], matched_page['name']):
+                clean_p = str(part or '').strip()
+                if not clean_p or clean_p.lower() == 'main menu':
+                    continue
+                if not bc_parts or bc_parts[-1].lower() != clean_p.lower():
+                    bc_parts.append(clean_p)
+            ctx['module_breadcrumb'] = bc_parts
+
+            grp_label = matched_folder['folder']
+            if not grp_label or grp_label.lower() == 'main menu':
+                grp_label = matched_folder['cat']
+            ctx['module_tab_group'] = grp_label
+
+            # On Employee Portal (MID=63) sidebar mode, keep the 47-item HRMS root list in the sidebar
+            # while showing sleek sibling tabs for SAR, Learning Management & Poll!
+            skip_huge_portal_tabs = (mod_str == '63' and session.get('ui_mode') == 'portal' and len(matched_folder['pages']) > 22)
+            if not skip_huge_portal_tabs:
+                ctx['module_tabs'] = [
+                    {
+                        'name': fp['name'],
+                        'url': fp['url'],
+                        'active': (fp is matched_page),
+                    }
+                    for fp in matched_folder['pages']
+                ]
 
     # Only touch session when values actually change (avoids disk write on every GET!)
     if session.get('cached_mod_id') != current_mod_id:

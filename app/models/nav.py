@@ -2,8 +2,12 @@ from app.db import DB
 from app.cache import auth_cache, data_cache, cached_call
 from datetime import datetime
 
+_UNSET = object()
+
 class NavModel:
-    _support_schema_cache = None
+    _support_schema_cache = _UNSET
+    _table_cols_cache = {}
+    _col_probe_cache = {}
 
     @staticmethod
     def _truthy_sql(expr):
@@ -19,24 +23,37 @@ class NavModel:
 
     @staticmethod
     def _get_table_columns(table_name):
+        tkey = str(table_name or '').strip().lower()
+        if tkey in NavModel._table_cols_cache:
+            return NavModel._table_cols_cache[tkey]
         try:
             rows = DB.fetch_all(
                 "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = ?",
                 [table_name]
             )
-            return {str(r['COLUMN_NAME']) for r in rows}
+            res = {str(r['COLUMN_NAME']) for r in rows}
+            NavModel._table_cols_cache[tkey] = res
+            return res
         except Exception:
             return set()
 
     @staticmethod
     def _has_column(table_name, column_name):
+        tkey = str(table_name or '').strip().lower()
+        ckey = (tkey, str(column_name or '').strip().lower())
+        if ckey in NavModel._col_probe_cache:
+            return NavModel._col_probe_cache[ckey]
         cols = {c.lower() for c in NavModel._get_table_columns(table_name)}
-        if cols and column_name.lower() in cols:
-            return True
+        if cols:
+            ans = ckey[1] in cols
+            NavModel._col_probe_cache[ckey] = ans
+            return ans
         try:
             DB.fetch_one(f"SELECT TOP 1 [{column_name}] as v FROM {table_name}")
+            NavModel._col_probe_cache[ckey] = True
             return True
         except Exception:
+            NavModel._col_probe_cache[ckey] = False
             return False
 
     @staticmethod
@@ -48,22 +65,18 @@ class NavModel:
 
     @staticmethod
     def _detect_support_team_schema():
-        if NavModel._support_schema_cache is not None:
+        if NavModel._support_schema_cache is not _UNSET:
             return NavModel._support_schema_cache
 
         cols = {c.lower(): c for c in NavModel._get_table_columns('Support_Team_Page_Rights')}
-
-        def _col_exists(col):
-            return NavModel._has_column('Support_Team_Page_Rights', col)
+        if not cols:
+            NavModel._support_schema_cache = None
+            return None
 
         def pick(*candidates):
             for cand in candidates:
                 if cand.lower() in cols:
                     return cols[cand.lower()]
-            # If INFORMATION_SCHEMA is blocked, probe by attempting to select the column.
-            for cand in candidates:
-                if _col_exists(cand):
-                    return cand
             return None
 
         schema = {
@@ -222,33 +235,31 @@ class NavModel:
             return []
 
     @staticmethod
-    def _get_webpage_by_caption(page_caption):
-        page_caption = NavModel._normalize_caption(page_caption)
-        if not page_caption:
-            return None
-        # Try to normalize menucaption in SQL by repeatedly collapsing double-spaces and tabs.
-    @staticmethod
     def _get_webpages_by_caption(page_caption):
         page_caption = NavModel._normalize_caption(page_caption)
         if not page_caption:
             return []
-        sql = """
-            SELECT pk_webpageId, fk_moduleId, parentId,
-                REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(menucaption)), CHAR(9), ' '), '  ', ' '), '  ', ' '), '  ', ' ') as PageName
-            FROM UM_WebPage_Mst
-            WHERE REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(menucaption)), CHAR(9), ' '), '  ', ' '), '  ', ' '), '  ', ' ') = ?
-        """
         try:
             from flask import session
             current_mod_id = session.get('current_module_id')
         except Exception:
             current_mod_id = None
+        mod_key = str(current_mod_id) if (current_mod_id and str(current_mod_id).isdigit()) else ''
 
-        if current_mod_id and str(current_mod_id).isdigit():
-            rows = DB.fetch_all(sql + " AND fk_moduleId = ? ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption, int(current_mod_id)])
-            if rows:
-                return rows
-        return DB.fetch_all(sql + " ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption])
+        def _load():
+            sql = """
+                SELECT pk_webpageId, fk_moduleId, parentId,
+                    REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(menucaption)), CHAR(9), ' '), '  ', ' '), '  ', ' '), '  ', ' ') as PageName
+                FROM UM_WebPage_Mst
+                WHERE REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(menucaption)), CHAR(9), ' '), '  ', ' '), '  ', ' '), '  ', ' ') = ?
+            """
+            if mod_key:
+                rows = DB.fetch_all(sql + " AND fk_moduleId = ? ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption, int(mod_key)])
+                if rows:
+                    return rows
+            return DB.fetch_all(sql + " ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption])
+
+        return cached_call(auth_cache, ('webpages_by_cap', mod_key, page_caption.lower()), 300.0, _load)
 
     @staticmethod
     def _get_webpage_by_caption(page_caption):
@@ -531,16 +542,30 @@ class NavModel:
 
     @staticmethod
     def check_permission(user_id, loc_id, page_caption):
-        # --- HARDCODED OVERRIDES FOR NEW MASTERS ---
         if page_caption in [
             'Marital Status Master', 'Funds Sponsor Master', 'ExamType Master', 
             'Designation Category', 'Employee Master Scheme Wise'
         ]:
             return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
 
-        loc_id = str(loc_id)
         if NavModel._is_super_admin(user_id):
             return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+
+        try:
+            from flask import session
+            cur_mod = str(session.get('current_module_id') or '')
+        except Exception:
+            cur_mod = ''
+
+        ckey = ('check_perm_v1', str(user_id), str(loc_id), cur_mod, NavModel._normalize_caption(page_caption).lower())
+        return cached_call(
+            auth_cache, ckey, 180.0,
+            lambda: NavModel._check_permission_uncached(user_id, loc_id, page_caption),
+        )
+
+    @staticmethod
+    def _check_permission_uncached(user_id, loc_id, page_caption):
+        loc_id = str(loc_id)
 
         pages = NavModel._get_webpages_by_caption(page_caption)
         if not pages:
@@ -670,4 +695,7 @@ class NavModel:
 
     @staticmethod
     def get_natures():
-        return DB.fetch_all("SELECT pk_natureid as id, nature as name FROM SAL_Nature_Mst ORDER BY nature")
+        return cached_call(
+            data_cache, ('nav_natures',), 300.0,
+            lambda: DB.fetch_all("SELECT pk_natureid as id, nature as name FROM SAL_Nature_Mst ORDER BY nature")
+        )

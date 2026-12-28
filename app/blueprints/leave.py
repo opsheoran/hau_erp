@@ -1262,12 +1262,25 @@ def approvals():
     page_u = request.args.get('page_u', 1, type=int)
     per_page = 10
 
-    total_p = LeaveModel.get_pending_approvals_count(emp_id, search_name=search_name, search_date=search_date)
-    pending = LeaveModel.get_pending_approvals(emp_id, page=page_p, per_page=per_page, search_name=search_name, search_date=search_date)
-    history, total_h = LeaveModel.get_approved_recent(emp_id, page=page_h, per_page=per_page, search_name=search_name, search_date=search_date)
-    rejected, total_r = LeaveModel.get_rejected_requests(emp_id, page=page_r, per_page=per_page, search_name=search_name, search_date=search_date)
-    lower_level, total_l = LeaveModel.get_lower_level_stats(emp_id, page=page_l, per_page=per_page)
-    upper_level, total_u = LeaveModel.get_upper_level_stats(emp_id, page=page_u, per_page=per_page)
+    def _load_leave_appr_grids():
+        tp = LeaveModel.get_pending_approvals_count(emp_id, search_name=search_name, search_date=search_date)
+        p_rows = LeaveModel.get_pending_approvals(emp_id, page=page_p, per_page=per_page, search_name=search_name, search_date=search_date)
+        h_rows, th = LeaveModel.get_approved_recent(emp_id, page=page_h, per_page=per_page, search_name=search_name, search_date=search_date)
+        r_rows, tr = LeaveModel.get_rejected_requests(emp_id, page=page_r, per_page=per_page, search_name=search_name, search_date=search_date)
+        l_rows, tl = LeaveModel.get_lower_level_stats(emp_id, page=page_l, per_page=per_page)
+        u_rows, tu = LeaveModel.get_upper_level_stats(emp_id, page=page_u, per_page=per_page)
+        return (tp, p_rows, h_rows, th, r_rows, tr, l_rows, tl, u_rows, tu)
+
+    if not search_name and not search_date:
+        from app.cache import data_cache, cached_call
+        total_p, pending, history, total_h, rejected, total_r, lower_level, total_l, upper_level, total_u = cached_call(
+            data_cache,
+            ('leave_appr_grids_v1', str(emp_id or ''), page_p, page_h, page_r, page_l, page_u),
+            45.0,
+            _load_leave_appr_grids,
+        )
+    else:
+        total_p, pending, history, total_h, rejected, total_r, lower_level, total_l, upper_level, total_u = _load_leave_appr_grids()
     lower_approved = [x for x in lower_level if x.get('Status') == 'Approved']
     lower_rejected = [x for x in lower_level if x.get('Status') != 'Approved']
     upper_approved = [x for x in upper_level if x.get('Status') == 'Approved']

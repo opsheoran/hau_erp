@@ -19,6 +19,10 @@
                             </select>
                             <span class="required">*</span>
                         </td>
+                        <td colspan="3">
+                            <input type="submit" value="VIEW" class="button-common" style="width:100px;">
+                            <input type="button" value="RESET" class="button-common" style="width:100px; margin-left:5px;" onclick="window.location.href='{{ url_for('academics.add_with_approval_major_advisor') }}'">
+                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -34,6 +38,7 @@
                     <th>Course Code</th>
                     <th>Course Title</th>
                     <th>Type</th>
+                    <th>Reason</th>
                     <th>Action</th>
                 </tr>
             </thead>
@@ -45,13 +50,14 @@
                     <td>{{ r.fullname }}</td>
                     <td>{{ r.coursecode }}</td>
                     <td>{{ r.coursename }}</td>
-                    <td>{{ 'Addition' if r.Addwith_type == 'A' else 'Withdrawal' }}</td>
+                    <td>{{ 'Addition' if (r.Addwith_type or '')|trim == 'A' else 'Withdrawal' }}</td>
+                    <td>{{ r.Reason or '' }}</td>
                     <td align="center">
-                        <button class="button-common" onclick="showApprovalPopup('{{ r.Pk_AddWith }}', '{{ r.fullname }}', '{{ r.coursecode }}')">ACTION</button>
+                        <button class="button-common" onclick="showApprovalPopup({{ r.Pk_AddWith|tojson }}, {{ r.fullname|tojson }}, {{ r.coursecode|tojson }})">ACTION</button>
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="7" align="center">No pending requests found.</td></tr>
+                <tr><td colspan="8" align="center">No pending requests found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -78,10 +84,10 @@
                     <td>{{ r.fullname }}</td>
                     <td>{{ r.coursecode }}</td>
                     <td>{{ r.coursename }}</td>
-                    <td>{{ 'Addition' if r.Addwith_type == 'A' else 'Withdrawal' }}</td>
+                    <td>{{ 'Addition' if (r.Addwith_type or '')|trim == 'A' else 'Withdrawal' }}</td>
                     <td align="center">
-                        <b style="color: {{ 'green' if r.dean_approv == 'A' else 'red' }};">
-                            {{ 'APPROVED' if r.dean_approv == 'A' else 'REJECTED' }}
+                        <b style="color: {{ 'green' if (r.dean_approv or '')|trim == 'A' else 'red' }};">
+                            {{ 'APPROVED' if (r.dean_approv or '')|trim == 'A' else 'REJECTED' }}
                         </b>
                     </td>
                     <td>{{ r.dean_approv_date }}</td>

@@ -375,7 +375,8 @@ def _build_form16_individual_pdf(data):
 @tax_bp.route('/')
 @tax_bp.route('/dashboard')
 def dashboard():
-    stats = TaxManagementModel.get_dashboard_stats()
+    from app.cache import data_cache, cached_call
+    stats = cached_call(data_cache, ('tax_dash_stats_v1',), 120.0, TaxManagementModel.get_dashboard_stats)
     return render_template('tax_management/dashboard.html', stats=stats)
 
 

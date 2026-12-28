@@ -123,7 +123,7 @@ def coe_marks_approval():
     degrees = _get_coe_degrees(filters['college_id']) if (filters['college_id'] and filters['session_id']) else []
 
     lookups = {
-        'colleges': _get_coe_colleges(session.get('selected_loc')),
+        'colleges': _get_coe_colleges(session.get('selected_loc'), filters['college_id']),
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': degrees,
         'semesters': [
@@ -435,7 +435,7 @@ def coe_approval_form():
     exam_configs = ExaminationModel.get_formatted_exam_configs(filters['degree_id'], filters['session_id']) if (filters['degree_id'] and filters['session_id']) else []
 
     lookups = {
-        'colleges': _get_coe_colleges(session.get('selected_loc')),
+        'colleges': _get_coe_colleges(session.get('selected_loc'), filters['college_id']),
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': _get_coe_degrees(filters['college_id']) if filters['college_id'] else [],
         'classes': DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, semesterorder as [order] FROM SMS_Semester_Mst ORDER BY semesterorder"),

@@ -532,9 +532,15 @@ def _export_excel(filename, headers, rows, title='BUDGET MANAGEMENT REPORT', sub
 @budget_bp.route('/')
 @budget_bp.route('/dashboard')
 def dashboard():
-    fin_years = BudgetManagementModel.get_dashboard_fin_years()
-    selected_fin_id = (request.args.get('fin_id') or '').strip() or BudgetManagementModel.get_default_dashboard_fin_id()
-    stats = BudgetManagementModel.get_dashboard_stats(selected_fin_id)
+    from app.cache import data_cache, cached_call
+    fin_years = cached_call(data_cache, ('budget_dash_fy',), 180.0, BudgetManagementModel.get_dashboard_fin_years)
+    selected_fin_id = (request.args.get('fin_id') or '').strip() or cached_call(
+        data_cache, ('budget_dash_def_fy',), 180.0, BudgetManagementModel.get_default_dashboard_fin_id
+    )
+    stats = cached_call(
+        data_cache, ('budget_dash_stats', str(selected_fin_id)), 120.0,
+        lambda: BudgetManagementModel.get_dashboard_stats(selected_fin_id),
+    )
     return render_template(
         'budget_management/dashboard.html',
         fin_years=fin_years,
@@ -545,8 +551,15 @@ def dashboard():
 
 @budget_bp.route('/api/dashboard_stats')
 def api_dashboard_stats():
-    fin_id = (request.args.get('fin_id') or '').strip() or BudgetManagementModel.get_default_dashboard_fin_id()
-    return jsonify(BudgetManagementModel.get_dashboard_stats(fin_id))
+    from app.cache import data_cache, cached_call
+    fin_id = (request.args.get('fin_id') or '').strip() or cached_call(
+        data_cache, ('budget_dash_def_fy',), 180.0, BudgetManagementModel.get_default_dashboard_fin_id
+    )
+    stats = cached_call(
+        data_cache, ('budget_dash_stats', str(fin_id)), 120.0,
+        lambda: BudgetManagementModel.get_dashboard_stats(fin_id),
+    )
+    return jsonify(stats)
 
 
 # ------------------------------------------------------------------

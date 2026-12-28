@@ -41,11 +41,102 @@
     }
     .module-box:hover .module-name { color: #3c8dbc; }
     
-    .grid-header { border-bottom: 2px solid #3c8dbc; padding-bottom: 12px; margin-bottom: 35px; display: flex; justify-content: space-between; align-items: center; }
+    .grid-header { border-bottom: 2px solid #3c8dbc; padding-bottom: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
     .grid-header h2 { font-size: 18px; font-weight: bold; color: #333; margin: 0; }
+
+    /* DASHBOARD PENDING APPROVALS ACTION CARD */
+    .dash-appr-card {
+        background: linear-gradient(135deg, #fffbeb 0%, #fff7ed 100%);
+        border: 1.5px solid #f59e0b; border-left: 5px solid #dc2626;
+        border-radius: 8px; padding: 14px 18px; margin-bottom: 24px;
+        box-shadow: 0 4px 14px rgba(245, 158, 11, 0.14);
+    }
+    .dash-appr-card.all-clear {
+        background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+        border-color: #86efac; border-left-color: #16a34a; box-shadow: none; padding: 10px 16px;
+    }
+    .dash-appr-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .dash-appr-title { font-size: 14px; font-weight: bold; color: #9a3412; display: flex; align-items: center; gap: 8px; }
+    .dash-appr-card.all-clear .dash-appr-title { color: #166534; font-size: 12.5px; }
+    .dash-appr-role { display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; border-radius: 10px; padding: 1px 8px; font-size: 10px; font-weight: bold; margin-left: 4px; }
+    .dash-appr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+    .dash-appr-chip {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        background: #fff; border: 1px solid #fed7aa; border-radius: 6px; padding: 9px 12px;
+        text-decoration: none !important; color: #1e293b; transition: all 0.15s ease;
+    }
+    .dash-appr-chip:hover { border-color: #dc2626; background: #fff5f5; transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0,0,0,0.08); }
+    .dash-appr-chip-name { font-weight: bold; font-size: 11.5px; color: #0f172a; }
+    .dash-appr-chip-mod { font-size: 10px; color: #64748b; }
+    .dash-appr-chip-cnt { background: #dc2626; color: #fff; font-weight: bold; font-size: 11px; padding: 2px 9px; border-radius: 12px; white-space: nowrap; }
 </style>
 
 <div class="module-grid-container">
+    {# ===== PENDING APPROVALS ACTION CENTER ON LOGIN DASHBOARD ===== #}
+    {% if pending_approvals is defined %}
+    <script>window.__INITIAL_PENDING_APPROVALS__ = {{ pending_approvals|tojson }};</script>
+    {% if pending_approvals.total_pending > 0 %}
+    <div class="dash-appr-card no-print">
+        <div class="dash-appr-top">
+            <div>
+                <div class="dash-appr-title">
+                    <i class="fas fa-bell" style="color:#dc2626;"></i>
+                    <span>Activities Awaiting Your Approval: <b>{{ '{:,}'.format(pending_approvals.total_pending) }}</b> pending across {{ pending_approvals.categories_count }} queue(s)</span>
+                    {% for rb in pending_approvals.role_badges %}
+                    <span class="dash-appr-role">{{ rb }}</span>
+                    {% endfor %}
+                </div>
+                <div style="font-size:11px; color:#7c2d12; margin-top:3px;">Only items currently awaiting your approval are listed. Click course approvals to view pending courses &amp; auto-fill the form.</div>
+            </div>
+            <button type="button" class="button-common" style="background:#dc2626; border-color:#b91c1c; padding:6px 16px;" onclick="openPendingApprovalsModal(false)">
+                <i class="fas fa-external-link-alt me-1"></i> View All Pending Approvals ({{ '{:,}'.format(pending_approvals.total_pending) }})
+            </button>
+        </div>
+
+        <div class="dash-appr-grid">
+            {% for it in pending_approvals['items'][:8] %}
+            {% if it.has_drilldown %}
+            <a href="#" data-no-loader="1" class="dash-appr-chip" onclick="event.preventDefault(); openPendingApprovalsDrilldown({{ it.key|tojson }}, {{ it.title|tojson }});">
+                <div style="min-width:0;">
+                    <div class="dash-appr-chip-mod">{{ it.module_name }} &middot; Click for Courses List</div>
+                    <div class="dash-appr-chip-name">{{ it.title }}</div>
+                </div>
+                <span class="dash-appr-chip-cnt" style="background:#1d4ed8;">{{ '{:,}'.format(it.count) }} &rarr;</span>
+            </a>
+            {% else %}
+            <a href="{{ it.go_url }}" class="dash-appr-chip">
+                <div style="min-width:0;">
+                    <div class="dash-appr-chip-mod">{{ it.module_name }}</div>
+                    <div class="dash-appr-chip-name">{{ it.title }}</div>
+                </div>
+                <span class="dash-appr-chip-cnt">{{ '{:,}'.format(it.count) }} &rarr;</span>
+            </a>
+            {% endif %}
+            {% endfor %}
+        </div>
+        {% if pending_approvals['items']|length > 8 %}
+        <div style="margin-top:10px; text-align:right;">
+            <button type="button" onclick="openPendingApprovalsModal(false)" style="background:none; border:none; color:#9a3412; font-weight:bold; font-size:11.5px; cursor:pointer; text-decoration:underline;">
+                + {{ pending_approvals['items']|length - 8 }} more approval queue(s) — Open Full Popup &rarr;
+            </button>
+        </div>
+        {% endif %}
+    </div>
+    {% else %}
+    <div class="dash-appr-card all-clear no-print">
+        <div class="dash-appr-top">
+            <div class="dash-appr-title">
+                <i class="fas fa-check-circle" style="color:#16a34a;"></i>
+                <span>No pending approval activities awaiting your action right now.</span>
+            </div>
+            <button type="button" class="button-common" style="background:#16a34a; border-color:#15803d; padding:4px 12px; font-size:10.5px;" onclick="openPendingApprovalsModal(true)">
+                <i class="fas fa-tasks me-1"></i> Check Pending Approvals
+            </button>
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
     <div class="grid-header">
         <h2><i class="fas fa-th-large me-2"></i> MODULES ASSIGNED</h2>
         <div class="no-print">

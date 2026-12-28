@@ -18,9 +18,9 @@ LOGO_PATH = os.path.join(os.path.dirname(__file__), '..', '..', 'static', 'image
 
 def _get_student(student_id):
     return DB.fetch_one("""
-        SELECT S.fullname, S.enrollmentno,
+        SELECT S.fullname, S.enrollmentno, S.CardEntrySubmit,
                COALESCE(S.photoimage, S.photobind) AS photo_blob,
-               D.degreename, B.Branchname AS branchname,
+               D.degreename, ISNULL(DT.isug, 'B') AS isug, B.Branchname AS branchname,
                SM.semester_roman, SM.semester_char, SM.pk_semesterid,
                S.fk_curr_session, S.fk_degreeid, DC.fk_semesterid AS cur_semid,
                DC.pk_degreecycleid AS cur_degreecycleid,
@@ -29,6 +29,7 @@ def _get_student(student_id):
         LEFT JOIN SMS_DegreeCycle_Mst DC
                ON S.fk_degreecycleidcurrent = DC.pk_degreecycleid
         LEFT JOIN SMS_Degree_Mst D ON S.fk_degreeid = D.pk_degreeid
+        LEFT JOIN SMS_DegreeType_Mst DT ON D.fk_degreetypeid = DT.pk_degreetypeid
         LEFT JOIN SMS_BranchMst B ON S.fk_branchid = B.Pk_BranchId
         LEFT JOIN SMS_Semester_Mst SM ON DC.fk_semesterid = SM.pk_semesterid
         LEFT JOIN SMS_College_Mst C ON S.fk_collegeid = C.pk_collegeid
@@ -65,10 +66,16 @@ def _get_semester_courses(student_id, semester_id):
                ON SCA.fk_dgacasessionid = SESS.pk_sessionid
         LEFT JOIN SMS_CourseType_Mst CT
                ON SCA.fk_coursetypeid = CT.pk_coursetypeid
-        LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise STF
-               ON STF.fk_stucourseallocid = SCA.Pk_stucourseallocid
+        OUTER APPLY (
+            SELECT TOP 1 S.*
+            FROM SMS_StuCourseAllocation_Approval_staffwise S
+            WHERE S.fk_stucourseallocid = SCA.Pk_stucourseallocid
+               OR (S.fk_sturegid = SCA.fk_sturegid AND S.fk_courseid = SCA.fk_courseid AND S.fk_exconfigid = SCA.fk_exconfigid)
+            ORDER BY CASE WHEN S.fk_stucourseallocid = SCA.Pk_stucourseallocid THEN 0 ELSE 1 END,
+                     S.Pk_stucoursealloc_staffid DESC
+        ) STF
         LEFT JOIN SAL_Employee_Mst E
-               ON STF.fk_Teaid = E.pk_empid
+               ON LTRIM(RTRIM(STF.fk_Teaid)) = E.pk_empid
         WHERE SCA.fk_sturegid = ? AND DC.fk_semesterid = ?
         ORDER BY CT.coursetypeorderid, C.coursecode
     """, [student_id, semester_id])
@@ -86,42 +93,61 @@ def _get_submit_date(student_id, semester_id):
     return row['submit_date'] if row else None
 
 
-def _get_advisory_approval(student_id, session_id=None, degcycle_id=None):
+def _get_advisory_approval(student_id, session_id=None, degcycle_id=None, is_pg=True):
+    """Aggregate multi-authority approval status across ALL allocated courses for the semester."""
     row = DB.fetch_one("""
-        SELECT TOP 1
-               Adv_AprrovalStatus, Remarks_by_Adv,
-               DSW_AprrovalStatus, Remarks_by_DSW,
-               Lib_AprrovalStatus, Remarks_by_Lib,
-               fee_AprrovalStatus, Remarks_by_fee,
-               Dean_AprrovalStatus, Remarks_by_Dean,
-               Deanpgs_AprrovalStatus, Remarks_by_Deanpgs,
-               Registrar_AprrovalStatus, Remarks_by_Registrar
-        FROM SMS_StuCourseAllocation_Approval_staffwise
-        WHERE fk_sturegid = ?
-          AND (? IS NULL OR fk_dgacasessionid = ?)
-          AND (? IS NULL OR fk_degreecycleid_alloc = ?)
-        ORDER BY Pk_stucoursealloc_staffid DESC
-    """, [student_id, session_id, session_id, degcycle_id, degcycle_id])
-    def _s(v):
-        return 'Approved' if v in (True, 1, 'A', '1') else 'Pending'
-    if not row:
-        return {
-            'advisor': 'Pending', 'advisor_rem': '',
-            'dsw': 'Pending', 'dsw_rem': '',
-            'library': 'Pending', 'library_rem': '',
-            'fee': 'Pending', 'fee_rem': '',
-            'dean': 'Pending', 'dean_rem': '',
-            'dean_pgs': 'Pending', 'dean_pgs_rem': '',
-            'registrar': 'Pending', 'registrar_rem': '',
-        }
+        SELECT
+            COUNT(DISTINCT SCA.Pk_stucourseallocid) AS tot,
+            SUM(CASE WHEN ISNULL(STF.Adv_AprrovalStatus, 0) = 1 THEN 1 ELSE 0 END) AS adv_ok,
+            MAX(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_Adv, ''))), '')) AS adv_rem,
+            SUM(CASE WHEN ISNULL(STF.Teacher_AprrovalStatus, 0) = 1 THEN 1 ELSE 0 END) AS teach_ok,
+            MAX(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_teach, ''))), '')) AS teach_rem,
+            SUM(CASE WHEN ISNULL(STF.DSW_AprrovalStatus, 0) = 1 THEN 1 ELSE 0 END) AS dsw_ok,
+            MAX(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_DSW, ''))), '')) AS dsw_rem,
+            SUM(CASE WHEN ISNULL(STF.Lib_AprrovalStatus, 0) = 1 THEN 1 ELSE 0 END) AS lib_ok,
+            MAX(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_Lib, ''))), '')) AS lib_rem,
+            SUM(CASE WHEN ISNULL(STF.fee_AprrovalStatus, 0) = 1 THEN 1 ELSE 0 END) AS fee_ok,
+            MAX(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_fee, ''))), '')) AS fee_rem,
+            SUM(CASE WHEN ISNULL(STF.Dean_AprrovalStatus, 0) = 1 THEN 1 ELSE 0 END) AS dean_ok,
+            MAX(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_Dean, ''))), '')) AS dean_rem,
+            SUM(CASE WHEN ISNULL(STF.Deanpgs_AprrovalStatus, 0) = 1 THEN 1 ELSE 0 END) AS deanpgs_ok,
+            MAX(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_Deanpgs, ''))), '')) AS deanpgs_rem,
+            SUM(CASE WHEN ISNULL(STF.Registrar_AprrovalStatus, 0) = 1 THEN 1 ELSE 0 END) AS reg_ok,
+            MAX(NULLIF(LTRIM(RTRIM(ISNULL(STF.Remarks_by_Registrar, ''))), '')) AS reg_rem
+        FROM SMS_StuCourseAllocation SCA
+        OUTER APPLY (
+            SELECT TOP 1 S.*
+            FROM SMS_StuCourseAllocation_Approval_staffwise S
+            WHERE S.fk_stucourseallocid = SCA.Pk_stucourseallocid
+               OR (S.fk_sturegid = SCA.fk_sturegid AND S.fk_courseid = SCA.fk_courseid AND S.fk_exconfigid = SCA.fk_exconfigid)
+            ORDER BY CASE WHEN S.fk_stucourseallocid = SCA.Pk_stucourseallocid THEN 0 ELSE 1 END,
+                     S.Pk_stucoursealloc_staffid DESC
+        ) STF
+        WHERE SCA.fk_sturegid = ?
+          AND (? IS NULL OR SCA.fk_dgacasessionid = ?)
+          AND (? IS NULL OR SCA.fk_degreecycleid_alloc = ?)
+    """, [student_id, session_id, session_id, degcycle_id, degcycle_id]) or {}
+
+    tot = int(row.get('tot') or 0)
+
+    def _fmt(ok_cnt, na=False):
+        if na:
+            return 'N/A'
+        if tot > 0 and ok_cnt >= tot:
+            return 'Approved'
+        if ok_cnt > 0:
+            return f'Partial ({ok_cnt}/{tot})'
+        return 'Pending'
+
     return {
-        'advisor': _s(row.get('Adv_AprrovalStatus')), 'advisor_rem': (row.get('Remarks_by_Adv') or '').strip(),
-        'dsw': _s(row.get('DSW_AprrovalStatus')), 'dsw_rem': (row.get('Remarks_by_DSW') or '').strip(),
-        'library': _s(row.get('Lib_AprrovalStatus')), 'library_rem': (row.get('Remarks_by_Lib') or '').strip(),
-        'fee': _s(row.get('fee_AprrovalStatus')), 'fee_rem': (row.get('Remarks_by_fee') or '').strip(),
-        'dean': _s(row.get('Dean_AprrovalStatus')), 'dean_rem': (row.get('Remarks_by_Dean') or '').strip(),
-        'dean_pgs': _s(row.get('Deanpgs_AprrovalStatus')), 'dean_pgs_rem': (row.get('Remarks_by_Deanpgs') or '').strip(),
-        'registrar': _s(row.get('Registrar_AprrovalStatus')), 'registrar_rem': (row.get('Remarks_by_Registrar') or '').strip(),
+        'advisor': _fmt(int(row.get('adv_ok') or 0)), 'advisor_rem': (row.get('adv_rem') or '').strip(),
+        'teacher': _fmt(int(row.get('teach_ok') or 0)), 'teacher_rem': (row.get('teach_rem') or '').strip(),
+        'dsw': _fmt(int(row.get('dsw_ok') or 0)), 'dsw_rem': (row.get('dsw_rem') or '').strip(),
+        'library': _fmt(int(row.get('lib_ok') or 0)), 'library_rem': (row.get('lib_rem') or '').strip(),
+        'fee': _fmt(int(row.get('fee_ok') or 0)), 'fee_rem': (row.get('fee_rem') or '').strip(),
+        'dean': _fmt(int(row.get('dean_ok') or 0)), 'dean_rem': (row.get('dean_rem') or '').strip(),
+        'dean_pgs': _fmt(int(row.get('deanpgs_ok') or 0), na=(not is_pg)), 'dean_pgs_rem': (row.get('deanpgs_rem') or '').strip(),
+        'registrar': _fmt(int(row.get('reg_ok') or 0)), 'registrar_rem': (row.get('reg_rem') or '').strip(),
     }
 
 
@@ -157,8 +183,9 @@ def course_details():
         return redirect(url_for('student_portal.dashboard'))
 
     cur_semid = student['cur_semid']
+    is_pg = (student.get('isug') or 'B').strip().upper() in ('M', 'P')
     courses   = _get_semester_courses(student_id, cur_semid)
-    approval  = _get_advisory_approval(student_id, student.get('fk_curr_session'), student.get('cur_degreecycleid'))
+    approval  = _get_advisory_approval(student_id, student.get('fk_curr_session'), student.get('cur_degreecycleid'), is_pg=is_pg)
     prev_sems = _get_prev_semesters(student_id, cur_semid)
 
     curr_sess = DB.fetch_one(

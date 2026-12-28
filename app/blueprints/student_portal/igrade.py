@@ -32,6 +32,7 @@ def igrade():
 
     if request.method == 'POST':
         course_ids = request.form.getlist('chkcourse')
+        reason = (request.form.get('reason') or '').strip()[:500]
         if not course_ids:
             flash('Please select at least one course to apply for I-Grade.', 'warning')
             return redirect(url_for('student_portal.igrade'))
@@ -44,6 +45,7 @@ def igrade():
             exists = DB.fetch_scalar("""
                 SELECT COUNT(*) FROM SMS_Igrade_Mst
                 WHERE fk_Stid = ? AND fk_courseid = ? AND fk_sessionid = ? AND fk_semesterid = ?
+                  AND LTRIM(RTRIM(ISNULL(app_type, 'I'))) = 'I'
             """, [student_id, cid, curr_ses, curr_sem])
             if exists:
                 continue
@@ -58,16 +60,16 @@ def igrade():
                 INSERT INTO SMS_Igrade_Mst
                     (fk_courseid, fk_Stid, fk_sessionid, fk_semesterid, fk_degreeid,
                      DateOfApply, Reason, crhr_th, crhr_pr, app_type)
-                VALUES (?, ?, ?, ?, ?, GETDATE(), '', ?, ?, 'I ')
-            """, [cid, student_id, curr_ses, curr_sem, student['fk_degreeid'], cr['th'] or 0, cr['pr'] or 0])
+                VALUES (?, ?, ?, ?, ?, GETDATE(), ?, ?, ?, 'I ')
+            """, [cid, student_id, curr_ses, curr_sem, student['fk_degreeid'], reason, cr['th'] or 0, cr['pr'] or 0])
             inserted += 1
         if inserted:
-            flash(f'I-Grade applied successfully for {inserted} course(s).', 'success')
+            flash(f'I-Grade applied successfully for {inserted} course(s)! Routed to Course Teacher and Dean PGS for approval.', 'success')
         else:
             flash('Selected course(s) were already applied for I-Grade.', 'info')
         return redirect(url_for('student_portal.igrade'))
 
-    # All applied I-Grade requests from SMS_Igrade_Mst
+    # All applied I-Grade requests (strictly app_type = 'I', excluding Rechecking 'RE')
     applied_courses = DB.fetch_all("""
         SELECT IG.Pk_Ig, IG.fk_courseid,
                LTRIM(RTRIM(ISNULL(C.coursecode, ''))) AS coursecode,
@@ -76,12 +78,19 @@ def igrade():
                LTRIM(RTRIM(ISNULL(SM.semester_roman, ''))) AS semester_roman,
                CONVERT(VARCHAR(10), IG.DateOfApply, 103) AS apply_date,
                IG.fk_sessionid, IG.fk_semesterid,
-               IG.Teach_approv, IG.Hod_approv, IG.dean_approv, IG.Is_finalApproved
+               ISNULL(IG.Reason, '') AS Reason,
+               LTRIM(RTRIM(ISNULL(IG.Teach_approv, ''))) AS Teach_approv,
+               LTRIM(RTRIM(ISNULL(IG.Hod_approv, ''))) AS Hod_approv,
+               LTRIM(RTRIM(ISNULL(IG.dean_approv, ''))) AS dean_approv,
+               ISNULL(IG.Remarks_By_Teach, '') AS Remarks_By_Teach,
+               ISNULL(IG.Remarks_By_Dean, '') AS Remarks_By_Dean,
+               ISNULL(IG.Is_finalApproved, 0) AS Is_finalApproved
         FROM SMS_Igrade_Mst IG
         INNER JOIN SMS_Course_Mst C ON IG.fk_courseid = C.pk_courseid
         LEFT JOIN SMS_AcademicSession_Mst SESS ON IG.fk_sessionid = SESS.pk_sessionid
         LEFT JOIN SMS_Semester_Mst SM ON IG.fk_semesterid = SM.pk_semesterid
         WHERE IG.fk_Stid = ?
+          AND LTRIM(RTRIM(ISNULL(IG.app_type, 'I'))) = 'I'
         ORDER BY IG.DateOfApply DESC, IG.Pk_Ig DESC
     """, [student_id])
 

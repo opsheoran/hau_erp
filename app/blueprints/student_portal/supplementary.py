@@ -74,7 +74,9 @@ def supplementary():
                LTRIM(RTRIM(ISNULL(SM.semester_roman, ''))) AS semester_roman,
                CONVERT(VARCHAR(10), SP.DateOfApply, 103) AS apply_date,
                ISNULL(SP.Reason, '') AS app_type,
-               SP.Teach_approv, SP.dean_approv
+               LTRIM(RTRIM(ISNULL(SP.Teach_approv, ''))) AS Teach_approv,
+               LTRIM(RTRIM(ISNULL(SP.dean_approv, ''))) AS dean_approv,
+               'Portal Request' AS source
         FROM SMS_Suppliment_Mst SP
         INNER JOIN SMS_Course_Mst C ON SP.fk_courseid = C.pk_courseid
         LEFT JOIN SMS_AcademicSession_Mst SESS ON SP.fk_sessionid = SESS.pk_sessionid
@@ -83,8 +85,36 @@ def supplementary():
         ORDER BY SP.DateOfApply DESC, SP.Pk_SuppID DESC
     """, [student_id])
 
+    # Also include ERP-allocated Supplementary / Summer courses from SMS_StuCourseAllocation
+    erp_supp = DB.fetch_all("""
+        SELECT SCA.Pk_stucourseallocid AS Pk_SuppID, SCA.fk_courseid,
+               LTRIM(RTRIM(ISNULL(C.coursecode, ''))) AS coursecode,
+               LTRIM(RTRIM(ISNULL(C.coursename, ''))) AS coursename,
+               LTRIM(RTRIM(ISNULL(SESS.sessionname, ''))) AS sessionname,
+               LTRIM(RTRIM(ISNULL(SM.semester_roman, ''))) AS semester_roman,
+               CONVERT(VARCHAR(10), SCA.AllocDate, 103) AS apply_date,
+               CASE WHEN ISNULL(SCA.IsSummer, 0) = 1 THEN 'Summer' ELSE 'Supplementary' END AS app_type,
+               'A' AS Teach_approv,
+               'A' AS dean_approv,
+               'Approved Allocation' AS source
+        FROM SMS_StuCourseAllocation SCA
+        INNER JOIN SMS_Course_Mst C ON SCA.fk_courseid = C.pk_courseid
+        LEFT JOIN SMS_AcademicSession_Mst SESS ON SCA.fk_dgacasessionid = SESS.pk_sessionid
+        LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
+        LEFT JOIN SMS_Semester_Mst SM ON DC.fk_semesterid = SM.pk_semesterid
+        WHERE SCA.fk_sturegid = ?
+          AND (ISNULL(SCA.IsSupplementary, 0) = 1 OR ISNULL(SCA.IsSummer, 0) = 1)
+        ORDER BY SCA.AllocDate DESC, SCA.Pk_stucourseallocid DESC
+    """, [student_id])
+
+    seen_applied = {(r['fk_courseid'], r['sessionname']) for r in applied_courses}
+    for er in erp_supp:
+        if (er['fk_courseid'], er['sessionname']) not in seen_applied:
+            applied_courses.append(er)
+
     applied_cids = {r['fk_courseid'] for r in applied_courses}
 
+    # Only courses failed and NOT subsequently passed in any later attempt
     eligible_raw = DB.fetch_all("""
         SELECT DISTINCT C.pk_courseid,
                LTRIM(RTRIM(ISNULL(C.coursecode, ''))) AS coursecode,
@@ -96,6 +126,13 @@ def supplementary():
         INNER JOIN SMS_StuExamMarks_Cld MC ON SCA.Pk_stucourseallocid = MC.fk_stucourseallocid
         WHERE SCA.fk_sturegid = ?
           AND ISNULL(MC.ispassed, 0) = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM SMS_StuCourseAllocation P
+              LEFT JOIN SMS_StuExamMarks_Cld PMC ON P.Pk_stucourseallocid = PMC.fk_stucourseallocid
+              WHERE P.fk_sturegid = SCA.fk_sturegid
+                AND P.fk_courseid = SCA.fk_courseid
+                AND (ISNULL(P.ispassed, 0) = 1 OR ISNULL(PMC.ispassed, 0) = 1)
+          )
         ORDER BY coursecode ASC
     """, [student_id])
     eligible_courses = [c for c in eligible_raw if c['pk_courseid'] not in applied_cids]

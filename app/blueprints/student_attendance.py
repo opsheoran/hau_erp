@@ -776,28 +776,34 @@ def timetable_report():
 @attendance_bp.route('/dashboard')
 def dashboard():
     from app.db import DB
-    sessions = DB.fetch_all("""
-        SELECT pk_sessionid AS id, LTRIM(RTRIM(sessionname)) AS name
-        FROM SMS_AcademicSession_Mst
-        ORDER BY sessionorder DESC, pk_sessionid DESC
-    """)
-    colleges = DB.fetch_all("""
-        SELECT pk_collegeid AS id, LTRIM(RTRIM(collegename)) AS name
-        FROM SMS_College_Mst ORDER BY collegename
-    """)
-    degrees = DB.fetch_all("""
-        SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
-        FROM SMS_Degree_Mst ORDER BY degreename
-    """)
-    latest = DB.fetch_one("""
-        SELECT TOP 1 a.Fk_SessionId AS sid
-        FROM FMS_StudentAttendance_Mst a
-        JOIN SMS_AcademicSession_Mst s ON a.Fk_SessionId = s.pk_sessionid
-        GROUP BY a.Fk_SessionId, s.sessionorder
-        HAVING COUNT(*) >= 100
-        ORDER BY s.sessionorder DESC
-    """)
-    default_session = int(latest['sid']) if latest else (int(sessions[0]['id']) if sessions else 0)
+    from app.cache import data_cache, cached_call
+
+    def _load_att_dash():
+        sessions = DB.fetch_all("""
+            SELECT pk_sessionid AS id, LTRIM(RTRIM(sessionname)) AS name
+            FROM SMS_AcademicSession_Mst
+            ORDER BY sessionorder DESC, pk_sessionid DESC
+        """)
+        colleges = DB.fetch_all("""
+            SELECT pk_collegeid AS id, LTRIM(RTRIM(collegename)) AS name
+            FROM SMS_College_Mst ORDER BY collegename
+        """)
+        degrees = DB.fetch_all("""
+            SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
+            FROM SMS_Degree_Mst ORDER BY degreename
+        """)
+        latest = DB.fetch_one("""
+            SELECT TOP 1 a.Fk_SessionId AS sid
+            FROM FMS_StudentAttendance_Mst a
+            JOIN SMS_AcademicSession_Mst s ON a.Fk_SessionId = s.pk_sessionid
+            GROUP BY a.Fk_SessionId, s.sessionorder
+            HAVING COUNT(*) >= 100
+            ORDER BY s.sessionorder DESC
+        """)
+        default_session = int(latest['sid']) if latest else (int(sessions[0]['id']) if sessions else 0)
+        return (sessions, colleges, degrees, default_session)
+
+    sessions, colleges, degrees, default_session = cached_call(data_cache, ('att_dash_lookups_v1',), 180.0, _load_att_dash)
     return render_template(
         'student_attendance/dashboard.html',
         sessions=sessions,

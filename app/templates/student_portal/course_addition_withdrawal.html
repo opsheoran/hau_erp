@@ -235,8 +235,12 @@
                     <td>{{ r.semester_no or r.semester_roman }}</td>
                     <td>{{ 'Addition' if r.Addwith_type.strip() == 'A' else 'Withdrawal' }}</td>
                     <td>
-                        {% if r.Approval %}
+                        {% set is_final_app = (r.Approval or (r.Teach_approv == 'A' and r.dean_approv == 'A')) %}
+                        {% set is_rej = (r.Teach_approv == 'R' or r.dean_approv == 'R') %}
+                        {% if is_final_app %}
                             <span style="color: #27ae60; font-weight: bold;">Approved</span>
+                        {% elif is_rej %}
+                            <span style="color: #e74c3c; font-weight: bold;">Rejected</span>
                         {% else %}
                             <span style="color: #f39c12; font-weight: bold;">Pending</span>
                         {% endif %}
@@ -249,6 +253,7 @@
                         {% else %}
                             <span style="color: #7f8c8d;">Pending</span>
                         {% endif %}
+                        {% if r.Remarks_By_Teach %}<div style="font-size:11px; color:#555;">{{ r.Remarks_By_Teach }}</div>{% endif %}
                     </td>
                     <td>
                         {% if r.dean_approv == 'A' %}
@@ -258,10 +263,11 @@
                         {% else %}
                             <span style="color: #7f8c8d;">Pending</span>
                         {% endif %}
+                        {% if r.Remarks_By_Dean %}<div style="font-size:11px; color:#555;">{{ r.Remarks_By_Dean }}</div>{% endif %}
                     </td>
                     <td>
-                        {% if r.Approval and r.dean_approv == 'A' %}
-                            <a href="{{ url_for('student_portal.download_registration_card') }}" target="_blank" title="Generate Report" style="color:#0b66c3; font-size:15px;"><i class="fas fa-arrow-circle-down"></i></a>
+                        {% if is_final_app %}
+                            <a href="{{ url_for('student_portal.download_registration_card') }}" target="_blank" title="Generate Updated Registration Card" style="color:#0b66c3; font-size:15px;"><i class="fas fa-arrow-circle-down"></i></a>
                         {% else %}
                             <span title="Pending Approval" style="color:#b0bec5; font-size:15px; cursor:not-allowed;"><i class="fas fa-arrow-circle-down"></i></span>
                         {% endif %}

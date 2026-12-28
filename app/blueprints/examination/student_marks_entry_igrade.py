@@ -96,6 +96,9 @@ def _get_igrade_students_and_marks(college_id, session_id, degree_id, class_id, 
               OR EXISTS (
                   SELECT 1 FROM SMS_Igrade_Mst IG
                   WHERE IG.fk_Stid = A.fk_sturegid AND IG.fk_courseid = A.fk_courseid
+                    AND IG.fk_sessionid = A.fk_dgacasessionid
+                    AND LTRIM(RTRIM(ISNULL(IG.app_type, 'I'))) = 'I'
+                    AND ISNULL(IG.Is_finalApproved, 0) = 1
               )
           )
         ORDER BY S.fullname, S.enrollmentno
@@ -438,6 +441,9 @@ def get_courses_for_marks_entry_igrade():
               OR EXISTS (
                   SELECT 1 FROM SMS_Igrade_Mst IG
                   WHERE IG.fk_Stid = A.fk_sturegid AND IG.fk_courseid = A.fk_courseid
+                    AND IG.fk_sessionid = A.fk_dgacasessionid
+                    AND LTRIM(RTRIM(ISNULL(IG.app_type, 'I'))) = 'I'
+                    AND ISNULL(IG.Is_finalApproved, 0) = 1
               )
           )
           {teacher_filter}

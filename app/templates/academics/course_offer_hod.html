@@ -119,6 +119,7 @@
                         <tr>
                             <td>
                                 <span style="display:inline-block; padding: 2px 0;">
+                                    <input type="hidden" name="all_course_ids[]" value="{{ c.pk_courseid }}">
                                     <input type="checkbox" id="course_{{ c.pk_courseid }}" name="course_ids[]" value="{{ c.pk_courseid }}"
                                            {% if c.pk_courseid in selected_ids %}checked{% endif %}>
                                     <label for="course_{{ c.pk_courseid }}" style="cursor: pointer;">
@@ -133,7 +134,7 @@
             </div>
 
             <div style="margin-top:15px; text-align: center;">
-                <input type="submit" value="SAVE" class="button-common" style="margin-right: 5px;">
+                <input type="submit" value="{{ 'UPDATE' if has_existing_offer else 'SAVE' }}" class="button-common" style="margin-right: 5px;">
             </div>
         </form>
         {% elif request.args.get('degree_id') %}

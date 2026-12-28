@@ -122,8 +122,9 @@ def course_addition_withdrawal():
                     INNER JOIN SMS_CourseAllocationSemesterwiseByHOD_Dtl D ON M.Pk_courseallocid = D.fk_courseallocid
                     LEFT JOIN SMS_Course_Mst_Dtl CDTL ON D.fk_courseid = CDTL.fk_courseid AND CDTL.fk_degreeid = ?
                     WHERE M.fk_dgacasessionid = ? AND M.fk_collegeid = ? AND D.fk_courseid = ?
-                      AND (CDTL.fk_semesterid % 2) = (? % 2)
-                ''', [student['fk_degreeid'], curr_session, target_college, c_id, student['fk_semesterid']])
+                      AND ISNULL(D.courseActive, 0) = 1
+                      AND (? IS NULL OR CDTL.fk_semesterid IS NULL OR (CDTL.fk_semesterid % 2) = (? % 2))
+                ''', [student['fk_degreeid'], curr_session, target_college, c_id, student['fk_semesterid'], student['fk_semesterid']])
                 
                 if is_offered or 'Thesis' in p['coursecode']:
                     cr_th = p['master_th']
@@ -135,30 +136,72 @@ def course_addition_withdrawal():
                         'pr': cr_pr or 0,
                         'isNC': bool(p['isNC'])
                     })
+
+            # UG fallback when student has no POW rows
+            if not pow_courses and major_college and student['fk_degreeid'] and student['fk_semesterid']:
+                ug_rows = DB.fetch_all('''
+                    SELECT DISTINCT C.pk_courseid, C.coursecode, C.coursename,
+                           ISNULL(C.crhr_theory, 0) AS crhr_theory,
+                           ISNULL(C.crhr_practical, 0) AS crhr_practical,
+                           ISNULL(C.isNC, 0) AS isNC
+                    FROM SMS_CourseAllocationSemesterwiseByHOD M
+                    INNER JOIN SMS_CourseAllocationSemesterwiseByHOD_Dtl D ON M.Pk_courseallocid = D.fk_courseallocid
+                    INNER JOIN SMS_Course_Mst C ON D.fk_courseid = C.pk_courseid
+                    INNER JOIN SMS_Course_Mst_Dtl CDTL ON C.pk_courseid = CDTL.fk_courseid
+                    WHERE M.fk_dgacasessionid = ? AND M.fk_collegeid = ?
+                      AND CDTL.fk_degreeid = ? AND CDTL.fk_semesterid = ?
+                      AND ISNULL(D.courseActive, 0) = 1
+                      AND ISNULL(CDTL.isactive, 1) = 1
+                    ORDER BY C.coursecode ASC
+                ''', [curr_session, major_college, student['fk_degreeid'], student['fk_semesterid']])
+                for u in ug_rows:
+                    c_id = u['pk_courseid']
+                    if c_id in alloc_map:
+                        continue
+                    if DB.fetch_one("SELECT TOP 1 1 FROM SMS_StuCourseAllocation WHERE fk_sturegid = ? AND fk_courseid = ? AND ISNULL(ispassed, 0) = 1", [student_id, c_id]):
+                        continue
+                    addable.append({
+                        'id': c_id,
+                        'text': f"{u['coursename']} [ {u['coursecode']} ] {{ {u['crhr_theory']} + {u['crhr_practical']} }}",
+                        'th': u['crhr_theory'] or 0,
+                        'pr': u['crhr_practical'] or 0,
+                        'isNC': bool(u['isNC'])
+                    })
             return jsonify({'courses': addable})
 
     # Standard form submission (Apply)
     if request.method == 'POST' and not request.headers.get('X-Requested-With'):
-        action_type = request.form.get('change_type') # 'A' or 'W'
-        course_id = request.form.get('course')
-        reason = request.form.get('reason')
-        crhr_th = request.form.get('crhr_th', 0)
-        crhr_pr = request.form.get('crhr_pr', 0)
+        action_type = (request.form.get('change_type') or 'A').strip().upper()
+        course_id = (request.form.get('course') or '').strip()
+        reason = (request.form.get('reason') or '').strip()
+        try:
+            crhr_th = int(float(request.form.get('crhr_th') or 0))
+            crhr_pr = int(float(request.form.get('crhr_pr') or 0))
+        except (TypeError, ValueError):
+            crhr_th, crhr_pr = 0, 0
         
         if course_id and course_id != "0" and reason:
-            # Insert into SMS_CourseAdditionWithdrawal_Mst
+            # Enforce exact DB unique index (fk_courseid, fk_Stid, fk_sessionid, fk_semesterid)
+            dup = DB.fetch_scalar('''
+                SELECT COUNT(*) FROM SMS_CourseAdditionWithdrawal_Mst
+                WHERE fk_Stid = ? AND fk_courseid = ? AND fk_sessionid = ? AND fk_semesterid = ?
+            ''', [student_id, int(course_id), curr_session, student['fk_semesterid']]) or 0
+            if dup:
+                flash('An addition/withdrawal request for this course already exists in the current semester.', 'warning')
+                return redirect(url_for('student_portal.course_addition_withdrawal'))
+
             DB.execute('''
                 INSERT INTO SMS_CourseAdditionWithdrawal_Mst 
                 (fk_courseid, fk_Stid, fk_sessionid, fk_semesterid, fk_degreeid, Addwith_type, DateOfApply, Approval, Reason, crhr_th, crhr_pr)
                 VALUES (?, ?, ?, ?, ?, ?, GETDATE(), 0, ?, ?, ?)
-            ''', [course_id, student_id, curr_session, student['fk_semesterid'], student['fk_degreeid'], 
+            ''', [int(course_id), student_id, curr_session, student['fk_semesterid'], student['fk_degreeid'],
                   'A ' if action_type == 'A' else 'W ', reason, crhr_th, crhr_pr])
-            flash('Request submitted successfully!', 'success')
+            flash('Course Addition/Withdrawal request submitted! Routed to Course Teacher and Major Advisor for approval.', 'success')
             return redirect(url_for('student_portal.course_addition_withdrawal'))
         else:
             flash('Please fill all required fields.', 'danger')
 
-    # Fetch Current Session & Semester Pending Requests for the Grid (exact live filter)
+    # Fetch Current Session & Semester Requests (Pending, Approved, and Rejected)
     history = DB.fetch_all('''
         SELECT AW.Pk_AddWith, C.coursecode, C.coursename,
                COALESCE(AW.crhr_th, C.crhr_theory, 0) AS crhr_theory,
@@ -166,7 +209,13 @@ def course_addition_withdrawal():
                LTRIM(RTRIM(ISNULL(SESS.sessionname, ''))) AS Session,
                ISNULL(SM.semesterorder, AW.fk_semesterid) AS semester_no,
                SM.semester_roman,
-               AW.Addwith_type, AW.Approval, AW.Teach_approv, AW.dean_approv, AW.DateOfApply
+               LTRIM(RTRIM(ISNULL(AW.Addwith_type, ''))) AS Addwith_type,
+               AW.Approval,
+               LTRIM(RTRIM(ISNULL(AW.Teach_approv, ''))) AS Teach_approv,
+               LTRIM(RTRIM(ISNULL(AW.dean_approv, ''))) AS dean_approv,
+               ISNULL(AW.Remarks_By_Teach, '') AS Remarks_By_Teach,
+               ISNULL(AW.Remarks_By_Dean, '') AS Remarks_By_Dean,
+               AW.DateOfApply
         FROM SMS_CourseAdditionWithdrawal_Mst AW
         INNER JOIN SMS_Course_Mst C ON AW.fk_courseid = C.pk_courseid
         LEFT JOIN SMS_AcademicSession_Mst SESS ON AW.fk_sessionid = SESS.pk_sessionid
@@ -174,8 +223,7 @@ def course_addition_withdrawal():
         WHERE AW.fk_Stid = ?
           AND AW.fk_sessionid = ?
           AND AW.fk_semesterid = ?
-          AND ISNULL(AW.Approval, 0) = 0
-        ORDER BY AW.Pk_AddWith ASC
+        ORDER BY AW.Pk_AddWith DESC
     ''', [student_id, curr_session, student['fk_semesterid']])
 
     # Calculate current credits
