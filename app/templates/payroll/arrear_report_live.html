@@ -88,11 +88,10 @@
             </table>
             <div style="margin:10px 0;">
                 <button type="submit" class="button-common">VIEW</button>
-                <a href="{{ url_for('payroll.report_arrear') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
-                {% if ran and rows %}
+                <button type="button" id="btnArHtml" class="button-common" style="margin-left:6px;">VIEW DIFFERENCE STATEMENT (HTML)</button>
                 <button type="button" id="btnArPdf" class="button-common" style="margin-left:6px;">PREVIEW PDF</button>
                 <button type="button" id="btnArXls" class="button-common" style="margin-left:6px;">EXPORT EXCEL</button>
-                {% endif %}
+                <a href="{{ url_for('payroll.report_arrear') }}" class="button-common" style="margin-left:6px; text-decoration:none; display:inline-block;">RESET</a>
             </div>
         </form>
 
@@ -161,8 +160,10 @@ document.addEventListener('DOMContentLoaded', function() {
         qs.set('export', kind);
         window.open(AR_BASE_URL + '?' + qs.toString(), '_blank');
     }
+    const bHtml = document.getElementById('btnArHtml');
     const bPdf = document.getElementById('btnArPdf');
     const bXls = document.getElementById('btnArXls');
+    if (bHtml) bHtml.addEventListener('click', () => openExp('html'));
     if (bPdf) bPdf.addEventListener('click', () => openExp('pdf'));
     if (bXls) bXls.addEventListener('click', () => openExp('excel'));
 });

@@ -4,98 +4,168 @@
     <meta charset="UTF-8">
     <title>Monthly Salary Register</title>
     <style>
-        body.repbody { background-color: #FFFFFF; margin: 12px; font-family: Arial, Verdana, Helvetica, sans-serif; color: #000000; }
+        body.repbody { background-color: #FFFFFF; margin: 10px; font-family: Arial, Verdana, Helvetica, sans-serif; color: #333; }
+        .no-print { margin-bottom: 10px; padding: 6px 10px; background: #f2f5f8; border: 1px solid #c5d4e2; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+        .btn-rpt { background: #2d5a27; border: 1px solid #1e3f1a; color: #fff; font-family: Verdana, Arial, sans-serif; font-size: 11px; font-weight: bold; padding: 5px 12px; border-radius: 4px; cursor: pointer; text-decoration: none; }
         .reportMainTable { width: 100%; border-collapse: collapse; }
-        .vtexth1rpt { margin: 0; font-family: Verdana, Arial, sans-serif; font-size: 16px; font-weight: bold; color: #000000; text-align: center; }
-        .vtexthrpt { margin: 2px 0; font-family: Verdana, Arial, sans-serif; font-size: 12px; font-weight: bold; color: #000000; text-align: center; }
-        .vtexth2rpt { margin: 2px 0; font-family: Arial, Verdana, sans-serif; font-size: 11px; font-weight: bold; color: #000000; text-align: center; }
-        .reportDataTable { width: 100%; border-collapse: collapse; border: 1px solid #000; margin-top: 8px; }
-        .reportDataTable th { font-family: Arial, Verdana, sans-serif; font-size: 10px; font-weight: bold; border: 1px solid #000; padding: 3px 4px; background: #f2f2f2; text-align: center; }
-        .reportDataTable td { font-family: Arial, Verdana, sans-serif; font-size: 10px; border: 1px solid #000; padding: 3px 4px; }
-        .num { text-align: right; white-space: nowrap; }
-        .tot-row td { font-weight: bold; background: #f7f7f7; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; }
-        .no-print { margin-bottom: 10px; display: flex; gap: 8px; justify-content: flex-end; }
-        .btn-rpt { background: #fc760a; border: 1px solid #ed6a00; color: #fff; font-family: Verdana, Arial; font-size: 11px; font-weight: bold; padding: 5px 12px; border-radius: 4px; cursor: pointer; text-decoration: none; }
-        @media print { .no-print { display: none; } @page { size: legal landscape; margin: 8mm; } }
+        .reportDataTable { width: 100%; border-collapse: collapse; border: 1px solid #666; }
+        .reportDataTable td, .reportDataTable th { border: 1px solid #666; }
+        .vtexth1rpt { margin: 0; font-family: Sans-Serif, Verdana, 'Times New Roman', Helvetica; font-size: 20px; font-weight: bold; color: #1B9BE0; text-align: center; padding: 2px 4px; }
+        .vtexth2rpt { margin: 0; font-family: Sans-Serif, Verdana, 'Times New Roman', Helvetica; font-size: 13px; font-weight: bold; color: #1B9BE0; padding: 1px 4px; }
+        .vtexthrpt { margin: 0; font-family: Sans-Serif, Verdana, Arial; font-size: 13px; font-weight: bold; color: #000000; padding: 4px 6px; }
+        .vtextbrpt { font-family: Sans-Serif, 'Times New Roman', Verdana, Helvetica; font-size: 12px; font-weight: bold; color: #E0321B; padding: 3px 3px; background-color: #DCDCDC; font-style: italic; text-align: center; vertical-align: top; }
+        .vtextlrpt { font-family: Sans-Serif, Arial, Verdana, Helvetica; font-size: 11.5px; color: #33302F; padding: 3px 4px; vertical-align: top; }
+        .vtextrrpt { font-family: Sans-Serif, Arial, Verdana, Helvetica; font-size: 12px; color: #333; padding: 2px 4px; text-align: right; white-space: nowrap; vertical-align: top; }
+        .vtexttotrptr { font-family: Sans-Serif, Arial, Verdana, Helvetica; font-size: 12.5px; font-weight: bold; color: #571E0B; padding: 3px 4px; text-align: right; white-space: nowrap; background: #f8f8f8; }
+        .div-r { border-right: 3px solid #000000 !important; }
+        .hdr-nobdr td { border: none !important; }
+        .page-break { page-break-before: always; margin-top: 18px; }
+        @media print {
+            .no-print { display: none !important; }
+            body.repbody { margin: 4mm; }
+            @page { size: A3 landscape; margin: 6mm; }
+        }
     </style>
 </head>
 <body class="repbody">
     <div class="no-print">
+        <span style="margin-right:auto; font-size:12px; font-weight:bold; color:#333;">Monthly Salary Register — {{ month_title }} {{ year }} ({{ rows|length }} Employees)</span>
         <button type="button" class="btn-rpt" onclick="window.print();">PRINT</button>
         <a class="btn-rpt" href="{{ url_for('payroll.salary_register', run=1, export='pdf', **filters) }}">EXPORT PDF</a>
         <a class="btn-rpt" href="{{ url_for('payroll.salary_register', run=1, export='excel', **filters) }}">EXPORT EXCEL</a>
     </div>
 
-    <table class="reportMainTable">
-        <tr>
-            <td width="70" align="left"><img src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU" style="height:52px;"></td>
-            <td align="center">
-                <div class="vtexth1rpt">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</div>
-                <div class="vtexthrpt">MONTHLY SALARY REGISTER (PAY BILL) FOR {{ month_label }} - {{ year }}</div>
-                <div class="vtexth2rpt">Salary Type: {{ salary_type }} | Total Employees: {{ rows|length }}</div>
-            </td>
-            <td width="70"></td>
-        </tr>
-    </table>
+    {% set total_cols = 5 + e_cols|length + 1 + d_cols|length + 2 %}
+    {% set earn_span = e_cols|length + 1 %}
+    {% set ded_span = d_cols|length %}
 
-    <table class="reportDataTable">
-        <thead>
-            <tr>
-                <th>S.No.</th>
-                <th>Emp Code</th>
-                <th>Employee Name &amp; Designation</th>
-                {% for _, hname in e_cols %}<th>{{ hname }}</th>{% endfor %}
-                <th>Gross Pay</th>
-                <th>IT</th>
-                {% for _, hname in d_cols %}<th>{{ hname }}</th>{% endfor %}
-                <th>Loan</th>
-                <th>Ins.</th>
-                <th>Total Ded.</th>
-                <th>Net Pay</th>
-            </tr>
-        </thead>
+    {% for sch_lbl, grp in scheme_groups %}
+    {% set sch_bill = grp[0].bill_no if grp and grp[0].bill_no else '0' %}
+    {% set sch_stype = grp[0].salary_type_name if grp else salary_type %}
+    {% set sch_ddo = grp[0].ddo_name if grp else '' %}
+    <table border="0" cellpadding="0" cellspacing="0" class="reportMainTable {% if not loop.first %}page-break{% endif %}">
         <tbody>
-            {% for r in rows %}
-            {% set hm = hmap.get(r.id, {}) %}
             <tr>
-                <td align="center">{{ loop.index }}</td>
-                <td>{{ r.empcode }}</td>
-                <td><b>{{ r.empname }}</b><br><span style="font-size:9px;">{{ r.designation }}</span></td>
-                {% for hid, _ in e_cols %}<td class="num">{{ '%.2f'|format(hm.get(hid, 0.0)) }}</td>{% endfor %}
-                <td class="num"><b>{{ '%.2f'|format(r.gross) }}</b></td>
-                <td class="num">{{ '%.2f'|format(r.it_amt) }}</td>
-                {% for hid, _ in d_cols %}<td class="num">{{ '%.2f'|format(hm.get(hid, 0.0)) }}</td>{% endfor %}
-                <td class="num">{{ '%.2f'|format(r.loan_ded) }}</td>
-                <td class="num">{{ '%.2f'|format(r.ins_ded) }}</td>
-                <td class="num"><b>{{ '%.2f'|format(r.deductions) }}</b></td>
-                <td class="num"><b>{{ '%.2f'|format(r.net_pay) }}</b></td>
-            </tr>
-            {% else %}
-            <tr><td colspan="{{ 9 + e_cols|length + d_cols|length }}" align="center">No records found.</td></tr>
-            {% endfor %}
-            <tr class="tot-row">
-                <td colspan="3" align="right">GRAND TOTAL ({{ rows|length }} Emp.)</td>
-                {% for hid, _ in e_cols %}<td class="num">{{ '%.2f'|format(col_totals_e.get(hid, 0.0)) }}</td>{% endfor %}
-                <td class="num">{{ '%.2f'|format(tot_gross) }}</td>
-                <td class="num">{{ '%.2f'|format(tot_it) }}</td>
-                {% for hid, _ in d_cols %}<td class="num">{{ '%.2f'|format(col_totals_d.get(hid, 0.0)) }}</td>{% endfor %}
-                <td class="num">{{ '%.2f'|format(tot_loan) }}</td>
-                <td class="num">{{ '%.2f'|format(tot_ins) }}</td>
-                <td class="num">{{ '%.2f'|format(tot_ded) }}</td>
-                <td class="num">{{ '%.2f'|format(tot_net) }}</td>
+                <td valign="top">
+                    <table border="1" cellpadding="0" cellspacing="0" class="reportDataTable">
+                        <tbody>
+                            <!-- Exact live top banner row -->
+                            <tr>
+                                <td align="center" colspan="{{ total_cols }}" valign="top" style="padding:4px 6px;">
+                                    <table border="0" cellpadding="0" cellspacing="0" class="hdr-nobdr" style="width:100%;">
+                                        <tbody>
+                                            <tr>
+                                                <td rowspan="4" width="90" align="center" valign="middle">
+                                                    <img alt="CCS HAU" height="68" width="68" src="{{ url_for('static', filename='images/logo.png') }}">
+                                                </td>
+                                                <td align="center" class="vtexth1rpt" valign="middle">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</td>
+                                                <td width="90"></td>
+                                            </tr>
+                                            <tr>
+                                                <td align="center" class="vtexth2rpt">Pay Bill for the Month of {{ month_title }} - {{ year }}</td>
+                                                <td></td>
+                                            </tr>
+                                            <tr>
+                                                <td colspan="2" align="right" class="vtexth2rpt">Bill No : {{ sch_bill }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td colspan="2" align="right" class="vtexth2rpt">Date : {{ today_str }}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </td>
+                            </tr>
+                            <!-- Scheme & Salary Type strip -->
+                            <tr>
+                                <td align="left" class="vtexthrpt" colspan="{{ 5 + (earn_span // 2) }}">Scheme : {{ sch_lbl }}</td>
+                                <td align="right" class="vtexthrpt" colspan="{{ total_cols - (5 + (earn_span // 2)) }}">Salary Type : {{ sch_stype }}&nbsp;&nbsp;&nbsp;</td>
+                            </tr>
+                            <!-- Tier 1 Grouped Headers -->
+                            <tr>
+                                <td class="vtextbrpt div-r">S.No.</td>
+                                <td class="vtextbrpt div-r">ECR /ECR Page No.</td>
+                                <td class="vtextbrpt div-r" colspan="3">Employee Detail</td>
+                                <td class="vtextbrpt div-r" colspan="{{ earn_span }}">Earning Part</td>
+                                {% if ded_span > 0 %}
+                                <td class="vtextbrpt div-r" colspan="{{ ded_span }}">Deduction Part</td>
+                                {% endif %}
+                                <td class="vtextbrpt" colspan="2">TOTAL</td>
+                            </tr>
+                            <!-- Tier 2 Head Names -->
+                            <tr>
+                                <td class="vtextbrpt div-r">&nbsp;</td>
+                                <td class="vtextbrpt div-r">&nbsp;</td>
+                                <td class="vtextbrpt div-r">Emp. No.</td>
+                                <td class="vtextbrpt div-r">Emp. Name</td>
+                                <td class="vtextbrpt div-r">Designation</td>
+                                {% for _, hname in e_cols %}
+                                <td class="vtextbrpt">{{ hname }}</td>
+                                {% endfor %}
+                                <td class="vtextbrpt div-r">TOTAL EARNING</td>
+                                {% for _, hname in d_cols %}
+                                <td class="vtextbrpt {% if loop.last %}div-r{% endif %}">{{ hname }}</td>
+                                {% endfor %}
+                                <td class="vtextbrpt">TOTAL DEDUCT</td>
+                                <td class="vtextbrpt">NETPAY</td>
+                            </tr>
+
+                            {% set ns = namespace(tot_e={}, tot_d={}, gross=0.0, ded=0.0, net=0.0) %}
+                            {% for r in grp %}
+                            {% set hm = hmap.get(r.id, {}) %}
+                            {% set ecr_disp = ((r.ecrno|string)|trim ~ '/' ~ (r.ecrpageno|string)|trim) if (r.ecrno or r.ecrpageno) else '' %}
+                            <tr>
+                                <td class="vtextlrpt div-r" align="center">{{ loop.index }}</td>
+                                <td class="vtextlrpt div-r" align="center">{{ ecr_disp }}</td>
+                                <td class="vtextlrpt div-r" style="white-space:nowrap;">{{ r.empcode }}</td>
+                                <td class="vtextlrpt div-r">{{ r.empname }}</td>
+                                <td class="vtextlrpt div-r">{{ r.designation }}</td>
+                                {% for hid, _ in e_cols %}
+                                {% set val = hm.get(hid, 0.0) %}
+                                {% set _ = ns.tot_e.update({hid: (ns.tot_e.get(hid, 0.0) + val)}) %}
+                                <td class="vtextrrpt">{% if val != 0 %}{{ '%d'|format(val|round|int) }}{% endif %}</td>
+                                {% endfor %}
+                                {% set ns.gross = ns.gross + (r.gross or 0.0) %}
+                                <td class="vtextrrpt div-r"><b>{{ '%d'|format((r.gross or 0.0)|round|int) }}</b></td>
+                                {% for hid, _ in d_cols %}
+                                {% set val = hm.get(hid, 0.0) %}
+                                {% set _ = ns.tot_d.update({hid: (ns.tot_d.get(hid, 0.0) + val)}) %}
+                                <td class="vtextrrpt {% if loop.last %}div-r{% endif %}">{% if val != 0 %}{{ '%d'|format(val|round|int) }}{% endif %}</td>
+                                {% endfor %}
+                                {% set ns.ded = ns.ded + (r.deductions or 0.0) %}
+                                {% set ns.net = ns.net + (r.net_pay or 0.0) %}
+                                <td class="vtextrrpt"><b>{{ '%d'|format((r.deductions or 0.0)|round|int) }}</b></td>
+                                <td class="vtextrrpt"><b>{{ '%d'|format((r.net_pay or 0.0)|round|int) }}</b></td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="{{ total_cols }}" align="center" style="padding:12px; color:#c00;">No records found.</td></tr>
+                            {% endfor %}
+
+                            <!-- Blank spacer row + GRAND TOTAL row (exact live pattern) -->
+                            <tr><td colspan="{{ total_cols }}" style="height:6px; border:none;">&nbsp;</td></tr>
+                            <tr>
+                                <td class="vtexttotrptr div-r" colspan="5" align="right">GRAND TOTAL :</td>
+                                {% for hid, _ in e_cols %}
+                                <td class="vtexttotrptr">{{ '%d'|format((ns.tot_e.get(hid, 0.0))|round|int) }}</td>
+                                {% endfor %}
+                                <td class="vtexttotrptr div-r">{{ '%d'|format(ns.gross|round|int) }}</td>
+                                {% for hid, _ in d_cols %}
+                                <td class="vtexttotrptr {% if loop.last %}div-r{% endif %}">{{ '%d'|format((ns.tot_d.get(hid, 0.0))|round|int) }}</td>
+                                {% endfor %}
+                                <td class="vtexttotrptr">{{ '%d'|format(ns.ded|round|int) }}</td>
+                                <td class="vtexttotrptr">{{ '%d'|format(ns.net|round|int) }}</td>
+                            </tr>
+                            <tr><td colspan="{{ total_cols }}" style="height:28px; border:none;">&nbsp;</td></tr>
+                            <tr>
+                                <td colspan="{{ total_cols }}" align="right" style="font-weight:bold; font-size:13px; border:none; padding:6px 16px;">
+                                    {{ sch_ddo }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </td>
             </tr>
         </tbody>
     </table>
-
-    <div style="margin-top:10px; font-size:11px; font-weight:bold;">
-        Net Payable (in words): Rs. {{ net_words }}
-    </div>
-    <table width="100%" style="margin-top:34px; font-size:11px;">
-        <tr>
-            <td align="center">Prepared By</td>
-            <td align="center">Checked By / Accountant</td>
-            <td align="center">D.D.O / Officer Incharge</td>
-        </tr>
-    </table>
+    {% endfor %}
 </body>
 </html>

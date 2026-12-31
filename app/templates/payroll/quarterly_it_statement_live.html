@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Quarterly IT Statement</title>
+    <style>
+        body.repbody { background-color: #FFFFFF; margin: 12px; font-family: Arial, Verdana, Helvetica, sans-serif; color: #333; }
+        .no-print { margin-bottom: 10px; padding: 6px 10px; background: #f2f5f8; border: 1px solid #c5d4e2; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+        .btn-rpt { background: #2d5a27; border: 1px solid #1e3f1a; color: #fff; font-family: Verdana, Arial, sans-serif; font-size: 11px; font-weight: bold; padding: 5px 12px; border-radius: 4px; cursor: pointer; text-decoration: none; }
+        .reportMainTable { width: 100%; max-width: 1200px; border-collapse: collapse; }
+        .reportDataTable { width: 100%; border-collapse: collapse; border: 1px solid #666; margin-top: 8px; }
+        .reportDataTable td { border: 1px solid #666; }
+        .vtexth1rpt { margin: 0; font-family: Sans-Serif, Verdana, 'Times New Roman', Helvetica; font-size: 20px; font-weight: bold; color: #1B9BE0; text-align: center; }
+        .vtexthrpt { margin: 0; font-family: Sans-Serif, Verdana, Arial; font-size: 13px; font-weight: bold; color: #000; padding: 3px 4px; }
+        .vtextbrpt { font-family: Sans-Serif, 'Times New Roman', Verdana, Helvetica; font-size: 13px; font-weight: bold; color: #E0321B; padding: 4px 5px; background-color: #DCDCDC; font-style: italic; text-align: center; }
+        .vtextlrpt { font-family: Arial, Verdana, Helvetica, sans-serif; font-size: 12px; color: #33302F; padding: 4px 6px; vertical-align: top; }
+        .vtextrrptr { font-family: Arial, Verdana, Helvetica, sans-serif; font-size: 12px; color: #333; padding: 4px 6px; text-align: right; white-space: nowrap; vertical-align: top; }
+        @media print {
+            .no-print { display: none !important; }
+            body.repbody { margin: 4mm; }
+            @page { size: A4 landscape; margin: 8mm; }
+        }
+    </style>
+</head>
+<body class="repbody">
+    <div class="no-print">
+        <span style="margin-right:auto; font-size:12px; font-weight:bold; color:#333;">TDS / Quarterly IT Statement ({{ it_data.rows|length }} Employees)</span>
+        <button type="button" class="btn-rpt" onclick="window.print();">PRINT</button>
+        <a class="btn-rpt" href="{{ pdf_url }}">EXPORT PDF</a>
+        <a class="btn-rpt" href="{{ back_url }}">BACK</a>
+    </div>
+
+    {% set n_cols = it_data.col_labels|length %}
+    {% set total_cols = 3 + (n_cols + 1 if n_cols > 0 else 0) %}
+    <table border="0" cellpadding="0" cellspacing="0" class="reportMainTable">
+        <tbody>
+            <tr>
+                <td valign="top" align="center">
+                    <table border="0" cellpadding="0" cellspacing="0" style="width:100%;">
+                        <tbody>
+                            <tr>
+                                <td width="80" align="center"><img height="66" width="60" src="{{ url_for('static', filename='images/logo.png') }}" alt="CCS HAU"></td>
+                                <td class="vtexth1rpt" valign="middle">CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</td>
+                                <td width="80"></td>
+                            </tr>
+                            <tr>
+                                <td class="vtexthrpt" colspan="3" align="center">TDS Statement</td>
+                            </tr>
+                            <tr>
+                                <td class="vtexthrpt" colspan="3" align="left">Scheme : {{ it_data.scheme_str }} &nbsp; Period From {{ it_data.period_str }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </td>
+            </tr>
+            <tr>
+                <td valign="top">
+                    <table border="1" cellpadding="0" cellspacing="0" class="reportDataTable">
+                        <tbody>
+                            <tr>
+                                <td class="vtextbrpt" align="center" valign="top" width="50">S.No.</td>
+                                <td class="vtextbrpt" align="center" valign="top">Name of The Employee</td>
+                                <td class="vtextbrpt" align="center" valign="top" width="120">PAN No.</td>
+                                {% for ym, lbl in it_data.col_labels %}
+                                <td class="vtextbrpt" align="center" valign="top">{{ lbl }}</td>
+                                {% endfor %}
+                                {% if n_cols > 0 %}
+                                <td class="vtextbrpt" align="center" valign="top">Total</td>
+                                {% endif %}
+                            </tr>
+                            {% for r in it_data.rows %}
+                            <tr>
+                                <td class="vtextlrpt" valign="top" align="center">{{ loop.index }}</td>
+                                <td class="vtextlrpt" valign="top">{{ r.emp_disp }}</td>
+                                <td class="vtextlrpt" valign="top" align="center">{{ r.panno }}</td>
+                                {% for ym, _ in it_data.col_labels %}
+                                {% set val = r.by_ym.get(ym, 0.0) %}
+                                <td class="vtextrrptr" valign="top">{% if val > 0 %}{{ '%d'|format(val|round|int) }}{% endif %}</td>
+                                {% endfor %}
+                                {% if n_cols > 0 %}
+                                <td class="vtextrrptr" valign="top" style="font-weight:bold;">{{ '%d'|format(r.total|round|int) }}</td>
+                                {% endif %}
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="{{ total_cols }}" align="center" style="padding:10px; color:#c00;">No records found.</td></tr>
+                            {% endfor %}
+                            <tr style="background:#f6f6f6; font-weight:bold;">
+                                <td class="vtextlrpt" valign="top" colspan="3" style="font-weight:bold;">Total Bill</td>
+                                {% for ym, _ in it_data.col_labels %}
+                                <td class="vtextrrptr" valign="top" style="font-weight:bold;">{{ '%d'|format((it_data.col_totals.get(ym, 0.0))|round|int) }}</td>
+                                {% endfor %}
+                                {% if n_cols > 0 %}
+                                <td class="vtextrrptr" valign="top" style="font-weight:bold;">{{ '%d'|format(it_data.grand_total|round|int) }}</td>
+                                {% endif %}
+                            </tr>
+                            <tr><td valign="top" colspan="{{ total_cols }}" style="height:46px; border:none;">&nbsp;</td></tr>
+                            <tr>
+                                <td class="vtextrrptr" valign="top" colspan="{{ total_cols }}" style="font-weight:bold; border:none; padding-right:18px;">
+                                    {{ it_data.ddo_name }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</body>
+</html>

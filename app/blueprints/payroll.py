@@ -17,11 +17,20 @@ from app.payroll_live_reports import (
     build_bank_file_excel,
     build_arrear_consolidated_pdf,
     build_arrear_it_pdf,
+    build_arrear_due_drawn_pdf,
     build_gpf_voucher_pdf,
     build_nps_voucher_pdf,
     build_it_deduction_bill_pdf,
     build_lic_voucher_pdf,
     build_five_col_deduction_pdf,
+    build_yearly_salary_statement_pdf,
+    build_yearly_status_ltc_pdf,
+    build_challan_report_excel,
+    build_pay_sheet_live_pdf,
+    build_quarterly_it_statement_pdf,
+    build_ltc_bank_scroll_pdf,
+    build_ltc_bill_form_pdf,
+    build_official_establishment_bill_pdf,
 )
 from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_float, safe_int, safe_str
 from app.utils import get_pagination_range
@@ -2696,46 +2705,17 @@ def salary_bill_print():
     single = safe_str(request.args.get('bill_id'), 30)
     if single and single not in bill_ids:
         bill_ids.append(single)
-    bills, rows = HrmsPayrollModel.get_salary_bill_print_data(bill_ids)
-    if not bills:
+    official_bills = HrmsPayrollModel.get_salary_bill_official_data(bill_ids)
+    if not official_bills:
         flash('Please select at least one Salary Bill to print.', 'danger')
         return redirect(url_for('payroll.salary_bill_creation'))
 
-    first_b = bills[0]
-    bill_nos = ', '.join(b['billno'] for b in bills[:5])
-    headers = ['S.No.', 'Bill No.', 'Emp Code', 'Employee Name', 'Designation', 'PF', 'Basic', 'Earn Gross', 'IT', 'Deductions', 'Net Pay', 'Bank A/C']
-    grid_rows = [
-        [
-            i + 1, r['billno'], r['empcode'], r['empname'], r['designation'], r['pf_type'],
-            f"{float(r['basic'] or 0):.2f}", f"{float(r['gross'] or 0):.2f}", f"{float(r['it_amt'] or 0):.2f}",
-            f"{float(r['deductions'] or 0):.2f}", f"{float(r['net_pay'] or 0):.2f}", r['bankacno']
-        ]
-        for i, r in enumerate(rows)
-    ]
-    tot_basic = sum(float(r['basic'] or 0) for r in rows)
-    tot_gross = sum(float(r['gross'] or 0) for r in rows)
-    tot_it = sum(float(r['it_amt'] or 0) for r in rows)
-    tot_ded = sum(float(r['deductions'] or 0) for r in rows)
-    tot_net = sum(float(r['net_pay'] or 0) for r in rows)
-    totals = ['', '', 'GRAND TOTAL', f'{len(rows)} Emp.', '', '', f'{tot_basic:,.2f}', f'{tot_gross:,.2f}', f'{tot_it:,.2f}', f'{tot_ded:,.2f}', f'{tot_net:,.2f}', '']
-
-    return _export_pdf(
-        'salary_pay_bill.pdf',
-        'UNIVERSITY SALARY PAY BILL',
-        f"Pay for the Month of {first_b['month_name']} {first_b['fk_yearId']} | {first_b['controlling_office']}",
-        {
-            'Bill No(s)': bill_nos,
-            'DDO': first_b['ddo_name'],
-            'Fund Type': first_b['fund_type'],
-            'Budget Scheme': first_b['scheme_name'],
-        },
-        headers,
-        grid_rows,
-        totals_row=totals,
-        landscape_mode=True,
-        amount_in_words_value=tot_net,
-        signature_labels=['Prepared By (Bill Clerk)', 'DDO Signature', 'Pre-Audit / Internal Auditor', 'Comptroller / Accounts Officer'],
-    )
+    pdf_buf = build_official_establishment_bill_pdf(official_bills)
+    resp = make_response(pdf_buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    fname = safe_filename(f"Pay_Bill_{official_bills[0]['billno']}.pdf", default='Pay_Bill.pdf', ext='.pdf')
+    resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+    return resp
 
 
 @payroll_bp.route('/api/recovery_remarks_schemes')
@@ -3395,7 +3375,10 @@ def arrear_bill_creation():
     if request.method == 'POST':
         if action == 'CREATE ARREAR BILLS':
             arr_ids = request.form.getlist('arrear_ids')
-            ok, _, msg = HrmsPayrollModel.create_arrear_bill(arr_ids, filters, session.get('user_id'))
+            try:
+                ok, _, msg = HrmsPayrollModel.create_arrear_bill(arr_ids, filters, session.get('user_id'))
+            except Exception as ex:
+                ok, msg = False, f'Unable to create Arrear Bill: {ex}'
             flash(msg, 'success' if ok else 'danger')
             fetched = True
         elif action == 'DELETE_BILL':
@@ -3442,6 +3425,26 @@ def arrear_bill_creation():
         hrms_tabs=tabs,
         hrms_breadcrumb=bc,
     )
+
+
+@payroll_bp.route('/arrear_bill_print/<bill_id>/<kind>')
+def arrear_bill_print(bill_id, kind):
+    ab = HrmsPayrollModel.get_arrear_bill_official_data(bill_id)
+    if not ab:
+        flash('Arrear bill not found.', 'danger')
+        return redirect(url_for('payroll.arrear_bill_creation'))
+    ku = safe_str(kind, 20).upper()
+    if ku == 'BANK':
+        m_label = str(ab.get('month_name') or '').upper()
+        pdf_buf = build_bank_scroll_pdf(ab['bank_rows'], m_label, ab['year'], is_arrear=True)
+        fname = safe_filename(f"Arrear_BankScroll_{ab['billno']}.pdf", default='Arrear_BankScroll.pdf', ext='.pdf')
+    else:
+        pdf_buf = build_official_establishment_bill_pdf([ab])
+        fname = safe_filename(f"Arrear_Bill_{ab['billno']}.pdf", default='Arrear_Bill.pdf', ext='.pdf')
+    resp = make_response(pdf_buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+    return resp
 
 
 @payroll_bp.route('/old_arrear_process', methods=['GET', 'POST'])
@@ -3874,23 +3877,61 @@ def ltc_print(ltc_bill_id, kind):
     m = det['master']
     ku = safe_str(kind, 20).upper()
     if ku == 'BANK':
-        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Bank Name', 'Account No.', 'Net Payable']
-        rows = [[i + 1, e['empcode'], e['empname'], e['bank_name'], e['account_no'], f"{e['net_pay']:.2f}"] for i, e in enumerate(det['employees'])]
-        title = f"LTC BANK SHEET - {m['billno']}"
+        pdf_buf = build_ltc_bank_scroll_pdf(det)
+        fname = safe_filename(f"LTC_BankReport_{ltc_bill_id}.pdf", default='LTC_BankReport.pdf', ext='.pdf')
+    elif ku == 'BILL':
+        pdf_buf = build_ltc_bill_form_pdf(det)
+        fname = safe_filename(f"LTC_BillReport_{ltc_bill_id}.pdf", default='LTC_BillReport.pdf', ext='.pdf')
     elif ku == 'IT':
-        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Designation', 'IT Deducted']
-        rows = [[i + 1, e['empcode'], e['empname'], e['designation'], f"{e['it_amt']:.2f}"] for i, e in enumerate(det['employees'])]
-        title = f"LTC INCOME TAX SCHEDULE - {m['billno']}"
+        it_rows = [
+            {
+                'empcode': e['empcode'], 'empname': e['empname'],
+                'pf_no': '', 'amount': e['it_amt'], 'ref_no': e.get('panno', ''),
+            }
+            for e in det['employees'] if float(e.get('it_amt') or 0) > 0
+        ] or [
+            {
+                'empcode': e['empcode'], 'empname': e['empname'],
+                'pf_no': '', 'amount': e['it_amt'], 'ref_no': e.get('panno', ''),
+            }
+            for e in det['employees']
+        ]
+        meta = {
+            'month_label': str(m.get('month_name') or '').upper(),
+            'year': str(m.get('fk_yearId') or ''),
+            'controlling_office': m.get('controlling_office') or '',
+            'scheme_label': m.get('scheme_full') or '',
+            'tan_no': m.get('tan_no') or '',
+            'account_bill_id': f"{m.get('billno') or ''}-IT",
+        }
+        pdf_buf = build_it_deduction_bill_pdf(it_rows, meta)
+        fname = safe_filename(f"LTC_IT_{ltc_bill_id}.pdf", default='LTC_IT.pdf', ext='.pdf')
     else:
-        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Basic', 'GP', 'ADA', 'IT', 'Net Payable']
-        rows = [[i + 1, e['empcode'], e['empname'], f"{e['basic']:.2f}", f"{e['gp']:.2f}", f"{e['ada']:.2f}", f"{e['it_amt']:.2f}", f"{e['net_pay']:.2f}"] for i, e in enumerate(det['employees'])]
-        title = f"LTC {ku} BILL - {m['billno']}"
-    return _export_pdf(
-        f"ltc_{ku.lower()}_{ltc_bill_id}.pdf", title,
-        f"Bill Date: {m['bill_date']} | Bank: {m['in_fav_bank']}",
-        {'Bill No.': m['billno'], 'Gross': f"{m['gross_amt']:.2f}", 'Tax': f"{m['tax_amt']:.2f}", 'Net': f"{m['net_amt']:.2f}"},
-        headers, rows,
-    )
+        # 'BUDGET' / 'COVER' / Official 2-Page LTC Bills Report (Page 1 Portrait + Page 2 Landscape)
+        sum_gross = sum(float(e.get('basic') or 0) + float(e.get('gp') or 0) + float(e.get('ada') or 0) for e in det['employees']) or float(m.get('gross_amt') or 0)
+        sum_it = sum(float(e.get('it_amt') or 0) for e in det['employees']) or float(m.get('tax_amt') or 0)
+        sum_net = sum(float(e.get('net_pay') or 0) for e in det['employees']) or float(m.get('net_amt') or 0)
+        bill_obj = {
+            'billno': m.get('billno') or '',
+            'bill_date': m.get('bill_date') or '',
+            'controlling_office': m.get('controlling_office') or '',
+            'ddo_name': m.get('ddo_name') or '',
+            'tan_no': m.get('tan_no') or '',
+            'scheme_full': m.get('scheme_full') or '',
+            'in_fav_bank': m.get('in_fav_bank') or '',
+            'earn_heads': [('Leave Travel Concession (LTC)', sum_gross)],
+            'ded_heads': [('Income Tax', sum_it)],
+            'total_earn': sum_gross,
+            'total_ded': sum_it,
+            'net_pay': sum_net,
+        }
+        pdf_buf = build_official_establishment_bill_pdf([bill_obj])
+        fname = safe_filename(f"LTC_Bills_Report_{ltc_bill_id}.pdf", default='LTC_Bills_Report.pdf', ext='.pdf')
+
+    resp = make_response(pdf_buf.getvalue())
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'inline; filename="{fname}"'
+    return resp
 
 
 @payroll_bp.route('/api/leave_encash_emp_info')
@@ -5007,104 +5048,60 @@ def salary_register():
             resp.headers['Content-Disposition'] = 'inline; filename="SAL_SalarySlip_New.pdf"'
             return resp
 
-        # 2. Pay Sheet Excel -> Multi-head Excel export
+        # 2. Pay Sheet Excel -> Multi-head Excel export matching live Monthly Salary Register heads
         if rt == 'Pay Sheet Excel' or exp == 'excel':
             e_cols, d_cols, hmap = HrmsPayrollModel.get_pay_sheet_detailed_matrix(rows)
-            headers = ['S.No.', 'Emp Code', 'Employee Name', 'Designation', 'Department', 'Scheme']
-            headers += [n for _, n in e_cols] + ['Gross']
-            headers += ['IT'] + [n for _, n in d_cols] + ['Loan Ded', 'Ins Ded', 'Total Ded', 'Net Pay', 'Bank A/C']
+            headers = ['S.No.', 'ECR / Page No.', 'Emp. No.', 'Emp. Name', 'Designation', 'Scheme']
+            headers += [n for _, n in e_cols] + ['TOTAL EARNING']
+            headers += [n for _, n in d_cols] + ['TOTAL DEDUCT', 'NETPAY', 'Bank A/C']
             xrows = []
             for i, r in enumerate(rows):
                 hm = hmap.get(r['id'], {})
-                xr = [i + 1, r['empcode'], r['empname'], r['designation'], r['department'], r['scheme_label']]
-                xr += [f"{hm.get(hid, 0.0):.2f}" for hid, _ in e_cols] + [f"{r['gross']:.2f}"]
-                xr += [f"{r['it_amt']:.2f}"] + [f"{hm.get(hid, 0.0):.2f}" for hid, _ in d_cols]
-                xr += [f"{r['loan_ded']:.2f}", f"{r['ins_ded']:.2f}", f"{r['deductions']:.2f}", f"{r['net_pay']:.2f}", r['bankacno']]
+                ecr_disp = f"{r.get('ecrno', '')}/{r.get('ecrpageno', '')}".strip()
+                if ecr_disp == '/':
+                    ecr_disp = ''
+                xr = [i + 1, ecr_disp, r['empcode'], r['empname'], r['designation'], r['scheme_label']]
+                xr += [int(round(hm.get(hid, 0.0))) if hm.get(hid, 0.0) else '' for hid, _ in e_cols] + [int(round(r['gross']))]
+                xr += [int(round(hm.get(hid, 0.0))) if hm.get(hid, 0.0) else '' for hid, _ in d_cols]
+                xr += [int(round(r['deductions'])), int(round(r['net_pay'])), r['bankacno']]
                 xrows.append(xr)
             return _export_excel(f"MonthlySalaryBillExport_{m_label}_{filters['year']}.xlsx", headers, xrows)
 
-        # 3. Pay Bill (Live HTML Monthly Salary Register: SAL_SalaryRegister_View_SchemeWise.aspx)
+        # 3. Pay Bill (Live HTML Monthly Salary Register: SAL_SalaryRegister_View.aspx)
         if rt == 'Pay Bill' and exp != 'pdf':
             e_cols, d_cols, hmap = HrmsPayrollModel.get_pay_sheet_detailed_matrix(rows)
-            from app.report_engine import _number_to_words
-            tot_gross = sum(r['gross'] for r in rows)
-            tot_ded = sum(r['deductions'] for r in rows)
-            tot_net = sum(r['net_pay'] for r in rows)
-            tot_it = sum(r['it_amt'] for r in rows)
-            tot_loan = sum(r['loan_ded'] for r in rows)
-            tot_ins = sum(r['ins_ded'] for r in rows)
-            col_totals_e = {hid: sum(hmap.get(r['id'], {}).get(hid, 0.0) for r in rows) for hid, _ in e_cols}
-            col_totals_d = {hid: sum(hmap.get(r['id'], {}).get(hid, 0.0) for r in rows) for hid, _ in d_cols}
+            scheme_map = {}
+            for r in rows:
+                scheme_map.setdefault(r.get('scheme_label') or 'Unmapped Scheme', []).append(r)
+            scheme_groups = list(scheme_map.items()) or [('', [])]
             return render_template(
                 'payroll/salary_register_paybill_live.html',
                 month_label=m_label,
+                month_title=m_label.title(),
                 year=filters['year'],
+                today_str=datetime.now().strftime('%d/%m/%Y'),
                 salary_type=filters['salary_type'],
                 rows=rows,
+                scheme_groups=scheme_groups,
                 e_cols=e_cols,
                 d_cols=d_cols,
                 hmap=hmap,
-                col_totals_e=col_totals_e,
-                col_totals_d=col_totals_d,
-                tot_gross=tot_gross,
-                tot_ded=tot_ded,
-                tot_net=tot_net,
-                tot_it=tot_it,
-                tot_loan=tot_loan,
-                tot_ins=tot_ins,
-                net_words=_number_to_words(tot_net),
                 rows_per_page=safe_int(filters['rows_per_page'], 30),
                 filters=filters,
             )
 
-        # 4. Pay Sheet / Pay Sheet SchemeWise / Pay Bill PDF -> Crystal Reports Landscape US Legal PDF
-        headers = ['S.No.', 'Emp Code', 'Employee Name', 'Designation', 'Department', 'Basic', 'Gross', 'IT', 'Loan', 'Ins.', 'Total Ded', 'Net Pay', 'Bank A/C']
-        pdf_rows = []
-        tot_b = tot_g = tot_it = tot_l = tot_i = tot_d = tot_n = 0.0
-        if rt == 'Pay Sheet SchemeWise':
-            grouped = {}
-            for r in rows:
-                grouped.setdefault(r['scheme_label'], []).append(r)
-            sno = 1
-            for sch, grp in grouped.items():
-                pdf_rows.append({'__group__': f'Scheme : {sch}'})
-                sb = sg = sit = sl = si = sd = sn = 0.0
-                for r in grp:
-                    pdf_rows.append([
-                        sno, r['empcode'], r['empname'], r['designation'], r['department'],
-                        f"{r['basic']:.2f}", f"{r['gross']:.2f}", f"{r['it_amt']:.2f}",
-                        f"{r['loan_ded']:.2f}", f"{r['ins_ded']:.2f}", f"{r['deductions']:.2f}",
-                        f"{r['net_pay']:.2f}", r['bankacno'],
-                    ])
-                    sno += 1
-                    sb += r['basic']; sg += r['gross']; sit += r['it_amt']; sl += r['loan_ded']
-                    si += r['ins_ded']; sd += r['deductions']; sn += r['net_pay']
-                pdf_rows.append({'__subtotal__': [
-                    '', '', 'Scheme Total', '', f'{len(grp)} Emp.',
-                    f'{sb:.2f}', f'{sg:.2f}', f'{sit:.2f}', f'{sl:.2f}', f'{si:.2f}', f'{sd:.2f}', f'{sn:.2f}', '',
-                ]})
-                tot_b += sb; tot_g += sg; tot_it += sit; tot_l += sl; tot_i += si; tot_d += sd; tot_n += sn
-        else:
-            for i, r in enumerate(rows):
-                pdf_rows.append([
-                    i + 1, r['empcode'], r['empname'], r['designation'], r['department'],
-                    f"{r['basic']:.2f}", f"{r['gross']:.2f}", f"{r['it_amt']:.2f}",
-                    f"{r['loan_ded']:.2f}", f"{r['ins_ded']:.2f}", f"{r['deductions']:.2f}",
-                    f"{r['net_pay']:.2f}", r['bankacno'],
-                ])
-                tot_b += r['basic']; tot_g += r['gross']; tot_it += r['it_amt']; tot_l += r['loan_ded']
-                tot_i += r['ins_ded']; tot_d += r['deductions']; tot_n += r['net_pay']
-
-        totals = ['', '', 'GRAND TOTAL', '', f'{len(rows)} Emp.',
-                  f'{tot_b:.2f}', f'{tot_g:.2f}', f'{tot_it:.2f}', f'{tot_l:.2f}', f'{tot_i:.2f}', f'{tot_d:.2f}', f'{tot_n:.2f}', '']
-        return _export_pdf(
-            f"pay_sheet_{m_label}_{filters['year']}.pdf",
-            f"{rt.upper()} FOR THE MONTH OF {m_label} - {filters['year']}",
-            f"Salary Type: {filters['salary_type']} | Salary No.: {filters['salary_no']}",
-            {'Month/Year': f"{m_label} {filters['year']}", 'Report Type': rt},
-            headers, pdf_rows, totals_row=totals, landscape_mode=True,
-            amount_in_words_value=tot_n,
-        )
+        # 4. Pay Sheet / Pay Sheet SchemeWise / Pay Bill PDF -> Exact Live Dynamic-Head A3 Landscape PDF
+        e_cols, d_cols, hmap = HrmsPayrollModel.get_pay_sheet_detailed_matrix(rows)
+        ps_meta = {
+            'month_label': m_label,
+            'year': filters['year'],
+            'bill_no': rows[0].get('bill_no', '0') if rows else '0',
+        }
+        pdf_buf = build_pay_sheet_live_pdf(rows, e_cols, d_cols, hmap, ps_meta)
+        resp = make_response(pdf_buf.getvalue())
+        resp.headers['Content-Type'] = 'application/pdf'
+        resp.headers['Content-Disposition'] = f'inline; filename="Monthly_Salary_Register_{m_label}_{filters["year"]}.pdf"'
+        return resp
 
     lookups = HrmsPayrollModel.get_lookups()
     lookups['ddos_filtered'] = HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else lookups['ddos']
@@ -5341,6 +5338,14 @@ def report_month_year_register():
 
     exp = (request.args.get('export') or '').lower()
     if exp == 'html':
+        if filters['report_type'] == '1':
+            it_data = HrmsPayrollModel.get_quarterly_it_statement_data(filters)
+            return render_template(
+                'payroll/quarterly_it_statement_live.html',
+                it_data=it_data,
+                pdf_url=url_for('payroll.report_month_year_register', run=1, export='pdf', **filters),
+                back_url=url_for('payroll.report_month_year_register', **filters),
+            )
         ydata = HrmsPayrollModel.get_yearly_salary_register_html_data(filters)
         return render_template(
             'payroll/yearly_salary_register_live.html',
@@ -5350,26 +5355,26 @@ def report_month_year_register():
     if exp == 'excel':
         return _export_excel(f"month_year_{rt_label.lower().replace(' ', '_')}.xlsx", headers, grid_rows)
     if exp == 'pdf':
-        pdf_rows = grid_rows
         if filters['report_type'] == '2':
-            pdf_rows = []
-            grouped = {}
-            for r in rows:
-                grouped.setdefault((r['empcode'], r['empname']), []).append(r)
-            sno = 1
-            for (ec, en), grp in grouped.items():
-                pdf_rows.append({'__group__': f'Employee : {ec} - {en}'})
-                sb = sg = sit = sd = sn = 0.0
-                for r in grp:
-                    pdf_rows.append([sno, r['empcode'], r['empname'], r['department'], f"{r['fk_monthId']}/{r['fk_yearId']}", f"{r['basic']:.2f}", f"{r['gross']:.2f}", f"{r['it_amt']:.2f}", f"{r['deductions']:.2f}", f"{r['net_pay']:.2f}"])
-                    sno += 1; sb += r['basic']; sg += r['gross']; sit += r['it_amt']; sd += r['deductions']; sn += r['net_pay']
-                pdf_rows.append({'__subtotal__': ['', '', 'Employee Total', '', f'{len(grp)} Months', f'{sb:.2f}', f'{sg:.2f}', f'{sit:.2f}', f'{sd:.2f}', f'{sn:.2f}']})
+            stmt_data = HrmsPayrollModel.get_yearly_salary_statement_data(filters)
+            pdf_buf = build_yearly_salary_statement_pdf(stmt_data)
+            resp = make_response(pdf_buf.getvalue())
+            resp.headers['Content-Type'] = 'application/pdf'
+            resp.headers['Content-Disposition'] = f'inline; filename="Salary_Register_Arrear_Wise_{stmt_data["year_label"]}.pdf"'
+            return resp
+        if filters['report_type'] == '1':
+            it_data = HrmsPayrollModel.get_quarterly_it_statement_data(filters)
+            pdf_buf = build_quarterly_it_statement_pdf(it_data)
+            resp = make_response(pdf_buf.getvalue())
+            resp.headers['Content-Type'] = 'application/pdf'
+            resp.headers['Content-Disposition'] = 'inline; filename="Quarterly_IT_Statement.pdf"'
+            return resp
         return _export_pdf(
             f"month_year_{rt_label.lower().replace(' ', '_')}.pdf",
             f"MONTH / YEAR WISE — {rt_label.upper()}",
             f"Period: {filters['from_month']}/{filters['from_year']} to {filters['to_month']}/{filters['to_year']}",
             {'Report Type': rt_label, 'Period': f"{filters['from_month']}/{filters['from_year']} - {filters['to_month']}/{filters['to_year']}", 'PF Type': filters['pf_type'] or 'All'},
-            headers, pdf_rows, totals_row=totals, landscape_mode=True, amount_in_words_value=words_val,
+            headers, grid_rows, totals_row=totals, landscape_mode=True, amount_in_words_value=words_val,
         )
 
     page = max(1, safe_int(request.args.get('page'), 1))
@@ -5573,9 +5578,24 @@ def report_arrear():
         words_val = tot_net
 
     exp = (request.args.get('export') or '').lower()
+    if exp == 'html':
+        dd_data = HrmsPayrollModel.get_arrear_due_drawn_monthwise_data(filters)
+        return render_template(
+            'payroll/arrear_due_drawn_live.html',
+            data=dd_data,
+            pdf_url=url_for('payroll.report_arrear', run=1, export='pdf', **filters),
+            back_url=url_for('payroll.report_arrear', **filters),
+        )
     if exp == 'excel':
         return _export_excel(f"arrear_{rt_label.lower().replace(' ', '_')}_{m_label}_{filters['year']}.xlsx", headers, grid_rows + [totals])
     if exp == 'pdf':
+        if filters['report_type'] == '6':
+            dd_data = HrmsPayrollModel.get_arrear_due_drawn_monthwise_data(filters)
+            pdf_buf = build_arrear_due_drawn_pdf(dd_data)
+            resp = make_response(pdf_buf.getvalue())
+            resp.headers['Content-Type'] = 'application/pdf'
+            resp.headers['Content-Disposition'] = f'inline; filename="Difference_Statement_Arrear_{m_label}_{filters["year"]}.pdf"'
+            return resp
         drows, ameta, _, _ = HrmsPayrollModel.get_arrear_detailed_report_data(filters)
         if filters['report_type'] == '10':
             pdf_buf = build_arrear_consolidated_pdf(drows, ameta)
@@ -5763,6 +5783,12 @@ def report_yearly_status():
     if exp == 'excel':
         return _export_excel(f"yearly_status_{rt_label.lower().replace(' ', '_')}.xlsx", cols, grid_rows + [totals_row])
     if exp == 'pdf':
+        if filters['report_type'] == '0':
+            pdf_buf = build_yearly_status_ltc_pdf(grid_rows, filters['from_month'], filters['from_year'], filters['to_month'], filters['to_year'])
+            resp = make_response(pdf_buf.getvalue())
+            resp.headers['Content-Type'] = 'application/pdf'
+            resp.headers['Content-Disposition'] = f'inline; filename="LTC_Report_{filters["from_year"]}_{filters["to_year"]}.pdf"'
+            return resp
         return _export_pdf(
             f"yearly_status_{rt_label.lower().replace(' ', '_')}.pdf",
             f"YEARLY STATUS REPORT — {rt_label.upper()}",
@@ -6230,6 +6256,15 @@ def report_challan_master():
 
     exp = (request.args.get('export') or '').lower()
     if exp == 'excel':
+        if filters['report_type'] == '1':
+            crows = HrmsPayrollModel.get_challan_excel_rows(q_filters)
+            xbuf = build_challan_report_excel(crows)
+            return send_file(
+                xbuf,
+                as_attachment=True,
+                download_name='ChallanReport.xlsx',
+                mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            )
         return _export_excel(f"challan_report_{rt_label.lower().replace(' ', '_')}.xlsx", cols, grid_rows + [totals_row])
     if exp == 'pdf':
         return _export_pdf(

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Difference Statement ({{ data.arrear_reason }})</title>
+    <style>
+        body { background-color: #FFFFFF; margin: 12px; font-family: Arial, Verdana, Helvetica, sans-serif; color: #000000; }
+        .no-print { margin-bottom: 10px; padding: 6px 10px; background: #f2f5f8; border: 1px solid #c5d4e2; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+        .btn-rpt { background: #2d5a27; border: 1px solid #1e3f1a; color: #fff; font-family: Verdana, Arial, sans-serif; font-size: 11px; font-weight: bold; padding: 5px 12px; border-radius: 4px; cursor: pointer; text-decoration: none; }
+        .vtexthrpt { font-family: Verdana, Arial, sans-serif; font-size: 15px; font-weight: bold; color: #000000; text-align: center; padding: 3px; }
+        .dd-table { width: 100%; border-collapse: collapse; border: 2px solid #000000; margin-bottom: 14px; }
+        .dd-table td { font-size: 11.5px; padding: 3px 4px; border-right: 2px solid #000000; border-bottom: 1px solid #000000; text-align: center; white-space: nowrap; }
+        .dd-table td.vtextbrpt { font-weight: bold; background-color: #DCDCDC; color: #000000; font-size: 11.5px; }
+        .dd-table td.emp-cell { text-align: left; white-space: normal; }
+        .dd-table tr.tot-row td { font-weight: bold; background-color: #f4f4f4; border-top: 1.5px solid #000000; }
+        @media print {
+            .no-print { display: none !important; }
+            body { margin: 4mm; }
+            @page { size: A3 landscape; margin: 6mm; }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <span style="margin-right:auto; font-size:12px; font-weight:bold; color:#333;">Difference Statement — {{ data.arrear_reason }} ({{ data.employees|length }} Employee(s))</span>
+        <button type="button" class="btn-rpt" onclick="window.print();">PRINT</button>
+        <a class="btn-rpt" href="{{ pdf_url }}">EXPORT PDF</a>
+        <a class="btn-rpt" href="{{ back_url }}">BACK</a>
+    </div>
+
+    <div id="printtablediv" style="width:100%; background-color:#fff;">
+        <table border="0" cellpadding="4" cellspacing="0" style="width:100%; border-collapse:collapse;">
+            <tbody>
+                <tr>
+                    <td rowspan="2" width="90" align="center" valign="middle">
+                        <img alt="CCS HAU" height="65" width="65" src="{{ url_for('static', filename='images/logo.png') }}">
+                    </td>
+                    <td class="vtexthrpt"><u>CHAUDHARY CHARAN SINGH HARYANA AGRICULTURAL UNIVERSITY, HISAR</u></td>
+                    <td width="90"></td>
+                </tr>
+                <tr>
+                    <td class="vtexthrpt"><u>Difference Statement ({{ data.arrear_reason }})</u></td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <table border="0" cellpadding="3" cellspacing="0" style="width:100%; border-collapse:collapse; margin:4px 0 8px;">
+            <tbody>
+                <tr>
+                    <td align="left" style="font-weight:bold; font-size:12px;">Controlling Office : {{ data.controlling_office }}</td>
+                    <td align="right" style="font-weight:bold; font-size:12px;">Scheme : {{ data.scheme_label }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        {% if data.employees %}
+        {% for emp in data.employees %}
+        <table border="0" cellpadding="2" cellspacing="0" style="width:100%; border-collapse:collapse; margin:6px 0 4px;">
+            <tbody>
+                <tr><td style="font-weight:bold; font-size:12px;">Name of Employee : {{ emp.empcode }} {{ emp.empname }}</td></tr>
+                <tr><td style="font-weight:bold; font-size:12px;">Designation :{{ emp.designation }}</td></tr>
+            </tbody>
+        </table>
+
+        <table class="dd-table" cellpadding="0" cellspacing="0">
+            <tbody>
+                <tr>
+                    <td class="vtextbrpt">Employee Name</td>
+                    <td class="vtextbrpt">MONTHS</td>
+                    <td class="vtextbrpt" colspan="3">TO BE PAID</td>
+                    <td class="vtextbrpt" colspan="3">ALREADY PAID</td>
+                    <td class="vtextbrpt" colspan="4">DIFFERENCE</td>
+                    <td class="vtextbrpt" colspan="3">TO BE DEDUCTED</td>
+                    <td class="vtextbrpt" colspan="3">ALREADY DeDUCTED</td>
+                    <td class="vtextbrpt" colspan="3">DIFFERENCE</td>
+                    <td class="vtextbrpt">Income Tax</td>
+                    <td class="vtextbrpt">Recovery</td>
+                    <td class="vtextbrpt">Total Deductions</td>
+                    <td class="vtextbrpt">Net Pay</td>
+                </tr>
+                <tr>
+                    <td class="vtextbrpt"></td>
+                    <td class="vtextbrpt"></td>
+                    <td class="vtextbrpt">Pay</td>
+                    <td class="vtextbrpt">ADA</td>
+                    <td class="vtextbrpt">Total</td>
+                    <td class="vtextbrpt">Pay</td>
+                    <td class="vtextbrpt">ADA</td>
+                    <td class="vtextbrpt">Total</td>
+                    <td class="vtextbrpt">Pay</td>
+                    <td class="vtextbrpt">ADA</td>
+                    <td class="vtextbrpt">Recovery</td>
+                    <td class="vtextbrpt">Total</td>
+                    <td class="vtextbrpt">GPF</td>
+                    <td class="vtextbrpt">CPF</td>
+                    <td class="vtextbrpt">NPS</td>
+                    <td class="vtextbrpt">GPF</td>
+                    <td class="vtextbrpt">CPF</td>
+                    <td class="vtextbrpt">NPS</td>
+                    <td class="vtextbrpt">GPF</td>
+                    <td class="vtextbrpt">CPF</td>
+                    <td class="vtextbrpt">NPS</td>
+                    <td class="vtextbrpt"></td>
+                    <td class="vtextbrpt"></td>
+                    <td class="vtextbrpt"></td>
+                    <td class="vtextbrpt"></td>
+                </tr>
+                {% for mr in emp.rows %}
+                <tr>
+                    <td class="emp-cell">{{ mr.empname }}</td>
+                    <td>{{ mr.month_label }}</td>
+                    {% for v in mr.vals %}
+                    <td>{{ '%d'|format(v|round|int) }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+                <tr class="tot-row">
+                    <td colspan="2">Total</td>
+                    {% for v in emp.totals %}
+                    <td>{{ '%d'|format(v|round|int) }}</td>
+                    {% endfor %}
+                </tr>
+                {% if loop.last %}
+                <tr class="tot-row">
+                    <td colspan="2">Grand Total</td>
+                    {% for v in data.grand_totals %}
+                    <td>{{ '%d'|format(v|round|int) }}</td>
+                    {% endfor %}
+                </tr>
+                {% endif %}
+            </tbody>
+        </table>
+        {% endfor %}
+        {% else %}
+        <p style="font-size:13px; font-weight:bold; color:#c00; padding:12px;">No arrear month-wise records found for the selected filters.</p>
+        {% endif %}
+
+        <div class="no-print" style="justify-content:center; margin-top:12px; background:none; border:none;">
+            <button type="button" class="btn-rpt" onclick="window.print();">PRINT</button>
+        </div>
+    </div>
+</body>
+</html>
