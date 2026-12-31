@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #0f766e;">
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;">
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <label class="vtext" style="margin:0;">Session:</label>
+                <select name="session_id" class="dropdown w-150" onchange="this.form.submit()">
+                    {% for s in sessions %}
+                    <option value="{{ s.id }}" {% if s.id == session_id %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <label class="vtext" style="margin:0;">Semester:</label>
+                <select name="parity" class="dropdown w-150" onchange="this.form.submit()">
+                    <option value="ALL" {% if parity == 'ALL' %}selected{% endif %}>All Semesters</option>
+                    <option value="ODD" {% if parity == 'ODD' %}selected{% endif %}>Odd Semesters</option>
+                    <option value="EVEN" {% if parity == 'EVEN' %}selected{% endif %}>Even Semesters</option>
+                </select>
+
+                <label class="vtext" style="margin:0;">College:</label>
+                <select name="college_id" class="dropdown w-200" onchange="this.form.submit()">
+                    <option value="0">-- All Eligible Colleges --</option>
+                    {% for col in colleges %}
+                    <option value="{{ col.id }}" {% if col.id == college_filter %}selected{% endif %}>{{ col.name }}</option>
+                    {% endfor %}
+                </select>
+
+                {% if desk_profile.is_admin and all_depts %}
+                <label class="vtext" style="margin:0;">Dept (Admin):</label>
+                <select name="dept_id" class="dropdown w-200" onchange="this.form.submit()">
+                    <option value="">-- All Departments --</option>
+                    {% for d in all_depts %}
+                    <option value="{{ d.id }}" {% if d.id == dept_filter %}selected{% endif %}>{{ d.name }}</option>
+                    {% endfor %}
+                </select>
+                {% endif %}
+            </div>
+
+            <div style="display:flex; gap:8px; align-items:center;">
+                <a href="{{ url_for('smart_desk.hod_cockpit_excel', session_id=session_id, parity=parity, college_id=college_filter, dept_id=dept_filter) }}"
+                   data-no-loader="1" class="sd-btn sd-btn-green">
+                    <i class="fas fa-file-excel"></i> Export Excel
+                </a>
+                <a href="{{ url_for('smart_desk.hod_clone_session', target_session_id=session_id, parity=(parity if parity != 'ALL' else 'ODD')) }}"
+                   class="sd-btn sd-btn-blue">
+                    <i class="fas fa-clone"></i> Clone Prev. Session
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <div class="sd-kpi-row">
+        <div class="sd-kpi">
+            <div class="sd-kpi-val">{{ kpis.total_offered }}</div>
+            <div class="sd-kpi-lbl">Offered Course Slots</div>
+        </div>
+        <div class="sd-kpi" style="border-left-color:{{ '#dc2626' if kpis.missing_teacher > 0 else '#16a34a' }};">
+            <div class="sd-kpi-val">{{ kpis.teacher_assigned }} / {{ kpis.total_offered }}</div>
+            <div class="sd-kpi-lbl">Teacher Assigned ({{ kpis.missing_teacher }} missing)</div>
+        </div>
+        <div class="sd-kpi" style="border-left-color:#0f766e;">
+            <div class="sd-kpi-val">{{ kpis.att_logged }}</div>
+            <div class="sd-kpi-lbl">Attendance Logged</div>
+        </div>
+        <div class="sd-kpi" style="border-left-color:#1d4ed8;">
+            <div class="sd-kpi-val">{{ kpis.marks_locked }}</div>
+            <div class="sd-kpi-lbl">Teacher Marks Locked</div>
+        </div>
+        <div class="sd-kpi" style="border-left-color:#d97706;">
+            <div class="sd-kpi-val">{{ kpis.pending_hod }}</div>
+            <div class="sd-kpi-lbl">Pending HOD Approval</div>
+        </div>
+        <div class="sd-kpi" style="border-left-color:#15803d;">
+            <div class="sd-kpi-val">{{ kpis.hod_approved }} / {{ kpis.final_approved }}</div>
+            <div class="sd-kpi-lbl">HOD / Final Approved</div>
+        </div>
+    </div>
+
+    <div class="sd-card">
+        <div class="sd-filter-bar">
+            <span style="font-size:11px; font-weight:700; color:#475569;">Quick Filter:</span>
+            <button type="button" class="sd-fchip active" onclick="filterCockpit('all', this)">All ({{ rows|length }})</button>
+            <button type="button" class="sd-fchip" onclick="filterCockpit('with_students', this)">With Enrolled Students ({{ kpis.with_students }})</button>
+            <button type="button" class="sd-fchip" onclick="filterCockpit('missing_teacher', this)">Missing Teacher ({{ kpis.missing_teacher }})</button>
+            <button type="button" class="sd-fchip" onclick="filterCockpit('zero_att', this)">0 Attendance</button>
+            <button type="button" class="sd-fchip" onclick="filterCockpit('marks_pending', this)">Marks Not Submitted</button>
+            <button type="button" class="sd-fchip" onclick="filterCockpit('pending_hod', this)">Pending HOD Approval ({{ kpis.pending_hod }})</button>
+            <button type="button" class="sd-fchip" onclick="filterCockpit('fully_approved', this)">Approved</button>
+            <input type="text" id="ckSearch" class="textbox w-250" style="margin-left:auto;" placeholder="Search course, teacher, college..." oninput="applyCockpitSearch()">
+        </div>
+
+        <div style="overflow-x:auto; max-height:64vh; border:1px solid #cbd5e1; border-radius:6px;">
+            <table class="table-grid-view" style="width:100%; margin:0;">
+                <thead style="position:sticky; top:0; z-index:3;">
+                    <tr class="header-style">
+                        <th style="width:4%; text-align:center;">S.No.</th>
+                        <th style="width:20%;">Course</th>
+                        <th style="width:18%;">College / Degree / Sem</th>
+                        <th style="width:15%;">Teacher(s)</th>
+                        <th style="width:7%; text-align:center;">Students</th>
+                        <th style="width:7%; text-align:center;">Att. Lec.</th>
+                        <th style="width:18%; text-align:center;">Marks Pipeline (Ent &rarr; Lck &rarr; HOD &rarr; PGS/COE)</th>
+                        <th style="width:11%; text-align:center;">Status / Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="ck-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-stage="{{ r.stage_tag }}"
+                        data-att="{{ r.att_lectures or 0 }}"
+                        data-stu="{{ r.student_count or 0 }}"
+                        data-search="{{ (r.coursecode ~ ' ' ~ r.coursename ~ ' ' ~ r.collegename ~ ' ' ~ r.degreename ~ ' ' ~ (r.teachers or ''))|lower }}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>
+                            <b>{{ r.coursecode }}</b> ({{ r.crhr_theory }}+{{ r.crhr_practical }})
+                            <div style="font-size:10.5px; color:#475569;">{{ r.coursename }}</div>
+                        </td>
+                        <td>
+                            <div style="font-size:11px; font-weight:600;">{{ r.collegename }}</div>
+                            <span class="sd-pill {% if r.is_pg %}sd-pill-purple{% else %}sd-pill-slate{% endif %}">{{ r.degreename }}</span>
+                            <span class="sd-pill">Sem {{ r.semester_roman }}</span>
+                        </td>
+                        <td style="font-size:11px;">
+                            {% if r.teachers %}
+                            <span style="color:#0f172a; font-weight:600;">{{ r.teachers }}</span>
+                            {% else %}
+                            <span class="sd-pill sd-pill-red">Unassigned</span>
+                            {% endif %}
+                        </td>
+                        <td align="center"><b>{{ r.student_count }}</b></td>
+                        <td align="center">
+                            <span class="sd-pill {% if r.att_lectures > 0 %}sd-pill-green{% else %}sd-pill-slate{% endif %}">{{ r.att_lectures }}</span>
+                        </td>
+                        <td align="center" style="font-size:10.5px; white-space:nowrap;">
+                            <span class="sd-pill {% if r.marks_entered > 0 %}sd-pill-amber{% else %}sd-pill-slate{% endif %}" title="Marks Entered">E:{{ r.marks_entered }}</span>
+                            <span class="sd-pill {% if r.marks_locked > 0 %}sd-pill-green{% else %}sd-pill-slate{% endif %}" title="Teacher Locked">L:{{ r.marks_locked }}</span>
+                            <span class="sd-pill {% if r.marks_hod > 0 %}sd-pill-green{% else %}sd-pill-slate{% endif %}" title="HOD Approved">H:{{ r.marks_hod }}</span>
+                            <span class="sd-pill {% if (r.marks_dpgs > 0 or r.marks_coe > 0) %}sd-pill-purple{% else %}sd-pill-slate{% endif %}" title="Dean PGS / COE Approved">F:{{ r.marks_dpgs if r.is_pg else r.marks_coe }}</span>
+                        </td>
+                        <td align="center">
+                            <div><span class="sd-pill {{ r.stage_cls }}">{{ r.stage_label }}</span></div>
+                            <div style="margin-top:4px; display:flex; gap:4px; justify-content:center;">
+                                {% if not r.has_teacher and desk_profile.is_hod %}
+                                <a href="{{ url_for('smart_desk.hod_teacher_assign', session_id=session_id, course_id=r.course_id) }}"
+                                   class="sd-btn sd-btn-teal" style="padding:2px 7px; font-size:10px;">Assign &rarr;</a>
+                                {% elif r.stage_tag == 'pending_hod' and desk_profile.can_marks_approve %}
+                                <a href="{{ url_for('smart_desk.batch_marks_approval', stage='hod', session_id=session_id, college_id=r.college_id) }}"
+                                   class="sd-btn sd-btn-blue" style="padding:2px 7px; font-size:10px;">Approve &rarr;</a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:24px; color:#64748b;">No offered courses found for this session and filter.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+var _ckMode = 'all';
+function filterCockpit(mode, btn) {
+    _ckMode = mode;
+    document.querySelectorAll('.sd-fchip').forEach(function(b) { b.classList.remove('active'); });
+    if (btn) btn.classList.add('active');
+    applyCockpitSearch();
+}
+function applyCockpitSearch() {
+    var q = (document.getElementById('ckSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('tr.ck-row').forEach(function(tr) {
+        var st = tr.dataset.stage || '';
+        var att = parseInt(tr.dataset.att || '0', 10);
+        var stu = parseInt(tr.dataset.stu || '0', 10);
+        var ok = true;
+        if (_ckMode === 'with_students') ok = (stu > 0);
+        else if (_ckMode === 'missing_teacher') ok = (st === 'missing_teacher');
+        else if (_ckMode === 'zero_att') ok = (stu > 0 && att === 0);
+        else if (_ckMode === 'marks_pending') ok = (st === 'marks_pending' || st === 'marks_draft');
+        else if (_ckMode === 'pending_hod') ok = (st === 'pending_hod');
+        else if (_ckMode === 'fully_approved') ok = (st === 'hod_approved' || st === 'fully_approved');
+        if (ok && q) ok = (tr.dataset.search || '').includes(q);
+        tr.style.display = ok ? '' : 'none';
+    });
+}
+</script>
+{% endblock %}

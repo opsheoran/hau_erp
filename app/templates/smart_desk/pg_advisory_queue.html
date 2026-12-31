@@ -1,0 +1,460 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #6b21a8;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+                <div style="font-size:14.5px; font-weight:700; color:#0f172a;">
+                    <i class="fas fa-user-graduate me-1" style="color:#6b21a8;"></i>
+                    Major Advisor &amp; PG Advisory / Course Plan (PPW) Smart Queue
+                </div>
+                <div style="font-size:11px; color:#475569; margin-top:2px;">
+                    Consolidated 1-click queue for Advisory Committees (HOD &rarr; Dean &rarr; Dean PGS), Course Plans (PPW), Add/Withdrawal, I-Grade, and Registration Clearance &mdash; updates classic tables identically.
+                </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                {% for tk, tlbl in avail_tabs %}
+                <a href="{{ url_for('smart_desk.pg_advisory_queue', session_id=session_id, subtab=tk, adv_level=adv_level, reg_stage=reg_stage, status=status_filter) }}"
+                   class="sd-btn {% if subtab == tk %}sd-btn-green{% else %}sd-btn-outline{% endif %}">
+                    {{ tlbl }}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding-top:8px; border-top:1px solid #e2e8f0;">
+            <input type="hidden" name="subtab" value="{{ subtab }}">
+            <label class="vtext" style="margin:0;">Session:</label>
+            <select name="session_id" class="dropdown w-150" onchange="this.form.submit()">
+                {% for s in sessions %}
+                <option value="{{ s.id }}" {% if s.id == session_id %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            {% if subtab == 'advisory' and adv_levels|length > 1 %}
+            <label class="vtext" style="margin:0;">Approval Stage:</label>
+            <select name="adv_level" class="dropdown w-200" onchange="this.form.submit()">
+                {% for lk, ll in adv_levels %}
+                <option value="{{ lk }}" {% if adv_level == lk %}selected{% endif %}>{{ ll }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+
+            {% if subtab == 'reg' and reg_stages|length > 1 %}
+            <label class="vtext" style="margin:0;">Clearance Role:</label>
+            <select name="reg_stage" class="dropdown w-200" onchange="this.form.submit()">
+                {% for rk, rl in reg_stages %}
+                <option value="{{ rk }}" {% if reg_stage == rk %}selected{% endif %}>{{ rl }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+
+            <label class="vtext" style="margin:0;">Status:</label>
+            <select name="status" class="dropdown w-150" onchange="this.form.submit()">
+                <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending Only</option>
+                <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>Processed / Approved</option>
+            </select>
+
+            <input type="text" id="pgSearch" class="textbox w-250" style="margin-left:auto;" placeholder="Search student, admission no., advisor..." oninput="filterPgRows()">
+        </form>
+    </div>
+
+    {# ===================== TAB 1: ADVISORY COMMITTEE ===================== #}
+    {% if subtab == 'advisory' %}
+    <div class="sd-card">
+        <form method="POST" id="pgForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="kind" value="advisory">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="adv_level" value="{{ adv_level }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="action" id="pgAction" value="APPROVE">
+            <input type="hidden" name="single_id" id="pgSingleId" value="">
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; font-size:13px; color:#0f172a;">
+                    Advisory Committee Queue &mdash; Stage: <span class="sd-pill sd-pill-purple">{{ adv_level }}</span> ({{ advisory_rows|length }} student(s))
+                </div>
+                {% if advisory_rows and status_filter == 'pending' and can_write_pg_action %}
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <input type="text" name="bulk_remarks" class="textbox w-200" style="height:28px;" placeholder="Common remarks (optional)">
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitPg('APPROVE','')"><i class="fas fa-check-double"></i> Approve Selected</button>
+                    <button type="button" class="sd-btn sd-btn-red" onclick="submitPg('REJECT','')"><i class="fas fa-times"></i> Reject Selected</button>
+                </div>
+                {% elif not can_write_pg_action %}
+                <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Rights</span>
+                {% endif %}
+            </div>
+
+            <table class="table-grid-view" style="width:100%;">
+                <thead>
+                    <tr class="header-style">
+                        {% if status_filter == 'pending' %}<th width="3%"><input type="checkbox" onclick="togglePgChk(this)"></th>{% endif %}
+                        <th width="4%">S.No.</th>
+                        <th width="13%">Enrollment No.</th>
+                        <th width="16%">Student / Programme</th>
+                        <th width="29%">Advisory Committee Members</th>
+                        <th width="14%">Workflow Progress</th>
+                        {% if status_filter == 'pending' %}<th width="11%">Remarks</th><th width="10%">Action</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in advisory_rows %}
+                    <tr class="pg-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-search="{{ (r.enrollmentno ~ ' ' ~ r.fullname ~ ' ' ~ r.degreename ~ ' ' ~ r.branchname ~ ' ' ~ r.collegename)|lower }}">
+                        {% if status_filter == 'pending' %}<td align="center"><input type="checkbox" class="pg-chk" name="item_ids" value="{{ r.pk_adcid }}"></td>{% endif %}
+                        <td align="center">{{ loop.index }}</td>
+                        <td><b>{{ r.enrollmentno }}</b></td>
+                        <td>
+                            <b>{{ r.fullname }}</b>
+                            <div style="font-size:10.5px; color:#475569;">{{ r.collegename }}</div>
+                            <span class="sd-pill sd-pill-purple">{{ r.degreename }}</span>
+                            {% if r.branchname %}<div style="font-size:10px; color:#475569;">{{ r.branchname }}</div>{% endif %}
+                        </td>
+                        <td style="font-size:11px;">
+                            {% for m in r.members %}
+                            <div><span class="sd-pill sd-pill-slate" style="font-size:9.5px;">{{ m.role_lbl }}</span> <b>{{ m.empname }}</b>{% if m.dept_name %} <span style="color:#64748b;">({{ m.dept_name }})</span>{% endif %}</div>
+                            {% else %}<span style="color:#94a3b8;">No members listed</span>{% endfor %}
+                        </td>
+                        <td align="center" style="font-size:10px; white-space:nowrap;">
+                            <span class="sd-pill {{ 'sd-pill-green' if r.hod_approval == 'A' else ('sd-pill-red' if r.hod_approval == 'R' else 'sd-pill-amber') }}">HOD:{{ r.hod_approval or 'P' }}</span>
+                            <span class="sd-pill {{ 'sd-pill-green' if r.college_deanapproval == 'A' else ('sd-pill-red' if r.college_deanapproval == 'R' else 'sd-pill-amber') }}">Dean:{{ r.college_deanapproval or 'P' }}</span>
+                            <span class="sd-pill {{ 'sd-pill-green' if r.approvalstatus == 'A' else ('sd-pill-red' if r.approvalstatus == 'R' else 'sd-pill-amber') }}">PGS:{{ r.approvalstatus or 'P' }}</span>
+                        </td>
+                        {% if status_filter == 'pending' %}
+                        <td><input type="text" name="rem_{{ r.pk_adcid }}" class="textbox" style="width:100%; height:26px;" placeholder="Remarks..."></td>
+                        <td align="center" style="white-space:nowrap;">
+                            {% if can_write_pg_action %}
+                            <button type="button" class="sd-btn sd-btn-green" style="padding:3px 7px; font-size:10.5px;" onclick="submitPg('APPROVE','{{ r.pk_adcid }}')">Approve</button>
+                            <button type="button" class="sd-btn sd-btn-red" style="padding:3px 7px; font-size:10.5px;" onclick="submitPg('REJECT','{{ r.pk_adcid }}')">Reject</button>
+                            {% else %}<span class="sd-pill sd-pill-slate">View</span>{% endif %}
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" align="center" style="padding:22px; color:#166534;">No Advisory Committee records found at {{ adv_level }} level for this session.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </form>
+    </div>
+
+    {# ===================== TAB 2: COURSE PLAN (PPW) ===================== #}
+    {% elif subtab == 'ppw' %}
+    <div class="sd-card">
+        <form method="POST" id="pgForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="kind" value="ppw">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="action" id="pgAction" value="APPROVE">
+            <input type="hidden" name="single_id" id="pgSingleId" value="">
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; font-size:13px; color:#0f172a;">
+                    PG / Ph.D. Course Plan (PPW) Approvals &mdash; {{ ppw_rows|length }} student(s)
+                </div>
+                {% if ppw_rows and can_write_pg_action %}
+                <div style="display:flex; gap:8px;">
+                    {% if status_filter == 'pending' %}
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitPg('APPROVE','')"><i class="fas fa-check-double"></i> Approve Selected Plans</button>
+                    {% else %}
+                    <button type="button" class="sd-btn sd-btn-amber" onclick="submitPg('REJECT','')"><i class="fas fa-undo"></i> Revert Selected</button>
+                    {% endif %}
+                </div>
+                {% elif not can_write_pg_action %}
+                <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Rights</span>
+                {% endif %}
+            </div>
+
+            <table class="table-grid-view" style="width:100%;">
+                <thead>
+                    <tr class="header-style">
+                        <th width="3%"><input type="checkbox" onclick="togglePgChk(this)"></th>
+                        <th width="4%">S.No.</th>
+                        <th width="13%">Enrollment No.</th>
+                        <th width="18%">Student / Degree</th>
+                        <th width="14%">Credit Load</th>
+                        <th width="38%">Planned Courses (MA / MI / SU)</th>
+                        <th width="10%">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in ppw_rows %}
+                    <tr class="pg-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-search="{{ (r.enrollmentno ~ ' ' ~ r.fullname ~ ' ' ~ r.degreename ~ ' ' ~ r.branchname)|lower }}">
+                        <td align="center"><input type="checkbox" class="pg-chk" name="item_ids" value="{{ r.sid }}"></td>
+                        <td align="center">{{ loop.index }}</td>
+                        <td><b>{{ r.enrollmentno }}</b></td>
+                        <td>
+                            <b>{{ r.fullname }}</b>
+                            <div style="font-size:10.5px; color:#475569;">{{ r.collegename }} &middot; {{ r.degreename }}</div>
+                        </td>
+                        <td align="center" style="font-size:11px;">
+                            <b>{{ r.total_cr }} Cr</b> ({{ r.course_count }} crs)<br>
+                            <span class="sd-pill sd-pill-slate">MA:{{ r.major_cr }} MI:{{ r.minor_cr }} SU:{{ r.supp_cr }}</span>
+                        </td>
+                        <td style="font-size:10.5px;">
+                            {% for c in r.plan_courses[:12] %}
+                            <span class="sd-pill sd-pill-slate">{{ c.coursecode }} [{{ c.courseplan }} {{ c.crhrth }}+{{ c.crhrpr }}]</span>
+                            {% endfor %}
+                            {% if r.plan_courses|length > 12 %}<span style="color:#64748b;">+{{ r.plan_courses|length - 12 }} more</span>{% endif %}
+                        </td>
+                        <td align="center">
+                            {% if can_write_pg_action %}
+                                {% if status_filter == 'pending' %}
+                                <button type="button" class="sd-btn sd-btn-green" style="padding:3px 9px; font-size:11px;" onclick="submitPg('APPROVE','{{ r.sid }}')">Approve</button>
+                                {% else %}
+                                <button type="button" class="sd-btn sd-btn-amber" style="padding:3px 9px; font-size:11px;" onclick="submitPg('REJECT','{{ r.sid }}')">Unapprove</button>
+                                {% endif %}
+                            {% else %}<span class="sd-pill sd-pill-slate">View</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" align="center" style="padding:22px; color:#166534;">No Course Plan records found for this filter.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </form>
+    </div>
+
+    {# ===================== TAB 3: ADD/WITHDRAWAL BY MAJOR ADVISOR ===================== #}
+    {% elif subtab == 'addwith' %}
+    <div class="sd-card">
+        <form method="POST" id="pgForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="kind" value="addwith">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="action" id="pgAction" value="APPROVE">
+            <input type="hidden" name="single_id" id="pgSingleId" value="">
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; font-size:13px; color:#0f172a;">
+                    Course Addition / Withdrawal &mdash; Major Advisor Queue ({{ addwith_rows|length }})
+                    <span style="font-weight:normal; font-size:11px; color:#475569;">&mdash; Approving automatically adds/removes the course in <code>SMS_StuCourseAllocation</code>!</span>
+                </div>
+                {% if addwith_rows and status_filter == 'pending' and can_write_pg_action %}
+                <div style="display:flex; gap:8px;">
+                    <input type="text" name="bulk_remarks" class="textbox w-200" style="height:28px;" placeholder="Common remarks">
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitPg('APPROVE','')"><i class="fas fa-check-double"></i> Approve Selected</button>
+                    <button type="button" class="sd-btn sd-btn-red" onclick="submitPg('REJECT','')"><i class="fas fa-times"></i> Reject Selected</button>
+                </div>
+                {% elif not can_write_pg_action %}
+                <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Rights</span>
+                {% endif %}
+            </div>
+
+            <table class="table-grid-view" style="width:100%;">
+                <thead>
+                    <tr class="header-style">
+                        {% if status_filter == 'pending' %}<th width="3%"><input type="checkbox" onclick="togglePgChk(this)"></th>{% endif %}
+                        <th width="4%">S.No.</th>
+                        <th width="13%">Enrollment No.</th>
+                        <th width="16%">Student Name</th>
+                        <th width="20%">Course</th>
+                        <th width="9%">Type</th>
+                        <th width="15%">Reason</th>
+                        {% if status_filter == 'pending' %}<th width="11%">Remarks</th><th width="9%">Action</th>{% else %}<th width="12%">Status</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in addwith_rows %}
+                    <tr class="pg-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-search="{{ ((r.enrollmentno or '') ~ ' ' ~ (r.fullname or '') ~ ' ' ~ (r.coursecode or ''))|lower }}">
+                        {% if status_filter == 'pending' %}<td align="center"><input type="checkbox" class="pg-chk" name="item_ids" value="{{ r.Pk_AddWith }}"></td>{% endif %}
+                        <td align="center">{{ loop.index }}</td>
+                        <td><b>{{ r.enrollmentno }}</b></td>
+                        <td>{{ r.fullname }}</td>
+                        <td><b>{{ r.coursecode }}</b><div style="font-size:10.5px; color:#475569;">{{ r.coursename }}</div></td>
+                        <td align="center"><span class="sd-pill {{ 'sd-pill-green' if (r.Addwith_type or '')|upper == 'A' else 'sd-pill-red' }}">{{ 'Addition' if (r.Addwith_type or '')|upper == 'A' else 'Withdrawal' }}</span></td>
+                        <td style="font-size:11px;">{{ r.Reason or '-' }}</td>
+                        {% if status_filter == 'pending' %}
+                        <td><input type="text" name="rem_{{ r.Pk_AddWith }}" class="textbox" style="width:100%; height:26px;" placeholder="Remarks..."></td>
+                        <td align="center" style="white-space:nowrap;">
+                            {% if can_write_pg_action %}
+                            <button type="button" class="sd-btn sd-btn-green" style="padding:3px 7px; font-size:10.5px;" onclick="submitPg('APPROVE','{{ r.Pk_AddWith }}')">Approve</button>
+                            <button type="button" class="sd-btn sd-btn-red" style="padding:3px 7px; font-size:10.5px;" onclick="submitPg('REJECT','{{ r.Pk_AddWith }}')">Reject</button>
+                            {% else %}<span class="sd-pill sd-pill-slate">View</span>{% endif %}
+                        </td>
+                        {% else %}
+                        <td align="center"><span class="sd-pill {{ 'sd-pill-green' if r.dean_approv == 'A' else 'sd-pill-red' }}">{{ 'Approved' if r.dean_approv == 'A' else 'Rejected' }}</span></td>
+                        {% endif %}
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" align="center" style="padding:22px; color:#166534;">No Teacher-approved Addition / Withdrawal requests awaiting your decision.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </form>
+    </div>
+
+    {# ===================== TAB 4: I-GRADE BY DEAN PGS ===================== #}
+    {% elif subtab == 'igrade_pgs' %}
+    <div class="sd-card">
+        <form method="POST" id="pgForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="kind" value="igrade_pgs">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="action" id="pgAction" value="APPROVE">
+            <input type="hidden" name="single_id" id="pgSingleId" value="">
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; font-size:13px; color:#0f172a;">
+                    I-Grade Sanction Queue (Dean PGS) &mdash; {{ igrade_rows|length }} request(s)
+                </div>
+                {% if igrade_rows and status_filter == 'pending' and can_write_pg_action %}
+                <div style="display:flex; gap:8px;">
+                    <input type="text" name="bulk_remarks" class="textbox w-200" style="height:28px;" placeholder="Common remarks">
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitPg('APPROVE','')"><i class="fas fa-check-double"></i> Sanction Selected</button>
+                    <button type="button" class="sd-btn sd-btn-red" onclick="submitPg('REJECT','')"><i class="fas fa-times"></i> Reject Selected</button>
+                </div>
+                {% elif not can_write_pg_action %}
+                <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Rights</span>
+                {% endif %}
+            </div>
+
+            <table class="table-grid-view" style="width:100%;">
+                <thead>
+                    <tr class="header-style">
+                        {% if status_filter == 'pending' %}<th width="3%"><input type="checkbox" onclick="togglePgChk(this)"></th>{% endif %}
+                        <th width="4%">S.No.</th>
+                        <th width="13%">Enrollment No.</th>
+                        <th width="16%">Student Name</th>
+                        <th width="16%">Degree / Sem</th>
+                        <th width="18%">Course</th>
+                        <th width="12%">Reason</th>
+                        {% if status_filter == 'pending' %}<th width="10%">Remarks</th><th width="8%">Action</th>{% else %}<th width="10%">Status</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in igrade_rows %}
+                    <tr class="pg-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-search="{{ ((r.AdmissionNo or '') ~ ' ' ~ (r.fullname or '') ~ ' ' ~ (r.coursecode or ''))|lower }}">
+                        {% if status_filter == 'pending' %}<td align="center"><input type="checkbox" class="pg-chk" name="item_ids" value="{{ r.Pk_Ig }}"></td>{% endif %}
+                        <td align="center">{{ loop.index }}</td>
+                        <td><b>{{ r.AdmissionNo }}</b></td>
+                        <td>{{ r.fullname }}</td>
+                        <td>{{ r.degreename or '' }} <span class="sd-pill">Sem {{ r.semester_roman }}</span></td>
+                        <td><b>{{ r.coursecode }}</b><div style="font-size:10.5px; color:#475569;">{{ r.coursename }}</div></td>
+                        <td style="font-size:11px;">{{ r.Reason or '-' }}</td>
+                        {% if status_filter == 'pending' %}
+                        <td><input type="text" name="rem_{{ r.Pk_Ig }}" class="textbox" style="width:100%; height:26px;" placeholder="Remarks..."></td>
+                        <td align="center" style="white-space:nowrap;">
+                            {% if can_write_pg_action %}
+                            <button type="button" class="sd-btn sd-btn-green" style="padding:3px 7px; font-size:10.5px;" onclick="submitPg('APPROVE','{{ r.Pk_Ig }}')">Sanction</button>
+                            <button type="button" class="sd-btn sd-btn-red" style="padding:3px 7px; font-size:10.5px;" onclick="submitPg('REJECT','{{ r.Pk_Ig }}')">Reject</button>
+                            {% else %}<span class="sd-pill sd-pill-slate">View</span>{% endif %}
+                        </td>
+                        {% else %}
+                        <td align="center"><span class="sd-pill {{ 'sd-pill-green' if r.dean_approv == 'A' else 'sd-pill-red' }}">{{ 'Sanctioned' if r.dean_approv == 'A' else 'Rejected' }}</span></td>
+                        {% endif %}
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" align="center" style="padding:22px; color:#166534;">No Teacher-approved I-Grade requests awaiting Dean PGS sanction.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </form>
+    </div>
+
+    {# ===================== TAB 5: COURSE REGISTRATION CLEARANCE ===================== #}
+    {% else %}
+    <div class="sd-card">
+        <form method="POST" id="pgForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="kind" value="reg">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="reg_stage" value="{{ reg_stage }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="action" id="pgAction" value="APPROVE">
+            <input type="hidden" name="single_id" id="pgSingleId" value="">
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; font-size:13px; color:#0f172a;">
+                    Student Registration Clearance &mdash; Role: <span class="sd-pill sd-pill-purple">{{ reg_stage|upper }}</span> ({{ reg_rows|length }} student(s))
+                </div>
+                {% if reg_rows and can_write_pg_action %}
+                <div style="display:flex; gap:8px;">
+                    <input type="text" name="bulk_remarks" class="textbox w-200" style="height:28px;" placeholder="Common remarks">
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitPg('APPROVE','')"><i class="fas fa-check-double"></i> Approve Selected</button>
+                    <button type="button" class="sd-btn sd-btn-amber" onclick="submitPg('REJECT','')"><i class="fas fa-pause-circle"></i> Hold Selected</button>
+                </div>
+                {% elif not can_write_pg_action %}
+                <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Rights</span>
+                {% endif %}
+            </div>
+
+            <table class="table-grid-view" style="width:100%;">
+                <thead>
+                    <tr class="header-style">
+                        <th width="3%"><input type="checkbox" onclick="togglePgChk(this)"></th>
+                        <th width="4%">S.No.</th>
+                        <th width="13%">Enrollment No.</th>
+                        <th width="18%">Student / College / Degree</th>
+                        <th width="38%">Registered Courses</th>
+                        <th width="13%">Remarks</th>
+                        <th width="11%">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in reg_rows %}
+                    {% set sk = r.sid ~ '|' ~ r.exconfig_id %}
+                    <tr class="pg-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-search="{{ (r.enrollmentno ~ ' ' ~ r.fullname ~ ' ' ~ r.collegename ~ ' ' ~ r.degreename ~ ' ' ~ (r.courses_summary or ''))|lower }}">
+                        <td align="center"><input type="checkbox" class="pg-chk" name="item_ids" value="{{ sk }}"></td>
+                        <td align="center">{{ loop.index }}</td>
+                        <td><b>{{ r.enrollmentno }}</b></td>
+                        <td>
+                            <b>{{ r.fullname }}</b>
+                            <div style="font-size:10.5px; color:#475569;">{{ r.collegename }} &middot; {{ r.degreename }}</div>
+                        </td>
+                        <td style="font-size:10.5px;"><b>{{ r.course_count }} course(s):</b> {{ r.courses_summary or '-' }}</td>
+                        <td><input type="text" name="rem_{{ sk }}" class="textbox" style="width:100%; height:26px;" value="{{ r.remarks or '' }}" placeholder="Remarks..."></td>
+                        <td align="center" style="white-space:nowrap;">
+                            {% if can_write_pg_action %}
+                                {% if not r.is_approved %}
+                                <button type="button" class="sd-btn sd-btn-green" style="padding:3px 8px; font-size:10.5px;" onclick="submitPg('APPROVE','{{ sk }}')">Approve</button>
+                                {% else %}
+                                <button type="button" class="sd-btn sd-btn-amber" style="padding:3px 8px; font-size:10.5px;" onclick="submitPg('REJECT','{{ sk }}')">Hold</button>
+                                {% endif %}
+                            {% else %}<span class="sd-pill sd-pill-slate">View</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" align="center" style="padding:22px; color:#166534;">No student course registrations awaiting your clearance in this session.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function togglePgChk(master) {
+    document.querySelectorAll('.pg-chk').forEach(function(c) {
+        if (c.closest('tr').style.display !== 'none') c.checked = master.checked;
+    });
+}
+function filterPgRows() {
+    var q = (document.getElementById('pgSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('tr.pg-row').forEach(function(tr) {
+        tr.style.display = (!q || (tr.dataset.search || '').includes(q)) ? '' : 'none';
+    });
+}
+function submitPg(act, singleId) {
+    if (!singleId && !document.querySelectorAll('.pg-chk:checked').length) {
+        alert('Please tick at least one row first.');
+        return;
+    }
+    if (act === 'REJECT' && !confirm('Confirm REJECT / HOLD for the selected item(s)?')) return;
+    document.getElementById('pgAction').value = act;
+    document.getElementById('pgSingleId').value = singleId || '';
+    document.getElementById('pgForm').submit();
+}
+</script>
+{% endblock %}

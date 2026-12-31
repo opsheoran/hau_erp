@@ -46,30 +46,40 @@ def _are_pg_allocs_assigned_to_teacher(emp_id, alloc_ids):
         SELECT TOP 1 A.Pk_stucourseallocid
         FROM SMS_StuCourseAllocation A
         INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
+        INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
         INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
         WHERE A.Pk_stucourseallocid IN ({ph})
-          AND NOT EXISTS (
-              SELECT 1 FROM SMS_TCourseAlloc_Mst tcam
-              INNER JOIN SMS_TCourseAlloc_Dtl tcad ON tcam.pk_tcourseallocid = tcad.fk_tcourseallocid
-              WHERE tcam.fk_employeeid = ?
-                AND tcam.fk_sessionid = A.fk_dgacasessionid
-                AND tcam.fk_collegeid = S.fk_collegeid
-                AND tcam.fk_degreeid = DC.fk_degreeid
-                AND tcad.fk_courseid = A.fk_courseid
-                AND ISNULL(tcad.Isactive, 1) = 1
+          AND (
+              NOT EXISTS (
+                  SELECT 1 FROM SMS_TCourseAlloc_Mst tcam
+                  INNER JOIN SMS_TCourseAlloc_Dtl tcad ON tcam.pk_tcourseallocid = tcad.fk_tcourseallocid
+                  WHERE tcam.fk_employeeid = ?
+                    AND tcam.fk_sessionid = A.fk_dgacasessionid
+                    AND tcam.fk_collegeid = S.fk_collegeid
+                    AND tcam.fk_degreeid = DC.fk_degreeid
+                    AND tcad.fk_courseid = A.fk_courseid
+                    AND ISNULL(tcad.Isactive, 1) = 1
+              )
+              OR (
+                  (ISNULL(C.IsResearch, 0) = 1 OR C.coursecode LIKE '%599%' OR C.coursecode LIKE '%699%')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM SMS_Advisory_Committee_Mst AM
+                      INNER JOIN SMS_Advisory_Committee_Dtl AD ON AM.pk_adcid = AD.fk_adcid
+                      WHERE AM.fk_stid = S.pk_sid AND AD.fk_empid = ? AND AD.fk_statusid = 1
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                      WHERE ASA.fk_sturegid = S.pk_sid AND ASA.fk_empid = ? AND ASA.fk_stid = 1
+                  )
+              )
           )
-    """, clean_ids + [emp_id])
+    """, clean_ids + [emp_id, emp_id, emp_id])
     return unauth is None
 
 
-def _get_pg_colleges():
-    return DB.fetch_all("""
-        SELECT pk_collegeid as id,
-               LTRIM(RTRIM(collegename)) + CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(collegecode, ''))), '') IS NOT NULL
-                   THEN ' ( ' + LTRIM(RTRIM(collegecode)) + ' )' ELSE '' END as name
-        FROM SMS_College_Mst
-        ORDER BY collegename
-    """)
+def _get_pg_colleges(loc_id=None, include_college_id=None):
+    from .student_marks_entry_coe import _get_coe_colleges
+    return _get_coe_colleges(loc_id if loc_id is not None else session.get('selected_loc'), include_college_id)
 
 
 def _get_pg_degrees(college_id):
@@ -87,7 +97,7 @@ def _get_pg_degrees(college_id):
     """, [college_id])
 
 
-def _get_pg_students_and_marks(college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=''):
+def _get_pg_students_and_marks(college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id='', teacher_emp_id=''):
     course_row = DB.fetch_one("""
         SELECT pk_courseid, LTRIM(RTRIM(coursecode)) as coursecode, LTRIM(RTRIM(coursename)) as coursename,
                ISNULL(crhr_theory, 0) as crhr_theory, ISNULL(crhr_practical, 0) as crhr_practical,
@@ -202,6 +212,13 @@ def _get_pg_students_and_marks(college_id, session_id, degree_id, class_id, year
           AND ISNULL(S.IsRegCancel, 0) = 0
         ORDER BY S.fullname, S.enrollmentno
     """, rn_params + [course_id, session_id, degree_id, college_id] + sem_ids)
+
+    # For 599 (M.Sc. Research) & 699 (Ph.D. Research), strictly filter to this guide's Major Advisees (non-admin)
+    if teacher_emp_id:
+        from app.models.smart_desk import SmartDeskModel
+        if SmartDeskModel.is_research_guide_course(course_row['coursecode'] if course_row else '', is_research):
+            adv_sids = SmartDeskModel.get_advisor_student_ids(teacher_emp_id)
+            students = [s for s in students if int(s['pk_sid']) in adv_sids]
 
     alloc_ids = [s['Pk_stucourseallocid'] for s in students]
     marks = []
@@ -462,6 +479,10 @@ def student_marks_entry_pg_phd():
         'course_id': request.args.get('course_id', '')
     }
 
+    colleges = _get_pg_colleges(session.get('selected_loc'), filters.get('college_id'))
+    if len(colleges) == 1 and not filters['college_id']:
+        filters['college_id'] = str(colleges[0]['id'])
+
     degrees = _get_pg_degrees(filters['college_id']) if (filters['college_id'] and filters['session_id']) else []
     classes = []
     if filters['degree_id']:
@@ -469,7 +490,7 @@ def student_marks_entry_pg_phd():
     exam_configs = ExaminationModel.get_formatted_exam_configs(filters['degree_id'], filters['session_id']) if (filters['degree_id'] and filters['session_id']) else []
 
     lookups = {
-        'colleges': _get_pg_colleges(),
+        'colleges': colleges,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': degrees,
         'classes': classes,
@@ -533,8 +554,49 @@ def get_courses_for_marks_entry_pg_phd():
                       AND ISNULL(tcad.Isactive, 1) = 1
                       AND tcam.fk_employeeid = ?
                 )
+                AND (
+                    NOT (ISNULL(C.IsResearch, 0) = 1 OR C.coursecode LIKE '%599%' OR C.coursecode LIKE '%699%')
+                    OR EXISTS (
+                        SELECT 1 FROM SMS_Advisory_Committee_Mst AM
+                        INNER JOIN SMS_Advisory_Committee_Dtl AD ON AM.pk_adcid = AD.fk_adcid
+                        WHERE AM.fk_stid = S.pk_sid AND AD.fk_empid = ? AND AD.fk_statusid = 1
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                        WHERE ASA.fk_sturegid = S.pk_sid AND ASA.fk_empid = ? AND ASA.fk_stid = 1
+                    )
+                )
             """
-            extra_params = [emp_id]
+            extra_params = [emp_id, emp_id, emp_id]
+
+    # Resolve all Regular/Back semesters matching the selected class inside this Exam Config
+    # (exact parity with _get_pg_students_and_marks so PG/PhD Odd courses like STAT 602 BSMA
+    # with Sem III students appear whether the teacher selects Class I or Class III!)
+    sem_ids = []
+    if exam_config_id:
+        cfg_rows = DB.fetch_all("""
+            SELECT fk_semesterid, LTRIM(RTRIM(ISNULL(ExamType, 'R'))) as ExamType
+            FROM SMS_ExamConfig_Dtl
+            WHERE fk_exconfigid = ?
+        """, [exam_config_id])
+        selected_type = 'R'
+        for r in cfg_rows:
+            if str(r['fk_semesterid']) == str(class_id):
+                selected_type = r['ExamType'] or 'R'
+                break
+        sem_ids = [int(r['fk_semesterid']) for r in cfg_rows if (r['ExamType'] or 'R') == selected_type]
+
+    if not sem_ids:
+        sem_row = DB.fetch_one("SELECT semesterorder FROM SMS_Semester_Mst WHERE pk_semesterid = ?", [class_id])
+        if sem_row and sem_row.get('semesterorder') is not None:
+            mod_val = int(sem_row['semesterorder']) % 2
+            sem_ids = [int(r['pk_semesterid']) for r in DB.fetch_all(
+                "SELECT pk_semesterid FROM SMS_Semester_Mst WHERE semesterorder % 2 = ?", [mod_val]
+            )]
+        else:
+            sem_ids = [int(class_id)]
+
+    sem_ph = ','.join(['?'] * len(sem_ids))
 
     courses = DB.fetch_all(f"""
         SELECT DISTINCT C.pk_courseid as id,
@@ -549,7 +611,7 @@ def get_courses_for_marks_entry_pg_phd():
         INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
         INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
-          AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
+          AND DC.fk_semesterid IN ({sem_ph})
           AND ISNULL(S.IsRegCancel, 0) = 0
           AND EXISTS (
               SELECT 1 FROM SMS_DgExamWei_WithCourse W
@@ -560,7 +622,7 @@ def get_courses_for_marks_entry_pg_phd():
           )
           {teacher_filter}
         ORDER BY C.pk_courseid
-    """, [session_id, degree_id, college_id, class_id, year_id] + extra_params)
+    """, [session_id, degree_id, college_id] + sem_ids + extra_params)
 
     return jsonify({'courses': courses})
 
@@ -583,7 +645,7 @@ def get_students_for_marks_entry_pg_phd():
         return jsonify({'error': 'Forbidden: You are not assigned to this course.'}), 403
 
     exam_columns, exam_map_ids, formatted_students, alloc_ids, summary_rows, grades, all_locked, deg_name = _get_pg_students_and_marks(
-        college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id
+        college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id, teacher_emp_id=emp_id
     )
 
     sem_row = DB.fetch_one("SELECT semester_roman FROM SMS_Semester_Mst WHERE pk_semesterid = ?", [class_id])
@@ -621,7 +683,7 @@ def generate_marks_report_pg_phd():
         return "Forbidden: You are not assigned to this course.", 403
 
     exam_columns, _, formatted_students, _, _, _, all_locked, deg_name = _get_pg_students_and_marks(
-        college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id
+        college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id, teacher_emp_id=emp_id
     )
 
     total_max = sum(float(c['max_val'] or 0) for c in exam_columns)
@@ -638,8 +700,11 @@ def generate_marks_report_pg_phd():
     sess_name = sess_row['sessionname'].strip() if sess_row and sess_row['sessionname'] else ''
 
     c_row = DB.fetch_one("""
-        SELECT TOP 1 C.coursecode, C.coursename, C.crhr_theory, C.crhr_practical, E.empname as instructor_name
+        SELECT TOP 1 C.coursecode, C.coursename, C.crhr_theory, C.crhr_practical,
+               E.empname as instructor_name,
+               LTRIM(RTRIM(ISNULL(DPT.description, ''))) as dept_name
         FROM SMS_Course_Mst C
+        LEFT JOIN Department_Mst DPT ON DPT.pk_deptid = C.fk_DeptEmpid
         LEFT JOIN SMS_TCourseAlloc_Dtl TD ON C.pk_courseid = TD.fk_courseid
         LEFT JOIN SMS_TCourseAlloc_Mst TM ON TD.fk_tcourseallocid = TM.pk_tcourseallocid
             AND TM.fk_sessionid = ? AND TM.fk_degreeid = ? AND TM.fk_collegeid = ?
@@ -647,16 +712,22 @@ def generate_marks_report_pg_phd():
         WHERE C.pk_courseid = ?
     """, [session_id, degree_id, college_id, course_id])
 
-    instructor_name = c_row['instructor_name'] if c_row and c_row.get('instructor_name') else ''
+    instructor_name = ''
+    if emp_id:
+        er = DB.fetch_one("SELECT LTRIM(RTRIM(empname)) AS name FROM SAL_Employee_Mst WHERE pk_empid = ?", [emp_id])
+        instructor_name = (er['name'] if er and er.get('name') else '')
+    if not instructor_name:
+        instructor_name = c_row['instructor_name'] if c_row and c_row.get('instructor_name') else ''
     if not instructor_name:
         u_row = DB.fetch_one("SELECT name FROM UM_Users_Mst WHERE pk_userId = ?", [session.get('user_id')])
         instructor_name = u_row['name'] if u_row and u_row.get('name') else ''
+    dept_name = (c_row['dept_name'].strip() if c_row and c_row.get('dept_name') else '') or 'Dean Office'
 
     course_info = {
         'session_name': sess_name,
         'semester_name': sem_name,
         'degree_name': deg_name,
-        'dept_name': 'Dean Office',
+        'dept_name': dept_name,
         'instructor_name': instructor_name,
         'course_code': c_row['coursecode'].strip() if c_row and c_row['coursecode'] else '',
         'course_name': c_row['coursename'].strip() if c_row and c_row['coursename'] else '',

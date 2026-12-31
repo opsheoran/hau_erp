@@ -72,6 +72,56 @@
 </style>
 
 <div class="module-grid-container">
+    {# ===== SUPER ADMIN (HAUADMIN) LIVE CURRENTLY LOGGED-IN USERS MONITOR ===== #}
+    {% if is_super_admin_monitor and online_users_snapshot %}
+    {% set ou_sum = online_users_snapshot.summary %}
+    {% set ou_list = online_users_snapshot.users %}
+    <div class="no-print" style="background:linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%); border:1.5px solid #10b981; border-left:5px solid #15803d; border-radius:8px; padding:12px 18px; margin-bottom:20px; box-shadow:0 3px 12px rgba(16,185,129,0.12);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+                <div style="font-size:14px; font-weight:bold; color:#065f46; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="hau-online-dot" aria-hidden="true"></span>
+                    <span>Currently Logged-In Users: <b id="dashOnlineUsersCnt">{{ ou_sum.total_online }}</b> ERP User(s)</span>
+                    <span style="background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:10px; padding:1px 8px; font-size:10.5px; font-weight:bold;">{{ ou_sum.active_now }} Active Now</span>
+                    {% if ou_sum.idle_open > 0 %}
+                    <span style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; border-radius:10px; padding:1px 8px; font-size:10.5px; font-weight:bold;">{{ ou_sum.idle_open }} Open / Idle</span>
+                    {% endif %}
+                    {% if ou_sum.students_online > 0 %}
+                    <span style="background:#ede9fe; color:#5b21b6; border:1px solid #c4b5fd; border-radius:10px; padding:1px 8px; font-size:10.5px; font-weight:bold;">{{ ou_sum.students_online }} Student(s)</span>
+                    {% endif %}
+                </div>
+                <div style="font-size:11px; color:#334155; margin-top:2px;">Live view of logged-in usernames &amp; full names across HAU ERP (auto-tracked in real time without altering database tables).</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" class="button-common" style="background:#15803d; border-color:#166534; padding:6px 14px;" onclick="openOnlineUsersModal(true)">
+                    <i class="fas fa-users me-1"></i> View All Logged-In Users
+                </button>
+                <a href="{{ url_for('umm.user_wise_log', tab='sessions') }}" class="button-common" style="background:#0284c7; border-color:#0369a1; padding:6px 12px; text-decoration:none !important; color:#fff !important;">
+                    <i class="fas fa-history me-1"></i> Session Log
+                </a>
+            </div>
+        </div>
+        {% if ou_list %}
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+            {% for u in ou_list[:10] %}
+            <a href="#" data-no-loader="1" onclick="event.preventDefault(); openOnlineUsersModal(true);"
+               style="display:inline-flex; align-items:center; gap:7px; background:#fff; border:1px solid {{ '#86efac' if u.status == 'active' else '#fcd34d' }}; border-radius:6px; padding:5px 10px; text-decoration:none !important; color:#0f172a; font-size:11.5px; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+                <span style="color:{{ '#16a34a' if u.status == 'active' else '#d97706' }}; font-size:10px;">&#9679;</span>
+                <b style="font-family:Consolas, monospace; color:#1e3a8a;">{{ u.loginname }}</b>
+                <span style="color:#334155;">— {{ u.full_name }}</span>
+                <span style="font-size:10px; color:#64748b;">({{ u.last_seen_label }})</span>
+            </a>
+            {% endfor %}
+            {% if ou_list|length > 10 %}
+            <button type="button" onclick="openOnlineUsersModal(true)" style="background:none; border:none; color:#065f46; font-weight:bold; font-size:11.5px; cursor:pointer; text-decoration:underline;">
+                + {{ ou_list|length - 10 }} more online &rarr;
+            </button>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
     {# ===== PENDING APPROVALS ACTION CENTER ON LOGIN DASHBOARD ===== #}
     {% if pending_approvals is defined %}
     <script>window.__INITIAL_PENDING_APPROVALS__ = {{ pending_approvals|tojson }};</script>
@@ -96,7 +146,9 @@
         <div class="dash-appr-grid">
             {% for it in pending_approvals['items'][:8] %}
             {% if it.has_drilldown %}
-            <a href="#" data-no-loader="1" class="dash-appr-chip" onclick="event.preventDefault(); openPendingApprovalsDrilldown({{ it.key|tojson }}, {{ it.title|tojson }});">
+            <a href="#" data-no-loader="1" class="dash-appr-chip"
+               data-key="{{ it.key }}" data-title="{{ it.title }}"
+               onclick="event.preventDefault(); openPendingApprovalsDrilldown(this.dataset.key, this.dataset.title);">
                 <div style="min-width:0;">
                     <div class="dash-appr-chip-mod">{{ it.module_name }} &middot; Click for Courses List</div>
                     <div class="dash-appr-chip-name">{{ it.title }}</div>
@@ -135,6 +187,81 @@
         </div>
     </div>
     {% endif %}
+    {% endif %}
+
+    {# ===== OPTIONAL SMART ACADEMIC DESK QUICK SHORTCUT (ZERO CHANGE TO CLASSIC MENUS) ===== #}
+    {% if smart_desk_profile is defined and smart_desk_profile.show_shortcut %}
+    <div class="no-print" style="background:linear-gradient(135deg, #f0f9ff 0%, #f0fdf4 100%); border:1.5px solid #2d5a27; border-left:5px solid #2d5a27; border-radius:8px; padding:13px 18px; margin-bottom:22px; box-shadow:0 3px 12px rgba(45,90,39,0.10);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+                <div style="font-size:14px; font-weight:bold; color:#1e4620; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <i class="fas fa-bolt" style="color:#d97706;"></i>
+                    <span>Smart Academic Desk</span>
+                    <span style="background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:10px; padding:1px 8px; font-size:10px; font-weight:bold;">Optional Quick Mode</span>
+                </div>
+                <div style="font-size:11px; color:#334155; margin-top:3px;">
+                    All-in-one shortcut for cross-location Course Offer, Multi-Group Teacher Assignment, Single-Window Attendance &amp; Marks Entry, and Auto-Separated Reports. Classic menus below remain completely unchanged.
+                </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                {% if smart_desk_profile.can_my_courses %}
+                <a href="{{ url_for('smart_desk.teacher_courses') }}" class="button-common" style="background:#2d5a27; border-color:#1e4620; padding:6px 13px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-chalkboard-teacher me-1"></i> My Courses Desk{% if smart_desk_profile.assigned_course_count %} ({{ smart_desk_profile.assigned_course_count }}){% endif %}
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_teacher_approvals %}
+                <a href="{{ url_for('smart_desk.teacher_approvals') }}" class="button-common" style="background:#15803d; border-color:#166534; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-user-check me-1"></i> Teacher Approvals
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_quick_offer %}
+                <a href="{{ url_for('smart_desk.hod_course_offer') }}" class="button-common" style="background:#1d4ed8; border-color:#1e40af; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-layer-group me-1"></i> HOD Quick Offer
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_multi_assign %}
+                <a href="{{ url_for('smart_desk.hod_teacher_assign') }}" class="button-common" style="background:#0f766e; border-color:#115e59; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-users-cog me-1"></i> Multi-Group Assign
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_hod_cockpit %}
+                <a href="{{ url_for('smart_desk.hod_cockpit') }}" class="button-common" style="background:#0369a1; border-color:#075985; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-tachometer-alt me-1"></i> Progress Cockpit
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_hod_clone %}
+                <a href="{{ url_for('smart_desk.hod_clone_session') }}" class="button-common" style="background:#4338ca; border-color:#3730a3; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-clone me-1"></i> Clone Session
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_marks_approve %}
+                <a href="{{ url_for('smart_desk.batch_marks_approval') }}" class="button-common" style="background:#b45309; border-color:#92400e; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-check-double me-1"></i> Batch Marks Approval
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_pg_advisory %}
+                <a href="{{ url_for('smart_desk.pg_advisory_queue') }}" class="button-common" style="background:#6b21a8; border-color:#581c87; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-user-graduate me-1"></i> PG Advisory / PPW
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_pg_course_alloc %}
+                <a href="{{ url_for('academics.course_allocation_pg') }}" class="button-common" style="background:#0e7490; border-color:#155e75; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-book-medical me-1"></i> PG Course Allotment
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_hod_req_course_alloc %}
+                <a href="{{ url_for('course_allocation.course_allocation_hod_request') }}" class="button-common" style="background:#166534; border-color:#14532d; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-user-plus me-1"></i> HOD Course Request
+                </a>
+                {% endif %}
+                {% if smart_desk_profile.can_manage_deadlines %}
+                <a href="{{ url_for('smart_desk.grade_deadlines_manager') }}" class="button-common" style="background:#b91c1c; border-color:#991b1b; padding:6px 12px; text-decoration:none !important; color:#fff !important; font-size:11.5px;">
+                    <i class="fas fa-calendar-times me-1"></i> Grade Submission Deadlines
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
     {% endif %}
 
     <div class="grid-header">

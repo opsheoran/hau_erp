@@ -91,7 +91,8 @@ def degree_exam_master():
         LEFT JOIN SMS_AcademicSession_Mst S2 ON M.fk_acasessionid_to = S2.pk_sessionid
     """
 
-    page = max(1, int(request.args.get('page', 1) or 1))
+    from app.security import safe_int
+    page = safe_int(request.args.get('page'), 1, 1, 100000)
     pagination, sql_limit = get_pagination(
         base_query,
         page,

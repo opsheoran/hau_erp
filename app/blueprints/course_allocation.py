@@ -23,6 +23,7 @@ def permission_required(page_caption):
                 return redirect(url_for('auth.login'))
             perm = NavModel.check_permission(session['user_id'], session.get('selected_loc'), page_caption)
             if not perm or not perm.get('AllowView'):
+                flash(f'Access Denied: You do not have View right for "{page_caption}" at this location.', 'perm_denied')
                 return redirect(url_for('main.index'))
             if request.method == 'POST':
                 action = (request.form.get('action') or '').strip().upper()
@@ -33,13 +34,13 @@ def permission_required(page_caption):
                 }
                 if action in write_actions:
                     if action in {'DELETE', 'REMOVE'} and not perm.get('AllowDelete'):
-                        flash('You do not have Delete permission for this page.', 'danger')
+                        flash(f'Access Denied: You do not have Delete right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
                     if action in {'ADD', 'CREATE', 'INSERT'} and not perm.get('AllowAdd'):
-                        flash('You do not have Add permission for this page.', 'danger')
+                        flash(f'Access Denied: You do not have Add right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
                     if action in {'SAVE', 'SUBMIT', 'UPDATE', 'EDIT', 'DEALLOCATE', 'ALLOCATE', 'PROCESS', 'UNPROCESS', 'CANCEL', 'APPROVE', 'HOLD', 'REJECT'} and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
-                        flash('You do not have permission to perform this action.', 'danger')
+                        flash(f'Access Denied: You do not have Add/Update right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
             return f(*args, **kwargs)
         return decorated_function

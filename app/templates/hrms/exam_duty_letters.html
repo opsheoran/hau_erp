@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid px-2">
+    <div class="tableheading">Entrance Test / Invigilator Duty Letters</div>
+
+    <div class="tablesubheading mt-2">
+        My Assigned Entrance Test Duties ({{ total_cnt }} Total{% if unack_cnt %} &mdash; {{ unack_cnt }} Pending Acknowledgment{% endif %})
+    </div>
+
+    <table class="table-grid-view" style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th style="width: 4%; text-align: center;">S.No.</th>
+                <th>Entrance Test</th>
+                <th style="text-align: center;">Exam Date</th>
+                <th>Exam Center</th>
+                <th>Duty Category</th>
+                <th style="text-align: center;">Room No.</th>
+                <th>Letter Ref. No.</th>
+                <th style="text-align: center;">Received On</th>
+                <th style="text-align: center;">Status</th>
+                <th style="text-align: center;">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in duties %}
+            <tr>
+                <td style="text-align: center;">{{ loop.index }}</td>
+                <td><strong>{{ d.ETName }}</strong></td>
+                <td style="text-align: center; white-space: nowrap;">{{ d.ETDate or '-' }}</td>
+                <td>{{ d.ExamCenter or '-' }}</td>
+                <td>{{ d.DutyCategory or 'Invigilator' }}</td>
+                <td style="text-align: center;">{{ d.RoomNo or 'At Gate' }}</td>
+                <td>{{ d.LetterNo or '-' }}</td>
+                <td style="text-align: center; white-space: nowrap;">{{ d.sent_at_str or '-' }}</td>
+                <td style="text-align: center;">
+                    {% if d.is_ack %}
+                        <span class="badge bg-success" title="Acknowledged on {{ d.ack_at_str }}">Acknowledged</span>
+                    {% else %}
+                        <span class="badge bg-warning text-dark">Pending Ack</span>
+                    {% endif %}
+                </td>
+                <td style="text-align: center; white-space: nowrap;">
+                    <a href="{{ url_for('hrms.download_exam_duty_letter', dispatch_id=d.Pk_DispatchID) }}"
+                       target="_blank" class="button-common" style="text-decoration: none; padding: 3px 8px; display: inline-block;">
+                        Download PDF
+                    </a>
+                    {% if not d.is_ack %}
+                    <form method="POST" action="{{ url_for('hrms.acknowledge_exam_duty_letter', dispatch_id=d.Pk_DispatchID) }}" style="display: inline-block; margin-left: 4px;">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="button-common" style="background-color: #2e7d32; color: #fff; padding: 3px 8px;">
+                            Acknowledge
+                        </button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="10" style="text-align: center; padding: 18px; color: #666;">
+                    No Entrance Test / Invigilator Duty Letters have been sent to your Employee Portal yet.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

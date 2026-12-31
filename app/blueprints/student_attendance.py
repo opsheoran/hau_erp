@@ -85,6 +85,7 @@ def ensure_attendance_module():
         if is_api:
             return jsonify({'error': 'Forbidden: Student Attendance access required'}), 403
         session.pop('current_module_id', None)
+        flash('Access Denied: You do not have Student Attendance module rights at this location.', 'perm_denied')
         return redirect(url_for('main.index'))
     session['current_module_id'] = 74
     session['ui_mode'] = 'standard'
@@ -109,11 +110,14 @@ def _require_att_perm(caption, write_action=None):
             perm = p
             break
     if not perm:
-        abort(403)
+        cap_lbl = captions[0] if captions else 'this Attendance page'
+        abort(403, description=f'Access Denied: You do not have View right for "{cap_lbl}" at this location.')
     if write_action == 'DELETE' and not perm.get('AllowDelete'):
-        abort(403)
+        cap_lbl = captions[0] if captions else 'this Attendance page'
+        abort(403, description=f'Access Denied: You do not have Delete right for "{cap_lbl}".')
     if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
-        abort(403)
+        cap_lbl = captions[0] if captions else 'this Attendance page'
+        abort(403, description=f'Access Denied: You do not have Add/Update right for "{cap_lbl}".')
     return perm
 
 
@@ -304,7 +308,9 @@ def _render_mark_attendance(page_caption, heading, is_back=False, is_pg=False):
             flash(msg, 'success' if ok else 'danger')
             filters['fetch'] = '1'
     if filters['fetch'] == '1' or request.method == 'POST':
-        students, mst = StudentAttendanceModel.get_students_for_marking(filters, is_back=is_back, is_pg=is_pg)
+        from app.security import is_portal_admin
+        t_emp = '' if is_portal_admin(session.get('user_id')) else (session.get('emp_id') or '')
+        students, mst = StudentAttendanceModel.get_students_for_marking(filters, is_back=is_back, is_pg=is_pg, teacher_emp_id=t_emp)
 
     tabs, bc = _attendance_tabs(page_caption)
     return render_template('student_attendance/mark_attendance.html',
@@ -757,9 +763,10 @@ def timetable_report():
         resp.headers['Content-Disposition'] = f'inline; filename="{safe_filename("timetable_daywise.pdf")}"'
         return resp
     lookups = _base_lookups(filters)
-    # Live Time Table Day Wise Report lists ALL university colleges & degrees
-    lookups['colleges'] = StudentAttendanceModel.get_colleges(None)
-    if not safe_int(filters['college_id'], 0):
+    if len(lookups.get('colleges') or []) == 1 and not safe_int(filters['college_id'], 0):
+        filters['college_id'] = str(lookups['colleges'][0]['id'])
+        lookups['degrees'] = StudentAttendanceModel.get_degrees(filters['college_id'])
+    elif not safe_int(filters['college_id'], 0):
         lookups['degrees'] = StudentAttendanceModel.get_degrees(None)
     tabs, bc = _attendance_tabs('Time Table Day Wise Report')
     return render_template('student_attendance/timetable_report.html',
@@ -777,6 +784,14 @@ def timetable_report():
 def dashboard():
     from app.db import DB
     from app.cache import data_cache, cached_call
+    from app.models.dashboard_scope import DashboardScopeModel
+
+    view_as = (request.args.get('view_as') or '').strip().lower()
+    scope = DashboardScopeModel.resolve(
+        session.get('user_id'), session.get('emp_id'), session.get('selected_loc'), view_as=view_as
+    )
+    role = scope['role']
+    allowed_cids = scope.get('college_ids') or []
 
     def _load_att_dash():
         sessions = DB.fetch_all("""
@@ -789,8 +804,8 @@ def dashboard():
             FROM SMS_College_Mst ORDER BY collegename
         """)
         degrees = DB.fetch_all("""
-            SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
-            FROM SMS_Degree_Mst ORDER BY degreename
+            SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name, ISNULL(fk_degreetypeid, 0) AS fk_degreetypeid
+            FROM SMS_Degree_Mst WHERE degreename NOT LIKE '%---%' ORDER BY degreename
         """)
         latest = DB.fetch_one("""
             SELECT TOP 1 a.Fk_SessionId AS sid
@@ -803,13 +818,31 @@ def dashboard():
         default_session = int(latest['sid']) if latest else (int(sessions[0]['id']) if sessions else 0)
         return (sessions, colleges, degrees, default_session)
 
-    sessions, colleges, degrees, default_session = cached_call(data_cache, ('att_dash_lookups_v1',), 180.0, _load_att_dash)
+    sessions, all_colleges, all_degrees, default_session = cached_call(data_cache, ('att_dash_lookups_v2',), 180.0, _load_att_dash)
+    if role in ('dean', 'office_loc') and allowed_cids:
+        colleges = [c for c in all_colleges if int(c['id']) in allowed_cids]
+    elif role in ('teacher', 'hod'):
+        colleges = []
+    else:
+        colleges = all_colleges
+
+    if role == 'dean_pgs':
+        degrees = [d for d in all_degrees if (int(d['fk_degreetypeid']) in (2, 4) and 'mba' not in d['name'].lower()) or 'pg diploma' in d['name'].lower()]
+    elif role == 'teacher':
+        degrees = []
+    else:
+        degrees = all_degrees
+
+    init_college = allowed_cids[0] if (role in ('dean', 'office_loc') and len(allowed_cids) == 1) else 0
     return render_template(
         'student_attendance/dashboard.html',
         sessions=sessions,
         colleges=colleges,
         degrees=degrees,
         default_session=default_session,
+        dash_scope=scope,
+        view_as=view_as,
+        init_college=init_college,
     )
 
 
@@ -817,28 +850,106 @@ def dashboard():
 def api_attendance_dashboard_stats():
     from app.db import DB
     from app.cache import data_cache
+    from app.models.dashboard_scope import DashboardScopeModel
+
+    view_as = (request.args.get('view_as') or '').strip().lower()
+    scope = DashboardScopeModel.resolve(
+        session.get('user_id'), session.get('emp_id'), session.get('selected_loc'), view_as=view_as
+    )
+    role = scope['role']
+    allowed_cids = scope.get('college_ids') or []
 
     session_id = safe_int(request.args.get('session_id'), 0)
     college_id = safe_int(request.args.get('college_id'), 0)
     degree_id = safe_int(request.args.get('degree_id'), 0)
 
-    cache_key = ('att_dash_v1', session_id, college_id, degree_id)
+    # OWASP A01: Server-side role clamping
+    if role in ('dean', 'office_loc') and allowed_cids:
+        if college_id and college_id not in allowed_cids:
+            college_id = allowed_cids[0]
+        elif len(allowed_cids) == 1:
+            college_id = allowed_cids[0]
+    elif role in ('teacher', 'hod'):
+        college_id = 0
+
+    cache_key = ('att_dash_v2', scope['cache_tag'], session_id, college_id, degree_id)
     cached, hit = data_cache.get(cache_key)
     if hit:
         return jsonify(cached)
 
     where = ["1=1"]
     params = []
+    trend_where = ["1=1"]
+    trend_params = []
     if session_id:
         where.append("a.Fk_SessionId = ?")
         params.append(session_id)
     if college_id:
         where.append("a.Fk_CollegeId = ?")
         params.append(college_id)
+        trend_where.append("a.Fk_CollegeId = ?")
+        trend_params.append(college_id)
+    elif role in ('dean', 'office_loc'):
+        if allowed_cids:
+            ph_c = ','.join(['?'] * len(allowed_cids))
+            where.append(f"a.Fk_CollegeId IN ({ph_c})")
+            params.extend(allowed_cids)
+            trend_where.append(f"a.Fk_CollegeId IN ({ph_c})")
+            trend_params.extend(allowed_cids)
+        elif role == 'office_loc':
+            where.append("1=0")
+            trend_where.append("1=0")
     if degree_id:
         where.append("a.Fk_DegreeId = ?")
         params.append(degree_id)
+    if role == 'dean_pgs':
+        pg_ex = f"EXISTS (SELECT 1 FROM SMS_Degree_Mst dg_a WHERE dg_a.pk_degreeid = a.Fk_DegreeId AND {DashboardScopeModel.pg_degree_sql('dg_a')})"
+        where.append(pg_ex)
+        trend_where.append(pg_ex)
+    elif role == 'teacher':
+        eid = scope.get('emp_id') or ''
+        uid = scope.get('user_id') or ''
+        if eid:
+            t_cond = """(
+                LTRIM(RTRIM(ISNULL(a.MarkedBy, ''))) IN (?, ?)
+                OR EXISTS (
+                    SELECT 1 FROM SMS_TCourseAlloc_Mst tm
+                    INNER JOIN SMS_TCourseAlloc_Dtl td ON td.fk_tcourseallocid = tm.pk_tcourseallocid
+                    WHERE tm.fk_employeeid = ? AND tm.fk_sessionid = a.Fk_SessionId
+                      AND tm.fk_collegeid = a.Fk_CollegeId AND td.fk_courseid = a.Fk_courseid
+                      AND ISNULL(td.Isactive, 1) = 1
+                )
+            )"""
+            where.append(t_cond)
+            params.extend([eid, uid, eid])
+            trend_where.append(t_cond)
+            trend_params.extend([eid, uid, eid])
+        else:
+            where.append("1=0")
+            trend_where.append("1=0")
+    elif role == 'hod':
+        h_conds = []
+        h_p = []
+        if scope.get('hr_dept_ids'):
+            ph_h = ','.join(['?'] * len(scope['hr_dept_ids']))
+            h_conds.append(f"EXISTS (SELECT 1 FROM SMS_Course_Mst crs_h WHERE crs_h.pk_courseid = a.Fk_courseid AND crs_h.fk_DeptEmpid IN ({ph_h}))")
+            h_p.extend(scope['hr_dept_ids'])
+        if scope.get('sms_dept_ids'):
+            ph_s = ','.join(['?'] * len(scope['sms_dept_ids']))
+            h_conds.append(f"EXISTS (SELECT 1 FROM SMS_Course_Mst crs_s WHERE crs_s.pk_courseid = a.Fk_courseid AND crs_s.fk_Deptid IN ({ph_s}))")
+            h_p.extend(scope['sms_dept_ids'])
+        if scope.get('branch_ids'):
+            ph_b = ','.join(['?'] * len(scope['branch_ids']))
+            h_conds.append(f"a.Fk_BranchId IN ({ph_b})")
+            h_p.extend(scope['branch_ids'])
+        hc_sql = f"({' OR '.join(h_conds)})" if h_conds else "1=0"
+        where.append(hc_sql)
+        params.extend(h_p)
+        trend_where.append(hc_sql)
+        trend_params.extend(h_p)
+
     w_sql = " AND ".join(where)
+    tw_sql = " AND ".join(trend_where)
 
     # 1. Master lecture KPIs
     mst_kpi = DB.fetch_one(f"""
@@ -853,7 +964,7 @@ def api_attendance_dashboard_stats():
         WHERE {w_sql}
     """, params) or {}
 
-    # 2. Detail Present/Absent breakdown (fast when filtered by session; if All Sessions, sample via session or aggregate)
+    # 2. Detail Present/Absent breakdown
     dtl_rows = DB.fetch_all(f"""
         SELECT UPPER(LTRIM(RTRIM(ISNULL(d.Attandance, '')))) AS code, COUNT(*) AS cnt
         FROM FMS_StudentAttendance_Dtls d
@@ -868,20 +979,21 @@ def api_attendance_dashboard_stats():
     total_marks = p_cnt + a_cnt + b_cnt + other_cnt
     present_pct = round(((p_cnt + b_cnt) / total_marks) * 100, 1) if total_marks > 0 else 0.0
 
-    ben_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM FMS_StuAttendanceBenefits") or 0
-    susp_cnt = DB.fetch_scalar("SELECT COUNT(*) FROM sms_AttendanceSuspend") or 0
+    ben_cnt = (DB.fetch_scalar("SELECT COUNT(*) FROM FMS_StuAttendanceBenefits") or 0) if role == 'university' else 0
+    susp_cnt = (DB.fetch_scalar("SELECT COUNT(*) FROM sms_AttendanceSuspend") or 0) if role == 'university' else 0
 
-    # 3. Session-wise Lecture Trend (last 8 sessions)
-    sess_trend = DB.fetch_all("""
+    # 3. Session-wise Lecture Trend (scoped to user role!)
+    sess_trend = DB.fetch_all(f"""
         SELECT TOP 8
             LTRIM(RTRIM(s.sessionname)) AS session_name,
             s.sessionorder,
             COUNT(*) AS lectures
         FROM FMS_StudentAttendance_Mst a
         INNER JOIN SMS_AcademicSession_Mst s ON a.Fk_SessionId = s.pk_sessionid
+        WHERE {tw_sql}
         GROUP BY s.pk_sessionid, s.sessionname, s.sessionorder
         ORDER BY s.sessionorder DESC
-    """)
+    """, trend_params)
     sess_trend = list(reversed(sess_trend))
 
     # 4. Monthly Lecture Marking Trend
@@ -895,22 +1007,39 @@ def api_attendance_dashboard_stats():
     m_map = {int(r['m']): int(r['cnt'] or 0) for r in m_rows}
     m_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-    # 5. College-wise Attendance Summary
-    col_rows = DB.fetch_all(f"""
-        SELECT TOP 12
-            LTRIM(RTRIM(c.collegename)) AS college_name,
-            COUNT(*) AS lectures,
-            COUNT(DISTINCT a.Fk_courseid) AS courses,
-            COUNT(DISTINCT a.MarkedBy) AS teachers,
-            SUM(CASE WHEN ISNULL(a.IsLock, 0) = 1 THEN 1 ELSE 0 END) AS locked,
-            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'T' THEN 1 ELSE 0 END) AS theory,
-            SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'P' THEN 1 ELSE 0 END) AS practical
-        FROM FMS_StudentAttendance_Mst a
-        INNER JOIN SMS_College_Mst c ON a.Fk_CollegeId = c.pk_collegeid
-        WHERE {w_sql}
-        GROUP BY c.pk_collegeid, c.collegename
-        ORDER BY lectures DESC
-    """, params)
+    # 5. Summary Breakdown: Course-wise for Teacher/HOD, College-wise for Dean/Dean PGS/University
+    if role in ('teacher', 'hod'):
+        col_rows = DB.fetch_all(f"""
+            SELECT TOP 15
+                LTRIM(RTRIM(ISNULL(crs.coursecode, ''))) + ' - ' + LTRIM(RTRIM(ISNULL(crs.coursename, ''))) AS college_name,
+                COUNT(*) AS lectures,
+                COUNT(DISTINCT a.Fk_CollegeId) AS courses,
+                COUNT(DISTINCT a.MarkedBy) AS teachers,
+                SUM(CASE WHEN ISNULL(a.IsLock, 0) = 1 THEN 1 ELSE 0 END) AS locked,
+                SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'T' THEN 1 ELSE 0 END) AS theory,
+                SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'P' THEN 1 ELSE 0 END) AS practical
+            FROM FMS_StudentAttendance_Mst a
+            INNER JOIN SMS_Course_Mst crs ON a.Fk_courseid = crs.pk_courseid
+            WHERE {w_sql}
+            GROUP BY crs.pk_courseid, crs.coursecode, crs.coursename
+            ORDER BY lectures DESC
+        """, params)
+    else:
+        col_rows = DB.fetch_all(f"""
+            SELECT TOP 12
+                LTRIM(RTRIM(c.collegename)) AS college_name,
+                COUNT(*) AS lectures,
+                COUNT(DISTINCT a.Fk_courseid) AS courses,
+                COUNT(DISTINCT a.MarkedBy) AS teachers,
+                SUM(CASE WHEN ISNULL(a.IsLock, 0) = 1 THEN 1 ELSE 0 END) AS locked,
+                SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'T' THEN 1 ELSE 0 END) AS theory,
+                SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(a.theorypractical,'')))) = 'P' THEN 1 ELSE 0 END) AS practical
+            FROM FMS_StudentAttendance_Mst a
+            INNER JOIN SMS_College_Mst c ON a.Fk_CollegeId = c.pk_collegeid
+            WHERE {w_sql}
+            GROUP BY c.pk_collegeid, c.collegename
+            ORDER BY lectures DESC
+        """, params)
 
     # 6. Degree-wise Attendance Sessions (Top 10)
     deg_rows = DB.fetch_all(f"""
@@ -929,6 +1058,7 @@ def api_attendance_dashboard_stats():
     lock_pct = round((locked_cnt / total_lec) * 100, 1) if total_lec > 0 else 0.0
 
     payload = {
+        'role': role,
         'kpi': {
             'total_lectures': total_lec,
             'courses_cnt': int(mst_kpi.get('courses_cnt') or 0),
@@ -956,7 +1086,7 @@ def api_attendance_dashboard_stats():
             'lectures': [m_map.get(i, 0) for i in range(1, 13)],
         },
         'college_chart': {
-            'categories': [r['college_name'] for r in col_rows[:10]],
+            'categories': [r['college_name'][:32] for r in col_rows[:10]],
             'lectures': [int(r['lectures'] or 0) for r in col_rows[:10]],
         },
         'degree_chart': {

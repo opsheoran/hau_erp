@@ -4,6 +4,44 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}CCS HAU Portal{% endblock %}</title>
+    <script>
+    (function() {
+        var base = {{ request.script_root|tojson }};
+        base = (base && base !== '/') ? String(base).replace(/\/+$/, '') : '';
+        window.HAU_BASE_PATH = base;
+        window.hauUrl = function(u) {
+            if (!base || typeof u !== 'string') return u;
+            if (!u.startsWith('/') || u.startsWith('//')) return u;
+            var low = u.toLowerCase(), blow = base.toLowerCase();
+            if (low === blow || low.startsWith(blow + '/') || low.startsWith(blow + '?') || low.startsWith(blow + '#')) {
+                return u;
+            }
+            return base + u;
+        };
+        if (!base) return;
+        if (typeof window.fetch === 'function') {
+            var _nativeFetch = window.fetch.bind(window);
+            window.fetch = function(resource, init) {
+                if (typeof resource === 'string') resource = window.hauUrl(resource);
+                return _nativeFetch(resource, init);
+            };
+        }
+        if (typeof XMLHttpRequest !== 'undefined' && XMLHttpRequest.prototype && XMLHttpRequest.prototype.open) {
+            var _origOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function(method, url) {
+                if (typeof url === 'string') arguments[1] = window.hauUrl(url);
+                return _origOpen.apply(this, arguments);
+            };
+        }
+        if (typeof window.open === 'function') {
+            var _origWinOpen = window.open.bind(window);
+            window.open = function(url) {
+                if (typeof url === 'string') arguments[0] = window.hauUrl(url);
+                return _origWinOpen.apply(window, arguments);
+            };
+        }
+    })();
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>

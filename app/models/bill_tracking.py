@@ -11,15 +11,18 @@ class BillTrackingModel:
     # ------------------------------------------------------------------
     @staticmethod
     def get_default_dashboard_fin_id():
-        row = DB.fetch_one("""
-            SELECT TOP 1 B.Fk_FinId AS id
-            FROM Acct_Bill_Master B
-            INNER JOIN SAL_Financial_Year FY ON B.Fk_FinId = FY.pk_finid
-            ORDER BY FY.date1 DESC
-        """)
-        if row:
-            return row['id']
-        return BillTrackingModel.get_active_fin_year()['id']
+        from app.cache import data_cache, cached_call
+        def _load():
+            row = DB.fetch_one("""
+                SELECT TOP 1 B.Fk_FinId AS id
+                FROM Acct_Bill_Master B
+                INNER JOIN SAL_Financial_Year FY ON B.Fk_FinId = FY.pk_finid
+                ORDER BY FY.date1 DESC
+            """)
+            if row:
+                return row['id']
+            return BillTrackingModel.get_active_fin_year()['id']
+        return cached_call(data_cache, ('bt_default_fin_id',), 180.0, _load)
 
     @staticmethod
     def get_user_default_ddo(user_id=None, loc_id=None):
@@ -49,76 +52,82 @@ class BillTrackingModel:
 
     @staticmethod
     def get_dashboard_bill_details(fin_id='', ddo_id='', sector_id='', month=''):
-        where, params = "WHERE 1=1", []
-        if fin_id:
-            where += " AND B.Fk_FinId = ?"
-            params.append(fin_id)
-        if ddo_id:
-            where += " AND B.Fk_ddoId = ?"
-            params.append(ddo_id)
-        if sector_id:
-            where += " AND ISNULL(B.Fk_SectorId, 1) = ?"
-            params.append(safe_int(sector_id, 1))
-        if month:
-            where += " AND MONTH(B.BillDate) = ?"
-            params.append(safe_int(month, 0))
-        rows = DB.fetch_all(f"""
-            SELECT ISNULL(BT.Billtype, 'Other') AS bill_type, COUNT(*) AS cnt
-            FROM Acct_Bill_Master B
-            LEFT JOIN Acct_BillType_Mst BT ON B.Fk_BillTypeId = BT.pk_billTypeId
-            {where}
-            GROUP BY ISNULL(BT.Billtype, 'Other')
-            ORDER BY bill_type ASC
-        """, params)
-        return {
-            'categories': [r['bill_type'] for r in rows],
-            'counts': [int(r['cnt'] or 0) for r in rows],
-        }
+        from app.cache import data_cache, cached_call
+        ckey = ('bt_dash_bill_details', str(fin_id), str(ddo_id), str(sector_id), str(month))
+        def _load():
+            where, params = "WHERE 1=1", []
+            if fin_id:
+                where += " AND B.Fk_FinId = ?"
+                params.append(fin_id)
+            if ddo_id:
+                where += " AND B.Fk_ddoId = ?"
+                params.append(ddo_id)
+            if sector_id:
+                where += " AND ISNULL(B.Fk_SectorId, 1) = ?"
+                params.append(safe_int(sector_id, 1))
+            if month:
+                where += " AND MONTH(B.BillDate) = ?"
+                params.append(safe_int(month, 0))
+            rows = DB.fetch_all(f"""
+                SELECT ISNULL(BT.Billtype, 'Other') AS bill_type, COUNT(*) AS cnt
+                FROM Acct_Bill_Master B
+                LEFT JOIN Acct_BillType_Mst BT ON B.Fk_BillTypeId = BT.pk_billTypeId
+                {where}
+                GROUP BY ISNULL(BT.Billtype, 'Other')
+                ORDER BY bill_type ASC
+            """, params)
+            return {
+                'categories': [r['bill_type'] for r in rows],
+                'counts': [int(r['cnt'] or 0) for r in rows],
+            }
+        return cached_call(data_cache, ckey, 90.0, _load)
 
     @staticmethod
     def get_dashboard_bill_process(fin_id='', ddo_id='', sector_id='', bill_type_id=''):
-        where, params = "WHERE 1=1", []
-        if fin_id:
-            where += " AND B.Fk_FinId = ?"
-            params.append(fin_id)
-        if ddo_id:
-            where += " AND B.Fk_ddoId = ?"
-            params.append(ddo_id)
-        if sector_id:
-            where += " AND ISNULL(B.Fk_SectorId, 1) = ?"
-            params.append(safe_int(sector_id, 1))
-        if bill_type_id:
-            where += " AND B.Fk_BillTypeId = ?"
-            params.append(safe_int(bill_type_id, 0))
-        r = DB.fetch_one(f"""
-            SELECT
-                SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 THEN 1 ELSE 0 END) AS submitted,
-                SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 0 THEN 1 ELSE 0 END) AS pendings,
-                SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 AND ISNULL(B.IsReject, 0) = 0 AND ISNULL(B.IsSenttoAcc, 0) = 0 AND IA.has_pend = 1 THEN 1 ELSE 0 END) AS internal_aud,
-                SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 AND ISNULL(B.IsReject, 0) = 0 AND ISNULL(B.IsSenttoAcc, 0) = 0 AND EA.has_pend = 1 THEN 1 ELSE 0 END) AS external_aud,
-                SUM(CASE WHEN ISNULL(B.IsReject, 0) = 1 THEN 1 ELSE 0 END) AS rejected,
-                SUM(CASE WHEN ISNULL(B.IsSenttoAcc, 0) = 1 THEN 1 ELSE 0 END) AS sent_to_acct
-            FROM Acct_Bill_Master B
-            OUTER APPLY (
-                SELECT TOP 1 1 AS has_pend FROM Acct_BillApproval_Detail AD
-                WHERE AD.fk_billId = B.Pk_BillId AND AD.ApprovedStatus = 'P'
-            ) IA
-            OUTER APPLY (
-                SELECT TOP 1 1 AS has_pend FROM Acct_AuditorApproval_Details AU
-                WHERE AU.Fk_BillId = B.Pk_BillId AND AU.BillStatus = 'P'
-            ) EA
-            {where}
-        """, params) or {}
-        cats = ['Submitted', 'Pendings', 'InternalAuditor', 'ExternalAuditor', 'Rejected', 'SentToAccount']
-        vals = [
-            int(r.get('submitted') or 0),
-            int(r.get('pendings') or 0),
-            int(r.get('internal_aud') or 0),
-            int(r.get('external_aud') or 0),
-            int(r.get('rejected') or 0),
-            int(r.get('sent_to_acct') or 0),
-        ]
-        return {'categories': cats, 'counts': vals}
+        from app.cache import data_cache, cached_call
+        ckey = ('bt_dash_bill_process', str(fin_id), str(ddo_id), str(sector_id), str(bill_type_id))
+        def _load():
+            where, params = "WHERE 1=1", []
+            if fin_id:
+                where += " AND B.Fk_FinId = ?"
+                params.append(fin_id)
+            if ddo_id:
+                where += " AND B.Fk_ddoId = ?"
+                params.append(ddo_id)
+            if sector_id:
+                where += " AND ISNULL(B.Fk_SectorId, 1) = ?"
+                params.append(safe_int(sector_id, 1))
+            if bill_type_id:
+                where += " AND B.Fk_BillTypeId = ?"
+                params.append(safe_int(bill_type_id, 0))
+            r = DB.fetch_one(f"""
+                SELECT
+                    SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 THEN 1 ELSE 0 END) AS submitted,
+                    SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 0 THEN 1 ELSE 0 END) AS pendings,
+                    SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 AND ISNULL(B.IsReject, 0) = 0 AND ISNULL(B.IsSenttoAcc, 0) = 0 AND IA.fk_billId IS NOT NULL THEN 1 ELSE 0 END) AS internal_aud,
+                    SUM(CASE WHEN ISNULL(B.IsBillSubmit, 0) = 1 AND ISNULL(B.IsReject, 0) = 0 AND ISNULL(B.IsSenttoAcc, 0) = 0 AND EA.Fk_BillId IS NOT NULL THEN 1 ELSE 0 END) AS external_aud,
+                    SUM(CASE WHEN ISNULL(B.IsReject, 0) = 1 THEN 1 ELSE 0 END) AS rejected,
+                    SUM(CASE WHEN ISNULL(B.IsSenttoAcc, 0) = 1 THEN 1 ELSE 0 END) AS sent_to_acct
+                FROM Acct_Bill_Master B
+                LEFT JOIN (
+                    SELECT DISTINCT fk_billId FROM Acct_BillApproval_Detail WHERE ApprovedStatus = 'P'
+                ) IA ON IA.fk_billId = B.Pk_BillId
+                LEFT JOIN (
+                    SELECT DISTINCT Fk_BillId FROM Acct_AuditorApproval_Details WHERE BillStatus = 'P'
+                ) EA ON EA.Fk_BillId = B.Pk_BillId
+                {where}
+            """, params) or {}
+            cats = ['Submitted', 'Pendings', 'InternalAuditor', 'ExternalAuditor', 'Rejected', 'SentToAccount']
+            vals = [
+                int(r.get('submitted') or 0),
+                int(r.get('pendings') or 0),
+                int(r.get('internal_aud') or 0),
+                int(r.get('external_aud') or 0),
+                int(r.get('rejected') or 0),
+                int(r.get('sent_to_acct') or 0),
+            ]
+            return {'categories': cats, 'counts': vals}
+        return cached_call(data_cache, ckey, 90.0, _load)
 
     @staticmethod
     def search_users(q='', limit=100):

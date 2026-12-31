@@ -2,7 +2,7 @@ import io
 import math
 import os
 from datetime import datetime
-from flask import Blueprint, render_template, request, session, redirect, url_for, flash, jsonify, make_response, send_file
+from flask import Blueprint, g, render_template, request, session, redirect, url_for, flash, jsonify, make_response, send_file
 from openpyxl import Workbook
 from app.db import DB
 from app.models import NavModel
@@ -23,7 +23,7 @@ from app.payroll_live_reports import (
     build_lic_voucher_pdf,
     build_five_col_deduction_pdf,
 )
-from app.security import is_portal_admin, safe_excel_cell, safe_float, safe_int, safe_str
+from app.security import is_portal_admin, safe_excel_cell, safe_filename, safe_float, safe_int, safe_str
 from app.utils import get_pagination_range
 
 payroll_bp = Blueprint('payroll', __name__, template_folder='../../templates/payroll')
@@ -165,6 +165,75 @@ def _has_payroll_access():
     return False
 
 
+_PAYROLL_EP_CAPTIONS_CACHE = None
+
+_PAYROLL_EXTRA_EP_CAPTIONS = {
+    'payroll.delete_association': ['Association Master'],
+    'payroll.delete_nature': ['Nature Master'],
+    'payroll.bank_master': ['Bank Master'],
+    'payroll.grade_master': ['Grade Master'],
+    'payroll.grade_master_print': ['Grade Master'],
+    'payroll.employee_master': ['Employee Master'],
+    'payroll.employee_master_schemewise': ['Employee Master Scheme Wise'],
+    'payroll.financial_year_master': ['Create Financial Year', 'Change Financial Year'],
+    'payroll.salary_slip': ['Pay/Leave Salary Slip Report', 'Salary Slip / Register Reports'],
+    'payroll.salary_bill_print': ['Salary Bill Creation', 'Salary Slip / Register Reports'],
+    'payroll.ltc_print': ['LTC Bill Creation', 'LTC process'],
+    'payroll.pl_bill_print': ['Leave Encashment Bill Creation', 'Leave Encashment Arrear Bill Creation', 'Leave Encashment'],
+    'payroll.gratuity_print': ['Gratuity Bill', 'Gratuity Arrear Bill'],
+    'payroll.fma_bill_print': ['Fixed Medical Allowance (FMA) Bill Step2', 'Fixed Medical Allowance (FMA) Bill Step1', 'Fixed Medical Allowance (FMA) Bill Arrear'],
+    'payroll.loan_bill_print': ['Loan/Advance Bill Creation', 'Marriage Loan Bill Creation'],
+    'payroll.edu_bill_print': ['Education Allowance Bill'],
+    'payroll.special_bill_file': ['LTC Bill Creation', 'Leave Encashment Bill Creation', 'Gratuity Bill', 'Loan/Advance Bill Creation', 'Fixed Medical Allowance (FMA) Bill Step2', 'Education Allowance Bill', 'Employee Remuneration Bill'],
+}
+
+_PAYROLL_DELETE_EPS = {'payroll.delete_association', 'payroll.delete_nature'}
+_PAYROLL_WRITE_ACTIONS = {
+    'SAVE', 'SUBMIT', 'ADD', 'CREATE', 'INSERT', 'UPDATE', 'EDIT',
+    'PROCESS', 'UNPROCESS', 'LOCK', 'UNLOCK', 'GENERATE', 'APPROVE',
+    'TRANSFER', 'APPLY', 'ADJUST', 'RECOVER', 'POST', 'CALCULATE_SAVE',
+    'STOP', 'START', 'HOLD', 'RELEASE', 'REVISE', 'UPLOAD', 'IMPORT',
+}
+_PAYROLL_DELETE_ACTIONS = {'DELETE', 'REMOVE', 'CANCEL', 'UNPROCESS_DELETE'}
+
+
+def _get_payroll_ep_captions():
+    global _PAYROLL_EP_CAPTIONS_CACHE
+    if _PAYROLL_EP_CAPTIONS_CACHE is not None:
+        return _PAYROLL_EP_CAPTIONS_CACHE
+    from app.utils import PAGE_URL_MAPPING
+    rev = {}
+    for cap, ep in PAGE_URL_MAPPING.items():
+        if isinstance(ep, str) and ep.startswith('payroll.'):
+            rev.setdefault(ep, []).append(cap)
+    for ep, caps in _PAYROLL_EXTRA_EP_CAPTIONS.items():
+        bucket = rev.setdefault(ep, [])
+        for c in caps:
+            if c not in bucket:
+                bucket.append(c)
+    _PAYROLL_EP_CAPTIONS_CACHE = rev
+    return rev
+
+
+def _get_payroll_page_perm(uid, loc_id, captions):
+    """Aggregate Module 13 UM_UserPageRights across candidate captions for a payroll route."""
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+    rights = NavModel.get_user_page_rights(uid, loc_id) or []
+    wanted = {" ".join(str(c or '').strip().split()).lower() for c in captions if c}
+    agg = {'AllowView': 0, 'AllowAdd': 0, 'AllowUpdate': 0, 'AllowDelete': 0}
+    for r in rights:
+        if str(r.get('fk_moduleId')) != '13':
+            continue
+        rn = " ".join(str(r.get('PageName') or '').strip().split()).lower()
+        if rn in wanted:
+            agg['AllowView'] = max(agg['AllowView'], int(r.get('AllowView') or 0))
+            agg['AllowAdd'] = max(agg['AllowAdd'], int(r.get('AllowAdd') or 0))
+            agg['AllowUpdate'] = max(agg['AllowUpdate'], int(r.get('AllowUpdate') or 0))
+            agg['AllowDelete'] = max(agg['AllowDelete'], int(r.get('AllowDelete') or 0))
+    return agg
+
+
 @payroll_bp.before_request
 def ensure_auth():
     is_api = request.path.startswith('/payroll/api/') or request.is_json
@@ -175,10 +244,51 @@ def ensure_auth():
     if not _has_payroll_access():
         if is_api:
             return jsonify({'error': 'Forbidden: HRMS Payroll access required'}), 403
+        flash('Access Denied: You do not have HRMS Payroll module rights at this location.', 'perm_denied')
         return redirect(url_for('main.index'))
     if not is_api:
         session['current_module_id'] = 13
         session['ui_mode'] = 'standard'
+
+    # OWASP A01: Strict per-page Module 13 UM_UserPageRights enforcement matching live HRMS
+    uid = session.get('user_id')
+    loc_id = session.get('selected_loc') or ''
+    ep = request.endpoint or ''
+    if is_portal_admin(uid) or NavModel._is_super_admin(uid):
+        g.payroll_page_right = {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
+        return None
+    if is_api or ep in ('', 'payroll.dashboard'):
+        g.payroll_page_right = {'AllowView': 1, 'AllowAdd': 0, 'AllowUpdate': 0, 'AllowDelete': 0}
+        return None
+
+    captions = _get_payroll_ep_captions().get(ep)
+    if captions:
+        perm = _get_payroll_page_perm(uid, loc_id, captions)
+        g.payroll_page_right = perm
+        cap_name = captions[0]
+        if not perm.get('AllowView'):
+            flash(f'Access Denied: You do not have View right for "{cap_name}" (HRMS Payroll) at this location.', 'perm_denied')
+            return redirect(url_for('payroll.dashboard'))
+        if request.method == 'POST':
+            act = (request.form.get('action') or request.form.get('btnAction') or request.form.get('submit_action') or '').strip().upper()
+            if ep in _PAYROLL_DELETE_EPS or act in _PAYROLL_DELETE_ACTIONS:
+                if not perm.get('AllowDelete'):
+                    flash(f'Access Denied: You do not have Delete right for "{cap_name}".', 'perm_denied')
+                    return redirect(url_for('payroll.dashboard'))
+            elif act in _PAYROLL_WRITE_ACTIONS:
+                if not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
+                    flash(f'Access Denied: You do not have Add/Update right for "{cap_name}".', 'perm_denied')
+                    return redirect(url_for('payroll.dashboard'))
+    else:
+        g.payroll_page_right = {'AllowView': 1, 'AllowAdd': 0, 'AllowUpdate': 0, 'AllowDelete': 0}
+    return None
+
+
+@payroll_bp.context_processor
+def inject_payroll_page_right():
+    return {
+        'payroll_page_right': getattr(g, 'payroll_page_right', {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}),
+    }
 
 
 def _session_loc_defaults():
@@ -210,13 +320,26 @@ def _hrms_tabs(active_caption):
     tabs = []
     bc = []
     from app.utils import get_page_url
+    uid = session.get('user_id')
+    loc_id = session.get('selected_loc') or ''
+    is_sup = bool(uid and NavModel._is_super_admin(uid))
+    allowed_norm = set()
+    if uid and not is_sup:
+        rights = NavModel.get_user_page_rights(uid, loc_id) or []
+        allowed_norm = {
+            " ".join(str(r.get('PageName') or '').strip().split()).lower()
+            for r in rights
+            if r.get('AllowView') and str(r.get('fk_moduleId')) == '13'
+        }
     for main_cat, subs in HRMS_MENU_CONFIG.items():
         for _, folders in subs.items():
             for folder_name, pages in folders.items():
                 if active_caption in pages:
                     bc = [main_cat, folder_name, active_caption]
                     for p in pages:
-                        tabs.append({'name': p, 'url': get_page_url(p), 'active': (p == active_caption)})
+                        p_norm = " ".join(str(p or '').strip().split()).lower()
+                        if is_sup or p == active_caption or p_norm in allowed_norm:
+                            tabs.append({'name': p, 'url': get_page_url(p), 'active': (p == active_caption)})
                     return tabs, bc
     return tabs, bc
 
@@ -2313,7 +2436,8 @@ def _render_auto_salary_live(caption, schemewise=False):
                 filters['month'], filters['year'],
                 1 if schemewise else filters['salary_no'],
                 filters['salary_type'],
-                session.get('user_id')
+                session.get('user_id'),
+                schemewise=schemewise,
             )
             flash(msg, 'success' if cnt > 0 else 'danger')
         elif action == 'UNPROCESS':
@@ -2348,7 +2472,7 @@ def _render_auto_salary_live(caption, schemewise=False):
         'locations': HrmsPayrollModel.get_locations_by_office(filters['controlling_id'], filters['ddo_id']) if (filters['controlling_id'] or filters['ddo_id']) else [],
         'departments': HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else [],
         'scheme_groups': HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else [],
-        'scheme_codes': HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group_id']) if (filters['fund_id'] and filters['scheme_group_id']) else [],
+        'scheme_codes': HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group_id']) if (filters['fund_id'] or filters['scheme_group_id']) else [],
     }
     tabs, bc = _hrms_tabs(caption)
     return render_template(
@@ -2544,7 +2668,7 @@ def salary_bill_creation():
         'ddos': HrmsPayrollModel.get_ddos_by_controlling(filters['controlling_id']) if filters['controlling_id'] else [],
         'budget_ddos': all_ddos_fmt,
         'scheme_groups': HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else [],
-        'scheme_codes': HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group_id']) if (filters['fund_id'] and filters['scheme_group_id']) else [],
+        'scheme_codes': HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group_id']) if (filters['fund_id'] or filters['scheme_group_id']) else [],
         'sub_departments': HrmsPayrollModel.get_budget_sub_departments(filters['budget_ddo_id']) if filters['budget_ddo_id'] else [],
         'budget_schemes': HrmsPayrollModel.get_budget_schemes(
             filters['budget_ddo_id'], filters['sub_dept_id'], filters['budget_fund_id']
@@ -3038,7 +3162,7 @@ def _render_arrear_process_live(caption, endpoint, is_old=False):
     if not filters['emp_type']:
         filters['emp_type'] = 'N'
     if not filters['tds_pct']:
-        filters['tds_pct'] = '0'
+        filters['tds_pct'] = '10'
 
     fetched = False
     not_processed, processed, locked = [], [], []
@@ -3081,6 +3205,8 @@ def _render_arrear_process_live(caption, endpoint, is_old=False):
 
         if fetched:
             not_processed, processed, locked = HrmsPayrollModel.get_arrear_process_buckets(filters, is_old=is_old)
+            if filters.pop('_auto_switched_left', ''):
+                flash("Note: Searched employee is marked as Left/Retired — Employee Type was automatically switched to 'left'.", 'info')
 
     lookups = HrmsPayrollModel.get_arrear_process_lookups(
         controlling_id=filters['controlling_id'],
@@ -3126,11 +3252,22 @@ def api_arrear_adj_heads():
     return jsonify(data)
 
 
+@payroll_bp.route('/api/arrear_adj_grid')
+def api_arrear_adj_grid():
+    recalc = (request.args.get('recalc', '') == '1')
+    data = HrmsPayrollModel.get_old_arrear_spreadsheet(
+        request.args.get('arrear_id', ''), allow_regular=True, recalc_from_salary=recalc
+    )
+    if not data:
+        return jsonify({'error': 'Arrear record not found or locked.'}), 404
+    return jsonify(data)
+
+
 def _render_arrear_adjustment_live(caption, endpoint, is_old=False):
     filter_keys = (
         'emp_code', 'controlling_id', 'emp_name', 'ddo_id', 'fund_id', 'dept_id',
         'scheme_group_id', 'desig_id', 'scheme_code_id', 'pay_month', 'arrear_type',
-        'pay_year', 'arrear_reason', 'selected_arrear_id', 'selected_detail_id',
+        'pay_year', 'arrear_reason', 'selected_arrear_id',
     )
     action = safe_str(request.form.get('action', ''), 20).upper() if request.method == 'POST' else ''
     if action == 'RESET':
@@ -3154,19 +3291,18 @@ def _render_arrear_adjustment_live(caption, endpoint, is_old=False):
 
     fetched = False
     employees = []
-    month_options = []
-    head_ctx = None
+    sheet = None
     status_msg = ''
 
     if request.method == 'POST':
         if action == 'UPDATE':
-            ok, msg = HrmsPayrollModel.save_arrear_adjustment_detail(
-                filters['selected_arrear_id'], filters['selected_detail_id'],
-                request.form, session.get('user_id'),
+            ok, msg = HrmsPayrollModel.save_old_arrear_spreadsheet(
+                filters['selected_arrear_id'], request.form, session.get('user_id'),
+                allow_regular=not is_old,
             )
             flash(msg, 'success' if ok else 'danger')
             fetched = True
-        elif action in ('VIEW', 'SELECT_ARREAR', 'SELECT_DETAIL'):
+        elif action in ('VIEW', 'SELECT_ARREAR'):
             if not filters['controlling_id']:
                 flash('Controlling Office is Required!!', 'danger')
             elif not filters['pay_month']:
@@ -3179,18 +3315,17 @@ def _render_arrear_adjustment_live(caption, endpoint, is_old=False):
                 fetched = True
                 if action == 'VIEW':
                     filters['selected_arrear_id'] = ''
-                    filters['selected_detail_id'] = ''
 
         if fetched:
             employees = HrmsPayrollModel.get_arrear_adjustment_employees(filters, is_old=is_old)
             if not employees and action == 'VIEW':
                 status_msg = 'Record Not Found!'
+            if not filters['selected_arrear_id'] and len(employees) == 1:
+                filters['selected_arrear_id'] = employees[0]['pk_arrearid']
             if filters['selected_arrear_id']:
-                month_options = HrmsPayrollModel.get_arrear_adjustment_months(filters['selected_arrear_id'])
-                if filters['selected_detail_id']:
-                    head_ctx = HrmsPayrollModel.get_arrear_adjustment_detail_heads(
-                        filters['selected_arrear_id'], filters['selected_detail_id']
-                    )
+                sheet = HrmsPayrollModel.get_old_arrear_spreadsheet(
+                    filters['selected_arrear_id'], allow_regular=not is_old
+                )
 
     lookups = HrmsPayrollModel.get_arrear_process_lookups(
         controlling_id=filters['controlling_id'],
@@ -3208,8 +3343,7 @@ def _render_arrear_adjustment_live(caption, endpoint, is_old=False):
         lookups=lookups,
         fetched=fetched,
         employees=employees,
-        month_options=month_options,
-        head_ctx=head_ctx,
+        sheet=sheet,
         status_msg=status_msg,
         hrms_tabs=tabs,
         hrms_breadcrumb=bc,
@@ -3316,7 +3450,7 @@ def old_arrear_process():
         'emp_code', 'controlling_id', 'emp_name', 'ddo_id', 'nature_id', 'dept_id',
         'fund_id', 'desig_id', 'scheme_group_id', 'arrear_type', 'scheme_code_id',
         'from_date', 'pay_month', 'to_date', 'pay_year', 'remarks',
-        'emp_type', 'arrear_reason',
+        'emp_type', 'arrear_reason', 'selected_arrear_id',
     )
     action = safe_str(request.form.get('action', ''), 20).upper() if request.method == 'POST' else ''
     if action == 'RESET':
@@ -3339,19 +3473,32 @@ def old_arrear_process():
 
     fetched = False
     not_processed, processed, locked = [], [], []
+    sheet = None
+    newly_processed_emp_ids = []
 
     if request.method == 'POST':
         if action == 'PROCESS':
             emp_ids = request.form.getlist('not_processed_ids')
+            newly_processed_emp_ids = [safe_str(x, 25) for x in emp_ids if safe_str(x, 25)]
             ok, msg = HrmsPayrollModel.process_arrear_employees(
                 emp_ids, filters, session.get('user_id'), is_old=True
             )
             flash(msg, 'success' if ok else 'danger')
             fetched = True
+        elif action == 'UPDATE':
+            ok, msg = HrmsPayrollModel.save_old_arrear_spreadsheet(
+                filters['selected_arrear_id'], request.form, session.get('user_id')
+            )
+            flash(msg, 'success' if ok else 'danger')
+            fetched = True
         elif action in ('UN-PROCESS', 'UNPROCESS'):
             arr_ids = request.form.getlist('processed_ids')
+            if not arr_ids and filters.get('selected_arrear_id'):
+                arr_ids = [filters['selected_arrear_id']]
             ok, msg = HrmsPayrollModel.unprocess_arrear_employees(arr_ids)
             flash(msg, 'success' if ok else 'danger')
+            if filters['selected_arrear_id'] in arr_ids:
+                filters['selected_arrear_id'] = ''
             fetched = True
         elif action == 'VIEW':
             if not filters['controlling_id']:
@@ -3374,9 +3521,24 @@ def old_arrear_process():
                 flash('Valid To Date is required!', 'danger')
             else:
                 fetched = True
+                filters['selected_arrear_id'] = ''
 
         if fetched:
             not_processed, processed, locked = HrmsPayrollModel.get_arrear_process_buckets(filters, is_old=True)
+            if filters.pop('_auto_switched_left', ''):
+                flash("Note: Searched employee is marked as Left/Retired — Employee Type was automatically switched to 'left'.", 'info')
+
+            # Auto-open month-wise pay-head spreadsheet immediately after PROCESS, or when a single processed row is viewed, or after UPDATE
+            sel_aid = filters.get('selected_arrear_id', '')
+            if action == 'PROCESS' and processed:
+                matched = next((p for p in processed if p.get('pk_empid') in newly_processed_emp_ids), None) or processed[0]
+                sel_aid = matched.get('pk_arrearid', '')
+                filters['selected_arrear_id'] = sel_aid
+            elif not sel_aid and len(processed) == 1:
+                sel_aid = processed[0].get('pk_arrearid', '')
+                filters['selected_arrear_id'] = sel_aid
+            if sel_aid:
+                sheet = HrmsPayrollModel.get_old_arrear_spreadsheet(sel_aid)
 
     lookups = HrmsPayrollModel.get_arrear_process_lookups(
         controlling_id=filters['controlling_id'],
@@ -3389,13 +3551,14 @@ def old_arrear_process():
     tabs, bc = _hrms_tabs('Old Arrear Process')
     return render_template(
         'payroll/old_arrear_process_live.html',
-        heading='Arrear Process',
+        heading='Old Arrear Process',
         filters=filters,
         lookups=lookups,
         fetched=fetched,
         not_processed=not_processed,
         processed=processed,
         locked=locked,
+        sheet=sheet,
         hrms_tabs=tabs,
         hrms_breadcrumb=bc,
     )
@@ -3403,7 +3566,10 @@ def old_arrear_process():
 
 @payroll_bp.route('/api/old_arrear_adj_grid')
 def api_old_arrear_adj_grid():
-    data = HrmsPayrollModel.get_old_arrear_spreadsheet(request.args.get('arrear_id', ''))
+    recalc = (request.args.get('recalc', '') == '1')
+    data = HrmsPayrollModel.get_old_arrear_spreadsheet(
+        request.args.get('arrear_id', ''), recalc_from_salary=recalc
+    )
     if not data:
         return jsonify({'error': 'Old arrear record not found or locked.'}), 404
     return jsonify(data)
@@ -3463,6 +3629,8 @@ def old_arrear_adjustment():
             employees = HrmsPayrollModel.get_old_arrear_adjustment_employees(filters)
             if not employees and action == 'VIEW':
                 status_msg = 'Record Not Found!'
+            if not filters['selected_arrear_id'] and len(employees) == 1:
+                filters['selected_arrear_id'] = employees[0]['pk_arrearid']
             if filters['selected_arrear_id']:
                 sheet = HrmsPayrollModel.get_old_arrear_spreadsheet(filters['selected_arrear_id'])
 
@@ -4141,10 +4309,15 @@ def api_edu_emp_search():
 @payroll_bp.route('/special_bill_file/<int:file_id>')
 def special_bill_file(file_id):
     row = HrmsPayrollModel.get_bill_uploaded_file_by_id(file_id)
-    if not row:
+    if not row or not row.get('File_Path'):
         flash('Uploaded file not found.', 'danger')
         return redirect(request.referrer or url_for('payroll.fma_bill_step2'))
-    return send_file(row['File_Path'], as_attachment=True, download_name=row['Files_Name'] or 'attachment')
+    base_dir = os.path.realpath(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+    fpath = os.path.realpath(os.path.abspath(str(row['File_Path'])))
+    if not (fpath == base_dir or fpath.startswith(base_dir + os.sep)) or not os.path.isfile(fpath):
+        flash('Uploaded file is not available on this server.', 'warning')
+        return redirect(request.referrer or url_for('payroll.fma_bill_step2'))
+    return send_file(fpath, as_attachment=True, download_name=safe_filename(row.get('Files_Name') or 'attachment', default='attachment'))
 
 
 def _default_fy_dates(now):
@@ -6118,11 +6291,22 @@ def dashboard():
             'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
         ]) if i > 0
     ]
-    controlling_offices = DB.fetch_all("""
-        SELECT pk_Controllid AS id, LTRIM(RTRIM(description)) AS name
-        FROM SAL_ControllingOffice_Mst
-        ORDER BY LTRIM(RTRIM(description))
-    """) or []
+    from app.models.dashboard_scope import DashboardScopeModel
+    scope = DashboardScopeModel.resolve(session.get('user_id'), session.get('emp_id'), session.get('selected_loc'))
+    role = scope['role']
+
+    if role == 'university':
+        controlling_offices = DB.fetch_all("""
+            SELECT pk_Controllid AS id, LTRIM(RTRIM(description)) AS name
+            FROM SAL_ControllingOffice_Mst
+            ORDER BY LTRIM(RTRIM(description))
+        """) or []
+    else:
+        c_ids = scope.get('controlling_ids') or []
+        controlling_offices = DB.fetch_all(
+            f"SELECT pk_Controllid AS id, LTRIM(RTRIM(description)) AS name FROM SAL_ControllingOffice_Mst WHERE pk_Controllid IN ({','.join(['?'] * len(c_ids))}) ORDER BY LTRIM(RTRIM(description))",
+            c_ids,
+        ) if c_ids and role not in ('hod', 'teacher') else []
     fund_types = DB.fetch_all("""
         SELECT pk_fundid AS id, LTRIM(RTRIM(fundtype)) AS name
         FROM fundtype_master
@@ -6137,6 +6321,7 @@ def dashboard():
         default_month=int(latest['mo']),
         controlling_offices=controlling_offices,
         fund_types=fund_types,
+        dash_scope=scope,
     )
 
 
@@ -6145,10 +6330,19 @@ def dashboard_stats_api():
     if 'user_id' not in session:
         return jsonify({'error': 'Unauthorized'}), 401
 
-    year = safe_int(request.args.get('year'), 0, 1990, 2100)
-    month = safe_int(request.args.get('month'), 0, 1, 12)
+    from app.models.dashboard_scope import DashboardScopeModel
+    scope = DashboardScopeModel.resolve(session.get('user_id'), session.get('emp_id'), session.get('selected_loc'))
+    role = scope['role']
+
+    raw_yr = (request.args.get('year') or '').strip()
+    raw_mo = (request.args.get('month') or '').strip()
+    year = safe_int(raw_yr, 0, 1990, 2100) if raw_yr else 0
+    month = safe_int(raw_mo, 0, 1, 12) if raw_mo else 0
     ctrl_id = (request.args.get('ctrl_id') or '').strip()
     fund_id = (request.args.get('fund_id') or '').strip()
+
+    if role != 'university' and ctrl_id and ctrl_id not in (scope.get('controlling_ids') or []):
+        ctrl_id = ''
 
     if not year or not month:
         latest = DB.fetch_one("""
@@ -6162,13 +6356,38 @@ def dashboard_stats_api():
         month = month or int(latest['mo'])
 
     from app.cache import data_cache
-    cache_key = ('hrms_dash_stats', year, month, ctrl_id, fund_id)
+    cache_key = ('hrms_dash_stats_v2', scope['cache_tag'], year, month, ctrl_id, fund_id)
     cached_payload, hit = data_cache.get(cache_key)
     if hit:
         return jsonify(cached_payload)
 
-    where = ["S.fk_yearId = ?", "S.fk_monthId = ?"]
-    params = [year, month]
+    role_where = []
+    role_params = []
+    if role == 'teacher':
+        if scope.get('emp_id'):
+            role_where.append("S.fk_empid = ?")
+            role_params.append(scope['emp_id'])
+        else:
+            role_where.append("1=0")
+    elif role == 'hod':
+        d_ids = scope.get('hr_dept_ids') or []
+        if d_ids:
+            role_where.append(f"EXISTS (SELECT 1 FROM SAL_Employee_Mst E_P WHERE E_P.pk_empid = S.fk_empid AND E_P.fk_deptid IN ({','.join(['?'] * len(d_ids))}))")
+            role_params.extend(d_ids)
+        else:
+            role_where.append("1=0")
+    elif role in ('dean', 'dean_pgs', 'office_loc'):
+        p_conds = []
+        if scope.get('controlling_ids'):
+            p_conds.append(f"DDO.fk_Controllid IN ({','.join(['?'] * len(scope['controlling_ids']))})")
+            role_params.extend(scope['controlling_ids'])
+        if scope.get('ddo_ids'):
+            p_conds.append(f"S.fk_ddoid IN ({','.join(['?'] * len(scope['ddo_ids']))})")
+            role_params.extend(scope['ddo_ids'])
+        role_where.append(f"({' OR '.join(p_conds)})" if p_conds else "1=0")
+
+    where = ["S.fk_yearId = ?", "S.fk_monthId = ?"] + list(role_where)
+    params = [year, month] + list(role_params)
     if ctrl_id:
         where.append("DDO.fk_Controllid = ?")
         params.append(ctrl_id)
@@ -6177,20 +6396,133 @@ def dashboard_stats_api():
         params.append(fund_id)
     w_sql = " AND ".join(where)
 
-    kpi_row = DB.fetch_one(f"""
-        SELECT
-            COUNT(*) AS emp_cnt,
-            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
-            SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
-            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net,
-            SUM(CAST(ISNULL(S.IT, 0) AS FLOAT)) AS it_amt,
-            SUM(CAST(ISNULL(S.LoanDedAmt, 0) AS FLOAT)) AS loan_amt,
-            SUM(CAST(ISNULL(S.InsDedAmt, 0) AS FLOAT)) AS ins_amt,
-            AVG(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS avg_net
-        FROM SAL_Salary_Master S
-        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-        WHERE {w_sql}
-    """, params) or {}
+    # Compute exact 12-month lower bound so SQL Server never scans 15+ years of historical salary rows
+    min_yr = year - 1 if month < 12 else year
+    min_mo = (month % 12) + 1
+    trend_min_ym = min_yr * 100 + min_mo
+    trend_max_ym = year * 100 + month
+    trend_where = ["(S.fk_yearId * 100 + S.fk_monthId) BETWEEN ? AND ?"] + list(role_where)
+    trend_params = [trend_min_ym, trend_max_ym] + list(role_params)
+    if ctrl_id:
+        trend_where.append("DDO.fk_Controllid = ?")
+        trend_params.append(ctrl_id)
+    if fund_id:
+        trend_where.append("S.fk_fundid = ?")
+        trend_params.append(fund_id)
+    trend_where_sql = " AND ".join(trend_where)
+
+    # Execute independent dashboard aggregations concurrently across pooled SQL connections
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _q_kpi():
+        return DB.fetch_one(f"""
+            SELECT
+                COUNT(*) AS emp_cnt,
+                SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+                SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
+                SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net,
+                SUM(CAST(ISNULL(S.IT, 0) AS FLOAT)) AS it_amt,
+                SUM(CAST(ISNULL(S.LoanDedAmt, 0) AS FLOAT)) AS loan_amt,
+                SUM(CAST(ISNULL(S.InsDedAmt, 0) AS FLOAT)) AS ins_amt,
+                AVG(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS avg_net
+            FROM SAL_Salary_Master S
+            LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+            WHERE {w_sql}
+        """, params) or {}
+
+    def _q_trend():
+        return DB.fetch_all(f"""
+            SELECT TOP 12
+                S.fk_yearId AS yr, S.fk_monthId AS mo,
+                COUNT(*) AS emp_cnt,
+                SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+                SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
+                SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
+            FROM SAL_Salary_Master S
+            LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+            WHERE {trend_where_sql}
+            GROUP BY S.fk_yearId, S.fk_monthId
+            ORDER BY S.fk_yearId DESC, S.fk_monthId DESC
+        """, trend_params) or []
+
+    def _q_office():
+        return DB.fetch_all(f"""
+            SELECT TOP 12
+                ISNULL(NULLIF(LTRIM(RTRIM(CO.description)), ''), 'Unspecified') AS office,
+                COUNT(*) AS emp_cnt,
+                SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+                SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
+                SUM(CAST(ISNULL(S.IT, 0) AS FLOAT)) AS it_amt,
+                SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
+            FROM SAL_Salary_Master S
+            LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+            LEFT JOIN SAL_ControllingOffice_Mst CO ON DDO.fk_Controllid = CO.pk_Controllid
+            WHERE {w_sql}
+            GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(CO.description)), ''), 'Unspecified')
+            ORDER BY gross DESC
+        """, params) or []
+
+    def _q_heads():
+        # Single scan of SAL_SalaryHead_Details for BOTH Earnings ('E') and Deductions ('D')
+        return DB.fetch_all(f"""
+            SELECT
+                H.headtype,
+                ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) AS head,
+                SUM(CAST(ISNULL(D.paid_amount, 0) AS FLOAT)) AS amt
+            FROM SAL_SalaryHead_Details D
+            INNER JOIN SAL_Salary_Master S ON D.fk_salid = S.pk_salid
+            LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+            INNER JOIN SAL_Head_Mst H ON D.fk_headid = H.pk_headid
+            WHERE {w_sql} AND H.headtype IN ('E', 'D') AND ISNULL(D.paid_amount, 0) > 0
+              AND ISNULL(H.SalSlipShow_Flag, 'Y') = 'Y'
+            GROUP BY H.headtype, ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description)
+            ORDER BY amt DESC
+        """, params) or []
+
+    def _q_fund():
+        return DB.fetch_all(f"""
+            SELECT
+                ISNULL(NULLIF(LTRIM(RTRIM(F.fundtype)), ''), 'Unspecified') AS fund,
+                COUNT(*) AS emp_cnt,
+                SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+                SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
+            FROM SAL_Salary_Master S
+            LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+            LEFT JOIN fundtype_master F ON S.fk_fundid = F.pk_fundid
+            WHERE {w_sql}
+            GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(F.fundtype)), ''), 'Unspecified')
+            ORDER BY gross DESC
+        """, params) or []
+
+    def _q_cadre():
+        return DB.fetch_all(f"""
+            SELECT
+                CASE WHEN ISNULL(DG.isteaching, 0) = 1 THEN 'Teaching' ELSE 'Non-Teaching' END AS grp,
+                COUNT(*) AS emp_cnt,
+                SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
+                SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
+                SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
+            FROM SAL_Salary_Master S
+            LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
+            LEFT JOIN SAL_Designation_Mst DG ON S.fk_desgid = DG.pk_desgid
+            WHERE {w_sql}
+            GROUP BY CASE WHEN ISNULL(DG.isteaching, 0) = 1 THEN 'Teaching' ELSE 'Non-Teaching' END
+            ORDER BY gross DESC
+        """, params) or []
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        f_kpi = pool.submit(_q_kpi)
+        f_trend = pool.submit(_q_trend)
+        f_office = pool.submit(_q_office)
+        f_heads = pool.submit(_q_heads)
+        f_fund = pool.submit(_q_fund)
+        f_cadre = pool.submit(_q_cadre)
+        kpi_row = f_kpi.result()
+        trend_rows = f_trend.result()
+        office_rows = f_office.result()
+        head_rows = f_heads.result()
+        fund_rows = f_fund.result()
+        cadre_rows = f_cadre.result()
 
     kpi = {
         'year': year,
@@ -6205,78 +6537,11 @@ def dashboard_stats_api():
         'avg_net': round(float(kpi_row.get('avg_net') or 0), 2),
     }
 
-    # 12-month payroll trend ending at selected (year, month)
-    trend_where = ["(S.fk_yearId * 100 + S.fk_monthId) <= ?"]
-    trend_params = [year * 100 + month]
-    if ctrl_id:
-        trend_where.append("DDO.fk_Controllid = ?")
-        trend_params.append(ctrl_id)
-    if fund_id:
-        trend_where.append("S.fk_fundid = ?")
-        trend_params.append(fund_id)
-
-    trend_rows = DB.fetch_all(f"""
-        SELECT TOP 12
-            S.fk_yearId AS yr, S.fk_monthId AS mo,
-            COUNT(*) AS emp_cnt,
-            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
-            SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
-            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
-        FROM SAL_Salary_Master S
-        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-        WHERE {' AND '.join(trend_where)}
-        GROUP BY S.fk_yearId, S.fk_monthId
-        ORDER BY S.fk_yearId DESC, S.fk_monthId DESC
-    """, trend_params) or []
     trend_rows.reverse()
     m_abbr = {1:'Jan',2:'Feb',3:'Mar',4:'Apr',5:'May',6:'Jun',7:'Jul',8:'Aug',9:'Sep',10:'Oct',11:'Nov',12:'Dec'}
 
-    # Controlling Office-wise Payroll (Top 12)
-    office_rows = DB.fetch_all(f"""
-        SELECT TOP 12
-            ISNULL(NULLIF(LTRIM(RTRIM(CO.description)), ''), 'Unspecified') AS office,
-            COUNT(*) AS emp_cnt,
-            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
-            SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
-            SUM(CAST(ISNULL(S.IT, 0) AS FLOAT)) AS it_amt,
-            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
-        FROM SAL_Salary_Master S
-        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-        LEFT JOIN SAL_ControllingOffice_Mst CO ON DDO.fk_Controllid = CO.pk_Controllid
-        WHERE {w_sql}
-        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(CO.description)), ''), 'Unspecified')
-        ORDER BY gross DESC
-    """, params) or []
-
-    # Top Earning Heads
-    earn_rows = DB.fetch_all(f"""
-        SELECT TOP 8
-            ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) AS head,
-            SUM(CAST(ISNULL(D.paid_amount, 0) AS FLOAT)) AS amt
-        FROM SAL_SalaryHead_Details D
-        INNER JOIN SAL_Salary_Master S ON D.fk_salid = S.pk_salid
-        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-        INNER JOIN SAL_Head_Mst H ON D.fk_headid = H.pk_headid
-        WHERE {w_sql} AND H.headtype = 'E' AND ISNULL(D.paid_amount, 0) > 0
-          AND ISNULL(H.SalSlipShow_Flag, 'Y') = 'Y'
-        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description)
-        ORDER BY amt DESC
-    """, params) or []
-
-    # Top Deduction Heads (+ Income Tax & Loan Recoveries)
-    ded_rows = DB.fetch_all(f"""
-        SELECT TOP 8
-            ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description) AS head,
-            SUM(CAST(ISNULL(D.paid_amount, 0) AS FLOAT)) AS amt
-        FROM SAL_SalaryHead_Details D
-        INNER JOIN SAL_Salary_Master S ON D.fk_salid = S.pk_salid
-        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-        INNER JOIN SAL_Head_Mst H ON D.fk_headid = H.pk_headid
-        WHERE {w_sql} AND H.headtype = 'D' AND ISNULL(D.paid_amount, 0) > 0
-          AND ISNULL(H.SalSlipShow_Flag, 'Y') = 'Y'
-        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(H.shortdesc)), ''), H.description)
-        ORDER BY amt DESC
-    """, params) or []
+    earn_rows = [r for r in head_rows if (r.get('headtype') or '').upper() == 'E'][:8]
+    ded_rows = [r for r in head_rows if (r.get('headtype') or '').upper() == 'D'][:8]
     ded_list = [{'head': r['head'], 'amt': round(float(r['amt'] or 0), 2)} for r in ded_rows]
     if kpi['it_amt'] > 0:
         ded_list.append({'head': 'Income Tax (TDS)', 'amt': kpi['it_amt']})
@@ -6284,37 +6549,6 @@ def dashboard_stats_api():
         ded_list.append({'head': 'Loan Recoveries', 'amt': kpi['loan_amt']})
     ded_list.sort(key=lambda x: -x['amt'])
     ded_list = ded_list[:8]
-
-    # Fund Type-wise Payroll
-    fund_rows = DB.fetch_all(f"""
-        SELECT
-            ISNULL(NULLIF(LTRIM(RTRIM(F.fundtype)), ''), 'Unspecified') AS fund,
-            COUNT(*) AS emp_cnt,
-            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
-            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
-        FROM SAL_Salary_Master S
-        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-        LEFT JOIN fundtype_master F ON S.fk_fundid = F.pk_fundid
-        WHERE {w_sql}
-        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(F.fundtype)), ''), 'Unspecified')
-        ORDER BY gross DESC
-    """, params) or []
-
-    # Teaching vs Non-Teaching Payroll Split
-    cadre_rows = DB.fetch_all(f"""
-        SELECT
-            CASE WHEN ISNULL(DG.isteaching, 0) = 1 THEN 'Teaching' ELSE 'Non-Teaching' END AS grp,
-            COUNT(*) AS emp_cnt,
-            SUM(CAST(ISNULL(S.EarnGross, 0) AS FLOAT)) AS gross,
-            SUM(CAST(ISNULL(S.TotalDeductions, 0) AS FLOAT)) AS ded,
-            SUM(CAST(ISNULL(S.NetPay, 0) AS FLOAT)) AS net
-        FROM SAL_Salary_Master S
-        LEFT JOIN DDO_Mst DDO ON S.fk_ddoid = DDO.pk_ddoid
-        LEFT JOIN SAL_Designation_Mst DG ON S.fk_desgid = DG.pk_desgid
-        WHERE {w_sql}
-        GROUP BY CASE WHEN ISNULL(DG.isteaching, 0) = 1 THEN 'Teaching' ELSE 'Non-Teaching' END
-        ORDER BY gross DESC
-    """, params) or []
 
     payload = {
         'kpi': kpi,

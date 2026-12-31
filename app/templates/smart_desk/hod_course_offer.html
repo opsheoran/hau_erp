@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #1d4ed8;">
+        <div style="font-size:14px; font-weight:700; color:#0f172a; margin-bottom:4px;">
+            <i class="fas fa-layer-group me-1" style="color:#1d4ed8;"></i>
+            HOD 1-Click Cross-Location Course Offer
+        </div>
+        <div style="font-size:11.5px; color:#475569; margin-bottom:12px;">
+            Check any course once &mdash; it automatically selects <b>ALL applicable Colleges/Locations &amp; Degrees</b> where students can take that course. Expand any row if you want to uncheck a specific location exception.
+        </div>
+
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <label class="vtext" style="margin:0;">Session:</label>
+            <select name="session_id" class="dropdown w-200" onchange="this.form.submit()">
+                {% for s in sessions %}
+                <option value="{{ s.id }}" {% if s.id == session_id %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            <label class="vtext" style="margin:0;">Semester Term:</label>
+            <select name="parity" class="dropdown w-200" onchange="this.form.submit()">
+                <option value="ODD" {% if parity == 'ODD' %}selected{% endif %}>Odd Semesters (I, III, V, VII, IX, XI)</option>
+                <option value="EVEN" {% if parity == 'EVEN' %}selected{% endif %}>Even Semesters (II, IV, VI, VIII, X, XII)</option>
+            </select>
+
+            {% if available_degrees %}
+            <label class="vtext" style="margin:0;">Degree:</label>
+            <select name="degree_id" class="dropdown w-250" onchange="this.form.submit()">
+                <option value="0">-- All Applicable Degrees --</option>
+                {% for deg in available_degrees %}
+                <option value="{{ deg.id }}" {% if degree_filter == deg.id %}selected{% endif %}>{{ deg.name }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+
+            {% if desk_profile.is_admin and all_depts %}
+            <label class="vtext" style="margin:0;">Department (Admin):</label>
+            <select name="dept_id" class="dropdown w-250" onchange="this.form.submit()">
+                <option value="">-- All / Select Department --</option>
+                {% for d in all_depts %}
+                <option value="{{ d.id }}" {% if dept_filter == d.id %}selected{% endif %}>{{ d.name }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            <input type="text" id="offerSearch" class="textbox w-200" style="margin-left:auto;" placeholder="Filter course / degree / loc..." oninput="filterOfferRows()">
+        </form>
+    </div>
+
+    <form method="POST" action="{{ url_for('smart_desk.hod_course_offer') }}" id="hodOfferForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="session_id" value="{{ session_id }}">
+        <input type="hidden" name="parity" value="{{ parity }}">
+        {% if dept_filter %}<input type="hidden" name="dept_id" value="{{ dept_filter }}">{% endif %}
+        {% if degree_filter %}<input type="hidden" name="degree_id" value="{{ degree_filter }}">{% endif %}
+        {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+        <div class="tablesubheading" style="background:#2d5a27; color:#fff; padding:8px 12px; font-weight:bold; border-radius:6px 6px 0 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span>Department Courses ({{ courses|length }}) &mdash; Pre-mapped Across Applicable Locations</span>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="sd-btn sd-btn-outline" style="padding:3px 10px; font-size:11px;" onclick="toggleAllCourses(true)">Select All Visible</button>
+                <button type="button" class="sd-btn sd-btn-outline" style="padding:3px 10px; font-size:11px;" onclick="toggleAllCourses(false)">Clear All</button>
+            </div>
+        </div>
+
+        <div style="background:#fff; border:1px solid #cbd5e1; border-top:none; border-radius:0 0 6px 6px; overflow-x:auto;">
+            <table class="table-grid-view" id="offerTbl" style="width:100%; margin:0;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:5%; text-align:center;">Offer</th>
+                        <th style="width:13%;">Course Code</th>
+                        <th style="width:26%;">Course Name (Cr.Hr.)</th>
+                        <th style="width:34%;">Applicable Locations (Auto-Offered Everywhere)</th>
+                        <th style="width:12%; text-align:center;">Already Offered</th>
+                        <th style="width:10%; text-align:center;">Customize</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if not courses %}
+                    <tr>
+                        <td colspan="6" style="text-align:center; padding:26px; color:#64748b;">
+                            {% if desk_profile.is_admin and not dept_filter and not degree_filter %}
+                            Select a <b>Degree</b> (e.g. <i>B.Sc.(Hons) Agriculture 2+4 Year</i>) or a <b>Department</b> above to view its cross-location courses.
+                            {% else %}
+                            No courses mapped for this department, degree &amp; semester term.
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    {% for c in courses %}
+                    {% set all_off = (c.offered_count == c.total_targets and c.total_targets > 0) %}
+                    <tr class="offer-row" data-cid="{{ c.course_id }}" data-search="{{ (c.coursecode ~ ' ' ~ c.coursename ~ ' ' ~ (c.degrees_preview|join(' ')) ~ ' ' ~ (c.locations_preview|join(' ')))|lower }}">
+                        <td style="text-align:center;">
+                            <input type="checkbox" class="master-course-chk" data-cid="{{ c.course_id }}"
+                                   {% if all_off %}checked{% endif %}
+                                   onchange="toggleCourseTargets('{{ c.course_id }}', this.checked)"
+                                   style="width:16px; height:16px; cursor:pointer;">
+                        </td>
+                        <td style="font-weight:700; color:#0f172a;">{{ c.coursecode }}</td>
+                        <td>
+                            <div style="font-weight:600;">{{ c.coursename }}</div>
+                            <span class="sd-pill sd-pill-slate">Cr.Hr. {{ c.crhr_label }}</span>
+                        </td>
+                        <td>
+                            <div style="font-size:11px; margin-bottom:3px; color:#1e40af; font-weight:700;">
+                                {{ c.location_count }} Location(s) / {{ c.total_targets }} College &times; Degree Slot(s)
+                            </div>
+                            <div style="margin-bottom:3px;">
+                                {% for ln in c.locations_preview[:6] %}
+                                <span class="sd-pill">{{ ln }}</span>
+                                {% endfor %}
+                                {% if c.locations_preview|length > 6 %}
+                                <span class="sd-pill sd-pill-amber">+{{ c.locations_preview|length - 6 }} more</span>
+                                {% endif %}
+                            </div>
+                            {% if c.degrees_preview %}
+                            <div style="font-size:10.5px; color:#475569;">
+                                {% for dn in c.degrees_preview[:4] %}
+                                <span class="sd-pill sd-pill-purple" style="font-size:9.5px; padding:1px 6px;">{{ dn }}</span>
+                                {% endfor %}
+                                {% if c.degrees_preview|length > 4 %}
+                                <span class="sd-pill sd-pill-slate" style="font-size:9.5px; padding:1px 6px;">+{{ c.degrees_preview|length - 4 }} more</span>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:center;">
+                            {% if all_off %}
+                            <span class="sd-pill sd-pill-green">All {{ c.total_targets }}/{{ c.total_targets }}</span>
+                            {% elif c.offered_count > 0 %}
+                            <span class="sd-pill sd-pill-amber">{{ c.offered_count }}/{{ c.total_targets }}</span>
+                            {% else %}
+                            <span class="sd-pill sd-pill-slate">0/{{ c.total_targets }}</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:center;">
+                            <button type="button" class="sd-btn sd-btn-outline" style="padding:3px 9px; font-size:11px;"
+                                    onclick="toggleDrawer('drawer_{{ c.course_id }}')">
+                                <i class="fas fa-sliders-h"></i> Locations
+                            </button>
+                        </td>
+                    </tr>
+                    <tr id="drawer_{{ c.course_id }}" class="offer-drawer" style="display:none; background:#f8fafc;">
+                        <td colspan="6" style="padding:10px 18px;">
+                            <div style="font-size:11px; font-weight:700; color:#334155; margin-bottom:6px;">
+                                Applicable College &times; Degree &times; Semester Slots for <b>{{ c.coursecode }}</b> (uncheck any exception location if needed):
+                            </div>
+                            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:6px;">
+                                {% for t in c.targets %}
+                                <label style="display:flex; align-items:center; gap:6px; background:#fff; border:1px solid #cbd5e1; border-radius:5px; padding:5px 8px; font-size:11px; cursor:pointer; margin:0;">
+                                    <input type="checkbox" name="target_keys" value="{{ t.target_key }}"
+                                           class="target-chk target-chk-{{ c.course_id }}"
+                                           {% if t.is_offered %}checked{% endif %}
+                                           onchange="syncMasterCheck('{{ c.course_id }}')">
+                                    <span>
+                                        <b>{{ t.collegename }}</b> &middot; {{ t.degreename }} (Sem {{ t.semester_roman }})
+                                        {% if t.is_offered %}<span class="sd-pill sd-pill-green" style="font-size:9.5px; padding:0 5px;">Offered</span>{% endif %}
+                                    </span>
+                                </label>
+                                {% endfor %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if courses %}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
+            <div style="font-size:12px; color:#334155;" id="offerCountMsg">
+                Tip: Check courses above and click Offer &mdash; every checked course is offered across all its checked locations in 1 click!
+            </div>
+            {% if desk_profile.can_write_quick_offer %}
+            <button type="submit" class="sd-btn sd-btn-green" style="padding:9px 22px; font-size:13px;">
+                <i class="fas fa-check-double"></i> Offer Selected Courses Across All Checked Locations
+            </button>
+            {% else %}
+            <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Access for Course Offer (By HOD)</span>
+            {% endif %}
+        </div>
+        {% endif %}
+    </form>
+</div>
+
+<script>
+function toggleCourseTargets(cid, checked) {
+    document.querySelectorAll('.target-chk-' + cid).forEach(function(cb) { cb.checked = checked; });
+    _updateOfferCount();
+}
+function syncMasterCheck(cid) {
+    var all = Array.from(document.querySelectorAll('.target-chk-' + cid));
+    var checkedCnt = all.filter(function(cb) { return cb.checked; }).length;
+    var m = document.querySelector('.master-course-chk[data-cid="' + cid + '"]');
+    if (m) {
+        m.checked = (checkedCnt > 0 && checkedCnt === all.length);
+        m.indeterminate = (checkedCnt > 0 && checkedCnt < all.length);
+    }
+    _updateOfferCount();
+}
+function toggleAllCourses(checked) {
+    document.querySelectorAll('tr.offer-row').forEach(function(tr) {
+        if (tr.style.display === 'none') return;
+        var cid = tr.dataset.cid;
+        var m = tr.querySelector('.master-course-chk');
+        if (m) { m.checked = checked; m.indeterminate = false; }
+        toggleCourseTargets(cid, checked);
+    });
+}
+function toggleDrawer(id) {
+    var el = document.getElementById(id);
+    if (el) el.style.display = (el.style.display === 'none') ? '' : 'none';
+}
+function filterOfferRows() {
+    var q = (document.getElementById('offerSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('tr.offer-row').forEach(function(tr) {
+        var vis = (!q || (tr.dataset.search || '').includes(q));
+        tr.style.display = vis ? '' : 'none';
+        if (!vis) {
+            var d = document.getElementById('drawer_' + tr.dataset.cid);
+            if (d) d.style.display = 'none';
+        }
+    });
+}
+function _updateOfferCount() {
+    var n = document.querySelectorAll('.target-chk:checked').length;
+    var el = document.getElementById('offerCountMsg');
+    if (el) el.innerHTML = '<b>' + n + '</b> College &times; Degree location slot(s) currently selected to offer.';
+}
+_updateOfferCount();
+</script>
+{% endblock %}

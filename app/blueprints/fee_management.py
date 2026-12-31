@@ -81,6 +81,7 @@ def ensure_fee_module():
     if not _has_fee_access():
         if is_api:
             return jsonify({'error': 'Forbidden: Fee Management access required'}), 403
+        flash('Access Denied: You do not have Fee Management module rights at this location.', 'perm_denied')
         return redirect(url_for('main.index'))
     session['current_module_id'] = 64
     session['ui_mode'] = 'standard'
@@ -105,11 +106,14 @@ def _require_fee_perm(caption, write_action=None):
             perm = p
             break
     if not perm:
-        abort(403)
+        cap_lbl = captions[0] if captions else 'this Fee Management page'
+        abort(403, description=f'Access Denied: You do not have View right for "{cap_lbl}" at this location.')
     if write_action == 'DELETE' and not perm.get('AllowDelete'):
-        abort(403)
+        cap_lbl = captions[0] if captions else 'this Fee Management page'
+        abort(403, description=f'Access Denied: You do not have Delete right for "{cap_lbl}".')
     if write_action and write_action != 'DELETE' and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
-        abort(403)
+        cap_lbl = captions[0] if captions else 'this Fee Management page'
+        abort(403, description=f'Access Denied: You do not have Add/Update right for "{cap_lbl}".')
     return perm
 
 
@@ -728,32 +732,69 @@ def dashboard():
         INNER JOIN SMS_AcademicSession_Mst S ON M.CsessionId = S.pk_sessionid
         ORDER BY S.sessionorder DESC, S.pk_sessionid DESC
     """) or []
+    from app.models.dashboard_scope import DashboardScopeModel
+    scope = DashboardScopeModel.resolve(session.get('user_id'), session.get('emp_id'), session.get('selected_loc'))
+    role = scope['role']
+    allowed_cids = scope.get('college_ids') or []
+
     default_session = int(sessions[0]['id']) if sessions else 0
-    colleges = DB.fetch_all("""
-        SELECT pk_collegeid AS id, LTRIM(RTRIM(collegename)) AS name
-        FROM SMS_College_Mst
-        ORDER BY LTRIM(RTRIM(collegename))
-    """) or []
-    degrees = DB.fetch_all("""
-        SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
-        FROM SMS_Degree_Mst
-        ORDER BY LTRIM(RTRIM(degreename))
-    """) or []
+    if role in ('dean', 'office_loc') and allowed_cids:
+        ph_c = ','.join(['?'] * len(allowed_cids))
+        colleges = DB.fetch_all(
+            f"SELECT pk_collegeid AS id, LTRIM(RTRIM(collegename)) AS name FROM SMS_College_Mst WHERE pk_collegeid IN ({ph_c}) ORDER BY LTRIM(RTRIM(collegename))",
+            allowed_cids,
+        ) or []
+    elif role in ('hod', 'teacher'):
+        colleges = []
+    else:
+        colleges = DB.fetch_all("""
+            SELECT pk_collegeid AS id, LTRIM(RTRIM(collegename)) AS name
+            FROM SMS_College_Mst
+            ORDER BY LTRIM(RTRIM(collegename))
+        """) or []
+
+    if role == 'dean_pgs':
+        degrees = DB.fetch_all(f"""
+            SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
+            FROM SMS_Degree_Mst D
+            WHERE {DashboardScopeModel.pg_degree_sql('D')}
+            ORDER BY LTRIM(RTRIM(degreename))
+        """) or []
+    else:
+        degrees = DB.fetch_all("""
+            SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
+            FROM SMS_Degree_Mst
+            ORDER BY LTRIM(RTRIM(degreename))
+        """) or []
     return render_template(
         'fee_management/dashboard.html',
         sessions=sessions,
         default_session=default_session,
         colleges=colleges,
         degrees=degrees,
+        dash_scope=scope,
     )
 
 
 @fee_bp.route('/api/dashboard_stats')
 def dashboard_stats_api():
+    from app.models.dashboard_scope import DashboardScopeModel
+    scope = DashboardScopeModel.resolve(session.get('user_id'), session.get('emp_id'), session.get('selected_loc'))
+    role = scope['role']
+    allowed_cids = scope.get('college_ids') or []
+
     session_id = safe_int(request.args.get('session_id'), 0)
     college_id = safe_int(request.args.get('college_id'), 0)
     degree_id = safe_int(request.args.get('degree_id'), 0)
     pay_mode = (request.args.get('pay_mode') or '').strip().upper()
+
+    if role in ('dean', 'office_loc') and allowed_cids:
+        if college_id and college_id not in allowed_cids:
+            college_id = allowed_cids[0]
+        elif len(allowed_cids) == 1:
+            college_id = allowed_cids[0]
+    elif role in ('hod', 'teacher'):
+        college_id = 0
 
     if not session_id:
         latest = DB.fetch_one("""
@@ -766,13 +807,44 @@ def dashboard_stats_api():
         session_id = int(latest['id']) if latest else 0
 
     from app.cache import data_cache
-    cache_key = ('fee_dash_stats', session_id, college_id, degree_id, pay_mode)
+    cache_key = ('fee_dash_stats_v2', scope['cache_tag'], session_id, college_id, degree_id, pay_mode)
     cached_payload, hit = data_cache.get(cache_key)
     if hit:
         return jsonify(cached_payload)
 
     where = ["ISNULL(M.Iscancel, 0) = 0"]
     params = []
+    role_where = []
+    role_params = []
+    if role == 'dean_pgs':
+        role_where.append(f"EXISTS (SELECT 1 FROM SMS_Degree_Mst DG_F WHERE DG_F.pk_degreeid = M.DegreeId AND {DashboardScopeModel.pg_degree_sql('DG_F')})")
+    elif role in ('dean', 'office_loc'):
+        if allowed_cids:
+            role_where.append(f"M.Collegeid IN ({','.join(['?'] * len(allowed_cids))})")
+            role_params.extend(allowed_cids)
+        elif role == 'office_loc':
+            role_where.append("1=0")
+    elif role == 'hod':
+        br_ids = scope.get('branch_ids') or []
+        if br_ids:
+            role_where.append(f"EXISTS (SELECT 1 FROM SMS_Student_Mst SF WHERE SF.pk_sid = M.Fk_Sid AND SF.fk_branchid IN ({','.join(['?'] * len(br_ids))}))")
+            role_params.extend(br_ids)
+        else:
+            role_where.append("1=0")
+    elif role == 'teacher':
+        eid = scope.get('emp_id') or ''
+        if eid:
+            role_where.append("""EXISTS (
+                SELECT 1 FROM SMS_StuCourseAllocation SCA_F
+                INNER JOIN SMS_TCourseAlloc_Mst TM_F ON TM_F.fk_sessionid = SCA_F.fk_dgacasessionid
+                INNER JOIN SMS_TCourseAlloc_Dtl TD_F ON TD_F.fk_tcourseallocid = TM_F.pk_tcourseallocid AND TD_F.fk_courseid = SCA_F.fk_courseid
+                WHERE SCA_F.fk_sturegid = M.Fk_Sid AND SCA_F.fk_dgacasessionid = M.CsessionId
+                  AND TM_F.fk_employeeid = ? AND ISNULL(TD_F.Isactive, 1) = 1
+            )""")
+            role_params.append(eid)
+        else:
+            role_where.append("1=0")
+
     if session_id:
         where.append("M.CsessionId = ?")
         params.append(session_id)
@@ -786,6 +858,8 @@ def dashboard_stats_api():
         where.append("UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) = 'O'")
     elif pay_mode == 'OTHER':
         where.append("UPPER(LTRIM(RTRIM(ISNULL(M.PayMode, '')))) <> 'O'")
+    where.extend(role_where)
+    params.extend(role_params)
     w_sql = " AND ".join(where)
 
     kpi_row = DB.fetch_one(f"""
@@ -819,9 +893,9 @@ def dashboard_stats_api():
         'collection_pct': round((pay_amt * 100.0) / due_amt, 1) if due_amt > 0 else 0.0,
     }
 
-    # Multi-year Session-wise Trend (last 8 sessions respecting college/degree/mode filters)
-    tr_where = ["ISNULL(M.Iscancel, 0) = 0"]
-    tr_params = []
+    # Multi-year Session-wise Trend (last 8 sessions respecting college/degree/mode + role scope)
+    tr_where = ["ISNULL(M.Iscancel, 0) = 0"] + list(role_where)
+    tr_params = list(role_params)
     if college_id:
         tr_where.append("M.Collegeid = ?")
         tr_params.append(college_id)

@@ -49,20 +49,42 @@ def index():
     current_mod_id = session.get('current_module_id')
     modules = NavModel.get_user_modules(user_id, selected_loc)
     
-    # Stage 1: My Modules Selection Grid (with live role-scoped Pending Approvals Center!)
+    # Stage 1: My Modules Selection Grid (with live role-scoped Pending Approvals Center + Optional Smart Desk Shortcut!)
     if not current_mod_id:
         from app.models.approvals import PendingApprovalsModel
-        pending_approvals = PendingApprovalsModel.get_for_user(
+        from app.models.smart_desk import SmartDeskModel
+        pending_approvals = _prefix_approval_urls(PendingApprovalsModel.get_for_user(
             user_id,
             emp_id=session.get('emp_id'),
             loc_id=selected_loc,
             portal_emp_emulated=bool(session.get('portal_emp_emulated')),
-        )
+        ))
+        try:
+            smart_desk_profile = SmartDeskModel.get_user_desk_profile(
+                user_id, session.get('emp_id'), selected_loc
+            )
+        except Exception:
+            smart_desk_profile = {'show_shortcut': False}
+        online_users_snapshot = None
+        try:
+            from app.security import is_portal_admin
+            if is_portal_admin(user_id):
+                from app.models.audit import AuditModel
+                online_users_snapshot = AuditModel.get_currently_logged_in(
+                    hours=8,
+                    include_idle=True,
+                    include_students=True,
+                    current_track_token=session.get('track_session_id') or '',
+                )
+        except Exception:
+            online_users_snapshot = None
         return render_template('main/modules_grid.html', 
                                locations=locations, 
                                selected_loc=selected_loc,
                                modules=modules,
-                               pending_approvals=pending_approvals)
+                               pending_approvals=pending_approvals,
+                               smart_desk_profile=smart_desk_profile,
+                               online_users_snapshot=online_users_snapshot)
     
     current_mod = next((m for m in modules if str(m['pk_moduleId']) == str(current_mod_id)), None)
     
@@ -121,6 +143,9 @@ def index():
 
     # Render dashboard based on mode for other modules
     portal_notices = []
+    portal_exam_duties = []
+    portal_exam_duty_total = 0
+    portal_exam_duty_unack = 0
     if session.get('ui_mode') == 'portal':
         template = 'hrms/employee_portal.html'
         try:
@@ -134,6 +159,13 @@ def index():
             """)
         except Exception:
             portal_notices = []
+        try:
+            from app.blueprints.hrms_exam_duty import get_portal_exam_duty_summary
+            portal_exam_duty_total, portal_exam_duty_unack, portal_exam_duties = get_portal_exam_duty_summary(
+                session.get('emp_id'), session.get('emp_code') or session.get('login_name')
+            )
+        except Exception:
+            portal_exam_duty_total, portal_exam_duty_unack, portal_exam_duties = 0, 0, []
     else:
         template = 'main/module_dashboard.html'
     
@@ -143,7 +175,10 @@ def index():
                            current_mod=current_mod,
                            all_rights=all_rights,
                            pending_leaves=pending_leaves,
-                           portal_notices=portal_notices)
+                           portal_notices=portal_notices,
+                           portal_exam_duties=portal_exam_duties,
+                           portal_exam_duty_total=portal_exam_duty_total,
+                           portal_exam_duty_unack=portal_exam_duty_unack)
 
 @main_bp.route('/reset_module')
 def reset_module():
@@ -153,26 +188,30 @@ def reset_module():
 
 @main_bp.route('/api/pending_leaves_count')
 def pending_leaves_count():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
     emp_id = session.get('emp_id')
-    if not emp_id: return jsonify({'count': 0})
-    
-    fy = NavModel.get_current_fin_year()
-    d1, d2 = fy['date1'], fy['date2']
+    if not emp_id:
+        return jsonify({'count': 0})
     
     count = DB.fetch_scalar("""
         SELECT COUNT(*) FROM SAL_Leave_Request_Mst 
         WHERE fk_reportingto = ? AND leavestatus = 'S'
         AND ISNULL(iscancelled, 'N') = 'N'
     """, [emp_id])
-    return {'count': count or 0}
+    return jsonify({'count': count or 0})
 
 @main_bp.route('/poll')
 def poll_handler():
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
     page_name = request.args.get('page', 'Active Poll')
     return render_template('main/poll.html', page_title=page_name)
 
 @main_bp.route('/notice')
 def notice_handler():
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
     page_name = request.args.get('page', 'Notice & Circular')
     return render_template('main/notice.html', page_title=page_name)
 
@@ -396,6 +435,36 @@ def analytics_module_dashboard(mod_id):
     return render_template('main/analytics_dashboard.html', **ctx)
 
 
+def _prefix_approval_urls(payload):
+    """Ensure go_url / url / blank_go_url respect IIS sub-path mount (e.g. /hauerp) without mutating cached dicts."""
+    sr = (request.script_root or '').rstrip('/')
+    if not sr or not isinstance(payload, dict):
+        return payload
+
+    def _p(u):
+        if not isinstance(u, str) or not u.startswith('/') or u.startswith('//'):
+            return u
+        low, slow = u.lower(), sr.lower()
+        if low == slow or low.startswith(slow + '/') or low.startswith(slow + '?'):
+            return u
+        return sr + u
+
+    out = dict(payload)
+    if 'blank_go_url' in out:
+        out['blank_go_url'] = _p(out['blank_go_url'])
+    if isinstance(out.get('items'), list):
+        out['items'] = [
+            {**it, 'url': _p(it.get('url')), 'go_url': _p(it.get('go_url'))}
+            for it in out['items']
+        ]
+    if isinstance(out.get('rows'), list):
+        out['rows'] = [
+            {**r, 'go_url': _p(r.get('go_url'))}
+            for r in out['rows']
+        ]
+    return out
+
+
 @main_bp.route('/api/pending_approvals')
 def api_pending_approvals():
     if 'user_id' not in session:
@@ -409,7 +478,7 @@ def api_pending_approvals():
         portal_emp_emulated=bool(session.get('portal_emp_emulated')),
         force_refresh=force,
     )
-    return jsonify(data)
+    return jsonify(_prefix_approval_urls(data))
 
 
 @main_bp.route('/api/pending_approvals/details/<queue_key>')
@@ -426,7 +495,7 @@ def api_pending_approvals_details(queue_key):
     )
     if data.get('error'):
         return jsonify(data), 403
-    return jsonify(data)
+    return jsonify(_prefix_approval_urls(data))
 
 
 @main_bp.route('/go_approval')
@@ -436,22 +505,102 @@ def go_approval():
         return redirect(url_for('auth.login'))
     mod_id = request.args.get('mod', '').strip()
     nxt = (request.args.get('next') or '/').strip()
-    req_loc = request.args.get('loc', '').strip()
     # Strict OWASP open-redirect protection: only allow single-leading-slash relative app paths
     if not nxt.startswith('/') or nxt.startswith('//') or '\\' in nxt or '://' in nxt:
         nxt = url_for('main.index')
-    # Only switch selected_loc if the requested campus is explicitly authorized for this user
-    if req_loc and req_loc != str(session.get('selected_loc') or ''):
-        try:
-            user_locs = NavModel.get_user_locations(session['user_id']) or []
-            allowed_loc_ids = {str(l.get('id') or '').strip() for l in user_locs}
-            if req_loc in allowed_loc_ids:
-                session['selected_loc'] = req_loc
-        except Exception:
-            pass
+    # Preserve the user's currently selected Location (session['selected_loc']) unchanged.
     if mod_id.isdigit():
         session['current_module_id'] = mod_id
         session['ui_mode'] = 'portal' if mod_id == '63' else 'standard'
     return redirect(nxt)
+
+
+@main_bp.route('/api/admin/online_users')
+def api_admin_online_users():
+    """Super Admin (hauadmin) real-time endpoint listing all currently logged-in ERP & Student users."""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Authentication required'}), 401
+    from app.security import is_portal_admin, safe_int, safe_str
+    if not is_portal_admin(session['user_id']):
+        return jsonify({'error': 'Forbidden: Super Admin access required.'}), 403
+    from app.models.audit import AuditModel
+    hours = safe_int(request.args.get('hours'), 8, 1, 720)
+    search = safe_str(request.args.get('q'), 80)
+    include_idle = (request.args.get('include_idle', '1') != '0')
+    data = AuditModel.get_currently_logged_in(
+        hours=hours,
+        search=search,
+        include_idle=include_idle,
+        include_students=True,
+        current_track_token=session.get('track_session_id') or '',
+    )
+    return jsonify(data)
+
+
+@main_bp.route('/api/admin/force_logout', methods=['POST'])
+def api_admin_force_logout():
+    """Super Admin (hauadmin) 1-click force-logout of an active ERP or Student session."""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Authentication required'}), 401
+    from app.security import is_portal_admin, safe_int, safe_str
+    if not is_portal_admin(session['user_id']):
+        return jsonify({'error': 'Forbidden: Super Admin access required.'}), 403
+    from app.models.audit import AuditModel, get_client_ip
+
+    payload = request.get_json(silent=True) if request.is_json else request.form
+    kind = safe_str((payload or {}).get('kind'), 20).lower() or 'staff'
+
+    if kind == 'student':
+        student_id = safe_str((payload or {}).get('student_id'), 25)
+        ok = AuditModel.force_logout_student(
+            student_id,
+            actor_user_id=session['user_id'],
+            ip_addr=get_client_ip(request),
+            user_agent=request.headers.get('User-Agent', ''),
+            loc_id=session.get('selected_loc') or '',
+        )
+        return jsonify({'ok': bool(ok), 'message': 'Student session terminated.' if ok else 'Student session not found.'})
+
+    session_pk = safe_int((payload or {}).get('session_pk'), 0, 0)
+    target_uid = safe_str((payload or {}).get('user_id'), 25)
+    # Prevent admin from accidentally terminating their own active session
+    cur_tok = (session.get('track_session_id') or '').strip()
+    if session_pk and cur_tok:
+        own = DB.fetch_one("SELECT usersession FROM Common_UserLoginTrack WHERE pk_sessionid = ?", [session_pk])
+        if own and (own.get('usersession') or '').strip() == cur_tok:
+            return jsonify({'ok': False, 'message': 'Cannot force-logout your own active session. Use Logout instead.'}), 400
+    if not session_pk and target_uid and target_uid == str(session['user_id']):
+        return jsonify({'ok': False, 'message': 'Cannot force-logout your own active session. Use Logout instead.'}), 400
+
+    ok = AuditModel.force_logout_session(
+        session_pk,
+        actor_user_id=session['user_id'],
+        ip_addr=get_client_ip(request),
+        user_agent=request.headers.get('User-Agent', ''),
+        loc_id=session.get('selected_loc') or '',
+        target_user_id=target_uid,
+    )
+    return jsonify({'ok': bool(ok), 'message': 'User session terminated successfully.' if ok else 'Session not found or already inactive.'})
+
+
+@main_bp.route('/api/admin/clear_stale_sessions', methods=['POST'])
+def api_admin_clear_stale_sessions():
+    """Super Admin (hauadmin) cleanup of stale/abandoned active=1 flags in Common_UserLoginTrack."""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Authentication required'}), 401
+    from app.security import is_portal_admin, safe_int
+    if not is_portal_admin(session['user_id']):
+        return jsonify({'error': 'Forbidden: Super Admin access required.'}), 403
+    from app.models.audit import AuditModel, get_client_ip
+    payload = request.get_json(silent=True) if request.is_json else request.form
+    hours = safe_int((payload or {}).get('hours'), 8, 1, 720)
+    cleared = AuditModel.clear_stale_sessions(
+        hours=hours,
+        actor_user_id=session['user_id'],
+        ip_addr=get_client_ip(request),
+        user_agent=request.headers.get('User-Agent', ''),
+        loc_id=session.get('selected_loc') or '',
+    )
+    return jsonify({'ok': True, 'cleared': int(cleared), 'message': f'Cleared {int(cleared):,} stale/abandoned session record(s).'})
 
 

@@ -8,6 +8,7 @@ from app.models import (
     NoDuesModel, EarnedLeaveModel, DisciplinaryModel, LoanModel, EmployeeLoanModel, BookGrantModel, BonusModel, AppointingAuthorityModel, NonTeachingPromotionModel
 )
 from app.db import DB
+from app.security import safe_int
 from app.utils import get_pagination, to_int
 from functools import wraps
 import math
@@ -195,7 +196,9 @@ def permission_required(page_caption):
                 if p and p.get('AllowView'):
                     perm = p
                     break
-            if not perm: return redirect(url_for('main.index'))
+            if not perm:
+                flash(f'Access Denied: You do not have View right for "{page_caption}" at this location.', 'perm_denied')
+                return redirect(url_for('main.index'))
             request.page_perms = perm
             return f(*args, **kwargs)
         return decorated_function
@@ -207,7 +210,7 @@ def api_employee_search():
     if len(term) < 2: return jsonify([])
     retired = str(request.args.get('retired') or '').strip() == '1'
     left_flag = 'Y' if retired else 'N'
-    query = f"""
+    query = """
         SELECT TOP 100
             E.pk_empid as id, 
             E.empname as name, 
@@ -217,10 +220,10 @@ def api_employee_search():
         FROM SAL_Employee_Mst E
         LEFT JOIN SAL_Designation_Mst D ON E.fk_desgid = D.pk_desgid
         LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-        WHERE (E.empname LIKE ? OR E.empcode LIKE ?) AND ISNULL(E.employeeleftstatus, 'N') = '{left_flag}'
+        WHERE (E.empname LIKE ? OR E.empcode LIKE ?) AND ISNULL(E.employeeleftstatus, 'N') = ?
         ORDER BY E.empname
     """
-    return jsonify(DB.fetch_all(query, [f'%{term}%', f'%{term}%']))
+    return jsonify(DB.fetch_all(query, [f'%{term}%', f'%{term}%', left_flag]))
 
 @establishment_bp.route('/api/location/ddos')
 def api_location_ddos():
@@ -3755,7 +3758,7 @@ def _handle_employee_master(endpoint_name='establishment.employee_master', extra
                     else:
                         filters['loc_id'] = str(loc_id)
 
-    page = max(1, to_int(request.args.get('page', 1)))
+    page = safe_int(request.args.get('page'), 1, 1, 100000)
     edit_id = safe_str(request.args.get('edit_id'), 30)
 
     total = to_int(EmployeeModel.count_employees_detailed(filters, retired_only=retired_only) or 0)
@@ -3798,13 +3801,42 @@ def _handle_employee_master(endpoint_name='establishment.employee_master', extra
             EmployeeModel.get_employee_salary_heads(None, None)
         )
 
-    # Pre-filter search cascading dropdowns when parent filters are active
-    search_ddos = HrmsPayrollModel.get_ddos_by_controlling(filters['ctrl_id']) if filters['ctrl_id'] else []
-    search_locs = HrmsPayrollModel.get_locations_by_office(filters['ctrl_id'], filters['ddo_id']) if (filters['ctrl_id'] or filters['ddo_id']) else []
-    search_depts = HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else []
-    search_secs = HrmsPayrollModel.get_sections_by_dept(filters['dept_id']) if filters['dept_id'] else []
-    search_sgroups = HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else []
-    search_scodes = HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group']) if (filters['fund_id'] or filters['scheme_group']) else []
+    # Auto-fill search panel display fields from exact code search or selected edit_data
+    auto_emp = None
+    if edit_data:
+        auto_emp = edit_data
+    elif (filters['empcode'] or filters['manual_empcode']) and len(employees) == 1:
+        auto_emp = EmployeeModel.get_employee_full_details(employees[0]['id'])
+
+    if auto_emp:
+        auto_map = (
+            ('empcode', auto_emp.get('empcode')),
+            ('manual_empcode', auto_emp.get('manualempcode')),
+            ('empname', auto_emp.get('empname')),
+            ('ctrl_id', auto_emp.get('fk_controllingid')),
+            ('loc_id', auto_emp.get('fk_locid')),
+            ('ddo_id', auto_emp.get('fk_ddoid')),
+            ('desg_id', auto_emp.get('fk_desgid')),
+            ('dept_id', auto_emp.get('fk_deptid')),
+            ('nature_id', auto_emp.get('fk_natureid')),
+            ('section_id', auto_emp.get('fk_sectionid')),
+            ('fund_id', auto_emp.get('fk_fundid')),
+            ('city_id', auto_emp.get('fk_cityid')),
+            ('scheme_group', auto_emp.get('scheme_group_id') or auto_emp.get('fk_SubGroupId')),
+            ('scheme_id', auto_emp.get('scheme_code_id') or auto_emp.get('fk_anc')),
+            ('med_type', auto_emp.get('typeofallowance')),
+        )
+        for fk, fval in auto_map:
+            if not filters.get(fk) and fval is not None and str(fval).strip() != '':
+                filters[fk] = str(fval).strip()
+
+    # Pre-filter search cascading dropdowns (fall back to full lookup lists when parent is unselected so dropdowns are always populated)
+    search_ddos = (HrmsPayrollModel.get_ddos_by_controlling(filters['ctrl_id']) if filters['ctrl_id'] else []) or lookups['ddos']
+    search_locs = (HrmsPayrollModel.get_locations_by_office(filters['ctrl_id'], filters['ddo_id']) if (filters['ctrl_id'] or filters['ddo_id']) else []) or lookups['locations']
+    search_depts = (HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else []) or lookups['departments']
+    search_secs = (HrmsPayrollModel.get_sections_by_dept(filters['dept_id']) if filters['dept_id'] else []) or lookups['sections']
+    search_sgroups = (HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else []) or lookups['scheme_groups']
+    search_scodes = (HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group']) if (filters['fund_id'] or filters['scheme_group']) else []) or lookups['schemes']
 
     filter_query_args = _collect_filter_args(request.args)
 
@@ -3854,7 +3886,7 @@ def employee_master():
 def designation_spec_master():
     cfg = {'title': 'Designation Specialization', 'table': 'SMS_BranchMst', 'pk': 'Pk_BranchId', 'name': 'Branchname'}
     # Reusing generic logic for specific branch table
-    page = int(request.args.get('page', 1))
+    page = safe_int(request.args.get('page'), 1, 1, 100000)
     pagination, sql_limit = get_pagination(cfg['table'], page, order_by=f"ORDER BY {cfg['name']}")
     data = DB.fetch_all(f"SELECT * FROM {cfg['table']} {sql_limit}")
     return render_template('establishment/designation_spec_master.html', data=data, pagination=pagination)
@@ -4347,7 +4379,7 @@ def _handle_employee_master_scheme_wise(endpoint_name='establishment.employee_ma
     }
 
     # Live parity: Employee Master Scheme Wise shows all active two-scheme rows across university (34 rows / 4 pages) unless filtered
-    page = max(1, to_int(request.args.get('page', 1)))
+    page = safe_int(request.args.get('page'), 1, 1, 100000)
     edit_id = safe_str(request.args.get('edit_id'), 30)
     req_scheme_anc = safe_str(request.args.get('scheme_anc'), 20)
 
@@ -4414,13 +4446,43 @@ def _handle_employee_master_scheme_wise(endpoint_name='establishment.employee_ma
             EmployeeModel.get_employee_scheme_heads(None, None, None)
         )
 
-    # Pre-filter search cascading dropdowns
-    search_ddos = HrmsPayrollModel.get_ddos_by_controlling(filters['ctrl_id']) if filters['ctrl_id'] else []
-    search_locs = HrmsPayrollModel.get_locations_by_office(filters['ctrl_id'], filters['ddo_id']) if (filters['ctrl_id'] or filters['ddo_id']) else []
-    search_depts = HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else []
-    search_secs = HrmsPayrollModel.get_sections_by_dept(filters['dept_id']) if filters['dept_id'] else []
-    search_sgroups = HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else []
-    search_scodes = HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group']) if (filters['fund_id'] or filters['scheme_group']) else []
+    # Auto-fill search panel display fields from exact code search or selected edit_data
+    auto_emp_sw = None
+    if edit_data:
+        auto_emp_sw = edit_data
+    elif (filters['empcode'] or filters['manual_empcode']) and len(employees) >= 1:
+        uniq_ids = {str(e.get('id') or '') for e in employees if e.get('id')}
+        if len(uniq_ids) == 1:
+            auto_emp_sw = EmployeeModel.get_employee_full_details(next(iter(uniq_ids)))
+
+    if auto_emp_sw:
+        # Do NOT auto-fill fund_id / scheme_group / scheme_id on Scheme Wise screen,
+        # otherwise searching a 2-scheme employee (e.g. HAU00207) locks to Scheme 1 and hides Scheme 2!
+        auto_map_sw = (
+            ('empcode', auto_emp_sw.get('empcode')),
+            ('manual_empcode', auto_emp_sw.get('manualempcode')),
+            ('empname', auto_emp_sw.get('empname')),
+            ('ctrl_id', auto_emp_sw.get('fk_controllingid')),
+            ('loc_id', auto_emp_sw.get('fk_locid')),
+            ('ddo_id', auto_emp_sw.get('fk_ddoid')),
+            ('desg_id', auto_emp_sw.get('fk_desgid')),
+            ('dept_id', auto_emp_sw.get('fk_deptid')),
+            ('nature_id', auto_emp_sw.get('fk_natureid')),
+            ('section_id', auto_emp_sw.get('fk_sectionid')),
+            ('city_id', auto_emp_sw.get('fk_cityid')),
+            ('med_type', auto_emp_sw.get('typeofallowance')),
+        )
+        for fk, fval in auto_map_sw:
+            if not filters.get(fk) and fval is not None and str(fval).strip() != '':
+                filters[fk] = str(fval).strip()
+
+    # Pre-filter search cascading dropdowns (fall back to full lookup lists when parent is unselected)
+    search_ddos = (HrmsPayrollModel.get_ddos_by_controlling(filters['ctrl_id']) if filters['ctrl_id'] else []) or lookups['ddos']
+    search_locs = (HrmsPayrollModel.get_locations_by_office(filters['ctrl_id'], filters['ddo_id']) if (filters['ctrl_id'] or filters['ddo_id']) else []) or lookups['locations']
+    search_depts = (HrmsPayrollModel.get_depts_by_ddo(filters['ddo_id']) if filters['ddo_id'] else []) or lookups['departments']
+    search_secs = (HrmsPayrollModel.get_sections_by_dept(filters['dept_id']) if filters['dept_id'] else []) or lookups['sections']
+    search_sgroups = (HrmsPayrollModel.get_scheme_groups_by_fund(filters['fund_id']) if filters['fund_id'] else []) or lookups['scheme_groups']
+    search_scodes = (HrmsPayrollModel.get_scheme_codes(filters['fund_id'], filters['scheme_group']) if (filters['fund_id'] or filters['scheme_group']) else []) or lookups['schemes']
 
     # Pre-filter Scheme 1, Scheme 2, and Define Salary Structure scheme dropdowns
     f1_id = str(edit_data.get('fk_fundid') or '') if edit_data else ''
@@ -5245,16 +5307,32 @@ def dashboard():
         return redirect(url_for('auth.login'))
     session['current_module_id'] = '72'
     session['ui_mode'] = 'standard'
-    controlling_offices = DB.fetch_all("""
-        SELECT pk_Controllid AS id, LTRIM(RTRIM(description)) AS name
-        FROM SAL_ControllingOffice_Mst
-        ORDER BY LTRIM(RTRIM(description))
-    """) or []
-    departments = DB.fetch_all("""
-        SELECT pk_deptid AS id, LTRIM(RTRIM(description)) AS name
-        FROM Department_Mst
-        ORDER BY LTRIM(RTRIM(description))
-    """) or []
+    from app.models.dashboard_scope import DashboardScopeModel
+    scope = DashboardScopeModel.resolve(session.get('user_id'), session.get('emp_id'), session.get('selected_loc'))
+    role = scope['role']
+
+    if role == 'university':
+        controlling_offices = DB.fetch_all("""
+            SELECT pk_Controllid AS id, LTRIM(RTRIM(description)) AS name
+            FROM SAL_ControllingOffice_Mst
+            ORDER BY LTRIM(RTRIM(description))
+        """) or []
+        departments = DB.fetch_all("""
+            SELECT pk_deptid AS id, LTRIM(RTRIM(description)) AS name
+            FROM Department_Mst
+            ORDER BY LTRIM(RTRIM(description))
+        """) or []
+    else:
+        c_ids = scope.get('controlling_ids') or []
+        controlling_offices = DB.fetch_all(
+            f"SELECT pk_Controllid AS id, LTRIM(RTRIM(description)) AS name FROM SAL_ControllingOffice_Mst WHERE pk_Controllid IN ({','.join(['?'] * len(c_ids))}) ORDER BY LTRIM(RTRIM(description))",
+            c_ids,
+        ) if c_ids and role not in ('hod', 'teacher') else []
+        d_ids = scope.get('hr_dept_ids') or []
+        departments = DB.fetch_all(
+            f"SELECT pk_deptid AS id, LTRIM(RTRIM(description)) AS name FROM Department_Mst WHERE pk_deptid IN ({','.join(['?'] * len(d_ids))}) ORDER BY LTRIM(RTRIM(description))",
+            d_ids,
+        ) if d_ids and role == 'hod' else []
     natures = DB.fetch_all("""
         SELECT pk_natureid AS id, LTRIM(RTRIM(nature)) AS name
         FROM SAL_Nature_Mst
@@ -5265,6 +5343,7 @@ def dashboard():
         controlling_offices=controlling_offices,
         departments=departments,
         natures=natures,
+        dash_scope=scope,
     )
 
 
@@ -5273,13 +5352,23 @@ def dashboard_stats_api():
     if 'user_id' not in session:
         return jsonify({'error': 'Unauthorized'}), 401
 
+    from app.models.dashboard_scope import DashboardScopeModel
+    scope = DashboardScopeModel.resolve(session.get('user_id'), session.get('emp_id'), session.get('selected_loc'))
+    role = scope['role']
+
     ctrl_id = (request.args.get('ctrl_id') or '').strip()
     dept_id = (request.args.get('dept_id') or '').strip()
     nature_id = (request.args.get('nature_id') or '').strip()
     status = (request.args.get('status') or 'active').strip().lower()
 
+    if role != 'university':
+        if ctrl_id and ctrl_id not in (scope.get('controlling_ids') or []):
+            ctrl_id = ''
+        if dept_id and dept_id not in (scope.get('hr_dept_ids') or []):
+            dept_id = ''
+
     from app.cache import data_cache
-    cache_key = ('est_dash_stats', ctrl_id, dept_id, nature_id, status)
+    cache_key = ('est_dash_stats_v2', scope['cache_tag'], ctrl_id, dept_id, nature_id, status)
     cached_payload, hit = data_cache.get(cache_key)
     if hit:
         return jsonify(cached_payload)
@@ -5290,6 +5379,30 @@ def dashboard_stats_api():
         where.append("ISNULL(E.employeeleftstatus, 'N') = 'N'")
     elif status == 'left':
         where.append("E.employeeleftstatus = 'Y'")
+
+    # Server-side role scoping (OWASP A01)
+    if role == 'teacher':
+        if scope.get('emp_id'):
+            where.append("E.pk_empid = ?")
+            params.append(scope['emp_id'])
+        else:
+            where.append("1=0")
+    elif role == 'hod':
+        d_ids = scope.get('hr_dept_ids') or []
+        if d_ids:
+            where.append(f"E.fk_deptid IN ({','.join(['?'] * len(d_ids))})")
+            params.extend(d_ids)
+        else:
+            where.append("1=0")
+    elif role in ('dean', 'dean_pgs', 'office_loc'):
+        c_conds = []
+        if scope.get('loc_id'):
+            c_conds.append("E.fk_locid = ?")
+            params.append(scope['loc_id'])
+        if scope.get('controlling_ids'):
+            c_conds.append(f"DDO.fk_Controllid IN ({','.join(['?'] * len(scope['controlling_ids']))})")
+            params.extend(scope['controlling_ids'])
+        where.append(f"({' OR '.join(c_conds)})" if c_conds else "1=0")
 
     if ctrl_id:
         where.append("DDO.fk_Controllid = ?")

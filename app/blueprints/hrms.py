@@ -176,38 +176,41 @@ def download_salary_slip():
         return redirect(url_for('hrms.salary_slip'))
 
     if report_type == 'S':
-        sal_row = DB.fetch_one(
-            """SELECT TOP 1 pk_salid FROM SAL_Salary_Master
+        sal_rows = DB.fetch_all(
+            """SELECT pk_salid FROM SAL_Salary_Master
                WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ?
                  AND (ISNULL(stopsalary, 'N') = 'Y')
-               ORDER BY pk_salid DESC""",
+               ORDER BY pk_salid ASC""",
             [emp_id, int(month), int(year)]
         )
     else:
-        sal_row = DB.fetch_one(
-            """SELECT TOP 1 pk_salid FROM SAL_Salary_Master
+        sal_rows = DB.fetch_all(
+            """SELECT pk_salid FROM SAL_Salary_Master
                WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ?
-               ORDER BY pk_salid DESC""",
+               ORDER BY pk_salid ASC""",
             [emp_id, int(month), int(year)]
         )
 
-    if not sal_row:
+    if not sal_rows:
         flash("No Record Found!", "warning")
         return redirect(url_for('hrms.salary_slip'))
 
-    mst, earnings, deductions = PayrollModel.get_employee_salary_slip(sal_row['pk_salid'])
-    if not mst:
+    slips = []
+    for sr in sal_rows:
+        mst, earnings, deductions = PayrollModel.get_employee_salary_slip(sr['pk_salid'])
+        if mst:
+            slips.append({
+                'mst': mst,
+                'earnings': earnings,
+                'deductions': deductions,
+                'loans': mst.get('loans') or [],
+            })
+
+    if not slips:
         flash("No Record Found!", "warning")
         return redirect(url_for('hrms.salary_slip'))
 
-    slip_payload = {
-        'mst': mst,
-        'earnings': earnings,
-        'deductions': deductions,
-        'loans': mst.get('loans') or [],
-    }
-
-    pdf_buf = generate_salary_slips_batch_pdf([slip_payload], title='MONTHLY SALARY SLIP')
+    pdf_buf = generate_salary_slips_batch_pdf(slips, title='MONTHLY SALARY SLIP')
     fname = safe_filename(f"Salary_Slip_{mst.get('empcode')}_{month}_{year}.pdf", default="Salary_Slip.pdf", ext=".pdf")
     response = make_response(pdf_buf.getvalue())
     response.headers['Content-Type'] = 'application/pdf'
@@ -1811,3 +1814,7 @@ def print_property_return(pro_id):
 # Register all extended Employee Portal routes (HRMS, Poll, Learning Management, SAR)
 from app.blueprints.hrms_portal_ext import register_portal_ext_routes
 register_portal_ext_routes(hrms_bp)
+
+# Register Entrance Test / Invigilator Duty Letter routes (Pre-Admission -> Employee Portal bridge)
+from app.blueprints.hrms_exam_duty import register_exam_duty_routes
+register_exam_duty_routes(hrms_bp)

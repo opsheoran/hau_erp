@@ -97,6 +97,7 @@
                                     <th align="left">Menu Name</th>
                                     <th align="left">Description</th>
                                     <th align="left">Parent Menu</th>
+                                    <th width="65px" title="Toggle all 4 rights (Add, Update, Delete, Search)">ALL <input id="chkAllRowRights" type="checkbox" onclick="toggleAllRowRightsHeader(this)"></th>
                                     <th width="75px">ADD <input id="chkAllAdd" type="checkbox" onclick="chkAll(this)"></th>
                                     <th width="75px">UPDATE <input id="chkAllUpdate" type="checkbox" onclick="chkAll(this)"></th>
                                     <th width="75px">DELETE <input id="chkAllDelete" type="checkbox" onclick="chkAll(this)"></th>
@@ -105,22 +106,26 @@
                             </thead>
                             <tbody>
                                 {% for p in pages %}
+                                {% set all_four = p.rights.AllowAdd and p.rights.AllowUpdate and p.rights.AllowDelete and p.rights.AllowView %}
                                 <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                                     <td align="center">{{ loop.index }}</td>
                                     <td style="font-weight:bold;">{{ p.name }}</td>
                                     <td>{{ p.description or '' }}</td>
                                     <td>{{ p.parent_name or '' }}</td>
-                                    <td align="center">
-                                        <input type="checkbox" name="add_{{ p.id }}" class="chk-add" {% if p.rights.AllowAdd %}checked{% endif %}>
+                                    <td align="center" style="background:#f4f8f4;">
+                                        <input type="checkbox" class="chk-all-row" title="Check/Uncheck all 4 rights for this page" onclick="toggleRowRights(this)" {% if all_four %}checked{% endif %}>
                                     </td>
                                     <td align="center">
-                                        <input type="checkbox" name="update_{{ p.id }}" class="chk-update" {% if p.rights.AllowUpdate %}checked{% endif %}>
+                                        <input type="checkbox" name="add_{{ p.id }}" class="chk-add" onchange="syncRowAllCheckbox(this.closest('tr'))" {% if p.rights.AllowAdd %}checked{% endif %}>
                                     </td>
                                     <td align="center">
-                                        <input type="checkbox" name="delete_{{ p.id }}" class="chk-delete" {% if p.rights.AllowDelete %}checked{% endif %}>
+                                        <input type="checkbox" name="update_{{ p.id }}" class="chk-update" onchange="syncRowAllCheckbox(this.closest('tr'))" {% if p.rights.AllowUpdate %}checked{% endif %}>
                                     </td>
                                     <td align="center">
-                                        <input type="checkbox" name="view_{{ p.id }}" class="chk-view" {% if p.rights.AllowView %}checked{% endif %}>
+                                        <input type="checkbox" name="delete_{{ p.id }}" class="chk-delete" onchange="syncRowAllCheckbox(this.closest('tr'))" {% if p.rights.AllowDelete %}checked{% endif %}>
+                                    </td>
+                                    <td align="center">
+                                        <input type="checkbox" name="view_{{ p.id }}" class="chk-view" onchange="syncRowAllCheckbox(this.closest('tr'))" {% if p.rights.AllowView %}checked{% endif %}>
                                     </td>
                                 </tr>
                                 {% endfor %}
@@ -163,6 +168,41 @@ function viewRoleModulePages(moduleId) {
     window.location.href = url.toString();
 }
 
+function syncRowAllCheckbox(tr) {
+    if (!tr) return;
+    const rowAll = tr.querySelector('.chk-all-row');
+    if (!rowAll) return;
+    const boxes = [
+        tr.querySelector('.chk-add'),
+        tr.querySelector('.chk-update'),
+        tr.querySelector('.chk-delete'),
+        tr.querySelector('.chk-view')
+    ].filter(Boolean);
+    const checkedCount = boxes.filter(b => b.checked).length;
+    rowAll.checked = (checkedCount === boxes.length && boxes.length > 0);
+    rowAll.indeterminate = (checkedCount > 0 && checkedCount < boxes.length);
+}
+
+function toggleRowRights(rowAllChk) {
+    const tr = rowAllChk.closest('tr');
+    if (!tr) return;
+    const state = rowAllChk.checked;
+    rowAllChk.indeterminate = false;
+    tr.querySelectorAll('.chk-add, .chk-update, .chk-delete, .chk-view').forEach(cb => cb.checked = state);
+}
+
+function toggleAllRowRightsHeader(headerChk) {
+    const state = headerChk.checked;
+    document.querySelectorAll('#ctl00_ContentPlaceHolder1_gvWebPages tbody tr').forEach(tr => {
+        tr.querySelectorAll('.chk-add, .chk-update, .chk-delete, .chk-view').forEach(cb => cb.checked = state);
+        syncRowAllCheckbox(tr);
+    });
+    ['chkAllAdd', 'chkAllUpdate', 'chkAllDelete', 'chkAllView', 'bulkAdd', 'bulkUpdate', 'bulkDelete', 'bulkView'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.checked = state;
+    });
+}
+
 function chkAll(chkbok) {
     var chkId = chkbok.id;
     var check = chkbok.checked;
@@ -173,16 +213,24 @@ function chkAll(chkbok) {
     if (chkId == "chkAllView") checkboxes = document.querySelectorAll('.chk-view');
     
     if (checkboxes) {
-        checkboxes.forEach(chk => chk.checked = check);
+        checkboxes.forEach(chk => {
+            chk.checked = check;
+            syncRowAllCheckbox(chk.closest('tr'));
+        });
     }
 }
 
 function toggleBulk(type) {
     const checkboxes = document.querySelectorAll('.chk-' + type);
-    const bulkChk = document.getElementById('chkAll' + type.charAt(0).toUpperCase() + type.slice(1));
-    // Simple toggle based on the checkbox that was clicked
     const master = document.getElementById('bulk' + type.charAt(0).toUpperCase() + type.slice(1));
-    checkboxes.forEach(chk => chk.checked = master.checked);
+    checkboxes.forEach(chk => {
+        chk.checked = master.checked;
+        syncRowAllCheckbox(chk.closest('tr'));
+    });
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#ctl00_ContentPlaceHolder1_gvWebPages tbody tr').forEach(syncRowAllCheckbox);
+});
 </script>
 {% endblock %}

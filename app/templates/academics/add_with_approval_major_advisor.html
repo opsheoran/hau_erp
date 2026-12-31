@@ -2,7 +2,7 @@
 {% block content %}
 <div class="hau-card ajax-card">
     <div class="tableheading"><span class="mainheadingborderbottom">Course Addition/Withdrawal By Major Advisor</span></div>
-    
+
     <div style="padding: 10px;">
         <form method="GET" id="filterForm">
             <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
@@ -11,7 +11,7 @@
                         <td class="vtext" width="15%">Academic Session</td>
                         <td class="colon">:</td>
                         <td class="required">
-                            <select name="session_id" class="textbox w-250" >
+                            <select name="session_id" class="textbox w-250">
                                 <option value="0">--Select Academic Session--</option>
                                 {% for s in lookups.sessions %}
                                 <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
@@ -31,33 +31,48 @@
         <div class="tablesubheading" style="margin-top: 20px;">Pending Course Add/Withdrawal Request (After Teacher Approval)</div>
         <table class="table-grid-view" width="100%">
             <thead>
-                <tr>
-                    <th>S.No.</th>
-                    <th>Adm. No.</th>
-                    <th>Student Name</th>
-                    <th>Course Code</th>
-                    <th>Course Title</th>
-                    <th>Type</th>
-                    <th>Reason</th>
-                    <th>Action</th>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th>
+                    <th width="13%">Adm. No.</th>
+                    <th width="15%">Student Name</th>
+                    <th width="12%">Course Code</th>
+                    <th width="20%">Course Title</th>
+                    <th width="9%">Type</th>
+                    <th width="19%">Reason</th>
+                    <th width="7%">Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in pending %}
-                <tr>
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
                     <td>{{ r.enrollmentno }}</td>
                     <td>{{ r.fullname }}</td>
                     <td>{{ r.coursecode }}</td>
                     <td>{{ r.coursename }}</td>
-                    <td>{{ 'Addition' if (r.Addwith_type or '')|trim == 'A' else 'Withdrawal' }}</td>
+                    <td align="center">{{ 'Addition' if (r.Addwith_type or '')|trim == 'A' else 'Withdrawal' }}</td>
                     <td>{{ r.Reason or '' }}</td>
                     <td align="center">
-                        <button class="button-common" onclick="showApprovalPopup({{ r.Pk_AddWith|tojson }}, {{ r.fullname|tojson }}, {{ r.coursecode|tojson }})">ACTION</button>
+                        <button type="button"
+                                title="Approve / Reject Request"
+                                aria-label="Take Action"
+                                style="background:transparent; border:1px solid transparent; border-radius:4px; padding:3px 6px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;"
+                                onmouseover="this.style.background='#eaf4ea'; this.style.borderColor='#2d5a27';"
+                                onmouseout="this.style.background='transparent'; this.style.borderColor='transparent';"
+                                data-pk="{{ r.Pk_AddWith }}"
+                                data-adm="{{ r.enrollmentno or '' }}"
+                                data-student="{{ r.fullname or '' }}"
+                                data-course="{{ r.coursecode or '' }}"
+                                data-title="{{ r.coursename or '' }}"
+                                data-type="{{ 'Addition' if (r.Addwith_type or '')|trim == 'A' else 'Withdrawal' }}"
+                                data-reason="{{ r.Reason or '' }}"
+                                onclick="showApprovalPopup(this)">
+                            <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Action" border="0" style="vertical-align:middle;">
+                        </button>
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="8" align="center">No pending requests found.</td></tr>
+                <tr class="item-style"><td colspan="8" align="center" style="color:#777; padding:12px;">No pending requests found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -65,72 +80,99 @@
         <div class="tablesubheading" style="margin-top: 30px;">Processed Course Add/Withdrawal Request</div>
         <table class="table-grid-view" width="100%">
             <thead>
-                <tr>
-                    <th>S.No.</th>
-                    <th>Adm. No.</th>
-                    <th>Student Name</th>
-                    <th>Course Code</th>
-                    <th>Course Title</th>
-                    <th>Type</th>
-                    <th>Status</th>
-                    <th>Date</th>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th>
+                    <th width="13%">Adm. No.</th>
+                    <th width="15%">Student Name</th>
+                    <th width="12%">Course Code</th>
+                    <th width="20%">Course Title</th>
+                    <th width="9%">Type</th>
+                    <th width="10%">Status</th>
+                    <th width="16%">Date</th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in processed %}
-                <tr>
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                     <td align="center">{{ loop.index }}</td>
                     <td>{{ r.enrollmentno }}</td>
                     <td>{{ r.fullname }}</td>
                     <td>{{ r.coursecode }}</td>
                     <td>{{ r.coursename }}</td>
-                    <td>{{ 'Addition' if (r.Addwith_type or '')|trim == 'A' else 'Withdrawal' }}</td>
+                    <td align="center">{{ 'Addition' if (r.Addwith_type or '')|trim == 'A' else 'Withdrawal' }}</td>
                     <td align="center">
                         <b style="color: {{ 'green' if (r.dean_approv or '')|trim == 'A' else 'red' }};">
                             {{ 'APPROVED' if (r.dean_approv or '')|trim == 'A' else 'REJECTED' }}
                         </b>
                     </td>
-                    <td>{{ r.dean_approv_date }}</td>
+                    <td align="center">{{ r.dean_approv_date or '' }}</td>
                 </tr>
                 {% else %}
-                <tr><td colspan="8" align="center">No processed requests found.</td></tr>
+                <tr class="item-style"><td colspan="8" align="center" style="color:#777; padding:12px;">No processed requests found.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
 
-<!-- Modal for Approval -->
-<div id="approvalModal" class="modal" style="display:none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.4);">
-    <div class="modal-content hau-card" style="background-color: #fefefe; margin: 15% auto; padding: 20px; border: 1px solid #888; width: 500px;">
-        <div class="tableheading"><span class="mainheadingborderbottom">Approve/Reject Request (Advisor)</span></div>
-        <form method="POST">
+<!-- Modal for Major Advisor Approval -->
+<div id="approvalModal" class="modal" style="display:none; position:fixed; z-index:2000; left:0; top:0; width:100%; height:100%; background-color:rgba(0,0,0,0.45);" onclick="if (event.target === this) closeApprovalPopup();">
+    <div class="modal-content hau-card" style="background-color:#ffffff; margin:8% auto; padding:0; border:2px solid #2d5a27; border-radius:6px; width:540px; max-width:94%; box-shadow:0 10px 28px rgba(0,0,0,0.3); overflow:hidden;">
+        <div class="tableheading" style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; margin:0;">
+            <span class="mainheadingborderbottom" style="color:#fff;">Course Addition/Withdrawal Approval (Major Advisor)</span>
+            <button type="button" onclick="closeApprovalPopup()" style="background:none; border:none; color:#fff; font-size:18px; font-weight:bold; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+        <form method="POST" style="padding:14px 16px;">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="pk_id" id="modal_pk_id">
-            <table width="100%" class="form-table">
+            <input type="hidden" name="session_id" value="{{ filters.session_id or '' }}">
+            <table width="100%" class="form-table" cellspacing="0" cellpadding="4">
                 <tr>
-                    <td class="vtext">Student:</td>
-                    <td id="modal_student_name"></td>
+                    <td class="vtext" width="28%">Adm. No.</td>
+                    <td class="colon" width="3%">:</td>
+                    <td><b id="modal_adm_no"></b></td>
                 </tr>
                 <tr>
-                    <td class="vtext">Course:</td>
-                    <td id="modal_course_code"></td>
+                    <td class="vtext">Student Name</td>
+                    <td class="colon">:</td>
+                    <td id="modal_student_name" style="font-weight:600;"></td>
                 </tr>
                 <tr>
-                    <td class="vtext">Action:</td>
+                    <td class="vtext">Course</td>
+                    <td class="colon">:</td>
+                    <td><b id="modal_course_code"></b> &mdash; <span id="modal_course_title"></span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Request Type</td>
+                    <td class="colon">:</td>
+                    <td><span id="modal_req_type" style="font-weight:bold; color:#1e4620;"></span></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Student Reason</td>
+                    <td class="colon">:</td>
+                    <td id="modal_reason" style="color:#334155;"></td>
+                </tr>
+                <tr>
+                    <td class="vtext">Action <span class="required">*</span></td>
+                    <td class="colon">:</td>
                     <td>
-                        <input type="radio" name="action" value="APPROVE" checked> Approve
-                        <input type="radio" name="action" value="REJECT"> Reject
+                        <label style="margin-right:16px; cursor:pointer; font-weight:600; color:#15803d;">
+                            <input type="radio" name="action" id="act_approve" value="APPROVE" checked> Approve
+                        </label>
+                        <label style="cursor:pointer; font-weight:600; color:#dc2626;">
+                            <input type="radio" name="action" id="act_reject" value="REJECT"> Reject
+                        </label>
                     </td>
                 </tr>
                 <tr>
-                    <td class="vtext">Remarks:</td>
-                    <td><textarea name="remarks" class="textbox" style="width: 300px; height: 60px;"></textarea></td>
+                    <td class="vtext" valign="top">Remarks</td>
+                    <td class="colon" valign="top">:</td>
+                    <td><textarea name="remarks" id="modal_remarks" class="textbox" style="width:320px; height:64px;" placeholder="Optional remarks..."></textarea></td>
                 </tr>
                 <tr>
-                    <td colspan="2" align="center">
-                        <input type="submit" value="SUBMIT" class="button-common">
-                        <button type="button" class="button-common" onclick="document.getElementById('approvalModal').style.display='none'">CANCEL</button>
+                    <td colspan="3" align="center" style="padding-top:12px;">
+                        <input type="submit" value="SUBMIT" class="button-common" style="min-width:96px;">
+                        <button type="button" class="button-common" style="min-width:96px; margin-left:8px;" onclick="closeApprovalPopup()">CANCEL</button>
                     </td>
                 </tr>
             </table>
@@ -139,11 +181,23 @@
 </div>
 
 <script>
-function showApprovalPopup(id, name, course) {
-    document.getElementById('modal_pk_id').value = id;
-    document.getElementById('modal_student_name').innerText = name;
-    document.getElementById('modal_course_code').innerText = course;
+function showApprovalPopup(btn) {
+    document.getElementById('modal_pk_id').value = btn.getAttribute('data-pk') || '';
+    document.getElementById('modal_adm_no').textContent = btn.getAttribute('data-adm') || '';
+    document.getElementById('modal_student_name').textContent = btn.getAttribute('data-student') || '';
+    document.getElementById('modal_course_code').textContent = btn.getAttribute('data-course') || '';
+    document.getElementById('modal_course_title').textContent = btn.getAttribute('data-title') || '';
+    document.getElementById('modal_req_type').textContent = btn.getAttribute('data-type') || '';
+    document.getElementById('modal_reason').textContent = btn.getAttribute('data-reason') || '-';
+    document.getElementById('act_approve').checked = true;
+    document.getElementById('modal_remarks').value = '';
     document.getElementById('approvalModal').style.display = 'block';
 }
+function closeApprovalPopup() {
+    document.getElementById('approvalModal').style.display = 'none';
+}
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeApprovalPopup();
+});
 </script>
 {% endblock %}

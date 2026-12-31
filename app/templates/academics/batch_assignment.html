@@ -23,7 +23,7 @@
                         <td class="vtext">Academic Session</td>
                         <td class="colon">:</td>
                         <td colspan="4" class="required">
-                            <select name="session_id" id="ddlSession" class="textbox w-200 w-200" required>
+                            <select name="session_id" id="ddlSession" class="textbox w-200 w-200" required onchange="fetchBatches()">
                                 <option value="">-- Select Session --</option>
                                 {% for s in lookups.sessions %}
                                 <option value="{{ s.id }}" {% if filters.session_id|string == s.id|string %}selected{% endif %}>{{ s.name }}</option>
@@ -279,12 +279,13 @@ function onSemesterChange(semId) {
 // --- Fetch batches for both filter ddlBatch and assign_batch_id ---
 async function fetchBatches() {
     const clg = document.getElementById('ddlCollege').value;
+    const ses = document.getElementById('ddlSession') ? document.getElementById('ddlSession').value : '';
     const deg = document.getElementById('ddlDegree').value;
     const sem = document.getElementById('ddlSemester').value;
     const tp  = document.getElementById('ddlTP').value;
 
     if (clg && deg && sem && tp && tp !== '0') {
-        const res = await fetch(`/academics/api/admission/get_batches?college_id=${encodeURIComponent(clg)}&degree_id=${encodeURIComponent(deg)}&semester_id=${encodeURIComponent(sem)}&type_tp=${encodeURIComponent(tp)}`);
+        const res = await fetch(`/academics/api/admission/get_batches?college_id=${encodeURIComponent(clg)}&session_id=${encodeURIComponent(ses)}&degree_id=${encodeURIComponent(deg)}&semester_id=${encodeURIComponent(sem)}&type_tp=${encodeURIComponent(tp)}`);
         const batches = await res.json();
 
         const ddlFilter = document.getElementById('ddlBatch');

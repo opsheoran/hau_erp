@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #1d4ed8;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+                <div style="font-size:14.5px; font-weight:700; color:#0f172a;">
+                    <i class="fas fa-check-double me-1" style="color:#1d4ed8;"></i>
+                    1-Click Batch Marks Approval (HOD / Dean PGS / COE / Registrar)
+                </div>
+                <div style="font-size:11px; color:#475569; margin-top:2px;">
+                    Preview student-wise marks or official PDF and approve multiple courses in 1 click. Updates <code>SMS_StuExamMarks_Dtl</code> identically to classic approval screens.
+                </div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                {% for st_k, st_lbl in allowed_stages %}
+                <a href="{{ url_for('smart_desk.batch_marks_approval', stage=st_k, session_id=session_id, exam_category=exam_category, status=status_filter, college_id=college_id or '') }}"
+                   class="sd-btn {% if stage == st_k %}sd-btn-blue{% else %}sd-btn-outline{% endif %}">
+                    {{ st_lbl }}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding-top:8px; border-top:1px solid #e2e8f0;">
+            <input type="hidden" name="stage" value="{{ stage }}">
+            <label class="vtext" style="margin:0;">Session:</label>
+            <select name="session_id" class="dropdown w-150" onchange="this.form.submit()">
+                {% for s in sessions %}
+                <option value="{{ s.id }}" {% if s.id == session_id %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            <label class="vtext" style="margin:0;">Exam Category:</label>
+            <select name="exam_category" class="dropdown w-150" onchange="this.form.submit()">
+                <option value="1" {% if exam_category == '1' %}selected{% endif %}>Regular / Back</option>
+                <option value="2" {% if exam_category == '2' %}selected{% endif %}>Supplementary / Summer</option>
+                <option value="3" {% if exam_category == '3' %}selected{% endif %}>I-Grade</option>
+                <option value="4" {% if exam_category == '4' %}selected{% endif %}>Revised</option>
+            </select>
+
+            <label class="vtext" style="margin:0;">College:</label>
+            <select name="college_id" class="dropdown w-200" onchange="this.form.submit()">
+                <option value="0">-- All Colleges --</option>
+                {% for col in colleges %}
+                <option value="{{ col.id }}" {% if col.id == college_id %}selected{% endif %}>{{ col.name }}</option>
+                {% endfor %}
+            </select>
+
+            <label class="vtext" style="margin:0;">Status:</label>
+            <select name="status" class="dropdown w-150" onchange="this.form.submit()">
+                <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending Approval</option>
+                <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>Already Approved</option>
+                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+            </select>
+
+            <input type="text" id="bmaSearch" class="textbox w-200" style="margin-left:auto;" placeholder="Search course, college, teacher..." oninput="filterBmaRows()">
+        </form>
+    </div>
+
+    <div class="sd-card">
+        <form method="POST" id="bmaForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="stage" value="{{ stage }}">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="exam_category" value="{{ exam_category }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="college_id" value="{{ college_id }}">
+            <input type="hidden" name="action" id="bmaAction" value="APPROVE">
+            <input type="hidden" name="single_slot" id="bmaSingleSlot" value="">
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+                <div style="font-weight:700; color:#0f172a; font-size:13px;">
+                    Submitted Courses Queue ({{ rows|length }} course slot(s))
+                </div>
+                {% if rows and can_write_stage %}
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    {% if status_filter != 'approved' %}
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitBma('APPROVE', '')">
+                        <i class="fas fa-check-double"></i> Approve All Selected
+                    </button>
+                    {% endif %}
+                    <button type="button" class="sd-btn sd-btn-amber" onclick="submitBma('UNLOCK', '')">
+                        <i class="fas fa-undo"></i> Unlock / Return Selected to Teacher
+                    </button>
+                </div>
+                {% elif not can_write_stage %}
+                <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Access for this Stage</span>
+                {% endif %}
+            </div>
+
+            <div style="overflow-x:auto; max-height:64vh; border:1px solid #cbd5e1; border-radius:6px;">
+                <table class="table-grid-view" style="width:100%; margin:0;">
+                    <thead style="position:sticky; top:0; z-index:3;">
+                        <tr class="header-style">
+                            <th style="width:3%; text-align:center;"><input type="checkbox" onclick="document.querySelectorAll('.bma-chk').forEach(function(c){if(c.closest('tr').style.display!=='none') c.checked=this.checked;}.bind(this))"></th>
+                            <th style="width:4%; text-align:center;">S.No.</th>
+                            <th style="width:20%;">Course</th>
+                            <th style="width:19%;">College &amp; Degree / Sem</th>
+                            <th style="width:12%;">Teacher</th>
+                            <th style="width:7%; text-align:center;">Students</th>
+                            <th style="width:14%; text-align:center;">Marks Obtained / Max</th>
+                            <th style="width:7%; text-align:center;">Status</th>
+                            <th style="width:14%; text-align:center;">Preview &amp; Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="bma-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                            data-search="{{ (r.coursecode ~ ' ' ~ r.coursename ~ ' ' ~ r.collegename ~ ' ' ~ r.degreename ~ ' ' ~ (r.teacher_name or ''))|lower }}">
+                            <td align="center"><input type="checkbox" class="bma-chk" name="slot_keys" value="{{ r.slot_key }}"></td>
+                            <td align="center">{{ loop.index }}</td>
+                            <td>
+                                <b>{{ r.coursecode }}</b> ({{ r.crhr_theory }}+{{ r.crhr_practical }})
+                                <div style="font-size:10.5px; color:#475569;">{{ r.coursename }}</div>
+                            </td>
+                            <td>
+                                <div style="font-size:11px; font-weight:600;">{{ r.collegename }}</div>
+                                <span class="sd-pill {% if r.is_pg %}sd-pill-purple{% else %}sd-pill-slate{% endif %}">{{ r.degreename }}</span>
+                                <span class="sd-pill">Sem {{ r.semester_roman }}</span>
+                            </td>
+                            <td style="font-size:11px;">{{ r.teacher_name or '-' }}</td>
+                            <td align="center">
+                                <b>{{ r.student_count }}</b>
+                                {% if r.absent_count %}<div style="font-size:10px; color:#dc2626;">AB: {{ r.absent_count }}</div>{% endif %}
+                            </td>
+                            <td align="center" style="font-size:11.5px; white-space:nowrap;">
+                                {% if r.total_max and r.total_max > 0 and r.min_marks is not none %}
+                                    {% if r.min_marks == r.max_marks %}
+                                    <b style="color:#1e3a8a;">{{ r.max_marks|int }}</b> / <span style="color:#475569;">{{ r.total_max|int }}</span>
+                                    {% else %}
+                                    <b style="color:#1e3a8a;">{{ r.min_marks|int }}&ndash;{{ r.max_marks|int }}</b> / <span style="color:#475569;">{{ r.total_max|int }}</span>
+                                    {% endif %}
+                                {% elif r.total_max == 0 %}
+                                <span class="sd-pill sd-pill-slate">Grade / S-US</span>
+                                {% else %}-{% endif %}
+                            </td>
+                            <td align="center">
+                                {% if r.is_approved == 1 %}
+                                <span class="sd-pill sd-pill-green">Approved</span>
+                                {% else %}
+                                <span class="sd-pill sd-pill-amber">Pending</span>
+                                {% endif %}
+                            </td>
+                            <td align="center" style="white-space:nowrap;">
+                                <div style="display:inline-flex; gap:4px; flex-wrap:wrap; justify-content:center;">
+                                    <button type="button" class="sd-btn sd-btn-outline" style="padding:3px 7px; font-size:10.5px;"
+                                            data-col="{{ r.college_id }}" data-deg="{{ r.degree_id }}" data-sem="{{ r.semester_id }}"
+                                            data-yr="{{ r.year_id }}" data-crs="{{ r.course_id }}" data-cfg="{{ r.exam_config_id or '' }}"
+                                            data-slot="{{ r.slot_key }}" data-approved="{{ r.is_approved }}"
+                                            onclick="openMarksPreviewModal(this)">
+                                        <i class="fas fa-eye"></i> Sheet
+                                    </button>
+                                    <a href="{{ url_for('smart_desk.marks_approval_pdf', session_id=session_id, college_id=r.college_id, degree_id=r.degree_id, semester_id=r.semester_id, year_id=r.year_id, course_id=r.course_id, exam_config_id=r.exam_config_id or '', exam_category=exam_category, stage=stage) }}"
+                                       target="_blank" data-no-loader="1" class="sd-btn sd-btn-blue" style="padding:3px 7px; font-size:10.5px;" title="Official Marks Award Sheet PDF">
+                                        <i class="fas fa-file-pdf"></i>
+                                    </a>
+                                    {% if r.is_approved != 1 and can_write_stage %}
+                                    <button type="button" class="sd-btn sd-btn-green" style="padding:3px 8px; font-size:10.5px;"
+                                            data-slot="{{ r.slot_key }}" onclick="submitBma('APPROVE', this.dataset.slot)">
+                                        Approve
+                                    </button>
+                                    {% endif %}
+                                    {% if r.can_unlock and can_write_stage %}
+                                    <button type="button" class="sd-btn sd-btn-amber" style="padding:3px 7px; font-size:10.5px;"
+                                            data-slot="{{ r.slot_key }}" onclick="submitBma('UNLOCK', this.dataset.slot)" title="Return / Unlock to Teacher">
+                                        <i class="fas fa-unlock"></i>
+                                    </button>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="9" align="center" style="padding:24px; color:#166534;">No courses found in this marks approval queue.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# Inline Student Marks Sheet Preview Modal #}
+<div id="bmaPreviewOverlay" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.58); z-index:99994; align-items:center; justify-content:center; padding:14px;"
+     onclick="if(event.target===this) closeBmaPreview();">
+    <div style="background:#fff; width:960px; max-width:96vw; max-height:88vh; border-radius:8px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 20px 50px rgba(0,0,0,0.34);">
+        <div style="background:#2d5a27; color:#fff; padding:11px 16px; display:flex; justify-content:space-between; align-items:center;">
+            <b id="bmaPrevTitle" style="font-size:14px;">Marks Sheet Preview</b>
+            <button type="button" onclick="closeBmaPreview()" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer;">&times;</button>
+        </div>
+        <div id="bmaPrevBody" style="padding:12px 16px; overflow:auto; flex:1;"></div>
+        <div style="padding:9px 16px; background:#f8fafc; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
+            <span id="bmaPrevMeta" style="font-size:11px; color:#475569;"></span>
+            <div style="display:flex; gap:8px;">
+                <button type="button" id="bmaPrevApproveBtn" class="sd-btn sd-btn-green" style="display:none;" onclick="approveFromPreview()">
+                    <i class="fas fa-check"></i> Approve This Course Now
+                </button>
+                <button type="button" class="sd-btn sd-btn-outline" onclick="closeBmaPreview()">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+var _previewSlotKey = '';
+function filterBmaRows() {
+    var q = (document.getElementById('bmaSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('tr.bma-row').forEach(function(tr) {
+        tr.style.display = (!q || (tr.dataset.search || '').includes(q)) ? '' : 'none';
+    });
+}
+function submitBma(act, singleSlot) {
+    if (!singleSlot && !document.querySelectorAll('.bma-chk:checked').length) {
+        alert('Please tick at least one course first.');
+        return;
+    }
+    var msg = act === 'APPROVE'
+        ? 'Confirm Marks Approval for the selected course(s)?'
+        : 'Confirm UNLOCK / RETURN to Teacher? The teacher will need to re-submit and lock these marks.';
+    if (!confirm(msg)) return;
+    document.getElementById('bmaAction').value = act;
+    document.getElementById('bmaSingleSlot').value = singleSlot || '';
+    document.getElementById('bmaForm').submit();
+}
+function closeBmaPreview() {
+    document.getElementById('bmaPreviewOverlay').style.display = 'none';
+}
+function approveFromPreview() {
+    if (_previewSlotKey) submitBma('APPROVE', _previewSlotKey);
+}
+function openMarksPreviewModal(btn) {
+    var ov = document.getElementById('bmaPreviewOverlay');
+    var body = document.getElementById('bmaPrevBody');
+    var appBtn = document.getElementById('bmaPrevApproveBtn');
+    _previewSlotKey = btn.dataset.slot || '';
+    appBtn.style.display = ({{ 'true' if can_write_stage else 'false' }} && btn.dataset.approved !== '1') ? 'inline-flex' : 'none';
+    ov.style.display = 'flex';
+    body.innerHTML = '<div style="text-align:center; padding:30px; color:#1e3a8a;"><i class="fas fa-spinner fa-spin"></i> Loading student marks sheet...</div>';
+
+    var qs = new URLSearchParams({
+        session_id: '{{ session_id }}',
+        college_id: btn.dataset.col,
+        degree_id: btn.dataset.deg,
+        semester_id: btn.dataset.sem,
+        year_id: btn.dataset.yr,
+        course_id: btn.dataset.crs,
+        exam_config_id: btn.dataset.cfg,
+        exam_category: '{{ exam_category }}',
+        stage: '{{ stage }}'
+    });
+    fetch('/smart_desk/api/marks_preview?' + qs.toString(), { credentials: 'same-origin' })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (!d || d.error) {
+                body.textContent = (d && d.error) || 'Unable to load marks sheet.';
+                return;
+            }
+            var m = d.meta || {};
+            document.getElementById('bmaPrevTitle').textContent = (m.coursecode || '') + ' — ' + (m.coursename || '') + ' (' + (m.degreename || '') + ', Sem ' + (m.semester_roman || '') + ')';
+            document.getElementById('bmaPrevMeta').textContent = (m.collegename || '') + ' · ' + (m.sessionname || '') + ' · ' + (d.students || []).length + ' student(s)';
+            body.textContent = '';
+
+            var tbl = document.createElement('table');
+            tbl.className = 'table-grid-view';
+            tbl.style.width = '100%';
+            var thead = document.createElement('thead');
+            var htr = document.createElement('tr');
+            htr.className = 'header-style';
+            ['S.No.', 'Enrollment No.', 'Student Name'].forEach(function(h) {
+                var th = document.createElement('th'); th.textContent = h; htr.appendChild(th);
+            });
+            (d.columns || []).forEach(function(c) {
+                var th = document.createElement('th'); th.textContent = c.name + ' (' + c.max_val + ')'; htr.appendChild(th);
+            });
+            var thT = document.createElement('th'); thT.textContent = 'Total'; htr.appendChild(thT);
+            thead.appendChild(htr);
+            tbl.appendChild(thead);
+
+            var tbody = document.createElement('tbody');
+            (d.students || []).forEach(function(s, i) {
+                var tr = document.createElement('tr');
+                tr.className = (i % 2 === 1) ? 'item-style-alt' : 'item-style';
+                var td0 = document.createElement('td'); td0.align = 'center'; td0.textContent = String(i + 1);
+                var td1 = document.createElement('td'); td1.style.fontWeight = 'bold'; td1.textContent = s.enrollmentno || '';
+                var td2 = document.createElement('td'); td2.textContent = s.fullname || '';
+                tr.append(td0, td1, td2);
+                (d.columns || []).forEach(function(c) {
+                    var td = document.createElement('td'); td.align = 'center';
+                    var cell = (s.marks || {})[c.id] || {};
+                    td.textContent = cell.val || '-';
+                    if (cell.absent) { td.style.color = '#dc2626'; td.style.fontWeight = 'bold'; }
+                    tr.appendChild(td);
+                });
+                var tdTot = document.createElement('td'); tdTot.align = 'center'; tdTot.style.fontWeight = 'bold';
+                tdTot.textContent = String(s.total !== undefined ? s.total : '');
+                tr.appendChild(tdTot);
+                tbody.appendChild(tr);
+            });
+            tbl.appendChild(tbody);
+            body.appendChild(tbl);
+        })
+        .catch(function() { body.textContent = 'Error loading marks preview.'; });
+}
+</script>
+{% endblock %}

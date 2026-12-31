@@ -81,6 +81,20 @@ def login():
             session['student_ulogid'] = ulog_id
             session['last_login'] = prev_login_str
             session['current_login'] = _fmt_login_dt(now_dt)
+            try:
+                from app.models.audit import AuditModel, get_client_ip
+                AuditModel.touch_student_activity(
+                    student_id=student_data['pk_sid'],
+                    enrollment=session['student_enrollment'],
+                    full_name=session['student_name'],
+                    ip_addr=get_client_ip(request),
+                    user_agent=request.headers.get('User-Agent', ''),
+                    path='/student/dashboard',
+                    ulog_id=ulog_id,
+                    is_login=True,
+                )
+            except Exception:
+                pass
             return redirect(url_for('student_portal.dashboard'))
         else:
             flash('Invalid Enrollment No. or Password.', 'danger')
@@ -115,9 +129,16 @@ def student_photo():
 @student_portal_bp.route('/logout')
 def logout():
     ulog_id = session.get('student_ulogid')
+    sid = session.get('student_id')
     if ulog_id:
         try:
             DB.execute("UPDATE UM_UserLoginLog SET logouttime = GETDATE() WHERE pk_ulogid = ?", [ulog_id])
+        except Exception:
+            pass
+    if sid:
+        try:
+            from app.models.audit import AuditModel
+            AuditModel.remove_student_activity(sid)
         except Exception:
             pass
     for k in ('student_id', 'student_name', 'student_enrollment', 'student_photo', 'student_has_photo', 'student_login_nonce', 'student_ulogid', 'last_login', 'current_login'):

@@ -1,6 +1,9 @@
 from flask import Flask, session, request, abort, get_flashed_messages
+from werkzeug.middleware.proxy_fix import ProxyFix
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from datetime import timedelta
 import os
+import re
 import secrets
 import hmac
 from dotenv import load_dotenv
@@ -15,10 +18,94 @@ app.secret_key = secret_key
 
 # --- HIGH-SCALE STATELESS SIGNED COOKIE SESSIONS (Zero disk I/O, supports 10,000+ concurrent users) ---
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=8)
+app.config['SESSION_COOKIE_NAME'] = os.getenv('SESSION_COOKIE_NAME', 'hau_erp_session')
+app.config['SESSION_COOKIE_PATH'] = '/'
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = os.getenv('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
-app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 86400 * 7  # 7-day static asset caching for 10k+ users
+_auto_reload = os.getenv('HAUERP_AUTO_RELOAD', 'true').lower() != 'false'
+app.config['TEMPLATES_AUTO_RELOAD'] = _auto_reload
+app.jinja_env.auto_reload = _auto_reload
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0 if _auto_reload else (86400 * 7)
+
+
+class SubPathMiddleware:
+    """
+    Allows CCS HAU ERP to run seamlessly behind IIS ARR at /hauerp (with /hau_erp
+    automatically redirecting to /hauerp) while still working at root / on :5012.
+    """
+    def __init__(self, wsgi_app, prefix='/hauerp', aliases=('/hau_erp',)):
+        self.wsgi_app = wsgi_app
+        self.prefix = '/' + prefix.strip('/')
+        self.prefix_lower = self.prefix.lower()
+        self.aliases = tuple('/' + a.strip('/').lower() for a in aliases if a)
+
+    def __call__(self, environ, start_response):
+        path = environ.get('PATH_INFO', '') or ''
+        path_lower = path.lower()
+        qs = environ.get('QUERY_STRING', '')
+
+        # Sanitize malformed/negative pagination query params globally so SQL OFFSET never crashes on edge inputs
+        if qs and ('page' in qs.lower()):
+            _PAGE_KEYS = {'page', 'page_p', 'page_h', 'page_u', 'per_page'}
+            pairs = parse_qsl(qs, keep_blank_values=True)
+            changed = False
+            cleaned = []
+            for k, v in pairs:
+                if k in _PAGE_KEYS and v != '':
+                    try:
+                        iv = int(v)
+                        hi = 500 if k == 'per_page' else 100000
+                        clamped = max(1, min(iv, hi))
+                        if str(clamped) != v:
+                            v = str(clamped)
+                            changed = True
+                    except (TypeError, ValueError):
+                        v = '10' if k == 'per_page' else '1'
+                        changed = True
+                cleaned.append((k, v))
+            if changed:
+                qs = urlencode(cleaned, doseq=True)
+                environ['QUERY_STRING'] = qs
+
+        # Redirect alternate prefix aliases (e.g. /hau_erp -> /hauerp/)
+        for alias in self.aliases:
+            if path_lower == alias or path_lower.startswith(alias + '/'):
+                rest = path[len(alias):]
+                target = self.prefix + (rest if rest.startswith('/') else '/' + rest)
+                if qs:
+                    target = f"{target}?{qs}"
+                start_response('302 Found', [('Location', target), ('Content-Length', '0')])
+                return [b'']
+
+        # Normalize /hauerp -> /hauerp/
+        if path_lower == self.prefix_lower:
+            target = self.prefix + '/'
+            if qs:
+                target = f"{target}?{qs}"
+            start_response('301 Moved Permanently', [('Location', target), ('Content-Length', '0')])
+            return [b'']
+
+        # Mount at /hauerp/... by setting SCRIPT_NAME and stripping prefix from PATH_INFO
+        if path_lower.startswith(self.prefix_lower + '/'):
+            environ['SCRIPT_NAME'] = self.prefix
+            environ['PATH_INFO'] = path[len(self.prefix):] or '/'
+            return self.wsgi_app(environ, start_response)
+
+        # Optional explicit proxy header support (X-Script-Name)
+        hdr_prefix = (environ.get('HTTP_X_SCRIPT_NAME') or '').strip().rstrip('/')
+        if hdr_prefix and hdr_prefix.startswith('/'):
+            environ['SCRIPT_NAME'] = hdr_prefix
+
+        return self.wsgi_app(environ, start_response)
+
+
+# Trust 1 reverse proxy hop (IIS ARR) for real client IP/scheme/host, wrapped by /hauerp sub-path mounter
+app.wsgi_app = SubPathMiddleware(
+    ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=0),
+    prefix=os.getenv('APP_PREFIX', '/hauerp'),
+    aliases=('/hau_erp',),
+)
 
 # Import and Register Blueprints
 from app.blueprints.auth import auth_bp
@@ -48,6 +135,7 @@ from app.blueprints.research import research_bp
 from app.blueprints.tax_management import tax_bp
 from app.blueprints.rti import rti_bp
 from app.blueprints.farm_management import farm_bp
+from app.blueprints.smart_desk import smart_desk_bp
 
 app.register_blueprint(auth_bp, url_prefix='/auth')
 app.register_blueprint(main_bp) # Main remains at root
@@ -76,6 +164,7 @@ app.register_blueprint(research_bp, url_prefix='/research')
 app.register_blueprint(tax_bp, url_prefix='/tax')
 app.register_blueprint(rti_bp, url_prefix='/rti')
 app.register_blueprint(farm_bp, url_prefix='/farm')
+app.register_blueprint(smart_desk_bp)
 
 
 # Global context processor for persistent navigation
@@ -110,16 +199,54 @@ def normalize_double_prefixed_paths():
 
 @app.before_request
 def enforce_revoked_session():
-    if (request.path or '').startswith('/static/'):
+    p = request.path or ''
+    if p.startswith('/static/'):
         return None
+    uid = session.get('user_id')
     tok = session.get('track_session_id')
-    if tok and session.get('user_id'):
-        from app.models.audit import AuditModel
-        if AuditModel.is_session_revoked(tok):
+    if uid:
+        from app.models.audit import AuditModel, get_client_ip
+        if AuditModel.is_session_revoked(tok, user_id=uid):
             from flask import flash, redirect, url_for
             session.clear()
             flash('Your session was ended by an administrator. Please log in again.', 'warning')
             return redirect(url_for('auth.login'))
+        # Lightweight O(1) in-memory heartbeat (zero DB writes, zero schema changes)
+        is_bg_poll = (
+            request.headers.get('X-Silent-Poll') == '1'
+            or request.headers.get('X-Silent-Fetch') == '1'
+            or p in ('/api/pending_approvals', '/api/admin/online_users', '/api/pending_leaves_count')
+        )
+        AuditModel.touch_activity(
+            user_id=uid,
+            track_session_id=tok or '',
+            loginname=session.get('login_name') or '',
+            full_name=session.get('user_name') or '',
+            role=session.get('role') or '',
+            loc_id=session.get('selected_loc') or '',
+            ip_addr=get_client_ip(request),
+            user_agent=request.headers.get('User-Agent', ''),
+            path=p,
+            is_poll=is_bg_poll,
+        )
+    sid = session.get('student_id')
+    if sid and p.startswith('/student'):
+        from app.models.audit import AuditModel, get_client_ip
+        if AuditModel.is_student_revoked(sid, session.get('student_login_nonce')):
+            from flask import flash, redirect, url_for
+            for k in ('student_id', 'student_name', 'student_enrollment', 'student_photo', 'student_has_photo', 'student_login_nonce', 'student_ulogid', 'last_login', 'current_login'):
+                session.pop(k, None)
+            flash('Your student portal session was ended by an administrator. Please log in again.', 'warning')
+            return redirect(url_for('student_portal.login'))
+        AuditModel.touch_student_activity(
+            student_id=sid,
+            enrollment=session.get('student_enrollment') or '',
+            full_name=session.get('student_name') or '',
+            ip_addr=get_client_ip(request),
+            user_agent=request.headers.get('User-Agent', ''),
+            path=p,
+            ulog_id=session.get('student_ulogid'),
+        )
     return None
 
 @app.before_request
@@ -134,9 +261,42 @@ def csrf_protect():
         submitted = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token') or request.headers.get('X-CSRFToken')
         
         if not token or not submitted or not hmac.compare_digest(str(token), str(submitted)):
+            # On login pages (e.g. stale restored browser tab, Back button, or logout in another tab),
+            # strictly reject the unverified POST but recover gracefully by refreshing the login form
+            # instead of stranding the user on a raw 400 Bad Request page.
+            if request.endpoint in ('auth.login', 'student_portal.login'):
+                from flask import flash, redirect, url_for
+                session['_csrf_token'] = secrets.token_urlsafe(32)
+                session['splash_shown'] = True
+                session.modified = True
+                flash('Your login page session refreshed (stale tab or expired session). Please enter your credentials and try again.', 'warning')
+                return redirect(url_for(request.endpoint))
             if app.debug:
                 abort(400, description=f"CSRF Error: Session Token {'Missing' if not token else 'Present'}, Submitted Token {'Missing' if not submitted else 'Present'}. Please refresh the page.")
             abort(400, description="Invalid or missing CSRF token. Please refresh the page and try again.")
+
+
+@app.errorhandler(403)
+def handle_forbidden(err):
+    """Display a clean Access Denied pop-up instead of a bare 403 page across all ERP modules."""
+    from flask import flash, jsonify, redirect, url_for
+    desc = getattr(err, 'description', None)
+    if not desc or str(desc).startswith('You don\'t have the permission'):
+        msg = 'Access Denied: You do not have permission to perform this activity at this location.'
+    else:
+        msg = str(desc)
+    is_api = (
+        '/api/' in (request.path or '')
+        or request.is_json
+        or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or request.accept_mimetypes.best == 'application/json'
+    )
+    if is_api:
+        return jsonify({'error': msg, 'perm_denied': True}), 403
+    if 'user_id' not in session:
+        return redirect(url_for('auth.login'))
+    flash(msg, 'perm_denied')
+    return redirect(url_for('main.index'))
 
 import gzip
 
@@ -144,6 +304,82 @@ _COMPRESSIBLE_MIMES = (
     'text/html', 'text/css', 'text/plain', 'text/javascript',
     'application/javascript', 'application/json', 'image/svg+xml',
 )
+
+_SUBPATH_REGEX_CACHE = {}
+
+
+def _get_subpath_patterns(script_root):
+    sr = script_root.rstrip('/')
+    cached = _SUBPATH_REGEX_CACHE.get(sr)
+    if cached is not None:
+        return cached
+    esc = re.escape(sr.lstrip('/'))
+    # Guard (evaluated right AFTER the leading "/"): skip "//..." and already-prefixed "<prefix>" boundary
+    guard = rf'(?!/)(?!{esc}(?:[/?#"\'\)\s`]|$))'
+    attr_re = re.compile(
+        rf'''(\b(?:href|src|action|formaction|data-url|data-href)\s*=\s*)(["'])(/{guard})''',
+        re.IGNORECASE,
+    )
+    css_url_re = re.compile(
+        rf'''(url\(\s*)(["']?)(/{guard})''',
+        re.IGNORECASE,
+    )
+    js_nav_re = re.compile(
+        rf'''(\b(?:(?:window\.)?location(?:\.href)?\s*=\s*|(?:window\.)?location\.(?:assign|replace)\(\s*|window\.open\(\s*|this\.src\s*=\s*))(["'`])(/{guard})''',
+        re.IGNORECASE,
+    )
+    patterns = (attr_re, css_url_re, js_nav_re)
+    _SUBPATH_REGEX_CACHE[sr] = patterns
+    return patterns
+
+
+def _rewrite_response_for_subpath(response):
+    """When mounted under a sub-path (e.g. /hauerp via IIS), ensure redirects and root-relative HTML links stay prefixed."""
+    sr = (request.script_root or '').rstrip('/')
+    if not sr:
+        return response
+
+    sr_low = sr.lower()
+
+    # 1. Rewrite 3xx Location headers (both relative /... and localhost/same-host absolute URLs)
+    if 300 <= response.status_code < 400:
+        loc = response.headers.get('Location')
+        if loc:
+            loc_low = loc.lower()
+            if loc.startswith('/') and not loc.startswith('//'):
+                if not (loc_low == sr_low or loc_low.startswith(sr_low + '/') or loc_low.startswith(sr_low + '?')):
+                    response.headers['Location'] = sr + loc
+            elif loc_low.startswith(('http://', 'https://')):
+                sp = urlsplit(loc)
+                req_host = (request.host or '').lower()
+                if sp.netloc.lower() in (req_host, '127.0.0.1:5012', 'localhost:5012'):
+                    p = sp.path or '/'
+                    p_low = p.lower()
+                    if not (p_low == sr_low or p_low.startswith(sr_low + '/')):
+                        p = sr + (p if p.startswith('/') else '/' + p)
+                    # Emit clean relative Location so IIS ARR never leaks internal 127.0.0.1:5012 host
+                    rel = p + (f'?{sp.query}' if sp.query else '') + (f'#{sp.fragment}' if sp.fragment else '')
+                    response.headers['Location'] = rel
+
+    # 2. Rewrite hardcoded root-relative URLs in uncompressed HTML responses
+    if (
+        response.status_code < 500
+        and not response.direct_passthrough
+        and 'Content-Encoding' not in response.headers
+        and (response.mimetype or '').startswith('text/html')
+    ):
+        try:
+            html = response.get_data(as_text=True)
+        except Exception:
+            return response
+        if html:
+            attr_re, css_url_re, js_nav_re = _get_subpath_patterns(sr)
+            new_html = attr_re.sub(lambda m: m.group(1) + m.group(2) + sr + m.group(3), html)
+            new_html = css_url_re.sub(lambda m: m.group(1) + m.group(2) + sr + m.group(3), new_html)
+            new_html = js_nav_re.sub(lambda m: m.group(1) + m.group(2) + sr + m.group(3), new_html)
+            if new_html != html:
+                response.set_data(new_html)
+    return response
 
 @app.after_request
 def record_global_audit_trail(response):
@@ -194,6 +430,7 @@ def record_global_audit_trail(response):
 def set_owasp_security_headers(response):
     from app.security import apply_owasp_headers
     path = request.path or ''
+    response = _rewrite_response_for_subpath(response)
     response = apply_owasp_headers(response, path)
 
     # Browser caching for static assets (CSS/JS/SVG/icons) so 10,000+ users don't re-fetch them
@@ -235,7 +472,7 @@ def inject_navigation():
     from app.blueprints.umm import UMM_MENU_CONFIG
     from app.utils import get_page_url, PAGE_URL_MAPPING
 
-    NAV_CACHE_VERSION = '2026-12-20-portal-v4'
+    NAV_CACHE_VERSION = '2026-12-30-rights-v5'
 
     # Template context variables
     ctx = {
@@ -348,10 +585,11 @@ def inject_navigation():
         def _build_menu_for_mod():
             def build_configured_menu(config, all_rights, mod_id_filter=None):
                 is_super = NavModel._is_super_admin(user_id)
-                if mod_id_filter is not None:
+                eff_mod_filter = str(mod_id_filter) if mod_id_filter is not None else (str(current_mod_id) if current_mod_id else None)
+                if eff_mod_filter:
                     allowed_pages = {
                         r['PageName'] for r in all_rights
-                        if r.get('AllowView') and str(r.get('fk_moduleId')) == str(mod_id_filter)
+                        if r.get('AllowView') and str(r.get('fk_moduleId')) == eff_mod_filter
                     }
                 else:
                     allowed_pages = {r['PageName'] for r in all_rights if r.get('AllowView')}
@@ -480,9 +718,10 @@ def inject_navigation():
                     m_out['General'] = {'pages': root['pages'], 'subs': []}
                 return m_out
 
+        script_root_key = (request.script_root or '').rstrip('/')
         menu = cached_call(
             auth_cache,
-            ('built_menu', NAV_CACHE_VERSION, str(user_id), str(selected_loc), str(current_mod_id)),
+            ('built_menu', NAV_CACHE_VERSION, script_root_key, str(user_id), str(selected_loc), str(current_mod_id)),
             180.0,
             _build_menu_for_mod,
         )
@@ -714,10 +953,20 @@ def inject_navigation():
             mod_path, attr_name = _ALL_MODULE_CONFIG_SPECS[mod_str]
             cfg = getattr(importlib.import_module(mod_path), attr_name, {}) or {}
             is_sup = NavModel._is_super_admin(user_id)
-            if mod_str == '63':
-                mod_allowed = {_norm(r['PageName']) for r in all_rights if r.get('AllowView') and str(r.get('fk_moduleId')) == '63'}
-            else:
-                mod_allowed = allowed_pages_norm
+            sr_prefix = (request.script_root or '').rstrip('/')
+
+            def _strip_sr(path_val):
+                p0 = (path_val or '')
+                if sr_prefix and p0.lower().startswith(sr_prefix.lower() + '/'):
+                    p0 = p0[len(sr_prefix):]
+                elif sr_prefix and p0.lower() == sr_prefix.lower():
+                    p0 = '/'
+                return p0.rstrip('/') or '/'
+
+            mod_allowed = {
+                _norm(r['PageName']) for r in all_rights
+                if r.get('AllowView') and str(r.get('fk_moduleId')) == mod_str
+            }
             folders = []
             for cat, subs in cfg.items():
                 if isinstance(subs, list):
@@ -729,7 +978,7 @@ def inject_navigation():
                             sp = urlsplit(u or '')
                             f_pages.append({
                                 'name': p, 'norm': np, 'url': u,
-                                'path': (sp.path or '').rstrip('/') or '/',
+                                'path': _strip_sr(sp.path),
                                 'qs': dict(parse_qsl(sp.query)) if sp.query else {},
                             })
                     if f_pages:
@@ -745,7 +994,7 @@ def inject_navigation():
                                     sp = urlsplit(u or '')
                                     f_pages.append({
                                         'name': p, 'norm': np, 'url': u,
-                                        'path': (sp.path or '').rstrip('/') or '/',
+                                        'path': _strip_sr(sp.path),
                                         'qs': dict(parse_qsl(sp.query)) if sp.query else {},
                                     })
                             if f_pages:
@@ -760,16 +1009,17 @@ def inject_navigation():
                                         sp = urlsplit(u or '')
                                         f_pages.append({
                                             'name': p, 'norm': np, 'url': u,
-                                            'path': (sp.path or '').rstrip('/') or '/',
+                                            'path': _strip_sr(sp.path),
                                             'qs': dict(parse_qsl(sp.query)) if sp.query else {},
                                         })
                                 if f_pages:
                                     folders.append({'cat': cat, 'sub': sub_cat, 'folder': fname, 'pages': f_pages})
             return folders
 
+        sr_tab_key = (request.script_root or '').rstrip('/')
         mod_folders = cached_call(
             auth_cache,
-            ('mod_tab_idx_v1', NAV_CACHE_VERSION, str(user_id), str(selected_loc), mod_str),
+            ('mod_tab_idx_v2', NAV_CACHE_VERSION, sr_tab_key, str(user_id), str(selected_loc), mod_str),
             180.0,
             _build_mod_tab_index,
         )
@@ -846,11 +1096,14 @@ def inject_navigation():
     if session.get('cached_loc') != selected_loc:
         session['cached_loc'] = selected_loc
     
-    # Expose cached Online Users count for live header parity (Common_UserLoginTrack)
+    # Expose cached Online Users count & admin monitor flag for header parity (Common_UserLoginTrack)
     try:
         from app.models.audit import AuditModel
+        from app.security import is_portal_admin
         ctx['online_users_count'] = AuditModel.get_online_users_count()
+        ctx['is_super_admin_monitor'] = is_portal_admin(user_id)
     except Exception:
         ctx['online_users_count'] = 0
+        ctx['is_super_admin_monitor'] = False
 
     return ctx

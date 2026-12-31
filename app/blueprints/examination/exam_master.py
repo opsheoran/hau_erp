@@ -32,7 +32,8 @@ def exam_master():
                 flash('Unable to save exam. Please verify your inputs and try again.', 'danger')
         return redirect(url_for('examination.exam_master'))
 
-    page = max(1, int(request.args.get('page', 1) or 1))
+    from app.security import safe_int
+    page = safe_int(request.args.get('page'), 1, 1, 100000)
     pagination, sql_limit = get_pagination("SMS_Exam_Mst", page, per_page=20, order_by="ORDER BY LTRIM(RTRIM(exam)) ASC")
     exams = DB.fetch_all(f"SELECT * FROM SMS_Exam_Mst {sql_limit}")
     page_range = get_pagination_range(pagination['page'], pagination['total_pages'])

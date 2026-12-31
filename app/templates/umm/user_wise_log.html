@@ -255,7 +255,7 @@
                 <tr>
                     <td class="vtext" width="16%">Search User</td>
                     <td class="colon">:</td>
-                    <td width="30%"><input type="text" name="form_filter" class="textbox w-250" placeholder="Login ID or Name..." value="{{ form_filter or '' }}"></td>
+                    <td width="30%"><input type="text" name="form_filter" class="textbox w-250" placeholder="Username, Full Name, or Emp Code..." value="{{ form_filter or '' }}"></td>
                     <td class="vtext" width="16%">Window (Hours)</td>
                     <td class="colon">:</td>
                     <td>
@@ -274,33 +274,70 @@
         </table>
     </form>
 
-    <div class="tablesubheading" style="margin-top:16px;">
-        Active User Sessions (Common_UserLoginTrack — {{ active_sessions|length }} session(s))
+    <div class="tablesubheading" style="margin-top:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span>Active User Sessions (Common_UserLoginTrack — {{ active_sessions|length }} session(s))</span>
+        {% if is_admin %}
+        <div style="display:flex; gap:8px; align-items:center;">
+            <button type="button" class="button-common" style="background:#15803d; border-color:#166534; padding:3px 10px; font-size:10.5px;" onclick="if(window.openOnlineUsersModal) openOnlineUsersModal(true);">
+                <i class="fas fa-broadcast-tower"></i> Open Live Monitor Popup
+            </button>
+            <form method="POST" action="{{ url_for('umm.user_wise_log', tab='sessions') }}" style="display:inline;" onsubmit="return confirm('Clear stale/abandoned active flags older than {{ hours_window }} hour(s)? Currently active users will not be affected.');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="CLEAR_STALE">
+                <input type="hidden" name="hours" value="{{ hours_window }}">
+                <button type="submit" class="button-common" style="background:#d97706; border-color:#b45309; padding:3px 10px; font-size:10.5px;">Clear Stale Flags (&gt;{{ hours_window }}h)</button>
+            </form>
+        </div>
+        {% endif %}
     </div>
     <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1">
         <thead>
             <tr class="header-style">
-                <th width="6%">S.No.</th>
-                <th>User (Login ID)</th>
-                <th>Role</th>
-                <th>Default Location</th>
-                <th width="16%">Login Time</th>
-                <th width="12%">Last IP</th>
-                <th width="14%">Session Token</th>
-                <th width="8%">Track</th>
-                {% if is_admin %}<th width="10%">Action</th>{% endif %}
+                <th width="4%">S.No.</th>
+                <th width="9%">Status</th>
+                <th width="11%">Username</th>
+                <th>Full Name &amp; Dept/Desig</th>
+                <th width="11%">Role</th>
+                <th width="12%">Location</th>
+                <th width="13%">Login Time</th>
+                <th width="13%">Last Activity / Page</th>
+                <th width="9%">IP / Browser</th>
+                <th width="5%">Track</th>
+                {% if is_admin %}<th width="8%">Action</th>{% endif %}
             </tr>
         </thead>
         <tbody>
             {% for s in active_sessions %}
             <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
                 <td align="center">{{ loop.index }}</td>
-                <td><b>{{ s.loginname }}</b>{% if s.full_name %} — {{ s.full_name }}{% endif %}</td>
+                <td align="center">
+                    {% if s.status == 'active' %}
+                    <span class="ut-badge ut-ok">&#9679; Active Now</span>
+                    {% else %}
+                    <span class="ut-badge ut-warn">&#9679; Open / Idle</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <b style="font-family:Consolas, monospace; color:#1e3a8a;">{{ s.loginname }}</b>
+                    {% if s.empcode and s.empcode|lower != (s.loginname or '')|lower %}<div style="font-size:10px; color:#64748b;">Emp: {{ s.empcode }}</div>{% endif %}
+                </td>
+                <td>
+                    <b>{{ s.full_name or '-' }}</b>
+                    {% if s.designation or s.department %}
+                    <div style="font-size:10px; color:#555;">{{ s.designation }}{% if s.designation and s.department %} &middot; {% endif %}{{ s.department }}</div>
+                    {% endif %}
+                </td>
                 <td>{{ s.rolename or '-' }}</td>
                 <td>{{ s.default_loc or '-' }}</td>
                 <td align="center">{{ s.logintime.strftime('%d/%m/%Y %H:%M:%S') if s.logintime else '-' }}</td>
-                <td align="center">{{ s.last_ip or '-' }}</td>
-                <td align="center" style="font-family:monospace; font-size:10px;">{{ (s.usersession or '')[:16] }}</td>
+                <td>
+                    <div style="font-weight:{{ 'bold' if s.status == 'active' else 'normal' }}; color:{{ '#166534' if s.status == 'active' else '#555' }};">{{ s.last_seen_label or '-' }}</div>
+                    {% if s.current_page and s.current_page != '-' %}<div style="font-size:10px; color:#64748b; word-break:break-all;">{{ s.current_page }}</div>{% endif %}
+                </td>
+                <td align="center">
+                    <div>{{ s.last_ip or '-' }}</div>
+                    {% if s.browser and s.browser != '-' %}<div style="font-size:10px; color:#64748b;">{{ s.browser }}</div>{% endif %}
+                </td>
                 <td align="center">
                     {% if s.fk_userid %}
                     <a href="{{ url_for('umm.user_track', target_user_id=s.fk_userid) }}" style="color:#1b5fa7; font-weight:bold; text-decoration:underline;">Track</a>
@@ -318,7 +355,7 @@
                 {% endif %}
             </tr>
             {% else %}
-            <tr><td colspan="{{ 9 if is_admin else 8 }}" align="center" style="padding:14px;">No active sessions found in the selected time window.</td></tr>
+            <tr><td colspan="{{ 11 if is_admin else 10 }}" align="center" style="padding:14px;">No active sessions found in the selected time window.</td></tr>
             {% endfor %}
         </tbody>
     </table>

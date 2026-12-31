@@ -192,8 +192,8 @@
                     <span class="subheadingborderbottom">Fill Details</span>
                     <span id="lblOaaEmpInfo" style="margin-left:14px; font-weight:normal; color:#ffe;">{{ sheet.emp_label if sheet else '' }}</span>
                 </div>
-                <div style="width:100%; max-height:280px; overflow:auto; border:1px solid #8ea6c1; background:#fff;">
-                    <table class="table-grid-view" cellspacing="1" cellpadding="2" border="1" id="dgHeaddrtails" style="min-width:1900px;">
+                <div style="width:100%; overflow-x:auto; border:1px solid #8ea6c1; background:#fff;">
+                    <table class="table-grid-view" cellspacing="1" cellpadding="2" border="1" id="dgHeaddrtails" data-is-nps="{{ '1' if (sheet and sheet.is_nps) else '0' }}" style="min-width:2360px;">
                         <thead>
                             <tr class="header-style">
                                 <th>SNo.</th>
@@ -205,6 +205,12 @@
                                 <th>To Be Paid DA</th>
                                 <th>Already Paid DA</th>
                                 <th>Diff. amt. DA</th>
+                                <th title="House Rent Allowance (Head 4) To Be Paid">To Be Paid HRA</th>
+                                <th title="House Rent Allowance (Head 4) Already Paid">Already Paid HRA</th>
+                                <th title="House Rent Allowance (Head 4) Diff">Diff. amt. HRA</th>
+                                <th title="Fixed Medical Allowance (Head 77) To Be Paid">To Be Paid FMA</th>
+                                <th title="Fixed Medical Allowance (Head 77) Already Paid">Already Paid FMA</th>
+                                <th title="Fixed Medical Allowance (Head 77) Diff">Diff. amt. FMA</th>
                                 <th>Recovery</th>
                                 <th>Total Earning</th>
                                 <th>GPF to be Paid</th>
@@ -217,11 +223,11 @@
                                 <th>CPF Pen Cont. Diff</th>
                                 <th>NPS to be Paid</th>
                                 <th>NPS Already Paid</th>
-                                <th>NPS Diff.</th>
-                                <th>NPS Cont. Diff</th>
-                                <th>IT</th>
+                                <th title="NPS Employee Share (10% of Basic+DA Diff — deducted from Net Pay)">NPS Diff.</th>
+                                <th title="NPS University Contribution (14% of Basic+DA Diff — not deducted from Net Pay)">NPS Cont. Diff</th>
+                                <th title="Income Tax (auto-deducted @ 10% of Total Earning — editable)">IT (10%)</th>
                                 <th>Recovery</th>
-                                <th>Totle Deduction</th>
+                                <th>Total Deduction</th>
                                 <th>Net Pay</th>
                             </tr>
                         </thead>
@@ -229,7 +235,7 @@
                             {% if sheet %}
                             {% for r in sheet.rows %}
                             {% set did = r.detail_id %}
-                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" data-did="{{ did }}">
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" data-did="{{ did }}" data-da-rate="{{ r.da_rate or 0 }}" data-hra-rate="{{ r.hra_rate or 0 }}">
                                 <td align="center">{{ loop.index }}</td>
                                 <td align="center">{{ r.month_short }}</td>
                                 <td align="center">{{ r.year }}</td>
@@ -239,8 +245,14 @@
                                 <td><input type="text" class="textbox oaa-in" data-col="da_due" name="da_due_{{ did }}" value="{{ '%.2f'|format(r.da_due) }}" style="width:68px; text-align:right;"></td>
                                 <td><input type="text" class="textbox oaa-in" data-col="da_drawn" name="da_drawn_{{ did }}" value="{{ '%.2f'|format(r.da_drawn) }}" style="width:68px; text-align:right;"></td>
                                 <td><input type="text" class="textbox oaa-in" data-col="da_diff" name="da_diff_{{ did }}" value="{{ '%.2f'|format(r.da_diff) }}" style="width:68px; text-align:right;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="hra_due" name="hra_due_{{ did }}" value="{{ '%.2f'|format(r.hra_due) }}" style="width:68px; text-align:right;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="hra_drawn" name="hra_drawn_{{ did }}" value="{{ '%.2f'|format(r.hra_drawn) }}" style="width:68px; text-align:right;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="hra_diff" name="hra_diff_{{ did }}" value="{{ '%.2f'|format(r.hra_diff) }}" style="width:68px; text-align:right;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="fma_due" name="fma_due_{{ did }}" value="{{ '%.2f'|format(r.fma_due) }}" style="width:68px; text-align:right;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="fma_drawn" name="fma_drawn_{{ did }}" value="{{ '%.2f'|format(r.fma_drawn) }}" style="width:68px; text-align:right;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="fma_diff" name="fma_diff_{{ did }}" value="{{ '%.2f'|format(r.fma_diff) }}" style="width:68px; text-align:right;"></td>
                                 <td><input type="text" class="textbox oaa-in" data-col="rec_earn" name="rec_earn_{{ did }}" value="{{ '%.2f'|format(r.rec_earn) }}" style="width:68px; text-align:right;"></td>
-                                <td><input type="text" class="textbox oaa-out" data-col="tot_earn" name="tot_earn_{{ did }}" value="{{ '%.2f'|format(r.tot_earn) }}" readonly style="width:72px; text-align:right; background:#f3f3f3;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="tot_earn" name="tot_earn_{{ did }}" value="{{ '%.2f'|format(r.tot_earn) }}" style="width:72px; text-align:right; background:#eef5ff; font-weight:bold;"></td>
                                 <td><input type="text" class="textbox oaa-in" data-col="gpf_due" name="gpf_due_{{ did }}" value="{{ '%.2f'|format(r.gpf_due) }}" style="width:68px; text-align:right;"></td>
                                 <td><input type="text" class="textbox oaa-in" data-col="gpf_drawn" name="gpf_drawn_{{ did }}" value="{{ '%.2f'|format(r.gpf_drawn) }}" style="width:68px; text-align:right;"></td>
                                 <td><input type="text" class="textbox oaa-in" data-col="gpf_diff" name="gpf_diff_{{ did }}" value="{{ '%.2f'|format(r.gpf_diff) }}" style="width:68px; text-align:right;"></td>
@@ -255,18 +267,18 @@
                                 <td><input type="text" class="textbox oaa-in" data-col="nps_cont_diff" name="nps_cont_diff_{{ did }}" value="{{ '%.2f'|format(r.nps_cont_diff) }}" style="width:68px; text-align:right;"></td>
                                 <td><input type="text" class="textbox oaa-in" data-col="it_amt" name="it_amt_{{ did }}" value="{{ '%.2f'|format(r.it_amt) }}" style="width:68px; text-align:right;"></td>
                                 <td><input type="text" class="textbox oaa-in" data-col="rec_ded" name="rec_ded_{{ did }}" value="{{ '%.2f'|format(r.rec_ded) }}" style="width:68px; text-align:right;"></td>
-                                <td><input type="text" class="textbox oaa-out" data-col="tot_ded" name="tot_ded_{{ did }}" value="{{ '%.2f'|format(r.tot_ded) }}" readonly style="width:72px; text-align:right; background:#f3f3f3;"></td>
-                                <td><input type="text" class="textbox oaa-out" data-col="net_pay" name="net_pay_{{ did }}" value="{{ '%.2f'|format(r.net_pay) }}" readonly style="width:74px; text-align:right; font-weight:bold; background:#f3f3f3;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="tot_ded" name="tot_ded_{{ did }}" value="{{ '%.2f'|format(r.tot_ded) }}" style="width:72px; text-align:right; background:#fff1f1; font-weight:bold;"></td>
+                                <td><input type="text" class="textbox oaa-in" data-col="net_pay" name="net_pay_{{ did }}" value="{{ '%.2f'|format(r.net_pay) }}" style="width:74px; text-align:right; font-weight:bold; background:#ecfdf5; color:#065f46;"></td>
                             </tr>
                             {% endfor %}
                             {% endif %}
                         </tbody>
                         <tfoot>
-                            <tr id="trOldTotals" style="background:#f9f9f9;">
-                                <td colspan="3" align="right" style="font-weight:bold; color:#c00000;">Total Amount</td>
-                                {% set cols = ['basic_due','basic_drawn','basic_diff','da_due','da_drawn','da_diff','rec_earn','tot_earn','gpf_due','gpf_drawn','gpf_diff','gpf_pen_diff','cpf_due','cpf_drawn','cpf_diff','cpf_pen_diff','nps_due','nps_drawn','nps_diff','nps_cont_diff','it_amt','rec_ded','tot_ded','net_pay'] %}
+                            <tr id="trOldTotals" style="background:#fef9c3; border-top:2px solid #2d5a27;">
+                                <td colspan="3" align="right" style="font-weight:bold; color:#b91c1c; padding:6px 8px;">Grand Total</td>
+                                {% set cols = ['basic_due','basic_drawn','basic_diff','da_due','da_drawn','da_diff','hra_due','hra_drawn','hra_diff','fma_due','fma_drawn','fma_diff','rec_earn','tot_earn','gpf_due','gpf_drawn','gpf_diff','gpf_pen_diff','cpf_due','cpf_drawn','cpf_diff','cpf_pen_diff','nps_due','nps_drawn','nps_diff','nps_cont_diff','it_amt','rec_ded','tot_ded','net_pay'] %}
                                 {% for c in cols %}
-                                <td><input type="text" id="tot_{{ c }}" class="textbox" disabled style="width:68px; text-align:right; color:#c00000; font-weight:bold;" value="{{ '%.2f'|format(sheet.totals[c]) if sheet else '0.00' }}"></td>
+                                <td><input type="text" id="tot_{{ c }}" class="textbox" readonly style="width:68px; text-align:right; color:#c00000; font-weight:bold; background:#fffbeb;" value="{{ '%.2f'|format(sheet.totals[c]) if sheet else '0.00' }}"></td>
                                 {% endfor %}
                             </tr>
                         </tfoot>
@@ -275,6 +287,7 @@
 
                 <div style="margin-top:10px;">
                     <input type="submit" name="action" value="UPDATE" class="button-common">
+                    <button type="button" id="btnOaaRecalc" class="button-common" style="margin-left:8px; width:175px;" title="Re-fetch actual monthly Already Paid from Salary Master and recalculate revised DA &amp; NPS (10% / 14%)">FETCH SALARY &amp; RECALC</button>
                     <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
                 </div>
             </div>
@@ -290,7 +303,7 @@ const OAA_API_SCHEMES = {{ url_for('payroll.api_scheme_codes')|tojson }};
 const OAA_API_AUTOFILL = {{ url_for('payroll.api_employee_autofill')|tojson }};
 const OAA_API_GRID = {{ url_for('payroll.api_old_arrear_adj_grid')|tojson }};
 
-const OAA_COLS = ['basic_due','basic_drawn','basic_diff','da_due','da_drawn','da_diff','rec_earn','tot_earn','gpf_due','gpf_drawn','gpf_diff','gpf_pen_diff','cpf_due','cpf_drawn','cpf_diff','cpf_pen_diff','nps_due','nps_drawn','nps_diff','nps_cont_diff','it_amt','rec_ded','tot_ded','net_pay'];
+const OAA_COLS = ['basic_due','basic_drawn','basic_diff','da_due','da_drawn','da_diff','hra_due','hra_drawn','hra_diff','fma_due','fma_drawn','fma_diff','rec_earn','tot_earn','gpf_due','gpf_drawn','gpf_diff','gpf_pen_diff','cpf_due','cpf_drawn','cpf_diff','cpf_pen_diff','nps_due','nps_drawn','nps_diff','nps_cont_diff','it_amt','rec_ded','tot_ded','net_pay'];
 const OAA_RO = { tot_earn: true, tot_ded: true, net_pay: true };
 
 function oaaNum(v) { const n = parseFloat(String(v || '0').replace(/,/g, '')); return isNaN(n) ? 0 : n; }
@@ -307,18 +320,62 @@ function oaaSetOptions(sel, items, phTxt, keepVal) {
     });
 }
 
+const OAA_EARN_COLS = { basic_due:1, basic_drawn:1, basic_diff:1, da_due:1, da_drawn:1, da_diff:1, hra_due:1, hra_drawn:1, hra_diff:1, fma_due:1, fma_drawn:1, fma_diff:1, rec_earn:1 };
+
 function oaaRecalcRow(tr, changedCol) {
     function g(col) { return tr.querySelector('input[data-col="' + col + '"]'); }
     function v(col) { return oaaNum((g(col) || {}).value); }
     function s(col, val) { const el = g(col); if (el) el.value = Number(val).toFixed(2); }
 
-    if (changedCol === 'basic_due' || changedCol === 'basic_drawn') s('basic_diff', v('basic_due') - v('basic_drawn'));
+    if (changedCol === 'net_pay') {
+        oaaRecalcFooter();
+        return;
+    }
+    if (changedCol === 'tot_earn' || changedCol === 'tot_ded') {
+        s('net_pay', v('tot_earn') - v('tot_ded'));
+        oaaRecalcFooter();
+        return;
+    }
+
+    const daRate = oaaNum(tr.dataset.daRate);
+    const hraRate = oaaNum(tr.dataset.hraRate);
+
+    if (changedCol === 'basic_due' || changedCol === 'basic_drawn') {
+        s('basic_diff', v('basic_due') - v('basic_drawn'));
+        if (changedCol === 'basic_due' && daRate > 0) {
+            const newDaDue = Math.round(v('basic_due') * daRate / 100.0);
+            s('da_due', newDaDue);
+            s('da_diff', newDaDue - v('da_drawn'));
+        }
+        if (changedCol === 'basic_due' && hraRate > 0) {
+            const newHraDue = Math.round(v('basic_due') * hraRate / 100.0);
+            s('hra_due', newHraDue);
+            s('hra_diff', newHraDue - v('hra_drawn'));
+        }
+    }
     if (changedCol === 'da_due' || changedCol === 'da_drawn') s('da_diff', v('da_due') - v('da_drawn'));
+    if (changedCol === 'hra_due' || changedCol === 'hra_drawn') s('hra_diff', v('hra_due') - v('hra_drawn'));
+    if (changedCol === 'fma_due' || changedCol === 'fma_drawn') s('fma_diff', v('fma_due') - v('fma_drawn'));
     if (changedCol === 'gpf_due' || changedCol === 'gpf_drawn') s('gpf_diff', v('gpf_due') - v('gpf_drawn'));
     if (changedCol === 'cpf_due' || changedCol === 'cpf_drawn') s('cpf_diff', v('cpf_due') - v('cpf_drawn'));
     if (changedCol === 'nps_due' || changedCol === 'nps_drawn') s('nps_diff', v('nps_due') - v('nps_drawn'));
 
-    const totEarn = v('basic_diff') + v('da_diff') + v('rec_earn');
+    const tbl = tr.closest('table');
+    const isNps = !!(tbl && tbl.dataset.isNps === '1');
+    if (isNps && (changedCol === 'basic_due' || changedCol === 'basic_drawn' || changedCol === 'basic_diff' ||
+                  changedCol === 'da_due' || changedCol === 'da_drawn' || changedCol === 'da_diff')) {
+        const npsBase = v('basic_diff') + v('da_diff');
+        const npsEmpDiff = Math.round(npsBase * 0.10);
+        const npsUnivDiff = Math.round(npsBase * 0.14);
+        s('nps_diff', npsEmpDiff);
+        s('nps_due', v('nps_drawn') + npsEmpDiff);
+        s('nps_cont_diff', npsUnivDiff);
+    }
+
+    const totEarn = v('basic_diff') + v('da_diff') + v('hra_diff') + v('fma_diff') + v('rec_earn');
+    if (OAA_EARN_COLS[changedCol]) {
+        s('it_amt', totEarn > 0 ? Math.round(totEarn * 0.10) : 0);
+    }
     const totDed = v('gpf_diff') + v('cpf_diff') + v('nps_diff') + v('it_amt') + v('rec_ded');
     const netPay = totEarn - totDed;
     s('tot_earn', totEarn);
@@ -355,11 +412,15 @@ function oaaRenderSheet(data) {
     while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
     const info = document.getElementById('lblOaaEmpInfo');
     if (info) info.textContent = data.emp_label || '';
+    const tbl = document.getElementById('dgHeaddrtails');
+    if (tbl) tbl.dataset.isNps = data.is_nps ? '1' : '0';
 
     (data.rows || []).forEach(function(r, idx) {
         const tr = document.createElement('tr');
         tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
         tr.dataset.did = String(r.detail_id);
+        tr.dataset.daRate = String(r.da_rate || 0);
+        tr.dataset.hraRate = String(r.hra_rate || 0);
 
         [String(idx + 1), String(r.month_short || ''), String(r.year || '')].forEach(function(txt) {
             const td = document.createElement('td');
@@ -376,13 +437,12 @@ function oaaRenderSheet(data) {
             inp.value = Number(r[col] || 0).toFixed(2);
             inp.style.width = OAA_RO[col] ? '72px' : '68px';
             inp.style.textAlign = 'right';
+            inp.className = 'textbox oaa-in';
             if (OAA_RO[col]) {
-                inp.className = 'textbox oaa-out';
-                inp.readOnly = true;
-                inp.style.background = '#f3f3f3';
-                if (col === 'net_pay') inp.style.fontWeight = 'bold';
-            } else {
-                inp.className = 'textbox oaa-in';
+                inp.style.fontWeight = 'bold';
+                if (col === 'tot_earn') inp.style.background = '#eef5ff';
+                else if (col === 'tot_ded') inp.style.background = '#fff1f1';
+                else { inp.style.background = '#ecfdf5'; inp.style.color = '#065f46'; }
             }
             td.appendChild(inp);
             tr.appendChild(td);
@@ -434,6 +494,16 @@ document.addEventListener('DOMContentLoaded', function() {
             const data = await resp.json();
             oaaRenderSheet(data);
         });
+    });
+
+    const btnRecalc = document.getElementById('btnOaaRecalc');
+    if (btnRecalc) btnRecalc.addEventListener('click', async function() {
+        const aid = (document.getElementById('oaa_selected_arrear') || {}).value || '';
+        if (!aid) return;
+        const resp = await fetch(OAA_API_GRID + '?arrear_id=' + encodeURIComponent(aid) + '&recalc=1', { credentials: 'same-origin' });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        oaaRenderSheet(data);
     });
 
     const btn = document.getElementById('btnOaaEmpSearch');

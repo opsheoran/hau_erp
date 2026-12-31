@@ -389,6 +389,20 @@ def master_page(slug):
     )
 
 
+@research_bp.route('/api/hod_report/<int:pk_id>')
+def api_hod_report_detail(pk_id):
+    _require_research_perm('hod_report', RESEARCH_SUBMISSION_CAPTIONS)
+    row = ResearchModel.get_hod_report_single(pk_id)
+    if not row:
+        return jsonify({'error': 'Not found'}), 404
+    fields = (
+        'StaffPosition', 'achievements', 'Emerging', 'ActionTaken', 'ResearchProjects',
+        'ResearchProjectsCompleted', 'ResearchProjectsSubmitted', 'SchemeSummary',
+        'ListEquipment', 'Recommendation', 'Protection',
+    )
+    return jsonify({k: (row.get(k) or '') for k in fields})
+
+
 @research_bp.route('/submission/<slug>', methods=['GET', 'POST'])
 def submission_page(slug):
     act_req = (request.form.get('action') or 'SAVE').strip().upper() if request.method == 'POST' else None
@@ -431,7 +445,7 @@ def submission_page(slug):
         'scheme_budget_detail': ('Scheme Budget Details', 'Cost Details'),
     }
     heading, grid_heading = titles.get(slug, ('Research Submission', 'List'))
-    per_page = 10 if slug in ('submission_to_dr', 'meeting_detail') else (300 if slug in ('hod_report', 'pg_students_list', 'dept_scheme_detail') else 15)
+    per_page = 10 if slug in ('submission_to_dr', 'meeting_detail') else (25 if slug in ('hod_report', 'pg_students_list', 'dept_scheme_detail') else 15)
     page = max(1, safe_int(request.args.get('page'), 1))
     filters = request.args.to_dict()
     cols, rows, total = ResearchModel.get_submission_rows(slug, filters, page, per_page)

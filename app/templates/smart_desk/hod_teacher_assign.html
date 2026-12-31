@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #0f766e;">
+        <div style="font-size:14px; font-weight:700; color:#0f172a; margin-bottom:4px;">
+            <i class="fas fa-users-cog me-1" style="color:#0f766e;"></i>
+            HOD Multi-Location &amp; Multi-Group Teacher Assignment
+        </div>
+        <div style="font-size:11.5px; color:#475569; margin-bottom:12px;">
+            Assign <b>1 teacher across all locations</b> in 1 click, <b>OR</b> assign different teachers per Location, Degree, Theory/Practical, or Batch configured in <b>Class - Batch Master</b>.
+        </div>
+
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <label class="vtext" style="margin:0;">Session:</label>
+            <select name="session_id" class="dropdown w-200" onchange="this.form.submit()">
+                {% for s in sessions %}
+                <option value="{{ s.id }}" {% if s.id == session_id %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            {% if available_degrees %}
+            <label class="vtext" style="margin:0;">Degree:</label>
+            <select name="degree_id" class="dropdown w-250" onchange="document.getElementById('selOfferedCourse').value=''; this.form.submit()">
+                <option value="0">-- All Degrees --</option>
+                {% for deg in available_degrees %}
+                <option value="{{ deg.id }}" {% if degree_filter == deg.id %}selected{% endif %}>{{ deg.name }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+
+            <label class="vtext" style="margin:0;">Offered Course:</label>
+            <input type="text" id="txtCourseSearch" class="textbox" style="width:170px;" placeholder="Filter course / degree..." oninput="filterSelectOptions('selOfferedCourse', this.value)">
+            <select name="course_id" id="selOfferedCourse" class="dropdown" style="width:380px; max-width:100%;" onchange="this.form.submit()">
+                {% if not offered_courses %}
+                <option value="">-- No courses offered in this session yet --</option>
+                {% else %}
+                {% for c in offered_courses %}
+                <option value="{{ c.course_id }}" {% if c.course_id == course_id %}selected{% endif %}>
+                    {{ c.coursecode }} &mdash; {{ c.coursename[:44] }}{% if c.degrees_label %} [{{ c.degrees_label[:34] }}]{% endif %} ({{ c.col_cnt }} Loc / {{ c.deg_cnt }} Deg)
+                </option>
+                {% endfor %}
+                {% endif %}
+            </select>
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            {% if desk_profile.can_quick_offer %}
+            <a href="{{ url_for('smart_desk.hod_course_offer', session_id=session_id) }}" class="sd-btn sd-btn-outline" style="margin-left:auto;">
+                <i class="fas fa-plus"></i> Offer More Courses
+            </a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if selected_course %}
+    <form method="POST" action="{{ url_for('smart_desk.hod_teacher_assign') }}" id="assignForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="session_id" value="{{ session_id }}">
+        <input type="hidden" name="course_id" value="{{ course_id }}">
+        {% if degree_filter %}<input type="hidden" name="degree_id" value="{{ degree_filter }}">{% endif %}
+        <input type="hidden" name="action" value="ASSIGN">
+        {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+        {# Sticky Teacher Assignment Bar with Search by Emp ID / Name #}
+        {% if desk_profile.can_write_multi_assign %}
+        <div class="sd-card" style="background:#f0fdfa; border-color:#5eead4;">
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <label class="vtext" style="margin:0; color:#115e59;">Search Teacher:</label>
+                <input type="text" id="txtTeacherSearch" class="textbox" style="width:200px;" placeholder="By Emp ID (HAU...) or Name..." oninput="filterTeacherSelect(this.value)">
+                <select name="teacher_id" id="selTeacherAssign" class="dropdown" style="width:320px; max-width:100%;" required>
+                    <option value="">-- Choose Teacher (Your Dept Listed First) --</option>
+                    {% for t in teachers %}
+                    <option value="{{ t.id }}" data-search="{{ (t.empcode ~ ' ' ~ t.empname ~ ' ' ~ (t.dept_name or ''))|lower }}">
+                        {{ t.empname }} ({{ t.empcode }}){% if t.dept_name %} &mdash; {{ t.dept_name }}{% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+                <span id="lblTeacherMatchCount" style="font-size:11px; color:#0f766e; font-weight:600;"></span>
+
+                <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:#0f172a; margin:0; cursor:pointer;">
+                    <input type="checkbox" name="is_main_teacher" value="1" checked> Main Teacher
+                </label>
+
+                <button type="submit" class="sd-btn sd-btn-teal" style="padding:7px 16px; font-size:12px;">
+                    <i class="fas fa-user-plus"></i> Assign to Checked Slots
+                </button>
+
+                <div style="display:flex; flex-wrap:wrap; gap:5px; margin-left:auto;">
+                    <button type="button" class="sd-fchip" onclick="selectSlots('unassigned')">Select Unassigned</button>
+                    <button type="button" class="sd-fchip" onclick="selectSlots('T')">All Theory</button>
+                    <button type="button" class="sd-fchip" onclick="selectSlots('P')">All Practical</button>
+                    <button type="button" class="sd-fchip" onclick="selectSlots('all')">All Slots</button>
+                    <button type="button" class="sd-fchip" onclick="selectSlots('none')">Clear</button>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="sd-card" style="background:#fefce8; border-color:#fde047; color:#854d0e; font-size:12px; font-weight:600;">
+            <i class="fas fa-eye me-1"></i> View-Only Access for Teacher Course Assignment at this location.
+        </div>
+        {% endif %}
+
+        <div class="tablesubheading" style="background:#2d5a27; color:#fff; padding:8px 12px; font-weight:bold; border-radius:6px 6px 0 0;">
+            {{ selected_course.coursecode }} &mdash; {{ selected_course.coursename }} ({{ selected_course.crhr_theory }}+{{ selected_course.crhr_practical }})
+            &middot; {{ slots|length }} Location / Degree / Group Slot(s)
+        </div>
+
+        <div style="background:#fff; border:1px solid #cbd5e1; border-top:none; border-radius:0 0 6px 6px; overflow-x:auto;">
+            <table class="table-grid-view" style="width:100%; margin:0;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:4%; text-align:center;">Pick</th>
+                        <th style="width:24%;">College / Location</th>
+                        <th style="width:16%;">Degree &amp; Sem</th>
+                        <th style="width:9%; text-align:center;">Type</th>
+                        <th style="width:10%; text-align:center;">Group / Batch</th>
+                        <th style="width:8%; text-align:center;">Students</th>
+                        <th style="width:20%;">Assigned Teacher(s)</th>
+                        {% if desk_profile.can_batch_split %}<th style="width:9%; text-align:center;">Groups</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if not slots %}
+                    <tr><td colspan="{{ 8 if desk_profile.can_batch_split else 7 }}" style="text-align:center; padding:24px; color:#64748b;">No offered or enrolled location slots found for this course yet. Offer it first via <b>Quick Multi-Location Offer</b>.</td></tr>
+                    {% else %}
+                    {% for sl in slots %}
+                    <tr class="slot-row" data-tp="{{ sl.tp }}" data-assigned="{{ '1' if sl.teachers else '0' }}">
+                        <td style="text-align:center;">
+                            <input type="checkbox" name="slot_keys" value="{{ sl.slot_key }}" class="slot-chk" style="width:15px; height:15px; cursor:pointer;">
+                        </td>
+                        <td style="font-weight:600; color:#0f172a;">{{ sl.collegename }}</td>
+                        <td>
+                            <span class="sd-pill {% if 'ph.d' in sl.degreename|lower %}sd-pill-purple{% else %}sd-pill-slate{% endif %}">{{ sl.degreename }}</span>
+                            <span style="font-size:11px; color:#475569;">Sem {{ sl.semester_roman }}</span>
+                        </td>
+                        <td style="text-align:center;">
+                            <span class="sd-pill {% if sl.tp == 'T' %}sd-pill-green{% else %}sd-pill-amber{% endif %}">{{ sl.tp_label }}</span>
+                        </td>
+                        <td style="text-align:center;">
+                            <span class="sd-pill {% if sl.batch_name != 'ALL' %}sd-pill-purple{% else %}sd-pill-slate{% endif %}">
+                                {{ 'All Students' if sl.batch_name == 'ALL' else ('Group ' ~ sl.batch_name) }}
+                            </span>
+                        </td>
+                        <td style="text-align:center; font-weight:700; color:{% if sl.stu_cnt >= 60 %}#b45309{% else %}#0f172a{% endif %};">
+                            {{ sl.stu_cnt }}
+                        </td>
+                        <td>
+                            {% if not sl.teachers %}
+                            <span class="sd-pill sd-pill-red">Unassigned</span>
+                            {% else %}
+                            {% for t in sl.teachers %}
+                            <div style="display:inline-flex; align-items:center; gap:4px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:2px 8px; margin:2px; font-size:11px;">
+                                <b>{{ t.empname }}</b>
+                                {% if t.is_main %}<span style="color:#15803d; font-size:9.5px;">(Main)</span>{% endif %}
+                                {% if desk_profile.can_delete_multi_assign %}
+                                <button type="button" title="Remove teacher from this slot"
+                                        onclick="removeSlotTeacher({{ t.pk_tcourseallocid }})"
+                                        style="background:none; border:none; color:#dc2626; font-weight:bold; cursor:pointer; padding:0 2px; font-size:12px;">&times;</button>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                            {% endif %}
+                        </td>
+                        {% if desk_profile.can_batch_split %}
+                        <td style="text-align:center;">
+                            <button type="button" class="sd-btn sd-btn-outline" style="padding:3px 8px; font-size:10.5px;"
+                                    title="Split class into numbered batches (requires Class - Batch Master rights)"
+                                    data-label="{{ sl.collegename }} - {{ sl.degreename }} ({{ sl.tp_label }})"
+                                    onclick="openSplitGroupModal({{ sl.college_id }}, {{ sl.degree_id }}, {{ sl.semester_id }}, '{{ sl.tp }}', this.dataset.label)">
+                                <i class="fas fa-sitemap"></i> Split
+                            </button>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+
+    {# Hidden Remove Form #}
+    <form method="POST" action="{{ url_for('smart_desk.hod_teacher_assign') }}" id="removeTeacherForm" style="display:none;">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="session_id" value="{{ session_id }}">
+        <input type="hidden" name="course_id" value="{{ course_id }}">
+        {% if degree_filter %}<input type="hidden" name="degree_id" value="{{ degree_filter }}">{% endif %}
+        <input type="hidden" name="action" value="REMOVE">
+        <input type="hidden" name="tcoursealloc_id" id="rmTcaId" value="">
+        {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+    </form>
+
+    {% if desk_profile.can_batch_split %}
+    {# Split Class Into Multiple Groups Modal (only for users with Class - Batch Master rights) #}
+    <div id="splitGroupModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; align-items:center; justify-content:center;">
+        <div style="background:#fff; border-radius:8px; width:92%; max-width:440px; padding:18px 20px; box-shadow:0 16px 40px rgba(0,0,0,0.28);">
+            <h3 style="margin:0 0 8px; font-size:15px; color:#0f766e;"><i class="fas fa-sitemap me-1"></i> Split Class Into Multiple Groups</h3>
+            <p id="splitModalLabel" style="font-size:12px; color:#334155; margin-bottom:12px;"></p>
+            <form method="POST" action="{{ url_for('smart_desk.hod_teacher_assign') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="session_id" value="{{ session_id }}">
+                <input type="hidden" name="course_id" value="{{ course_id }}">
+                {% if degree_filter %}<input type="hidden" name="degree_id" value="{{ degree_filter }}">{% endif %}
+                <input type="hidden" name="action" value="CREATE_GROUPS">
+                <input type="hidden" name="grp_college_id" id="grpColId">
+                <input type="hidden" name="grp_degree_id" id="grpDegId">
+                <input type="hidden" name="grp_semester_id" id="grpSemId">
+                <input type="hidden" name="grp_tp" id="grpTp">
+                {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+                <div style="margin-bottom:14px;">
+                    <label class="vtext">Number of Groups / Batches (e.g., 2, 3, 4):</label>
+                    <input type="number" name="num_groups" value="2" min="2" max="12" class="textbox" style="width:120px; margin-left:8px;" required>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="sd-btn sd-btn-outline" onclick="document.getElementById('splitGroupModal').style.display='none'">Cancel</button>
+                    <button type="submit" class="sd-btn sd-btn-teal"><i class="fas fa-check"></i> Create Groups</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+
+<script>
+var _allTeacherOpts = [];
+document.addEventListener('DOMContentLoaded', function() {
+    var sel = document.getElementById('selTeacherAssign');
+    if (sel) {
+        for (var i = 1; i < sel.options.length; i++) {
+            var o = sel.options[i];
+            _allTeacherOpts.push({
+                value: o.value,
+                text: o.textContent,
+                search: (o.getAttribute('data-search') || o.textContent || '').toLowerCase()
+            });
+        }
+    }
+});
+
+function filterTeacherSelect(query) {
+    var sel = document.getElementById('selTeacherAssign');
+    var lbl = document.getElementById('lblTeacherMatchCount');
+    if (!sel) return;
+    var q = (query || '').trim().toLowerCase();
+    var prevVal = sel.value;
+    sel.textContent = '';
+    var defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = q ? '-- Matching Teachers --' : '-- Choose Teacher (Your Dept Listed First) --';
+    sel.appendChild(defOpt);
+    var matches = 0;
+    var firstVal = '';
+    for (var i = 0; i < _allTeacherOpts.length; i++) {
+        var it = _allTeacherOpts[i];
+        if (!q || it.search.indexOf(q) !== -1) {
+            var opt = document.createElement('option');
+            opt.value = it.value;
+            opt.textContent = it.text;
+            if (it.value === prevVal) opt.selected = true;
+            if (!firstVal) firstVal = it.value;
+            sel.appendChild(opt);
+            matches++;
+        }
+    }
+    if (q && matches === 1 && firstVal) sel.value = firstVal;
+    if (lbl) lbl.textContent = q ? (matches + ' match(es)') : '';
+}
+
+function filterSelectOptions(selectId, query) {
+    var sel = document.getElementById(selectId);
+    if (!sel) return;
+    var q = (query || '').trim().toLowerCase();
+    for (var i = 0; i < sel.options.length; i++) {
+        var opt = sel.options[i];
+        if (!opt.value) continue;
+        opt.style.display = (!q || opt.textContent.toLowerCase().indexOf(q) !== -1) ? '' : 'none';
+    }
+}
+
+function selectSlots(mode) {
+    document.querySelectorAll('tr.slot-row').forEach(function(tr) {
+        var cb = tr.querySelector('.slot-chk');
+        if (!cb) return;
+        if (mode === 'all') cb.checked = true;
+        else if (mode === 'none') cb.checked = false;
+        else if (mode === 'unassigned') cb.checked = (tr.dataset.assigned === '0');
+        else cb.checked = (tr.dataset.tp === mode);
+    });
+}
+{% if desk_profile.can_delete_multi_assign %}
+function removeSlotTeacher(tcaId) {
+    if (!confirm('Remove this teacher from this Location / Group slot?')) return;
+    document.getElementById('rmTcaId').value = tcaId;
+    document.getElementById('removeTeacherForm').submit();
+}
+{% endif %}
+{% if desk_profile.can_batch_split %}
+function openSplitGroupModal(colId, degId, semId, tp, label) {
+    document.getElementById('grpColId').value = colId;
+    document.getElementById('grpDegId').value = degId;
+    document.getElementById('grpSemId').value = semId;
+    document.getElementById('grpTp').value = tp;
+    document.getElementById('splitModalLabel').textContent = 'Create numbered groups (Group 1, Group 2, ...) for: ' + label;
+    document.getElementById('splitGroupModal').style.display = 'flex';
+}
+{% endif %}
+</script>
+{% endblock %}

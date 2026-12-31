@@ -288,13 +288,21 @@ def get_pagination(table, page, per_page=10, where="", params=None, order_by="")
     from app.db import DB
     if params is None:
         params = []
+    try:
+        page = max(1, min(int(page or 1), 100000))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        per_page = max(1, min(int(per_page or 10), 500))
+    except (TypeError, ValueError):
+        per_page = 10
     
     # Remove ORDER BY from the count query
     count_query = f"SELECT COUNT(*) FROM {table} {where}"
-    total = DB.fetch_scalar(count_query, params)
+    total = DB.fetch_scalar(count_query, params) or 0
     
     total_pages = (total + per_page - 1) // per_page if total > 0 else 1
-    offset = (page - 1) * per_page
+    offset = max(0, (page - 1) * per_page)
     pagination = {'page': page, 'per_page': per_page, 'total': total, 'total_pages': total_pages, 'has_prev': page > 1, 'has_next': page < total_pages}
     
     sql_limit = ""

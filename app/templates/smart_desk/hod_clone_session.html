@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #1d4ed8;">
+        <div style="margin-bottom:10px;">
+            <div style="font-size:14.5px; font-weight:700; color:#0f172a;">
+                <i class="fas fa-clone me-1" style="color:#1d4ed8;"></i>
+                1-Click Clone Previous Session Course Offers &amp; Teacher Assignments
+            </div>
+            <div style="font-size:11px; color:#475569; margin-top:2px;">
+                Review last session's Course Offers &amp; assigned Teachers, tick the ones you want, and copy them cleanly into the target session. Already-existing offers/assignments are safely skipped (zero duplicates, 100% classic table parity).
+            </div>
+        </div>
+
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding-top:8px; border-top:1px solid #e2e8f0;">
+            <label class="vtext" style="margin:0;">Copy FROM Session:</label>
+            <select name="source_session_id" class="dropdown w-150" onchange="this.form.submit()">
+                {% for s in sessions %}
+                <option value="{{ s.id }}" {% if s.id == source_session_id %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            <span style="font-weight:bold; color:#1d4ed8;">&rarr;</span>
+
+            <label class="vtext" style="margin:0;">Copy INTO Session:</label>
+            <select name="target_session_id" class="dropdown w-150" onchange="this.form.submit()">
+                {% for s in sessions %}
+                <option value="{{ s.id }}" {% if s.id == target_session_id %}selected{% endif %}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            <label class="vtext" style="margin:0;">Semester:</label>
+            <select name="parity" class="dropdown w-150" onchange="this.form.submit()">
+                <option value="ODD" {% if parity == 'ODD' %}selected{% endif %}>Odd Semesters</option>
+                <option value="EVEN" {% if parity == 'EVEN' %}selected{% endif %}>Even Semesters</option>
+                <option value="ALL" {% if parity == 'ALL' %}selected{% endif %}>All Semesters</option>
+            </select>
+
+            <label class="vtext" style="margin:0;">College:</label>
+            <select name="college_id" class="dropdown w-200" onchange="this.form.submit()">
+                <option value="0">-- All Eligible Colleges --</option>
+                {% for col in colleges %}
+                <option value="{{ col.id }}" {% if col.id == college_filter %}selected{% endif %}>{{ col.name }}</option>
+                {% endfor %}
+            </select>
+
+            {% if desk_profile.is_admin and all_depts %}
+            <label class="vtext" style="margin:0;">Dept (Admin):</label>
+            <select name="dept_id" class="dropdown w-200" onchange="this.form.submit()">
+                <option value="">-- All Departments --</option>
+                {% for d in all_depts %}
+                <option value="{{ d.id }}" {% if d.id == dept_filter %}selected{% endif %}>{{ d.name }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="sd-card">
+        <form method="POST" id="cloneForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="source_session_id" value="{{ source_session_id }}">
+            <input type="hidden" name="target_session_id" value="{{ target_session_id }}">
+            <input type="hidden" name="parity" value="{{ parity }}">
+            <input type="hidden" name="college_id" value="{{ college_filter }}">
+            <input type="hidden" name="dept_id" value="{{ dept_filter }}">
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                    <span style="font-weight:700; font-size:13px; color:#0f172a;">Found {{ rows|length }} Course Slot(s) in Source Session</span>
+                    <button type="button" class="sd-fchip" onclick="selectMissingOnly()">Tick Only Missing in Target</button>
+                    <input type="text" id="clSearch" class="textbox w-200" style="height:28px;" placeholder="Search course / college..." oninput="filterCloneRows()">
+                </div>
+
+                {% if rows and source_session_id != target_session_id and desk_profile.can_write_quick_offer %}
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                    {% if desk_profile.can_write_multi_assign %}
+                    <label style="font-size:12px; font-weight:700; color:#1e3a8a; display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+                        <input type="checkbox" name="copy_teachers" value="1" checked> Also Clone Teacher Assignments
+                    </label>
+                    {% endif %}
+                    <button type="submit" class="sd-btn sd-btn-green" style="padding:7px 16px;"
+                            onclick="if(!document.querySelectorAll('.cl-chk:checked').length){alert('Please tick at least one course slot to clone.'); return false;} return confirm('Clone selected Course Offers (and Teacher Assignments if checked) into the Target Session?');">
+                        <i class="fas fa-clone"></i> Clone Selected Now
+                    </button>
+                </div>
+                {% elif rows and not desk_profile.can_write_quick_offer %}
+                <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Access (Add/Update rights on Course Offer required to clone)</span>
+                {% elif source_session_id == target_session_id %}
+                <span class="sd-pill sd-pill-red">Choose two different sessions (Source &ne; Target) to clone.</span>
+                {% endif %}
+            </div>
+
+            <div style="overflow-x:auto; max-height:62vh; border:1px solid #cbd5e1; border-radius:6px;">
+                <table class="table-grid-view" style="width:100%; margin:0;">
+                    <thead style="position:sticky; top:0; z-index:3;">
+                        <tr class="header-style">
+                            <th style="width:3%; text-align:center;"><input type="checkbox" onclick="document.querySelectorAll('.cl-chk').forEach(function(c){if(c.closest('tr').style.display!=='none') c.checked=this.checked;}.bind(this))"></th>
+                            <th style="width:4%; text-align:center;">S.No.</th>
+                            <th style="width:22%;">Course</th>
+                            <th style="width:22%;">College &amp; Degree / Sem</th>
+                            <th style="width:22%;">Teachers in Source Session</th>
+                            <th style="width:13%; text-align:center;">Target Offer Status</th>
+                            <th style="width:14%; text-align:center;">Target Teacher Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr class="cl-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                            data-missing="{{ '1' if (not r.target_offered or (r.source_teachers and not r.target_has_teacher)) else '0' }}"
+                            data-search="{{ (r.coursecode ~ ' ' ~ r.coursename ~ ' ' ~ r.collegename ~ ' ' ~ r.degreename)|lower }}">
+                            <td align="center">
+                                <input type="checkbox" class="cl-chk" name="clone_keys" value="{{ r.clone_key }}"
+                                       {% if not r.target_offered %}checked{% endif %}>
+                            </td>
+                            <td align="center">{{ loop.index }}</td>
+                            <td>
+                                <b>{{ r.coursecode }}</b> ({{ r.crhr_theory }}+{{ r.crhr_practical }})
+                                <div style="font-size:10.5px; color:#475569;">{{ r.coursename }}</div>
+                            </td>
+                            <td>
+                                <div style="font-size:11px; font-weight:600;">{{ r.collegename }}</div>
+                                <span class="sd-pill sd-pill-slate">{{ r.degreename }}</span>
+                                <span class="sd-pill">Sem {{ r.semester_roman }}</span>
+                            </td>
+                            <td style="font-size:11px;">
+                                {% for t in r.source_teachers %}
+                                <div>
+                                    <b>{{ t.empname }}</b>
+                                    <span class="sd-pill sd-pill-slate" style="font-size:9.5px;">{{ t.ctype }}</span>
+                                    {% if t.is_main %}<span class="sd-pill sd-pill-green" style="font-size:9.5px;">Main</span>{% endif %}
+                                </div>
+                                {% else %}<span style="color:#94a3b8;">No teacher in source</span>{% endfor %}
+                            </td>
+                            <td align="center">
+                                {% if r.target_offered %}
+                                <span class="sd-pill sd-pill-green">Already Offered</span>
+                                {% else %}
+                                <span class="sd-pill sd-pill-amber">Ready to Offer</span>
+                                {% endif %}
+                            </td>
+                            <td align="center">
+                                {% if r.target_has_teacher %}
+                                <span class="sd-pill sd-pill-green">Assigned ({{ r.target_teachers|length }})</span>
+                                {% elif r.source_teachers %}
+                                <span class="sd-pill sd-pill-amber">Ready to Copy</span>
+                                {% else %}
+                                <span class="sd-pill sd-pill-slate">None</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" align="center" style="padding:24px; color:#64748b;">No offered courses found in the selected Source Session.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function filterCloneRows() {
+    var q = (document.getElementById('clSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('tr.cl-row').forEach(function(tr) {
+        tr.style.display = (!q || (tr.dataset.search || '').includes(q)) ? '' : 'none';
+    });
+}
+function selectMissingOnly() {
+    document.querySelectorAll('tr.cl-row').forEach(function(tr) {
+        var chk = tr.querySelector('.cl-chk');
+        if (chk) chk.checked = (tr.dataset.missing === '1');
+    });
+}
+</script>
+{% endblock %}

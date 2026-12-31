@@ -8,6 +8,50 @@
     padding: 4px 2px 18px 2px;
     font-family: Verdana, Arial, Helvetica, sans-serif;
   }
+  .role-scope-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 8px 14px;
+    margin-bottom: 10px;
+    background: #fff;
+    border: 1px solid #d5dde5;
+    border-left: 5px solid {{ dash_scope.badge_color or '#2d5a27' }};
+    border-radius: 4px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+  }
+  .role-scope-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 14px;
+    font-size: 11px;
+    font-weight: bold;
+    color: #fff;
+    background: {{ dash_scope.badge_color or '#2d5a27' }};
+  }
+  .role-scope-sub {
+    font-size: 11.5px;
+    color: #334155;
+    font-weight: 600;
+  }
+  .role-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px;
+    font-size: 10.5px;
+    font-weight: bold;
+    border-radius: 4px;
+    text-decoration: none;
+    border: 1px solid #94a3b8;
+    background: #f8fafc;
+    color: #1e293b;
+  }
+  .role-switch-btn:hover { background: #e2e8f0; color: #0f172a; }
   .acad-criteria-bar {
     background: #fff;
     border: 1px solid #d4d4d4;
@@ -20,6 +64,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
     padding: 7px 14px;
     background: #f5f9f5;
     border-bottom: 1px solid #e1ebe1;
@@ -123,12 +169,55 @@
     padding: 8px 10px;
     min-height: 310px;
   }
+  .t-badge-pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 10px;
+    font-size: 9.5px;
+    font-weight: bold;
+    background: #eef2ff;
+    color: #3730a3;
+  }
+  .t-guide-pill {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 10px;
+    font-size: 9px;
+    font-weight: bold;
+    background: #f3e8ff;
+    color: #6b21a8;
+    margin-left: 4px;
+  }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="acad-dash-wrap">
-  <!-- Collapsible Change Search Criteria (Matches live Admin_Home.aspx?MID=NTU=) -->
+  <!-- Role-Based Scope Banner -->
+  <div class="role-scope-banner">
+    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+      <span class="role-scope-pill">{{ dash_scope.role_label }}</span>
+      <span class="role-scope-sub">{{ dash_scope.scope_subtitle }}</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      {% if dash_scope.is_downward_view %}
+      <a href="{{ url_for('academics.dashboard', session_id=selected_session_id) }}" class="role-switch-btn">
+        &larr; Back to {{ dash_scope.primary_role_label }}
+      </a>
+      {% elif dash_scope.has_teaching_load and dash_scope.role != 'teacher' %}
+      <a href="{{ url_for('academics.dashboard', view_as='teacher', session_id=selected_session_id) }}" class="role-switch-btn">
+        My Teaching View &rarr;
+      </a>
+      {% endif %}
+      {% if dash_scope.can_view_nirf %}
+      <a href="{{ url_for('examination.nirf_dashboard') }}" class="role-switch-btn" style="border-color:#8fb1d4; color:#1b3a5c;">
+        &#127891; Degree Completed &amp; NIRF Stats &rarr;
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Collapsible Filter Criteria (Strictly Scoped to User Role) -->
   <div class="acad-criteria-bar">
     <div class="acad-criteria-toggle">
       <div>
@@ -139,12 +228,10 @@
           Showing Academic Session: <strong id="lblActiveSession">{{ stats.session_name }}</strong>
         </span>
       </div>
-      <span style="display:inline-flex; align-items:center; gap:8px;">
-        <span id="dashStatusMsg" style="font-size:10.5px; color:#1b3a5c; font-weight:bold;"></span>
-        <a href="{{ url_for('examination.nirf_dashboard') }}" style="background:#fff; color:#1b3a5c; border:1px solid #8fb1d4; border-radius:4px; padding:3px 10px; font-size:10.5px; font-weight:bold; text-decoration:none;">&#127891; Degree Completed &amp; NIRF Stats &rarr;</a>
-      </span>
+      <span id="dashStatusMsg" style="font-size:10.5px; color:#1b3a5c; font-weight:bold;"></span>
     </div>
     <form id="acadDashForm" method="GET" action="{{ url_for('academics.dashboard') }}" class="acad-criteria-body">
+      {% if view_as %}<input type="hidden" name="view_as" id="hdnViewAs" value="{{ view_as }}">{% endif %}
       <div class="acad-field">
         <label for="ddlDashSession">Academic Session :</label>
         <select name="session_id" id="ddlDashSession" class="textbox w-150">
@@ -153,32 +240,212 @@
           {% endfor %}
         </select>
       </div>
+      {% if colleges %}
       <div class="acad-field">
         <label for="ddlDashCollege">College :</label>
-        <select name="college_id" id="ddlDashCollege" class="textbox w-250">
-          <option value="0">-- All Colleges --</option>
+        <select name="college_id" id="ddlDashCollege" class="textbox w-250" {% if not dash_scope.can_choose_college and colleges|length == 1 %}disabled{% endif %}>
+          {% if dash_scope.can_choose_college %}<option value="0">-- All Permitted Colleges --</option>{% endif %}
           {% for c in colleges %}
           <option value="{{ c.id }}" {% if c.id == selected_college_id %}selected{% endif %}>{{ c.name }}</option>
           {% endfor %}
         </select>
       </div>
+      {% endif %}
+      {% if degrees %}
       <div class="acad-field">
         <label for="ddlDashDegree">Degree :</label>
         <select name="degree_id" id="ddlDashDegree" class="textbox w-250">
-          <option value="0">-- All Degrees --</option>
+          <option value="0">-- All {{ 'PG/Ph.D. ' if dash_scope.role == 'dean_pgs' else '' }}Degrees --</option>
           {% for d in degrees %}
           <option value="{{ d.id }}" {% if d.id == selected_degree_id %}selected{% endif %}>{{ d.name }}</option>
           {% endfor %}
         </select>
       </div>
+      {% endif %}
       <div>
         <button type="submit" id="btnDashView" class="button-common">VIEW</button>
-        <a href="{{ url_for('academics.dashboard') }}" class="button-common" style="text-decoration:none; margin-left:4px; background:#6c757d; border-color:#5a6268;">RESET</a>
+        <a href="{{ url_for('academics.dashboard', view_as=view_as or None) }}" class="button-common" style="text-decoration:none; margin-left:4px; background:#6c757d; border-color:#5a6268;">RESET</a>
       </div>
     </form>
   </div>
 
-  <!-- Top KPI Statistics Summary Strip -->
+  <!-- ================================================================ -->
+  <!-- MODE 1: TEACHER VIEW (MY COURSES, MY STUDENTS, MARKS & ATTENDANCE)-->
+  <!-- ================================================================ -->
+  {% if stats.mode == 'teacher' %}
+  <div class="acad-kpi-row">
+    <div class="acad-kpi-card">
+      <div class="acad-kpi-lbl">My Courses</div>
+      <div class="acad-kpi-val" id="tKpiCourses">{{ stats.kpis.my_courses }}</div>
+      <div class="acad-kpi-sub" id="tKpiSplit">{{ stats.kpis.ug_pg_split }}</div>
+    </div>
+    <div class="acad-kpi-card blue">
+      <div class="acad-kpi-lbl">My Students</div>
+      <div class="acad-kpi-val" id="tKpiStudents">{{ "{:,}".format(stats.kpis.my_students) }}</div>
+      <div class="acad-kpi-sub">599/699 Advisees Scoped</div>
+    </div>
+    <div class="acad-kpi-card teal">
+      <div class="acad-kpi-lbl">Marks Submitted</div>
+      <div class="acad-kpi-val" id="tKpiLocked">{{ "{:,}".format(stats.kpis.marks_locked) }}</div>
+      <div class="acad-kpi-sub" id="tKpiLockPct">{{ stats.kpis.lock_pct }}% of My Students</div>
+    </div>
+    <div class="acad-kpi-card">
+      <div class="acad-kpi-lbl">HOD Approved</div>
+      <div class="acad-kpi-val" id="tKpiHod">{{ "{:,}".format(stats.kpis.hod_approved) }}</div>
+      <div class="acad-kpi-sub" id="tKpiHodPct">{{ stats.kpis.hod_pct }}% Approved</div>
+    </div>
+    <div class="acad-kpi-card orange">
+      <div class="acad-kpi-lbl">Attendance Marked</div>
+      <div class="acad-kpi-val" id="tKpiLec">{{ "{:,}".format(stats.kpis.lectures_taken) }}</div>
+      <div class="acad-kpi-sub">Lectures in Session</div>
+    </div>
+    <div class="acad-kpi-card purple">
+      <div class="acad-kpi-lbl">Research Advisees</div>
+      <div class="acad-kpi-val" id="tKpiAdv">{{ stats.kpis.my_advisees }}</div>
+      <div class="acad-kpi-sub" id="tKpiPend">Pending Approvals: {{ stats.kpis.pending_approvals }}</div>
+    </div>
+  </div>
+
+  <div class="acad-charts-grid" style="margin-bottom:16px;">
+    <div class="acad-chart-card">
+      <div class="acad-chart-head"><span>My Courses &mdash; Students Enrolled</span><span id="tHdrSess1" style="font-size:10px;">{{ stats.session_name }}</span></div>
+      <div class="acad-chart-body"><div id="tChartCourseStu" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head blue"><span>Marks Submission &amp; Approval Status by Course</span><span style="font-size:10px;">My Assigned Courses</span></div>
+      <div class="acad-chart-body"><div id="tChartMarksStatus" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head teal"><span>My Students by Degree / Program</span><span style="font-size:10px;">UG / M.Sc. / Ph.D.</span></div>
+      <div class="acad-chart-body"><div id="tChartDegPie" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head"><span>My Students by College / Location</span><span style="font-size:10px;">Cross-Location Load</span></div>
+      <div class="acad-chart-body"><div id="tChartColBar" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head blue"><span>Attendance Lectures Marked per Course</span><span id="tHdrSess2" style="font-size:10px;">{{ stats.session_name }}</span></div>
+      <div class="acad-chart-body"><div id="tChartAttBar" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head teal"><span>Gender Breakdown Across My Courses</span><span style="font-size:10px;">Male vs Female</span></div>
+      <div class="acad-chart-body"><div id="tChartGender" style="width:100%; height:305px;"></div></div>
+    </div>
+  </div>
+
+  <!-- Teacher's Own Courses Quick Table -->
+  <div class="acad-chart-card">
+    <div class="acad-chart-head">
+      <span>My Assigned Courses Summary &mdash; {{ stats.session_name }}</span>
+      <a href="{{ url_for('smart_desk.teacher_courses', session_id=selected_session_id) }}" style="font-size:10.5px; color:#1b3a5c; text-decoration:underline;">Open Full Teaching Workspace &rarr;</a>
+    </div>
+    <div style="padding:10px; overflow-x:auto;">
+      <table class="table-grid-view" id="tblTeacherCourses" style="width:100%; margin:0;">
+        <thead>
+          <tr class="header-style">
+            <th style="width:5%; text-align:center;">S.No.</th>
+            <th style="width:15%;">Course Code</th>
+            <th style="width:28%;">Course Name</th>
+            <th style="width:10%; text-align:center;">Level</th>
+            <th style="width:9%; text-align:center;">Students</th>
+            <th style="width:11%; text-align:center;">Marks Locked</th>
+            <th style="width:9%; text-align:center;">Lectures</th>
+            <th style="width:13%; text-align:center;">Status</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyTeacherCourses">
+          {% if not stats.courses_table %}
+          <tr><td colspan="8" style="text-align:center; padding:18px; color:#64748b;">No courses assigned to you for this academic session.</td></tr>
+          {% else %}
+          {% for c in stats.courses_table %}
+          <tr>
+            <td style="text-align:center;">{{ loop.index }}</td>
+            <td style="font-weight:bold;">
+              <a href="{{ url_for('smart_desk.teacher_course_workspace', course_id=c.course_id, session_id=selected_session_id) }}" style="color:#1d4ed8; text-decoration:none;">{{ c.coursecode }}</a>
+              {% if c.is_guide_scoped %}<span class="t-guide-pill">My Advisees</span>{% endif %}
+            </td>
+            <td>{{ c.coursename }} <span style="color:#64748b; font-size:10px;">({{ c.crhr_label }})</span></td>
+            <td style="text-align:center;"><span class="t-badge-pill">{{ c.level_badge }}</span></td>
+            <td style="text-align:center; font-weight:bold;">{{ c.student_count }}</td>
+            <td style="text-align:center;">{{ c.locked_count }} / {{ c.student_count }}</td>
+            <td style="text-align:center;">{{ c.classes_taken }}</td>
+            <td style="text-align:center;"><span style="font-weight:bold; color:{{ c.status_color }}; font-size:10.5px;">{{ c.status_label }}</span></td>
+          </tr>
+          {% endfor %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- MODE 2: HOD VIEW (DEPARTMENT-ONLY COURSES, FACULTY & MARKS)      -->
+  <!-- ================================================================ -->
+  {% elif stats.mode == 'hod' %}
+  <div class="acad-kpi-row">
+    <div class="acad-kpi-card">
+      <div class="acad-kpi-lbl">Dept Courses Active</div>
+      <div class="acad-kpi-val" id="hKpiCourses">{{ "{:,}".format(stats.kpis.dept_courses) }}</div>
+      <div class="acad-kpi-sub">Session <span id="hSessLbl">{{ stats.session_name }}</span></div>
+    </div>
+    <div class="acad-kpi-card blue">
+      <div class="acad-kpi-lbl">Students in Dept Courses</div>
+      <div class="acad-kpi-val" id="hKpiStudents">{{ "{:,}".format(stats.kpis.dept_students) }}</div>
+      <div class="acad-kpi-sub">Active Enrolled</div>
+    </div>
+    <div class="acad-kpi-card teal">
+      <div class="acad-kpi-lbl">Department Faculty</div>
+      <div class="acad-kpi-val" id="hKpiFac">{{ "{:,}".format(stats.kpis.dept_faculty) }}</div>
+      <div class="acad-kpi-sub">Active Staff in Dept</div>
+    </div>
+    <div class="acad-kpi-card purple">
+      <div class="acad-kpi-lbl">Dept Admissions</div>
+      <div class="acad-kpi-val" id="hKpiAdm">{{ "{:,}".format(stats.kpis.dept_admissions) }}</div>
+      <div class="acad-kpi-sub" id="hKpiCanc">Cancelled: {{ stats.kpis.dept_reg_cancel }}</div>
+    </div>
+    <div class="acad-kpi-card">
+      <div class="acad-kpi-lbl">HOD Approved Marks</div>
+      <div class="acad-kpi-val" id="hKpiHod">{{ "{:,}".format(stats.kpis.hod_approved) }}</div>
+      <div class="acad-kpi-sub" id="hKpiHodPct">{{ stats.kpis.hod_pct }}% of Locked</div>
+    </div>
+    <div class="acad-kpi-card orange">
+      <div class="acad-kpi-lbl">Pending HOD Approval</div>
+      <div class="acad-kpi-val" id="hKpiPend">{{ "{:,}".format(stats.kpis.pending_hod) }}</div>
+      <div class="acad-kpi-sub">Locked by Teachers</div>
+    </div>
+  </div>
+
+  <div class="acad-charts-grid">
+    <div class="acad-chart-card">
+      <div class="acad-chart-head"><span>Department Courses &mdash; Students Enrolled (Top 12)</span><span id="hHdrSess1" style="font-size:10px;">{{ stats.session_name }}</span></div>
+      <div class="acad-chart-body"><div id="hChartCourseStu" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head blue"><span>Department Marks &amp; Approval Pipeline</span><span id="hHdrSess2" style="font-size:10px;">{{ stats.session_name }}</span></div>
+      <div class="acad-chart-body"><div id="hChartMarksPipe" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head teal"><span>Department Faculty Course Load (Top 12)</span><span style="font-size:10px;">Assigned Courses</span></div>
+      <div class="acad-chart-body"><div id="hChartFaculty" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head"><span>Students by Degree in Department Courses</span><span style="font-size:10px;">UG / M.Sc. / Ph.D.</span></div>
+      <div class="acad-chart-body"><div id="hChartDegree" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head blue"><span>Department Gender-Wise Admissions (5 Sessions)</span><span style="font-size:10px;">Branch Admissions</span></div>
+      <div class="acad-chart-body"><div id="hChartGender" style="width:100%; height:305px;"></div></div>
+    </div>
+    <div class="acad-chart-card">
+      <div class="acad-chart-head teal"><span>Department Registration vs Cancellation</span><span id="hHdrSess3" style="font-size:10px;">{{ stats.session_name }}</span></div>
+      <div class="acad-chart-body"><div id="hChartReg" style="width:100%; height:305px;"></div></div>
+    </div>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- MODE 3: DEAN / DEAN PGS / UNIVERSITY VIEW (6 ADMISSION CHARTS)   -->
+  <!-- ================================================================ -->
+  {% else %}
   <div class="acad-kpi-row">
     <div class="acad-kpi-card">
       <div class="acad-kpi-lbl">Total Admissions</div>
@@ -208,110 +475,276 @@
     <div class="acad-kpi-card purple">
       <div class="acad-kpi-lbl">Course Allocations</div>
       <div class="acad-kpi-val" id="kpiAllocs">{{ "{:,}".format(stats.kpis.course_allocations) }}</div>
-      <div class="acad-kpi-sub"><span id="kpiColDeg">{{ stats.kpis.colleges_cnt }} Colleges · {{ stats.kpis.degrees_cnt }} Degrees</span></div>
+      <div class="acad-kpi-sub"><span id="kpiColDeg">{{ stats.kpis.colleges_cnt }} Colleges &middot; {{ stats.kpis.degrees_cnt }} Degrees</span></div>
     </div>
   </div>
 
-  <!-- 6 Live Highcharts Cards (Exact 2x3 Grid matching live Admin_Home.aspx?MID=NTU=) -->
   <div class="acad-charts-grid">
-    <!-- Card 1: Registration Details -->
     <div class="acad-chart-card">
-      <div class="acad-chart-head">
-        <span>Registration Details</span>
-        <span style="font-size:10px; opacity:0.9;" id="hdrRegSess">{{ stats.session_name }}</span>
-      </div>
-      <div class="acad-chart-body">
-        <div id="chartRegCancel" style="width:100%; height:305px;"></div>
-      </div>
+      <div class="acad-chart-head"><span>Registration Details</span><span style="font-size:10px; opacity:0.9;" id="hdrRegSess">{{ stats.session_name }}</span></div>
+      <div class="acad-chart-body"><div id="chartRegCancel" style="width:100%; height:305px;"></div></div>
     </div>
-
-    <!-- Card 2: Gender Wise Admission Details -->
     <div class="acad-chart-card">
-      <div class="acad-chart-head blue">
-        <span>Gender Wise Admission Details</span>
-        <span style="font-size:10px; opacity:0.9;">Last 5 Sessions</span>
-      </div>
-      <div class="acad-chart-body">
-        <div id="chartGenderWise" style="width:100%; height:305px;"></div>
-      </div>
+      <div class="acad-chart-head blue"><span>Gender Wise Admission Details</span><span style="font-size:10px; opacity:0.9;">Last 5 Sessions</span></div>
+      <div class="acad-chart-body"><div id="chartGenderWise" style="width:100%; height:305px;"></div></div>
     </div>
-
-    <!-- Card 3: Admission Details (Session Wise Line Chart) -->
     <div class="acad-chart-card">
-      <div class="acad-chart-head teal">
-        <span>Admission Details</span>
-        <span style="font-size:10px; opacity:0.9;">Session Wise Trend</span>
-      </div>
-      <div class="acad-chart-body">
-        <div id="chartSessionWise" style="width:100%; height:305px;"></div>
-      </div>
+      <div class="acad-chart-head teal"><span>Admission Details</span><span style="font-size:10px; opacity:0.9;">Session Wise Trend</span></div>
+      <div class="acad-chart-body"><div id="chartSessionWise" style="width:100%; height:305px;"></div></div>
     </div>
-
-    <!-- Card 4: Category Wise Admission Details -->
     <div class="acad-chart-card">
-      <div class="acad-chart-head">
-        <span>Category Wise Admission Details</span>
-        <span style="font-size:10px; opacity:0.9;" id="hdrCatSess">{{ stats.session_name }}</span>
-      </div>
-      <div class="acad-chart-body">
-        <div id="chartCategoryWise" style="width:100%; height:305px;"></div>
-      </div>
+      <div class="acad-chart-head"><span>Category Wise Admission Details</span><span style="font-size:10px; opacity:0.9;" id="hdrCatSess">{{ stats.session_name }}</span></div>
+      <div class="acad-chart-body"><div id="chartCategoryWise" style="width:100%; height:305px;"></div></div>
     </div>
-
-    <!-- Card 5: Degree Wise Admission -->
     <div class="acad-chart-card">
-      <div class="acad-chart-head blue">
-        <span>Degree Wise Admission</span>
-        <span style="font-size:10px; opacity:0.9;" id="hdrDegSess">{{ stats.session_name }}</span>
-      </div>
-      <div class="acad-chart-body">
-        <div id="chartDegreeWise" style="width:100%; height:305px;"></div>
-      </div>
+      <div class="acad-chart-head blue"><span>Degree Wise Admission</span><span style="font-size:10px; opacity:0.9;" id="hdrDegSess">{{ stats.session_name }}</span></div>
+      <div class="acad-chart-body"><div id="chartDegreeWise" style="width:100%; height:305px;"></div></div>
     </div>
-
-    <!-- Card 6: Residential Wise Admission Details -->
     <div class="acad-chart-card">
-      <div class="acad-chart-head teal">
-        <span>Residential Wise Admission Details</span>
-        <span style="font-size:10px; opacity:0.9;">Haryana vs Outside Haryana</span>
-      </div>
-      <div class="acad-chart-body">
-        <div id="chartResidentialWise" style="width:100%; height:305px;"></div>
-      </div>
+      <div class="acad-chart-head teal"><span>Residential Wise Admission Details</span><span style="font-size:10px; opacity:0.9;">Haryana vs Outside Haryana</span></div>
+      <div class="acad-chart-body"><div id="chartResidentialWise" style="width:100%; height:305px;"></div></div>
     </div>
   </div>
+  {% endif %}
 </div>
 
 <script>
 (function() {
   var initialData = {{ stats | tojson }};
+  var apiUrl = "{{ url_for('academics.dashboard_stats_api') }}";
+  var courseBaseUrl = "{{ url_for('smart_desk.teacher_course_workspace', course_id=0) }}".replace(/\/0$/, '/');
   var fmt = function(n) { return Number(n || 0).toLocaleString('en-IN'); };
+  var setTxt = function(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
 
-  function updateKPIs(d) {
+  function updateUI(d) {
+    setTxt('lblActiveSession', d.session_name || '');
     var k = d.kpis || {};
-    document.getElementById('lblActiveSession').textContent = d.session_name || '';
-    document.getElementById('kpiSessLbl').textContent = d.session_name || '';
-    document.getElementById('hdrRegSess').textContent = d.session_name || '';
-    document.getElementById('hdrCatSess').textContent = d.session_name || '';
-    document.getElementById('hdrDegSess').textContent = d.session_name || '';
-    document.getElementById('kpiTotalAdm').textContent = fmt(k.total_admissions);
-    document.getElementById('kpiActiveReg').textContent = fmt(k.active_registered);
-    document.getElementById('kpiRegCancel').textContent = fmt(k.reg_cancelled);
-    document.getElementById('kpiGender').textContent = fmt(k.male) + ' / ' + fmt(k.female);
-    document.getElementById('kpiTrans').textContent = fmt(k.transgender);
-    document.getElementById('kpiRes').textContent = fmt(k.haryana_resident) + ' / ' + fmt(k.outside_resident);
-    document.getElementById('kpiAllocs').textContent = fmt(k.course_allocations);
-    document.getElementById('kpiColDeg').textContent = (k.colleges_cnt || 0) + ' Colleges \u00B7 ' + (k.degrees_cnt || 0) + ' Degrees';
+    if (d.mode === 'teacher') {
+      setTxt('tKpiCourses', fmt(k.my_courses));
+      setTxt('tKpiSplit', k.ug_pg_split || '');
+      setTxt('tKpiStudents', fmt(k.my_students));
+      setTxt('tKpiLocked', fmt(k.marks_locked));
+      setTxt('tKpiLockPct', (k.lock_pct || 0) + '% of My Students');
+      setTxt('tKpiHod', fmt(k.hod_approved));
+      setTxt('tKpiHodPct', (k.hod_pct || 0) + '% Approved');
+      setTxt('tKpiLec', fmt(k.lectures_taken));
+      setTxt('tKpiAdv', fmt(k.my_advisees));
+      setTxt('tKpiPend', 'Pending Approvals: ' + fmt(k.pending_approvals));
+      setTxt('tHdrSess1', d.session_name || '');
+      setTxt('tHdrSess2', d.session_name || '');
+      var tb = document.getElementById('tbodyTeacherCourses');
+      if (tb && d.courses_table) {
+        if (!d.courses_table.length) {
+          tb.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:18px; color:#64748b;">No courses assigned to you for this academic session.</td></tr>';
+        } else {
+          tb.innerHTML = d.courses_table.map(function(c, i) {
+            var guideTag = c.is_guide_scoped ? '<span class="t-guide-pill">My Advisees</span>' : '';
+            var href = courseBaseUrl + encodeURIComponent(c.course_id) + '?session_id=' + encodeURIComponent(d.session_id);
+            return '<tr>' +
+              '<td style="text-align:center;">' + (i + 1) + '</td>' +
+              '<td style="font-weight:bold;"><a href="' + href + '" style="color:#1d4ed8; text-decoration:none;">' + c.coursecode + '</a>' + guideTag + '</td>' +
+              '<td>' + c.coursename + ' <span style="color:#64748b; font-size:10px;">(' + c.crhr_label + ')</span></td>' +
+              '<td style="text-align:center;"><span class="t-badge-pill">' + c.level_badge + '</span></td>' +
+              '<td style="text-align:center; font-weight:bold;">' + c.student_count + '</td>' +
+              '<td style="text-align:center;">' + c.locked_count + ' / ' + c.student_count + '</td>' +
+              '<td style="text-align:center;">' + c.classes_taken + '</td>' +
+              '<td style="text-align:center;"><span style="font-weight:bold; color:' + c.status_color + '; font-size:10.5px;">' + c.status_label + '</span></td>' +
+            '</tr>';
+          }).join('');
+        }
+      }
+      renderTeacherCharts(d);
+    } else if (d.mode === 'hod') {
+      setTxt('hSessLbl', d.session_name || '');
+      setTxt('hHdrSess1', d.session_name || '');
+      setTxt('hHdrSess2', d.session_name || '');
+      setTxt('hHdrSess3', d.session_name || '');
+      setTxt('hKpiCourses', fmt(k.dept_courses));
+      setTxt('hKpiStudents', fmt(k.dept_students));
+      setTxt('hKpiFac', fmt(k.dept_faculty));
+      setTxt('hKpiAdm', fmt(k.dept_admissions));
+      setTxt('hKpiCanc', 'Cancelled: ' + fmt(k.dept_reg_cancel));
+      setTxt('hKpiHod', fmt(k.hod_approved));
+      setTxt('hKpiHodPct', (k.hod_pct || 0) + '% of Locked');
+      setTxt('hKpiPend', fmt(k.pending_hod));
+      renderHodCharts(d);
+    } else {
+      setTxt('kpiSessLbl', d.session_name || '');
+      setTxt('hdrRegSess', d.session_name || '');
+      setTxt('hdrCatSess', d.session_name || '');
+      setTxt('hdrDegSess', d.session_name || '');
+      setTxt('kpiTotalAdm', fmt(k.total_admissions));
+      setTxt('kpiActiveReg', fmt(k.active_registered));
+      setTxt('kpiRegCancel', fmt(k.reg_cancelled));
+      setTxt('kpiGender', fmt(k.male) + ' / ' + fmt(k.female));
+      setTxt('kpiTrans', fmt(k.transgender));
+      setTxt('kpiRes', fmt(k.haryana_resident) + ' / ' + fmt(k.outside_resident));
+      setTxt('kpiAllocs', fmt(k.course_allocations));
+      setTxt('kpiColDeg', (k.colleges_cnt || 0) + ' Colleges \u00B7 ' + (k.degrees_cnt || 0) + ' Degrees');
+      renderStandardCharts(d);
+    }
   }
 
-  function renderAllCharts(d) {
-    if (typeof Highcharts === 'undefined') return;
+  function initHC() {
+    if (typeof Highcharts === 'undefined') return false;
     Highcharts.setOptions({
       credits: { enabled: false },
       chart: { style: { fontFamily: 'Verdana, Arial, sans-serif', fontSize: '11px' } }
     });
+    return true;
+  }
 
-    // 1. Registration Cancel Details (Column)
+  function renderTeacherCharts(d) {
+    if (!initHC()) return;
+    var tc = d.teacher_charts || {};
+    var cs = tc.course_students || {};
+    Highcharts.chart('tChartCourseStu', {
+      chart: { type: 'column' },
+      title: { text: 'Enrolled Students per Course', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: cs.categories || [], labels: { rotation: -25, style: { fontSize: '9.5px' } } },
+      yAxis: { min: 0, title: { text: 'Students' } },
+      legend: { enabled: false },
+      plotOptions: { column: { dataLabels: { enabled: true }, borderWidth: 0 } },
+      series: [{ name: 'Students', data: cs.counts || [], color: '#2563eb' }]
+    });
+
+    var ms = tc.marks_status || {};
+    Highcharts.chart('tChartMarksStatus', {
+      chart: { type: 'column' },
+      title: { text: 'Marks Status by Course', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: ms.categories || [], labels: { rotation: -25, style: { fontSize: '9.5px' } } },
+      yAxis: { min: 0, title: { text: 'Students' } },
+      tooltip: { shared: true },
+      plotOptions: { column: { stacking: 'normal', dataLabels: { enabled: false }, borderWidth: 0 } },
+      series: [
+        { name: 'HOD Approved', data: ms.hod_approved || [], color: '#16a34a' },
+        { name: 'Locked (Pending HOD)', data: ms.locked_pending_hod || [], color: '#3b82f6' },
+        { name: 'Pending / Draft', data: ms.pending || [], color: '#f59e0b' }
+      ]
+    });
+
+    Highcharts.chart('tChartDegPie', {
+      chart: { type: 'pie' },
+      title: { text: 'My Students by Degree', style: { fontSize: '13px', fontWeight: 'bold' } },
+      plotOptions: { pie: { innerSize: '42%', dataLabels: { enabled: true, format: '{point.name}: {point.y}' } } },
+      series: [{ name: 'Students', data: tc.degree_pie || [] }]
+    });
+
+    var cb = tc.college_bar || {};
+    Highcharts.chart('tChartColBar', {
+      chart: { type: 'bar' },
+      title: { text: 'My Students by College / Location', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: cb.categories || [], labels: { style: { fontSize: '9.5px' } } },
+      yAxis: { min: 0, title: { text: 'Students' } },
+      legend: { enabled: false },
+      plotOptions: { bar: { dataLabels: { enabled: true }, borderWidth: 0 } },
+      series: [{ name: 'Students', data: cb.counts || [], color: '#0d9488' }]
+    });
+
+    var ab = tc.attendance_bar || {};
+    Highcharts.chart('tChartAttBar', {
+      chart: { type: 'column' },
+      title: { text: 'Attendance Lectures Marked', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: ab.categories || [], labels: { rotation: -25, style: { fontSize: '9.5px' } } },
+      yAxis: { min: 0, title: { text: 'Lectures' } },
+      legend: { enabled: false },
+      plotOptions: { column: { dataLabels: { enabled: true }, borderWidth: 0 } },
+      series: [{ name: 'Lectures', data: ab.lectures || [], color: '#7c3aed' }]
+    });
+
+    var gc = tc.gender_course || {};
+    Highcharts.chart('tChartGender', {
+      chart: { type: 'column' },
+      title: { text: 'Male vs Female Students in My Courses', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: gc.categories || [], labels: { rotation: -25, style: { fontSize: '9.5px' } } },
+      yAxis: { min: 0, title: { text: 'Students' } },
+      tooltip: { shared: true },
+      plotOptions: { column: { dataLabels: { enabled: true, style: { fontSize: '9px' } }, borderWidth: 0 } },
+      series: [
+        { name: 'Male', data: gc.male || [], color: '#3c8dbc' },
+        { name: 'Female', data: gc.female || [], color: '#2d5a27' }
+      ]
+    });
+  }
+
+  function renderHodCharts(d) {
+    if (!initHC()) return;
+    var hc = d.hod_charts || {};
+    var cs = hc.course_students || {};
+    Highcharts.chart('hChartCourseStu', {
+      chart: { type: 'bar' },
+      title: { text: 'Top Department Courses by Enrollment', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: cs.categories || [], labels: { style: { fontSize: '9.5px' } } },
+      yAxis: { min: 0, title: { text: 'Students' } },
+      legend: { enabled: false },
+      plotOptions: { bar: { dataLabels: { enabled: true }, borderWidth: 0 } },
+      series: [{ name: 'Students', data: cs.counts || [], color: '#2d5a27' }]
+    });
+
+    var mp = hc.marks_pipeline || {};
+    var pipeColors = ['#64748b', '#2563eb', '#16a34a', '#7c3aed'];
+    Highcharts.chart('hChartMarksPipe', {
+      chart: { type: 'column' },
+      title: { text: 'Department Marks Approval Pipeline', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: mp.categories || [] },
+      yAxis: { min: 0, title: { text: 'Mark Entries' } },
+      legend: { enabled: false },
+      plotOptions: { column: { dataLabels: { enabled: true }, borderWidth: 0 } },
+      series: [{ name: 'Entries', data: (mp.counts || []).map(function(v, i) { return { y: v, color: pipeColors[i % pipeColors.length] }; }) }]
+    });
+
+    var fw = hc.faculty_workload || {};
+    Highcharts.chart('hChartFaculty', {
+      chart: { type: 'bar' },
+      title: { text: 'Courses Assigned per Faculty Member', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: fw.categories || [], labels: { style: { fontSize: '9.5px' } } },
+      yAxis: { min: 0, title: { text: 'Courses' } },
+      legend: { enabled: false },
+      plotOptions: { bar: { dataLabels: { enabled: true }, borderWidth: 0 } },
+      series: [{ name: 'Courses', data: fw.courses || [], color: '#0d9488' }]
+    });
+
+    var db = hc.degree_breakdown || {};
+    Highcharts.chart('hChartDegree', {
+      chart: { type: 'bar' },
+      title: { text: 'Students by Degree in Dept Courses', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: db.categories || [], labels: { style: { fontSize: '9.5px' } } },
+      yAxis: { min: 0, title: { text: 'Students' } },
+      legend: { enabled: false },
+      plotOptions: { bar: { dataLabels: { enabled: true }, borderWidth: 0 } },
+      series: [{ name: 'Students', data: db.counts || [], color: '#3c8dbc' }]
+    });
+
+    var gt = hc.gender_trend || {};
+    Highcharts.chart('hChartGender', {
+      chart: { type: 'column' },
+      title: { text: 'Department Admissions by Gender (5 Sessions)', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: gt.categories || [] },
+      yAxis: { min: 0, title: { text: 'Students' } },
+      tooltip: { shared: true },
+      plotOptions: { column: { dataLabels: { enabled: true, style: { fontSize: '9px' } }, borderWidth: 0 } },
+      series: [
+        { name: 'Male', data: gt.male || [], color: '#3c8dbc' },
+        { name: 'Female', data: gt.female || [], color: '#2d5a27' }
+      ]
+    });
+
+    var rc = hc.reg_cancel || {};
+    Highcharts.chart('hChartReg', {
+      chart: { type: 'column' },
+      title: { text: 'Department Registrations vs Cancelled', style: { fontSize: '13px', fontWeight: 'bold' } },
+      xAxis: { categories: [rc.session_name || d.session_name] },
+      yAxis: { min: 0, title: { text: 'Students' } },
+      plotOptions: { column: { dataLabels: { enabled: true }, borderWidth: 0, maxPointWidth: 55 } },
+      series: [
+        { name: 'Admissions / Reg.', data: [rc.registration || 0], color: '#3c8dbc' },
+        { name: 'Cancelled', data: [rc.reg_cancel || 0], color: '#d9534f' }
+      ]
+    });
+  }
+
+  function renderStandardCharts(d) {
+    if (!initHC()) return;
     var rc = d.registration_chart || {};
     Highcharts.chart('chartRegCancel', {
       chart: { type: 'column' },
@@ -326,7 +759,6 @@
       ]
     });
 
-    // 2. Gender Wise Admission (Grouped Column across 5 Sessions)
     var gw = d.gender_chart || {};
     Highcharts.chart('chartGenderWise', {
       chart: { type: 'column' },
@@ -342,7 +774,6 @@
       ]
     });
 
-    // 3. Session Wise Admission (Line Chart)
     var sw = d.session_chart || {};
     Highcharts.chart('chartSessionWise', {
       chart: { type: 'line' },
@@ -350,20 +781,13 @@
       xAxis: { categories: sw.categories || [] },
       yAxis: { min: 0, title: { text: 'No. of Admission(s) Session Wise' } },
       plotOptions: { line: { dataLabels: { enabled: true }, enableMouseTracking: true } },
-      series: [
-        { name: 'Admissions', data: sw.admissions || [], color: '#00897b', marker: { radius: 5 } }
-      ]
+      series: [{ name: 'Admissions', data: sw.admissions || [], color: '#00897b', marker: { radius: 5 } }]
     });
 
-    // 4. Category Wise Admission (Column Chart)
     var cw = d.category_chart || {};
     var catColors = ['#2d5a27','#3c8dbc','#f39c12','#00a68c','#8e44ad','#d9534f','#16a085','#2c3e50','#e67e22','#27ae60','#2980b9','#c0392b'];
     var catPoints = (cw.counts || []).map(function(val, idx) {
-      return {
-        y: val,
-        fullName: (cw.names && cw.names[idx]) ? cw.names[idx] : (cw.categories[idx] || ''),
-        color: catColors[idx % catColors.length]
-      };
+      return { y: val, fullName: (cw.names && cw.names[idx]) ? cw.names[idx] : (cw.categories[idx] || ''), color: catColors[idx % catColors.length] };
     });
     Highcharts.chart('chartCategoryWise', {
       chart: { type: 'column' },
@@ -377,7 +801,6 @@
       series: [{ name: 'Students', data: catPoints }]
     });
 
-    // 5. Degree Wise Admission (Column Chart)
     var dw = d.degree_chart || {};
     Highcharts.chart('chartDegreeWise', {
       chart: { type: 'bar' },
@@ -390,7 +813,6 @@
       series: [{ name: 'Admissions', data: dw.counts || [], color: '#3c8dbc' }]
     });
 
-    // 6. Residential Wise Admission Details (Grouped Column across 5 Sessions)
     var rw = d.residential_chart || {};
     Highcharts.chart('chartResidentialWise', {
       chart: { type: 'column' },
@@ -407,8 +829,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function() {
-    updateKPIs(initialData);
-    renderAllCharts(initialData);
+    updateUI(initialData);
 
     var toggleBtn = document.getElementById('btnToggleCriteria');
     var formEl = document.getElementById('acadDashForm');
@@ -422,21 +843,24 @@
     if (formEl) {
       formEl.addEventListener('submit', function(e) {
         e.preventDefault();
-        var s = document.getElementById('ddlDashSession').value;
-        var c = document.getElementById('ddlDashCollege').value;
-        var dg = document.getElementById('ddlDashDegree').value;
+        var s = document.getElementById('ddlDashSession') ? document.getElementById('ddlDashSession').value : '';
+        var c = document.getElementById('ddlDashCollege') ? document.getElementById('ddlDashCollege').value : '0';
+        var dg = document.getElementById('ddlDashDegree') ? document.getElementById('ddlDashDegree').value : '0';
+        var va = document.getElementById('hdnViewAs') ? document.getElementById('hdnViewAs').value : '';
         var msg = document.getElementById('dashStatusMsg');
-        msg.textContent = 'Loading statistics...';
-        fetch('/academics/api/dashboard_stats?session_id=' + encodeURIComponent(s) +
-              '&college_id=' + encodeURIComponent(c) + '&degree_id=' + encodeURIComponent(dg))
+        if (msg) msg.textContent = 'Loading statistics...';
+        var qs = '?session_id=' + encodeURIComponent(s) +
+                 '&college_id=' + encodeURIComponent(c) +
+                 '&degree_id=' + encodeURIComponent(dg) +
+                 (va ? '&view_as=' + encodeURIComponent(va) : '');
+        fetch(apiUrl + qs)
           .then(function(r) { return r.json(); })
           .then(function(data) {
-            updateKPIs(data);
-            renderAllCharts(data);
-            msg.textContent = '';
+            updateUI(data);
+            if (msg) msg.textContent = '';
           })
           .catch(function() {
-            msg.textContent = '';
+            if (msg) msg.textContent = '';
             formEl.submit();
           });
       });

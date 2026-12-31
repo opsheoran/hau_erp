@@ -80,7 +80,19 @@ def get_assigned_courses_pgphd():
           AND d.degreename NOT LIKE '%MBA%'
           AND sem.semesterorder % 2 = ?
           AND (a.fk_semesterid IS NULL OR a.fk_semesterid = 0 OR a_sem.semesterorder % 2 = sem.semesterorder % 2)
+          AND (
+              NOT (ISNULL(c.IsResearch, 0) = 1 OR c.coursecode LIKE '%599%' OR c.coursecode LIKE '%699%')
+              OR EXISTS (
+                  SELECT 1 FROM SMS_Advisory_Committee_Mst AM
+                  INNER JOIN SMS_Advisory_Committee_Dtl AD ON AM.pk_adcid = AD.fk_adcid
+                  WHERE AM.fk_stid = s.pk_sid AND AD.fk_empid = ? AND AD.fk_statusid = 1
+              )
+              OR EXISTS (
+                  SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                  WHERE ASA.fk_sturegid = s.pk_sid AND ASA.fk_empid = ? AND ASA.fk_stid = 1
+              )
+          )
         ORDER BY collegename, degreename, semester_name, coursecode
-    """, [session_id, emp_id, semester_mod])
+    """, [session_id, emp_id, semester_mod, emp_id, emp_id])
 
     return jsonify({'courses': courses})

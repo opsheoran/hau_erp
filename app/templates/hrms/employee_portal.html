@@ -177,6 +177,16 @@
                         <span class="shortcut-title">Download Salary Slip</span>
                     </a>
                     {% endif %}
+
+                    <a href="{{ url_for('hrms.exam_duty_letters') }}" class="shortcut-tile">
+                        <img src="{{ url_for('static', filename='images/portal/download_document.svg') }}" alt="Exam Duty Letters" class="shortcut-icon-img">
+                        <span class="shortcut-title">
+                            Exam Duty Letters
+                            {% if portal_exam_duty_unack and portal_exam_duty_unack > 0 %}
+                            <span class="new-badge-blink" style="margin-left:4px;">{{ portal_exam_duty_unack }}</span>
+                            {% endif %}
+                        </span>
+                    </a>
                 </div>
             </div>
 
@@ -203,6 +213,20 @@
                     </a>
                     {% else %}
                     <span class="text-muted">No pending leave adjustment requests.</span>
+                    {% endif %}
+                </div>
+
+                <div class="notif-bar-head">Entrance Test / Invigilator Duty Letter Notification</div>
+                <div class="notif-bar-body">
+                    {% if portal_exam_duty_total and portal_exam_duty_total > 0 %}
+                    {% if portal_exam_duty_unack and portal_exam_duty_unack > 0 %}
+                    <span class="new-badge-blink">NEW!</span>
+                    {% endif %}
+                    <a href="{{ url_for('hrms.exam_duty_letters') }}" class="fw-bold text-dark text-decoration-underline">
+                        YOU HAVE {{ portal_exam_duty_total }} ENTRANCE TEST DUTY LETTER(S){% if portal_exam_duty_unack %} ({{ portal_exam_duty_unack }} PENDING ACKNOWLEDGMENT){% endif %}. CLICK TO VIEW &amp; DOWNLOAD PDF.
+                    </a>
+                    {% else %}
+                    <span class="text-muted">No Entrance Test / Invigilator Duty Letters assigned.</span>
                     {% endif %}
                 </div>
             </div>

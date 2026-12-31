@@ -60,6 +60,16 @@ class PendingApprovalsModel:
             pass
 
     @staticmethod
+    def invalidate_all_caches():
+        """Clear cached approval summaries for all users (e.g., after UMM rights updates)."""
+        try:
+            for k in list(data_cache._store.keys()):
+                if isinstance(k, tuple) and len(k) >= 1 and k[0] == _CACHE_PREFIX:
+                    data_cache._store.pop(k, None)
+        except Exception:
+            pass
+
+    @staticmethod
     def _resolve_context(user_id, emp_id=None, loc_id=None, portal_emp_emulated=False):
         uid = safe_str(user_id, 30)
         real_emp_id = '' if portal_emp_emulated else safe_str(emp_id, 30)
@@ -71,17 +81,25 @@ class PendingApprovalsModel:
             is_super = bool(NavModel._is_super_admin(uid))
 
         all_rights = NavModel.get_user_page_rights(uid, lid) if lid else []
-        allowed_pages = {_norm_cap(r.get('PageName')) for r in all_rights if r.get('AllowView')}
-        allowed_mods = {
-            str(r.get('fk_moduleId'))
-            for r in all_rights
-            if r.get('AllowView') and r.get('fk_moduleId') is not None
-        }
+        allowed_pages = set()
+        allowed_pages_by_mod = {}
+        allowed_mods = set()
+        for r in all_rights:
+            if not r.get('AllowView'):
+                continue
+            np = _norm_cap(r.get('PageName'))
+            allowed_pages.add(np)
+            mid = r.get('fk_moduleId')
+            if mid is not None:
+                m_s = str(mid)
+                allowed_mods.add(m_s)
+                allowed_pages_by_mod.setdefault(m_s, set()).add(np)
 
-        def has_page(*captions):
+        def has_page(*captions, mod_id=None):
             if is_super:
                 return True
-            return any(_norm_cap(c) in allowed_pages for c in captions)
+            pool = allowed_pages_by_mod.get(str(mod_id), set()) if mod_id is not None else allowed_pages
+            return any(_norm_cap(c) in pool for c in captions)
 
         def has_mod(mod_id):
             if is_super:
@@ -333,7 +351,7 @@ class PendingApprovalsModel:
                     WHERE fk_approvedBy = ? AND UPPER(LTRIM(RTRIM(ISNULL(status, 'P')))) IN ('P', 'PENDING', '')
                       AND ISNULL(Approval_Level, 1) <= 7
                 """, [real_emp_id]) or 0
-                if ntp_cnt > 0 and has_page('Non Teaching Employee Promotion Approval', 'Non Teaching Employee Promotion Verification'):
+                if ntp_cnt > 0 and has_page('Non Teaching Employee Promotion Approval', 'Non Teaching Employee Promotion Verification', mod_id='72'):
                     add_item(
                         'nt_promo_approval', 'Leave & HR', 72, 'Establishment',
                         'Non-Teaching Promotion Approvals',
@@ -345,7 +363,7 @@ class PendingApprovalsModel:
                     WHERE fk_approvedBy = ? AND UPPER(LTRIM(RTRIM(ISNULL(status, 'P')))) IN ('P', 'PENDING', '')
                       AND ISNULL(Approval_Level, 0) >= 8
                 """, [real_emp_id]) or 0
-                if nt_vc_cnt > 0 and has_page('Non Teaching VC Promotion Approval'):
+                if nt_vc_cnt > 0 and has_page('Non Teaching VC Promotion Approval', mod_id='72'):
                     add_item(
                         'nt_vc_promo_approval', 'Leave & HR', 72, 'Establishment',
                         'Non-Teaching VC Promotion Approval',
@@ -462,7 +480,7 @@ class PendingApprovalsModel:
         # ==================================================================
         if has_mod('55'):
             # 3a. Advisory Committee — HOD Approval (exclude already Dean/PGS approved!)
-            if has_page('HOD Approval', 'HOD Approval (Advisory)'):
+            if has_page('HOD Approval', 'HOD Approval (Advisory)', mod_id='55'):
                 try:
                     if not is_super and hod_branch_ids:
                         ph = ",".join(["?"] * len(hod_branch_ids))
@@ -498,7 +516,7 @@ class PendingApprovalsModel:
                     pass
 
             # 3b. Advisory Committee — College Dean Approval (exclude already PGS finalized!)
-            if has_page('College Dean Approval', 'College Dean Approval (Advisory)'):
+            if has_page('College Dean Approval', 'College Dean Approval (Advisory)', mod_id='55'):
                 try:
                     if not is_super and dean_college_ids:
                         ph = ",".join(["?"] * len(dean_college_ids))
@@ -532,7 +550,7 @@ class PendingApprovalsModel:
                     pass
 
             # 3c. Advisory Committee — Dean PGS Approval
-            if has_page('Dean PGS approval (advisory committee)', 'Dean PGS Approval', 'Dean PGS Approval (Advisory)'):
+            if has_page('Dean PGS approval (advisory committee)', 'Dean PGS Approval', 'Dean PGS Approval (Advisory)', mod_id='55'):
                 try:
                     adv_pgs = DB.fetch_scalar("""
                         SELECT COUNT(*) FROM SMS_Advisory_Committee_Mst M
@@ -553,7 +571,7 @@ class PendingApprovalsModel:
                     pass
 
             # 3d. Course Addition / Withdrawal Approval (Major Advisor & Teacher — course drill-down)
-            if curr_ses and real_emp_id and has_page('Addition/withdrawal Approval by Major Advisor'):
+            if curr_ses and real_emp_id and has_page('Addition/withdrawal Approval by Major Advisor', mod_id='55'):
                 try:
                     caw_adv = DB.fetch_scalar("""
                         SELECT COUNT(DISTINCT C.fk_courseid)
@@ -583,7 +601,7 @@ class PendingApprovalsModel:
                 except Exception:
                     pass
 
-            if curr_ses and real_emp_id and has_page('Addition/withdrawal Approval by Teacher'):
+            if curr_ses and real_emp_id and has_page('Addition/withdrawal Approval by Teacher', mod_id='55'):
                 try:
                     caw_t = DB.fetch_scalar("""
                         SELECT COUNT(DISTINCT C.fk_courseid)
@@ -609,7 +627,7 @@ class PendingApprovalsModel:
                     pass
 
             # 3e. I-Grade Approval (Exact 2 real HAU workflow stages: Teacher -> Dean PGS; strictly app_type = 'I')
-            if curr_ses and real_emp_id and has_page('I-Grade Approval by Teacher'):
+            if curr_ses and real_emp_id and has_page('I-Grade Approval by Teacher', mod_id='55'):
                 try:
                     ig_t = DB.fetch_scalar("""
                         SELECT COUNT(DISTINCT I.fk_courseid)
@@ -635,7 +653,7 @@ class PendingApprovalsModel:
                 except Exception:
                     pass
 
-            if curr_ses and (is_super or has_page('I-Grade Approval By Dean Pgs', 'I-Grade Approval by Dean PGS', 'Igrade Approval by Dean PGS')):
+            if curr_ses and (is_super or has_page('I-Grade Approval By Dean Pgs', 'I-Grade Approval by Dean PGS', 'Igrade Approval by Dean PGS', mod_id='55')):
                 try:
                     ig_d = DB.fetch_scalar("""
                         SELECT COUNT(DISTINCT I.fk_courseid)
@@ -658,7 +676,7 @@ class PendingApprovalsModel:
                     pass
 
             # 3f. Course Allocation Approval — By Teacher (exact courses taught by THIS teacher!)
-            if curr_ses and real_emp_id and has_page('Course Allocation Approval For UG/PG[By Teacher]'):
+            if curr_ses and real_emp_id and has_page('Course Allocation Approval For UG/PG[By Teacher]', mod_id='55'):
                 try:
                     tca_cnt = DB.fetch_scalar("""
                         SELECT COUNT(*) FROM (
@@ -666,6 +684,7 @@ class PendingApprovalsModel:
                                             DC.fk_semesterid, SCA.fk_exconfigid, SCA.fk_courseid
                             FROM SMS_StuCourseAllocation SCA
                             INNER JOIN SMS_Student_Mst S ON SCA.fk_sturegid = S.pk_sid
+                            INNER JOIN SMS_Course_Mst C ON SCA.fk_courseid = C.pk_courseid
                             LEFT JOIN SMS_DegreeCycle_Mst DC ON SCA.fk_degreecycleid = DC.pk_degreecycleid
                             LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
                               ON SCA.fk_sturegid = APP.fk_sturegid AND SCA.fk_courseid = APP.fk_courseid AND SCA.fk_exconfigid = APP.fk_exconfigid
@@ -677,8 +696,20 @@ class PendingApprovalsModel:
                                   INNER JOIN SMS_TCourseAlloc_Dtl TD ON TM.pk_tcourseallocid = TD.fk_tcourseallocid
                                   WHERE TM.fk_employeeid = ? AND TM.fk_exconfigid = SCA.fk_exconfigid AND TD.fk_courseid = SCA.fk_courseid
                               )
+                              AND (
+                                  NOT (ISNULL(C.IsResearch, 0) = 1 OR C.coursecode LIKE '%599%' OR C.coursecode LIKE '%699%')
+                                  OR EXISTS (
+                                      SELECT 1 FROM SMS_Advisory_Committee_Mst AM
+                                      INNER JOIN SMS_Advisory_Committee_Dtl AD ON AM.pk_adcid = AD.fk_adcid
+                                      WHERE AM.fk_stid = S.pk_sid AND AD.fk_empid = ? AND AD.fk_statusid = 1
+                                  )
+                                  OR EXISTS (
+                                      SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                                      WHERE ASA.fk_sturegid = S.pk_sid AND ASA.fk_empid = ? AND ASA.fk_stid = 1
+                                  )
+                              )
                         ) X
-                    """, [curr_ses, real_emp_id]) or 0
+                    """, [curr_ses, real_emp_id, real_emp_id, real_emp_id]) or 0
                     add_item(
                         'course_alloc_teacher', 'Academics & Exam', 55, 'Admission & Academics',
                         'Course Allocation Approval (By Teacher)',
@@ -690,7 +721,7 @@ class PendingApprovalsModel:
                     pass
 
             # 3g. Course Allocation Approval — By Advisor (ONLY students advised by THIS officer!)
-            if curr_ses and real_emp_id and has_page('Course Allocation Approval For UG/PG[By Advisor]'):
+            if curr_ses and real_emp_id and has_page('Course Allocation Approval For UG/PG[By Advisor]', mod_id='55'):
                 try:
                     adv_c_cnt = DB.fetch_scalar("""
                         SELECT COUNT(*) FROM (
@@ -741,7 +772,7 @@ class PendingApprovalsModel:
             ]
             if curr_ses:
                 for ck, caps, col, curl, ctitle, scope_college, pg_only in clearance_specs:
-                    if has_page(*caps):
+                    if has_page(*caps, mod_id='55'):
                         try:
                             extra_sql = ""
                             q_params = [curr_ses]
@@ -781,7 +812,7 @@ class PendingApprovalsModel:
             ses_ph = ",".join(["?"] * len(recent_ses_ids))
 
             # 4a. HOD Marks Approval (exact match with hod_marks_approval.py!)
-            if has_page('HOD Marks Approval', 'Marks Approval By HOD', 'Marks Approval by HOD'):
+            if has_page('HOD Marks Approval', 'Marks Approval By HOD', 'Marks Approval by HOD', mod_id='56'):
                 try:
                     dept_sql, dept_params = PendingApprovalsModel._hod_marks_dept_sql(ctx)
                     if dept_sql is not None:
@@ -817,7 +848,7 @@ class PendingApprovalsModel:
                     pass
 
             # 4b. Dean PGS Marks Approval (exact match with deanpgs_marks_approval.py: non-UG fk_degreetypeid <> 3!)
-            if has_page('DeanPGS Marks Approval', 'Dean PGS Marks Approval', 'DeanPGS Approval', 'Marks Approval by Dean PGS'):
+            if has_page('DeanPGS Marks Approval', 'Dean PGS Marks Approval', 'DeanPGS Approval', 'Marks Approval by Dean PGS', mod_id='56'):
                 try:
                     dp_cnt = DB.fetch_scalar(f"""
                         SELECT COUNT(*) FROM (
@@ -853,7 +884,7 @@ class PendingApprovalsModel:
                     pass
 
             # 4c. COE Marks Approval (exact match with coe_marks_approval.py!)
-            if has_page('COE Marks Approval', 'COE Approval', 'Marks Approval by COE'):
+            if has_page('COE Marks Approval', 'COE Approval', 'Marks Approval by COE', mod_id='56'):
                 try:
                     coe_cnt = DB.fetch_scalar(f"""
                         SELECT COUNT(*) FROM (
@@ -890,7 +921,7 @@ class PendingApprovalsModel:
                     pass
 
             # 4d. Registrar Final Marks Approval (exact match with registrar_marks_approval.py!)
-            if has_page('Registrar Approval', 'Marks Approval by Registrar'):
+            if has_page('Registrar Approval', 'Marks Approval by Registrar', mod_id='56'):
                 try:
                     reg_cnt = DB.fetch_scalar(f"""
                         SELECT COUNT(*) FROM (
@@ -941,7 +972,7 @@ class PendingApprovalsModel:
                     ('paycell', 'Pay Cell Approval', 'Pay Cell Final Bill Approval', 'Audited bills awaiting Pay Cell payment approval', 'fa-money-check-alt'),
                 ]
                 for stg, cap, title, sub, ico in bt_stages:
-                    if has_page(cap):
+                    if has_page(cap, mod_id='82'):
                         try:
                             _, b_tot = BillTrackingModel.get_approval_bills_paginated(
                                 {'fin_id': fin_bt, 'ddo_id': '' if is_super else def_ddo, 'status': 'P'},
@@ -962,7 +993,7 @@ class PendingApprovalsModel:
                     ('approve_hod', ('Approve Tour Program', 'Approve TTP/RTP'), 'Tour Programs — Officer Approval'),
                 ]
                 for tstg, tcaps, ttitle in tour_stages:
-                    if has_page(*tcaps):
+                    if has_page(*tcaps, mod_id='82'):
                         try:
                             _, t_tot = BillTrackingModel.get_tour_approval_rows({'status': 'P'}, stage=tstg, page=1, per_page=1)
                             add_item(
@@ -978,7 +1009,7 @@ class PendingApprovalsModel:
         # ==================================================================
         # GROUP 6: RTI & FEE MANAGEMENT APPROVALS
         # ==================================================================
-        if has_mod('85') and has_page('RTI Application', 'RTI Disposal', 'SPIO Entry', 'RTI Detail Entry'):
+        if has_mod('85') and has_page('RTI Application', 'RTI Disposal', 'SPIO Entry', 'RTI Detail Entry', mod_id='85'):
             try:
                 rti_cnt = DB.fetch_scalar("""
                     SELECT COUNT(*) FROM RTI_ApplicationInfo_Mst
@@ -993,7 +1024,7 @@ class PendingApprovalsModel:
             except Exception:
                 pass
 
-        if has_mod('64') and has_page('Cancel/Refund Approval', 'Fee Cancel/Refund Approval'):
+        if has_mod('64') and has_page('Cancel/Refund Approval', 'Fee Cancel/Refund Approval', mod_id='64'):
             try:
                 fee_ref = DB.fetch_scalar("""
                     SELECT COUNT(*) FROM SMS_Fee_Refund_Mst
@@ -1051,7 +1082,7 @@ class PendingApprovalsModel:
         # 1. HOD MARKS APPROVAL — PENDING COURSES LIST
         # ------------------------------------------------------------------
         if qkey == 'exam_hod_marks':
-            if not (has_mod('56') and has_page('HOD Marks Approval', 'Marks Approval By HOD', 'Marks Approval by HOD')):
+            if not (has_mod('56') and has_page('HOD Marks Approval', 'Marks Approval By HOD', 'Marks Approval by HOD', mod_id='56')):
                 return {'error': 'Not authorized for HOD Marks Approval.'}
             dept_sql, dept_params = PendingApprovalsModel._hod_marks_dept_sql(ctx)
             if dept_sql is None or not recent_ses_ids:
@@ -1122,7 +1153,7 @@ class PendingApprovalsModel:
         # 2. DEAN PGS MARKS APPROVAL — PENDING PG/PhD COURSES LIST
         # ------------------------------------------------------------------
         if qkey == 'exam_deanpgs_marks':
-            if not (has_mod('56') and has_page('DeanPGS Marks Approval', 'Dean PGS Marks Approval', 'DeanPGS Approval', 'Marks Approval by Dean PGS')):
+            if not (has_mod('56') and has_page('DeanPGS Marks Approval', 'Dean PGS Marks Approval', 'DeanPGS Approval', 'Marks Approval by Dean PGS', mod_id='56')):
                 return {'error': 'Not authorized for Dean PGS Marks Approval.'}
             if not recent_ses_ids:
                 return _resp('Dean PGS Marks Approval — Pending Courses', '', 56, '/examination/deanpgs_marks_approval', [])
@@ -1193,7 +1224,7 @@ class PendingApprovalsModel:
         # 3. COE MARKS APPROVAL — PENDING COURSES LIST
         # ------------------------------------------------------------------
         if qkey == 'exam_coe_marks':
-            if not (has_mod('56') and has_page('COE Marks Approval', 'COE Approval', 'Marks Approval by COE')):
+            if not (has_mod('56') and has_page('COE Marks Approval', 'COE Approval', 'Marks Approval by COE', mod_id='56')):
                 return {'error': 'Not authorized for COE Marks Approval.'}
             if not recent_ses_ids:
                 return _resp('COE Marks Approval — Pending Courses', '', 56, '/examination/coe_marks_approval', [])
@@ -1265,7 +1296,7 @@ class PendingApprovalsModel:
         # 4. REGISTRAR FINAL MARKS APPROVAL — PENDING COURSES LIST
         # ------------------------------------------------------------------
         if qkey == 'exam_registrar_marks':
-            if not (has_mod('56') and has_page('Registrar Approval', 'Marks Approval by Registrar')):
+            if not (has_mod('56') and has_page('Registrar Approval', 'Marks Approval by Registrar', mod_id='56')):
                 return {'error': 'Not authorized for Registrar Marks Approval.'}
             if not recent_ses_ids:
                 return _resp('Registrar Marks Approval — Pending Courses', '', 56, '/examination/registrar_approval', [])
@@ -1332,7 +1363,7 @@ class PendingApprovalsModel:
         # 5. COURSE ALLOCATION APPROVAL (BY TEACHER) — PENDING COURSES LIST
         # ------------------------------------------------------------------
         if qkey == 'course_alloc_teacher':
-            if not (has_mod('55') and real_emp_id and has_page('Course Allocation Approval For UG/PG[By Teacher]')):
+            if not (has_mod('55') and real_emp_id and has_page('Course Allocation Approval For UG/PG[By Teacher]', mod_id='55')):
                 return {'error': 'Not authorized for Teacher Course Allocation Approval.'}
             raw = DB.fetch_all("""
                 SELECT TOP 200
@@ -1363,11 +1394,23 @@ class PendingApprovalsModel:
                       INNER JOIN SMS_TCourseAlloc_Dtl TD ON TM.pk_tcourseallocid = TD.fk_tcourseallocid
                       WHERE TM.fk_employeeid = ? AND TM.fk_exconfigid = SCA.fk_exconfigid AND TD.fk_courseid = SCA.fk_courseid
                   )
+                  AND (
+                      NOT (ISNULL(C.IsResearch, 0) = 1 OR C.coursecode LIKE '%599%' OR C.coursecode LIKE '%699%')
+                      OR EXISTS (
+                          SELECT 1 FROM SMS_Advisory_Committee_Mst AM
+                          INNER JOIN SMS_Advisory_Committee_Dtl AD ON AM.pk_adcid = AD.fk_adcid
+                          WHERE AM.fk_stid = S.pk_sid AND AD.fk_empid = ? AND AD.fk_statusid = 1
+                      )
+                      OR EXISTS (
+                          SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                          WHERE ASA.fk_sturegid = S.pk_sid AND ASA.fk_empid = ? AND ASA.fk_stid = 1
+                      )
+                  )
                 GROUP BY SCA.fk_dgacasessionid, SES.sessionname, S.fk_collegeid, COL.collegename, COL.fk_locid,
                          S.fk_degreeid, DG.degreename, DC.fk_semesterid, SM.semester_roman,
                          SCA.fk_exconfigid, C.pk_courseid, C.coursecode, C.coursename
                 ORDER BY COL.collegename, C.coursecode
-            """, [curr_ses, real_emp_id]) if curr_ses else []
+            """, [curr_ses, real_emp_id, real_emp_id, real_emp_id]) if curr_ses else []
             rows = []
             for r in raw:
                 target = _url_with_params('/academics/course_allocation_approval', {
@@ -1395,7 +1438,7 @@ class PendingApprovalsModel:
         # 6. COURSE ALLOCATION APPROVAL (BY ADVISOR) — PENDING BATCHES
         # ------------------------------------------------------------------
         if qkey == 'clr_advisor':
-            if not (has_mod('55') and real_emp_id and has_page('Course Allocation Approval For UG/PG[By Advisor]')):
+            if not (has_mod('55') and real_emp_id and has_page('Course Allocation Approval For UG/PG[By Advisor]', mod_id='55')):
                 return {'error': 'Not authorized for Advisor Course Approval.'}
             raw = DB.fetch_all("""
                 SELECT TOP 200
@@ -1467,7 +1510,7 @@ class PendingApprovalsModel:
         }
         if qkey in clr_map:
             caps, col, curl, ctitle, scope_college, pg_only = clr_map[qkey]
-            if not (has_mod('55') and has_page(*caps)):
+            if not (has_mod('55') and has_page(*caps, mod_id='55')):
                 return {'error': 'Not authorized for this approval queue.'}
             extra_sql = ""
             q_params = [curr_ses]
@@ -1532,7 +1575,7 @@ class PendingApprovalsModel:
             is_adv = (qkey == 'course_add_withdraw_advisor')
             cap = 'Addition/withdrawal Approval by Major Advisor' if is_adv else 'Addition/withdrawal Approval by Teacher'
             curl = '/academics/add_with_approval_major_advisor' if is_adv else '/academics/add_with_approval_teacher'
-            if not (has_mod('55') and real_emp_id and has_page(cap)):
+            if not (has_mod('55') and real_emp_id and has_page(cap, mod_id='55')):
                 return {'error': 'Not authorized for Course Addition/Withdrawal Approval.'}
             if is_adv:
                 raw = DB.fetch_all("""
@@ -1617,7 +1660,7 @@ class PendingApprovalsModel:
             is_t = (qkey == 'igrade_teacher')
             curl = '/academics/igrade_approval_teacher' if is_t else '/academics/igrade_approval_dean_pgs'
             if is_t:
-                if not (has_mod('55') and real_emp_id and has_page('I-Grade Approval by Teacher')):
+                if not (has_mod('55') and real_emp_id and has_page('I-Grade Approval by Teacher', mod_id='55')):
                     return {'error': 'Not authorized for I-Grade Teacher Approval.'}
                 raw = DB.fetch_all("""
                     SELECT TOP 200
@@ -1649,7 +1692,7 @@ class PendingApprovalsModel:
                     ORDER BY CM.coursecode
                 """, [curr_ses, real_emp_id]) if curr_ses else []
             else:
-                if not (has_mod('55') and (is_super or has_page('I-Grade Approval By Dean Pgs', 'I-Grade Approval by Dean PGS', 'Igrade Approval by Dean PGS'))):
+                if not (has_mod('55') and (is_super or has_page('I-Grade Approval By Dean Pgs', 'I-Grade Approval by Dean PGS', 'Igrade Approval by Dean PGS', mod_id='55'))):
                     return {'error': 'Not authorized for I-Grade Dean PGS Approval.'}
                 raw = DB.fetch_all("""
                     SELECT TOP 200

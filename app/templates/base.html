@@ -5,6 +5,61 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>CCS HAU ERP</title>
+    <script>
+    (function() {
+        var base = {{ request.script_root|tojson }};
+        base = (base && base !== '/') ? String(base).replace(/\/+$/, '') : '';
+        window.HAU_BASE_PATH = base;
+        window.hauUrl = function(u) {
+            if (!base || typeof u !== 'string') return u;
+            if (!u.startsWith('/') || u.startsWith('//')) return u;
+            var low = u.toLowerCase(), blow = base.toLowerCase();
+            if (low === blow || low.startsWith(blow + '/') || low.startsWith(blow + '?') || low.startsWith(blow + '#')) {
+                return u;
+            }
+            return base + u;
+        };
+        if (!base) return;
+        if (typeof window.fetch === 'function') {
+            var _nativeFetch = window.fetch.bind(window);
+            window.fetch = function(resource, init) {
+                if (typeof resource === 'string') {
+                    resource = window.hauUrl(resource);
+                } else if (typeof Request !== 'undefined' && resource instanceof Request) {
+                    try {
+                        var parsed = new URL(resource.url);
+                        if (parsed.origin === window.location.origin) {
+                            var origPath = parsed.pathname + parsed.search + parsed.hash;
+                            var fixedPath = window.hauUrl(origPath);
+                            if (fixedPath !== origPath) {
+                                resource = new Request(parsed.origin + fixedPath, resource);
+                            }
+                        }
+                    } catch (e) {}
+                }
+                return _nativeFetch(resource, init);
+            };
+        }
+        if (typeof XMLHttpRequest !== 'undefined' && XMLHttpRequest.prototype && XMLHttpRequest.prototype.open) {
+            var _origOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function(method, url) {
+                if (typeof url === 'string') {
+                    arguments[1] = window.hauUrl(url);
+                }
+                return _origOpen.apply(this, arguments);
+            };
+        }
+        if (typeof window.open === 'function') {
+            var _origWinOpen = window.open.bind(window);
+            window.open = function(url) {
+                if (typeof url === 'string') {
+                    arguments[0] = window.hauUrl(url);
+                }
+                return _origWinOpen.apply(window, arguments);
+            };
+        }
+    })();
+    </script>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -268,6 +323,13 @@
         <div class="logo-text">CCS HAU ERP</div>
         <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
             <span>Welcome: <b>{{ session.user_name }}</b></span>
+            {% if is_super_admin_monitor %}
+            <button type="button" id="btnHeaderOnlineUsers" class="hau-online-hdr-btn" onclick="openOnlineUsersModal(true)" title="View all currently logged-in users (Username &amp; Full Name)">
+                <span class="hau-online-dot" aria-hidden="true"></span>
+                <span>Online Users</span>
+                <span id="hdrOnlineUsersBadge" class="hau-online-badge">{{ online_users_count if online_users_count is defined else 0 }}</span>
+            </button>
+            {% endif %}
             <button type="button" id="btnHeaderPendingApprovals" class="hau-appr-hdr-btn" onclick="openPendingApprovalsModal(false)" title="View all activities awaiting your approval">
                 <i class="fas fa-bell"></i>
                 <span>Pending Approvals</span>
@@ -285,7 +347,9 @@
             | Campus: <span>{{ current_loc_name or session.campus or 'COBS&H, Hisar' }}</span>
             {% if session.last_login_time %} | LLT: <span>{{ session.last_login_time }}</span>{% endif %}
             {% if session.current_login_time %} | CLT: <span>{{ session.current_login_time }}</span>{% endif %}
-            {% if online_users_count is defined %} | Online Users: <span>{{ online_users_count }}</span>{% endif %}
+            {% if online_users_count is defined %}
+                | {% if is_super_admin_monitor %}<a href="#" data-no-loader="1" onclick="event.preventDefault(); openOnlineUsersModal(true);" style="color:#fff; text-decoration:underline;" title="Click to inspect currently logged-in users">Online Users: <span id="barOnlineUsersCnt">{{ online_users_count }}</span></a>{% else %}Online Users: <span>{{ online_users_count }}</span>{% endif %}
+            {% endif %}
         </div>
     </div>
 
@@ -586,6 +650,14 @@
                             allowInput: true,
                             disableMobile: true,
                             clickOpens: true,
+                            parseDate: function(datestr, format) {
+                                var s = String(datestr || '').trim();
+                                var m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(s);
+                                if (m) return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
+                                var iso = /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/.exec(s);
+                                if (iso) return new Date(parseInt(iso[1], 10), parseInt(iso[2], 10) - 1, parseInt(iso[3], 10));
+                                return flatpickr.parseDate(s, format);
+                            },
                             onReady: function(selectedDates, dateStr, instance) {
                                 if (instance.altInput) {
                                     // Prevent altInput from EVER being re-initialized as a second datepicker
@@ -716,10 +788,17 @@
                 setTimeout(() => { if (toast && toast.parentNode) { toast.style.opacity = '0'; toast.style.transform = 'translateX(50px)'; setTimeout(() => { if (toast.parentNode) toast.remove(); }, 400); } }, 4000);
             }
         };
+    </script>
+    {% include "includes/grade_deadline_popup.html" %}
+    <script>
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
-                    window.showToast({{ message|tojson }}, {{ category|tojson }});
+                    if (window._isPermissionDeniedMessage && window._isPermissionDeniedMessage({{ category|tojson }}, {{ message|tojson }})) {
+                        window.showAccessDeniedPopup({{ message|tojson }});
+                    } else {
+                        window.showToast({{ message|tojson }}, {{ category|tojson }});
+                    }
                 {% endfor %}
             {% endif %}
         </script>
@@ -912,7 +991,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (Array.isArray(flashes)) {
                         flashes.forEach(item => {
                             if (Array.isArray(item) && item.length >= 2) {
-                                window.showToast(item[1], item[0]);
+                                if (window._isPermissionDeniedMessage && window._isPermissionDeniedMessage(item[0], item[1])) {
+                                    window.showAccessDeniedPopup(item[1]);
+                                } else {
+                                    window.showToast(item[1], item[0]);
+                                }
                             }
                         });
                     }
@@ -1382,7 +1465,7 @@ window.ajaxLoadBranches = function(degreeId) {
         };
         if (detail.blank_go_url) {
             var blankA = document.createElement('a');
-            blankA.href = detail.blank_go_url;
+            blankA.href = window.hauUrl ? window.hauUrl(detail.blank_go_url) : detail.blank_go_url;
             blankA.style.cssText = 'font-size:11px; font-weight:bold; color:#1d4ed8; text-decoration:underline; white-space:nowrap;';
             blankA.textContent = 'Open Blank Form \u2192';
             rightWrap.append(searchInp, blankA);
@@ -1421,7 +1504,7 @@ window.ajaxLoadBranches = function(degreeId) {
                 if (typeof window.showHauLoader === 'function') {
                     window.showHauLoader('Opening Approval Form...', 'Pre-filling selected course details...');
                 }
-                window.location.href = r.go_url;
+                window.location.href = window.hauUrl ? window.hauUrl(r.go_url) : r.go_url;
             };
 
             var td0 = document.createElement('td');
@@ -1470,7 +1553,7 @@ window.ajaxLoadBranches = function(degreeId) {
             var td6 = document.createElement('td');
             td6.style.textAlign = 'center';
             var openA = document.createElement('a');
-            openA.href = r.go_url;
+            openA.href = window.hauUrl ? window.hauUrl(r.go_url) : r.go_url;
             openA.className = 'hau-appr-go';
             openA.style.cssText = 'display:inline-block; text-decoration:none; padding:4px 9px; font-size:10.5px;';
             openA.textContent = 'Open Form \u2192';
@@ -1581,7 +1664,8 @@ window.ajaxLoadBranches = function(degreeId) {
                     window.openPendingApprovalsDrilldown(it.key, it.title);
                 };
             } else {
-                a.href = it.go_url || it.url || '#';
+                var rawTarget = it.go_url || it.url || '#';
+                a.href = window.hauUrl ? window.hauUrl(rawTarget) : rawTarget;
             }
 
             var icoWrap = document.createElement('div');
@@ -1668,6 +1752,495 @@ window.ajaxLoadBranches = function(degreeId) {
         } else {
             fetchPendingApprovals(false, true);
         }
+    });
+})();
+</script>
+{% endif %}
+
+{% if session.user_id and is_super_admin_monitor %}
+<style>
+    .hau-online-hdr-btn {
+        display: inline-flex; align-items: center; gap: 6px;
+        background: #ecfdf5; color: #065f46; border: 1.5px solid #10b981;
+        border-radius: 20px; padding: 4px 12px; font-size: 11px; font-weight: bold;
+        cursor: pointer; transition: all 0.2s ease; box-shadow: 0 1px 4px rgba(16,185,129,0.18);
+    }
+    .hau-online-hdr-btn:hover { background: #d1fae5; transform: translateY(-1px); }
+    .hau-online-dot {
+        width: 8px; height: 8px; border-radius: 50%; background: #16a34a;
+        display: inline-block; box-shadow: 0 0 0 0 rgba(22,163,74,0.65);
+        animation: hauOnlinePulse 2s infinite;
+    }
+    @keyframes hauOnlinePulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0.6); }
+        50% { box-shadow: 0 0 0 5px rgba(22,163,74,0); }
+    }
+    .hau-online-badge {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 20px; height: 18px; padding: 0 6px; border-radius: 10px;
+        background: #15803d; color: #fff; font-size: 10.5px; font-weight: bold;
+    }
+
+    #hauOnlineOverlay {
+        display: none; position: fixed; inset: 0; z-index: 99992;
+        background: rgba(15, 23, 42, 0.56); backdrop-filter: blur(2px);
+        align-items: center; justify-content: center; padding: 14px;
+    }
+    #hauOnlineOverlay.open { display: flex; }
+    .hau-online-modal {
+        background: #fff; width: 1140px; max-width: 97vw; max-height: 90vh;
+        border-radius: 8px; overflow: hidden; display: flex; flex-direction: column;
+        box-shadow: 0 22px 54px rgba(0,0,0,0.34); border: 1px solid #cbd5e1;
+        font-family: Arial, Helvetica, sans-serif;
+    }
+    .hau-online-mhead {
+        background: linear-gradient(135deg, #064e3b, #166534); color: #fff;
+        padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .hau-online-mhead h3 { margin: 0; font-size: 15px; font-weight: bold; display: flex; align-items: center; gap: 8px; }
+    .hau-online-kpi-bar {
+        display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 16px;
+        background: #f0fdf4; border-bottom: 1px solid #bbf7d0; align-items: center; justify-content: space-between;
+    }
+    .hau-online-stat {
+        display: inline-flex; align-items: center; gap: 6px; background: #fff;
+        border: 1px solid #cbd5e1; border-radius: 16px; padding: 3px 11px; font-size: 11.5px; color: #0f172a;
+    }
+    .hau-online-stat b { font-size: 12.5px; }
+    .hau-online-controls {
+        padding: 9px 16px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+        display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    }
+    .hau-online-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+    .hau-online-tab {
+        border: 1px solid #cbd5e1; background: #fff; color: #334155;
+        border-radius: 14px; padding: 4px 12px; font-size: 11.5px; font-weight: bold; cursor: pointer;
+    }
+    .hau-online-tab.active { background: #166534; color: #fff; border-color: #166534; }
+    .hau-online-mbody { padding: 10px 16px; overflow: auto; flex: 1; background: #fff; }
+    .hau-online-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .hau-online-tbl th {
+        background: #2d5a27; color: #fff; padding: 8px 8px; text-align: left;
+        font-size: 11.5px; border: 1px solid #22471d; position: sticky; top: 0; z-index: 2; white-space: nowrap;
+    }
+    .hau-online-tbl td { padding: 7px 8px; border: 1px solid #d1d9e0; vertical-align: middle; color: #111827; }
+    .hau-online-tbl tbody tr:nth-child(even) { background: #f8fafc; }
+    .hau-online-tbl tbody tr:hover { background: #ecfdf5; }
+    .hau-st-pill {
+        display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+        border-radius: 11px; font-size: 10.5px; font-weight: bold; white-space: nowrap;
+    }
+    .hau-st-active { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .hau-st-idle { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .hau-st-you { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; margin-left: 4px; font-size: 9.5px; padding: 1px 6px; border-radius: 8px; font-weight: bold; }
+    .hau-online-uname { font-family: Consolas, 'Courier New', monospace; font-weight: bold; font-size: 12.5px; color: #1e3a8a; }
+    .hau-online-fname { font-weight: bold; font-size: 12.5px; color: #0f172a; }
+    .hau-online-sub { font-size: 10.5px; color: #475569; margin-top: 1px; }
+    .hau-online-mfoot {
+        padding: 9px 16px; background: #f8fafc; border-top: 1px solid #e2e8f0;
+        display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11px; color: #475569;
+    }
+</style>
+
+<div id="hauOnlineOverlay" class="no-print" onclick="if(event.target===this) closeOnlineUsersModal();">
+    <div class="hau-online-modal" role="dialog" aria-modal="true" aria-label="Currently Logged-In Users">
+        <div class="hau-online-mhead">
+            <div>
+                <h3><span class="hau-online-dot" style="background:#4ade80;"></span> Currently Logged-In Users (Live Monitor)</h3>
+                <div style="font-size:11px; color:#d1fae5; margin-top:2px;">Super Admin real-time view of active ERP Staff &amp; Student Portal sessions with Username &amp; Full Name</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <label style="font-size:11px; display:inline-flex; align-items:center; gap:4px; cursor:pointer; background:rgba(255,255,255,0.14); padding:3px 9px; border-radius:12px;">
+                    <input type="checkbox" id="chkOnlineAutoRefresh" checked> Auto-refresh (15s)
+                </label>
+                <button type="button" class="button-common" style="background:rgba(255,255,255,0.18); border-color:rgba(255,255,255,0.45); padding:3px 10px; font-size:11px;" onclick="refreshOnlineUsersModal(false)">
+                    <i class="fas fa-sync-alt"></i> Refresh
+                </button>
+                <a href="{{ url_for('umm.user_wise_log', tab='sessions') }}" class="button-common" style="background:#0ea5e9; border-color:#0284c7; padding:3px 10px; font-size:11px; text-decoration:none !important; color:#fff !important;">
+                    Full Session Log &rarr;
+                </a>
+                <button type="button" onclick="closeOnlineUsersModal()" style="background:none; border:none; color:#fff; font-size:21px; line-height:1; cursor:pointer;" aria-label="Close">&times;</button>
+            </div>
+        </div>
+
+        <div class="hau-online-kpi-bar">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <span class="hau-online-stat"><span style="color:#16a34a;">&#9679;</span> Active Now (30m): <b id="ouStatActive">0</b></span>
+                <span class="hau-online-stat"><span style="color:#d97706;">&#9679;</span> Open / Idle: <b id="ouStatIdle">0</b></span>
+                <span class="hau-online-stat"><i class="fas fa-users" style="color:#1d4ed8;"></i> Total ERP Online: <b id="ouStatTotal">0</b></span>
+                <span class="hau-online-stat"><i class="fas fa-user-graduate" style="color:#7c3aed;"></i> Students Online: <b id="ouStatStudents">0</b></span>
+            </div>
+            <div id="ouStaleWrap" style="display:none; align-items:center; gap:6px;">
+                <span id="ouStaleTxt" style="font-size:11px; color:#92400e; font-weight:bold;"></span>
+                <button type="button" class="button-common" style="background:#d97706; border-color:#b45309; padding:3px 10px; font-size:10.5px;" onclick="clearStaleOnlineSessions()">
+                    <i class="fas fa-broom"></i> Clear Stale Flags
+                </button>
+            </div>
+        </div>
+
+        <div class="hau-online-controls">
+            <div class="hau-online-tabs" id="ouFilterTabs">
+                <button type="button" class="hau-online-tab active" data-ou-tab="all" onclick="setOnlineUsersTab('all')">All ERP Users</button>
+                <button type="button" class="hau-online-tab" data-ou-tab="active" onclick="setOnlineUsersTab('active')">Active Now</button>
+                <button type="button" class="hau-online-tab" data-ou-tab="idle" onclick="setOnlineUsersTab('idle')">Open / Idle</button>
+                <button type="button" class="hau-online-tab" data-ou-tab="students" onclick="setOnlineUsersTab('students')">Student Portal</button>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <select id="ouHoursSel" class="dropdown" style="height:28px; padding:2px 8px; font-size:11.5px; width:130px;" onchange="refreshOnlineUsersModal(false)">
+                    <option value="1">Last 1 hour</option>
+                    <option value="8" selected>Last 8 hours</option>
+                    <option value="24">Last 24 hours</option>
+                    <option value="72">Last 72 hours</option>
+                </select>
+                <input type="text" id="ouSearchInp" class="textbox" style="height:28px; width:240px; font-size:11.5px;" placeholder="Search username, full name, dept, IP..." oninput="renderOnlineUsersTable()">
+            </div>
+        </div>
+
+        <div id="hauOnlineBody" class="hau-online-mbody"></div>
+
+        <div class="hau-online-mfoot">
+            <span id="ouUpdatedTxt">Loading currently logged-in users...</span>
+            <button type="button" class="button-common" onclick="closeOnlineUsersModal()">Close</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var _ouData = null;
+    var _ouTab = 'all';
+    var _ouTimer = null;
+
+    function _getCsrf() {
+        var m = document.querySelector('meta[name="csrf-token"]');
+        return m ? m.getAttribute('content') : '';
+    }
+
+    function _updateOnlineBadges(summary) {
+        if (!summary) return;
+        var tot = Number(summary.total_online || 0);
+        var b1 = document.getElementById('hdrOnlineUsersBadge');
+        var b2 = document.getElementById('barOnlineUsersCnt');
+        var b3 = document.getElementById('dashOnlineUsersCnt');
+        if (b1) b1.textContent = String(tot);
+        if (b2) b2.textContent = String(tot);
+        if (b3) b3.textContent = String(tot);
+    }
+
+    function _mkEl(tag, cls, txt) {
+        var el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (txt !== undefined && txt !== null) el.textContent = String(txt);
+        return el;
+    }
+
+    window.setOnlineUsersTab = function(tab) {
+        _ouTab = tab || 'all';
+        document.querySelectorAll('#ouFilterTabs .hau-online-tab').forEach(function(b) {
+            b.classList.toggle('active', b.getAttribute('data-ou-tab') === _ouTab);
+        });
+        window.renderOnlineUsersTable();
+    };
+
+    window.renderOnlineUsersTable = function() {
+        var body = document.getElementById('hauOnlineBody');
+        if (!body || !_ouData) return;
+        var s = _ouData.summary || {};
+        document.getElementById('ouStatActive').textContent = String(s.active_now || 0);
+        document.getElementById('ouStatIdle').textContent = String(s.idle_open || 0);
+        document.getElementById('ouStatTotal').textContent = String(s.total_online || 0);
+        document.getElementById('ouStatStudents').textContent = String(s.students_online || 0);
+        _updateOnlineBadges(s);
+
+        var staleWrap = document.getElementById('ouStaleWrap');
+        var staleTxt = document.getElementById('ouStaleTxt');
+        if (staleWrap && staleTxt) {
+            if (Number(s.stale_legacy_count || 0) > 0) {
+                staleWrap.style.display = 'inline-flex';
+                staleTxt.textContent = Number(s.stale_legacy_count).toLocaleString() + ' stale >' + (s.window_hours || 8) + 'h flag(s) in DB';
+            } else {
+                staleWrap.style.display = 'none';
+            }
+        }
+
+        // Update tab counts
+        var usersAll = _ouData.users || [];
+        var stuAll = _ouData.students || [];
+        var tabs = document.querySelectorAll('#ouFilterTabs .hau-online-tab');
+        tabs.forEach(function(b) {
+            var k = b.getAttribute('data-ou-tab');
+            if (k === 'all') b.textContent = 'All ERP Users (' + usersAll.length + ')';
+            else if (k === 'active') b.textContent = 'Active Now (' + (s.active_now || 0) + ')';
+            else if (k === 'idle') b.textContent = 'Open / Idle (' + (s.idle_open || 0) + ')';
+            else if (k === 'students') b.textContent = 'Student Portal (' + stuAll.length + ')';
+        });
+
+        var q = String((document.getElementById('ouSearchInp') || {}).value || '').trim().toLowerCase();
+        body.textContent = '';
+
+        if (_ouTab === 'students') {
+            var srows = !q ? stuAll : stuAll.filter(function(r) {
+                return [r.username, r.full_name, r.ip_address, r.current_page].join(' ').toLowerCase().indexOf(q) !== -1;
+            });
+            if (!srows.length) {
+                var emp = _mkEl('div', '', q ? 'No logged-in students match your search.' : 'No students are currently logged in within the selected time window.');
+                emp.style.cssText = 'text-align:center; padding:32px; color:#475569; font-size:12.5px;';
+                body.appendChild(emp);
+                return;
+            }
+            var stbl = _mkEl('table', 'hau-online-tbl');
+            var sthead = _mkEl('thead');
+            var shtr = _mkEl('tr');
+            ['#', 'Status', 'Enrollment / Username', 'Student Full Name', 'Login Time', 'Last Activity & Page', 'IP & Browser', 'Action'].forEach(function(h) {
+                shtr.appendChild(_mkEl('th', '', h));
+            });
+            sthead.appendChild(shtr);
+            stbl.appendChild(sthead);
+            var stbody = _mkEl('tbody');
+            srows.forEach(function(r, idx) {
+                var tr = _mkEl('tr');
+                var td0 = _mkEl('td', '', String(idx + 1)); td0.style.textAlign = 'center';
+                var td1 = _mkEl('td');
+                td1.appendChild(_mkEl('span', 'hau-st-pill ' + (r.status === 'active' ? 'hau-st-active' : 'hau-st-idle'), r.status === 'active' ? '\u25CF Active Now' : '\u25CF Open / Idle'));
+                var td2 = _mkEl('td');
+                td2.appendChild(_mkEl('div', 'hau-online-uname', r.username));
+                var td3 = _mkEl('td');
+                td3.appendChild(_mkEl('div', 'hau-online-fname', r.full_name));
+                var td4 = _mkEl('td', '', r.login_time || '-');
+                var td5 = _mkEl('td');
+                td5.appendChild(_mkEl('div', '', r.last_seen_label || '-'));
+                td5.appendChild(_mkEl('div', 'hau-online-sub', r.current_page || '/student/dashboard'));
+                var td6 = _mkEl('td');
+                td6.appendChild(_mkEl('div', '', r.ip_address || '-'));
+                td6.appendChild(_mkEl('div', 'hau-online-sub', r.browser || '-'));
+                var td7 = _mkEl('td'); td7.style.textAlign = 'center';
+                var fbtn = _mkEl('button', 'button-common', 'Force Logout');
+                fbtn.type = 'button';
+                fbtn.style.cssText = 'background:#c9302c; border-color:#a5221e; padding:3px 9px; font-size:10.5px;';
+                fbtn.onclick = function() { window.forceLogoutOnlineUser({ kind: 'student', student_id: r.student_id, label: r.username + ' (' + r.full_name + ')' }); };
+                td7.appendChild(fbtn);
+                tr.append(td0, td1, td2, td3, td4, td5, td6, td7);
+                stbody.appendChild(tr);
+            });
+            stbl.appendChild(stbody);
+            body.appendChild(stbl);
+            return;
+        }
+
+        var rows = usersAll.filter(function(u) {
+            if (_ouTab === 'active' && u.status !== 'active') return false;
+            if (_ouTab === 'idle' && u.status === 'active') return false;
+            if (!q) return true;
+            var hay = [u.loginname, u.full_name, u.empcode, u.designation, u.department, u.rolename, u.location_name, u.ip_address, u.current_page].join(' ').toLowerCase();
+            return hay.indexOf(q) !== -1;
+        });
+
+        if (!rows.length) {
+            var empty = _mkEl('div', '', q ? 'No logged-in users match your search filter.' : 'No logged-in users in this category.');
+            empty.style.cssText = 'text-align:center; padding:32px; color:#475569; font-size:12.5px;';
+            body.appendChild(empty);
+            return;
+        }
+
+        var tbl = _mkEl('table', 'hau-online-tbl');
+        var thead = _mkEl('thead');
+        var htr = _mkEl('tr');
+        ['#', 'Status', 'Username', 'Full Name & Department', 'Role & Campus', 'Login Time', 'Last Activity / Page', 'IP & Browser', 'Actions'].forEach(function(h, idx) {
+            var th = _mkEl('th', '', h);
+            if (idx === 0 || idx === 8) th.style.textAlign = 'center';
+            htr.appendChild(th);
+        });
+        thead.appendChild(htr);
+        tbl.appendChild(thead);
+
+        var tbody = _mkEl('tbody');
+        rows.forEach(function(u, idx) {
+            var tr = _mkEl('tr');
+
+            var td0 = _mkEl('td', '', String(idx + 1));
+            td0.style.textAlign = 'center';
+
+            var td1 = _mkEl('td');
+            td1.appendChild(_mkEl('span', 'hau-st-pill ' + (u.status === 'active' ? 'hau-st-active' : 'hau-st-idle'), u.status === 'active' ? '\u25CF Active Now' : '\u25CF Open / Idle'));
+
+            var td2 = _mkEl('td');
+            var unDiv = _mkEl('div', 'hau-online-uname', u.loginname || u.user_id);
+            if (u.is_current_session) {
+                unDiv.appendChild(_mkEl('span', 'hau-st-you', 'YOU'));
+            }
+            td2.appendChild(unDiv);
+            if (u.empcode && u.empcode.toLowerCase() !== String(u.loginname || '').toLowerCase()) {
+                td2.appendChild(_mkEl('div', 'hau-online-sub', 'Emp: ' + u.empcode));
+            }
+
+            var td3 = _mkEl('td');
+            td3.appendChild(_mkEl('div', 'hau-online-fname', u.full_name || '-'));
+            var subParts = [];
+            if (u.designation) subParts.push(u.designation);
+            if (u.department) subParts.push(u.department);
+            if (subParts.length) {
+                td3.appendChild(_mkEl('div', 'hau-online-sub', subParts.join(' \u00B7 ')));
+            }
+
+            var td4 = _mkEl('td');
+            td4.appendChild(_mkEl('div', '', u.rolename || '-'));
+            td4.appendChild(_mkEl('div', 'hau-online-sub', u.location_name || '-'));
+
+            var td5 = _mkEl('td');
+            td5.style.whiteSpace = 'nowrap';
+            td5.appendChild(_mkEl('div', '', u.login_time || '-'));
+            td5.appendChild(_mkEl('div', 'hau-online-sub', 'Logged in: ' + (u.duration_label || '-')));
+
+            var td6 = _mkEl('td');
+            var lsEl = _mkEl('div', '', u.last_seen_label || '-');
+            lsEl.style.fontWeight = u.status === 'active' ? 'bold' : 'normal';
+            lsEl.style.color = u.status === 'active' ? '#166534' : '#64748b';
+            td6.appendChild(lsEl);
+            var pgEl = _mkEl('div', 'hau-online-sub', u.current_page || '/');
+            pgEl.style.maxWidth = '210px';
+            pgEl.style.wordBreak = 'break-all';
+            td6.appendChild(pgEl);
+
+            var td7 = _mkEl('td');
+            td7.style.whiteSpace = 'nowrap';
+            td7.appendChild(_mkEl('div', '', u.ip_address || '-'));
+            td7.appendChild(_mkEl('div', 'hau-online-sub', u.browser || '-'));
+
+            var td8 = _mkEl('td');
+            td8.style.cssText = 'text-align:center; white-space:nowrap;';
+            var trk = _mkEl('a', '', 'Track');
+            var trkPath = '/umm/user_track/' + encodeURIComponent(u.user_id);
+            trk.href = window.hauUrl ? window.hauUrl(trkPath) : trkPath;
+            trk.style.cssText = 'color:#1d4ed8; font-weight:bold; text-decoration:underline; font-size:11px; margin-right:8px;';
+            td8.appendChild(trk);
+
+            if (!u.is_current_session) {
+                var btn = _mkEl('button', 'button-common', 'Logout');
+                btn.type = 'button';
+                btn.title = 'Force logout this session immediately';
+                btn.style.cssText = 'background:#dc2626; border-color:#b91c1c; padding:2px 8px; font-size:10.5px;';
+                btn.onclick = function() {
+                    window.forceLogoutOnlineUser({
+                        kind: 'staff',
+                        session_pk: u.session_pk,
+                        user_id: u.user_id,
+                        label: (u.loginname || u.user_id) + ' — ' + (u.full_name || '')
+                    });
+                };
+                td8.appendChild(btn);
+            }
+
+            tr.append(td0, td1, td2, td3, td4, td5, td6, td7, td8);
+            tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        body.appendChild(tbl);
+    };
+
+    window.refreshOnlineUsersModal = function(isAutoPoll) {
+        var hrs = (document.getElementById('ouHoursSel') || {}).value || '8';
+        var body = document.getElementById('hauOnlineBody');
+        var upd = document.getElementById('ouUpdatedTxt');
+        if (!_ouData && body && !isAutoPoll) {
+            body.innerHTML = '<div style="text-align:center; padding:34px; color:#166534;"><i class="fas fa-spinner fa-spin" style="font-size:22px;"></i><div style="margin-top:8px; font-weight:bold;">Loading currently logged-in users...</div></div>';
+        }
+        var headers = { 'X-Silent-Fetch': '1' };
+        if (isAutoPoll) headers['X-Silent-Poll'] = '1';
+        fetch('/api/admin/online_users?hours=' + encodeURIComponent(hrs), {
+            credentials: 'same-origin',
+            headers: headers
+        })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(d) {
+            if (!d) return;
+            _ouData = d;
+            window.renderOnlineUsersTable();
+            if (upd && d.summary) {
+                upd.textContent = 'Last refreshed: ' + (d.summary.generated_at || '') + ' \u00B7 Showing live sessions within last ' + (d.summary.window_hours || 8) + ' hour(s).';
+            }
+        })
+        .catch(function() {
+            if (upd) upd.textContent = 'Unable to refresh online users. Click Refresh to retry.';
+        });
+    };
+
+    window.forceLogoutOnlineUser = function(opts) {
+        if (!opts || !confirm('Force logout ' + (opts.label || 'this user') + ' immediately?')) return;
+        fetch('/api/admin/force_logout', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': _getCsrf(),
+                'X-Silent-Fetch': '1'
+            },
+            body: JSON.stringify(opts)
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+            if (res && res.message && typeof window.showToast === 'function') {
+                window.showToast(res.message, res.ok ? 'success' : 'warning');
+            }
+            window.refreshOnlineUsersModal(false);
+        })
+        .catch(function() { alert('Error terminating session.'); });
+    };
+
+    window.clearStaleOnlineSessions = function() {
+        var hrs = (document.getElementById('ouHoursSel') || {}).value || '8';
+        if (!confirm('Clear all stale/abandoned active flags older than ' + hrs + ' hour(s) in Common_UserLoginTrack? Active users will NOT be affected.')) return;
+        fetch('/api/admin/clear_stale_sessions', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': _getCsrf(),
+                'X-Silent-Fetch': '1'
+            },
+            body: JSON.stringify({ hours: Number(hrs) })
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+            if (res && res.message && typeof window.showToast === 'function') {
+                window.showToast(res.message, 'success');
+            }
+            window.refreshOnlineUsersModal(false);
+        })
+        .catch(function() { alert('Error clearing stale sessions.'); });
+    };
+
+    function _startAutoTimer() {
+        _stopAutoTimer();
+        _ouTimer = setInterval(function() {
+            var ov = document.getElementById('hauOnlineOverlay');
+            var chk = document.getElementById('chkOnlineAutoRefresh');
+            if (ov && ov.classList.contains('open') && chk && chk.checked) {
+                window.refreshOnlineUsersModal(true);
+            }
+        }, 15000);
+    }
+
+    function _stopAutoTimer() {
+        if (_ouTimer) { clearInterval(_ouTimer); _ouTimer = null; }
+    }
+
+    window.openOnlineUsersModal = function(forceRefresh) {
+        var ov = document.getElementById('hauOnlineOverlay');
+        if (!ov) return;
+        ov.classList.add('open');
+        if (forceRefresh || !_ouData) window.refreshOnlineUsersModal(false);
+        else window.renderOnlineUsersTable();
+        _startAutoTimer();
+    };
+
+    window.closeOnlineUsersModal = function() {
+        var ov = document.getElementById('hauOnlineOverlay');
+        if (ov) ov.classList.remove('open');
+        _stopAutoTimer();
+    };
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') window.closeOnlineUsersModal();
     });
 })();
 </script>

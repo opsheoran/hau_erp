@@ -1,0 +1,147 @@
+{# Shared top navigation bar for Smart Academic Desk (Optional Quick Mode) #}
+<style>
+    .sd-wrap { padding: 14px 18px 28px; }
+    .sd-topbar {
+        background: linear-gradient(135deg, #1e4620 0%, #2d5a27 65%, #1f4d3a 100%);
+        color: #fff; border-radius: 8px; padding: 12px 18px; margin-bottom: 14px;
+        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+        box-shadow: 0 4px 14px rgba(30, 70, 32, 0.18);
+    }
+    .sd-topbar h2 { margin: 0; font-size: 16px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 8px; }
+    .sd-topbar-sub { font-size: 11px; color: #dcfce7; margin-top: 2px; }
+    .sd-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; border-bottom: 2px solid #2d5a27; padding-bottom: 8px; }
+    .sd-tab {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 6px;
+        font-size: 12px; font-weight: 600; text-decoration: none !important;
+        background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; transition: all 0.15s ease;
+    }
+    .sd-tab:hover { background: #e2e8f0; color: #0f172a; }
+    .sd-tab.active { background: #2d5a27; color: #fff !important; border-color: #1e4620; box-shadow: 0 2px 6px rgba(45,90,39,0.25); }
+    .sd-badge { background: #dc2626; color: #fff; font-size: 10px; padding: 1px 6px; border-radius: 10px; font-weight: 700; }
+    .sd-card {
+        background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px;
+        margin-bottom: 14px; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .sd-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .sd-kpi {
+        background: #fff; border: 1px solid #cbd5e1; border-left: 4px solid #2d5a27;
+        border-radius: 6px; padding: 10px 14px;
+    }
+    .sd-kpi-val { font-size: 20px; font-weight: 700; color: #0f172a; line-height: 1.2; }
+    .sd-kpi-lbl { font-size: 11px; color: #475569; margin-top: 2px; font-weight: 600; }
+    .sd-pill {
+        display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10.5px;
+        font-weight: 600; background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe;
+        margin: 1px 2px; white-space: nowrap;
+    }
+    .sd-pill-green { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .sd-pill-amber { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .sd-pill-red { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .sd-pill-purple { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
+    .sd-pill-slate { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+    .sd-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+    .sd-fchip {
+        padding: 4px 10px; border-radius: 14px; border: 1px solid #cbd5e1; background: #fff;
+        font-size: 11px; font-weight: 600; color: #334155; cursor: pointer; transition: all 0.12s;
+    }
+    .sd-fchip:hover { border-color: #2d5a27; color: #1e4620; }
+    .sd-fchip.active { background: #2d5a27; color: #fff; border-color: #1e4620; }
+    .sd-btn {
+        display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 6px;
+        font-size: 11.5px; font-weight: 600; border: 1px solid transparent; cursor: pointer;
+        text-decoration: none !important; transition: opacity 0.15s;
+    }
+    .sd-btn:hover { opacity: 0.92; }
+    .sd-btn-green { background: #2d5a27; color: #fff !important; border-color: #1e4620; }
+    .sd-btn-blue { background: #1d4ed8; color: #fff !important; border-color: #1e40af; }
+    .sd-btn-teal { background: #0f766e; color: #fff !important; border-color: #115e59; }
+    .sd-btn-amber { background: #d97706; color: #fff !important; border-color: #b45309; }
+    .sd-btn-red { background: #dc2626; color: #fff !important; border-color: #b91c1c; }
+    .sd-btn-outline { background: #fff; color: #1e293b !important; border-color: #94a3b8; }
+</style>
+
+<div class="sd-topbar no-print">
+    <div>
+        <h2>
+            <i class="fas fa-bolt" style="color:#fde047;"></i>
+            <span>Smart Academic Desk</span>
+            <span style="background:rgba(255,255,255,0.18); font-size:10px; padding:2px 8px; border-radius:10px; font-weight:600;">Quick Mode</span>
+        </h2>
+        <div class="sd-topbar-sub">
+            {{ desk_profile.emp_name or session.get('user_name', '') }}
+            {% if desk_profile.dept_names %} &middot; {{ desk_profile.dept_names|join(', ') }}{% endif %}
+            &middot; Optional shortcut &mdash; all classic ERP menus remain untouched.
+        </div>
+    </div>
+    <div>
+        <a href="{{ url_for('main.index') }}" class="sd-btn" style="background:rgba(255,255,255,0.16); color:#fff !important; border-color:rgba(255,255,255,0.35);">
+            <i class="fas fa-arrow-left"></i> Back to Classic Modules
+        </a>
+    </div>
+</div>
+
+<div class="sd-tabs no-print">
+    {% if desk_profile.can_my_courses %}
+    <a href="{{ url_for('smart_desk.teacher_courses') }}" class="sd-tab {% if active_tab == 'teacher' %}active{% endif %}">
+        <i class="fas fa-chalkboard-teacher"></i> My Courses
+    </a>
+    {% endif %}
+    {% if desk_profile.can_teacher_approvals %}
+    <a href="{{ url_for('smart_desk.teacher_approvals') }}" class="sd-tab {% if active_tab == 'teacher_approvals' %}active{% endif %}">
+        <i class="fas fa-user-check"></i> Teacher Approvals
+    </a>
+    {% endif %}
+    {% if desk_profile.can_quick_offer %}
+    <a href="{{ url_for('smart_desk.hod_course_offer') }}" class="sd-tab {% if active_tab == 'hod_offer' %}active{% endif %}">
+        <i class="fas fa-layer-group"></i> Quick Offer
+    </a>
+    {% endif %}
+    {% if desk_profile.can_multi_assign %}
+    <a href="{{ url_for('smart_desk.hod_teacher_assign') }}" class="sd-tab {% if active_tab == 'hod_assign' %}active{% endif %}">
+        <i class="fas fa-users-cog"></i> Multi-Group Assign
+    </a>
+    {% endif %}
+    {% if desk_profile.can_hod_cockpit %}
+    <a href="{{ url_for('smart_desk.hod_cockpit') }}" class="sd-tab {% if active_tab == 'hod_cockpit' %}active{% endif %}">
+        <i class="fas fa-tachometer-alt"></i> Progress Cockpit
+    </a>
+    {% endif %}
+    {% if desk_profile.can_hod_clone %}
+    <a href="{{ url_for('smart_desk.hod_clone_session') }}" class="sd-tab {% if active_tab == 'hod_clone' %}active{% endif %}">
+        <i class="fas fa-clone"></i> Clone Prev. Session
+    </a>
+    {% endif %}
+    {% if desk_profile.can_marks_approve %}
+    <a href="{{ url_for('smart_desk.batch_marks_approval') }}" class="sd-tab {% if active_tab == 'marks_approval' %}active{% endif %}">
+        <i class="fas fa-check-double"></i> Batch Marks Approval
+    </a>
+    {% endif %}
+    {% if desk_profile.can_pg_advisory %}
+    <a href="{{ url_for('smart_desk.pg_advisory_queue') }}" class="sd-tab {% if active_tab == 'pg_advisory' %}active{% endif %}">
+        <i class="fas fa-user-graduate"></i> PG Advisory &amp; PPW
+    </a>
+    {% endif %}
+    {% if desk_profile.can_pg_course_alloc %}
+    <a href="{{ url_for('academics.course_allocation_pg') }}" class="sd-tab" title="Classic Course Allocation(For PG) — shown strictly per live UM_UserPageRights">
+        <i class="fas fa-book-medical"></i> PG Course Allotment
+    </a>
+    {% endif %}
+    {% if desk_profile.can_hod_req_course_alloc %}
+    <a href="{{ url_for('course_allocation.course_allocation_hod_request') }}" class="sd-tab" title="Classic Course Allocation(HOD on Request) — shown strictly per live UM_UserPageRights">
+        <i class="fas fa-user-plus"></i> HOD Course Request
+    </a>
+    {% endif %}
+    {% if desk_profile.can_manage_deadlines %}
+    <a href="{{ url_for('smart_desk.grade_deadlines_manager') }}" class="sd-tab {% if active_tab == 'grade_deadlines' %}active{% endif %}" title="Set Grade Submission Last Date (Dean PGS for PG/PhD, COE/Registrar for UG/MBA)">
+        <i class="fas fa-calendar-times"></i> Grade Deadlines
+    </a>
+    {% endif %}
+    {% if desk_profile.can_approvals_hub %}
+    <a href="{{ url_for('smart_desk.approvals_hub') }}" class="sd-tab {% if active_tab == 'approvals' %}active{% endif %}">
+        <i class="fas fa-clipboard-check"></i> All Approvals Hub
+        {% if pending_approvals and pending_approvals.total_pending > 0 %}
+        <span class="sd-badge">{{ pending_approvals.total_pending }}</span>
+        {% endif %}
+    </a>
+    {% endif %}
+</div>

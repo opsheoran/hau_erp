@@ -1,7 +1,8 @@
+import calendar
 import math
 import os
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from app.db import DB
 from app.security import date_id_15, next_prefixed_id, safe_date_iso, safe_float, safe_int, safe_str
 
@@ -410,12 +411,16 @@ class HrmsPayrollModel:
                        ISNULL(empname, '') AS empname, ISNULL(fk_controllingid, '') AS fk_controllingid,
                        ISNULL(fk_locid, '') AS fk_locid, ISNULL(fk_ddoid, '') AS fk_ddoid,
                        ISNULL(fk_desgid, '') AS fk_desgid, ISNULL(fk_deptid, '') AS fk_deptid,
+                       ISNULL(fk_sectionid, '') AS fk_sectionid,
                        ISNULL(fk_natureid, '') AS fk_natureid, ISNULL(fk_cityid, '') AS fk_cityid, ISNULL(fk_fundid, '') AS fk_fundid,
                        ISNULL(CAST(fk_SubGroupId AS VARCHAR(20)), '') AS fk_SubGroupId,
                        ISNULL(CAST(fk_anc AS VARCHAR(20)), '') AS fk_anc,
                        ISNULL(fk_cfundid, '') AS fk_cfundid,
                        ISNULL(CAST(fk_cSubGroupId AS VARCHAR(20)), '') AS fk_cSubGroupId,
                        ISNULL(CAST(fk_anc_child AS VARCHAR(20)), '') AS fk_canc,
+                       ISNULL(CAST(fk_saltypeid AS VARCHAR(20)), '') AS fk_saltypeid,
+                       ISNULL(typeofallowance, '') AS typeofallowance,
+                       UPPER(LTRIM(RTRIM(ISNULL(employeeleftstatus, 'N')))) AS employeeleftstatus,
                        ISNULL(stopsalary, 0) AS stopsalary
                 FROM SAL_Employee_Mst WHERE pk_empid = ?
             """, [eid])
@@ -425,19 +430,29 @@ class HrmsPayrollModel:
                        ISNULL(empname, '') AS empname, ISNULL(fk_controllingid, '') AS fk_controllingid,
                        ISNULL(fk_locid, '') AS fk_locid, ISNULL(fk_ddoid, '') AS fk_ddoid,
                        ISNULL(fk_desgid, '') AS fk_desgid, ISNULL(fk_deptid, '') AS fk_deptid,
+                       ISNULL(fk_sectionid, '') AS fk_sectionid,
                        ISNULL(fk_natureid, '') AS fk_natureid, ISNULL(fk_cityid, '') AS fk_cityid, ISNULL(fk_fundid, '') AS fk_fundid,
                        ISNULL(CAST(fk_SubGroupId AS VARCHAR(20)), '') AS fk_SubGroupId,
                        ISNULL(CAST(fk_anc AS VARCHAR(20)), '') AS fk_anc,
                        ISNULL(fk_cfundid, '') AS fk_cfundid,
                        ISNULL(CAST(fk_cSubGroupId AS VARCHAR(20)), '') AS fk_cSubGroupId,
                        ISNULL(CAST(fk_anc_child AS VARCHAR(20)), '') AS fk_canc,
+                       ISNULL(CAST(fk_saltypeid AS VARCHAR(20)), '') AS fk_saltypeid,
+                       ISNULL(typeofallowance, '') AS typeofallowance,
+                       UPPER(LTRIM(RTRIM(ISNULL(employeeleftstatus, 'N')))) AS employeeleftstatus,
                        ISNULL(stopsalary, 0) AS stopsalary
                 FROM SAL_Employee_Mst
                 WHERE empcode = ? OR manualempcode = ?
             """, [c, c])
         if not emp:
             return None
-        # Resolve child scheme group from Acct_HeadCode if fk_cSubGroupId is non-numeric legacy string
+        # Resolve primary & child scheme group from Acct_HeadCode if missing or legacy non-numeric
+        pg_id = emp.get('fk_SubGroupId') or ''
+        if (not pg_id or not pg_id.isdigit()) and emp.get('fk_anc') and str(emp['fk_anc']).isdigit():
+            pg_row = DB.fetch_one("SELECT fk_SchemeGroupId FROM Acct_HeadCode WHERE Pk_ANC = ?", [int(emp['fk_anc'])])
+            if pg_row and pg_row.get('fk_SchemeGroupId'):
+                pg_id = str(pg_row['fk_SchemeGroupId'])
+                emp['fk_SubGroupId'] = pg_id
         cg_id = emp.get('fk_cSubGroupId') or ''
         if (not cg_id or not cg_id.isdigit()) and emp.get('fk_canc') and str(emp['fk_canc']).isdigit():
             cg_row = DB.fetch_one("SELECT fk_SchemeGroupId FROM Acct_HeadCode WHERE Pk_ANC = ?", [int(emp['fk_canc'])])
@@ -449,6 +464,7 @@ class HrmsPayrollModel:
             'ddos': HrmsPayrollModel.get_ddos_by_controlling(emp['fk_controllingid']),
             'locations': HrmsPayrollModel.get_locations_by_office(emp['fk_controllingid'], emp['fk_ddoid']),
             'departments': HrmsPayrollModel.get_depts_by_ddo(emp['fk_ddoid']),
+            'sections': HrmsPayrollModel.get_sections_by_dept(emp['fk_deptid']),
             'scheme_groups': HrmsPayrollModel.get_scheme_groups_by_fund(emp['fk_fundid']),
             'scheme_codes': HrmsPayrollModel.get_scheme_codes(emp['fk_fundid'], emp['fk_SubGroupId']),
             'scheme_groups2': HrmsPayrollModel.get_scheme_groups_by_fund(emp['fk_cfundid']),
@@ -5269,8 +5285,12 @@ class HrmsPayrollModel:
     @staticmethod
     def get_auto_salary_buckets(filters, schemewise=False):
         """
-        Exact live SAL_SalaryProcess_Auto.aspx 3-bucket query:
-        Returns (not_processed, processed, locked, month, year)
+        Exact live SAL_SalaryProcess_Auto.aspx & SAL_SalaryProcess_Auto_SchemeWise.aspx 3-bucket query:
+        Returns (not_processed, processed, locked, month, year).
+        When schemewise=True, expands every active two-scheme employee into BOTH scheme slots
+        (Slot 1 = E.fk_anc / E.fk_fundid, Slot 2 = E.fk_anc_child / E.fk_cfundid) and matches
+        SAL_Salary_Master per (fk_empid, month, year, salaryno, fk_anc) so both schemes can be
+        viewed, filtered, processed, and unprocessed independently.
         """
         now = datetime.now()
         month = safe_int(filters.get('month'), now.month, 1, 12)
@@ -5278,88 +5298,258 @@ class HrmsPayrollModel:
         salary_no = 1 if schemewise else safe_int(filters.get('salary_no'), 1, 1, 5)
         salary_type = 'S' if (filters.get('salary_type') or 'R').upper() == 'S' else 'R'
 
-        sql = """
-            SELECT E.pk_empid, E.empcode, ISNULL(E.manualempcode, '') AS manualempcode, E.empname,
-                   ISNULL(L.locname, '') AS location_name,
-                   ISNULL(DP.description, '') AS department,
-                   ISNULL(D.designation, '') AS designation,
-                   ISNULL(ST.saltype, 'Seventh Pay Scale') AS salary_scale_type,
-                   ISNULL(E.stopsalary, 0) AS emp_stopsalary,
-                   ISNULL(E.employeeleftstatus, 'N') AS left_status,
-                   S.pk_salid, S.salcode,
-                   ISNULL(S.basic, ISNULL(E.curbasic, 0)) AS basic,
-                   ISNULL(S.EarnGross, 0) AS gross,
-                   ISNULL(S.TotalDeductions, 0) AS deductions,
-                   ISNULL(S.NetPay, 0) AS net_pay,
-                   ISNULL(S.locked, 0) AS locked,
-                   ISNULL(S.stopsalary, 'N') AS sal_stopsalary,
-                   ISNULL(S.salaryno, 1) AS salaryno,
-                   ISNULL(S.billno, '') AS billno,
-                   ISNULL(S.fk_billid, '') AS fk_billid
-            FROM SAL_Employee_Mst E
-            LEFT JOIN SAL_Salary_Master S
-                   ON S.fk_empid = E.pk_empid
-                  AND S.fk_monthId = ?
-                  AND S.fk_yearId = ?
-                  AND ISNULL(S.salaryno, 1) = ?
-            LEFT JOIN Location_Mst L ON ISNULL(S.fk_locid, E.fk_locid) = L.pk_locid
-            LEFT JOIN Department_Mst DP ON ISNULL(S.fk_deptid, E.fk_deptid) = DP.pk_deptid
-            LEFT JOIN SAL_Designation_Mst D ON ISNULL(S.fk_desgid, E.fk_desgid) = D.pk_desgid
-            LEFT JOIN SAL_SalaryType_Mst ST ON ISNULL(S.fk_saltypeid, E.fk_saltypeid) = ST.pk_saltypeid
-            WHERE (ISNULL(E.employeeleftstatus, 'N') = 'N' OR S.pk_salid IS NOT NULL)
-        """
-        params = [month, year, salary_no]
-
         if schemewise:
-            sql += " AND ISNULL(E.fk_anc_child, 0) > 0"
-        if salary_type == 'S':
-            sql += " AND (ISNULL(E.stopsalary, 0) = 1 OR S.stopsalary = 'Y')"
+            sql = """
+                SELECT * FROM (
+                    -- Slot 1: Primary Scheme (E.fk_anc)
+                    SELECT E.pk_empid, E.empcode, ISNULL(E.manualempcode, '') AS manualempcode, E.empname,
+                           ISNULL(L.locname, '') AS location_name,
+                           ISNULL(DP.description, '') AS department,
+                           ISNULL(D.designation, '') AS designation,
+                           ISNULL(ST.saltype, 'Seventh Pay Scale') AS salary_scale_type,
+                           ISNULL(E.stopsalary, 0) AS emp_stopsalary,
+                           ISNULL(E.employeeleftstatus, 'N') AS left_status,
+                           E.fk_anc AS scheme_anc,
+                           ISNULL(AH.Headcode, '') AS scheme_code,
+                           ISNULL(AH.HeadDescription, '') AS scheme_name,
+                           ISNULL(F.fundtype, '') AS fund_name,
+                           1 AS scheme_slot,
+                           ISNULL(S.fk_controllingid, E.fk_controllingid) AS eff_ctrl_id,
+                           ISNULL(S.fk_locid, E.fk_locid) AS eff_loc_id,
+                           ISNULL(S.fk_ddoid, E.fk_ddoid) AS eff_ddo_id,
+                           ISNULL(S.fk_desgid, E.fk_desgid) AS eff_desig_id,
+                           ISNULL(S.fk_deptid, E.fk_deptid) AS eff_dept_id,
+                           ISNULL(S.fk_natureid, E.fk_natureid) AS eff_nature_id,
+                           ISNULL(S.fk_fundid, E.fk_fundid) AS eff_fund_id,
+                           E.fk_SubGroupId AS eff_group_id,
+                           AH.fk_SchemeGroupId AS acct_group_id,
+                           S.pk_salid, S.salcode,
+                           ISNULL(S.basic, ISNULL(E.curbasic, 0)) AS basic,
+                           ISNULL(S.EarnGross, 0) AS gross,
+                           ISNULL(S.TotalDeductions, 0) AS deductions,
+                           ISNULL(S.NetPay, 0) AS net_pay,
+                           ISNULL(S.locked, 0) AS locked,
+                           ISNULL(S.stopsalary, 'N') AS sal_stopsalary,
+                           ISNULL(S.salaryno, 1) AS salaryno,
+                           ISNULL(S.billno, '') AS billno,
+                           ISNULL(S.fk_billid, '') AS fk_billid
+                    FROM SAL_Employee_Mst E
+                    LEFT JOIN SAL_Salary_Master S
+                           ON S.fk_empid = E.pk_empid
+                          AND S.fk_monthId = ?
+                          AND S.fk_yearId = ?
+                          AND ISNULL(S.salaryno, 1) = ?
+                          AND S.fk_anc = E.fk_anc
+                    LEFT JOIN Acct_HeadCode AH ON AH.pk_anc = E.fk_anc
+                    LEFT JOIN fundtype_master F ON F.pk_fundid = ISNULL(S.fk_fundid, E.fk_fundid)
+                    LEFT JOIN Location_Mst L ON ISNULL(S.fk_locid, E.fk_locid) = L.pk_locid
+                    LEFT JOIN Department_Mst DP ON ISNULL(S.fk_deptid, E.fk_deptid) = DP.pk_deptid
+                    LEFT JOIN SAL_Designation_Mst D ON ISNULL(S.fk_desgid, E.fk_desgid) = D.pk_desgid
+                    LEFT JOIN SAL_SalaryType_Mst ST ON ISNULL(S.fk_saltypeid, E.fk_saltypeid) = ST.pk_saltypeid
+                    WHERE (ISNULL(E.employeeleftstatus, 'N') = 'N' OR S.pk_salid IS NOT NULL)
+                      AND ISNULL(E.fk_anc, 0) > 0
+                      AND ISNULL(E.fk_anc_child, 0) > 0
+                      AND (
+                          S.pk_salid IS NOT NULL
+                          OR EXISTS (SELECT 1 FROM SAL_EmployeeHead_Details SH WHERE SH.fk_empid = E.pk_empid AND SH.fk_anc = E.fk_anc)
+                      )
+
+                    UNION ALL
+
+                    -- Slot 2: Secondary / Child Scheme (E.fk_anc_child)
+                    SELECT E.pk_empid, E.empcode, ISNULL(E.manualempcode, '') AS manualempcode, E.empname,
+                           ISNULL(L.locname, '') AS location_name,
+                           ISNULL(DP.description, '') AS department,
+                           ISNULL(D.designation, '') AS designation,
+                           ISNULL(ST.saltype, 'Seventh Pay Scale') AS salary_scale_type,
+                           ISNULL(E.stopsalary, 0) AS emp_stopsalary,
+                           ISNULL(E.employeeleftstatus, 'N') AS left_status,
+                           E.fk_anc_child AS scheme_anc,
+                           ISNULL(AH2.Headcode, '') AS scheme_code,
+                           ISNULL(AH2.HeadDescription, '') AS scheme_name,
+                           ISNULL(F2.fundtype, '') AS fund_name,
+                           2 AS scheme_slot,
+                           ISNULL(S.fk_controllingid, E.fk_controllingid) AS eff_ctrl_id,
+                           ISNULL(S.fk_locid, E.fk_locid) AS eff_loc_id,
+                           ISNULL(S.fk_ddoid, E.fk_ddoid) AS eff_ddo_id,
+                           ISNULL(S.fk_desgid, E.fk_desgid) AS eff_desig_id,
+                           ISNULL(S.fk_deptid, E.fk_deptid) AS eff_dept_id,
+                           ISNULL(S.fk_natureid, E.fk_natureid) AS eff_nature_id,
+                           COALESCE(S.fk_fundid, E.fk_cfundid, AH2.fk_fundid) AS eff_fund_id,
+                           E.fk_cSubGroupId AS eff_group_id,
+                           AH2.fk_SchemeGroupId AS acct_group_id,
+                           S.pk_salid, S.salcode,
+                           ISNULL(S.basic, ISNULL(E.curbasic, 0)) AS basic,
+                           ISNULL(S.EarnGross, 0) AS gross,
+                           ISNULL(S.TotalDeductions, 0) AS deductions,
+                           ISNULL(S.NetPay, 0) AS net_pay,
+                           ISNULL(S.locked, 0) AS locked,
+                           ISNULL(S.stopsalary, 'N') AS sal_stopsalary,
+                           ISNULL(S.salaryno, 1) AS salaryno,
+                           ISNULL(S.billno, '') AS billno,
+                           ISNULL(S.fk_billid, '') AS fk_billid
+                    FROM SAL_Employee_Mst E
+                    LEFT JOIN SAL_Salary_Master S
+                           ON S.fk_empid = E.pk_empid
+                          AND S.fk_monthId = ?
+                          AND S.fk_yearId = ?
+                          AND ISNULL(S.salaryno, 1) = ?
+                          AND S.fk_anc = E.fk_anc_child
+                    LEFT JOIN Acct_HeadCode AH2 ON AH2.pk_anc = E.fk_anc_child
+                    LEFT JOIN fundtype_master F2 ON F2.pk_fundid = COALESCE(S.fk_fundid, E.fk_cfundid, AH2.fk_fundid)
+                    LEFT JOIN Location_Mst L ON ISNULL(S.fk_locid, E.fk_locid) = L.pk_locid
+                    LEFT JOIN Department_Mst DP ON ISNULL(S.fk_deptid, E.fk_deptid) = DP.pk_deptid
+                    LEFT JOIN SAL_Designation_Mst D ON ISNULL(S.fk_desgid, E.fk_desgid) = D.pk_desgid
+                    LEFT JOIN SAL_SalaryType_Mst ST ON ISNULL(S.fk_saltypeid, E.fk_saltypeid) = ST.pk_saltypeid
+                    WHERE (ISNULL(E.employeeleftstatus, 'N') = 'N' OR S.pk_salid IS NOT NULL)
+                      AND ISNULL(E.fk_anc_child, 0) > 0
+                      AND E.fk_anc_child <> ISNULL(E.fk_anc, 0)
+                      AND (
+                          S.pk_salid IS NOT NULL
+                          OR EXISTS (SELECT 1 FROM SAL_EmployeeHead_Details SH WHERE SH.fk_empid = E.pk_empid AND SH.fk_anc = E.fk_anc_child)
+                      )
+                ) T
+                WHERE 1=1
+            """
+            params = [month, year, salary_no, month, year, salary_no]
+
+            if salary_type == 'S':
+                sql += " AND (T.emp_stopsalary = 1 OR T.sal_stopsalary = 'Y')"
+            else:
+                sql += " AND (T.emp_stopsalary = 0 OR (T.pk_salid IS NOT NULL AND T.sal_stopsalary <> 'Y'))"
+
+            if filters.get('emp_code'):
+                sql += " AND T.empcode LIKE ?"
+                params.append(f"%{safe_str(filters['emp_code'], 50)}%")
+            if filters.get('manual_emp_code'):
+                sql += " AND T.manualempcode LIKE ?"
+                params.append(f"%{safe_str(filters['manual_emp_code'], 50)}%")
+            if filters.get('emp_name'):
+                sql += " AND T.empname LIKE ?"
+                params.append(f"%{safe_str(filters['emp_name'], 100)}%")
+            if filters.get('controlling_id'):
+                sql += " AND T.eff_ctrl_id = ?"
+                params.append(safe_str(filters['controlling_id'], 25))
+            if filters.get('loc_id'):
+                sql += " AND T.eff_loc_id = ?"
+                params.append(safe_str(filters['loc_id'], 25))
+            eff_ddo = HrmsPayrollModel._resolve_effective_bill_ddo(filters.get('controlling_id'), filters.get('ddo_id'))
+            if eff_ddo:
+                sql += " AND T.eff_ddo_id = ?"
+                params.append(eff_ddo)
+            if filters.get('desig_id'):
+                sql += " AND T.eff_desig_id = ?"
+                params.append(safe_str(filters['desig_id'], 25))
+            if filters.get('dept_id'):
+                sql += " AND T.eff_dept_id = ?"
+                params.append(safe_str(filters['dept_id'], 25))
+            if filters.get('nature_id'):
+                sql += " AND T.eff_nature_id = ?"
+                params.append(safe_str(filters['nature_id'], 25))
+            if filters.get('fund_id'):
+                sql += " AND T.eff_fund_id = ?"
+                params.append(safe_str(filters['fund_id'], 25))
+            if filters.get('scheme_group_id'):
+                sg = safe_int(filters['scheme_group_id'], 0)
+                if sg:
+                    sql += " AND (TRY_CAST(T.eff_group_id AS INT) = ? OR T.acct_group_id = ?)"
+                    params.extend([sg, sg])
+            if filters.get('scheme_code_id'):
+                sc = safe_int(filters['scheme_code_id'], 0)
+                if sc:
+                    sql += " AND T.scheme_anc = ?"
+                    params.append(sc)
+
+            sql += " ORDER BY T.empcode ASC, T.scheme_slot ASC"
         else:
-            sql += " AND (ISNULL(E.stopsalary, 0) = 0 OR (S.pk_salid IS NOT NULL AND ISNULL(S.stopsalary, 'N') <> 'Y'))"
+            sql = """
+                SELECT E.pk_empid, E.empcode, ISNULL(E.manualempcode, '') AS manualempcode, E.empname,
+                       ISNULL(L.locname, '') AS location_name,
+                       ISNULL(DP.description, '') AS department,
+                       ISNULL(D.designation, '') AS designation,
+                       ISNULL(ST.saltype, 'Seventh Pay Scale') AS salary_scale_type,
+                       ISNULL(E.stopsalary, 0) AS emp_stopsalary,
+                       ISNULL(E.employeeleftstatus, 'N') AS left_status,
+                       ISNULL(S.fk_anc, E.fk_anc) AS scheme_anc,
+                       ISNULL(AH.Headcode, '') AS scheme_code,
+                       ISNULL(AH.HeadDescription, '') AS scheme_name,
+                       ISNULL(F.fundtype, '') AS fund_name,
+                       1 AS scheme_slot,
+                       S.pk_salid, S.salcode,
+                       ISNULL(S.basic, ISNULL(E.curbasic, 0)) AS basic,
+                       ISNULL(S.EarnGross, 0) AS gross,
+                       ISNULL(S.TotalDeductions, 0) AS deductions,
+                       ISNULL(S.NetPay, 0) AS net_pay,
+                       ISNULL(S.locked, 0) AS locked,
+                       ISNULL(S.stopsalary, 'N') AS sal_stopsalary,
+                       ISNULL(S.salaryno, 1) AS salaryno,
+                       ISNULL(S.billno, '') AS billno,
+                       ISNULL(S.fk_billid, '') AS fk_billid
+                FROM SAL_Employee_Mst E
+                LEFT JOIN SAL_Salary_Master S
+                       ON S.fk_empid = E.pk_empid
+                      AND S.fk_monthId = ?
+                      AND S.fk_yearId = ?
+                      AND ISNULL(S.salaryno, 1) = ?
+                LEFT JOIN Acct_HeadCode AH ON AH.pk_anc = ISNULL(S.fk_anc, E.fk_anc)
+                LEFT JOIN fundtype_master F ON F.pk_fundid = ISNULL(S.fk_fundid, E.fk_fundid)
+                LEFT JOIN Location_Mst L ON ISNULL(S.fk_locid, E.fk_locid) = L.pk_locid
+                LEFT JOIN Department_Mst DP ON ISNULL(S.fk_deptid, E.fk_deptid) = DP.pk_deptid
+                LEFT JOIN SAL_Designation_Mst D ON ISNULL(S.fk_desgid, E.fk_desgid) = D.pk_desgid
+                LEFT JOIN SAL_SalaryType_Mst ST ON ISNULL(S.fk_saltypeid, E.fk_saltypeid) = ST.pk_saltypeid
+                WHERE (ISNULL(E.employeeleftstatus, 'N') = 'N' OR S.pk_salid IS NOT NULL)
+            """
+            params = [month, year, salary_no]
 
-        if filters.get('emp_code'):
-            sql += " AND E.empcode LIKE ?"
-            params.append(f"%{safe_str(filters['emp_code'], 50)}%")
-        if filters.get('manual_emp_code'):
-            sql += " AND ISNULL(E.manualempcode, '') LIKE ?"
-            params.append(f"%{safe_str(filters['manual_emp_code'], 50)}%")
-        if filters.get('emp_name'):
-            sql += " AND E.empname LIKE ?"
-            params.append(f"%{safe_str(filters['emp_name'], 100)}%")
-        if filters.get('controlling_id'):
-            sql += " AND ISNULL(S.fk_controllingid, E.fk_controllingid) = ?"
-            params.append(safe_str(filters['controlling_id'], 25))
-        if filters.get('loc_id'):
-            sql += " AND ISNULL(S.fk_locid, E.fk_locid) = ?"
-            params.append(safe_str(filters['loc_id'], 25))
-        eff_ddo = HrmsPayrollModel._resolve_effective_bill_ddo(filters.get('controlling_id'), filters.get('ddo_id'))
-        if eff_ddo:
-            sql += " AND ISNULL(S.fk_ddoid, E.fk_ddoid) = ?"
-            params.append(eff_ddo)
-        if filters.get('desig_id'):
-            sql += " AND ISNULL(S.fk_desgid, E.fk_desgid) = ?"
-            params.append(safe_str(filters['desig_id'], 25))
-        if filters.get('dept_id'):
-            sql += " AND ISNULL(S.fk_deptid, E.fk_deptid) = ?"
-            params.append(safe_str(filters['dept_id'], 25))
-        if filters.get('nature_id'):
-            sql += " AND ISNULL(S.fk_natureid, E.fk_natureid) = ?"
-            params.append(safe_str(filters['nature_id'], 25))
-        if filters.get('fund_id'):
-            sql += " AND ISNULL(S.fk_fundid, E.fk_fundid) = ?"
-            params.append(safe_str(filters['fund_id'], 25))
-        if filters.get('scheme_group_id'):
-            sg = safe_int(filters['scheme_group_id'], 0)
-            if sg:
-                sql += " AND (TRY_CAST(E.fk_SubGroupId AS INT) = ? OR EXISTS (SELECT 1 FROM Acct_HeadCode AH WHERE AH.pk_anc = ISNULL(S.fk_anc, E.fk_anc) AND AH.fk_SchemeGroupId = ?))"
-                params.extend([sg, sg])
-        if filters.get('scheme_code_id'):
-            sc = safe_int(filters['scheme_code_id'], 0)
-            if sc:
-                sql += " AND ISNULL(S.fk_anc, E.fk_anc) = ?"
-                params.append(sc)
+            if salary_type == 'S':
+                sql += " AND (ISNULL(E.stopsalary, 0) = 1 OR S.stopsalary = 'Y')"
+            else:
+                sql += " AND (ISNULL(E.stopsalary, 0) = 0 OR (S.pk_salid IS NOT NULL AND ISNULL(S.stopsalary, 'N') <> 'Y'))"
 
-        sql += " ORDER BY E.empcode ASC"
+            if filters.get('emp_code'):
+                sql += " AND E.empcode LIKE ?"
+                params.append(f"%{safe_str(filters['emp_code'], 50)}%")
+            if filters.get('manual_emp_code'):
+                sql += " AND ISNULL(E.manualempcode, '') LIKE ?"
+                params.append(f"%{safe_str(filters['manual_emp_code'], 50)}%")
+            if filters.get('emp_name'):
+                sql += " AND E.empname LIKE ?"
+                params.append(f"%{safe_str(filters['emp_name'], 100)}%")
+            if filters.get('controlling_id'):
+                sql += " AND ISNULL(S.fk_controllingid, E.fk_controllingid) = ?"
+                params.append(safe_str(filters['controlling_id'], 25))
+            if filters.get('loc_id'):
+                sql += " AND ISNULL(S.fk_locid, E.fk_locid) = ?"
+                params.append(safe_str(filters['loc_id'], 25))
+            eff_ddo = HrmsPayrollModel._resolve_effective_bill_ddo(filters.get('controlling_id'), filters.get('ddo_id'))
+            if eff_ddo:
+                sql += " AND ISNULL(S.fk_ddoid, E.fk_ddoid) = ?"
+                params.append(eff_ddo)
+            if filters.get('desig_id'):
+                sql += " AND ISNULL(S.fk_desgid, E.fk_desgid) = ?"
+                params.append(safe_str(filters['desig_id'], 25))
+            if filters.get('dept_id'):
+                sql += " AND ISNULL(S.fk_deptid, E.fk_deptid) = ?"
+                params.append(safe_str(filters['dept_id'], 25))
+            if filters.get('nature_id'):
+                sql += " AND ISNULL(S.fk_natureid, E.fk_natureid) = ?"
+                params.append(safe_str(filters['nature_id'], 25))
+            if filters.get('fund_id'):
+                sql += " AND ISNULL(S.fk_fundid, E.fk_fundid) = ?"
+                params.append(safe_str(filters['fund_id'], 25))
+            if filters.get('scheme_group_id'):
+                sg = safe_int(filters['scheme_group_id'], 0)
+                if sg:
+                    sql += " AND (TRY_CAST(E.fk_SubGroupId AS INT) = ? OR AH.fk_SchemeGroupId = ?)"
+                    params.extend([sg, sg])
+            if filters.get('scheme_code_id'):
+                sc = safe_int(filters['scheme_code_id'], 0)
+                if sc:
+                    sql += " AND ISNULL(S.fk_anc, E.fk_anc) = ?"
+                    params.append(sc)
+
+            sql += " ORDER BY E.empcode ASC"
+
         rows = DB.fetch_all(sql, params)
 
         not_processed, processed, locked = [], [], []
@@ -5383,10 +5573,11 @@ class HrmsPayrollModel:
         return fid or HrmsPayrollModel.get_active_fin_id()
 
     @staticmethod
-    def process_auto_salary(emp_ids, month, year, salary_no=1, salary_type='R', user_id=''):
+    def process_auto_salary(emp_ids, month, year, salary_no=1, salary_type='R', user_id='', schemewise=False):
         """
         Process salary for selected employees into SAL_Salary_Master, SAL_SalaryHead_Details,
         SAL_SalaryLoan_Details, and SAL_SalaryInsurance_Details — matching live HAU ERP math.
+        Supports both regular emp_id tokens ('ES-2028') and scheme-wise tokens ('ES-2028|360').
         """
         m = safe_int(month, 0, 1, 12)
         y = safe_int(year, 0, 1989, 2100)
@@ -5394,8 +5585,23 @@ class HrmsPayrollModel:
         stype = 'Y' if (salary_type or 'R').upper() == 'S' else 'N'
         if not (m and y):
             return 0, 0, 'Valid Month and Year are required.'
-        clean_ids = [safe_str(e, 25) for e in (emp_ids or []) if safe_str(e, 25)]
-        if not clean_ids:
+
+        # Parse (emp_id, optional_target_anc) pairs
+        targets = []
+        for raw in (emp_ids or []):
+            s = safe_str(raw, 50)
+            if not s:
+                continue
+            if '|' in s:
+                ep, ap = s.split('|', 1)
+                ep = safe_str(ep, 25)
+                ap_int = safe_int(ap, 0)
+                if ep:
+                    targets.append((ep, ap_int or None))
+            else:
+                targets.append((safe_str(s, 25), None))
+
+        if not targets:
             return 0, 0, 'Please select at least one employee from Salary Not Processed list.'
 
         fin_id = HrmsPayrollModel._resolve_fin_id_for_date(m, y)
@@ -5405,23 +5611,49 @@ class HrmsPayrollModel:
         processed_cnt = 0
         skipped_cnt = 0
 
-        for eid in clean_ids:
-            exists = DB.fetch_scalar("""
-                SELECT TOP 1 pk_salid FROM SAL_Salary_Master
-                WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ? AND ISNULL(salaryno, 1) = ?
-            """, [eid, m, y, sno])
-            if exists:
-                skipped_cnt += 1
-                continue
-
+        for eid, req_anc in targets:
             emp = DB.fetch_one("""
                 SELECT pk_empid, empcode, empname, fk_ddoid, fk_locid, fk_cityid, fk_deptid, fk_disid,
-                       fk_desgid, fk_pdesgid, fk_natureid, fk_gradeid, fk_fundid, fk_anc, fk_saltypeid,
+                       fk_desgid, fk_pdesgid, fk_natureid, fk_gradeid, fk_fundid, fk_anc,
+                       fk_cfundid, fk_anc_child, fk_saltypeid,
                        fk_bankid, bankaccountno, paymode, curbasic, gradepay, stopsalary,
                        employeeleftstatus, level_type, level_name, cell_number, fk_controllingid
                 FROM SAL_Employee_Mst WHERE pk_empid = ?
             """, [eid])
             if not emp or (emp.get('employeeleftstatus') or 'N').upper() == 'Y':
+                skipped_cnt += 1
+                continue
+
+            primary_anc = safe_int(emp.get('fk_anc'), 0)
+            child_anc = safe_int(emp.get('fk_anc_child'), 0)
+            target_anc = req_anc if req_anc else primary_anc
+            is_secondary = bool(child_anc and target_anc and target_anc == child_anc and target_anc != primary_anc)
+
+            # Determine scheme fund_id
+            if is_secondary:
+                target_fund = safe_str(emp.get('fk_cfundid'), 25)
+                if not target_fund and target_anc:
+                    target_fund = safe_str(
+                        DB.fetch_scalar("SELECT fk_fundid FROM Acct_HeadCode WHERE pk_anc = ?", [target_anc]) or '', 25
+                    )
+                if not target_fund:
+                    target_fund = safe_str(emp.get('fk_fundid'), 25)
+            else:
+                target_fund = safe_str(emp.get('fk_fundid'), 25)
+
+            # Duplicate check scoped by fk_anc when scheme-aware or two-scheme employee
+            if schemewise or req_anc or (child_anc and child_anc != primary_anc):
+                exists = DB.fetch_scalar("""
+                    SELECT TOP 1 pk_salid FROM SAL_Salary_Master
+                    WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ?
+                      AND ISNULL(salaryno, 1) = ? AND fk_anc = ?
+                """, [eid, m, y, sno, int(target_anc or 0)])
+            else:
+                exists = DB.fetch_scalar("""
+                    SELECT TOP 1 pk_salid FROM SAL_Salary_Master
+                    WHERE fk_empid = ? AND fk_monthId = ? AND fk_yearId = ? AND ISNULL(salaryno, 1) = ?
+                """, [eid, m, y, sno])
+            if exists:
                 skipped_cnt += 1
                 continue
 
@@ -5437,32 +5669,57 @@ class HrmsPayrollModel:
                 if 0.0 <= pd < td:
                     ratio = pd / td
 
-            # Monthly electricity deduction override (Head 33) if entered for this month/year
-            elec_amt = float(DB.fetch_scalar("""
-                SELECT ISNULL(SUM(amount), 0) FROM SAL_ElectricityUnit_Details
-                WHERE fk_empid = ? AND fk_monthid = ? AND fk_yearid = ?
-            """, [eid, m, y]) or 0)
+            # Monthly electricity deduction override (Head 33) — apply ONLY on primary scheme to avoid double-deduction
+            elec_amt = 0.0
+            if not is_secondary:
+                elec_amt = float(DB.fetch_scalar("""
+                    SELECT ISNULL(SUM(amount), 0) FROM SAL_ElectricityUnit_Details
+                    WHERE fk_empid = ? AND fk_monthid = ? AND fk_yearid = ?
+                """, [eid, m, y]) or 0)
 
-            # Employee assigned salary heads
-            emp_heads = DB.fetch_all("""
-                SELECT EH.fk_headid, ISNULL(EH.amount, 0) AS amount,
-                       H.headtype, ISNULL(H.blocksummation, 0) AS blocksummation,
-                       ISNULL(H.prsence_dep, 0) AS prsence_dep
-                FROM SAL_EmployeeHead_Details EH
-                INNER JOIN SAL_Head_Mst H ON EH.fk_headid = H.pk_headid
-                WHERE EH.fk_empid = ? AND ISNULL(H.active, 'Y') = 'Y'
-            """, [eid])
+            # Employee assigned salary heads strictly scoped to target_anc (deduped by latest Pk_EmpHeadId per head)
+            if target_anc and (schemewise or req_anc or (child_anc and child_anc != primary_anc)):
+                emp_heads = DB.fetch_all("""
+                    SELECT EH.fk_headid, ISNULL(EH.amount, 0) AS amount,
+                           H.headtype, ISNULL(H.blocksummation, 0) AS blocksummation,
+                           ISNULL(H.prsence_dep, 0) AS prsence_dep
+                    FROM (
+                        SELECT fk_headid, amount,
+                               ROW_NUMBER() OVER (PARTITION BY fk_headid ORDER BY Pk_EmpHeadId DESC) AS rn
+                        FROM SAL_EmployeeHead_Details
+                        WHERE fk_empid = ? AND fk_anc = ?
+                    ) EH
+                    INNER JOIN SAL_Head_Mst H ON EH.fk_headid = H.pk_headid
+                    WHERE EH.rn = 1 AND ISNULL(H.active, 'Y') = 'Y'
+                """, [eid, int(target_anc)])
+            else:
+                emp_heads = DB.fetch_all("""
+                    SELECT EH.fk_headid, ISNULL(EH.amount, 0) AS amount,
+                           H.headtype, ISNULL(H.blocksummation, 0) AS blocksummation,
+                           ISNULL(H.prsence_dep, 0) AS prsence_dep
+                    FROM (
+                        SELECT fk_headid, amount,
+                               ROW_NUMBER() OVER (PARTITION BY fk_headid ORDER BY Pk_EmpHeadId DESC) AS rn
+                        FROM SAL_EmployeeHead_Details
+                        WHERE fk_empid = ? AND (? = 0 OR fk_anc = ? OR fk_anc IS NULL OR fk_anc = 0)
+                    ) EH
+                    INNER JOIN SAL_Head_Mst H ON EH.fk_headid = H.pk_headid
+                    WHERE EH.rn = 1 AND ISNULL(H.active, 'Y') = 'Y'
+                """, [eid, int(target_anc or 0), int(target_anc or 0)])
 
             rate_gross = 0.0
             earn_gross = 0.0
             head_ded = 0.0
             head_rows = []
             seen_heads = set()
+            scheme_basic_val = None
 
             for h in emp_heads:
                 hid = int(h['fk_headid'])
                 seen_heads.add(hid)
                 actual_amt = float(h['amount'] or 0)
+                if hid == 1:
+                    scheme_basic_val = actual_amt
                 if hid == 33 and elec_amt > 0:
                     actual_amt = elec_amt
                 paid_amt = round(actual_amt * ratio, 0) if (h['headtype'] == 'E' and h['prsence_dep'] and ratio < 1.0) else round(actual_amt, 2)
@@ -5480,6 +5737,7 @@ class HrmsPayrollModel:
                 gp_v = float(emp.get('gradepay') or 0)
                 paid_b = round(basic_v * ratio, 0) if ratio < 1.0 else round(basic_v, 2)
                 head_rows.append((1, round(basic_v, 2), paid_b))
+                scheme_basic_val = basic_v
                 rate_gross += basic_v
                 earn_gross += paid_b
                 if gp_v > 0:
@@ -5492,51 +5750,68 @@ class HrmsPayrollModel:
                 head_rows.append((33, round(elec_amt, 2), round(elec_amt, 2)))
                 head_ded += round(elec_amt, 2)
 
-            # Income Tax for (emp, month, year)
-            it_row = DB.fetch_one("""
-                SELECT TOP 1 ISNULL(IT, 0) AS it_amt, ISNULL(Surcharge, 0) AS sc, ISNULL(EdSurcharge, 0) AS ec
-                FROM SAL_IT_Details
-                WHERE fk_empid = ? AND fk_monthid = ? AND fk_yearid = ?
-            """, [eid, m, y])
+            # Income Tax for (emp, month, year, fk_anc) — matches live SAL_IT_Details.fk_anc per scheme
+            if target_anc and (schemewise or req_anc or (child_anc and child_anc != primary_anc)):
+                it_row = DB.fetch_one("""
+                    SELECT TOP 1 ISNULL(IT, 0) AS it_amt, ISNULL(Surcharge, 0) AS sc, ISNULL(EdSurcharge, 0) AS ec
+                    FROM SAL_IT_Details
+                    WHERE fk_empid = ? AND fk_monthid = ? AND fk_yearid = ? AND fk_anc = ?
+                    ORDER BY pk_itid DESC
+                """, [eid, m, y, int(target_anc)])
+                if not it_row and not is_secondary:
+                    it_row = DB.fetch_one("""
+                        SELECT TOP 1 ISNULL(IT, 0) AS it_amt, ISNULL(Surcharge, 0) AS sc, ISNULL(EdSurcharge, 0) AS ec
+                        FROM SAL_IT_Details
+                        WHERE fk_empid = ? AND fk_monthid = ? AND fk_yearid = ? AND (fk_anc IS NULL OR fk_anc = 0)
+                        ORDER BY pk_itid DESC
+                    """, [eid, m, y])
+            else:
+                it_row = DB.fetch_one("""
+                    SELECT TOP 1 ISNULL(IT, 0) AS it_amt, ISNULL(Surcharge, 0) AS sc, ISNULL(EdSurcharge, 0) AS ec
+                    FROM SAL_IT_Details
+                    WHERE fk_empid = ? AND fk_monthid = ? AND fk_yearid = ?
+                    ORDER BY pk_itid DESC
+                """, [eid, m, y])
             it_amt = float(it_row['it_amt']) if it_row else 0.0
             csur = float(it_row['sc']) if it_row else 0.0
             ecess = float(it_row['ec']) if it_row else 0.0
 
-            # Active non-suppressed loans
-            loans = DB.fetch_all("""
-                SELECT M.pk_lid, M.fk_headid, ISNULL(D.lamount, 0) AS lamount, ISNULL(D.balAmount, 0) AS balAmount,
-                       ISNULL(D.noOfInstalments, 0) AS noOfInstalments, ISNULL(D.InstalmentAmount, 0) AS InstalmentAmount,
-                       ISNULL(D.leftInstalments, 0) AS leftInstalments
-                FROM SAL_LoanTransaction_Mst M
-                INNER JOIN SAL_LoanTransaction_Details D ON M.pk_lid = D.fk_lid
-                WHERE M.fk_empid = ? AND ISNULL(D.balAmount, 0) > 0 AND ISNULL(D.suppress, 0) = 0
-            """, [eid])
+            # Active non-suppressed loans & insurances — ONLY deduct on Primary Scheme (live parity: never double-deducted on child scheme)
             loan_ded = 0.0
             loan_rows = []
-            for ln in loans:
-                inst = min(float(ln['InstalmentAmount'] or 0), float(ln['balAmount'] or 0))
-                if inst > 0:
-                    loan_ded += inst
-                    loan_rows.append((ln['pk_lid'], ln['fk_headid'], round(inst, 2), ln['lamount'], ln['balAmount'], ln['noOfInstalments'], ln['InstalmentAmount'], ln['leftInstalments']))
-
-            # Active non-suppressed insurances
-            insurances = DB.fetch_all("""
-                SELECT pk_insid, fk_headid, ISNULL(monthlyInstalment, 0) AS amt, ISNULL(TotInstalment, 0) AS tot_inst
-                FROM SAL_InsuranceTransaction_Details
-                WHERE fk_empid = ? AND ISNULL(suppress, 0) = 0
-                  AND (LastInsDate IS NULL OR LastInsDate >= ?)
-            """, [eid, sal_date])
             ins_ded = 0.0
             ins_rows = []
-            for ins in insurances:
-                amt = float(ins['amt'] or 0)
-                if amt > 0:
-                    ins_ded += amt
-                    ins_rows.append((ins['pk_insid'], ins['fk_headid'], round(amt, 2), ins['tot_inst']))
+            if not is_secondary:
+                loans = DB.fetch_all("""
+                    SELECT M.pk_lid, M.fk_headid, ISNULL(D.lamount, 0) AS lamount, ISNULL(D.balAmount, 0) AS balAmount,
+                           ISNULL(D.noOfInstalments, 0) AS noOfInstalments, ISNULL(D.InstalmentAmount, 0) AS InstalmentAmount,
+                           ISNULL(D.leftInstalments, 0) AS leftInstalments
+                    FROM SAL_LoanTransaction_Mst M
+                    INNER JOIN SAL_LoanTransaction_Details D ON M.pk_lid = D.fk_lid
+                    WHERE M.fk_empid = ? AND ISNULL(D.balAmount, 0) > 0 AND ISNULL(D.suppress, 0) = 0
+                """, [eid])
+                for ln in loans:
+                    inst = min(float(ln['InstalmentAmount'] or 0), float(ln['balAmount'] or 0))
+                    if inst > 0:
+                        loan_ded += inst
+                        loan_rows.append((ln['pk_lid'], ln['fk_headid'], round(inst, 2), ln['lamount'], ln['balAmount'], ln['noOfInstalments'], ln['InstalmentAmount'], ln['leftInstalments']))
+
+                insurances = DB.fetch_all("""
+                    SELECT pk_insid, fk_headid, ISNULL(monthlyInstalment, 0) AS amt, ISNULL(TotInstalment, 0) AS tot_inst
+                    FROM SAL_InsuranceTransaction_Details
+                    WHERE fk_empid = ? AND ISNULL(suppress, 0) = 0
+                      AND (LastInsDate IS NULL OR LastInsDate >= ?)
+                """, [eid, sal_date])
+                for ins in insurances:
+                    amt = float(ins['amt'] or 0)
+                    if amt > 0:
+                        ins_ded += amt
+                        ins_rows.append((ins['pk_insid'], ins['fk_headid'], round(amt, 2), ins['tot_inst']))
 
             total_ded = round(head_ded + it_amt + csur + ecess + loan_ded + ins_ded, 2)
             gross_total = round(earn_gross, 2)
             net_pay = round(gross_total - total_ded, 2)
+            final_basic = float(scheme_basic_val) if scheme_basic_val is not None else float(emp.get('curbasic') or 0)
 
             new_sal_id = next_prefixed_id('SAL_Salary_Master', 'pk_salid', 'VC-')
             num_part = new_sal_id.split('-', 1)[1] if '-' in new_sal_id else new_sal_id
@@ -5567,10 +5842,10 @@ class HrmsPayrollModel:
                 new_sal_id, salcode, sal_date, m, y, m, y, fin_id,
                 eid, emp.get('fk_ddoid') or '', emp.get('fk_locid') or '', emp.get('fk_cityid') or 'VC-1',
                 emp.get('fk_deptid') or '', emp.get('fk_disid'), emp.get('fk_desgid') or '', emp.get('fk_pdesgid') or emp.get('fk_desgid') or '',
-                emp.get('fk_natureid') or '', emp.get('fk_gradeid') or '', emp.get('fk_fundid') or '',
-                int(emp.get('fk_anc') or 0), int(emp.get('fk_saltypeid') or 6),
+                emp.get('fk_natureid') or '', emp.get('fk_gradeid') or '', target_fund,
+                int(target_anc or 0), int(emp.get('fk_saltypeid') or 6),
                 emp.get('fk_bankid'), emp.get('bankaccountno') or '', (emp.get('paymode') or 'B')[:1],
-                float(emp.get('curbasic') or 0), float(emp.get('gradepay') or 0),
+                final_basic, float(emp.get('gradepay') or 0),
                 round(it_amt, 2), round(csur, 2), round(ecess, 2),
                 round(rate_gross, 2), round(earn_gross, 2), round(loan_ded, 2), round(ins_ded, 2), total_ded,
                 gross_total, net_pay,
@@ -5760,8 +6035,8 @@ class HrmsPayrollModel:
         if filters.get('scheme_group_id'):
             sg = safe_int(filters['scheme_group_id'], 0)
             if sg:
-                emp_sql += " AND (TRY_CAST(E.fk_SubGroupId AS INT) = ? OR AH.fk_SchemeGroupId = ?)"
-                emp_params.extend([sg, sg])
+                emp_sql += " AND (AH.fk_SchemeGroupId = ? OR (S.fk_anc = E.fk_anc AND TRY_CAST(E.fk_SubGroupId AS INT) = ?) OR (S.fk_anc = E.fk_anc_child AND TRY_CAST(E.fk_cSubGroupId AS INT) = ?))"
+                emp_params.extend([sg, sg, sg])
         if filters.get('scheme_code_id'):
             sc = safe_int(filters['scheme_code_id'], 0)
             if sc:
@@ -8167,68 +8442,84 @@ class HrmsPayrollModel:
             if not (cid and ddo_id and fid and scheme_id > 0 and 1 <= pay_month <= 12 and pay_year > 0):
                 return [], [], []
         else:
-            if not (cid and fid and scheme_id > 0 and 1 <= pay_month <= 12 and pay_year > 0 and sal_type > 0 and arrear_reason > 0):
+            if not (cid and fid and scheme_id > 0 and 1 <= pay_month <= 12 and pay_year > 0 and arrear_reason > 0):
                 return [], [], []
 
-        emp_sql = """
-            SELECT E.pk_empid,
-                   ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
-                   ISNULL(E.empname, '') AS empname,
-                   ISNULL(DDO.Description, '') AS ddo_name,
-                   ISNULL(DP.description, '') AS dept_name,
-                   ISNULL(DS.designation, '') AS desig_name,
-                   ISNULL(F.fundtype, '') AS fund_type,
-                   ISNULL(A.Headcode, '') AS scheme_code,
-                   ISNULL(ST.saltype, '') AS salary_type
-            FROM SAL_Employee_Mst E
-            LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
-            LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
-            LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
-            LEFT JOIN fundtype_master F ON E.fk_fundid = F.pk_fundid
-            LEFT JOIN Acct_HeadCode A ON E.fk_anc = A.pk_anc
-            LEFT JOIN SAL_SalaryType_Mst ST ON E.fk_saltypeid = ST.pk_saltypeid
-            WHERE E.fk_controllingid = ?
-              AND E.fk_fundid = ?
-        """
-        params = [cid, fid]
-        if not is_old:
-            emp_sql += " AND E.fk_anc = ? AND E.fk_saltypeid = ?"
-            params.extend([scheme_id, sal_type])
-        elif scheme_id > 0:
-            emp_sql += " AND E.fk_anc = ?"
-            params.append(scheme_id)
+        def _query_emps(effective_emp_type):
+            emp_sql = """
+                SELECT E.pk_empid,
+                       ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
+                       ISNULL(E.empname, '') AS empname,
+                       ISNULL(DDO.Description, '') AS ddo_name,
+                       ISNULL(DP.description, '') AS dept_name,
+                       ISNULL(DS.designation, '') AS desig_name,
+                       ISNULL(F.fundtype, '') AS fund_type,
+                       ISNULL(A.Headcode, '') AS scheme_code,
+                       ISNULL(ST.saltype, '') AS salary_type,
+                       UPPER(LTRIM(RTRIM(ISNULL(E.employeeleftstatus, 'N')))) AS employeeleftstatus
+                FROM SAL_Employee_Mst E
+                LEFT JOIN DDO_Mst DDO ON E.fk_ddoid = DDO.pk_ddoid
+                LEFT JOIN Department_Mst DP ON E.fk_deptid = DP.pk_deptid
+                LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
+                LEFT JOIN fundtype_master F ON E.fk_fundid = F.pk_fundid
+                LEFT JOIN Acct_HeadCode A ON E.fk_anc = A.pk_anc
+                LEFT JOIN SAL_SalaryType_Mst ST ON E.fk_saltypeid = ST.pk_saltypeid
+                WHERE COALESCE(NULLIF(LTRIM(RTRIM(E.fk_controllingid)), ''), DDO.fk_Controllid) = ?
+            """
+            params = [cid]
+            if scheme_id > 0:
+                # Match primary scheme OR secondary two-scheme mapping cleanly
+                emp_sql += " AND ((E.fk_fundid = ? AND E.fk_anc = ?) OR (E.fk_cfundid = ? AND E.fk_anc_child = ?))"
+                params.extend([fid, scheme_id, fid, scheme_id])
+            else:
+                emp_sql += " AND (E.fk_fundid = ? OR E.fk_cfundid = ?)"
+                params.extend([fid, fid])
 
-        if ddo_id:
-            emp_sql += " AND E.fk_ddoid = ?"
-            params.append(ddo_id)
-        dept_id = safe_str(filters.get('dept_id'), 25)
-        if dept_id:
-            emp_sql += " AND E.fk_deptid = ?"
-            params.append(dept_id)
-        desig_id = safe_str(filters.get('desig_id'), 25)
-        if desig_id:
-            emp_sql += " AND E.fk_desgid = ?"
-            params.append(desig_id)
-        nature_id = safe_str(filters.get('nature_id'), 25)
-        if nature_id:
-            emp_sql += " AND E.fk_natureid = ?"
-            params.append(nature_id)
+            if not is_old and sal_type > 0:
+                emp_sql += " AND E.fk_saltypeid = ?"
+                params.append(sal_type)
+
+            if ddo_id:
+                emp_sql += " AND E.fk_ddoid = ?"
+                params.append(ddo_id)
+            dept_id = safe_str(filters.get('dept_id'), 25)
+            if dept_id:
+                emp_sql += " AND E.fk_deptid = ?"
+                params.append(dept_id)
+            desig_id = safe_str(filters.get('desig_id'), 25)
+            if desig_id:
+                emp_sql += " AND E.fk_desgid = ?"
+                params.append(desig_id)
+            nature_id = safe_str(filters.get('nature_id'), 25)
+            if nature_id:
+                emp_sql += " AND E.fk_natureid = ?"
+                params.append(nature_id)
+            if effective_emp_type == 'N':
+                emp_sql += " AND ISNULL(E.employeeleftstatus, 'N') = 'N'"
+            elif effective_emp_type == 'Y':
+                emp_sql += " AND ISNULL(E.employeeleftstatus, 'N') = 'Y'"
+            emp_code = safe_str(filters.get('emp_code'), 50)
+            if emp_code:
+                emp_sql += " AND (E.empcode LIKE ? OR E.manualempcode LIKE ?)"
+                params.extend([f"%{emp_code}%", f"%{emp_code}%"])
+            emp_name = safe_str(filters.get('emp_name'), 120)
+            if emp_name:
+                emp_sql += " AND E.empname LIKE ?"
+                params.append(f"%{emp_name}%")
+
+            emp_sql += " ORDER BY ISNULL(E.manualempcode, E.empcode), E.empname"
+            return DB.fetch_all(emp_sql, params)
+
         emp_type = safe_str(filters.get('emp_type'), 5) or 'N'
-        if emp_type == 'N':
-            emp_sql += " AND ISNULL(E.employeeleftstatus, 'N') = 'N'"
-        elif emp_type == 'Y':
-            emp_sql += " AND ISNULL(E.employeeleftstatus, 'N') = 'Y'"
-        emp_code = safe_str(filters.get('emp_code'), 50)
-        if emp_code:
-            emp_sql += " AND (E.empcode LIKE ? OR E.manualempcode LIKE ?)"
-            params.extend([f"%{emp_code}%", f"%{emp_code}%"])
-        emp_name = safe_str(filters.get('emp_name'), 120)
-        if emp_name:
-            emp_sql += " AND E.empname LIKE ?"
-            params.append(f"%{emp_name}%")
-
-        emp_sql += " ORDER BY ISNULL(E.manualempcode, E.empcode), E.empname"
-        emps = DB.fetch_all(emp_sql, params)
+        emps = _query_emps(emp_type)
+        # Smart fallback: when user searches a specific Employee Code/Name with default 'Not left' ('N')
+        # and the employee is actually Left/Retired ('Y'), auto-include them instead of silently showing 0 rows!
+        if not emps and emp_type == 'N' and (safe_str(filters.get('emp_code'), 50) or safe_str(filters.get('emp_name'), 120)):
+            fallback_emps = _query_emps('Y')
+            if fallback_emps:
+                emps = fallback_emps
+                filters['emp_type'] = 'Y'
+                filters['_auto_switched_left'] = '1'
         if not emps:
             return [], [], []
 
@@ -8283,6 +8574,136 @@ class HrmsPayrollModel:
         return spans
 
     @staticmethod
+    def _get_emp_pf_type(emp_id):
+        """Return (pf_type, is_nps) from gpf_employee_details. Live DB uses 'P' for NPS, 'G' for GPF, 'C' for CPF."""
+        pf_type = safe_str(
+            DB.fetch_scalar(
+                """
+                SELECT TOP 1 PFType
+                FROM gpf_employee_details
+                WHERE fk_empid = ?
+                ORDER BY CASE WHEN LTRIM(RTRIM(ISNULL(PFType, ''))) <> '' THEN 0 ELSE 1 END, PK_Id DESC
+                """,
+                [emp_id],
+            ) or '',
+            5,
+        ).upper()
+        return pf_type, (pf_type in ('P', 'N'))
+
+    @staticmethod
+    def _load_da_rates():
+        """Load all DA revision rows from SAL_DARate_Mst (do NOT filter isPension=0 — 2025/2026 salary+pension DA rows have isPension=1)."""
+        rows = DB.fetch_all(
+            """
+            SELECT pk_rateid, fromdate, todate,
+                   CAST(ISNULL(paidrate, 0) AS FLOAT) AS paidrate,
+                   CAST(ISNULL(actualrate, 0) AS FLOAT) AS actualrate
+            FROM SAL_DARate_Mst
+            WHERE ISNULL(actualrate, 0) > 0 AND fromdate IS NOT NULL AND todate IS NOT NULL
+            ORDER BY fromdate DESC, actualrate DESC, pk_rateid DESC
+            """
+        )
+        out = []
+        for r in rows:
+            fd = r['fromdate'].date() if hasattr(r['fromdate'], 'date') else r['fromdate']
+            td = r['todate'].date() if hasattr(r['todate'], 'date') else r['todate']
+            out.append({
+                'pk_rateid': r['pk_rateid'],
+                'fromdate': fd,
+                'todate': td,
+                'paidrate': float(r['paidrate'] or 0),
+                'actualrate': float(r['actualrate'] or 0),
+            })
+        return out
+
+    @staticmethod
+    def _resolve_da_rate_for_month(da_rates, yy, mm, paid_da_pct=None):
+        """Return (actual_rate, paid_rate, rate_id) applicable to (yy, mm) from SAL_DARate_Mst."""
+        m_start = date(yy, mm, 1)
+        m_end = date(yy, mm, calendar.monthrange(yy, mm)[1])
+        overlapping = [r for r in da_rates if r['fromdate'] <= m_end and r['todate'] >= m_start]
+        if not overlapping:
+            return 0.0, 0.0, None
+        if paid_da_pct is not None and paid_da_pct > 0:
+            matched_paid = [r for r in overlapping if abs(r['paidrate'] - paid_da_pct) <= 1.5]
+            if matched_paid:
+                best = max(matched_paid, key=lambda r: (r['actualrate'], r['fromdate'], r['pk_rateid']))
+                return best['actualrate'], best['paidrate'], str(best['pk_rateid'])
+        best = max(overlapping, key=lambda r: (r['actualrate'], r['fromdate'], r['pk_rateid']))
+        return best['actualrate'], best['paidrate'], str(best['pk_rateid'])
+
+    @staticmethod
+    def _get_emp_current_hra_fma(emp_id):
+        """Return (cur_hra, cur_fma) from SAL_EmployeeHead_Details for heads 4 (HRA) and 77 (FMA)."""
+        rows = DB.fetch_all(
+            "SELECT fk_headid, CAST(ISNULL(amount, 0) AS FLOAT) AS amt FROM SAL_EmployeeHead_Details WHERE fk_empid = ? AND fk_headid IN (4, 77)",
+            [emp_id],
+        )
+        cur_hra, cur_fma = 0.0, 0.0
+        for r in rows:
+            hid = int(r['fk_headid'])
+            if hid == 4:
+                cur_hra = round(float(r['amt'] or 0), 2)
+            elif hid == 77:
+                cur_fma = round(float(r['amt'] or 0), 2)
+        return cur_hra, cur_fma
+
+    @staticmethod
+    def _fetch_emp_drawn_salary_map(emp_id, min_ym, max_ym):
+        """Return {(year, month): {m_basic, basic, da, hra, fma, gpf, cpf, nps, nps_univ}} from SAL_Salary_Master + SAL_SalaryHead_Details."""
+        sal_rows = DB.fetch_all(
+            """
+            SELECT M.fk_yearId, M.fk_monthId,
+                   SUM(CAST(ISNULL(M.basic, 0) AS FLOAT)) AS m_basic,
+                   SUM(CAST(ISNULL(H.h1, 0) AS FLOAT)) AS basic_drawn,
+                   SUM(CAST(ISNULL(H.h3, 0) AS FLOAT)) AS da_drawn,
+                   SUM(CAST(ISNULL(H.h4, 0) AS FLOAT)) AS hra_drawn,
+                   SUM(CAST(ISNULL(H.h77, 0) AS FLOAT)) AS fma_drawn,
+                   SUM(CAST(ISNULL(H.h89, 0) AS FLOAT)) AS gpf_drawn,
+                   SUM(CAST(ISNULL(H.h93, 0) AS FLOAT)) AS cpf_drawn,
+                   SUM(CAST(ISNULL(H.h107, 0) AS FLOAT)) AS nps_drawn,
+                   SUM(CAST(ISNULL(H.h106, 0) AS FLOAT)) AS nps_univ_drawn
+            FROM SAL_Salary_Master M
+            OUTER APPLY (
+                SELECT
+                    SUM(CASE WHEN D.fk_headid = 1 THEN CAST(ISNULL(D.paid_amount, 0) AS FLOAT) ELSE 0 END) AS h1,
+                    SUM(CASE WHEN D.fk_headid = 3 THEN CAST(ISNULL(D.paid_amount, 0) AS FLOAT) ELSE 0 END) AS h3,
+                    SUM(CASE WHEN D.fk_headid = 4 THEN CAST(ISNULL(D.paid_amount, 0) AS FLOAT) ELSE 0 END) AS h4,
+                    SUM(CASE WHEN D.fk_headid = 77 THEN CAST(ISNULL(D.paid_amount, 0) AS FLOAT) ELSE 0 END) AS h77,
+                    SUM(CASE WHEN D.fk_headid = 89 THEN CAST(ISNULL(D.paid_amount, 0) AS FLOAT) ELSE 0 END) AS h89,
+                    SUM(CASE WHEN D.fk_headid = 93 THEN CAST(ISNULL(D.paid_amount, 0) AS FLOAT) ELSE 0 END) AS h93,
+                    SUM(CASE WHEN D.fk_headid = 107 THEN CAST(ISNULL(D.paid_amount, 0) AS FLOAT) ELSE 0 END) AS h107,
+                    SUM(CASE WHEN D.fk_headid = 106 THEN CAST(ISNULL(D.paid_amount, 0) AS FLOAT) ELSE 0 END) AS h106
+                FROM SAL_SalaryHead_Details D
+                WHERE D.fk_salid = M.pk_salid
+                  AND D.fk_headid IN (1, 3, 4, 77, 89, 93, 107, 106)
+            ) H
+            WHERE M.fk_empid = ?
+              AND (M.fk_yearId * 100 + M.fk_monthId) BETWEEN ? AND ?
+            GROUP BY M.fk_yearId, M.fk_monthId
+            """,
+            [emp_id, int(min_ym), int(max_ym)],
+        )
+        sal_map = {}
+        for sr in sal_rows:
+            m_basic = round(float(sr.get('m_basic') or 0), 2)
+            b_drw = float(sr.get('basic_drawn') or 0)
+            if b_drw == 0.0:
+                b_drw = m_basic
+            sal_map[(int(sr['fk_yearId']), int(sr['fk_monthId']))] = {
+                'm_basic': m_basic,
+                'basic': round(b_drw, 2),
+                'da': round(float(sr.get('da_drawn') or 0), 2),
+                'hra': round(float(sr.get('hra_drawn') or 0), 2),
+                'fma': round(float(sr.get('fma_drawn') or 0), 2),
+                'gpf': round(float(sr.get('gpf_drawn') or 0), 2),
+                'cpf': round(float(sr.get('cpf_drawn') or 0), 2),
+                'nps': round(float(sr.get('nps_drawn') or 0), 2),
+                'nps_univ': round(float(sr.get('nps_univ_drawn') or 0), 2),
+            }
+        return sal_map
+
+    @staticmethod
     def process_arrear_employees(emp_ids, filters, user_id, is_old=False):
         clean_ids = [safe_str(x, 25) for x in (emp_ids or []) if safe_str(x, 25)]
         if not clean_ids:
@@ -8294,9 +8715,10 @@ class HrmsPayrollModel:
         if arrear_type not in ('D', 'I'):
             arrear_type = 'D'
         arrear_reason = safe_int(filters.get('arrear_reason'), 0)
-        tds_pct = safe_int(filters.get('tds_pct'), 0)
+        raw_tds = filters.get('tds_pct')
+        tds_pct = 10 if (raw_tds is None or str(raw_tds).strip() == '') else safe_int(raw_tds, 10)
         if tds_pct not in (0, 5, 10, 15, 20, 25):
-            tds_pct = 0
+            tds_pct = 10
         from_iso = safe_date_iso(filters.get('from_date'))
         to_iso = safe_date_iso(filters.get('to_date'))
         if not (1 <= pay_month <= 12 and pay_year > 0 and from_iso and to_iso and (is_old or arrear_reason > 0)):
@@ -8314,20 +8736,9 @@ class HrmsPayrollModel:
         did = date_id_15()
         remarks_txt = safe_str(filters.get('remarks'), 255) or ('' if is_old else str(arrear_reason))
 
-        # Look up applicable non-pension DA rate overlapping [from_date, to_date]
-        da_row = DB.fetch_one(
-            """
-            SELECT TOP 1 pk_rateid, ISNULL(paidrate, 0) AS paidrate, ISNULL(actualrate, 0) AS actualrate
-            FROM SAL_DARate_Mst
-            WHERE ISNULL(isPension, 0) = 0
-              AND fromdate <= ? AND todate >= ?
-            ORDER BY pk_rateid DESC
-            """,
-            [to_iso, from_iso],
-        )
-        da_actual = float(da_row['actualrate']) if da_row else 0.0
-        da_paid = float(da_row['paidrate']) if da_row else 0.0
-        rate_id = str(da_row['pk_rateid']) if da_row else None
+        # Load all DA revision rows from SAL_DARate_Mst so each month gets its exact revised DA rate
+        da_rates = HrmsPayrollModel._load_da_rates()
+        _, _, rate_id = HrmsPayrollModel._resolve_da_rate_for_month(da_rates, to_dt.year, to_dt.month)
 
         old_cond = "arrear = 'Old'" if is_old else "(arrear IS NULL OR LTRIM(RTRIM(arrear)) = '')"
         processed_cnt = 0
@@ -8359,79 +8770,127 @@ class HrmsPayrollModel:
             if not emp:
                 continue
 
-            pf_type = safe_str(
-                DB.fetch_scalar("SELECT TOP 1 PFType FROM gpf_employee_details WHERE fk_empid = ?", [eid]) or '',
-                5,
-            ).upper()
-            is_nps = (pf_type == 'N')
+            pf_type, is_nps = HrmsPayrollModel._get_emp_pf_type(eid)
+            cur_hra_full, cur_fma_full = HrmsPayrollModel._get_emp_current_hra_fma(eid)
 
             arrear_id = next_prefixed_id('SAL_Employee_Arrear_Mst', 'pk_arrearid', 'VC-')
 
-            # Fetch historical salary rows for this employee covering the date span
-            sal_map = {}
-            if not is_old:
-                sal_rows = DB.fetch_all(
-                    """
-                    SELECT M.pk_salid, M.fk_yearId, M.fk_monthId,
-                           ISNULL(M.basic, 0) AS basic, ISNULL(M.gradepay, 0) AS gradepay,
-                           ISNULL((SELECT TOP 1 paid_amount FROM SAL_SalaryHead_Details D WHERE D.fk_salid = M.pk_salid AND D.fk_headid = 1), M.basic) AS basic_drawn,
-                           ISNULL((SELECT TOP 1 paid_amount FROM SAL_SalaryHead_Details D WHERE D.fk_salid = M.pk_salid AND D.fk_headid = 3), 0) AS da_drawn
-                    FROM SAL_Salary_Master M
-                    WHERE M.fk_empid = ?
-                      AND (M.fk_yearId * 100 + M.fk_monthId) BETWEEN ? AND ?
-                    """,
-                    [eid, from_dt.year * 100 + from_dt.month, to_dt.year * 100 + to_dt.month],
-                )
-                for sr in sal_rows:
-                    sal_map[(int(sr['fk_yearId']), int(sr['fk_monthId']))] = sr
+            # Fetch historical drawn salary rows (Basic, DA, HRA, FMA, GPF, CPF, NPS) covering [from_dt, to_dt]
+            # for BOTH Regular Arrear and Old Arrear so "Already Paid" is auto-filled (and editable).
+            sal_map = HrmsPayrollModel._fetch_emp_drawn_salary_map(
+                eid, from_dt.year * 100 + from_dt.month, to_dt.year * 100 + to_dt.month
+            )
 
             tot_gross = 0.0
+            tot_nps_gross = 0.0
             tot_ded = 0.0
             tot_it = 0.0
             tot_nps_emp = 0.0
             tot_nps_univ = 0.0
+            tot_basic_diff = 0.0
             tot_da_diff = 0.0
+            tot_hra_diff = 0.0
+            tot_fma_diff = 0.0
             detail_inserts = []
+            emp_cur_basic_full = float(emp.get('curbasic') or 0)
 
             for (yy, mm, span_days, month_days) in spans:
                 sr = sal_map.get((yy, mm))
                 ratio = float(span_days) / float(month_days) if month_days else 1.0
                 if sr:
-                    basic_drawn = float(sr.get('basic_drawn') or sr.get('basic') or 0)
-                    da_drawn = float(sr.get('da_drawn') or 0)
-                else:
-                    basic_drawn = round(float(emp.get('curbasic') or 0) * ratio, 2)
-                    da_drawn = round(basic_drawn * da_paid / 100.0) if (arrear_type == 'D' and da_paid > 0) else 0.0
+                    already_prorated = (sr['m_basic'] > 0 and sr['basic'] < sr['m_basic'] - 1.0)
+                    scale = ratio if (span_days < month_days and not already_prorated) else 1.0
+                    basic_drawn = round(sr['basic'] * scale) if scale < 1.0 else sr['basic']
+                    da_drawn = round(sr['da'] * scale) if scale < 1.0 else sr['da']
+                    hra_drawn = round(sr['hra'] * scale) if scale < 1.0 else sr['hra']
+                    fma_drawn = round(sr['fma'] * scale) if scale < 1.0 else sr['fma']
+                    gpf_drawn = round(sr['gpf'] * scale) if scale < 1.0 else sr['gpf']
+                    cpf_drawn = round(sr['cpf'] * scale) if scale < 1.0 else sr['cpf']
+                    nps_drawn = round(sr['nps'] * scale) if scale < 1.0 else sr['nps']
 
-                if not is_old and arrear_type == 'D' and da_actual > 0:
-                    da_due = round(basic_drawn * da_actual / 100.0)
-                    da_diff = max(0.0, round(da_due - da_drawn))
-                    m_gross = da_diff
-                    m_nps_emp = round(m_gross * 0.10) if is_nps else 0.0
-                    m_nps_univ = round(m_gross * 0.14) if is_nps else 0.0
-                    m_it = round(m_gross * tds_pct / 100.0) if tds_pct > 0 else 0.0
-                    m_ded = m_nps_emp + m_it
-                    m_net = m_gross - m_ded
+                    paid_da_pct = (da_drawn * 100.0 / basic_drawn) if basic_drawn > 0 else None
+                    m_da_actual, m_da_paid, _ = HrmsPayrollModel._resolve_da_rate_for_month(da_rates, yy, mm, paid_da_pct)
+
+                    if arrear_type == 'I' and not already_prorated and emp_cur_basic_full > 0:
+                        emp_basic_scaled = round(emp_cur_basic_full * scale) if scale < 1.0 else round(emp_cur_basic_full, 2)
+                        basic_due = emp_basic_scaled if emp_basic_scaled > basic_drawn else basic_drawn
+                    else:
+                        basic_due = basic_drawn
+                    basic_diff = round(basic_due - basic_drawn, 2)
+
+                    if m_da_actual > 0 and basic_due > 0:
+                        calc_da_due = round(basic_due * m_da_actual / 100.0)
+                        if calc_da_due > da_drawn:
+                            da_due = calc_da_due
+                            da_diff = round(da_due - da_drawn, 2)
+                        else:
+                            da_due = da_drawn
+                            da_diff = 0.0
+                    else:
+                        da_due = da_drawn
+                        da_diff = 0.0
+
+                    # HRA (Head 4): live CCS HAU fixed rate (8% Z / 16% Y of Basic) — changes only when Basic changes (Diff=0 on DA-only arrear)
+                    drawn_hra_pct = round(hra_drawn * 100.0 / basic_drawn, 2) if (hra_drawn > 0 and basic_drawn > 0) else 0.0
+                    if basic_diff > 0 and drawn_hra_pct > 0:
+                        calc_hra_due = round(basic_due * drawn_hra_pct / 100.0)
+                        hra_due = calc_hra_due if calc_hra_due > hra_drawn else hra_drawn
+                    else:
+                        hra_due = hra_drawn
+                    hra_diff = round(hra_due - hra_drawn, 2)
+
+                    # FMA (Head 77): fixed medical allowance
+                    if arrear_type == 'I' and not already_prorated and cur_fma_full > 0:
+                        emp_fma_scaled = round(cur_fma_full * scale) if scale < 1.0 else round(cur_fma_full, 2)
+                        fma_due = emp_fma_scaled if emp_fma_scaled > fma_drawn else fma_drawn
+                    else:
+                        fma_due = fma_drawn
+                    fma_diff = round(fma_due - fma_drawn, 2)
+
+                    gpf_due = gpf_drawn
+                    cpf_due = cpf_drawn
+                    m_gross = round(basic_diff + da_diff + hra_diff + fma_diff, 2)
+                    # NPS 10% (Head 107) and 14% (Head 106) are calculated strictly on Basic Diff + DA Diff (NOT HRA/FMA)
+                    m_nps_base = round(basic_diff + da_diff, 2)
+                    m_nps_emp = round(m_nps_base * 0.10) if (is_nps and m_nps_base != 0) else 0.0
+                    m_nps_univ = round(m_nps_base * 0.14) if (is_nps and m_nps_base != 0) else 0.0
+                    nps_due = round(nps_drawn + m_nps_emp, 2)
+                    m_it = round(m_gross * tds_pct / 100.0) if (tds_pct > 0 and m_gross > 0) else 0.0
+                    m_ded = round(m_nps_emp + m_it, 2)
+                    m_net = round(m_gross - m_ded, 2)
                 else:
-                    da_due = da_drawn
-                    da_diff = 0.0
-                    m_gross = 0.0
-                    m_nps_emp = 0.0
-                    m_nps_univ = 0.0
-                    m_it = 0.0
-                    m_ded = 0.0
-                    m_net = 0.0
+                    # No salary paid yet for this month in SAL_Salary_Master -> keep Already Paid & Due at 0.00 (editable)
+                    m_da_actual, m_da_paid, _ = HrmsPayrollModel._resolve_da_rate_for_month(da_rates, yy, mm)
+                    basic_drawn = basic_due = basic_diff = 0.0
+                    da_drawn = da_due = da_diff = 0.0
+                    hra_drawn = hra_due = hra_diff = 0.0
+                    fma_drawn = fma_due = fma_diff = 0.0
+                    gpf_drawn = gpf_due = 0.0
+                    cpf_drawn = cpf_due = 0.0
+                    nps_drawn = nps_due = 0.0
+                    m_gross = m_nps_base = m_nps_emp = m_nps_univ = m_it = m_ded = m_net = 0.0
 
                 tot_gross += m_gross
+                tot_nps_gross += (m_nps_base if is_nps else 0.0)
                 tot_ded += m_ded
                 tot_it += m_it
                 tot_nps_emp += m_nps_emp
                 tot_nps_univ += m_nps_univ
+                tot_basic_diff += basic_diff
                 tot_da_diff += da_diff
+                tot_hra_diff += hra_diff
+                tot_fma_diff += fma_diff
                 detail_inserts.append({
                     'yy': yy, 'mm': mm, 'days': span_days,
-                    'basic_drawn': basic_drawn, 'da_drawn': da_drawn, 'da_due': da_due, 'da_diff': da_diff,
-                    'nps_emp': m_nps_emp, 'nps_univ': m_nps_univ, 'it': m_it,
+                    'da_actual': m_da_actual, 'da_paid': m_da_paid,
+                    'basic_drawn': basic_drawn, 'basic_due': basic_due, 'basic_diff': basic_diff,
+                    'da_drawn': da_drawn, 'da_due': da_due, 'da_diff': da_diff,
+                    'hra_drawn': hra_drawn, 'hra_due': hra_due, 'hra_diff': hra_diff,
+                    'fma_drawn': fma_drawn, 'fma_due': fma_due, 'fma_diff': fma_diff,
+                    'gpf_drawn': gpf_drawn, 'gpf_due': gpf_due,
+                    'cpf_drawn': cpf_drawn, 'cpf_due': cpf_due,
+                    'nps_drawn': nps_drawn, 'nps_due': nps_due,
+                    'nps_base': m_nps_base, 'nps_emp': m_nps_emp, 'nps_univ': m_nps_univ, 'it': m_it,
                     'gross': m_gross, 'ded': m_ded, 'net': m_net,
                 })
 
@@ -8472,7 +8931,7 @@ class HrmsPayrollModel:
                     emp.get('fk_fundid'), emp.get('fk_anc'),
                     emp.get('fk_bankid'), emp.get('bankaccountno'), emp.get('paymode') or 'B',
                     arrear_type, from_iso, to_iso, total_days,
-                    tot_gross if is_nps else 0, tot_nps_emp, tot_nps_emp,
+                    tot_nps_gross if is_nps else 0, tot_nps_emp, tot_nps_emp,
                     tot_it,
                     tot_gross, tot_gross, tot_ded, tot_net,
                     remarks_txt, uid, uid, did, did,
@@ -8505,24 +8964,45 @@ class HrmsPayrollModel:
                     """,
                     [
                         det_id, arrear_id, pay_date_iso, drow['mm'], drow['yy'], pay_month, pay_year,
-                        fin_id, eid, drow['days'], drow['gross'] if is_nps else 0, drow['nps_emp'],
-                        da_actual, da_paid, drow['nps_emp'],
+                        fin_id, eid, drow['days'], drow['nps_base'] if is_nps else 0, drow['nps_emp'],
+                        drow['da_actual'], drow['da_paid'], drow['nps_emp'],
                         drow['it'],
                         drow['gross'], drow['gross'], drow['ded'], drow['net'],
                         drow['net'],
-                        drow['basic_drawn'], drow['basic_drawn'], drow['da_drawn'], drow['da_due'],
+                        drow['basic_drawn'], drow['basic_due'], drow['da_drawn'], drow['da_due'],
                     ],
                 )
-                head_det_rows = (
-                    [(hid, 0.0, 0.0, 0.0, 0.0) for hid in (1, 3, 117, 89, 149, 93, 114, 107, 106, 116)]
-                    if is_old else [
-                        (1, 0.0, 0.0, drow['basic_drawn'], drow['basic_drawn']),
+                if is_old:
+                    head_det_rows = [
+                        (1, drow['basic_diff'], drow['basic_diff'], drow['basic_due'], drow['basic_drawn']),
+                        (3, drow['da_diff'], drow['da_diff'], drow['da_due'], drow['da_drawn']),
+                        (4, drow['hra_diff'], drow['hra_diff'], drow['hra_due'], drow['hra_drawn']),
+                        (77, drow['fma_diff'], drow['fma_diff'], drow['fma_due'], drow['fma_drawn']),
+                        (117, 0.0, 0.0, 0.0, 0.0),
+                        (89, 0.0, 0.0, drow['gpf_due'], drow['gpf_drawn']),
+                        (149, 0.0, 0.0, 0.0, 0.0),
+                        (93, 0.0, 0.0, drow['cpf_due'], drow['cpf_drawn']),
+                        (114, 0.0, 0.0, 0.0, 0.0),
+                        (107, drow['nps_emp'], drow['nps_emp'], drow['nps_due'], drow['nps_drawn']),
+                        (106, drow['nps_univ'], drow['nps_univ'], 0.0, 0.0),
+                        (116, 0.0, 0.0, 0.0, 0.0),
+                    ]
+                else:
+                    head_det_rows = [
+                        (1, drow['basic_diff'], drow['basic_diff'], drow['basic_due'], drow['basic_drawn']),
                         (3, drow['da_diff'], drow['da_diff'], drow['da_due'], drow['da_drawn']),
                     ]
-                )
-                if not is_old and is_nps:
-                    head_det_rows.append((106, drow['nps_univ'], drow['nps_univ'], 0.0, 0.0))
-                    head_det_rows.append((107, drow['nps_emp'], drow['nps_emp'], drow['nps_emp'], 0.0))
+                    if drow['hra_drawn'] > 0 or drow['hra_due'] > 0 or drow['hra_diff'] != 0:
+                        head_det_rows.append((4, drow['hra_diff'], drow['hra_diff'], drow['hra_due'], drow['hra_drawn']))
+                    if drow['fma_drawn'] > 0 or drow['fma_due'] > 0 or drow['fma_diff'] != 0:
+                        head_det_rows.append((77, drow['fma_diff'], drow['fma_diff'], drow['fma_due'], drow['fma_drawn']))
+                    if drow['gpf_drawn'] > 0 or pf_type == 'G':
+                        head_det_rows.append((89, 0.0, 0.0, drow['gpf_due'], drow['gpf_drawn']))
+                    if drow['cpf_drawn'] > 0 or pf_type == 'C':
+                        head_det_rows.append((93, 0.0, 0.0, drow['cpf_due'], drow['cpf_drawn']))
+                    if is_nps:
+                        head_det_rows.append((106, drow['nps_univ'], drow['nps_univ'], 0.0, 0.0))
+                        head_det_rows.append((107, drow['nps_emp'], drow['nps_emp'], drow['nps_due'], drow['nps_drawn']))
                 for (hid, act_a, paid_a, due_a, drw_a) in head_det_rows:
                     DB.execute(
                         """
@@ -8534,16 +9014,33 @@ class HrmsPayrollModel:
                     )
 
             # Insert aggregated SAL_Employee_ArrearHead_Mst rows
-            head_mst_rows = (
-                [(hid, 0.0, 0.0) for hid in (1, 3, 117, 89, 149, 93, 114, 107, 106, 116)]
-                if is_old else [
-                    (1, 0.0, 0.0),
+            if is_old:
+                head_mst_rows = [
+                    (1, tot_basic_diff, tot_basic_diff),
+                    (3, tot_da_diff, tot_da_diff),
+                    (4, tot_hra_diff, tot_hra_diff),
+                    (77, tot_fma_diff, tot_fma_diff),
+                    (117, 0.0, 0.0),
+                    (89, 0.0, 0.0),
+                    (149, 0.0, 0.0),
+                    (93, 0.0, 0.0),
+                    (114, 0.0, 0.0),
+                    (107, tot_nps_emp, tot_nps_emp),
+                    (106, tot_nps_univ, tot_nps_univ),
+                    (116, 0.0, 0.0),
+                ]
+            else:
+                head_mst_rows = [
+                    (1, tot_basic_diff, tot_basic_diff),
                     (3, tot_da_diff, tot_da_diff),
                 ]
-            )
-            if not is_old and is_nps:
-                head_mst_rows.append((106, tot_nps_univ, tot_nps_univ))
-                head_mst_rows.append((107, tot_nps_emp, tot_nps_emp))
+                if tot_hra_diff != 0:
+                    head_mst_rows.append((4, tot_hra_diff, tot_hra_diff))
+                if tot_fma_diff != 0:
+                    head_mst_rows.append((77, tot_fma_diff, tot_fma_diff))
+                if is_nps:
+                    head_mst_rows.append((106, tot_nps_univ, tot_nps_univ))
+                    head_mst_rows.append((107, tot_nps_emp, tot_nps_emp))
             for (hid, act_a, paid_a) in head_mst_rows:
                 DB.execute(
                     """
@@ -9212,18 +9709,24 @@ class HrmsPayrollModel:
         return DB.fetch_all(sql, params)
 
     @staticmethod
-    def get_old_arrear_spreadsheet(arrear_id):
+    def get_old_arrear_spreadsheet(arrear_id, allow_regular=False, recalc_from_salary=False):
         aid = safe_str(arrear_id, 25)
         if not aid:
             return None
+        old_clause = "" if allow_regular else " AND M.arrear = 'Old'"
         mst = DB.fetch_one(
-            """
-            SELECT M.pk_arrearid, M.fk_empid, ISNULL(M.locked, 0) AS locked, ISNULL(M.fk_billid, '') AS fk_billid,
+            f"""
+            SELECT M.pk_arrearid, M.fk_empid, M.arreartype, M.fromdate, M.todate,
+                   CAST(ISNULL(M.GrossTotal, 0) AS FLOAT) AS mst_gross,
+                   CAST(ISNULL(M.TotalDeductions, 0) AS FLOAT) AS mst_ded,
+                   CAST(ISNULL(M.NetPay, 0) AS FLOAT) AS mst_net,
+                   ISNULL(M.locked, 0) AS locked, ISNULL(M.fk_billid, '') AS fk_billid,
                    ISNULL(NULLIF(LTRIM(RTRIM(E.manualempcode)), ''), E.empcode) AS empcode,
-                   ISNULL(E.empname, '') AS empname
+                   ISNULL(E.empname, '') AS empname,
+                   CAST(ISNULL(E.curbasic, 0) AS FLOAT) AS emp_curbasic
             FROM SAL_Employee_Arrear_Mst M
             INNER JOIN SAL_Employee_Mst E ON E.pk_empid = M.fk_empid
-            WHERE M.pk_arrearid = ? AND M.arrear = 'Old'
+            WHERE M.pk_arrearid = ?{old_clause}
             """,
             [aid],
         )
@@ -9232,10 +9735,15 @@ class HrmsPayrollModel:
 
         dets = DB.fetch_all("""
             SELECT pk_detailid, fk_monthId, fk_yearId,
+                   CAST(ISNULL(days, 0) AS FLOAT) AS d_days,
                    CAST(ISNULL(IT, 0) AS FLOAT) AS it_amt,
                    CAST(ISNULL(GrossTotal, 0) AS FLOAT) AS gross_total,
                    CAST(ISNULL(TotalDeductions, 0) AS FLOAT) AS tot_ded,
-                   CAST(ISNULL(NetPay, 0) AS FLOAT) AS net_pay
+                   CAST(ISNULL(NetPay, 0) AS FLOAT) AS net_pay,
+                   CAST(BasicDrawn AS FLOAT) AS d_basic_drawn,
+                   CAST(BasicToBeDrawn AS FLOAT) AS d_basic_due,
+                   CAST(DADrawn AS FLOAT) AS d_da_drawn,
+                   CAST(DAToBeDrawn AS FLOAT) AS d_da_due
             FROM SAL_Employee_Arrear_Details
             WHERE fk_arrearid = ?
             ORDER BY fk_yearId ASC, fk_monthId ASC
@@ -9252,10 +9760,48 @@ class HrmsPayrollModel:
         for h in hds:
             hd_map[(h['fk_detailid'], int(h['fk_headid']))] = h
 
+        pf_type, is_nps = HrmsPayrollModel._get_emp_pf_type(mst['fk_empid'])
+        if is_nps:
+            pf_tag = ' [NPS: 10% Emp / 14% Univ]'
+        elif pf_type == 'G':
+            pf_tag = ' [GPF]'
+        elif pf_type == 'C':
+            pf_tag = ' [CPF]'
+        else:
+            pf_tag = ''
+
+        drawn_map = {}
+        da_rates = HrmsPayrollModel._load_da_rates()
+        if dets:
+            yms = [int(d['fk_yearId']) * 100 + int(d['fk_monthId']) for d in dets]
+            drawn_map = HrmsPayrollModel._fetch_emp_drawn_salary_map(mst['fk_empid'], min(yms), max(yms))
+
+        # Compute exact month span ratios from [fromdate, todate] for partial-month pro-rating
+        span_map = {}
+        if mst.get('fromdate') and mst.get('todate'):
+            fd = mst['fromdate'].date() if hasattr(mst['fromdate'], 'date') else mst['fromdate']
+            td = mst['todate'].date() if hasattr(mst['todate'], 'date') else mst['todate']
+            if fd <= td:
+                for (sy, sm, sdays, mdays) in HrmsPayrollModel._iter_month_spans(fd, td):
+                    span_map[(sy, sm)] = (sdays, mdays)
+
+        is_unedited_zero = (
+            abs(float(mst.get('mst_gross') or 0)) < 0.005
+            and abs(float(mst.get('mst_ded') or 0)) < 0.005
+            and abs(float(mst.get('mst_net') or 0)) < 0.005
+        )
+        auto_compute = bool(recalc_from_salary or is_unedited_zero)
+        arrear_type = safe_str(mst.get('arreartype'), 5) or 'D'
+        emp_cur_basic_full = float(mst.get('emp_curbasic') or 0)
+        cur_hra_full, cur_fma_full = HrmsPayrollModel._get_emp_current_hra_fma(mst['fk_empid'])
+        default_hra_rate = round(cur_hra_full * 100.0 / emp_cur_basic_full, 2) if (cur_hra_full > 0 and emp_cur_basic_full > 0) else 0.0
+
         rows = []
         totals = {
             'basic_due': 0.0, 'basic_drawn': 0.0, 'basic_diff': 0.0,
             'da_due': 0.0, 'da_drawn': 0.0, 'da_diff': 0.0,
+            'hra_due': 0.0, 'hra_drawn': 0.0, 'hra_diff': 0.0,
+            'fma_due': 0.0, 'fma_drawn': 0.0, 'fma_diff': 0.0,
             'rec_earn': 0.0, 'tot_earn': 0.0,
             'gpf_due': 0.0, 'gpf_drawn': 0.0, 'gpf_diff': 0.0, 'gpf_pen_diff': 0.0,
             'cpf_due': 0.0, 'cpf_drawn': 0.0, 'cpf_diff': 0.0, 'cpf_pen_diff': 0.0,
@@ -9264,23 +9810,152 @@ class HrmsPayrollModel:
         }
         for d in dets:
             did = d['pk_detailid']
+            yy, mm = int(d['fk_yearId']), int(d['fk_monthId'])
+            mdays = calendar.monthrange(yy, mm)[1]
+            sdays, _ = span_map.get((yy, mm), (int(d['d_days']) if float(d.get('d_days') or 0) > 0 else mdays, mdays))
+            ratio = float(sdays) / float(mdays) if mdays else 1.0
+
             def _h(hid):
-                return hd_map.get((did, hid), {'due': 0.0, 'drawn': 0.0, 'diff': 0.0})
-            b, da, re_h = _h(1), _h(3), _h(117)
+                return dict(hd_map.get((did, hid), {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}))
+
+            b, da, hra, fma, re_h = _h(1), _h(3), _h(4), _h(77), _h(117)
+            if allow_regular and b['due'] == 0.0 and b['drawn'] == 0.0 and b['diff'] == 0.0 and (d.get('d_basic_due') is not None or d.get('d_basic_drawn') is not None):
+                bd = float(d['d_basic_drawn'] or 0.0)
+                bu = float(d['d_basic_due']) if d.get('d_basic_due') is not None else bd
+                b = {'due': bu, 'drawn': bd, 'diff': round(bu - bd, 2)}
+            if allow_regular and da['due'] == 0.0 and da['drawn'] == 0.0 and da['diff'] == 0.0 and (d.get('d_da_due') is not None or d.get('d_da_drawn') is not None):
+                dd = float(d['d_da_drawn'] or 0.0)
+                du = float(d['d_da_due']) if d.get('d_da_due') is not None else dd
+                da = {'due': du, 'drawn': dd, 'diff': round(du - dd, 2)}
             gpf, gpf_c = _h(89), _h(149)
             cpf, cpf_c = _h(93), _h(114)
             nps, nps_c = _h(107), _h(106)
             rd_h = _h(116)
-            tot_earn = round(b['diff'] + da['diff'] + re_h['diff'], 2)
             it_v = round(float(d.get('it_amt') or 0.0), 2)
+
+            sr = drawn_map.get((yy, mm))
+            paid_da_pct_hint = None
+            if sr and sr['basic'] > 0:
+                paid_da_pct_hint = sr['da'] * 100.0 / sr['basic']
+            elif b['drawn'] > 0 and da['drawn'] > 0:
+                paid_da_pct_hint = da['drawn'] * 100.0 / b['drawn']
+            m_da_actual, _, _ = HrmsPayrollModel._resolve_da_rate_for_month(da_rates, yy, mm, paid_da_pct_hint)
+
+            m_hra_rate = 0.0
+            if sr and sr['hra'] > 0 and sr['basic'] > 0:
+                m_hra_rate = round(sr['hra'] * 100.0 / sr['basic'], 2)
+            elif hra['drawn'] > 0 and b['drawn'] > 0:
+                m_hra_rate = round(hra['drawn'] * 100.0 / b['drawn'], 2)
+            elif sr is None and default_hra_rate > 0:
+                m_hra_rate = default_hra_rate
+
+            if auto_compute:
+                if sr:
+                    already_prorated = (sr['m_basic'] > 0 and sr['basic'] < sr['m_basic'] - 1.0)
+                    scale = ratio if (sdays < mdays and not already_prorated) else 1.0
+                    b_drw = round(sr['basic'] * scale) if scale < 1.0 else sr['basic']
+                    da_drw = round(sr['da'] * scale) if scale < 1.0 else sr['da']
+                    hra_drw = round(sr['hra'] * scale) if scale < 1.0 else sr['hra']
+                    fma_drw = round(sr['fma'] * scale) if scale < 1.0 else sr['fma']
+                    gpf_drw = round(sr['gpf'] * scale) if scale < 1.0 else sr['gpf']
+                    cpf_drw = round(sr['cpf'] * scale) if scale < 1.0 else sr['cpf']
+                    nps_drw = round(sr['nps'] * scale) if scale < 1.0 else sr['nps']
+
+                    if arrear_type == 'I' and not already_prorated and emp_cur_basic_full > 0:
+                        emp_b = round(emp_cur_basic_full * scale) if scale < 1.0 else round(emp_cur_basic_full, 2)
+                        b_due = emp_b if emp_b > b_drw else b_drw
+                    else:
+                        b_due = b_drw
+                    b_diff = round(b_due - b_drw, 2)
+
+                    if m_da_actual > 0 and b_due > 0:
+                        calc_da = round(b_due * m_da_actual / 100.0)
+                        da_due = calc_da if calc_da > da_drw else da_drw
+                    else:
+                        da_due = da_drw
+                    da_diff = round(da_due - da_drw, 2)
+
+                    drawn_hra_pct = round(hra_drw * 100.0 / b_drw, 2) if (hra_drw > 0 and b_drw > 0) else 0.0
+                    m_hra_rate = drawn_hra_pct
+                    if b_diff > 0 and drawn_hra_pct > 0:
+                        calc_hra = round(b_due * drawn_hra_pct / 100.0)
+                        hra_due = calc_hra if calc_hra > hra_drw else hra_drw
+                    else:
+                        hra_due = hra_drw
+                    hra_diff = round(hra_due - hra_drw, 2)
+
+                    if arrear_type == 'I' and not already_prorated and cur_fma_full > 0:
+                        emp_fma = round(cur_fma_full * scale) if scale < 1.0 else round(cur_fma_full, 2)
+                        fma_due = emp_fma if emp_fma > fma_drw else fma_drw
+                    else:
+                        fma_due = fma_drw
+                    fma_diff = round(fma_due - fma_drw, 2)
+
+                    b = {'due': b_due, 'drawn': b_drw, 'diff': b_diff}
+                    da = {'due': da_due, 'drawn': da_drw, 'diff': da_diff}
+                    hra = {'due': hra_due, 'drawn': hra_drw, 'diff': hra_diff}
+                    fma = {'due': fma_due, 'drawn': fma_drw, 'diff': fma_diff}
+                    gpf = {'due': gpf_drw, 'drawn': gpf_drw, 'diff': 0.0}
+                    cpf = {'due': cpf_drw, 'drawn': cpf_drw, 'diff': 0.0}
+
+                    nps_base = b_diff + da_diff
+                    n_emp = round(nps_base * 0.10) if (is_nps and nps_base != 0) else 0.0
+                    n_univ = round(nps_base * 0.14) if (is_nps and nps_base != 0) else 0.0
+                    nps = {'due': round(nps_drw + n_emp, 2), 'drawn': nps_drw, 'diff': n_emp}
+                    nps_c = {'due': 0.0, 'drawn': 0.0, 'diff': n_univ}
+                else:
+                    # Salary not paid in SAL_Salary_Master for this month -> clear phantom drawn/due to 0.00
+                    b = {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}
+                    da = {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}
+                    hra = {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}
+                    fma = {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}
+                    gpf = {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}
+                    cpf = {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}
+                    nps = {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}
+                    nps_c = {'due': 0.0, 'drawn': 0.0, 'diff': 0.0}
+            elif sr:
+                # For already-adjusted non-zero arrears, only backfill completely blank (0/0/0) head rows losslessly
+                already_prorated = (sr['m_basic'] > 0 and sr['basic'] < sr['m_basic'] - 1.0)
+                scale = ratio if (sdays < mdays and not already_prorated) else 1.0
+                def _sc(val):
+                    return round(val * scale) if scale < 1.0 else val
+                if b['due'] == 0.0 and b['drawn'] == 0.0 and b['diff'] == 0.0 and sr['basic'] > 0:
+                    bv = _sc(sr['basic'])
+                    b = {'due': bv, 'drawn': bv, 'diff': 0.0}
+                if da['due'] == 0.0 and da['drawn'] == 0.0 and da['diff'] == 0.0 and sr['da'] > 0:
+                    dv = _sc(sr['da'])
+                    da = {'due': dv, 'drawn': dv, 'diff': 0.0}
+                if hra['due'] == 0.0 and hra['drawn'] == 0.0 and hra['diff'] == 0.0 and sr['hra'] > 0:
+                    hv = _sc(sr['hra'])
+                    hra = {'due': hv, 'drawn': hv, 'diff': 0.0}
+                if fma['due'] == 0.0 and fma['drawn'] == 0.0 and fma['diff'] == 0.0 and sr['fma'] > 0:
+                    fv = _sc(sr['fma'])
+                    fma = {'due': fv, 'drawn': fv, 'diff': 0.0}
+                if gpf['due'] == 0.0 and gpf['drawn'] == 0.0 and gpf['diff'] == 0.0 and sr['gpf'] > 0:
+                    gv = _sc(sr['gpf'])
+                    gpf = {'due': gv, 'drawn': gv, 'diff': 0.0}
+                if cpf['due'] == 0.0 and cpf['drawn'] == 0.0 and cpf['diff'] == 0.0 and sr['cpf'] > 0:
+                    cv = _sc(sr['cpf'])
+                    cpf = {'due': cv, 'drawn': cv, 'diff': 0.0}
+                if nps['due'] == 0.0 and nps['drawn'] == 0.0 and nps['diff'] == 0.0 and sr['nps'] > 0:
+                    nv = _sc(sr['nps'])
+                    nps = {'due': nv, 'drawn': nv, 'diff': 0.0}
+
+            tot_earn = round(b['diff'] + da['diff'] + hra['diff'] + fma['diff'] + re_h['diff'], 2)
+            if auto_compute:
+                it_v = round(tot_earn * 0.10) if tot_earn > 0 else 0.0
             tot_ded = round(gpf['diff'] + cpf['diff'] + nps['diff'] + it_v + rd_h['diff'], 2)
             net_pay = round(tot_earn - tot_ded, 2)
             item = {
                 'detail_id': did,
-                'month_short': HrmsPayrollModel._OLD_ARREAR_MONTH_SHORT.get(int(d['fk_monthId']), str(d['fk_monthId'])),
-                'year': int(d['fk_yearId']),
+                'month_short': HrmsPayrollModel._OLD_ARREAR_MONTH_SHORT.get(mm, str(mm)),
+                'year': yy,
+                'da_rate': m_da_actual,
+                'hra_rate': m_hra_rate,
                 'basic_due': b['due'], 'basic_drawn': b['drawn'], 'basic_diff': b['diff'],
                 'da_due': da['due'], 'da_drawn': da['drawn'], 'da_diff': da['diff'],
+                'hra_due': hra['due'], 'hra_drawn': hra['drawn'], 'hra_diff': hra['diff'],
+                'fma_due': fma['due'], 'fma_drawn': fma['drawn'], 'fma_diff': fma['diff'],
                 'rec_earn': re_h['diff'], 'tot_earn': tot_earn,
                 'gpf_due': gpf['due'], 'gpf_drawn': gpf['drawn'], 'gpf_diff': gpf['diff'], 'gpf_pen_diff': gpf_c['diff'],
                 'cpf_due': cpf['due'], 'cpf_drawn': cpf['drawn'], 'cpf_diff': cpf['diff'], 'cpf_pen_diff': cpf_c['diff'],
@@ -9293,23 +9968,26 @@ class HrmsPayrollModel:
 
         return {
             'arrear_id': aid,
-            'emp_label': f"{mst['empcode']} - {mst['empname']}",
+            'emp_label': f"{mst['empcode']} - {mst['empname']}{pf_tag}",
+            'pf_type': pf_type,
+            'is_nps': is_nps,
             'rows': rows,
             'totals': totals,
         }
 
     @staticmethod
-    def save_old_arrear_spreadsheet(arrear_id, form_data, user_id):
+    def save_old_arrear_spreadsheet(arrear_id, form_data, user_id, allow_regular=False):
         aid = safe_str(arrear_id, 25)
         if not aid:
             return False, 'Please select an Employee first.'
+        old_clause = "" if allow_regular else " AND arrear = 'Old'"
         mst = DB.fetch_one(
-            "SELECT pk_arrearid, ISNULL(locked, 0) AS locked, ISNULL(fk_billid, '') AS fk_billid "
-            "FROM SAL_Employee_Arrear_Mst WHERE pk_arrearid = ? AND arrear = 'Old'",
+            f"SELECT pk_arrearid, ISNULL(locked, 0) AS locked, ISNULL(fk_billid, '') AS fk_billid "
+            f"FROM SAL_Employee_Arrear_Mst WHERE pk_arrearid = ?{old_clause}",
             [aid],
         )
         if not mst:
-            return False, 'Old arrear record not found.'
+            return False, 'Arrear record not found.'
         if mst.get('locked') or str(mst.get('fk_billid') or '').strip():
             return False, 'Cannot update: arrear record is already locked or billed.'
 
@@ -9352,6 +10030,14 @@ class HrmsPayrollModel:
             da_drw = round(safe_float(form_data.get(f'da_drawn_{did}'), 0.0), 2)
             da_dif = round(safe_float(form_data.get(f'da_diff_{did}'), da_due - da_drw), 2)
 
+            hra_due = round(safe_float(form_data.get(f'hra_due_{did}'), 0.0), 2)
+            hra_drw = round(safe_float(form_data.get(f'hra_drawn_{did}'), 0.0), 2)
+            hra_dif = round(safe_float(form_data.get(f'hra_diff_{did}'), hra_due - hra_drw), 2)
+
+            fma_due = round(safe_float(form_data.get(f'fma_due_{did}'), 0.0), 2)
+            fma_drw = round(safe_float(form_data.get(f'fma_drawn_{did}'), 0.0), 2)
+            fma_dif = round(safe_float(form_data.get(f'fma_diff_{did}'), fma_due - fma_drw), 2)
+
             rec_e = round(safe_float(form_data.get(f'rec_earn_{did}'), 0.0), 2)
 
             gpf_due = round(safe_float(form_data.get(f'gpf_due_{did}'), 0.0), 2)
@@ -9372,13 +10058,18 @@ class HrmsPayrollModel:
             it_v = round(safe_float(form_data.get(f'it_amt_{did}'), 0.0), 2)
             rec_d = round(safe_float(form_data.get(f'rec_ded_{did}'), 0.0), 2)
 
-            tot_earn = round(b_dif + da_dif + rec_e, 2)
-            tot_ded = round(gpf_dif + cpf_dif + nps_dif + it_v + rec_d, 2)
-            net_pay = round(tot_earn - tot_ded, 2)
+            calc_earn = round(b_dif + da_dif + hra_dif + fma_dif + rec_e, 2)
+            calc_ded = round(gpf_dif + cpf_dif + nps_dif + it_v + rec_d, 2)
+            tot_earn = round(safe_float(form_data.get(f'tot_earn_{did}'), calc_earn), 2) if f'tot_earn_{did}' in form_data else calc_earn
+            tot_ded = round(safe_float(form_data.get(f'tot_ded_{did}'), calc_ded), 2) if f'tot_ded_{did}' in form_data else calc_ded
+            calc_net = round(tot_earn - tot_ded, 2)
+            net_pay = round(safe_float(form_data.get(f'net_pay_{did}'), calc_net), 2) if f'net_pay_{did}' in form_data else calc_net
             grand_net = round(grand_net + net_pay, 2)
 
             _upsert(did, 1, b_drw, b_due, b_dif)
             _upsert(did, 3, da_drw, da_due, da_dif)
+            _upsert(did, 4, hra_drw, hra_due, hra_dif)
+            _upsert(did, 77, fma_drw, fma_due, fma_dif)
             _upsert(did, 117, 0.0, 0.0, rec_e)
             _upsert(did, 89, gpf_drw, gpf_due, gpf_dif)
             _upsert(did, 149, 0.0, 0.0, gpf_pen)
@@ -9388,15 +10079,16 @@ class HrmsPayrollModel:
             _upsert(did, 106, 0.0, 0.0, nps_cnt)
             _upsert(did, 116, 0.0, 0.0, rec_d)
 
+            nps_gross = round(b_dif + da_dif, 2) if (nps_dif != 0.0 or nps_cnt != 0.0) else 0.0
             DB.execute(
                 """
                 UPDATE SAL_Employee_Arrear_Details
                 SET RateGross = ?, GrossTotal = ?, TotalDeductions = ?, IT = ?,
-                    NetPay = ?, NetPayWithPL = ?, TotNPS = ?,
+                    NetPay = ?, NetPayWithPL = ?, NPSGross = ?, TotNPS = ?,
                     BasicDrawn = ?, BasicToBeDrawn = ?, DADrawn = ?, DAToBeDrawn = ?
                 WHERE pk_detailid = ? AND fk_arrearid = ?
                 """,
-                [tot_earn, tot_earn, tot_ded, it_v, net_pay, net_pay, nps_dif, b_drw, b_due, da_drw, da_due, did, aid],
+                [tot_earn, tot_earn, tot_ded, it_v, net_pay, net_pay, nps_gross, nps_dif, b_drw, b_due, da_drw, da_due, did, aid],
             )
 
         # Re-aggregate SAL_Employee_ArrearHead_Mst
@@ -9422,24 +10114,26 @@ class HrmsPayrollModel:
         # Re-aggregate SAL_Employee_Arrear_Mst
         agg_m = DB.fetch_one(
             "SELECT SUM(ISNULL(GrossTotal, 0)) AS g, SUM(ISNULL(TotalDeductions, 0)) AS d, "
-            "SUM(ISNULL(IT, 0)) AS it, SUM(ISNULL(NetPay, 0)) AS n, SUM(ISNULL(TotNPS, 0)) AS nps "
+            "SUM(ISNULL(IT, 0)) AS it, SUM(ISNULL(NetPay, 0)) AS n, "
+            "SUM(ISNULL(NPSGross, 0)) AS nps_gross, SUM(ISNULL(TotNPS, 0)) AS nps "
             "FROM SAL_Employee_Arrear_Details WHERE fk_arrearid = ?",
             [aid],
         )
         DB.execute(
             """
             UPDATE SAL_Employee_Arrear_Mst
-            SET RateGross=?, GrossTotal=?, TotalDeductions=?, IT=?, NetPay=?, NetPayWithPL=?, TotNPS=?,
+            SET RateGross=?, GrossTotal=?, TotalDeductions=?, IT=?, NetPay=?, NetPayWithPL=?, NPSGross=?, TotNPS=?,
                 fk_updUserID=?, fk_updDateID=?
             WHERE pk_arrearid = ?
             """,
             [
                 agg_m['g'] or 0, agg_m['g'] or 0, agg_m['d'] or 0, agg_m['it'] or 0,
-                agg_m['n'] or 0, agg_m['n'] or 0, agg_m['nps'] or 0,
+                agg_m['n'] or 0, agg_m['n'] or 0, agg_m['nps_gross'] or 0, agg_m['nps'] or 0,
                 uid, upd_date_id, aid,
             ],
         )
-        return True, f'Old arrear details updated successfully (Total Net Pay: {grand_net:.2f}).'
+        label = 'Arrear' if allow_regular else 'Old arrear'
+        return True, f'{label} details updated successfully (Total Net Pay: {grand_net:.2f}).'
 
     # ==========================================================================
     # EMPLOYEE REMUNERATION BILL (Live: SAL_Remuneration_Bill.aspx?Mwpid=5250)

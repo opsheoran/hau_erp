@@ -56,7 +56,8 @@ def degree_exam_wise_weightage():
         INNER JOIN SMS_Exam_Mst E ON M.fk_examid = E.pk_examid
         INNER JOIN SMS_AcademicSession_Mst S1 ON W.fk_sessionid_from = S1.pk_sessionid
     """
-    page = max(1, int(request.args.get('page', 1) or 1))
+    from app.security import safe_int
+    page = safe_int(request.args.get('page'), 1, 1, 100000)
     pagination, sql_limit = get_pagination(
         base_query,
         page,

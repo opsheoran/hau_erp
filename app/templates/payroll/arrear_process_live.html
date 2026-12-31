@@ -150,8 +150,8 @@
                     </td>
                     <td class="vtext">Salary Type</td><td class="colon">:</td>
                     <td>
-                        <select name="salary_type" id="ap_salary_type" class="dropdown w-250" required>
-                            <option value="">-- Select Salary Type --</option>
+                        <select name="salary_type" id="ap_salary_type" class="dropdown w-250">
+                            <option value="">-- All Salary Types --</option>
                             {% for st in lookups.salary_types %}
                             <option value="{{ st.id }}" {% if filters.salary_type|string == st.id|string %}selected{% endif %}>{{ st.name }}</option>
                             {% endfor %}
@@ -444,15 +444,21 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('ap_emp_name').value = emp.empname || '';
             if (emp.fk_controllingid && ctrlSel) {
                 ctrlSel.value = emp.fk_controllingid;
-                await apLoadDdos(emp.fk_controllingid, emp.fk_ddoid || '');
+                apSetOptions(ddoSel, data.ddos || [], '--Select DDO--', emp.fk_ddoid || '');
+                apSetOptions(document.getElementById('ap_dept'), data.departments || [], '-- Select Department --', emp.fk_deptid || '');
             }
-            if (emp.fk_ddoid) await apLoadDepts(emp.fk_ddoid, emp.fk_deptid || '');
             if (emp.fk_desgid) document.getElementById('ap_desig').value = emp.fk_desgid;
             if (emp.fk_natureid) document.getElementById('ap_nature').value = emp.fk_natureid;
             if (emp.fk_fundid && fundSel) {
                 fundSel.value = emp.fk_fundid;
-                await apLoadGroups(emp.fk_fundid, emp.fk_SubGroupId || '');
-                if (emp.fk_SubGroupId) await apLoadSchemes(emp.fk_fundid, emp.fk_SubGroupId, emp.fk_anc || '');
+                apSetOptions(grpSel, data.scheme_groups || [], '--Select Scheme Group--', emp.fk_SubGroupId || '');
+                apSetOptions(document.getElementById('ap_scheme_code'), data.scheme_codes || [], '-- Select Scheme Code --', emp.fk_anc || '');
+            }
+            if (emp.fk_saltypeid && document.getElementById('ap_salary_type')) {
+                document.getElementById('ap_salary_type').value = String(emp.fk_saltypeid);
+            }
+            if (document.getElementById('ap_emp_type')) {
+                document.getElementById('ap_emp_type').value = (emp.employeeleftstatus === 'Y') ? 'Y' : 'N';
             }
         });
     }

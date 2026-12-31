@@ -1022,6 +1022,20 @@ def register_establishment_ext_routes(establishment_bp, permission_required):
             return redirect(url_for('main.index'))
 
         user_id = session.get('user_id')
+        loc_id = session.get('selected_loc') or ''
+        perm_sb = NavModel.check_permission(user_id, loc_id, 'Employee Service Book', module_id=72)
+        perm_dm = NavModel.check_permission(user_id, loc_id, 'Employee Demographic Details', module_id=72)
+        can_view = bool((perm_sb and perm_sb.get('AllowView')) or (perm_dm and perm_dm.get('AllowView')))
+        can_write = bool(
+            (perm_sb and (perm_sb.get('AllowAdd') or perm_sb.get('AllowUpdate')))
+            or (perm_dm and (perm_dm.get('AllowAdd') or perm_dm.get('AllowUpdate')))
+        )
+        if not can_view:
+            flash('You do not have Employee Service Book / Demographic page rights for this location.', 'danger')
+            return redirect(url_for('main.index'))
+        if request.method == 'POST' and not can_write:
+            flash('You do not have Add/Update permission for Service Book Sync.', 'danger')
+            return redirect(url_for('establishment.service_book_sync'))
         emp_id = safe_str(request.args.get('emp_id'), 20)
         emp_code = safe_str(request.args.get('emp_code'), 30)
 

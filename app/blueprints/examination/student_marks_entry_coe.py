@@ -28,7 +28,8 @@ def _get_coe_colleges(loc_id, include_college_id=None):
                 """, [cid_int])
                 if extra:
                     rows.append(extra)
-        return rows
+        if rows:
+            return rows
     return DB.fetch_all("""
         SELECT pk_collegeid as id,
                LTRIM(RTRIM(collegename)) + CASE WHEN NULLIF(LTRIM(RTRIM(ISNULL(collegecode, ''))), '') IS NOT NULL
@@ -353,16 +354,21 @@ def student_marks_entry_coe():
             exam_type=request.form.get('ddlExamType', '1')
         ))
 
+    from app.security import safe_int
+    def _opt_pos_int(val):
+        n = safe_int(val, 0, 0, 10000000)
+        return str(n) if n > 0 else ''
+
     filters = {
-        'college_id': request.args.get('college_id', ''),
-        'session_id': request.args.get('session_id', ''),
-        'degree_id': request.args.get('degree_id', ''),
-        'class_id': request.args.get('class_id', ''),
-        'branch_id': request.args.get('branch_id', ''),
-        'year_id': request.args.get('year_id', ''),
-        'exam_config_id': request.args.get('exam_config_id', ''),
-        'course_id': request.args.get('course_id', ''),
-        'exam_type': request.args.get('exam_type', '1'),
+        'college_id': _opt_pos_int(request.args.get('college_id', '')),
+        'session_id': _opt_pos_int(request.args.get('session_id', '')),
+        'degree_id': _opt_pos_int(request.args.get('degree_id', '')),
+        'class_id': _opt_pos_int(request.args.get('class_id', '')),
+        'branch_id': _opt_pos_int(request.args.get('branch_id', '')),
+        'year_id': _opt_pos_int(request.args.get('year_id', '')),
+        'exam_config_id': _opt_pos_int(request.args.get('exam_config_id', '')),
+        'course_id': _opt_pos_int(request.args.get('course_id', '')),
+        'exam_type': '2' if str(request.args.get('exam_type', '1')).strip() == '2' else '1',
     }
 
     degrees = _get_coe_degrees(filters['college_id']) if (filters['college_id'] and filters['session_id']) else []
@@ -435,8 +441,9 @@ def get_courses_for_marks_entry():
     branch_sql = " AND S.fk_branchid = ?" if branch_id else ""
     branch_params = [branch_id] if branch_id else []
 
-    # Match live: filter courses that are active in SMS_Course_Mst_Dtl for the selected session range
-    # and allocated to students in this college/session/degree/semester/year
+    # Show all courses allocated to active (non-cancelled) students for this college/session/degree/semester.
+    # For PG/PhD degrees, syllabus rows in SMS_Course_Mst_Dtl are stored only under canonical Sem I/II while
+    # students enroll in Sem III/V/VII, so never drop genuinely allocated courses via a strict CMD.fk_semesterid join.
     courses = DB.fetch_all(f"""
         SELECT DISTINCT C.pk_courseid as id,
                LTRIM(RTRIM(C.coursecode)) + ' || ' + LTRIM(RTRIM(C.coursename)) as name,
@@ -447,23 +454,22 @@ def get_courses_for_marks_entry():
         INNER JOIN SMS_Course_Mst C ON A.fk_courseid = C.pk_courseid
         INNER JOIN SMS_DegreeCycle_Mst DC ON A.fk_degreecycleid = DC.pk_degreecycleid
         INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
-        INNER JOIN SMS_AcademicSession_Mst CUR ON CUR.pk_sessionid = A.fk_dgacasessionid
-        INNER JOIN SMS_Course_Mst_Dtl CMD ON CMD.fk_courseid = C.pk_courseid
-            AND CMD.fk_degreeid = DC.fk_degreeid
-            AND CMD.fk_semesterid = DC.fk_semesterid
-            AND ISNULL(CMD.isactive, 1) = 1
-        INNER JOIN SMS_AcademicSession_Mst SF ON CMD.fk_sessionid_from = SF.pk_sessionid
-        LEFT JOIN SMS_AcademicSession_Mst ST ON CMD.fk_sessionid_upto = ST.pk_sessionid
         WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
           AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
-          AND SF.sessionorder <= CUR.sessionorder
-          AND (ST.pk_sessionid IS NULL OR ST.sessionorder >= CUR.sessionorder)
+          AND ISNULL(S.IsRegCancel, 0) = 0
+          AND EXISTS (
+              SELECT 1 FROM SMS_DgExamWei_WithCourse W
+              INNER JOIN SMS_DgExam_Mst M ON W.fk_dgexammapid = M.pk_dgexammapid
+              WHERE W.fk_courseid = C.pk_courseid
+                AND M.fk_acasessionid_from = A.fk_dgacasessionid
+                AND M.fk_degreeid = DC.fk_degreeid
+          )
           {branch_sql}
         ORDER BY C.pk_courseid
     """, [session_id, degree_id, college_id, class_id, year_id] + branch_params)
 
     if not courses:
-        # Fallback for legacy sessions without SMS_Course_Mst_Dtl rows
+        # Fallback if exam weightage wasn't configured yet
         courses = DB.fetch_all(f"""
             SELECT DISTINCT C.pk_courseid as id,
                    LTRIM(RTRIM(C.coursecode)) + ' || ' + LTRIM(RTRIM(C.coursename)) as name,
@@ -476,6 +482,7 @@ def get_courses_for_marks_entry():
             INNER JOIN SMS_Student_Mst S ON A.fk_sturegid = S.pk_sid
             WHERE A.fk_dgacasessionid = ? AND DC.fk_degreeid = ? AND S.fk_collegeid = ?
               AND DC.fk_semesterid = ? AND DC.fk_degreeyearid = ?
+              AND ISNULL(S.IsRegCancel, 0) = 0
               {branch_sql}
             ORDER BY C.pk_courseid
         """, [session_id, degree_id, college_id, class_id, year_id] + branch_params)

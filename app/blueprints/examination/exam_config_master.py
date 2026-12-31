@@ -99,7 +99,8 @@ def exam_config_master():
         LEFT JOIN Year_Mst Y2 ON C.fk_yearid_To = Y2.pk_yearID
     """
 
-    page = max(1, int(request.args.get('page', 1) or 1))
+    from app.security import safe_int
+    page = safe_int(request.args.get('page'), 1, 1, 100000)
     pagination, sql_limit = get_pagination(
         base_query,
         page,

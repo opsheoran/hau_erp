@@ -163,10 +163,14 @@ class CourseModel:
         offset = (page - 1) * per_page
         where_clause = "WHERE 1=1"
         params = []
-        dept_id = filters.get('dept_id')
-        if dept_id and str(dept_id).strip() and str(dept_id).lower() != 'none' and str(dept_id) != '0':
-            where_clause += " AND C.fk_Deptid = ?"
-            params.append(dept_id)
+        dept_id = (filters.get('dept_id') or '').strip()
+        if dept_id and dept_id.lower() != 'none' and dept_id != '0':
+            if dept_id.isdigit():
+                where_clause += " AND (LTRIM(RTRIM(ISNULL(C.fk_DeptEmpid, ''))) = ? OR C.fk_Deptid = ?)"
+                params.extend([dept_id, int(dept_id)])
+            else:
+                where_clause += " AND LTRIM(RTRIM(ISNULL(C.fk_DeptEmpid, ''))) = ?"
+                params.append(dept_id)
 
         course_name = (filters.get('course_name') or '').strip()
         if course_name:
@@ -175,13 +179,15 @@ class CourseModel:
 
         course_code = (filters.get('course_code') or '').strip()
         if course_code:
-            where_clause += " AND C.coursecode LIKE ?"
-            params.append(f"%{course_code}%")
+            compact_code = course_code.replace(' ', '')
+            where_clause += " AND (C.coursecode LIKE ? OR REPLACE(ISNULL(C.coursecode, ''), ' ', '') LIKE ?)"
+            params.extend([f"%{course_code}%", f"%{compact_code}%"])
 
         term = (filters.get('term') or '').strip()
         if term and term.lower() != 'none':
-            where_clause += " AND (C.coursecode LIKE ? OR C.coursename LIKE ?)"
-            params.extend([f"%{term}%", f"%{term}%"])
+            compact_term = term.replace(' ', '')
+            where_clause += " AND (C.coursecode LIKE ? OR REPLACE(ISNULL(C.coursecode, ''), ' ', '') LIKE ? OR C.coursename LIKE ?)"
+            params.extend([f"%{term}%", f"%{compact_term}%", f"%{term}%"])
 
         deg_id = filters.get('degree_id')
         sem_id = filters.get('semester_id')
@@ -202,8 +208,9 @@ class CourseModel:
         total = DB.fetch_scalar(f"SELECT COUNT(*) FROM SMS_Course_Mst C {where_clause}", params)
         
         query = f"""
-            SELECT C.*, D.Departmentname as department, T.coursetype
+            SELECT C.*, COALESCE(LTRIM(RTRIM(HRD.description)), D.Departmentname) as department, T.coursetype
             FROM SMS_Course_Mst C
+            LEFT JOIN Department_Mst HRD ON C.fk_DeptEmpid = HRD.pk_deptid
             LEFT JOIN SMS_Dept_Mst D ON C.fk_Deptid = D.pk_Deptid
             LEFT JOIN SMS_CourseType_Mst T ON C.fk_coursetypeid = T.pk_coursetypeid
             {where_clause}
@@ -270,9 +277,11 @@ class CourseModel:
         sql = """
             SELECT C.pk_courseid, C.coursecode, C.coursename, 
                    C.crhr_theory, C.crhr_practical, 
-                   D.iscompuls, D.isactive, DEP.Departmentname as dept_name
+                   D.iscompuls, D.isactive,
+                   COALESCE(LTRIM(RTRIM(HRD.description)), DEP.Departmentname) as dept_name
             FROM SMS_Course_Mst_Dtl D
             INNER JOIN SMS_Course_Mst C ON D.fk_courseid = C.pk_courseid
+            LEFT JOIN Department_Mst HRD ON C.fk_DeptEmpid = HRD.pk_deptid
             LEFT JOIN SMS_Dept_Mst DEP ON C.fk_Deptid = DEP.pk_Deptid
             WHERE D.fk_degreeid = ? AND D.fk_semesterid = ?
         """
@@ -288,10 +297,20 @@ class CourseModel:
             sql += " AND (D.fk_sessionid_upto IS NULL OR D.fk_sessionid_upto = 0 OR D.fk_sessionid_upto = ?)"
             params.append(session_to)
 
-        # Filter by Department (optional)
-        if dept_id and str(dept_id) != '0':
-            sql += " AND C.fk_Deptid = ?"
-            params.append(dept_id)
+        # Filter by Department (supports HR Department_Mst.pk_deptid, SMS_BranchMst.Pk_BranchId, or legacy SMS_Dept_Mst)
+        dept_s = str(dept_id or '').strip()
+        if dept_s and dept_s != '0':
+            if dept_s.isdigit():
+                iv = int(dept_s)
+                sql += """ AND (
+                    D.fk_branchid = ?
+                    OR C.fk_DeptEmpid IN (SELECT fk_deptidDdo FROM SMS_BranchMst WHERE Pk_BranchId = ? AND fk_deptidDdo IS NOT NULL)
+                    OR C.fk_Deptid = ?
+                )"""
+                params.extend([iv, iv, iv])
+            else:
+                sql += " AND LTRIM(RTRIM(ISNULL(C.fk_DeptEmpid, ''))) = ?"
+                params.append(dept_s)
 
         sql += " ORDER BY C.coursecode"
         return DB.fetch_all(sql, params)
@@ -310,7 +329,7 @@ class CourseModel:
                 DEG.degreename,
                 SEM.semester_roman,
                 CT.coursetype,
-                DEPT.Departmentname as dept_name
+                COALESCE(LTRIM(RTRIM(HRD.description)), DEPT.Departmentname) as dept_name
             FROM SMS_Course_Mst_Dtl D
             INNER JOIN SMS_Course_Mst C ON D.fk_courseid = C.pk_courseid
             LEFT JOIN SMS_AcademicSession_Mst S1 ON D.fk_sessionid_from = S1.pk_sessionid
@@ -318,6 +337,7 @@ class CourseModel:
             LEFT JOIN SMS_Degree_Mst DEG ON D.fk_degreeid = DEG.pk_degreeid
             LEFT JOIN SMS_Semester_Mst SEM ON D.fk_semesterid = SEM.pk_semesterid
             LEFT JOIN SMS_CourseType_Mst CT ON C.fk_coursetypeid = CT.pk_coursetypeid
+            LEFT JOIN Department_Mst HRD ON C.fk_DeptEmpid = HRD.pk_deptid
             LEFT JOIN SMS_Dept_Mst DEPT ON C.fk_Deptid = DEPT.pk_Deptid
             WHERE 1=1
         """
@@ -335,9 +355,19 @@ class CourseModel:
             sql += " AND D.fk_degreeid = ?"
             params.append(filters['degree_id'])
 
-        if filters.get('dept_id') and str(filters['dept_id']) != '0':
-            sql += " AND C.fk_Deptid = ?"
-            params.append(filters['dept_id'])
+        dept_s = str(filters.get('dept_id') or '').strip()
+        if dept_s and dept_s != '0':
+            if dept_s.isdigit():
+                iv = int(dept_s)
+                sql += """ AND (
+                    D.fk_branchid = ?
+                    OR C.fk_DeptEmpid IN (SELECT fk_deptidDdo FROM SMS_BranchMst WHERE Pk_BranchId = ? AND fk_deptidDdo IS NOT NULL)
+                    OR C.fk_Deptid = ?
+                )"""
+                params.extend([iv, iv, iv])
+            else:
+                sql += " AND LTRIM(RTRIM(ISNULL(C.fk_DeptEmpid, ''))) = ?"
+                params.append(dept_s)
             
         if filters.get('semester_id') and str(filters['semester_id']) != '0':
             sql += " AND D.fk_semesterid = ?"
@@ -355,8 +385,8 @@ class CourseModel:
         conn = DB.get_connection()
         cursor = conn.cursor()
         try:
-            # 1. Save Master
-            cols = ['coursecode', 'coursename', 'fk_Deptid', 'fk_papertitleid', 'fk_coursetypeid',
+            # 1. Save Master (matches live SMS_Course_Dtl.aspx: Course Department -> fk_DeptEmpid from Department_Mst)
+            cols = ['coursecode', 'coursename', 'fk_DeptEmpid', 'fk_papertitleid', 'fk_coursetypeid',
                     'appfrom_sessionid', 'appupto_sessionid',
                     'crhr_theory', 'crhr_practical', 'reportorder', 'isobsolete', 'isNC', 'isinternship',
                     'isgrade', 'iselective', 'iscrhrbased', 'isThesis', 'IsResearch', 'IsSpecial',
@@ -369,14 +399,24 @@ class CourseModel:
                 except Exception:
                     return None
 
+            def _opt_str(v):
+                s = str(v or '').strip()
+                return s if (s and s != '0' and s.lower() != 'none') else None
+
             def _safe_num(v, default=0):
                 try:
                     return int(float(str(v).strip()))
                 except Exception:
                     return default
 
-            vals = [data['coursecode'], data['coursename'],
-                    _opt_int(data.get('dept_id')),
+            def _safe_float(v, default=0.0):
+                try:
+                    return float(str(v).strip())
+                except Exception:
+                    return default
+
+            vals = [data['coursecode'].strip(), data['coursename'].strip(),
+                    _opt_str(data.get('dept_id')),
                     _opt_int(data.get('paper_title_id')),
                     _opt_int(data.get('course_type_id')),
                     _opt_int(data.get('session_from')),
@@ -426,9 +466,9 @@ class CourseModel:
                           degrees[i], 
                           branches[i] if branches[i] and str(branches[i]) != '0' else None, 
                           semesters[i] if semesters[i] and str(semesters[i]) != '0' else None, 
-                          ogpas[i] if ogpas[i] else 0,
-                          1 if actives[i] == '1' else 0,
-                          1 if compuls[i] == '1' else 0])
+                          _safe_float(ogpas[i], 0.0) if i < len(ogpas) else 0.0,
+                          1 if (i < len(actives) and actives[i] == '1') else 0,
+                          1 if (i < len(compuls) and compuls[i] == '1') else 0])
             
             conn.commit()
             return True
@@ -899,7 +939,16 @@ class InfrastructureModel:
         from app.cache import data_cache, cached_call
         return cached_call(
             data_cache, ('infra_all_sems',), 300.0,
-            lambda: DB.fetch_all("SELECT pk_semesterid as id, semester_roman as name, * FROM SMS_Semester_Mst WHERE semesterorder <= 8 ORDER BY semesterorder")
+            lambda: DB.fetch_all("SELECT pk_semesterid as id, LTRIM(RTRIM(semester_roman)) as name, * FROM SMS_Semester_Mst WHERE semesterorder <= 8 ORDER BY semesterorder")
+        )
+
+    @staticmethod
+    def get_all_semesters_full():
+        """Returns all semesters (I through XII) ordered by semesterorder for Course Master & 2+4 yr mappings."""
+        from app.cache import data_cache, cached_call
+        return cached_call(
+            data_cache, ('infra_all_sems_full',), 300.0,
+            lambda: DB.fetch_all("SELECT pk_semesterid as id, LTRIM(RTRIM(semester_roman)) as name, * FROM SMS_Semester_Mst ORDER BY semesterorder")
         )
 
     @staticmethod
@@ -988,9 +1037,19 @@ class SyllabusModel:
             sql += " AND (D.fk_sessionid_upto IS NULL OR D.fk_sessionid_upto = 0 OR D.fk_sessionid_upto = ?)"
             params.append(session_to)
 
-        if dept_id and str(dept_id) != '0':
-            sql += " AND C.fk_Deptid = ?"
-            params.append(dept_id)
+        dept_s = str(dept_id or '').strip()
+        if dept_s and dept_s != '0':
+            if dept_s.isdigit():
+                iv = int(dept_s)
+                sql += """ AND (
+                    D.fk_branchid = ?
+                    OR C.fk_DeptEmpid IN (SELECT fk_deptidDdo FROM SMS_BranchMst WHERE Pk_BranchId = ? AND fk_deptidDdo IS NOT NULL)
+                    OR C.fk_Deptid = ?
+                )"""
+                params.extend([iv, iv, iv])
+            else:
+                sql += " AND LTRIM(RTRIM(ISNULL(C.fk_DeptEmpid, ''))) = ?"
+                params.append(dept_s)
 
         sql += " ORDER BY C.coursecode"
         return DB.fetch_all(sql, params)
@@ -3980,7 +4039,7 @@ class AcademicsModel:
 
     @staticmethod
     def _get_table_columns_info(table_name):
-        return DB.fetch_all(f"SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{table_name}'")
+        return DB.fetch_all("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = ?", [str(table_name or '')])
 
     @staticmethod
     def _pick_batch_type_column(cols):
@@ -4526,6 +4585,16 @@ class AcademicsModel:
         return DB.fetch_all("SELECT pk_Deptid as id, Departmentname as name FROM SMS_Dept_Mst ORDER BY Departmentname")
 
     @staticmethod
+    def get_hr_departments():
+        """Returns all HR departments from Department_Mst (exact source for live Course/Subject Master fk_DeptEmpid)."""
+        return DB.fetch_all("""
+            SELECT LTRIM(RTRIM(pk_deptid)) AS id, LTRIM(RTRIM(description)) AS name
+            FROM Department_Mst
+            WHERE ISNULL(LTRIM(RTRIM(description)), '') <> ''
+            ORDER BY description
+        """)
+
+    @staticmethod
     def get_degree_semesters_for_degree(degree_id):
         semesters = DB.fetch_all("""
             SELECT DISTINCT S.pk_semesterid as id, S.semester_roman as name, S.semesterorder
@@ -5051,23 +5120,53 @@ class AcademicsModel:
 
     @staticmethod
     def get_teacher_course_assignment_master(filters):
-        return DB.fetch_one("""
-            SELECT pk_tcourseallocid
-            FROM SMS_TCourseAlloc_Mst
-            WHERE fk_sessionid=? AND fk_collegeid=? AND fk_degreeid=? AND fk_semesterid=?
-              AND fk_exconfigid=? AND fk_employeeid=? AND ISNULL(fk_batchdtlid, 0)=?
-              AND ISNULL(fk_branchid, 0)=? AND RTRIM(ISNULL(coursetype, ''))=?
-        """, [
+        batch_id = filters.get('batch_id') or 0
+        params = [
             filters.get('session_id'),
             filters.get('college_id'),
             filters.get('degree_id'),
             filters.get('semester_id'),
             filters.get('exconfig_id'),
             filters.get('employee_id'),
-            filters.get('batch_id') or 0,
+            batch_id,
             filters.get('branch_id') or 0,
             (filters.get('coursetype') or '').strip()
-        ])
+        ]
+        row = DB.fetch_one("""
+            SELECT TOP 1 pk_tcourseallocid
+            FROM SMS_TCourseAlloc_Mst
+            WHERE fk_sessionid=? AND fk_collegeid=? AND fk_degreeid=? AND fk_semesterid=?
+              AND fk_exconfigid=? AND fk_employeeid=? AND ISNULL(fk_batchdtlid, 0)=?
+              AND ISNULL(fk_branchid, 0)=? AND RTRIM(ISNULL(coursetype, ''))=?
+            ORDER BY pk_tcourseallocid DESC
+        """, params)
+        if row or not batch_id:
+            return row
+        # Fallback: match by normalized batch name (e.g. 'ALL') in case an older session's batch_id was passed
+        bname = DB.fetch_scalar("SELECT UPPER(LTRIM(RTRIM(name_of_batch))) FROM SMS_Batch_Dtl WHERE pk_batchdtl = ?", [batch_id])
+        if bname:
+            return DB.fetch_one("""
+                SELECT TOP 1 M.pk_tcourseallocid
+                FROM SMS_TCourseAlloc_Mst M
+                LEFT JOIN SMS_Batch_Dtl BD ON BD.pk_batchdtl = M.fk_batchdtlid
+                WHERE M.fk_sessionid=? AND M.fk_collegeid=? AND M.fk_degreeid=? AND M.fk_semesterid=?
+                  AND M.fk_exconfigid=? AND M.fk_employeeid=?
+                  AND ISNULL(M.fk_branchid, 0)=? AND RTRIM(ISNULL(M.coursetype, ''))=?
+                  AND (UPPER(LTRIM(RTRIM(ISNULL(BD.name_of_batch, '')))) = ? OR (? LIKE 'ALL%' AND UPPER(LTRIM(RTRIM(ISNULL(BD.name_of_batch, '')))) LIKE 'ALL%'))
+                ORDER BY M.pk_tcourseallocid DESC
+            """, [
+                filters.get('session_id'),
+                filters.get('college_id'),
+                filters.get('degree_id'),
+                filters.get('semester_id'),
+                filters.get('exconfig_id'),
+                filters.get('employee_id'),
+                filters.get('branch_id') or 0,
+                (filters.get('coursetype') or '').strip(),
+                bname,
+                bname,
+            ])
+        return None
 
     @staticmethod
     def get_teacher_course_assignment_details(master_id):
@@ -5107,9 +5206,9 @@ class AcademicsModel:
                 cursor.execute("""
                     INSERT INTO SMS_TCourseAlloc_Mst
                     (fk_sessionid, fk_collegeid, fk_employeeid, fk_degreeid, fk_semesterid, fk_exconfigid,
-                     fk_branchid, coursetype, fk_batchdtlid)
+                     fk_branchid, coursetype, fk_batchdtlid, trialorder)
                     OUTPUT INSERTED.pk_tcourseallocid
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                 """, [
                     filters.get('session_id'), filters.get('college_id'), filters.get('employee_id'),
                     filters.get('degree_id'), filters.get('semester_id'), filters.get('exconfig_id'),
@@ -8056,11 +8155,24 @@ class TeacherApprovalModel:
                                   INNER JOIN SMS_TCourseAlloc_Dtl TD ON TM.pk_tcourseallocid = TD.fk_tcourseallocid
                                   WHERE TM.fk_employeeid = ? AND TM.fk_exconfigid = A.fk_exconfigid AND TD.fk_courseid = A.fk_courseid
                               )
+                              AND (
+                                  NOT (ISNULL(C.IsResearch, 0) = 1 OR C.coursecode LIKE '%599%' OR C.coursecode LIKE '%699%')
+                                  OR EXISTS (
+                                      SELECT 1 FROM SMS_Advisory_Committee_Mst AM
+                                      INNER JOIN SMS_Advisory_Committee_Dtl AD ON AM.pk_adcid = AD.fk_adcid
+                                      WHERE AM.fk_stid = S.pk_sid AND AD.fk_empid = ? AND AD.fk_statusid = 1
+                                  )
+                                  OR EXISTS (
+                                      SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                                      WHERE ASA.fk_sturegid = S.pk_sid AND ASA.fk_empid = ? AND ASA.fk_stid = 1
+                                  )
+                              )
                               FOR XML PATH('')), 1, 1, '')) AS courses_info,
                 {approved_case} AS approved,
                 {remarks_select_sql} AS remarks
             FROM SMS_Student_Mst S
             INNER JOIN SMS_StuCourseAllocation SCA ON S.pk_sid = SCA.fk_sturegid
+            INNER JOIN SMS_Course_Mst CMAIN ON SCA.fk_courseid = CMAIN.pk_courseid
             LEFT JOIN SMS_StuCourseAllocation_Approval_staffwise APP
               ON SCA.fk_sturegid = APP.fk_sturegid
              AND SCA.fk_courseid = APP.fk_courseid
@@ -8072,15 +8184,29 @@ class TeacherApprovalModel:
                   INNER JOIN SMS_TCourseAlloc_Dtl TD ON TM.pk_tcourseallocid = TD.fk_tcourseallocid
                   WHERE TM.fk_employeeid = ? AND TM.fk_exconfigid = SCA.fk_exconfigid AND TD.fk_courseid = SCA.fk_courseid
               )
+              AND (
+                  NOT (ISNULL(CMAIN.IsResearch, 0) = 1 OR CMAIN.coursecode LIKE '%599%' OR CMAIN.coursecode LIKE '%699%')
+                  OR EXISTS (
+                      SELECT 1 FROM SMS_Advisory_Committee_Mst AM
+                      INNER JOIN SMS_Advisory_Committee_Dtl AD ON AM.pk_adcid = AD.fk_adcid
+                      WHERE AM.fk_stid = S.pk_sid AND AD.fk_empid = ? AND AD.fk_statusid = 1
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                      WHERE ASA.fk_sturegid = S.pk_sid AND ASA.fk_empid = ? AND ASA.fk_stid = 1
+                  )
+              )
         """
         params = [
             filters.get('exconfig_id'),
             teacher_id, # for subquery courses_info
+            teacher_id, teacher_id, # for 599/699 guide scope in subquery
             filters.get('college_id'),
             filters.get('session_id'),
             filters.get('degree_id'),
             filters.get('exconfig_id'),
             teacher_id, # for main WHERE clause
+            teacher_id, teacher_id, # for 599/699 guide scope in main WHERE
         ]
 
         if filters.get('branch_id') and str(filters['branch_id']) != '0':
@@ -11391,7 +11517,7 @@ class IGradeModel:
 
 class BatchModel:
     @staticmethod
-    def get_batches(college_id, degree_id, semester_id, type_tp):
+    def get_batches(college_id, degree_id, semester_id, type_tp, session_id=None):
         # type_tp: 'T' for Theory, 'P' for Practical
         # Dynamically resolve the theory/practical column name
         batch_cols = [c['COLUMN_NAME'] for c in AcademicsModel._get_table_columns_info('SMS_Batch_Mst')]
@@ -11441,21 +11567,40 @@ class BatchModel:
                     OR TRY_CONVERT(int, M.{type_col_q}) = 0
                 )"""
 
-        sql = f"""
-            SELECT D.pk_batchdtl as id, D.name_of_batch as name
-            FROM SMS_Batch_Dtl D
-            INNER JOIN SMS_Batch_Mst M ON D.fk_batchid = M.pk_batchid
-            WHERE M.fk_collegeid = ? AND M.fk_degreeid = ?
-              AND M.fk_semesterid = ? {type_filter}
-            ORDER BY D.name_of_batch
-        """
-        rows = DB.fetch_all(sql, [college_id, degree_id, semester_id] + type_params)
+        rows = []
+        if session_id and str(session_id).isdigit() and int(session_id) > 0:
+            sql_sess = f"""
+                SELECT D.pk_batchdtl as id, LTRIM(RTRIM(D.name_of_batch)) as name
+                FROM SMS_Batch_Dtl D
+                INNER JOIN SMS_Batch_Mst M ON D.fk_batchid = M.pk_batchid
+                WHERE M.fk_sessionid = ? AND M.fk_collegeid = ? AND M.fk_degreeid = ?
+                  AND M.fk_semesterid = ? {type_filter}
+                ORDER BY D.pk_batchdtl ASC
+            """
+            rows = DB.fetch_all(sql_sess, [int(session_id), college_id, degree_id, semester_id] + type_params)
+        if not rows:
+            # Fall back strictly to the SINGLE latest SMS_Batch_Mst row (never mixing legacy names across old sessions!)
+            latest_bid = DB.fetch_scalar(f"""
+                SELECT TOP 1 M.pk_batchid
+                FROM SMS_Batch_Mst M
+                WHERE M.fk_collegeid = ? AND M.fk_degreeid = ?
+                  AND M.fk_semesterid = ? {type_filter}
+                ORDER BY M.fk_sessionid DESC, M.pk_batchid DESC
+            """, [college_id, degree_id, semester_id] + type_params)
+            if latest_bid:
+                rows = DB.fetch_all("""
+                    SELECT D.pk_batchdtl as id, LTRIM(RTRIM(D.name_of_batch)) as name
+                    FROM SMS_Batch_Dtl D
+                    WHERE D.fk_batchid = ?
+                    ORDER BY D.pk_batchdtl ASC
+                """, [latest_bid])
         seen = set()
         final_batches = []
         for r in rows:
-            if r['name'] not in seen:
+            key = (r['name'] or '').strip().upper()
+            if key and key not in seen:
                 final_batches.append(r)
-                seen.add(r['name'])
+                seen.add(key)
         return final_batches
 
     @staticmethod
@@ -11523,29 +11668,76 @@ class BatchModel:
 
 
 class AcademicsDashboardModel:
-    """Live-parity 6-card Highcharts statistics engine for Admission & Academics Home (MID=55)."""
+    """Role-aware Highcharts statistics engine for Admission & Academics Home (MID=55).
+    Adapts KPIs, filters, and all 6 interactive charts strictly to the logged-in user's scope:
+      - Teacher    : My Assigned Courses, My Students (599/699 advisee-scoped), Marks & Attendance graphs
+      - HOD        : Department-only courses, faculty workload, marks pipeline & dept admissions
+      - Dean       : Whole College statistics (strictly scoped to Dean's college(s))
+      - Dean PGS   : Whole University PG & Ph.D. students ONLY
+      - University : Whole University (Admin / Registrar / COE / VC)
+    """
 
     @staticmethod
-    def get_filter_lookups():
+    def get_filter_lookups(scope=None):
+        role = (scope or {}).get('role', 'university')
         sessions = DB.fetch_all("""
             SELECT pk_sessionid AS id, LTRIM(RTRIM(sessionname)) AS name, sessionorder
             FROM SMS_AcademicSession_Mst
             ORDER BY sessionorder DESC, pk_sessionid DESC
         """)
-        colleges = DB.fetch_all("""
+        if role == 'teacher':
+            return sessions, [], []
+
+        col_where = ["1=1"]
+        col_params = []
+        cids = (scope or {}).get('college_ids') or []
+        if role in ('dean', 'office_loc') and cids:
+            col_where.append(f"pk_collegeid IN ({','.join(['?'] * len(cids))})")
+            col_params.extend(cids)
+        colleges = DB.fetch_all(f"""
             SELECT pk_collegeid AS id, LTRIM(RTRIM(collegename)) AS name
             FROM SMS_College_Mst
+            WHERE {' AND '.join(col_where)}
             ORDER BY collegename ASC
-        """)
-        degrees = DB.fetch_all("""
-            SELECT pk_degreeid AS id, LTRIM(RTRIM(degreename)) AS name
-            FROM SMS_Degree_Mst
-            ORDER BY degreename ASC
-        """)
+        """, col_params) if role not in ('hod',) else []
+
+        deg_where = ["D.degreename NOT LIKE '%---%'"]
+        deg_params = []
+        if role == 'dean_pgs':
+            from app.models.dashboard_scope import DashboardScopeModel
+            deg_where.append(DashboardScopeModel.pg_degree_sql('D'))
+        elif role in ('dean', 'office_loc') and cids:
+            deg_where.append(f"EXISTS (SELECT 1 FROM SMS_CollegeDegreeBranchMap_Mst M WHERE M.fk_Degreeid = D.pk_degreeid AND M.fk_CollegeId IN ({','.join(['?'] * len(cids))}))")
+            deg_params.extend(cids)
+        elif role == 'hod':
+            br_ids = (scope or {}).get('branch_ids') or []
+            hr_ids = (scope or {}).get('hr_dept_ids') or []
+            conds = []
+            if br_ids:
+                conds.append(f"EXISTS (SELECT 1 FROM SMS_Student_Mst S WHERE S.fk_degreeid = D.pk_degreeid AND S.fk_branchid IN ({','.join(['?'] * len(br_ids))}))")
+                deg_params.extend(br_ids)
+            if hr_ids:
+                conds.append(f"EXISTS (SELECT 1 FROM SMS_Course_Mst_Dtl CD INNER JOIN SMS_Course_Mst C ON C.pk_courseid = CD.fk_courseid WHERE CD.fk_degreeid = D.pk_degreeid AND C.fk_DeptEmpid IN ({','.join(['?'] * len(hr_ids))}))")
+                deg_params.extend(hr_ids)
+            if conds:
+                deg_where.append(f"({' OR '.join(conds)})")
+        degrees = DB.fetch_all(f"""
+            SELECT DISTINCT D.pk_degreeid AS id, LTRIM(RTRIM(D.degreename)) AS name
+            FROM SMS_Degree_Mst D
+            WHERE {' AND '.join(deg_where)}
+            ORDER BY name ASC
+        """, deg_params)
         return sessions, colleges, degrees
 
     @staticmethod
-    def get_default_session_id():
+    def get_default_session_id(scope=None):
+        role = (scope or {}).get('role', 'university')
+        eid = (scope or {}).get('emp_id') or ''
+        if role == 'teacher' and eid:
+            from app.models.smart_desk import SmartDeskModel
+            ds = SmartDeskModel.get_teacher_default_session(eid)
+            if ds and ds.get('id'):
+                return int(ds['id'])
         row = DB.fetch_one("""
             SELECT TOP 1 S.pk_sessionid AS id
             FROM SMS_Student_Mst ST
@@ -11560,10 +11752,371 @@ class AcademicsDashboardModel:
         return int(latest['id']) if latest else 72
 
     @staticmethod
-    def get_dashboard_stats(session_id=None, college_id=None, degree_id=None):
-        sid = int(session_id) if session_id and str(session_id).isdigit() else AcademicsDashboardModel.get_default_session_id()
+    def _scope_meta(scope):
+        sc = scope or {}
+        return {
+            'role': sc.get('role', 'university'),
+            'primary_role': sc.get('primary_role', sc.get('role', 'university')),
+            'role_label': sc.get('role_label', 'University View'),
+            'primary_role_label': sc.get('primary_role_label', sc.get('role_label', 'University View')),
+            'scope_subtitle': sc.get('scope_subtitle', 'Whole University — All Colleges & Programs'),
+            'badge_color': sc.get('badge_color', '#1e3a8a'),
+            'can_choose_college': bool(sc.get('can_choose_college', True)),
+            'can_view_nirf': bool(sc.get('can_view_nirf', True)),
+            'has_teaching_load': bool(sc.get('has_teaching_load', False)),
+            'is_downward_view': bool(sc.get('is_downward_view', False)),
+        }
+
+    @staticmethod
+    def _get_teacher_dashboard_stats(sid, sess_name, scope):
+        from app.models.smart_desk import SmartDeskModel
+        from app.models.smart_desk_ext import SmartDeskExtModel
+
+        emp_id = scope.get('emp_id') or ''
+        courses = SmartDeskModel.get_teacher_courses_summary(emp_id, sid) if emp_id else []
+        adv_sids = SmartDeskModel.get_advisor_student_ids(emp_id) if emp_id else set()
+
+        # Active research advisees enrolled in this session
+        active_advisees = 0
+        if adv_sids:
+            ph_a = ','.join(['?'] * len(adv_sids))
+            active_advisees = int(DB.fetch_scalar(f"""
+                SELECT COUNT(DISTINCT A.fk_sturegid)
+                FROM SMS_StuCourseAllocation A
+                INNER JOIN SMS_Student_Mst S ON S.pk_sid = A.fk_sturegid
+                WHERE A.fk_dgacasessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0
+                  AND A.fk_sturegid IN ({ph_a})
+            """, [sid] + list(adv_sids)) or 0)
+
+        # Pending inline approvals across teacher's courses
+        try:
+            appr_map = SmartDeskExtModel.get_teacher_approval_counts_by_course(emp_id, sid)
+            pending_approvals = sum(int(v.get('total') or 0) for v in appr_map.values())
+        except Exception:
+            pending_approvals = 0
+
+        # Aggregate KPIs & chart series from courses (already 599/699 advisee-scoped!)
+        total_courses = len(courses)
+        ug_courses = sum(1 for c in courses if 'UG' in (c.get('level_badge') or ''))
+        pg_courses = sum(1 for c in courses if 'PG' in (c.get('level_badge') or ''))
+        total_students = sum(int(c.get('student_count') or 0) for c in courses)
+        total_marked = sum(int(c.get('marked_count') or 0) for c in courses)
+        total_locked = sum(int(c.get('locked_count') or 0) for c in courses)
+        total_hod_app = sum(int(c.get('hod_approved_count') or 0) for c in courses)
+        total_lectures = sum(int(c.get('classes_taken') or 0) for c in courses)
+
+        # Aggregate by Degree & College across teacher's courses
+        deg_totals = {}
+        col_totals = {}
+        for c in courses:
+            for d in (c.get('degrees') or []):
+                cnt = int(d.get('count') or 0)
+                if cnt > 0:
+                    deg_totals[d['name']] = deg_totals.get(d['name'], 0) + cnt
+            for cl in (c.get('colleges') or []):
+                cnt = int(cl.get('count') or 0)
+                if cnt > 0:
+                    col_totals[cl['name']] = col_totals.get(cl['name'], 0) + cnt
+
+        # Gender breakdown across THIS teacher's courses (respecting 599/699 Major Advisor scope!)
+        gender_by_course = {}
+        if courses and emp_id:
+            from app.models.dashboard_scope import DashboardScopeModel
+            t_sql, t_params = DashboardScopeModel.teacher_alloc_sql(emp_id, ca_alias='A', st_alias='S', c_alias='C', dc_alias='DC')
+            g_rows = DB.fetch_all(f"""
+                SELECT LTRIM(RTRIM(C.coursecode)) AS coursecode,
+                       COUNT(DISTINCT CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(S.gender, '')))) = 'M' THEN S.pk_sid END) AS male,
+                       COUNT(DISTINCT CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(S.gender, '')))) = 'F' THEN S.pk_sid END) AS female
+                FROM SMS_StuCourseAllocation A
+                INNER JOIN SMS_Student_Mst S ON S.pk_sid = A.fk_sturegid
+                INNER JOIN SMS_Course_Mst C ON C.pk_courseid = A.fk_courseid
+                INNER JOIN SMS_DegreeCycle_Mst DC ON DC.pk_degreecycleid = A.fk_degreecycleid
+                WHERE A.fk_dgacasessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0
+                  AND {t_sql}
+                GROUP BY C.coursecode
+            """, [sid] + t_params)
+            for gr in g_rows:
+                gender_by_course[gr['coursecode']] = (int(gr['male'] or 0), int(gr['female'] or 0))
+
+        # Order courses with students first for crisp charts
+        chart_courses = sorted(courses, key=lambda x: (-int(x.get('student_count') or 0), x.get('coursecode') or ''))[:14]
+        deg_sorted = sorted(deg_totals.items(), key=lambda x: -x[1])[:10]
+        col_sorted = sorted(col_totals.items(), key=lambda x: -x[1])[:10]
+
+        lock_pct = round((total_locked / total_students) * 100, 1) if total_students > 0 else 0.0
+        hod_pct = round((total_hod_app / total_students) * 100, 1) if total_students > 0 else 0.0
+
+        return {
+            'mode': 'teacher',
+            'scope': AcademicsDashboardModel._scope_meta(scope),
+            'session_id': sid,
+            'session_name': sess_name,
+            'college_id': '',
+            'degree_id': '',
+            'kpis': {
+                'my_courses': total_courses,
+                'ug_pg_split': f"{ug_courses} UG · {pg_courses} PG/PhD",
+                'my_students': total_students,
+                'marks_locked': total_locked,
+                'lock_pct': lock_pct,
+                'hod_approved': total_hod_app,
+                'hod_pct': hod_pct,
+                'lectures_taken': total_lectures,
+                'my_advisees': active_advisees,
+                'pending_approvals': pending_approvals,
+                'marks_entered': total_marked,
+            },
+            'teacher_charts': {
+                'course_students': {
+                    'categories': [c['coursecode'] for c in chart_courses],
+                    'names': [c['coursename'] for c in chart_courses],
+                    'counts': [int(c.get('student_count') or 0) for c in chart_courses],
+                },
+                'marks_status': {
+                    'categories': [c['coursecode'] for c in chart_courses],
+                    'hod_approved': [int(c.get('hod_approved_count') or 0) for c in chart_courses],
+                    'locked_pending_hod': [max(0, int(c.get('locked_count') or 0) - int(c.get('hod_approved_count') or 0)) for c in chart_courses],
+                    'pending': [max(0, int(c.get('student_count') or 0) - int(c.get('locked_count') or 0)) for c in chart_courses],
+                },
+                'degree_pie': [{'name': k, 'y': v} for k, v in deg_sorted],
+                'college_bar': {
+                    'categories': [k for k, _ in col_sorted],
+                    'counts': [v for _, v in col_sorted],
+                },
+                'attendance_bar': {
+                    'categories': [c['coursecode'] for c in chart_courses],
+                    'lectures': [int(c.get('classes_taken') or 0) for c in chart_courses],
+                },
+                'gender_course': {
+                    'categories': [c['coursecode'] for c in chart_courses],
+                    'male': [gender_by_course.get(c['coursecode'], (0, 0))[0] for c in chart_courses],
+                    'female': [gender_by_course.get(c['coursecode'], (0, 0))[1] for c in chart_courses],
+                },
+            },
+            'courses_table': [
+                {
+                    'course_id': c['course_id'],
+                    'coursecode': c['coursecode'],
+                    'coursename': c['coursename'],
+                    'level_badge': c['level_badge'],
+                    'crhr_label': c['crhr_label'],
+                    'is_guide_scoped': bool(c.get('is_guide_scoped')),
+                    'college_count': c['college_count'],
+                    'student_count': c['student_count'],
+                    'marked_count': c['marked_count'],
+                    'locked_count': c['locked_count'],
+                    'hod_approved_count': c['hod_approved_count'],
+                    'classes_taken': c['classes_taken'],
+                    'status_label': c['status_label'],
+                    'status_color': c['status_color'],
+                }
+                for c in courses
+            ],
+        }
+
+    @staticmethod
+    def _get_hod_dashboard_stats(sid, sess_name, sess_ord, did, scope):
+        from app.models.dashboard_scope import DashboardScopeModel
+
+        hr_ids = scope.get('hr_dept_ids') or []
+        sms_ids = scope.get('sms_dept_ids') or []
+        br_ids = scope.get('branch_ids') or []
+
+        c_sql, c_params = DashboardScopeModel.hod_course_or_branch_sql(scope, c_alias='C', st_alias=None)
+        deg_cond = " AND DC.fk_degreeid = ?" if did else ""
+        deg_p = [did] if did else []
+
+        # 1. Department Courses Enrolled (Top 12 courses owned by this department in this session)
+        course_rows = DB.fetch_all(f"""
+            SELECT TOP 12
+                C.pk_courseid,
+                LTRIM(RTRIM(C.coursecode)) AS coursecode,
+                LTRIM(RTRIM(C.coursename)) AS coursename,
+                COUNT(DISTINCT A.fk_sturegid) AS stu_cnt
+            FROM SMS_StuCourseAllocation A
+            INNER JOIN SMS_Student_Mst S ON S.pk_sid = A.fk_sturegid
+            INNER JOIN SMS_Course_Mst C ON C.pk_courseid = A.fk_courseid
+            INNER JOIN SMS_DegreeCycle_Mst DC ON DC.pk_degreecycleid = A.fk_degreecycleid
+            WHERE A.fk_dgacasessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0
+              AND {c_sql} {deg_cond}
+            GROUP BY C.pk_courseid, C.coursecode, C.coursename
+            ORDER BY stu_cnt DESC, C.coursecode
+        """, [sid] + c_params + deg_p)
+
+        # 2. Department Marks Submission & Approval Pipeline
+        marks_row = DB.fetch_one(f"""
+            SELECT
+                COUNT(DISTINCT A.fk_courseid) AS active_courses,
+                COUNT(DISTINCT A.fk_sturegid) AS enrolled_students,
+                COUNT(M.Pk_Stumarksdtlid) AS marks_entered,
+                SUM(CASE WHEN ISNULL(M.islocked, 0) = 1 THEN 1 ELSE 0 END) AS t_locked,
+                SUM(CASE WHEN ISNULL(M.IsApprovedByHOD, 0) = 1 OR ISNULL(M.islockedbyHOD, 0) = 1 THEN 1 ELSE 0 END) AS hod_app,
+                SUM(CASE WHEN ISNULL(M.IsApprovedByDeanPGS, 0) = 1 OR ISNULL(M.IsApprovedByCOE, 0) = 1 OR ISNULL(M.IsApprovedByRegistrar, 0) = 1 THEN 1 ELSE 0 END) AS final_app
+            FROM SMS_StuCourseAllocation A
+            INNER JOIN SMS_Student_Mst S ON S.pk_sid = A.fk_sturegid
+            INNER JOIN SMS_Course_Mst C ON C.pk_courseid = A.fk_courseid
+            INNER JOIN SMS_DegreeCycle_Mst DC ON DC.pk_degreecycleid = A.fk_degreecycleid
+            LEFT JOIN SMS_StuExamMarks_Dtl M ON M.fk_stucourseallocid = A.Pk_stucourseallocid
+            WHERE A.fk_dgacasessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0
+              AND {c_sql} {deg_cond}
+        """, [sid] + c_params + deg_p) or {}
+
+        # 3. Department Faculty Workload (Teachers assigned to this department's courses)
+        fac_rows = DB.fetch_all(f"""
+            SELECT TOP 12
+                E.pk_empid,
+                LTRIM(RTRIM(ISNULL(E.empname, ''))) AS empname,
+                COUNT(DISTINCT TD.fk_courseid) AS courses_cnt
+            FROM SMS_TCourseAlloc_Mst TM
+            INNER JOIN SMS_TCourseAlloc_Dtl TD ON TD.fk_tcourseallocid = TM.pk_tcourseallocid
+            INNER JOIN SMS_Course_Mst C ON C.pk_courseid = TD.fk_courseid
+            INNER JOIN SAL_Employee_Mst E ON E.pk_empid = TM.fk_employeeid
+            WHERE TM.fk_sessionid = ? AND ISNULL(TD.Isactive, 1) = 1
+              AND {c_sql}
+              {"AND TM.fk_degreeid = ?" if did else ""}
+            GROUP BY E.pk_empid, E.empname
+            ORDER BY courses_cnt DESC, E.empname
+        """, [sid] + c_params + deg_p)
+
+        # 4. Department Degree Breakdown (students enrolled in department courses)
+        deg_rows = DB.fetch_all(f"""
+            SELECT TOP 10
+                LTRIM(RTRIM(D.degreename)) AS deg_name,
+                COUNT(DISTINCT A.fk_sturegid) AS stu_cnt
+            FROM SMS_StuCourseAllocation A
+            INNER JOIN SMS_Student_Mst S ON S.pk_sid = A.fk_sturegid
+            INNER JOIN SMS_Course_Mst C ON C.pk_courseid = A.fk_courseid
+            INNER JOIN SMS_DegreeCycle_Mst DC ON DC.pk_degreecycleid = A.fk_degreecycleid
+            INNER JOIN SMS_Degree_Mst D ON D.pk_degreeid = DC.fk_degreeid
+            WHERE A.fk_dgacasessionid = ? AND ISNULL(S.IsRegCancel, 0) = 0
+              AND {c_sql} {deg_cond}
+            GROUP BY D.pk_degreeid, D.degreename
+            ORDER BY stu_cnt DESC
+        """, [sid] + c_params + deg_p)
+
+        # 5 & 6. Department Admissions / Registrations & 5-Session Gender Trend (strictly dept branches!)
+        five_sessions = DB.fetch_all("""
+            SELECT TOP 5 S.pk_sessionid AS id, LTRIM(RTRIM(S.sessionname)) AS name, S.sessionorder
+            FROM SMS_AcademicSession_Mst S
+            WHERE S.sessionorder <= ?
+              AND EXISTS (SELECT 1 FROM SMS_Student_Mst ST WHERE ST.fk_adm_session = S.pk_sessionid)
+            ORDER BY S.sessionorder DESC
+        """, [sess_ord])
+        five_sessions = list(reversed(five_sessions)) or [{'id': sid, 'name': sess_name, 'sessionorder': sess_ord}]
+        five_ids = [int(s['id']) for s in five_sessions]
+        in_ph = ','.join(['?'] * len(five_ids))
+
+        if br_ids:
+            br_sql = f"ST.fk_branchid IN ({','.join(['?'] * len(br_ids))})"
+            br_params = list(br_ids)
+        else:
+            br_sql = "1=0"
+            br_params = []
+        st_deg_sql = " AND ST.fk_degreeid = ?" if did else ""
+
+        reg_row = DB.fetch_one(f"""
+            SELECT COUNT(*) AS total_reg,
+                   SUM(CASE WHEN ISNULL(ST.IsRegCancel, 0) = 1 THEN 1 ELSE 0 END) AS reg_cancel,
+                   SUM(CASE WHEN ISNULL(ST.IsRegCancel, 0) = 0 THEN 1 ELSE 0 END) AS active_reg
+            FROM SMS_Student_Mst ST
+            WHERE ST.fk_adm_session = ? AND {br_sql} {st_deg_sql}
+        """, [sid] + br_params + deg_p) or {}
+
+        trend_rows = DB.fetch_all(f"""
+            SELECT ST.fk_adm_session AS sid,
+                   COUNT(*) AS total_adm,
+                   SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(ST.gender, '')))) = 'M' THEN 1 ELSE 0 END) AS male,
+                   SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(ST.gender, '')))) = 'F' THEN 1 ELSE 0 END) AS female
+            FROM SMS_Student_Mst ST
+            WHERE ST.fk_adm_session IN ({in_ph}) AND {br_sql} {st_deg_sql}
+            GROUP BY ST.fk_adm_session
+        """, five_ids + br_params + deg_p)
+        t_map = {int(r['sid']): r for r in trend_rows}
+
+        dept_faculty_cnt = 0
+        if hr_ids:
+            dept_faculty_cnt = int(DB.fetch_scalar(
+                f"SELECT COUNT(*) FROM SAL_Employee_Mst WHERE fk_deptid IN ({','.join(['?'] * len(hr_ids))}) AND ISNULL(employeeleftstatus, 'N') = 'N'",
+                hr_ids,
+            ) or 0)
+
+        m_ent = int(marks_row.get('marks_entered') or 0)
+        m_lck = int(marks_row.get('t_locked') or 0)
+        m_hod = int(marks_row.get('hod_app') or 0)
+        m_fin = int(marks_row.get('final_app') or 0)
+
+        return {
+            'mode': 'hod',
+            'scope': AcademicsDashboardModel._scope_meta(scope),
+            'session_id': sid,
+            'session_name': sess_name,
+            'college_id': '',
+            'degree_id': did or '',
+            'kpis': {
+                'dept_courses': int(marks_row.get('active_courses') or 0),
+                'dept_students': int(marks_row.get('enrolled_students') or 0),
+                'dept_faculty': dept_faculty_cnt,
+                'dept_admissions': int(reg_row.get('total_reg') or 0),
+                'dept_reg_cancel': int(reg_row.get('reg_cancel') or 0),
+                'marks_locked': m_lck,
+                'marks_entered': m_ent,
+                'hod_approved': m_hod,
+                'hod_pct': round((m_hod / m_lck) * 100, 1) if m_lck > 0 else 0.0,
+                'pending_hod': max(0, m_lck - m_hod),
+            },
+            'hod_charts': {
+                'course_students': {
+                    'categories': [r['coursecode'] for r in course_rows],
+                    'names': [r['coursename'] for r in course_rows],
+                    'counts': [int(r['stu_cnt'] or 0) for r in course_rows],
+                },
+                'marks_pipeline': {
+                    'categories': ['Marks Entered', 'Teacher Locked', 'HOD Approved', 'Dean PGS / COE / Reg'],
+                    'counts': [m_ent, m_lck, m_hod, m_fin],
+                },
+                'faculty_workload': {
+                    'categories': [r['empname'] for r in fac_rows],
+                    'courses': [int(r['courses_cnt'] or 0) for r in fac_rows],
+                },
+                'degree_breakdown': {
+                    'categories': [r['deg_name'] for r in deg_rows],
+                    'counts': [int(r['stu_cnt'] or 0) for r in deg_rows],
+                },
+                'gender_trend': {
+                    'categories': [s['name'] for s in five_sessions],
+                    'male': [int((t_map.get(int(s['id'])) or {}).get('male') or 0) for s in five_sessions],
+                    'female': [int((t_map.get(int(s['id'])) or {}).get('female') or 0) for s in five_sessions],
+                },
+                'reg_cancel': {
+                    'session_name': sess_name,
+                    'registration': int(reg_row.get('total_reg') or 0),
+                    'reg_cancel': int(reg_row.get('reg_cancel') or 0),
+                },
+            },
+        }
+
+    @staticmethod
+    def get_dashboard_stats(session_id=None, college_id=None, degree_id=None, scope=None):
+        from app.cache import data_cache
+        from app.models.dashboard_scope import DashboardScopeModel
+
+        role = (scope or {}).get('role', 'university')
+        sid = int(session_id) if session_id and str(session_id).isdigit() else AcademicsDashboardModel.get_default_session_id(scope=scope)
         cid = int(college_id) if college_id and str(college_id).isdigit() and int(college_id) > 0 else None
         did = int(degree_id) if degree_id and str(degree_id).isdigit() and int(degree_id) > 0 else None
+
+        # OWASP A01: server-side clamp college_id strictly to allowed colleges for non-university roles
+        allowed_cids = (scope or {}).get('college_ids') or []
+        if role in ('dean', 'office_loc') and allowed_cids:
+            if cid and cid not in allowed_cids:
+                cid = allowed_cids[0]
+            elif len(allowed_cids) == 1:
+                cid = allowed_cids[0]
+
+        cache_key = ('acad_dash_v2', (scope or {}).get('cache_tag', ('univ',)), sid, cid or 0, did or 0)
+        cached_val, hit = data_cache.get(cache_key)
+        if hit:
+            return cached_val
 
         sess_row = DB.fetch_one(
             "SELECT pk_sessionid AS id, LTRIM(RTRIM(sessionname)) AS name, sessionorder FROM SMS_AcademicSession_Mst WHERE pk_sessionid = ?",
@@ -11572,15 +12125,31 @@ class AcademicsDashboardModel:
         sess_name = sess_row['name']
         sess_ord = int(sess_row.get('sessionorder') or 99)
 
-        # Build reusable College/Degree filter clause
+        if role == 'teacher':
+            res = AcademicsDashboardModel._get_teacher_dashboard_stats(sid, sess_name, scope)
+            data_cache.set(cache_key, res, ttl=90)
+            return res
+
+        if role == 'hod':
+            res = AcademicsDashboardModel._get_hod_dashboard_stats(sid, sess_name, sess_ord, did, scope)
+            data_cache.set(cache_key, res, ttl=90)
+            return res
+
+        # Standard Admission & Academics 6-chart dashboard (University / Dean PGS / College Dean / Office)
         extra_where = ""
         extra_params = []
         if cid:
             extra_where += " AND ST.fk_collegeid = ?"
             extra_params.append(cid)
+        elif role in ('dean', 'office_loc') and allowed_cids:
+            extra_where += f" AND ST.fk_collegeid IN ({','.join(['?'] * len(allowed_cids))})"
+            extra_params.extend(allowed_cids)
         if did:
             extra_where += " AND ST.fk_degreeid = ?"
             extra_params.append(did)
+        if role == 'dean_pgs':
+            pg_cond = DashboardScopeModel.pg_degree_sql('DG_PG')
+            extra_where += f" AND EXISTS (SELECT 1 FROM SMS_Degree_Mst DG_PG WHERE DG_PG.pk_degreeid = ST.fk_degreeid AND {pg_cond})"
 
         # 5-session window ending at selected session (chronological left-to-right like live)
         five_sessions = DB.fetch_all("""
@@ -11667,7 +12236,9 @@ class AcademicsDashboardModel:
             ORDER BY cnt DESC
         """, [sid] + extra_params)
 
-        return {
+        payload = {
+            'mode': 'standard',
+            'scope': AcademicsDashboardModel._scope_meta(scope),
             'session_id': sid,
             'session_name': sess_name,
             'college_id': cid or '',
@@ -11717,3 +12288,5 @@ class AcademicsDashboardModel:
                 'selected_outside': int(reg_row.get('outside_res') or 0),
             },
         }
+        data_cache.set(cache_key, payload, ttl=120)
+        return payload

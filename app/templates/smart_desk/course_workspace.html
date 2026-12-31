@@ -1,0 +1,880 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    {% set p_arg = {'course_id': course_id, 'session_id': session_id} %}
+    {% if desk_profile.is_admin and request.args.get('preview_emp_id') %}
+        {% set _ = p_arg.update({'preview_emp_id': request.args.get('preview_emp_id')}) %}
+    {% endif %}
+
+    {# Course Header & Mode Switcher #}
+    <div class="sd-card" style="border-left:5px solid #2d5a27;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
+            <div>
+                <div style="font-size:15px; font-weight:700; color:#0f172a;">
+                    {{ marks_data.course.coursecode }} &mdash; {{ marks_data.course.coursename }}
+                    <span class="sd-pill sd-pill-slate">Cr.Hr. {{ marks_data.course.crhr_theory }}+{{ marks_data.course.crhr_practical }}</span>
+                    <span class="sd-pill sd-pill-green">{{ session_name }}</span>
+                </div>
+                <div style="font-size:11.5px; color:#475569; margin-top:4px;">
+                    Showing <b>{{ marks_data.students|length }}</b> student(s) across <b>{{ marks_data.colleges|length }}</b> location(s) &amp; <b>{{ marks_data.degrees|length }}</b> degree(s) assigned to you &mdash; all in ONE single window!
+                </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                {% if desk_profile.can_marks_regular %}
+                <a href="{{ url_for('smart_desk.teacher_course_workspace', mode='marks', **p_arg) }}"
+                   class="sd-btn {% if mode == 'marks' %}sd-btn-green{% else %}sd-btn-outline{% endif %}">
+                    <i class="fas fa-edit"></i> Regular Marks
+                </a>
+                {% endif %}
+                {% if desk_profile.can_special_marks %}
+                <a href="{{ url_for('smart_desk.teacher_course_workspace', mode='special', stype=stype or 'igrade', **p_arg) }}"
+                   class="sd-btn {% if mode == 'special' %}sd-btn-amber{% else %}sd-btn-outline{% endif %}">
+                    <i class="fas fa-star-half-alt"></i> Special Marks &amp; Grading
+                    {% if special_counts is defined and special_counts.total > 0 %}
+                    <span class="sd-badge" style="background:#b45309;">{{ special_counts.total }}</span>
+                    {% endif %}
+                </a>
+                {% endif %}
+                {% if desk_profile.can_attendance %}
+                <a href="{{ url_for('smart_desk.teacher_course_workspace', mode='attendance', **p_arg) }}"
+                   class="sd-btn {% if mode == 'attendance' %}sd-btn-teal{% else %}sd-btn-outline{% endif %}">
+                    <i class="fas fa-user-check"></i> Attendance
+                </a>
+                {% endif %}
+                {% if desk_profile.can_teacher_approvals %}
+                <a href="{{ url_for('smart_desk.teacher_approvals', session_id=session_id, course_id=course_id, preview_emp_id=request.args.get('preview_emp_id', '')) }}"
+                   class="sd-btn sd-btn-outline" title="Inline Course Reg, Add/Withdrawal & I-Grade approvals for this course">
+                    <i class="fas fa-clipboard-check" style="color:#1d4ed8;"></i> Course Approvals
+                </a>
+                {% endif %}
+                {% if desk_profile.can_marks_regular %}
+                <a href="{{ url_for('smart_desk.download_separated_marks_report', **p_arg) }}" data-no-loader="1"
+                   class="sd-btn sd-btn-blue" title="Generates 1 PDF automatically split into separate official pages per Location and per Degree (M.Sc. / Ph.D. separately)">
+                    <i class="fas fa-file-pdf"></i> All Locations Auto-Split PDF
+                </a>
+                {% endif %}
+                <a href="{{ url_for('smart_desk.teacher_courses', session_id=session_id, preview_emp_id=request.args.get('preview_emp_id', '')) }}"
+                   class="sd-btn sd-btn-outline">
+                    <i class="fas fa-list"></i> All My Courses
+                </a>
+            </div>
+        </div>
+
+        {# Location x Degree Live Breakdown + Individual 1-Click PDFs #}
+        {% if marks_data.groups_summary %}
+        <div style="margin-top:12px; padding-top:10px; border-top:1px dashed #cbd5e1;">
+            <div style="font-size:11px; font-weight:700; color:#334155; margin-bottom:6px;">
+                <i class="fas fa-map-marker-alt me-1" style="color:#2d5a27;"></i>
+                Location &times; Degree Breakdown (M.Sc. / Ph.D. / UG separated automatically on PDF report):
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                {% for gs in marks_data.groups_summary %}
+                <div style="display:inline-flex; align-items:center; gap:6px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:4px 8px; font-size:11px;">
+                    <span style="font-weight:700; color:#0f172a;">{{ gs.collegename }}</span>
+                    <span class="sd-pill {% if gs.stream_tag == 'Ph.D.' %}sd-pill-purple{% elif gs.stream_tag == 'M.Sc. / PG' %}sd-pill-green{% else %}sd-pill-amber{% endif %}" style="margin:0;">{{ gs.degreename }}</span>
+                    <span style="color:#475569;">{{ gs.marked }}/{{ gs.total }} marked{% if gs.locked == gs.total and gs.total > 0 %} <b style="color:#15803d;">(Locked)</b>{% endif %}</span>
+                    <a href="{{ url_for('smart_desk.download_separated_marks_report', college_id=gs.college_id, degree_id=gs.degree_id, **p_arg) }}"
+                       data-no-loader="1" title="Download PDF for {{ gs.collegename }} - {{ gs.degreename }}"
+                       style="color:#1d4ed8; font-weight:700; text-decoration:none;">
+                        <i class="fas fa-file-pdf"></i>
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    {# ======================= MODE 1: SINGLE-WINDOW MARKS ENTRY ======================= #}
+    {% if mode == 'marks' %}
+    <div class="sd-card">
+        {# Toolbar: Excel Template + Upload + Instant Client Filters #}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                <a href="{{ url_for('smart_desk.download_marks_excel_template', **p_arg) }}" data-no-loader="1" class="sd-btn sd-btn-outline">
+                    <i class="fas fa-file-excel" style="color:#15803d;"></i> Download Excel Template
+                </a>
+                {% if marks_data.any_unlocked and desk_profile.can_write_marks_regular %}
+                <form method="POST" action="{{ url_for('smart_desk.upload_marks_excel', course_id=course_id) }}" enctype="multipart/form-data" style="display:inline-flex; gap:6px; align-items:center;">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="session_id" value="{{ session_id }}">
+                    {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+                    <input type="file" name="excel_file" accept=".xlsx" required style="font-size:11px; max-width:190px;">
+                    <button type="submit" class="sd-btn sd-btn-amber"><i class="fas fa-upload"></i> Upload Excel</button>
+                </form>
+                {% endif %}
+            </div>
+            <div style="font-size:11px; color:#475569;">
+                <i class="fas fa-paste me-1" style="color:#1d4ed8;"></i><b>Tip:</b> You can copy a column in Excel and <b>Ctrl+V</b> directly into any marks box!
+            </div>
+        </div>
+
+        {# Filter Pills: All / Location / Stream / Group + Search #}
+        <div class="sd-filter-bar">
+            <span style="font-size:11px; font-weight:700; color:#475569;">Quick Filter:</span>
+            <button type="button" class="sd-fchip active" onclick="applyGridFilter('all', '', this)">All ({{ marks_data.students|length }})</button>
+            {% if marks_data.colleges|length > 1 %}
+                {% for col in marks_data.colleges %}
+                <button type="button" class="sd-fchip" onclick="applyGridFilter('college', '{{ col.id }}', this)">{{ col.name[:22] }}{% if col.name|length > 22 %}&hellip;{% endif %}</button>
+                {% endfor %}
+            {% endif %}
+            {% if marks_data.degrees|length > 1 %}
+                {% for deg in marks_data.degrees %}
+                <button type="button" class="sd-fchip" onclick="applyGridFilter('degree', '{{ deg.id }}', this)">{{ deg.name }}</button>
+                {% endfor %}
+            {% endif %}
+            {% if group_labels|length > 1 %}
+                {% for gl in group_labels %}
+                <button type="button" class="sd-fchip" onclick="applyGridFilter('group', '{{ gl }}', this)">Group {{ gl }}</button>
+                {% endfor %}
+            {% endif %}
+            <input type="text" id="stuSearch" class="textbox w-200" style="margin-left:auto;" placeholder="Search student / Enr No..." oninput="applyTextSearch()">
+        </div>
+
+        <form method="POST" id="marksUnifiedForm" action="{{ url_for('smart_desk.save_course_marks', course_id=course_id) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="action" id="marksActionField" value="SAVE">
+            <input type="hidden" name="entries_json" id="entriesJsonField" value="[]">
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            <div style="overflow-x:auto; max-height:64vh; border:1px solid #cbd5e1; border-radius:6px;">
+                <table class="table-grid-view" id="marksGrid" style="width:100%; margin:0;">
+                    <thead style="position:sticky; top:0; z-index:4;">
+                        <tr class="header-style">
+                            <th style="width:4%; text-align:center;">S.No.</th>
+                            <th style="width:12%;">Enrollment No.</th>
+                            <th style="width:18%;">Student Name</th>
+                            <th style="width:18%;">Location / Degree</th>
+                            <th style="width:6%; text-align:center;">Sem/Grp</th>
+                            {% for col in marks_data.logical_columns %}
+                            <th style="text-align:center; min-width:118px;">
+                                {{ col.name }}<br>
+                                <span style="font-weight:normal; font-size:10px;">{% if col.is_grade_only %}(Grade / Cr){% else %}(Max: {{ col.max_val }}){% endif %}</span>
+                            </th>
+                            {% endfor %}
+                            <th style="width:7%; text-align:center;">Total</th>
+                            <th style="width:8%; text-align:center;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if not marks_data.students %}
+                        <tr><td colspan="{{ 7 + marks_data.logical_columns|length }}" style="text-align:center; padding:24px; color:#64748b;">No enrolled students found for your assigned locations/groups in this course.</td></tr>
+                        {% else %}
+                        {% for s in marks_data.students %}
+                        <tr class="grid-stu-row"
+                            data-college="{{ s.college_id }}"
+                            data-degree="{{ s.degree_id }}"
+                            data-group="{{ s.group_label }}"
+                            data-search="{{ (s.enrollmentno ~ ' ' ~ s.fullname ~ ' ' ~ s.collegename ~ ' ' ~ s.degreename)|lower }}">
+                            <td style="text-align:center; font-weight:600;">{{ loop.index }}</td>
+                            <td style="font-weight:700; color:#1e293b;">{{ s.enrollmentno }}</td>
+                            <td style="font-weight:600;">{{ s.fullname }}</td>
+                            <td>
+                                <div style="font-size:11px; font-weight:600; color:#0f172a;">{{ s.collegename }}</div>
+                                <span class="sd-pill {% if s.stream_tag == 'Ph.D.' %}sd-pill-purple{% elif s.stream_tag == 'M.Sc. / PG' %}sd-pill-green{% else %}sd-pill-amber{% endif %}">{{ s.degreename }}</span>
+                            </td>
+                            <td style="text-align:center; font-size:11px;">
+                                {{ s.semester_roman }}{% if s.group_label and s.group_label != 'ALL' %}<br><span class="sd-pill sd-pill-purple">G-{{ s.group_label }}</span>{% endif %}
+                            </td>
+                            {% for col in marks_data.logical_columns %}
+                            {% set cell = s.cells.get(col.exam_id|string, {}) %}
+                            <td style="text-align:center; padding:4px 5px;">
+                                {% if not cell.get('applicable') %}
+                                <span style="color:#94a3b8; font-size:10px;">N/A</span>
+                                {% else %}
+                                <div style="display:flex; gap:3px; align-items:center; justify-content:center;">
+                                    <input type="text"
+                                           class="textbox mark-input"
+                                           data-alloc="{{ s.alloc_id }}"
+                                           data-emap="{{ cell.emap_id }}"
+                                           data-exam="{{ col.exam_id }}"
+                                           data-max="{{ cell.max_val }}"
+                                           data-isgrade="{{ '1' if cell.is_grade_only else '0' }}"
+                                           data-locked="{{ '1' if cell.locked else '0' }}"
+                                           value="{{ cell.val }}"
+                                           {% if cell.locked or cell.absent %}disabled{% endif %}
+                                           style="width:54px; text-align:center; min-height:26px; padding:2px 4px; {% if cell.locked %}background:#f1f5f9; color:#475569;{% endif %}"
+                                           oninput="onMarkChange(this)">
+                                    {% if cell.is_grade_only %}
+                                    <select class="dropdown grade-select"
+                                            data-alloc="{{ s.alloc_id }}" data-emap="{{ cell.emap_id }}"
+                                            {% if cell.locked %}disabled{% endif %}
+                                            style="width:54px; min-height:26px; padding:1px 2px; font-size:11px;">
+                                        {% for g in marks_data.grades %}
+                                        <option value="{{ g.id }}" {% if cell.grade_id == g.id|string %}selected{% endif %}>{{ g.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    {% endif %}
+                                    <select class="dropdown abs-select"
+                                            data-alloc="{{ s.alloc_id }}" data-emap="{{ cell.emap_id }}"
+                                            {% if cell.locked %}disabled{% endif %}
+                                            onchange="onAbsentChange(this)"
+                                            title="P = Present, A = Absent, N = Not Appeared"
+                                            style="width:44px; min-height:26px; padding:1px 2px; font-size:10.5px;">
+                                        <option value="0" {% if cell.absent_code == '0' %}selected{% endif %}>P</option>
+                                        <option value="A" {% if cell.absent_code == 'A' %}selected{% endif %}>A</option>
+                                        <option value="N" {% if cell.absent_code == 'N' %}selected{% endif %}>N</option>
+                                    </select>
+                                </div>
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                            <td style="text-align:center; font-weight:700; color:#0f172a;" class="row-total-cell">{{ s.row_total if s.has_marks else '' }}</td>
+                            <td style="text-align:center;">
+                                {% if s.is_locked %}
+                                <span class="sd-pill sd-pill-green"><i class="fas fa-lock"></i> Locked</span>
+                                {% elif s.has_marks %}
+                                <span class="sd-pill sd-pill-amber">Draft</span>
+                                {% else %}
+                                <span class="sd-pill sd-pill-red">Pending</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if marks_data.students and marks_data.any_unlocked and desk_profile.can_write_marks_regular %}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px; padding-top:12px; border-top:1px solid #e2e8f0;">
+                <div style="font-size:11.5px; color:#475569;" id="liveStatsText">
+                    Ready &mdash; saving writes directly to each student's College &amp; Degree record automatically.
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="sd-btn sd-btn-green" style="padding:8px 18px; font-size:12.5px;" onclick="submitMarksForm('SAVE')">
+                        <i class="fas fa-save"></i> Save Draft (All Locations)
+                    </button>
+                    <button type="button" class="sd-btn sd-btn-red" style="padding:8px 18px; font-size:12.5px;" onclick="openLockConfirmModal()">
+                        <i class="fas fa-lock"></i> Submit &amp; Lock All Locations
+                    </button>
+                </div>
+            </div>
+            {% elif marks_data.students and not desk_profile.can_write_marks_regular %}
+            <div style="margin-top:12px; padding:9px 14px; background:#fefce8; border:1px solid #fde047; border-radius:6px; color:#854d0e; font-weight:600; font-size:12px;">
+                <i class="fas fa-eye me-1"></i> View-Only Access: Your page rights allow viewing marks &amp; downloading PDF reports only.
+            </div>
+            {% elif marks_data.all_locked %}
+            <div style="margin-top:12px; padding:10px 14px; background:#f0fdf4; border:1px solid #86efac; border-radius:6px; color:#166534; font-weight:600; font-size:12px;">
+                <i class="fas fa-check-circle me-1"></i> All marks for your assigned students are Submitted &amp; Locked. Use <b>All Locations Auto-Split PDF</b> above to print separated award sheets.
+            </div>
+            {% endif %}
+        </form>
+    </div>
+
+    {# Pre-Lock Confirmation Modal #}
+    <div id="lockConfirmModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; align-items:center; justify-content:center;">
+        <div style="background:#fff; border-radius:8px; width:92%; max-width:520px; padding:18px 20px; box-shadow:0 16px 40px rgba(0,0,0,0.28);">
+            <h3 style="margin:0 0 8px; font-size:15px; color:#991b1b;"><i class="fas fa-lock me-1"></i> Confirm Final Submit &amp; Lock</h3>
+            <p style="font-size:12px; color:#334155; margin-bottom:10px;">
+                Once locked, marks cannot be edited without HOD unlock and will move to HOD / Dean PGS approval automatically.
+            </p>
+            <div id="lockSummaryBody" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:10px 12px; font-size:12px; margin-bottom:14px;"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="sd-btn sd-btn-outline" onclick="document.getElementById('lockConfirmModal').style.display='none'">Cancel</button>
+                <button type="button" class="sd-btn sd-btn-red" onclick="submitMarksForm('SUBMIT')"><i class="fas fa-check"></i> Confirm &amp; Lock Now</button>
+            </div>
+        </div>
+    </div>
+
+    {# ======================= MODE 2: SPECIAL MARKS & NCC/NSS GRADING ======================= #}
+    {% elif mode == 'special' %}
+    <div class="sd-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #e2e8f0;">
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                {% for sk, slbl, scnt, allowed in [
+                    ('igrade', 'I-Grade Marks', special_counts.igrade, desk_profile.can_special_igrade),
+                    ('supplementary', 'Supplementary / Summer', special_counts.supplementary, desk_profile.can_special_supp),
+                    ('reval', 'Re-Evaluation', special_counts.reval, desk_profile.can_special_reval),
+                    ('revised', 'Revised (UG & PG/PhD)', special_counts.revised, desk_profile.can_special_revised),
+                    ('ncc_nss', 'NCC / NSS Grading', special_counts.ncc_nss, desk_profile.can_special_ncc)
+                ] if allowed %}
+                <a href="{{ url_for('smart_desk.teacher_course_workspace', mode='special', stype=sk, **p_arg) }}"
+                   class="sd-btn {% if stype == sk %}sd-btn-amber{% else %}sd-btn-outline{% endif %}" style="padding:5px 11px; font-size:11.5px;">
+                    {{ slbl }}
+                    {% if scnt > 0 %}<span class="sd-badge" style="background:{{ '#15803d' if stype != sk else '#78350f' }};">{{ scnt }}</span>{% endif %}
+                </a>
+                {% endfor %}
+            </div>
+            {% if stype in ('reval', 'revised') %}
+            <a href="{{ url_for('smart_desk.teacher_course_workspace', mode='special', stype=stype, show_all=('0' if show_all_special else '1'), **p_arg) }}"
+               class="sd-btn sd-btn-outline" style="padding:4px 10px; font-size:11px;">
+                <i class="fas fa-users"></i> {{ 'Show Only Marked Students' if show_all_special else 'Show All Course Students (for Unlock/Revision)' }}
+            </a>
+            {% endif %}
+        </div>
+
+        <div style="font-size:11.5px; color:#475569; margin-bottom:10px;">
+            {% if stype == 'igrade' %}Saves directly to <code>SMS_StuExamMarks_Dtl</code> with <code>Is_IgradeMarksFeed = 1</code> (100% visible in classic <b>Student Marks Entry(Igrade)</b>).
+            {% elif stype == 'supplementary' %}Saves directly to <code>SMS_StuExamMarks_Dtl</code> with <code>IsSupplySummerMarksFeed = 1</code> (100% visible in classic <b>Student Marks Entry (Supplementary)</b>).
+            {% elif stype == 'reval' %}Archives original marks to <code>sms_stuexammarks_dtl_reval</code> and saves revised entries to both <code>sms_stuexammarks_dtl_reval</code> &amp; <code>SMS_StuExamMarks_Dtl (IsRe_EvalSaved = 1)</code>.
+            {% elif stype == 'revised' %}Archives original marks to <code>sms_stuexammarks_dtl_revised</code> on Unlock and saves with <code>IsRevisedMarksFeed = 1</code> (UG) / <code>IsRevisedMarksFeedPGPHD = 1</code> (PG/PhD).
+            {% else %}Saves directly to <code>SMS_ExamGrading</code> (<code>Good / Very Good / Excellent</code>, 100% visible in classic <b>Student Grading (NCC/NSS)</b>).{% endif %}
+        </div>
+
+        <form method="POST" id="specialMarksForm" action="{{ url_for('smart_desk.save_special_marks', course_id=course_id) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="stype" value="{{ stype }}">
+            <input type="hidden" name="show_all" value="{{ '1' if show_all_special else '0' }}">
+            <input type="hidden" name="action" id="spActionField" value="SAVE">
+            <input type="hidden" name="entries_json" id="spEntriesJson" value="[]">
+            <input type="hidden" name="alloc_ids_json" id="spAllocIdsJson" value="[]">
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            {% if stype == 'ncc_nss' %}
+            <div style="overflow-x:auto; max-height:60vh; border:1px solid #cbd5e1; border-radius:6px;">
+                <table class="table-grid-view" style="width:100%; margin:0;">
+                    <thead style="position:sticky; top:0; z-index:3;">
+                        <tr class="header-style">
+                            <th width="5%">S.No.</th>
+                            <th width="14%">Enrollment No.</th>
+                            <th width="22%">Student Name</th>
+                            <th width="22%">College / Degree / Sem</th>
+                            <th width="15%">Grade (SMS_ExamGrading)</th>
+                            <th width="10%">Presence</th>
+                            <th width="12%">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in special_data.students %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ s.enrollmentno }}</b></td>
+                            <td>{{ s.fullname }}</td>
+                            <td>{{ s.collegename }} <span class="sd-pill">{{ s.degreename }} ({{ s.semester_roman }})</span></td>
+                            <td align="center">
+                                <select class="dropdown sp-ncc-grade" data-sid="{{ s.student_id }}" data-locked="{{ '1' if s.is_locked else '0' }}" {% if s.is_locked %}disabled{% endif %} style="width:130px; min-height:26px;">
+                                    {% for g in special_data.grades %}
+                                    <option value="{{ g.id }}" {% if s.grade_id == g.id|string %}selected{% endif %}>{{ g.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td align="center">
+                                <select class="dropdown sp-ncc-status" data-sid="{{ s.student_id }}" {% if s.is_locked %}disabled{% endif %} style="width:65px; min-height:26px;">
+                                    <option value="0">P</option>
+                                    <option value="A">A</option>
+                                    <option value="N">N</option>
+                                </select>
+                            </td>
+                            <td align="center">
+                                {% if s.reg_approved %}<span class="sd-pill sd-pill-green">Reg. Approved</span>
+                                {% elif s.hod_approved %}<span class="sd-pill sd-pill-green">HOD Approved</span>
+                                {% elif s.is_locked %}<span class="sd-pill sd-pill-green">Locked</span>
+                                {% elif s.saved %}<span class="sd-pill sd-pill-amber">Draft</span>
+                                {% else %}<span class="sd-pill sd-pill-slate">Pending</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" align="center" style="padding:22px; color:#64748b;">No students found for NCC/NSS Grading in this course.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if special_data.students and special_data.any_unlocked and can_write_special_cur %}
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:12px;">
+                <button type="button" class="sd-btn sd-btn-green" onclick="submitSpecialNcc('SAVE')"><i class="fas fa-save"></i> Save Grading Draft</button>
+                <button type="button" class="sd-btn sd-btn-red" onclick="submitSpecialNcc('SUBMIT')"><i class="fas fa-lock"></i> Submit &amp; Lock Grading</button>
+            </div>
+            {% endif %}
+
+            {% else %}
+            {# Numeric / Research Special Marks Grid #}
+            <div style="overflow-x:auto; max-height:60vh; border:1px solid #cbd5e1; border-radius:6px;">
+                <table class="table-grid-view" style="width:100%; margin:0;">
+                    <thead style="position:sticky; top:0; z-index:3;">
+                        <tr class="header-style">
+                            {% if stype in ('igrade', 'reval', 'revised') %}
+                            <th style="width:3%; text-align:center;"><input type="checkbox" onclick="document.querySelectorAll('.sp-unlock-chk').forEach(function(c){c.checked=this.checked;}.bind(this))"></th>
+                            {% endif %}
+                            <th style="width:4%; text-align:center;">S.No.</th>
+                            <th style="width:13%;">Enrollment No.</th>
+                            <th style="width:18%;">Student Name</th>
+                            <th style="width:18%;">Location / Degree</th>
+                            {% for col in special_data.logical_columns %}
+                            <th style="text-align:center; min-width:120px;">
+                                {{ col.name }}<br>
+                                <span style="font-weight:normal; font-size:10px;">{% if col.is_grade_only %}(Grade/Cr){% else %}(Max: {{ col.max_val }}){% endif %}</span>
+                            </th>
+                            {% endfor %}
+                            <th style="width:7%; text-align:center;">Total</th>
+                            <th style="width:8%; text-align:center;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in special_data.students %}
+                        <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                            {% if stype in ('igrade', 'reval', 'revised') %}
+                            <td align="center"><input type="checkbox" class="sp-unlock-chk" value="{{ s.alloc_id }}"></td>
+                            {% endif %}
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ s.enrollmentno }}</b></td>
+                            <td>{{ s.fullname }}</td>
+                            <td>
+                                <div style="font-size:11px; font-weight:600;">{{ s.collegename }}</div>
+                                <span class="sd-pill">{{ s.degreename }} ({{ s.semester_roman }})</span>
+                            </td>
+                            {% for col in special_data.logical_columns %}
+                            {% set cell = s.cells.get(col.exam_id|string, {}) %}
+                            <td align="center" style="padding:4px 5px;">
+                                {% if not cell.get('applicable') %}
+                                <span style="color:#94a3b8; font-size:10px;">N/A</span>
+                                {% else %}
+                                {% set allow_edit = (not cell.locked) or (stype == 'reval') %}
+                                <div style="display:flex; gap:3px; align-items:center; justify-content:center;">
+                                    <input type="text" class="textbox sp-mark-input"
+                                           data-alloc="{{ s.alloc_id }}" data-emap="{{ cell.emap_id }}"
+                                           data-max="{{ cell.max_val }}" data-isgrade="{{ '1' if cell.is_grade_only else '0' }}"
+                                           data-locked="{{ '0' if allow_edit else '1' }}"
+                                           value="{{ cell.val }}"
+                                           {% if (not allow_edit) or cell.absent %}disabled{% endif %}
+                                           style="width:54px; text-align:center; min-height:26px; padding:2px 4px;">
+                                    {% if cell.is_grade_only %}
+                                    <select class="dropdown sp-grade-select" {% if not allow_edit %}disabled{% endif %} style="width:54px; min-height:26px; font-size:11px;">
+                                        {% for g in special_data.grades %}
+                                        <option value="{{ g.id }}" {% if cell.grade_id == g.id|string %}selected{% endif %}>{{ g.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    {% endif %}
+                                    <select class="dropdown sp-abs-select" {% if not allow_edit %}disabled{% endif %}
+                                            onchange="var inp=this.closest('td').querySelector('.sp-mark-input'); if(this.value!=='0'){inp.value='0'; inp.disabled=true;} else {inp.disabled=false; if(inp.value==='0') inp.value='';}"
+                                            style="width:44px; min-height:26px; font-size:10.5px;">
+                                        <option value="0" {% if cell.absent_code == '0' %}selected{% endif %}>P</option>
+                                        <option value="A" {% if cell.absent_code == 'A' %}selected{% endif %}>A</option>
+                                        <option value="N" {% if cell.absent_code == 'N' %}selected{% endif %}>N</option>
+                                    </select>
+                                </div>
+                                {% if cell.archived_val is not none %}
+                                <div style="font-size:9.5px; color:#64748b;">Orig: {{ cell.archived_val }}</div>
+                                {% endif %}
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                            <td align="center"><b>{{ s.row_total if s.has_marks else '' }}</b></td>
+                            <td align="center">
+                                {% if s.is_locked %}<span class="sd-pill sd-pill-green"><i class="fas fa-lock"></i> Locked</span>
+                                {% elif s.has_marks %}<span class="sd-pill sd-pill-amber">Draft</span>
+                                {% else %}<span class="sd-pill sd-pill-red">Pending</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="{{ 7 + special_data.logical_columns|length }}" align="center" style="padding:24px; color:#64748b;">
+                            No students currently marked as <b>{{ stype|upper }}</b> in this course for this session.
+                        </td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if special_data.students and can_write_special_cur %}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px;">
+                <div>
+                    {% if stype in ('igrade', 'reval', 'revised') and special_data.any_locked %}
+                    <button type="button" class="sd-btn sd-btn-amber" onclick="unlockSpecialSelected()">
+                        <i class="fas fa-unlock"></i> Unlock Selected for {{ 'Re-Evaluation' if stype == 'reval' else ('Revision' if stype == 'revised' else 'I-Grade') }}
+                    </button>
+                    {% endif %}
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitSpecialNumeric('SAVE')"><i class="fas fa-save"></i> Save Draft</button>
+                    <button type="button" class="sd-btn sd-btn-red" onclick="submitSpecialNumeric('SUBMIT')"><i class="fas fa-lock"></i> Submit &amp; Lock</button>
+                </div>
+            </div>
+            {% elif special_data.students %}
+            <div style="margin-top:12px; padding:9px 14px; background:#fefce8; border:1px solid #fde047; border-radius:6px; color:#854d0e; font-weight:600; font-size:12px;">
+                <i class="fas fa-eye me-1"></i> View-Only Access for this Special Marks category.
+            </div>
+            {% endif %}
+            {% endif %}
+        </form>
+    </div>
+
+    {# ======================= MODE 3: SINGLE-WINDOW ATTENDANCE ======================= #}
+    {% else %}
+    <div class="sd-card">
+        <form method="GET" action="{{ url_for('smart_desk.teacher_course_workspace', course_id=course_id) }}"
+              style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #e2e8f0;">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="mode" value="attendance">
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            <label class="vtext" style="margin:0;">Date:</label>
+            <input type="date" name="att_date" value="{{ att_data.att_date }}" class="textbox" style="width:155px;" onchange="this.form.submit()">
+
+            <label class="vtext" style="margin:0;">Type:</label>
+            <select name="tp" class="dropdown" style="width:125px;" onchange="this.form.submit()">
+                <option value="T" {% if att_data.theory_practical == 'T' %}selected{% endif %}>Theory</option>
+                <option value="P" {% if att_data.theory_practical == 'P' %}selected{% endif %}>Practical</option>
+            </select>
+
+            <label class="vtext" style="margin:0;">Lecture No.:</label>
+            <select name="lecture_no" class="dropdown" style="width:90px;" onchange="this.form.submit()">
+                {% for ln in range(1, 9) %}
+                <option value="{{ ln }}" {% if att_data.lecture_no == ln %}selected{% endif %}>{{ ln }}</option>
+                {% endfor %}
+            </select>
+
+            <span class="sd-pill {% if att_data.already_marked_count > 0 %}sd-pill-green{% else %}sd-pill-amber{% endif %}" style="margin-left:auto;">
+                {% if att_data.already_marked_count > 0 %}
+                Previously Saved ({{ att_data.already_marked_count }} students) &mdash; Editing Mode
+                {% else %}
+                All Present by Default &mdash; Click only Absentees &amp; Save!
+                {% endif %}
+            </span>
+        </form>
+
+        <div class="sd-filter-bar">
+            <span style="font-size:11px; font-weight:700; color:#475569;">Filter:</span>
+            <button type="button" class="sd-fchip active" onclick="applyGridFilter('all', '', this)">All ({{ att_data.students|length }})</button>
+            {% if att_data.colleges|length > 1 %}
+                {% for col in att_data.colleges %}
+                <button type="button" class="sd-fchip" onclick="applyGridFilter('college', '{{ col.id }}', this)">{{ col.name[:22] }}</button>
+                {% endfor %}
+            {% endif %}
+            {% if group_labels|length > 1 %}
+                {% for gl in group_labels %}
+                <button type="button" class="sd-fchip" onclick="applyGridFilter('group', '{{ gl }}', this)">Group {{ gl }}</button>
+                {% endfor %}
+            {% endif %}
+            <button type="button" class="sd-btn sd-btn-green" style="padding:4px 10px; font-size:11px; margin-left:auto;" onclick="markAllVisible('P')">All Visible Present</button>
+            <button type="button" class="sd-btn sd-btn-red" style="padding:4px 10px; font-size:11px;" onclick="markAllVisible('A')">All Visible Absent</button>
+            <input type="text" id="stuSearch" class="textbox w-200" placeholder="Search student..." oninput="applyTextSearch()">
+        </div>
+
+        <form method="POST" action="{{ url_for('smart_desk.save_course_attendance', course_id=course_id) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="att_date" value="{{ att_data.att_date }}">
+            <input type="hidden" name="tp" value="{{ att_data.theory_practical }}">
+            <input type="hidden" name="lecture_no" value="{{ att_data.lecture_no }}">
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            <div style="overflow-x:auto; max-height:62vh; border:1px solid #cbd5e1; border-radius:6px;">
+                <table class="table-grid-view" style="width:100%; margin:0;">
+                    <thead style="position:sticky; top:0; z-index:4;">
+                        <tr class="header-style">
+                            <th style="width:5%; text-align:center;">S.No.</th>
+                            <th style="width:14%;">Enrollment No.</th>
+                            <th style="width:22%;">Student Name</th>
+                            <th style="width:24%;">Location / Degree</th>
+                            <th style="width:13%; text-align:center;">Cumulative Att. %</th>
+                            <th style="width:22%; text-align:center;">Mark Status (Click to Toggle)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in att_data.students %}
+                        <tr class="grid-stu-row"
+                            data-college="{{ s.college_id }}"
+                            data-degree="{{ s.degree_id }}"
+                            data-group="{{ s.group_label }}"
+                            data-search="{{ (s.enrollmentno ~ ' ' ~ s.fullname ~ ' ' ~ s.collegename ~ ' ' ~ s.degreename)|lower }}">
+                            <td style="text-align:center; font-weight:600;">{{ loop.index }}</td>
+                            <td style="font-weight:700;">{{ s.enrollmentno }}</td>
+                            <td style="font-weight:600;">{{ s.fullname }}</td>
+                            <td>
+                                <span style="font-size:11px; font-weight:600;">{{ s.collegename }}</span>
+                                <span class="sd-pill sd-pill-slate">{{ s.degreename }}</span>
+                                {% if s.group_label and s.group_label != 'ALL' %}<span class="sd-pill sd-pill-purple">G-{{ s.group_label }}</span>{% endif %}
+                            </td>
+                            <td style="text-align:center;">
+                                {% if s.total_cls > 0 %}
+                                <span class="sd-pill {% if s.pct < 75 %}sd-pill-red{% else %}sd-pill-green{% endif %}">
+                                    {{ s.present_cls }}/{{ s.total_cls }} ({{ s.pct }}%)
+                                </span>
+                                {% else %}
+                                <span class="sd-pill sd-pill-slate">New</span>
+                                {% endif %}
+                            </td>
+                            <td style="text-align:center;">
+                                <input type="hidden" name="student_ids" value="{{ s.pk_sid }}">
+                                <input type="hidden" name="att_{{ s.pk_sid }}" id="att_val_{{ s.pk_sid }}" value="{{ s.status }}" class="att-val-hidden">
+                                <div style="display:inline-flex; gap:4px;">
+                                    <button type="button" class="sd-btn att-btn-{{ s.pk_sid }} {% if s.status == 'P' %}sd-btn-green{% else %}sd-btn-outline{% endif %}"
+                                            style="padding:4px 12px;" onclick="setAtt({{ s.pk_sid }}, 'P')">P</button>
+                                    <button type="button" class="sd-btn att-btn-{{ s.pk_sid }} {% if s.status == 'A' %}sd-btn-red{% else %}sd-btn-outline{% endif %}"
+                                            style="padding:4px 12px;" onclick="setAtt({{ s.pk_sid }}, 'A')">A</button>
+                                    <button type="button" class="sd-btn att-btn-{{ s.pk_sid }} {% if s.status == 'OD' %}sd-btn-amber{% else %}sd-btn-outline{% endif %}"
+                                            style="padding:4px 10px;" onclick="setAtt({{ s.pk_sid }}, 'OD')">OD</button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px;">
+                {% if desk_profile.can_write_attendance %}
+                <input type="text" name="remark" class="textbox" style="width:320px;" placeholder="Optional class topic / remark...">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <span id="attCountSummary" style="font-size:12px; font-weight:700; color:#1e293b;"></span>
+                    <button type="submit" class="sd-btn sd-btn-teal" style="padding:8px 20px; font-size:12.5px;">
+                        <i class="fas fa-save"></i> Save Attendance (All Locations)
+                    </button>
+                </div>
+                {% else %}
+                <span class="sd-pill sd-pill-amber"><i class="fas fa-eye"></i> View-Only Access for Student Attendance</span>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+var _activeFilterType = 'all', _activeFilterVal = '';
+function applyGridFilter(ftype, fval, btn) {
+    _activeFilterType = ftype;
+    _activeFilterVal = String(fval || '');
+    document.querySelectorAll('.sd-fchip').forEach(function(b) { b.classList.remove('active'); });
+    if (btn) btn.classList.add('active');
+    _refreshRowVisibility();
+}
+function applyTextSearch() { _refreshRowVisibility(); }
+function _refreshRowVisibility() {
+    var q = (document.getElementById('stuSearch') ? document.getElementById('stuSearch').value : '').trim().toLowerCase();
+    document.querySelectorAll('tr.grid-stu-row').forEach(function(tr) {
+        var ok = true;
+        if (_activeFilterType === 'college') ok = (tr.dataset.college === _activeFilterVal);
+        else if (_activeFilterType === 'degree') ok = (tr.dataset.degree === _activeFilterVal);
+        else if (_activeFilterType === 'group') ok = (tr.dataset.group === _activeFilterVal);
+        if (ok && q) ok = (tr.dataset.search || '').includes(q);
+        tr.style.display = ok ? '' : 'none';
+    });
+}
+
+function onMarkChange(inp) {
+    var maxV = parseFloat(inp.dataset.max || '0');
+    var isGrade = inp.dataset.isgrade === '1';
+    var v = inp.value.trim();
+    if (!isGrade && v !== '') {
+        var fv = parseFloat(v);
+        if (isNaN(fv) || fv < 0 || fv > maxV) {
+            inp.style.borderColor = '#dc2626';
+            inp.style.background = '#fee2e2';
+        } else {
+            inp.style.borderColor = '#16a34a';
+            inp.style.background = '#f0fdf4';
+        }
+    } else {
+        inp.style.borderColor = '';
+        inp.style.background = '';
+    }
+    _recalcRowTotal(inp.closest('tr'));
+}
+
+function onAbsentChange(sel) {
+    var td = sel.closest('td');
+    var inp = td.querySelector('.mark-input');
+    if (sel.value !== '0') {
+        inp.value = '0';
+        inp.disabled = true;
+        inp.style.background = '#fef2f2';
+    } else {
+        inp.disabled = false;
+        inp.style.background = '';
+        if (inp.value === '0') inp.value = '';
+    }
+    _recalcRowTotal(sel.closest('tr'));
+}
+
+function _recalcRowTotal(tr) {
+    if (!tr) return;
+    var tot = 0, any = false;
+    tr.querySelectorAll('.mark-input').forEach(function(inp) {
+        if (inp.dataset.isgrade === '1') return;
+        var sel = inp.closest('td').querySelector('.abs-select');
+        if (sel && sel.value !== '0') return;
+        var v = parseFloat(inp.value);
+        if (!isNaN(v)) { tot += v; any = true; }
+    });
+    var tc = tr.querySelector('.row-total-cell');
+    if (tc) tc.textContent = any ? (Number.isInteger(tot) ? tot : tot.toFixed(2)) : '';
+}
+
+// Paste straight from Excel column into marks inputs!
+document.addEventListener('paste', function(e) {
+    var tgt = e.target;
+    if (!tgt || !tgt.classList.contains('mark-input')) return;
+    var clip = (e.clipboardData || window.clipboardData).getData('text');
+    if (!clip || !clip.includes('\n')) return;
+    e.preventDefault();
+    var lines = clip.replace(/\r/g, '').split('\n').filter(function(l, i, arr) { return !(i === arr.length - 1 && l === ''); });
+    var examId = tgt.dataset.exam;
+    var allInputs = Array.from(document.querySelectorAll('.mark-input[data-exam="' + examId + '"]')).filter(function(el) {
+        return el.closest('tr').style.display !== 'none';
+    });
+    var startIdx = allInputs.indexOf(tgt);
+    if (startIdx < 0) return;
+    lines.forEach(function(line, offset) {
+        var box = allInputs[startIdx + offset];
+        if (!box || box.dataset.locked === '1') return;
+        var val = line.split('\t')[0].trim();
+        var sel = box.closest('td').querySelector('.abs-select');
+        if (/^(a|abs|absent)$/i.test(val)) {
+            if (sel) { sel.value = 'A'; onAbsentChange(sel); }
+        } else if (/^(n|na)$/i.test(val)) {
+            if (sel) { sel.value = 'N'; onAbsentChange(sel); }
+        } else {
+            if (sel && sel.value !== '0') { sel.value = '0'; onAbsentChange(sel); }
+            box.value = val;
+            onMarkChange(box);
+        }
+    });
+});
+
+function _collectEntries() {
+    var entries = [], invalid = 0, blank = 0, filled = 0;
+    document.querySelectorAll('.mark-input').forEach(function(inp) {
+        if (inp.dataset.locked === '1') return;
+        var td = inp.closest('td');
+        var absSel = td.querySelector('.abs-select');
+        var grdSel = td.querySelector('.grade-select');
+        var absVal = absSel ? absSel.value : '0';
+        var val = inp.value.trim();
+        var maxV = parseFloat(inp.dataset.max || '0');
+        var isGrade = inp.dataset.isgrade === '1';
+
+        if (absVal !== '0') {
+            filled++;
+            entries.push({alloc_id: inp.dataset.alloc, emap_id: inp.dataset.emap, val: '0', absent_code: absVal, grade_id: grdSel ? grdSel.value : '1'});
+        } else if (val !== '') {
+            var fv = parseFloat(val);
+            if (!isGrade && (isNaN(fv) || fv < 0 || fv > maxV)) {
+                invalid++;
+                inp.style.borderColor = '#dc2626';
+                inp.style.background = '#fee2e2';
+            } else {
+                filled++;
+                entries.push({alloc_id: inp.dataset.alloc, emap_id: inp.dataset.emap, val: val, absent_code: '0', grade_id: grdSel ? grdSel.value : '1'});
+            }
+        } else {
+            blank++;
+        }
+    });
+    return {entries: entries, invalid: invalid, blank: blank, filled: filled};
+}
+
+function submitMarksForm(action) {
+    var res = _collectEntries();
+    if (res.invalid > 0) {
+        alert('Please fix ' + res.invalid + ' invalid mark cell(s) highlighted in red before saving.');
+        return;
+    }
+    if (res.entries.length === 0) {
+        alert('No unlocked marks entered to save.');
+        return;
+    }
+    document.getElementById('marksActionField').value = action;
+    document.getElementById('entriesJsonField').value = JSON.stringify(res.entries);
+    document.getElementById('marksUnifiedForm').submit();
+}
+
+function openLockConfirmModal() {
+    var res = _collectEntries();
+    if (res.invalid > 0) {
+        alert('Please fix ' + res.invalid + ' invalid mark cell(s) highlighted in red before locking.');
+        return;
+    }
+    var html = '<div><b>Entries ready to lock:</b> ' + res.filled + '</div>';
+    if (res.blank > 0) {
+        html += '<div style="color:#b45309; margin-top:4px;"><b>Note:</b> ' + res.blank + ' unlocked cell(s) are currently blank and will remain editable until entered.</div>';
+    } else {
+        html += '<div style="color:#15803d; margin-top:4px;"><b>All unlocked cells are complete!</b></div>';
+    }
+    document.getElementById('lockSummaryBody').innerHTML = html;
+    document.getElementById('lockConfirmModal').style.display = 'flex';
+}
+
+function setAtt(sid, code) {
+    var hid = document.getElementById('att_val_' + sid);
+    if (hid) hid.value = code;
+    var btns = document.querySelectorAll('.att-btn-' + sid);
+    btns.forEach(function(b) {
+        b.className = 'sd-btn att-btn-' + sid + ' sd-btn-outline';
+        if (b.textContent.trim() === code) {
+            b.className = 'sd-btn att-btn-' + sid + ' ' + (code === 'P' ? 'sd-btn-green' : (code === 'A' ? 'sd-btn-red' : 'sd-btn-amber'));
+        }
+    });
+    _updateAttSummary();
+}
+function markAllVisible(code) {
+    document.querySelectorAll('tr.grid-stu-row').forEach(function(tr) {
+        if (tr.style.display === 'none') return;
+        var hid = tr.querySelector('.att-val-hidden');
+        if (hid) setAtt(hid.id.replace('att_val_', ''), code);
+    });
+}
+function _updateAttSummary() {
+    var el = document.getElementById('attCountSummary');
+    if (!el) return;
+    var p = 0, a = 0, od = 0;
+    document.querySelectorAll('.att-val-hidden').forEach(function(h) {
+        if (h.value === 'A') a++;
+        else if (h.value === 'OD') od++;
+        else p++;
+    });
+    el.innerHTML = '<span style="color:#15803d;">Present: ' + p + '</span> &nbsp;|&nbsp; <span style="color:#dc2626;">Absent: ' + a + '</span>' + (od ? ' &nbsp;|&nbsp; <span style="color:#d97706;">OD: ' + od + '</span>' : '');
+}
+_updateAttSummary();
+
+function submitSpecialNumeric(action) {
+    var entries = [], invalid = 0;
+    document.querySelectorAll('.sp-mark-input').forEach(function(inp) {
+        if (inp.dataset.locked === '1') return;
+        var td = inp.closest('td');
+        var absSel = td.querySelector('.sp-abs-select');
+        var grdSel = td.querySelector('.sp-grade-select');
+        var absVal = absSel ? absSel.value : '0';
+        var val = inp.value.trim();
+        var maxV = parseFloat(inp.dataset.max || '0');
+        var isGrade = inp.dataset.isgrade === '1';
+        if (absVal !== '0') {
+            entries.push({alloc_id: inp.dataset.alloc, emap_id: inp.dataset.emap, val: '0', absent_code: absVal, grade_id: grdSel ? grdSel.value : '1'});
+        } else if (val !== '') {
+            var fv = parseFloat(val);
+            if (!isGrade && (isNaN(fv) || fv < 0 || (maxV > 0 && fv > maxV))) {
+                invalid++;
+                inp.style.borderColor = '#dc2626';
+                inp.style.background = '#fee2e2';
+            } else {
+                entries.push({alloc_id: inp.dataset.alloc, emap_id: inp.dataset.emap, val: val, absent_code: '0', grade_id: grdSel ? grdSel.value : '1'});
+            }
+        }
+    });
+    if (invalid > 0) { alert('Please fix ' + invalid + ' invalid mark cell(s) highlighted in red.'); return; }
+    if (!entries.length) { alert('No editable marks entered to save.'); return; }
+    if (action === 'SUBMIT' && !confirm('Confirm Submit & Lock for ' + entries.length + ' special mark cell(s)?')) return;
+    document.getElementById('spActionField').value = action;
+    document.getElementById('spEntriesJson').value = JSON.stringify(entries);
+    document.getElementById('specialMarksForm').submit();
+}
+
+function unlockSpecialSelected() {
+    var ids = Array.from(document.querySelectorAll('.sp-unlock-chk:checked')).map(function(c) { return c.value; });
+    if (!ids.length) { alert('Tick at least one student checkbox to unlock.'); return; }
+    if (!confirm('Unlock marks for ' + ids.length + ' selected student(s)? Original marks will be safely archived before unlocking.')) return;
+    document.getElementById('spActionField').value = 'UNLOCK';
+    document.getElementById('spAllocIdsJson').value = JSON.stringify(ids);
+    document.getElementById('specialMarksForm').submit();
+}
+
+function submitSpecialNcc(action) {
+    var entries = [];
+    document.querySelectorAll('.sp-ncc-grade').forEach(function(sel) {
+        if (sel.dataset.locked === '1') return;
+        var sid = sel.dataset.sid;
+        var stSel = document.querySelector('.sp-ncc-status[data-sid="' + sid + '"]');
+        entries.push({student_id: sid, grade_id: sel.value, status: stSel ? stSel.value : '0'});
+    });
+    if (!entries.length) { alert('No unlocked grading rows to save.'); return; }
+    if (action === 'SUBMIT' && !confirm('Submit & Lock NCC/NSS grading for ' + entries.length + ' student(s)?')) return;
+    document.getElementById('spActionField').value = action;
+    document.getElementById('spEntriesJson').value = JSON.stringify(entries);
+    document.getElementById('specialMarksForm').submit();
+}
+</script>
+{% endblock %}

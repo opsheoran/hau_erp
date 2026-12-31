@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #b45309;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+                <div style="font-size:14.5px; font-weight:700; color:#0f172a;">
+                    <i class="fas fa-clipboard-check me-1" style="color:#b45309;"></i>
+                    Quick Approvals Hub (Teacher / HOD / Dean / Dean PGS)
+                </div>
+                <div style="font-size:11.5px; color:#475569; margin-top:2px;">
+                    All activities currently awaiting your approval in one place. Click any item to jump straight into the pre-filled approval screen.
+                </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                {% if desk_profile.is_teacher %}
+                <a href="{{ url_for('smart_desk.teacher_approvals') }}" class="sd-btn sd-btn-green" style="padding:4px 10px; font-size:11px;">
+                    <i class="fas fa-user-check"></i> Inline Teacher Approvals
+                </a>
+                {% endif %}
+                {% if desk_profile.can_marks_approve %}
+                <a href="{{ url_for('smart_desk.batch_marks_approval') }}" class="sd-btn sd-btn-blue" style="padding:4px 10px; font-size:11px;">
+                    <i class="fas fa-check-double"></i> 1-Click Batch Marks Approval
+                </a>
+                {% endif %}
+                {% if desk_profile.can_pg_advisory %}
+                <a href="{{ url_for('smart_desk.pg_advisory_queue') }}" class="sd-btn sd-btn-teal" style="padding:4px 10px; font-size:11px;">
+                    <i class="fas fa-user-graduate"></i> Inline PG Advisory / PPW
+                </a>
+                {% endif %}
+                {% for rb in pending_approvals.role_badges %}
+                <span class="sd-pill sd-pill-amber">{{ rb }}</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    {% if pending_approvals and pending_approvals.total_pending > 0 %}
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:12px;">
+        {% for it in pending_approvals['items'] %}
+        <div class="sd-card" style="margin:0; display:flex; flex-direction:column; justify-content:space-between; border-left:4px solid {% if it.has_drilldown %}#1d4ed8{% else %}#dc2626{% endif %};">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                    <div>
+                        <div style="font-size:10.5px; font-weight:700; text-transform:uppercase; color:#64748b;">{{ it.module_name }}</div>
+                        <div style="font-size:13.5px; font-weight:700; color:#0f172a; margin-top:2px;">{{ it.title }}</div>
+                    </div>
+                    <span style="background:{% if it.has_drilldown %}#1d4ed8{% else %}#dc2626{% endif %}; color:#fff; font-weight:700; font-size:12px; padding:3px 10px; border-radius:12px; white-space:nowrap;">
+                        {{ '{:,}'.format(it.count) }}
+                    </span>
+                </div>
+            </div>
+            <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+                {% if it.has_drilldown %}
+                <button type="button" class="sd-btn sd-btn-blue"
+                        data-key="{{ it.key }}" data-title="{{ it.title }}"
+                        onclick="openPendingApprovalsDrilldown(this.dataset.key, this.dataset.title)">
+                    <i class="fas fa-list-ul"></i> View Courses &amp; Auto-Fill &rarr;
+                </button>
+                {% else %}
+                <a href="{{ it.go_url }}" class="sd-btn sd-btn-green">
+                    <i class="fas fa-external-link-alt"></i> Open Approval Screen &rarr;
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="sd-card" style="background:#f0fdf4; border-color:#86efac; text-align:center; padding:28px;">
+        <i class="fas fa-check-circle" style="font-size:28px; color:#16a34a;"></i>
+        <div style="font-size:14px; font-weight:700; color:#166534; margin-top:8px;">All caught up! No pending approvals awaiting your action right now.</div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

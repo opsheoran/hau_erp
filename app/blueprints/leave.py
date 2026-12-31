@@ -127,6 +127,8 @@ def permission_required(page_caption):
                     from app.security import is_reporting_officer
                     if is_reporting_officer(session.get('emp_id')):
                         return f(*args, **kwargs)
+                cap_lbl = captions[0] if captions else 'this Leave page'
+                flash(f'Access Denied: You do not have View right for "{cap_lbl}" at this location.', 'perm_denied')
                 return redirect(url_for('main.index'))
             return f(*args, **kwargs)
 

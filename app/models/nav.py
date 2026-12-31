@@ -235,15 +235,17 @@ class NavModel:
             return []
 
     @staticmethod
-    def _get_webpages_by_caption(page_caption):
+    def _get_webpages_by_caption(page_caption, module_id=None):
         page_caption = NavModel._normalize_caption(page_caption)
         if not page_caption:
             return []
-        try:
-            from flask import session
-            current_mod_id = session.get('current_module_id')
-        except Exception:
-            current_mod_id = None
+        current_mod_id = module_id
+        if current_mod_id is None:
+            try:
+                from flask import session
+                current_mod_id = session.get('current_module_id')
+            except Exception:
+                current_mod_id = None
         mod_key = str(current_mod_id) if (current_mod_id and str(current_mod_id).isdigit()) else ''
 
         def _load():
@@ -255,11 +257,11 @@ class NavModel:
             """
             if mod_key:
                 rows = DB.fetch_all(sql + " AND fk_moduleId = ? ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption, int(mod_key)])
-                if rows:
+                if rows or module_id is not None:
                     return rows
             return DB.fetch_all(sql + " ORDER BY ISNULL(activestatus, 0) DESC, pk_webpageId DESC", [page_caption])
 
-        return cached_call(auth_cache, ('webpages_by_cap', mod_key, page_caption.lower()), 300.0, _load)
+        return cached_call(auth_cache, ('webpages_by_cap_v2', mod_key, '1' if module_id is not None else '0', page_caption.lower()), 300.0, _load)
 
     @staticmethod
     def _get_webpage_by_caption(page_caption):
@@ -435,38 +437,8 @@ class NavModel:
         user_params = [str(user_id)] + ([] if is_global else [loc_id])
         user_rows = DB.fetch_all(query_user, user_params)
 
-        # If a module IS explicitly assigned to this user at loc_id (UM_UserModuleDetails),
-        # but has <= 1 page row attached at loc_id (e.g. HOD has Student Attendance / Exam assigned
-        # at home campus VC-3 with 0/container-only rows while their leaf rights live under VC-49),
-        # inherit the user's own UM_UserPageRights for that same assigned module across their locations.
-        if not is_global and assigned_mod_ids:
-            counts_by_mod = {}
-            for ur in user_rows:
-                if ur.get('AllowView'):
-                    mid_s = str(ur.get('fk_moduleId'))
-                    counts_by_mod[mid_s] = counts_by_mod.get(mid_s, 0) + 1
-            sparse_mods = sorted([m for m in assigned_mod_ids if counts_by_mod.get(m, 0) <= 1])
-            if sparse_mods:
-                ph_m = ",".join(["?"] * len(sparse_mods))
-                fallback_rows = DB.fetch_all(f"""
-                    SELECT
-                        M.modulename,
-                        M.pk_moduleId as fk_moduleId,
-                        W.pk_webpageId,
-                        REPLACE(LTRIM(RTRIM(W.menucaption)), '  ', ' ') as PageName,
-                        W.parentId,
-                        ISNULL(MAX({NavModel._truthy_sql('UP.AllowView')}), 0) as AllowView,
-                        ISNULL(MAX({NavModel._truthy_sql('UP.AllowAdd')}), 0) as AllowAdd,
-                        ISNULL(MAX({NavModel._truthy_sql('UP.AllowUpdate')}), 0) as AllowUpdate,
-                        ISNULL(MAX({NavModel._truthy_sql('UP.AllowDelete')}), 0) as AllowDelete
-                    FROM UM_UserPageRights UP
-                    INNER JOIN UM_UserModuleDetails UD ON UP.fk_usermoddetailId = UD.pk_usermoddetailId
-                    INNER JOIN UM_WebPage_Mst W ON UP.fk_webpageId = W.pk_webpageId
-                    INNER JOIN UM_Module_Mst M ON W.fk_moduleId = M.pk_moduleId
-                    WHERE UD.fk_userId = ? AND W.fk_moduleId IN ({ph_m})
-                    GROUP BY M.modulename, M.pk_moduleId, W.pk_webpageId, W.menucaption, W.parentId
-                """, [str(user_id)] + sparse_mods)
-                user_rows = user_rows + fallback_rows
+        # Strict live ERP parity: per-user page rights are scoped strictly to (fk_userId, fk_locid)
+        # for non-global users (never leaking Location A rights into Location B).
 
         # --- Role-specific default rights (strictly scoped to user's assigned modules at loc_id) ---
         role_rows = []
@@ -514,67 +486,48 @@ class NavModel:
                 merged[key]['AllowUpdate'] = max(int(merged[key].get('AllowUpdate') or 0), int(r.get('AllowUpdate') or 0))
                 merged[key]['AllowDelete'] = max(int(merged[key].get('AllowDelete') or 0), int(r.get('AllowDelete') or 0))
 
-        # --- TRANSACTION PAGE OVERRIDES (ONLY when user actually has Establishment ID 72 assigned) ---
-        if '72' in assigned_mod_ids:
-            transaction_pages = [
-                'Employee Demographic Details', 'Employee Document Details', 'Education Qualification Details',
-                'Employee Permission of Qualification Details', 'Employee Family Details',
-                'Employee Nominee Details', 'Employee Books Details', 'LTC Detail', 'Earned Leave Details',
-                'Employee Previous Job Details', 'Employee Foreign Visit Details', 'Employee Training Details',
-                'Employee Departmental Exam Details', 'Employee Service Verification Details',
-                'Disciplinary Action/Reward Details', 'Employee Loan Details', 'Employee Book Grant Amount Details',
-                'Employee Bonus Amount Details', 'SAR/ACR Admin Transaction', 'Employee First Appointment Details',
-                'Emp Increment Payrevision', 'Employee Promotion/Financial Up-gradation', 'Employee No-Dues Detail',
-                'Appointing Authority', 'Controlling DDO Department Reliving', 'Controlling DDO Department Joining',
-                'Non Teaching Employee Promotion Verification', 'Non Teaching Employee Promotion Approval',
-                'Non Teaching VC Promotion Approval'
-            ]
-            for p_name in transaction_pages:
-                merged[('72', p_name)] = {
-                    'modulename': 'Establishment', 'fk_moduleId': 72, 'pk_webpageId': p_name,
-                    'PageName': p_name, 'parentId': 0, 'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1
-                }
-
+        # Strict live ERP parity: honor actual UM_UserPageRights (no hardcoded Establishment overrides).
         rows = list(merged.values())
         for r in rows:
             r['PageName'] = NavModel._normalize_caption(r.get('PageName'))
         return rows
 
     @staticmethod
-    def check_permission(user_id, loc_id, page_caption):
-        if page_caption in [
-            'Marital Status Master', 'Funds Sponsor Master', 'ExamType Master', 
-            'Designation Category', 'Employee Master Scheme Wise'
-        ]:
-            return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
-
+    def check_permission(user_id, loc_id, page_caption, module_id=None):
         if NavModel._is_super_admin(user_id):
             return {'AllowView': 1, 'AllowAdd': 1, 'AllowUpdate': 1, 'AllowDelete': 1}
 
-        try:
-            from flask import session
-            cur_mod = str(session.get('current_module_id') or '')
-        except Exception:
-            cur_mod = ''
+        if module_id is not None and str(module_id).isdigit():
+            cur_mod = str(module_id)
+        else:
+            try:
+                from flask import session
+                cur_mod = str(session.get('current_module_id') or '')
+            except Exception:
+                cur_mod = ''
 
-        ckey = ('check_perm_v1', str(user_id), str(loc_id), cur_mod, NavModel._normalize_caption(page_caption).lower())
+        ckey = (
+            'check_perm_v2', str(user_id), str(loc_id), cur_mod,
+            '1' if module_id is not None else '0',
+            NavModel._normalize_caption(page_caption).lower(),
+        )
         return cached_call(
             auth_cache, ckey, 180.0,
-            lambda: NavModel._check_permission_uncached(user_id, loc_id, page_caption),
+            lambda: NavModel._check_permission_uncached(user_id, loc_id, page_caption, module_id=module_id),
         )
 
     @staticmethod
-    def _check_permission_uncached(user_id, loc_id, page_caption):
+    def _check_permission_uncached(user_id, loc_id, page_caption, module_id=None):
         loc_id = str(loc_id)
 
-        pages = NavModel._get_webpages_by_caption(page_caption)
+        pages = NavModel._get_webpages_by_caption(page_caption, module_id=module_id)
         if not pages:
             return None
         page = pages[0]
         page_ids = [str(p['pk_webpageId']) for p in pages]
         pid_ph = ",".join(["?"] * len(page_ids))
 
-        # 1) Try user-specific rights for this location (across any duplicate webpage IDs sharing the caption).
+        # 1) Try user-specific rights strictly for this location (live UM_UserPageRights behavior).
         query_user = f"""
             SELECT
                 MAX({NavModel._truthy_sql('UP.AllowView')}) as AllowView,
@@ -589,11 +542,10 @@ class NavModel:
         if user_perm and user_perm.get('AllowView') is not None:
             return user_perm
 
-        # 1b) For global-access users OR when the page's module is assigned to this user at loc_id,
-        # allow per-user rights for that same module from any assigned location.
+        # 1b) Only global-access users (admin/support roles) inherit per-user rights across locations.
         assigned_mod_ids = NavModel.get_assigned_module_ids(user_id, loc_id)
         page_mod_id = str(page.get('fk_moduleId') or '')
-        if NavModel._is_global_access_user(user_id) or (page_mod_id and page_mod_id in assigned_mod_ids):
+        if NavModel._is_global_access_user(user_id):
             query_any_loc = f"""
                 SELECT
                     MAX({NavModel._truthy_sql('UP.AllowView')}) as AllowView,

@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #b91c1c;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+                <div style="font-size:14.5px; font-weight:700; color:#0f172a;">
+                    <i class="fas fa-calendar-times me-1" style="color:#b91c1c;"></i>
+                    Grade / Marks Submission Last Date Configuration
+                </div>
+                <div style="font-size:11px; color:#475569; margin-top:2px;">
+                    Updates live <code>SMS_DegreeWiseCalenderEvent</code> &amp; <code>SMS_DegreeWiseCalenderEvent_trn</code> (100% synced with classic <b>Event Assignment</b>).
+                    Teachers immediately receive an automatic notification pop-up showing the last date &amp; pending courses.
+                </div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                {% if can_pg %}
+                <a href="{{ url_for('smart_desk.grade_deadlines_manager', session_id=session_id, stream='PG') }}"
+                   class="sd-btn {% if stream == 'PG' %}sd-btn-green{% else %}sd-btn-outline{% endif %}">
+                    <i class="fas fa-user-graduate"></i> PG / Ph.D. (Dean PGS &mdash; Event 67)
+                </a>
+                {% endif %}
+                {% if can_ug %}
+                <a href="{{ url_for('smart_desk.grade_deadlines_manager', session_id=session_id, stream='UG') }}"
+                   class="sd-btn {% if stream == 'UG' %}sd-btn-blue{% else %}sd-btn-outline{% endif %}">
+                    <i class="fas fa-university"></i> UG / MBA (COE / Registrar &mdash; Event 66)
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <form method="POST" action="{{ url_for('smart_desk.grade_deadlines_manager') }}" style="padding-top:10px; border-top:1px solid #e2e8f0;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="stream" value="{{ stream }}">
+
+            <table class="form-table" style="width:100%;">
+                <tr>
+                    <td class="vtext" style="width:18%;">Academic Session <span style="color:red;">*</span></td>
+                    <td class="colon">:</td>
+                    <td style="width:32%;">
+                        <select name="session_id" class="dropdown w-200" onchange="window.location.href='{{ url_for('smart_desk.grade_deadlines_manager', stream=stream) }}&session_id='+this.value">
+                            {% for s in sessions %}
+                            <option value="{{ s.id }}" {% if s.id == session_id %}selected{% endif %}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td class="vtext" style="width:18%;">Semester Term <span style="color:red;">*</span></td>
+                    <td class="colon">:</td>
+                    <td style="width:32%;">
+                        <select name="term_parity" class="dropdown w-200">
+                            <option value="ODD">Odd Semesters (I, III, V, VII)</option>
+                            <option value="EVEN">Even Semesters (II, IV, VI, VIII)</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Start Date (From) <span style="color:red;">*</span></td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="date" name="from_date" value="{{ today_iso }}" class="textbox w-200" required>
+                    </td>
+                    <td class="vtext">Last Date for Grade Submission <span style="color:red;">*</span></td>
+                    <td class="colon">:</td>
+                    <td>
+                        <input type="date" name="to_date" class="textbox w-200" style="border-color:#b91c1c; font-weight:700;" required>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Specific Colleges (Optional)</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="college_ids" multiple class="dropdown" style="width:260px; height:72px;">
+                            {% for col in colleges %}
+                            <option value="{{ col.id }}">{{ col.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <div style="font-size:10px; color:#64748b;">Leave unselected to apply to ALL active colleges.</div>
+                    </td>
+                    <td class="vtext">Specific Degrees (Optional)</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <select name="degree_ids" multiple class="dropdown" style="width:260px; height:72px;">
+                            {% for deg in degrees %}
+                            <option value="{{ deg.id }}">{{ deg.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <div style="font-size:10px; color:#64748b;">Leave unselected to apply to ALL {{ 'PG / Ph.D.' if stream == 'PG' else 'UG / MBA' }} degrees.</div>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="vtext">Notice / Remarks for Teachers</td>
+                    <td class="colon">:</td>
+                    <td colspan="4">
+                        <input type="text" name="remarks" class="textbox" style="width:520px; max-width:95%;"
+                               placeholder="e.g., Please submit and lock all internal/external awards before 5:00 PM on the last date...">
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="6" style="text-align:center; padding-top:10px;">
+                        <button type="submit" class="sd-btn {{ 'sd-btn-green' if stream == 'PG' else 'sd-btn-blue' }}" style="padding:8px 22px; font-size:12.5px;"
+                                onclick="return confirm('Update Grade Submission Last Date for {{ 'PG / Ph.D. (Dean PGS)' if stream == 'PG' else 'UG / MBA (COE / Registrar)' }}? Teachers will be notified immediately.');">
+                            <i class="fas fa-bell"></i> Save &amp; Notify Teachers ({{ 'PG / Ph.D. — Dean PGS' if stream == 'PG' else 'UG / MBA — COE / Registrar' }})
+                        </button>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+
+    <div class="sd-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div style="font-weight:700; font-size:13px; color:#0f172a;">
+                Currently Configured Grade Submission Last Dates ({{ rows|length }} record(s))
+            </div>
+            <input type="text" id="gdSearch" class="textbox w-250" placeholder="Search college, degree, event..." oninput="filterGdRows()">
+        </div>
+
+        <div style="overflow-x:auto; max-height:56vh; border:1px solid #cbd5e1; border-radius:6px;">
+            <table class="table-grid-view" style="width:100%; margin:0;">
+                <thead style="position:sticky; top:0; z-index:3;">
+                    <tr class="header-style">
+                        <th width="4%">S.No.</th>
+                        <th width="14%">Authority / Event</th>
+                        <th width="22%">College</th>
+                        <th width="18%">Degree (Year)</th>
+                        <th width="14%">Odd Sem Window</th>
+                        <th width="14%">Even Sem Window</th>
+                        <th width="14%">Remarks / Updated By</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="gd-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-search="{{ ((r.collegename or '') ~ ' ' ~ (r.degreename or '') ~ ' ' ~ (r.event_name or '') ~ ' ' ~ (r.remarks or ''))|lower }}">
+                        <td align="center">{{ loop.index }}</td>
+                        <td>
+                            {% if r.fk_eventid == 67 %}
+                            <span class="sd-pill sd-pill-purple">Dean PGS (PG/Ph.D.)</span>
+                            {% else %}
+                            <span class="sd-pill sd-pill-blue" style="background:#dbeafe; color:#1e40af; border-color:#93c5fd;">COE/Reg (UG/MBA)</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ r.collegename }}</td>
+                        <td><b>{{ r.degreename }}</b> <span style="font-size:10px; color:#64748b;">({{ r.year_name }})</span></td>
+                        <td align="center" style="white-space:nowrap;">
+                            {% if r.odd_toDate_fmt != '-' %}
+                            {{ r.odd_fromDate_fmt }} &rarr; <b style="color:#b91c1c;">{{ r.odd_toDate_fmt }}</b>
+                            {% else %}-{% endif %}
+                        </td>
+                        <td align="center" style="white-space:nowrap;">
+                            {% if r.even_toDate_fmt != '-' %}
+                            {{ r.even_fromDate_fmt }} &rarr; <b style="color:#b91c1c;">{{ r.even_toDate_fmt }}</b>
+                            {% else %}-{% endif %}
+                        </td>
+                        <td style="font-size:10.5px;">
+                            {% if r.remarks %}<div>{{ r.remarks }}</div>{% endif %}
+                            {% if r.updated_by %}<div style="color:#64748b;">By: {{ r.updated_by }}</div>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" align="center" style="padding:22px; color:#64748b;">No Grade Submission deadlines configured yet for this session. Use the form above to set them.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+function filterGdRows() {
+    var q = (document.getElementById('gdSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('tr.gd-row').forEach(function(tr) {
+        tr.style.display = (!q || (tr.dataset.search || '').includes(q)) ? '' : 'none';
+    });
+}
+</script>
+{% endblock %}

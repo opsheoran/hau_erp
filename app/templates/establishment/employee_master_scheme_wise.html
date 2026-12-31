@@ -38,14 +38,19 @@
                             <table border="0" width="100%">
                                 <tr>
                                     <td class="vtext" width="18%">Employee Code</td><td class="colon" width="1%">:</td>
-                                    <td width="30%"><input type="text" name="s_emp_code" class="textbox w-200" value="{{ filters.empcode or '' }}"></td>
+                                    <td width="30%">
+                                        <input type="text" name="s_emp_code" id="s_emp_code" class="textbox w-200" value="{{ filters.empcode or '' }}">
+                                        <a href="javascript:void(0);" id="btnSearchPanelAutofill" title="Auto-fill Search Fields from Employee Code" style="vertical-align:middle; margin-left:4px;">
+                                            <img src="{{ url_for('static', filename='images/srec.jpg') }}" border="0" alt="Search" style="vertical-align:middle; cursor:pointer;">
+                                        </a>
+                                    </td>
                                     <td width="2%"></td>
                                     <td class="vtext" width="18%">Manual Employee Code</td><td class="colon" width="1%">:</td>
-                                    <td width="30%"><input type="text" name="s_manual_emp_code" class="textbox w-200" value="{{ filters.manual_empcode or '' }}"></td>
+                                    <td width="30%"><input type="text" name="s_manual_emp_code" id="s_manual_emp_code" class="textbox w-200" value="{{ filters.manual_empcode or '' }}"></td>
                                 </tr>
                                 <tr>
                                     <td class="vtext">Employee Name</td><td class="colon">:</td>
-                                    <td><input type="text" name="s_emp_name" class="textbox w-250" value="{{ filters.empname or '' }}"></td>
+                                    <td><input type="text" name="s_emp_name" id="s_emp_name" class="textbox w-250" value="{{ filters.empname or '' }}"></td>
                                     <td></td>
                                     <td class="vtext">Controlling Office</td><td class="colon">:</td>
                                     <td>
@@ -81,7 +86,7 @@
                                 <tr>
                                     <td class="vtext">Designation</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_desg_id" class="dropdown w-250">
+                                        <select name="s_desg_id" id="s_desg_id" class="dropdown w-250">
                                             <option value="">-- Select Designation --</option>
                                             {% for d in lookups.designations %}
                                             <option value="{{ d.id }}" {% if filters.desg_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
@@ -102,7 +107,7 @@
                                 <tr>
                                     <td class="vtext">Nature Type</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_nature_id" class="dropdown w-250">
+                                        <select name="s_nature_id" id="s_nature_id" class="dropdown w-250">
                                             <option value="">-- Select Nature Type --</option>
                                             {% for n in lookups.nature_types %}
                                             <option value="{{ n.id }}" {% if filters.nature_id|string == n.id|string %}selected{% endif %}>{{ n.name }}</option>
@@ -133,7 +138,7 @@
                                     <td></td>
                                     <td class="vtext">Posting City</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_city_id" class="dropdown w-250">
+                                        <select name="s_city_id" id="s_city_id" class="dropdown w-250">
                                             <option value="">-- Select Posting City --</option>
                                             {% for c in lookups.cities %}
                                             <option value="{{ c.id }}" {% if filters.city_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
@@ -188,7 +193,7 @@
                                 <tr>
                                     <td class="vtext">Type of Medical Allowance</td><td class="colon">:</td>
                                     <td>
-                                        <select name="s_med_type" class="dropdown w-250">
+                                        <select name="s_med_type" id="s_med_type" class="dropdown w-250">
                                             <option value="">-- Select Medical Allowance Type --</option>
                                             <option value="F" {% if filters.med_type == 'F' %}selected{% endif %}>Fixed Medical Allowance</option>
                                             <option value="C" {% if filters.med_type == 'C' %}selected{% endif %}>Chronic Patient reimbursement</option>
@@ -914,13 +919,14 @@
                 <td></td>
                 <td class="vtext">Posting Station</td>
                 <td class="colon">:</td>
-                <td>
+                <td class="required">
                     <select name="posting_city_id" class="dropdown w-250">
                         <option value="">-- Select Posting City --</option>
                         {% for c in lookups.cities %}
                         <option value="{{ c.id }}" {% if edit_data and edit_data.fk_cityid|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>
                         {% endfor %}
                     </select>
+                    <span class="required-star">*</span>
                 </td>
             </tr>
             <tr>
@@ -1574,6 +1580,53 @@
         bindFundSchemeCascade('head_fund_id', 'head_scheme_group_id', 'head_scheme_code_id', '-- Select Scheme --');
 
         bindPayMatrixAutoFill();
+
+        const EMP_AUTOFILL_API_URL = {{ url_for('payroll.api_employee_autofill')|tojson }};
+        async function autofillSearchPanelByCode(rawCode) {
+            const code = String(rawCode || '').trim();
+            if (code.length < 3) return;
+            try {
+                const resp = await fetch(EMP_AUTOFILL_API_URL + '?code=' + encodeURIComponent(code), { credentials: 'same-origin' });
+                if (!resp.ok) return;
+                const data = await resp.json();
+                const emp = data && data.employee;
+                if (!data || !data.found || !emp) return;
+                const setVal = function(id, v) {
+                    const el = document.getElementById(id);
+                    if (el && v !== undefined && v !== null && String(v).trim() !== '') el.value = String(v).trim();
+                };
+                setVal('s_emp_code', emp.empcode);
+                setVal('s_manual_emp_code', emp.manualempcode || emp.empcode);
+                setVal('s_emp_name', emp.empname);
+                setVal('s_ctrl_id', emp.fk_controllingid);
+                if (Array.isArray(data.ddos) && data.ddos.length) populateSelectSafe(document.getElementById('s_ddo_id'), data.ddos, '--Select DDO--', emp.fk_ddoid || '');
+                else setVal('s_ddo_id', emp.fk_ddoid);
+                if (Array.isArray(data.locations) && data.locations.length) populateSelectSafe(document.getElementById('s_loc_id'), data.locations, '--Select Location--', emp.fk_locid || '');
+                else setVal('s_loc_id', emp.fk_locid);
+                if (Array.isArray(data.departments) && data.departments.length) populateSelectSafe(document.getElementById('s_dept_id'), data.departments, '--Select Department--', emp.fk_deptid || '');
+                else setVal('s_dept_id', emp.fk_deptid);
+                if (Array.isArray(data.sections) && data.sections.length) populateSelectSafe(document.getElementById('s_section_id'), data.sections, '-- Select Section --', emp.fk_sectionid || '');
+                else setVal('s_section_id', emp.fk_sectionid);
+                setVal('s_desg_id', emp.fk_desgid);
+                setVal('s_nature_id', emp.fk_natureid);
+                setVal('s_city_id', emp.fk_cityid);
+                setVal('s_med_type', emp.typeofallowance);
+                // Do NOT auto-fill s_fund_id / s_scheme_group / s_scheme_id on Scheme Wise screen
+                // so searching a two-scheme employee (e.g. HAU00207) always displays BOTH schemes!
+                const fSel = document.getElementById('s_fund_id');
+                if (fSel) fSel.value = '';
+                const gSel = document.getElementById('s_scheme_group');
+                if (gSel) gSel.value = '';
+                const cSel = document.getElementById('s_scheme_id');
+                if (cSel) cSel.value = '';
+            } catch (err) {}
+        }
+        const sCode = document.getElementById('s_emp_code');
+        const sMCode = document.getElementById('s_manual_emp_code');
+        const btnAf = document.getElementById('btnSearchPanelAutofill');
+        if (btnAf) btnAf.addEventListener('click', function() { autofillSearchPanelByCode((sCode && sCode.value) || (sMCode && sMCode.value) || ''); });
+        if (sCode) sCode.addEventListener('change', function() { autofillSearchPanelByCode(this.value); });
+        if (sMCode) sMCode.addEventListener('change', function() { autofillSearchPanelByCode(this.value); });
     });
 </script>
 {% endblock %}

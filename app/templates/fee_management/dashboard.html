@@ -107,6 +107,12 @@
 
 {% block content %}
 <div class="fee-dash-wrap">
+  {% if dash_scope %}
+  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:8px 14px; margin-bottom:10px; background:#fff; border:1px solid #d5dde5; border-left:5px solid {{ dash_scope.badge_color or '#0d9488' }}; border-radius:4px;">
+    <span style="padding:3px 10px; border-radius:14px; font-size:11px; font-weight:bold; color:#fff; background:{{ dash_scope.badge_color or '#0d9488' }};">{{ dash_scope.role_label }}</span>
+    <span style="font-size:11.5px; color:#334155; font-weight:600;">{{ dash_scope.scope_subtitle }}</span>
+  </div>
+  {% endif %}
   <div class="fee-filter-card">
     <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center;">
       <span>Fee Management Dashboard — Collection Analytics &amp; Statistics</span>
@@ -440,7 +446,7 @@ async function loadFeeDashboard() {
     pay_mode: document.getElementById('fMode').value || ''
   });
   try {
-    const res = await fetch('/fee/api/dashboard_stats?' + params.toString());
+    const res = await fetch("{{ url_for('fee.dashboard_stats_api') }}?" + params.toString());
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     renderFeeCharts(data);

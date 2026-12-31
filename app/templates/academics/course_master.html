@@ -10,10 +10,18 @@
 </style>
 
 <!-- SAVE FORM -->
-<form method="POST" id="courseForm">
+<form method="POST" id="courseForm" action="{{ url_for('academics.course_master') }}">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="SAVE">
     <input type="hidden" name="pk_id" id="pk_id">
+    <input type="hidden" name="keep_dept_id" value="{{ filters.dept_id or '' }}">
+    <input type="hidden" name="keep_degree_id" value="{{ filters.degree_id or '' }}">
+    <input type="hidden" name="keep_semester_id" value="{{ filters.semester_id or '' }}">
+    <input type="hidden" name="keep_branch_id" value="{{ filters.branch_id or '' }}">
+    <input type="hidden" name="keep_course_name" value="{{ filters.course_name or '' }}">
+    <input type="hidden" name="keep_course_code" value="{{ filters.course_code or '' }}">
+    <input type="hidden" name="keep_term" value="{{ filters.term or '' }}">
+    <input type="hidden" name="keep_page" value="{{ pagination.page if pagination else 1 }}">
     
     <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
@@ -180,10 +188,10 @@
     </table>
 </form>
 
-<!-- COLLAPSIBLE LIVE FILTER PANEL -->
+<!-- SEARCH / FILTER PANEL (Visible by default for quick course search; collapsible via button) -->
 {% set has_filter = filters.dept_id or filters.degree_id or filters.semester_id or filters.branch_id or filters.course_name or filters.course_code or filters.term %}
-<div id="filterPanel" style="display: {{ 'block' if has_filter else 'none' }}; margin-top: 15px;">
-    <form method="GET" id="courseFilterForm">
+<div id="filterPanel" style="display: block; margin-top: 15px;">
+    <form method="GET" id="courseFilterForm" action="{{ url_for('academics.course_master') }}">
         <table border="0" class="form-table" width="100%" cellspacing="0" cellpadding="0">
             <tbody>
                 <tr>
@@ -196,17 +204,17 @@
                     <td class="vtext" width="15%">Degree</td>
                     <td class="colon">:</td>
                     <td width="34%">
-                        <select name="degree_id" class="textbox w-250">
+                        <select name="degree_id" id="f_degree_id" class="textbox w-250" onchange="onFilterDegreeChange(this.value)">
                             <option value="">--Select Degree--</option>
-                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {{ 'selected' if filters.degree_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+                            {% for d in lookups.degrees %}<option value="{{ d.id }}" {{ 'selected' if (filters.degree_id or '')|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
                         </select>
                     </td>
                     <td class="vtext" width="15%">Semester</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="semester_id" class="textbox w-200">
+                        <select name="semester_id" id="f_semester_id" class="textbox w-200">
                             <option value="">--Select Semester--</option>
-                            {% for s in lookups.semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id|string == s.id|string }}>{{ s.name }}</option>{% endfor %}
+                            {% for s in lookups.semesters %}<option value="{{ s.id }}" {{ 'selected' if (filters.semester_id or '')|string == s.id|string }}>{{ s.name }}</option>{% endfor %}
                         </select>
                     </td>
                 </tr>
@@ -214,29 +222,29 @@
                     <td class="vtext">Specialization</td>
                     <td class="colon">:</td>
                     <td>
-                        <select name="branch_id" class="textbox w-250">
+                        <select name="branch_id" id="f_branch_id" class="textbox w-250">
                             <option value="">--Select Specialization--</option>
-                            {% for b in lookups.branches %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id|string == b.id|string }}>{{ b.name }}</option>{% endfor %}
+                            {% for b in lookups.branches %}<option value="{{ b.id }}" {{ 'selected' if (filters.branch_id or '')|string == b.id|string }}>{{ b.name }}</option>{% endfor %}
                         </select>
                     </td>
                     <td class="vtext">Course Name</td>
                     <td class="colon">:</td>
                     <td>
-                        <input type="text" name="course_name" value="{{ filters.course_name or '' }}" class="textbox w-250">
+                        <input type="text" name="course_name" value="{{ filters.course_name or '' }}" class="textbox w-250" placeholder="Type course title...">
                     </td>
                 </tr>
                 <tr>
                     <td class="vtext">Course Code</td>
                     <td class="colon">:</td>
                     <td>
-                        <input type="text" name="course_code" value="{{ filters.course_code or '' }}" class="textbox w-250">
+                        <input type="text" name="course_code" value="{{ filters.course_code or '' }}" class="textbox w-250" placeholder="e.g. STAT 502 or AGRON. 101">
                     </td>
                     <td class="vtext">Course Department</td>
                     <td class="colon">:</td>
                     <td>
                         <select name="dept_id" class="textbox w-250">
                             <option value="">--Select Course Department--</option>
-                            {% for d in lookups.depts %}<option value="{{ d.id }}" {{ 'selected' if filters.dept_id|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+                            {% for d in lookups.depts %}<option value="{{ d.id }}" {{ 'selected' if (filters.dept_id or '')|string|trim == d.id|string|trim }}>{{ d.name }}</option>{% endfor %}
                         </select>
                     </td>
                 </tr>
@@ -259,15 +267,16 @@
 <table class="table-grid-view" width="100%" style="margin-top:10px;">
     <thead>
         <tr class="header-style">
-            <th width="5%">S.No.</th>
-            <th width="30%">Course Name</th>
-            <th width="15%">Course Code</th>
-            <th width="15%">Course Type</th>
-            <th width="10%">Cr Hr Theory</th>
-            <th width="10%">Cr Hr Practical</th>
-            <th width="5%">Report Order</th>
-            <th width="5%">EDIT</th>
-            <th width="5%">DELETE</th>
+            <th width="4%">S.No.</th>
+            <th width="26%">Course Name</th>
+            <th width="13%">Course Code</th>
+            <th width="18%">Course Department</th>
+            <th width="11%">Course Type</th>
+            <th width="7%">Cr Hr Theory</th>
+            <th width="7%">Cr Hr Practical</th>
+            <th width="6%">Report Order</th>
+            <th width="4%">EDIT</th>
+            <th width="4%">DELETE</th>
         </tr>
     </thead>
     <tbody>
@@ -276,6 +285,7 @@
             <td align="center">{{ (pagination.page - 1) * pagination.per_page + loop.index }}</td>
             <td>{{ item.coursename }}</td>
             <td>{{ item.coursecode }}</td>
+            <td>{{ item.department or '' }}</td>
             <td align="center">{{ item.coursetype }}</td>
             <td align="center">{{ item.crhr_theory }}</td>
             <td align="center">{{ item.crhr_practical }}</td>
@@ -305,6 +315,79 @@
 <script>
 const lookups = {{ lookups|tojson }};
 const DELETE_ICON_URL = "{{ url_for('static', filename='images/Delete.gif') }}";
+const DEGREE_BRANCHES_API_TMPL = "{{ url_for('academics.get_degree_branches_api', degree_id=0) }}";
+const DEGREE_SEMS_API_TMPL = "{{ url_for('academics.get_degree_semesters_api', degree_id=0) }}";
+const _degBranchesCache = {};
+const _degSemsCache = {};
+
+async function fetchDegreeBranches(degId) {
+    if (!degId) return [];
+    if (_degBranchesCache[degId]) return _degBranchesCache[degId];
+    try {
+        const url = DEGREE_BRANCHES_API_TMPL.replace(/\/0(\/branches)$/, '/' + encodeURIComponent(degId) + '$1') + '?unscoped=1';
+        const r = await fetch(url, { credentials: 'same-origin' });
+        const d = r.ok ? await r.json() : [];
+        _degBranchesCache[degId] = Array.isArray(d) ? d : [];
+        return _degBranchesCache[degId];
+    } catch (e) { return []; }
+}
+
+async function fetchDegreeSems(degId) {
+    if (!degId) return lookups.semesters || [];
+    if (_degSemsCache[degId]) return _degSemsCache[degId];
+    try {
+        const url = DEGREE_SEMS_API_TMPL.replace(/\/0$/, '/' + encodeURIComponent(degId));
+        const r = await fetch(url, { credentials: 'same-origin' });
+        const d = r.ok ? await r.json() : [];
+        _degSemsCache[degId] = (Array.isArray(d) && d.length) ? d : (lookups.semesters || []);
+        return _degSemsCache[degId];
+    } catch (e) { return lookups.semesters || []; }
+}
+
+function refillSelect(sel, placeholderVal, placeholderText, items, selectedVal) {
+    if (!sel) return;
+    sel.replaceChildren();
+    const defOpt = document.createElement('option');
+    defOpt.value = placeholderVal;
+    defOpt.textContent = placeholderText;
+    sel.appendChild(defOpt);
+    let found = false;
+    (items || []).forEach(it => {
+        const opt = document.createElement('option');
+        opt.value = it.id;
+        opt.textContent = (it.name || '').trim();
+        if (selectedVal !== null && selectedVal !== undefined && String(selectedVal) !== '' && String(selectedVal) !== '0' && String(selectedVal) === String(it.id)) {
+            opt.selected = true;
+            found = true;
+        }
+        sel.appendChild(opt);
+    });
+    if (!found && selectedVal && String(selectedVal) !== '0') {
+        // Keep legacy/mapped item visible if not in filtered list
+        const fallback = (sel.name === 'map_branch[]' || sel.id === 'f_branch_id') ? lookups.branches : lookups.semesters;
+        const hit = (fallback || []).find(x => String(x.id) === String(selectedVal));
+        if (hit) {
+            const opt = document.createElement('option');
+            opt.value = hit.id;
+            opt.textContent = (hit.name || '').trim();
+            opt.selected = true;
+            sel.appendChild(opt);
+        }
+    }
+}
+
+async function onFilterDegreeChange(degId, keepSem, keepBranch) {
+    const semSel = document.getElementById('f_semester_id');
+    const brSel = document.getElementById('f_branch_id');
+    if (!degId) {
+        refillSelect(semSel, '', '--Select Semester--', lookups.semesters, keepSem || '');
+        refillSelect(brSel, '', '--Select Specialization--', lookups.branches, keepBranch || '');
+        return;
+    }
+    const [sems, branches] = await Promise.all([fetchDegreeSems(degId), fetchDegreeBranches(degId)]);
+    refillSelect(semSel, '', '--Select Semester--', sems, keepSem || '');
+    refillSelect(brSel, '', '--Select Specialization--', branches.length ? branches : [], keepBranch || '');
+}
 
 function toggleFilterPanel() {
     const p = document.getElementById('filterPanel');
@@ -323,6 +406,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = document.getElementById('filterPanel');
     const b = document.getElementById('btnToggleFilter');
     if (p && b && p.style.display !== 'none') b.value = 'HIDE FILTER';
+    const fDeg = document.getElementById('f_degree_id');
+    if (fDeg && fDeg.value) {
+        onFilterDegreeChange(fDeg.value, {{ (filters.semester_id or '')|tojson }}, {{ (filters.branch_id or '')|tojson }});
+    }
 });
 
 function buildSelect(name, width, placeholderVal, placeholderText, items, selectedVal, required) {
@@ -331,19 +418,7 @@ function buildSelect(name, width, placeholderVal, placeholderText, items, select
     sel.className = 'textbox grid-select';
     sel.style.width = width;
     if (required) sel.required = true;
-    const defOpt = document.createElement('option');
-    defOpt.value = placeholderVal;
-    defOpt.textContent = placeholderText;
-    sel.appendChild(defOpt);
-    (items || []).forEach(it => {
-        const opt = document.createElement('option');
-        opt.value = it.id;
-        opt.textContent = it.name;
-        if (selectedVal !== null && selectedVal !== undefined && String(selectedVal) === String(it.id)) {
-            opt.selected = true;
-        }
-        sel.appendChild(opt);
-    });
+    refillSelect(sel, placeholderVal, placeholderText, items, selectedVal);
     return sel;
 }
 
@@ -360,24 +435,43 @@ function addMapRow(data = null) {
     tr.appendChild(tdSno);
 
     const tdSFrom = document.createElement('td');
-    tdSFrom.appendChild(buildSelect('map_sess_from[]', '90px', '0', 'From', lookups.sessions, data ? data.fk_sessionid_from : null, false));
+    tdSFrom.appendChild(buildSelect('map_sess_from[]', '95px', '0', 'From', lookups.sessions, data ? data.fk_sessionid_from : null, false));
     tr.appendChild(tdSFrom);
 
     const tdSUpto = document.createElement('td');
-    tdSUpto.appendChild(buildSelect('map_sess_upto[]', '90px', '0', 'Upto', lookups.sessions, data ? data.fk_sessionid_upto : null, false));
+    tdSUpto.appendChild(buildSelect('map_sess_upto[]', '95px', '0', 'Upto', lookups.sessions, data ? data.fk_sessionid_upto : null, false));
     tr.appendChild(tdSUpto);
 
     const tdDeg = document.createElement('td');
     const degWrap = document.createElement('div');
     degWrap.style.cssText = 'display: flex; gap: 4px; align-items: center;';
-    degWrap.appendChild(buildSelect('map_degree[]', '140px', '', '--Degree--', lookups.degrees, data ? data.fk_degreeid : null, true));
-    degWrap.appendChild(buildSelect('map_branch[]', '140px', '0', '--Spec--', lookups.branches, data ? data.fk_branchid : null, false));
+    const selDeg = buildSelect('map_degree[]', '165px', '', '--Degree--', lookups.degrees, data ? data.fk_degreeid : null, true);
+    const selBranch = buildSelect('map_branch[]', '150px', '0', '--Spec--', [], data ? data.fk_branchid : null, false);
+    degWrap.appendChild(selDeg);
+    degWrap.appendChild(selBranch);
     tdDeg.appendChild(degWrap);
     tr.appendChild(tdDeg);
 
     const tdSem = document.createElement('td');
-    tdSem.appendChild(buildSelect('map_sem[]', '80px', '0', '--Sem--', lookups.semesters, data ? data.fk_semesterid : null, false));
+    const selSem = buildSelect('map_sem[]', '80px', '0', '--Sem--', lookups.semesters, data ? data.fk_semesterid : null, false);
+    tdSem.appendChild(selSem);
     tr.appendChild(tdSem);
+
+    async function syncRowByDegree(degId, keepBranchId, keepSemId) {
+        if (!degId) {
+            refillSelect(selBranch, '0', '--Spec--', [], '0');
+            refillSelect(selSem, '0', '--Sem--', lookups.semesters, keepSemId || '0');
+            return;
+        }
+        const [branches, sems] = await Promise.all([fetchDegreeBranches(degId), fetchDegreeSems(degId)]);
+        refillSelect(selBranch, '0', '--Spec--', branches, keepBranchId || '0');
+        refillSelect(selSem, '0', '--Sem--', sems, keepSemId || '0');
+    }
+
+    selDeg.addEventListener('change', () => syncRowByDegree(selDeg.value, '0', selSem.value));
+    if (data && data.fk_degreeid) {
+        syncRowByDegree(data.fk_degreeid, data.fk_branchid, data.fk_semesterid);
+    }
 
     const tdOgpa = document.createElement('td');
     tdOgpa.align = 'center';
@@ -436,15 +530,17 @@ function updateSNo() {
     });
 }
 
+const COURSE_DETAIL_API_BASE = "{{ url_for('academics.get_course_details_api', course_id=0) }}".replace(/\/0$/, '/');
+
 function editCourse(id) {
-    fetch(`/academics/api/get_course_details/${id}`)
+    fetch(COURSE_DETAIL_API_BASE + encodeURIComponent(id))
         .then(r => r.json())
         .then(data => {
             document.getElementById('pk_id').value = id;
             document.getElementById('c_code').value = (data.coursecode || '').trim();
             document.getElementById('c_name').value = (data.coursename || '').trim();
 
-            const deptId = data.fk_Deptid || data.fk_deptid || data.fk_MajorBranch || data.fk_majorbranch || '';
+            const deptId = (data.fk_DeptEmpid || data.fk_deptempid || '').trim();
             document.getElementById('c_dept').value = deptId;
 
             document.getElementById('c_title').value = data.fk_papertitleid || '';

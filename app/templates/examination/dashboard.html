@@ -5,6 +5,11 @@
 <script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/modules/exporting.js"></script>
 <style>
   .mod-dash-wrap { padding: 4px 2px 18px 2px; font-family: Verdana, Arial, Helvetica, sans-serif; }
+  .role-scope-banner { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:8px 14px; margin-bottom:10px; background:#fff; border:1px solid #d5dde5; border-left:5px solid {{ dash_scope.badge_color or '#1e3a8a' }}; border-radius:4px; box-shadow:0 1px 4px rgba(0,0,0,.04); }
+  .role-scope-pill { display:inline-flex; align-items:center; padding:3px 10px; border-radius:14px; font-size:11px; font-weight:bold; color:#fff; background:{{ dash_scope.badge_color or '#1e3a8a' }}; }
+  .role-scope-sub { font-size:11.5px; color:#334155; font-weight:600; }
+  .role-switch-btn { display:inline-flex; align-items:center; gap:5px; padding:4px 11px; font-size:10.5px; font-weight:bold; border-radius:4px; text-decoration:none; border:1px solid #94a3b8; background:#f8fafc; color:#1e293b; }
+  .role-switch-btn:hover { background:#e2e8f0; }
   .mod-filter-card { background: #fff; border: 1px solid #d5dde5; border-radius: 5px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
   .mod-filter-body { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .mod-field { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
@@ -60,14 +65,29 @@
 
 {% block content %}
 <div class="mod-dash-wrap">
+  <!-- Role-Based Scope Banner -->
+  <div class="role-scope-banner">
+    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+      <span class="role-scope-pill">{{ dash_scope.role_label }}</span>
+      <span class="role-scope-sub">{{ dash_scope.scope_subtitle }}</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      {% if dash_scope.is_downward_view %}
+      <a href="{{ url_for('examination.dashboard') }}" class="role-switch-btn">&larr; Back to {{ dash_scope.primary_role_label }}</a>
+      {% elif dash_scope.has_teaching_load and dash_scope.role != 'teacher' %}
+      <a href="{{ url_for('examination.dashboard', view_as='teacher') }}" class="role-switch-btn">My Teaching View &rarr;</a>
+      {% endif %}
+      {% if dash_scope.can_view_nirf %}
+      <a href="{{ url_for('examination.nirf_dashboard') }}" class="role-switch-btn" style="border-color:#8fb1d4; color:#1b3a5c;">&#127891; Degree Completed &amp; NIRF Stats &rarr;</a>
+      {% endif %}
+    </div>
+  </div>
+
   <!-- Filter Card -->
   <div class="mod-filter-card">
     <div class="tableheading" style="margin-bottom:0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-      <span>Examination &amp; Results Dashboard — Separate UG/MBA &amp; PG/PhD Approval Pipelines</span>
-      <span style="display:inline-flex; align-items:center; gap:8px;">
-        <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
-        <a href="{{ url_for('examination.nirf_dashboard') }}" style="background:#fff; color:#1b3a5c; border:1px solid #8fb1d4; border-radius:4px; padding:3px 10px; font-size:10.5px; font-weight:bold; text-decoration:none;">&#127891; Degree Completed &amp; NIRF Stats &rarr;</a>
-      </span>
+      <span>Examination &amp; Results Dashboard &mdash; {% if dash_scope.role == 'teacher' %}My Courses &amp; Marks Pipeline{% elif dash_scope.role == 'hod' %}Department Marks &amp; Approval Pipeline{% elif dash_scope.role == 'dean_pgs' %}Whole University PG / Ph.D. Approval Pipeline{% else %}Separate UG/MBA &amp; PG/PhD Approval Pipelines{% endif %}</span>
+      <span id="dashStatus" style="font-size:10.5px; color:#1b3a5c; font-weight:normal;"></span>
     </div>
     <div class="mod-filter-body">
       <div class="mod-field">
@@ -79,33 +99,33 @@
           {% endfor %}
         </select>
       </div>
-      <div class="mod-field">
+      <div class="mod-field" {% if not dash_scope.can_choose_stream %}style="display:none;"{% endif %}>
         <label for="fStream">Program :</label>
         <select id="fStream" class="dropdown" style="width:130px;" onchange="cascadeExamFilters(true)">
-          <option value="">All (UG &amp; PG)</option>
-          <option value="UG">UG / MBA Only</option>
-          <option value="PG">PG / PhD Only</option>
+          <option value="" {% if not init_stream %}selected{% endif %}>All (UG &amp; PG)</option>
+          <option value="UG" {% if init_stream == 'UG' %}selected{% endif %}>UG / MBA Only</option>
+          <option value="PG" {% if init_stream == 'PG' %}selected{% endif %}>PG / PhD Only</option>
         </select>
       </div>
-      <div class="mod-field">
+      <div class="mod-field" {% if not colleges %}style="display:none;"{% endif %}>
         <label for="fCollege">College :</label>
-        <select id="fCollege" class="dropdown w-200" onchange="cascadeExamFilters(true)">
-          <option value="0">-- All Colleges --</option>
+        <select id="fCollege" class="dropdown w-200" onchange="cascadeExamFilters(true)" {% if not dash_scope.can_choose_college and colleges|length == 1 %}disabled{% endif %}>
+          {% if dash_scope.can_choose_college %}<option value="0">-- All Permitted Colleges --</option>{% endif %}
           {% for c in colleges %}
-          <option value="{{ c.id }}">{{ c.name }}</option>
+          <option value="{{ c.id }}" {% if c.id == init_college %}selected{% endif %}>{{ c.name }}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="mod-field">
+      <div class="mod-field" {% if dash_scope.role == 'teacher' %}style="display:none;"{% endif %}>
         <label for="fDegree">Degree :</label>
         <select id="fDegree" class="dropdown w-200" onchange="cascadeExamFilters(false)">
-          <option value="0">-- All Degrees --</option>
+          <option value="0">-- All {{ 'PG/PhD ' if dash_scope.role == 'dean_pgs' else '' }}Degrees --</option>
           {% for d in degrees %}
           <option value="{{ d.id }}">{{ d.name }}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="mod-field">
+      <div class="mod-field" {% if not dash_scope.can_choose_dept %}style="display:none;"{% endif %}>
         <label for="fDept">Department :</label>
         <select id="fDept" class="dropdown w-200">
           <option value="0">-- All Departments --</option>
@@ -158,8 +178,8 @@
   </div>
 
   <!-- Separate UG/MBA vs PG/PhD Pipeline Cards & Charts -->
-  <div class="stream-split-row">
-    <div class="stream-box">
+  <div class="stream-split-row" {% if dash_scope.role == 'dean_pgs' %}style="grid-template-columns:1fr;"{% endif %}>
+    <div class="stream-box" {% if dash_scope.role == 'dean_pgs' %}style="display:none;"{% endif %}>
       <div class="stream-head">
         <span>UG / MBA Approval Pipeline</span>
         <span class="stream-flow-pill">Teacher &rarr; HOD &rarr; COE &rarr; Registrar</span>
@@ -191,20 +211,20 @@
 
   <!-- College, Department, Course & Session Trend Charts -->
   <div class="mod-charts-grid">
-    <div class="mod-chart-card">
-      <div class="mod-chart-head"><span>College-wise Student Counts (UG/MBA vs PG/PhD)</span></div>
+    <div class="mod-chart-card" {% if dash_scope.role == 'hod' %}style="display:none;"{% endif %}>
+      <div class="mod-chart-head"><span>{% if dash_scope.role == 'teacher' %}My Students by College / Location{% elif dash_scope.role == 'dean_pgs' %}College-wise PG / Ph.D. Students{% else %}College-wise Student Counts (UG/MBA vs PG/PhD){% endif %}</span></div>
       <div class="mod-chart-body"><div id="chCollege" style="height:295px;"></div></div>
     </div>
-    <div class="mod-chart-card">
-      <div class="mod-chart-head"><span>Department-wise Student Counts (Top 12 — UG vs PG/PhD)</span></div>
+    <div class="mod-chart-card" {% if dash_scope.role == 'teacher' %}style="display:none;"{% endif %}>
+      <div class="mod-chart-head"><span>{% if dash_scope.role == 'hod' %}My Department Breakdown{% else %}Department-wise Student Counts (Top 12 — UG vs PG/PhD){% endif %}</span></div>
       <div class="mod-chart-body"><div id="chDept" style="height:295px;"></div></div>
     </div>
     <div class="mod-chart-card">
-      <div class="mod-chart-head"><span>Course-wise Student Enrollment (Top 12 Courses)</span></div>
+      <div class="mod-chart-head"><span>{% if dash_scope.role == 'teacher' %}My Courses &mdash; Students Evaluated{% elif dash_scope.role == 'hod' %}Department Courses &mdash; Students Evaluated (Top 12){% else %}Course-wise Student Enrollment (Top 12 Courses){% endif %}</span></div>
       <div class="mod-chart-body"><div id="chCourse" style="height:295px;"></div></div>
     </div>
     <div class="mod-chart-card">
-      <div class="mod-chart-head"><span>Session-wise Result DMCs Trend</span></div>
+      <div class="mod-chart-head"><span>{% if dash_scope.role == 'teacher' %}My Teaching History (Students Evaluated Across Sessions){% else %}Session-wise Result DMCs Trend{% endif %}</span></div>
       <div class="mod-chart-body"><div id="chSessTrend" style="height:295px;"></div></div>
     </div>
   </div>
@@ -213,10 +233,12 @@
   <div class="mod-chart-card">
     <div class="exam-tab-bar">
       <div class="exam-tabs">
-        <button type="button" class="exam-tab-btn active" data-tab="ug_pg" onclick="switchExamTab('ug_pg')">UG vs PG/PhD Pipeline (<span id="cntDeg">0</span>)</button>
+        <button type="button" class="exam-tab-btn {% if dash_scope.role != 'teacher' %}active{% endif %}" data-tab="ug_pg" onclick="switchExamTab('ug_pg')">{% if dash_scope.role == 'dean_pgs' %}PG / PhD Degree Pipeline{% else %}UG vs PG/PhD Pipeline{% endif %} (<span id="cntDeg">0</span>)</button>
+        {% if dash_scope.role not in ('teacher', 'hod') %}
         <button type="button" class="exam-tab-btn" data-tab="college" onclick="switchExamTab('college')">College-wise Summary (<span id="cntCol">0</span>)</button>
         <button type="button" class="exam-tab-btn" data-tab="department" onclick="switchExamTab('department')">Department-wise Summary (<span id="cntDept">0</span>)</button>
-        <button type="button" class="exam-tab-btn" data-tab="course" onclick="switchExamTab('course')">Course-wise Students &amp; Status (<span id="cntCourse">0</span>)</button>
+        {% endif %}
+        <button type="button" class="exam-tab-btn {% if dash_scope.role == 'teacher' %}active{% endif %}" data-tab="course" onclick="switchExamTab('course')">{% if dash_scope.role == 'teacher' %}My Courses &amp; Marks Status{% else %}Course-wise Students &amp; Status{% endif %} (<span id="cntCourse">0</span>)</button>
       </div>
       <div class="exam-export-bar">
         <a id="btnExportPdf" href="#" target="_blank" class="btn-exp" title="Export active tab report as PDF">
@@ -229,7 +251,7 @@
     </div>
 
     <!-- Tab 1: UG vs PG/PhD Degree-wise Pipeline -->
-    <div id="pane_ug_pg" class="exam-tab-pane active">
+    <div id="pane_ug_pg" class="exam-tab-pane {% if dash_scope.role != 'teacher' %}active{% endif %}">
       <table class="table-grid-view" style="width:100%;">
         <thead>
           <tr>
@@ -300,7 +322,7 @@
     </div>
 
     <!-- Tab 4: Course-wise Student Counts & Pipeline Status -->
-    <div id="pane_course" class="exam-tab-pane">
+    <div id="pane_course" class="exam-tab-pane {% if dash_scope.role == 'teacher' %}active{% endif %}">
       <table class="table-grid-view" style="width:100%;">
         <thead>
           <tr>
@@ -329,13 +351,20 @@
 {% block extra_js %}
 <script>
 const DEFAULT_EXAM_SESSION = "{{ default_session }}";
-let ACTIVE_EXAM_TAB = 'ug_pg';
+const EXAM_VIEW_AS = "{{ view_as or '' }}";
+const EXAM_INIT_STREAM = "{{ init_stream or '' }}";
+const EXAM_INIT_COLLEGE = "{{ init_college or 0 }}";
+const EXAM_ROLE = "{{ dash_scope.role }}";
+const EXAM_API_CASCADE = "{{ url_for('examination.api_dashboard_cascade') }}";
+const EXAM_API_STATS = "{{ url_for('examination.api_dashboard_stats') }}";
+const EXAM_API_EXPORT = "{{ url_for('examination.api_dashboard_export') }}";
+let ACTIVE_EXAM_TAB = (EXAM_ROLE === 'teacher') ? 'course' : 'ug_pg';
 
 function fmtNum(v) { return Number(v || 0).toLocaleString('en-IN'); }
 function pctStr(num, den) { return den > 0 ? ((num / den) * 100).toFixed(1) + '%' : '0%'; }
 
 function getFilterParams() {
-  return new URLSearchParams({
+  const p = new URLSearchParams({
     session_id: document.getElementById('fSession').value,
     stream: document.getElementById('fStream').value,
     college_id: document.getElementById('fCollege').value,
@@ -343,6 +372,8 @@ function getFilterParams() {
     degree_id: document.getElementById('fDegree').value,
     course_q: document.getElementById('fCourseQ').value.trim()
   });
+  if (EXAM_VIEW_AS) p.set('view_as', EXAM_VIEW_AS);
+  return p;
 }
 
 function cascadeExamFilters(resetDegree) {
@@ -352,7 +383,8 @@ function cascadeExamFilters(resetDegree) {
   const deptEl = document.getElementById('fDept');
   const degreeId = resetDegree ? '0' : degEl.value;
   const qs = new URLSearchParams({ college_id: collegeId, degree_id: degreeId, stream: stream });
-  return fetch('/examination/api/dashboard_cascade?' + qs.toString())
+  if (EXAM_VIEW_AS) qs.set('view_as', EXAM_VIEW_AS);
+  return fetch(EXAM_API_CASCADE + '?' + qs.toString())
     .then(r => r.json())
     .then(d => {
       if (resetDegree) {
@@ -380,8 +412,8 @@ function updateExportLinks() {
   qsPdf.set('format', 'pdf');
   const qsXls = new URLSearchParams(qs);
   qsXls.set('format', 'excel');
-  document.getElementById('btnExportPdf').href = '/examination/api/dashboard_export?' + qsPdf.toString();
-  document.getElementById('btnExportExcel').href = '/examination/api/dashboard_export?' + qsXls.toString();
+  document.getElementById('btnExportPdf').href = EXAM_API_EXPORT + '?' + qsPdf.toString();
+  document.getElementById('btnExportExcel').href = EXAM_API_EXPORT + '?' + qsXls.toString();
 }
 
 function switchExamTab(tabName) {
@@ -395,7 +427,7 @@ function loadExamDash() {
   const st = document.getElementById('dashStatus');
   st.textContent = 'Loading...';
   updateExportLinks();
-  fetch('/examination/api/dashboard_stats?' + getFilterParams().toString())
+  fetch(EXAM_API_STATS + '?' + getFilterParams().toString())
     .then(r => r.json())
     .then(d => {
       st.textContent = 'Updated';
@@ -490,8 +522,8 @@ function loadExamDash() {
       Highcharts.chart('chSessTrend', {
         chart: { type: 'areaspline' }, title: { text: '' },
         xAxis: { categories: (d.session_trend || {}).categories || [] },
-        yAxis: { title: { text: 'DMCs Issued' }, min: 0 }, legend: { enabled: false },
-        series: [{ name: 'DMCs Issued', data: (d.session_trend || {}).dmcs || [], color: '#2563eb', fillOpacity: 0.18 }]
+        yAxis: { title: { text: EXAM_ROLE === 'teacher' ? 'Students Evaluated' : 'DMCs Issued' }, min: 0 }, legend: { enabled: false },
+        series: [{ name: EXAM_ROLE === 'teacher' ? 'My Students' : 'DMCs Issued', data: (d.session_trend || {}).dmcs || [], color: '#2563eb', fillOpacity: 0.18 }]
       });
 
       // Render 4 Tables
@@ -516,8 +548,8 @@ function loadExamDash() {
       `).join('') : '<tr><td colspan="13" style="text-align:center;">No records found.</td></tr>';
 
       const colRows = d.college_table || [];
-      document.getElementById('cntCol').textContent = colRows.length;
-      document.getElementById('tbCol').innerHTML = colRows.length ? colRows.map((r, i) => `
+      if (document.getElementById('cntCol')) document.getElementById('cntCol').textContent = colRows.length;
+      if (document.getElementById('tbCol')) document.getElementById('tbCol').innerHTML = colRows.length ? colRows.map((r, i) => `
         <tr>
           <td style="text-align:center;">${i + 1}</td>
           <td>${r.college_name}</td>
@@ -535,8 +567,8 @@ function loadExamDash() {
       `).join('') : '<tr><td colspan="12" style="text-align:center;">No records found.</td></tr>';
 
       const deptRows = d.dept_table || [];
-      document.getElementById('cntDept').textContent = deptRows.length;
-      document.getElementById('tbDept').innerHTML = deptRows.length ? deptRows.map((r, i) => `
+      if (document.getElementById('cntDept')) document.getElementById('cntDept').textContent = deptRows.length;
+      if (document.getElementById('tbDept')) document.getElementById('tbDept').innerHTML = deptRows.length ? deptRows.map((r, i) => `
         <tr>
           <td style="text-align:center;">${i + 1}</td>
           <td>${r.college_name}</td>
@@ -579,8 +611,8 @@ function loadExamDash() {
 
 function resetExamDash() {
   document.getElementById('fSession').value = DEFAULT_EXAM_SESSION;
-  document.getElementById('fStream').value = '';
-  document.getElementById('fCollege').value = '0';
+  document.getElementById('fStream').value = EXAM_INIT_STREAM;
+  document.getElementById('fCollege').value = EXAM_INIT_COLLEGE;
   document.getElementById('fDegree').value = '0';
   document.getElementById('fDept').value = '0';
   document.getElementById('fCourseQ').value = '';

@@ -1116,8 +1116,8 @@ class EmployeeModel:
     @staticmethod
     def _build_employee_detailed_where(filters, retired_only=False):
         left_flag = 'Y' if retired_only else 'N'
-        where = f" WHERE ISNULL(E.employeeleftstatus, 'N') = '{left_flag}' "
-        params = []
+        where = " WHERE ISNULL(E.employeeleftstatus, 'N') = ? "
+        params = [left_flag]
 
         if filters.get('empcode'):
             where += " AND E.empcode LIKE ? "
@@ -1479,6 +1479,7 @@ class EmployeeModel:
                 LEFT JOIN SAL_Designation_Mst DS ON E.fk_desgid = DS.pk_desgid
                 LEFT JOIN Acct_HeadCode A2 ON E.fk_anc_child = A2.pk_anc
                 {base_cond}
+                  AND E.fk_anc_child <> E.fk_anc
                   AND EXISTS (SELECT 1 FROM SAL_EmployeeHead_Details SH WHERE SH.fk_empid = E.pk_empid AND SH.fk_anc = E.fk_anc_child)
             """
             params = emp_params + emp_params + row_params

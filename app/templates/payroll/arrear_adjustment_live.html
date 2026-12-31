@@ -186,114 +186,113 @@
                 <div style="margin:4px 0 14px; font-weight:bold; color:#c00000; font-size:12px;" id="lblCount">
                     Total {{ employees|length }} Employee Found!
                 </div>
-
-                <!-- Select Arrear Month / Year -->
-                <div id="pnlMonthYear" style="margin-top:10px; {% if not month_options %}display:none;{% endif %}">
-                    <div class="tablesubheading"><span class="subheadingborderbottom">Select Arrear Month / Year</span></div>
-                    <table class="form-table" width="100%" cellspacing="0" cellpadding="0">
-                        <tr>
-                            <td class="vtext" width="18%">Arrear Month/Year</td><td class="colon" width="1%">:</td>
-                            <td class="required" width="81%">
-                                <select name="selected_detail_id" id="aa_month_year" class="dropdown w-250">
-                                    <option value="">-- Select Arrear Month / Year --</option>
-                                    {% for mo in month_options %}
-                                    <option value="{{ mo.id }}" {% if filters.selected_detail_id == mo.id %}selected{% endif %}>{{ mo.name }}</option>
-                                    {% endfor %}
-                                </select>
-                                <span class="required-star">*</span>
-                                <span id="lblSelectedEmpInfo" style="margin-left:12px; font-weight:bold; color:#1f4e2b;"></span>
-                            </td>
-                        </tr>
-                    </table>
-                </div>
             </div>
             {% endif %}
 
-            <!-- Head-wise Earnings & Deductions Panel -->
-            <div id="pnlHead" style="margin-top:16px; {% if not head_ctx %}display:none;{% endif %}">
-                <table width="100%" cellspacing="0" cellpadding="4">
-                    <tr valign="top">
-                        <td width="50%">
-                            <div class="tablesubheading"><span class="subheadingborderbottom">Change Earnings Head</span></div>
-                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgHeadEarnings">
-                                <thead>
-                                    <tr class="header-style">
-                                        <th width="8%">S. No.</th>
-                                        <th width="32%">Description</th>
-                                        <th width="20%">Drawn Amount</th>
-                                        <th width="20%">Due Amount</th>
-                                        <th width="20%">Difference Amount</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tbHeadEarnings">
-                                    {% if head_ctx %}
-                                    {% for h in head_ctx.earnings %}
-                                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
-                                        <td align="center">{{ loop.index }}</td>
-                                        <td align="left">{{ h.label }}</td>
-                                        <td align="right"><input type="text" class="textbox aa-num aa-e-drawn" data-hid="{{ h.head_id }}" name="e_drawn_{{ h.head_id }}" value="{{ '%.2f'|format(h.drawn) }}" style="width:78px; text-align:right;" maxlength="10"></td>
-                                        <td align="right"><input type="text" class="textbox aa-num aa-e-due" data-hid="{{ h.head_id }}" name="e_due_{{ h.head_id }}" value="{{ '%.2f'|format(h.due) }}" style="width:78px; text-align:right;" maxlength="10"></td>
-                                        <td align="right"><input type="text" class="textbox aa-num aa-e-diff" data-hid="{{ h.head_id }}" name="e_diff_{{ h.head_id }}" value="{{ '%.2f'|format(h.diff) }}" style="width:78px; text-align:right;" maxlength="10"></td>
-                                    </tr>
-                                    {% endfor %}
-                                    {% endif %}
-                                </tbody>
-                            </table>
-                        </td>
-                        <td width="50%">
-                            <div class="tablesubheading"><span class="subheadingborderbottom">Change Deductions Head</span></div>
-                            <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="2" border="1" id="dgHeadDeductions">
-                                <thead>
-                                    <tr class="header-style">
-                                        <th width="8%">S. No.</th>
-                                        <th width="32%">Description</th>
-                                        <th width="20%">Drawn Amount</th>
-                                        <th width="20%">Due Amount</th>
-                                        <th width="20%">Difference Amount</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tbHeadDeductions">
-                                    {% if head_ctx %}
-                                    {% for h in head_ctx.deductions %}
-                                    <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}">
-                                        <td align="center">{{ loop.index }}</td>
-                                        <td align="left">{{ h.label }}</td>
-                                        <td align="right"><input type="text" class="textbox aa-num aa-d-drawn" data-hid="{{ h.head_id }}" data-blk="{{ '1' if h.block_sum else '0' }}" name="d_drawn_{{ h.head_id }}" value="{{ '%.2f'|format(h.drawn) }}" style="width:78px; text-align:right;" maxlength="10"></td>
-                                        <td align="right"><input type="text" class="textbox aa-num aa-d-due" data-hid="{{ h.head_id }}" data-blk="{{ '1' if h.block_sum else '0' }}" name="d_due_{{ h.head_id }}" value="{{ '%.2f'|format(h.due) }}" style="width:78px; text-align:right;" maxlength="10"></td>
-                                        <td align="right"><input type="text" class="textbox aa-num aa-d-diff" data-hid="{{ h.head_id }}" data-blk="{{ '1' if h.block_sum else '0' }}" name="d_diff_{{ h.head_id }}" value="{{ '%.2f'|format(h.diff) }}" style="width:78px; text-align:right;" maxlength="10"></td>
-                                    </tr>
-                                    {% endfor %}
-                                    {% endif %}
-                                </tbody>
-                            </table>
+            <!-- 27-Column All-Months-On-One-Sheet Pay Heads Grid with Grand Total & UPDATE -->
+            <div id="pnlHead" style="margin-top:16px; {% if not sheet %}display:none;{% endif %}">
+                <div class="tablesubheading">
+                    <span class="subheadingborderbottom">Month-Wise Pay Heads Detail</span>
+                    <span id="lblSelectedEmpInfo" style="margin-left:14px; font-weight:normal; color:#ffe;">{{ sheet.emp_label if sheet else '' }}</span>
+                </div>
+                <div style="width:100%; overflow-x:auto; border:1px solid #8ea6c1; background:#fff;">
+                    <table class="table-grid-view" cellspacing="1" cellpadding="2" border="1" id="dgArrearHeaddetails" data-is-nps="{{ '1' if (sheet and sheet.is_nps) else '0' }}" style="min-width:2420px;">
+                        <thead>
+                            <tr class="header-style">
+                                <th>SNo.</th>
+                                <th>Month</th>
+                                <th>Year</th>
+                                <th>To be Paid</th>
+                                <th>Already Paid</th>
+                                <th>Diff. amt</th>
+                                <th>To Be Paid DA</th>
+                                <th>Already Paid DA</th>
+                                <th>Diff. amt. DA</th>
+                                <th title="House Rent Allowance (Head 4) To Be Paid">To Be Paid HRA</th>
+                                <th title="House Rent Allowance (Head 4) Already Paid">Already Paid HRA</th>
+                                <th title="House Rent Allowance (Head 4) Diff">Diff. amt. HRA</th>
+                                <th title="Fixed Medical Allowance (Head 77) To Be Paid">To Be Paid FMA</th>
+                                <th title="Fixed Medical Allowance (Head 77) Already Paid">Already Paid FMA</th>
+                                <th title="Fixed Medical Allowance (Head 77) Diff">Diff. amt. FMA</th>
+                                <th>Recovery</th>
+                                <th>Total Earning</th>
+                                <th>GPF to be Paid</th>
+                                <th>GPF Already Paid</th>
+                                <th>GPF Diff.</th>
+                                <th>GPF Pen Cont. Diff.</th>
+                                <th>CPF to be Paid</th>
+                                <th>CPF Already Paid</th>
+                                <th>CPF Diff.</th>
+                                <th>CPF Pen Cont. Diff</th>
+                                <th>NPS to be Paid</th>
+                                <th>NPS Already Paid</th>
+                                <th title="NPS Employee Share (10% of Basic+DA Diff — deducted from Net Pay)">NPS Diff.</th>
+                                <th title="NPS University Contribution (14% of Basic+DA Diff — not deducted from Net Pay)">NPS Cont. Diff</th>
+                                <th title="Income Tax (auto-deducted @ 10% of Total Earning — editable)">IT (10%)</th>
+                                <th>Recovery</th>
+                                <th>Total Deduction</th>
+                                <th>Net Pay</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbAaRows">
+                            {% if sheet %}
+                            {% for r in sheet.rows %}
+                            {% set did = r.detail_id %}
+                            <tr class="{{ 'item-style-alt' if loop.index is even else 'item-style' }}" data-did="{{ did }}" data-da-rate="{{ r.da_rate or 0 }}" data-hra-rate="{{ r.hra_rate or 0 }}">
+                                <td align="center">{{ loop.index }}</td>
+                                <td align="center" style="font-weight:bold;">{{ r.month_short }}</td>
+                                <td align="center" style="font-weight:bold;">{{ r.year }}</td>
+                                <td><input type="text" class="textbox aa-in" data-col="basic_due" name="basic_due_{{ did }}" value="{{ '%.2f'|format(r.basic_due) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="basic_drawn" name="basic_drawn_{{ did }}" value="{{ '%.2f'|format(r.basic_drawn) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="basic_diff" name="basic_diff_{{ did }}" value="{{ '%.2f'|format(r.basic_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="da_due" name="da_due_{{ did }}" value="{{ '%.2f'|format(r.da_due) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="da_drawn" name="da_drawn_{{ did }}" value="{{ '%.2f'|format(r.da_drawn) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="da_diff" name="da_diff_{{ did }}" value="{{ '%.2f'|format(r.da_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="hra_due" name="hra_due_{{ did }}" value="{{ '%.2f'|format(r.hra_due) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="hra_drawn" name="hra_drawn_{{ did }}" value="{{ '%.2f'|format(r.hra_drawn) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="hra_diff" name="hra_diff_{{ did }}" value="{{ '%.2f'|format(r.hra_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="fma_due" name="fma_due_{{ did }}" value="{{ '%.2f'|format(r.fma_due) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="fma_drawn" name="fma_drawn_{{ did }}" value="{{ '%.2f'|format(r.fma_drawn) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="fma_diff" name="fma_diff_{{ did }}" value="{{ '%.2f'|format(r.fma_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="rec_earn" name="rec_earn_{{ did }}" value="{{ '%.2f'|format(r.rec_earn) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="tot_earn" name="tot_earn_{{ did }}" value="{{ '%.2f'|format(r.tot_earn) }}" style="width:76px; text-align:right; background:#eef5ff; font-weight:bold;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="gpf_due" name="gpf_due_{{ did }}" value="{{ '%.2f'|format(r.gpf_due) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="gpf_drawn" name="gpf_drawn_{{ did }}" value="{{ '%.2f'|format(r.gpf_drawn) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="gpf_diff" name="gpf_diff_{{ did }}" value="{{ '%.2f'|format(r.gpf_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="gpf_pen_diff" name="gpf_pen_diff_{{ did }}" value="{{ '%.2f'|format(r.gpf_pen_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="cpf_due" name="cpf_due_{{ did }}" value="{{ '%.2f'|format(r.cpf_due) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="cpf_drawn" name="cpf_drawn_{{ did }}" value="{{ '%.2f'|format(r.cpf_drawn) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="cpf_diff" name="cpf_diff_{{ did }}" value="{{ '%.2f'|format(r.cpf_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="cpf_pen_diff" name="cpf_pen_diff_{{ did }}" value="{{ '%.2f'|format(r.cpf_pen_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="nps_due" name="nps_due_{{ did }}" value="{{ '%.2f'|format(r.nps_due) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="nps_drawn" name="nps_drawn_{{ did }}" value="{{ '%.2f'|format(r.nps_drawn) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="nps_diff" name="nps_diff_{{ did }}" value="{{ '%.2f'|format(r.nps_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="nps_cont_diff" name="nps_cont_diff_{{ did }}" value="{{ '%.2f'|format(r.nps_cont_diff) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="it_amt" name="it_amt_{{ did }}" value="{{ '%.2f'|format(r.it_amt) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="rec_ded" name="rec_ded_{{ did }}" value="{{ '%.2f'|format(r.rec_ded) }}" style="width:70px; text-align:right;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="tot_ded" name="tot_ded_{{ did }}" value="{{ '%.2f'|format(r.tot_ded) }}" style="width:76px; text-align:right; background:#fff1f1; font-weight:bold;"></td>
+                                <td><input type="text" class="textbox aa-in" data-col="net_pay" name="net_pay_{{ did }}" value="{{ '%.2f'|format(r.net_pay) }}" style="width:78px; text-align:right; font-weight:bold; background:#ecfdf5; color:#065f46;"></td>
+                            </tr>
+                            {% endfor %}
+                            {% endif %}
+                        </tbody>
+                        <tfoot>
+                            <tr id="trAaGrandTotals" style="background:#fef9c3; border-top:2px solid #2d5a27;">
+                                <td colspan="3" align="right" style="font-weight:bold; color:#b91c1c; padding:6px 8px;">Grand Total</td>
+                                {% set cols = ['basic_due','basic_drawn','basic_diff','da_due','da_drawn','da_diff','hra_due','hra_drawn','hra_diff','fma_due','fma_drawn','fma_diff','rec_earn','tot_earn','gpf_due','gpf_drawn','gpf_diff','gpf_pen_diff','cpf_due','cpf_drawn','cpf_diff','cpf_pen_diff','nps_due','nps_drawn','nps_diff','nps_cont_diff','it_amt','rec_ded','tot_ded','net_pay'] %}
+                                {% for c in cols %}
+                                <td><input type="text" id="aa_tot_{{ c }}" class="textbox" readonly style="width:70px; text-align:right; color:#b91c1c; font-weight:bold; background:#fffbeb;" value="{{ '%.2f'|format(sheet.totals[c]) if sheet else '0.00' }}"></td>
+                                {% endfor %}
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
 
-                            <!-- Summary Box -->
-                            <table class="form-table" width="100%" cellspacing="0" cellpadding="0" style="margin-top:12px;">
-                                <tr>
-                                    <td class="vtext" width="38%">Total Earnings</td><td class="colon" width="2%">:</td>
-                                    <td width="60%"><input type="text" id="txttotEarnings" class="textbox w-150" readonly style="text-align:right; background:#f3f3f3;" value="{{ '%.2f'|format(head_ctx.total_earnings) if head_ctx else '0.00' }}"></td>
-                                </tr>
-                                <tr>
-                                    <td class="vtext">Total Deductions</td><td class="colon">:</td>
-                                    <td><input type="text" id="txttotDeductions" class="textbox w-150" readonly style="text-align:right; background:#f3f3f3;" value="{{ '%.2f'|format(head_ctx.total_deductions) if head_ctx else '0.00' }}"></td>
-                                </tr>
-                                <tr>
-                                    <td class="vtext">IT</td><td class="colon">:</td>
-                                    <td><input type="text" name="it_amt" id="txtIT" class="textbox w-150" style="text-align:right;" maxlength="10" value="{{ '%.2f'|format(head_ctx.it_amt) if head_ctx else '0.00' }}"></td>
-                                </tr>
-                                <tr>
-                                    <td class="vtext">Net Pay</td><td class="colon">:</td>
-                                    <td><input type="text" id="txtNetPay" class="textbox w-150" readonly style="text-align:right; font-weight:bold; background:#f3f3f3;" value="{{ '%.2f'|format(head_ctx.net_pay) if head_ctx else '0.00' }}"></td>
-                                </tr>
-                            </table>
-
-                            <div style="margin-top:12px;">
-                                <input type="submit" name="action" value="UPDATE" class="button-common">
-                                <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px;" formnovalidate>
-                            </div>
-                        </td>
-                    </tr>
-                </table>
+                <div style="margin-top:10px;">
+                    <input type="submit" name="action" value="UPDATE" class="button-common" style="width:100px;">
+                    <button type="button" id="btnAaRecalc" class="button-common" style="margin-left:8px; width:175px;" title="Re-fetch actual monthly Already Paid from Salary Master and recalculate revised DA &amp; NPS (10% / 14%)">FETCH SALARY &amp; RECALC</button>
+                    <input type="submit" name="action" value="RESET" class="button-common" style="margin-left:8px; width:100px;" formnovalidate>
+                </div>
             </div>
         </form>
     </div>
@@ -305,8 +304,15 @@ const AA_API_DEPTS = {{ url_for('payroll.api_departments')|tojson }};
 const AA_API_GROUPS = {{ url_for('payroll.api_scheme_groups')|tojson }};
 const AA_API_SCHEMES = {{ url_for('payroll.api_scheme_codes')|tojson }};
 const AA_API_AUTOFILL = {{ url_for('payroll.api_employee_autofill')|tojson }};
-const AA_API_MONTHS = {{ url_for('payroll.api_arrear_adj_months')|tojson }};
-const AA_API_HEADS = {{ url_for('payroll.api_arrear_adj_heads')|tojson }};
+const AA_API_GRID = {{ url_for('payroll.api_arrear_adj_grid')|tojson }};
+
+const AA_COLS = ['basic_due','basic_drawn','basic_diff','da_due','da_drawn','da_diff','hra_due','hra_drawn','hra_diff','fma_due','fma_drawn','fma_diff','rec_earn','tot_earn','gpf_due','gpf_drawn','gpf_diff','gpf_pen_diff','cpf_due','cpf_drawn','cpf_diff','cpf_pen_diff','nps_due','nps_drawn','nps_diff','nps_cont_diff','it_amt','rec_ded','tot_ded','net_pay'];
+const AA_RO = { tot_earn: true, tot_ded: true, net_pay: true };
+
+function aaParseNum(v) {
+    const n = parseFloat(String(v || '0').replace(/,/g, ''));
+    return isNaN(n) ? 0 : n;
+}
 
 function aaSetOptions(sel, items, placeholder, keepVal) {
     if (!sel) return;
@@ -324,93 +330,141 @@ function aaSetOptions(sel, items, placeholder, keepVal) {
     });
 }
 
-function aaParseNum(v) {
-    const n = parseFloat(String(v || '0').replace(/,/g, ''));
-    return isNaN(n) ? 0 : n;
+const AA_EARN_COLS = { basic_due:1, basic_drawn:1, basic_diff:1, da_due:1, da_drawn:1, da_diff:1, hra_due:1, hra_drawn:1, hra_diff:1, fma_due:1, fma_drawn:1, fma_diff:1, rec_earn:1 };
+
+function aaRecalcRow(tr, changedCol) {
+    function g(col) { return tr.querySelector('input[data-col="' + col + '"]'); }
+    function v(col) { return aaParseNum((g(col) || {}).value); }
+    function s(col, val) { const el = g(col); if (el) el.value = Number(val).toFixed(2); }
+
+    if (changedCol === 'net_pay') {
+        aaRecalcFooter();
+        return;
+    }
+    if (changedCol === 'tot_earn' || changedCol === 'tot_ded') {
+        s('net_pay', v('tot_earn') - v('tot_ded'));
+        aaRecalcFooter();
+        return;
+    }
+
+    const daRate = aaParseNum(tr.dataset.daRate);
+    const hraRate = aaParseNum(tr.dataset.hraRate);
+
+    if (changedCol === 'basic_due' || changedCol === 'basic_drawn') {
+        s('basic_diff', v('basic_due') - v('basic_drawn'));
+        if (changedCol === 'basic_due' && daRate > 0) {
+            const newDaDue = Math.round(v('basic_due') * daRate / 100.0);
+            s('da_due', newDaDue);
+            s('da_diff', newDaDue - v('da_drawn'));
+        }
+        if (changedCol === 'basic_due' && hraRate > 0) {
+            const newHraDue = Math.round(v('basic_due') * hraRate / 100.0);
+            s('hra_due', newHraDue);
+            s('hra_diff', newHraDue - v('hra_drawn'));
+        }
+    }
+    if (changedCol === 'da_due' || changedCol === 'da_drawn') s('da_diff', v('da_due') - v('da_drawn'));
+    if (changedCol === 'hra_due' || changedCol === 'hra_drawn') s('hra_diff', v('hra_due') - v('hra_drawn'));
+    if (changedCol === 'fma_due' || changedCol === 'fma_drawn') s('fma_diff', v('fma_due') - v('fma_drawn'));
+    if (changedCol === 'gpf_due' || changedCol === 'gpf_drawn') s('gpf_diff', v('gpf_due') - v('gpf_drawn'));
+    if (changedCol === 'cpf_due' || changedCol === 'cpf_drawn') s('cpf_diff', v('cpf_due') - v('cpf_drawn'));
+    if (changedCol === 'nps_due' || changedCol === 'nps_drawn') s('nps_diff', v('nps_due') - v('nps_drawn'));
+
+    const tbl = tr.closest('table');
+    const isNps = !!(tbl && tbl.dataset.isNps === '1');
+    if (isNps && (changedCol === 'basic_due' || changedCol === 'basic_drawn' || changedCol === 'basic_diff' ||
+                  changedCol === 'da_due' || changedCol === 'da_drawn' || changedCol === 'da_diff')) {
+        const npsBase = v('basic_diff') + v('da_diff');
+        const npsEmpDiff = Math.round(npsBase * 0.10);
+        const npsUnivDiff = Math.round(npsBase * 0.14);
+        s('nps_diff', npsEmpDiff);
+        s('nps_due', v('nps_drawn') + npsEmpDiff);
+        s('nps_cont_diff', npsUnivDiff);
+    }
+
+    const totEarn = v('basic_diff') + v('da_diff') + v('hra_diff') + v('fma_diff') + v('rec_earn');
+    if (AA_EARN_COLS[changedCol]) {
+        s('it_amt', totEarn > 0 ? Math.round(totEarn * 0.10) : 0);
+    }
+    const totDed = v('gpf_diff') + v('cpf_diff') + v('nps_diff') + v('it_amt') + v('rec_ded');
+    const netPay = totEarn - totDed;
+    s('tot_earn', totEarn);
+    s('tot_ded', totDed);
+    s('net_pay', netPay);
+    aaRecalcFooter();
 }
 
-function aaRecalcTotals() {
-    let totE = 0;
-    document.querySelectorAll('.aa-e-diff').forEach(function(inp) { totE += aaParseNum(inp.value); });
-    let totD = 0;
-    document.querySelectorAll('.aa-d-diff').forEach(function(inp) {
-        if (inp.dataset.blk !== '1') totD += aaParseNum(inp.value);
+function aaRecalcFooter() {
+    const tbody = document.getElementById('tbAaRows');
+    if (!tbody) return;
+    AA_COLS.forEach(function(col) {
+        let sum = 0;
+        tbody.querySelectorAll('input[data-col="' + col + '"]').forEach(function(el) { sum += aaParseNum(el.value); });
+        const totEl = document.getElementById('aa_tot_' + col);
+        if (totEl) totEl.value = sum.toFixed(2);
     });
-    const itEl = document.getElementById('txtIT');
-    const itVal = itEl ? aaParseNum(itEl.value) : 0;
-    const net = totE - totD - itVal;
-    const eEl = document.getElementById('txttotEarnings');
-    const dEl = document.getElementById('txttotDeductions');
-    const nEl = document.getElementById('txtNetPay');
-    if (eEl) eEl.value = totE.toFixed(2);
-    if (dEl) dEl.value = totD.toFixed(2);
-    if (nEl) nEl.value = net.toFixed(2);
 }
 
-function aaBindRowInputs(container) {
-    if (!container) return;
-    container.querySelectorAll('.aa-e-drawn, .aa-e-due').forEach(function(inp) {
-        inp.addEventListener('input', function() {
-            const hid = this.dataset.hid;
-            const dr = container.querySelector('input[name="e_drawn_' + hid + '"]');
-            const du = container.querySelector('input[name="e_due_' + hid + '"]');
-            const df = container.querySelector('input[name="e_diff_' + hid + '"]');
-            if (df) df.value = (aaParseNum(du && du.value) - aaParseNum(dr && dr.value)).toFixed(2);
-            aaRecalcTotals();
+function aaBindSheetRows() {
+    const tbody = document.getElementById('tbAaRows');
+    if (!tbody) return;
+    tbody.querySelectorAll('tr').forEach(function(tr) {
+        tr.querySelectorAll('.aa-in').forEach(function(inp) {
+            inp.addEventListener('input', function() { aaRecalcRow(tr, this.dataset.col); });
         });
     });
-    container.querySelectorAll('.aa-d-drawn, .aa-d-due').forEach(function(inp) {
-        inp.addEventListener('input', function() {
-            const hid = this.dataset.hid;
-            const dr = container.querySelector('input[name="d_drawn_' + hid + '"]');
-            const du = container.querySelector('input[name="d_due_' + hid + '"]');
-            const df = container.querySelector('input[name="d_diff_' + hid + '"]');
-            if (df) df.value = (aaParseNum(du && du.value) - aaParseNum(dr && dr.value)).toFixed(2);
-            aaRecalcTotals();
-        });
-    });
-    container.querySelectorAll('.aa-e-diff, .aa-d-diff').forEach(function(inp) {
-        inp.addEventListener('input', aaRecalcTotals);
-    });
 }
 
-function aaBuildHeadRows(tbody, list, prefix) {
+function aaRenderSheet(data) {
+    const tbody = document.getElementById('tbAaRows');
+    const pnl = document.getElementById('pnlHead');
+    if (!tbody || !pnl) return;
     while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
-    (list || []).forEach(function(h, idx) {
+    const info = document.getElementById('lblSelectedEmpInfo');
+    if (info) info.textContent = data.emp_label || '';
+    const tbl = document.getElementById('dgArrearHeaddetails');
+    if (tbl) tbl.dataset.isNps = data.is_nps ? '1' : '0';
+
+    (data.rows || []).forEach(function(r, idx) {
         const tr = document.createElement('tr');
         tr.className = (idx % 2 === 1) ? 'item-style-alt' : 'item-style';
+        tr.dataset.did = String(r.detail_id);
+        tr.dataset.daRate = String(r.da_rate || 0);
+        tr.dataset.hraRate = String(r.hra_rate || 0);
 
-        const tdNo = document.createElement('td');
-        tdNo.align = 'center'; tdNo.textContent = String(idx + 1);
-        tr.appendChild(tdNo);
-
-        const tdLbl = document.createElement('td');
-        tdLbl.align = 'left'; tdLbl.textContent = String(h.label || '');
-        tr.appendChild(tdLbl);
-
-        const fields = [
-            { cls: 'aa-' + prefix + '-drawn', name: prefix + '_drawn_' + h.head_id, val: h.drawn },
-            { cls: 'aa-' + prefix + '-due',   name: prefix + '_due_' + h.head_id,   val: h.due },
-            { cls: 'aa-' + prefix + '-diff',  name: prefix + '_diff_' + h.head_id,  val: h.diff },
-        ];
-        fields.forEach(function(f) {
+        [String(idx + 1), String(r.month_short || ''), String(r.year || '')].forEach(function(txt, ci) {
             const td = document.createElement('td');
-            td.align = 'right';
+            td.align = 'center';
+            if (ci > 0) td.style.fontWeight = 'bold';
+            td.textContent = txt;
+            tr.appendChild(td);
+        });
+
+        AA_COLS.forEach(function(col) {
+            const td = document.createElement('td');
             const inp = document.createElement('input');
             inp.type = 'text';
-            inp.className = 'textbox aa-num ' + f.cls;
-            inp.name = f.name;
-            inp.dataset.hid = String(h.head_id);
-            if (prefix === 'd') inp.dataset.blk = h.block_sum ? '1' : '0';
-            inp.maxLength = 10;
-            inp.style.width = '78px';
+            inp.dataset.col = col;
+            inp.name = col + '_' + r.detail_id;
+            inp.value = Number(r[col] || 0).toFixed(2);
+            inp.style.width = AA_RO[col] ? '76px' : '70px';
             inp.style.textAlign = 'right';
-            inp.value = Number(f.val || 0).toFixed(2);
+            inp.className = 'textbox aa-in';
+            if (AA_RO[col]) {
+                inp.style.fontWeight = 'bold';
+                if (col === 'tot_earn') inp.style.background = '#eef5ff';
+                else if (col === 'tot_ded') inp.style.background = '#fff1f1';
+                else { inp.style.background = '#ecfdf5'; inp.style.color = '#065f46'; }
+            }
             td.appendChild(inp);
             tr.appendChild(td);
         });
         tbody.appendChild(tr);
     });
+    aaBindSheetRows();
+    aaRecalcFooter();
+    pnl.style.display = '';
+    pnl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 async function aaLoadDdos(cid, selDdo) {
@@ -450,50 +504,37 @@ document.addEventListener('DOMContentLoaded', function() {
     const ddoSel = document.getElementById('aa_ddo');
     const fundSel = document.getElementById('aa_fund');
     const grpSel = document.getElementById('aa_scheme_group');
-    const mySel = document.getElementById('aa_month_year');
-    const itEl = document.getElementById('txtIT');
-    const pnlHead = document.getElementById('pnlHead');
+
+    aaBindSheetRows();
 
     if (ctrlSel) ctrlSel.addEventListener('change', function() { aaLoadDdos(this.value, ''); });
     if (ddoSel) ddoSel.addEventListener('change', function() { aaLoadDepts(this.value, ''); });
     if (fundSel) fundSel.addEventListener('change', function() { aaLoadGroups(this.value, ''); });
     if (grpSel) grpSel.addEventListener('change', function() { aaLoadSchemes(fundSel ? fundSel.value : '', this.value, ''); });
-    if (itEl) itEl.addEventListener('input', aaRecalcTotals);
-    aaBindRowInputs(pnlHead);
 
     document.querySelectorAll('.lnk-change-arrear').forEach(function(a) {
         a.addEventListener('click', async function() {
             const aid = this.dataset.arrearId;
-            const empLbl = this.dataset.empLabel || '';
             document.getElementById('aa_selected_arrear').value = aid;
-            const infoEl = document.getElementById('lblSelectedEmpInfo');
-            if (infoEl) infoEl.textContent = empLbl;
-            if (pnlHead) pnlHead.style.display = 'none';
-            const months = await fetch(AA_API_MONTHS + '?arrear_id=' + encodeURIComponent(aid), { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []);
-            aaSetOptions(mySel, months, '-- Select Arrear Month / Year --', '');
-            const pnlMY = document.getElementById('pnlMonthYear');
-            if (pnlMY) pnlMY.style.display = '';
+            document.querySelectorAll('#dgProcessed tbody tr').forEach(function(tr) { tr.style.background = ''; });
+            const curTr = this.closest('tr');
+            if (curTr) curTr.style.background = '#fff4d6';
+            const resp = await fetch(AA_API_GRID + '?arrear_id=' + encodeURIComponent(aid), { credentials: 'same-origin' });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            aaRenderSheet(data);
         });
     });
 
-    if (mySel) {
-        mySel.addEventListener('change', async function() {
-            const did = this.value;
-            const aid = document.getElementById('aa_selected_arrear').value;
-            if (!did || !aid) { if (pnlHead) pnlHead.style.display = 'none'; return; }
-            const resp = await fetch(AA_API_HEADS + '?arrear_id=' + encodeURIComponent(aid) + '&detail_id=' + encodeURIComponent(did), { credentials: 'same-origin' });
-            if (!resp.ok) { if (pnlHead) pnlHead.style.display = 'none'; return; }
-            const data = await resp.json();
-            aaBuildHeadRows(document.getElementById('tbHeadEarnings'), data.earnings, 'e');
-            aaBuildHeadRows(document.getElementById('tbHeadDeductions'), data.deductions, 'd');
-            document.getElementById('txttotEarnings').value = Number(data.total_earnings || 0).toFixed(2);
-            document.getElementById('txttotDeductions').value = Number(data.total_deductions || 0).toFixed(2);
-            document.getElementById('txtIT').value = Number(data.it_amt || 0).toFixed(2);
-            document.getElementById('txtNetPay').value = Number(data.net_pay || 0).toFixed(2);
-            aaBindRowInputs(pnlHead);
-            if (pnlHead) pnlHead.style.display = '';
-        });
-    }
+    const btnRecalc = document.getElementById('btnAaRecalc');
+    if (btnRecalc) btnRecalc.addEventListener('click', async function() {
+        const aid = (document.getElementById('aa_selected_arrear') || {}).value || '';
+        if (!aid) return;
+        const resp = await fetch(AA_API_GRID + '?arrear_id=' + encodeURIComponent(aid) + '&recalc=1', { credentials: 'same-origin' });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        aaRenderSheet(data);
+    });
 
     const searchBtn = document.getElementById('btnAaEmpSearch');
     if (searchBtn) {
@@ -510,14 +551,14 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('aa_emp_name').value = emp.empname || '';
             if (emp.fk_controllingid && ctrlSel) {
                 ctrlSel.value = emp.fk_controllingid;
-                await aaLoadDdos(emp.fk_controllingid, emp.fk_ddoid || '');
+                aaSetOptions(ddoSel, data.ddos || [], '--Select DDO--', emp.fk_ddoid || '');
+                aaSetOptions(document.getElementById('aa_dept'), data.departments || [], '-- Select Department --', emp.fk_deptid || '');
             }
-            if (emp.fk_ddoid) await aaLoadDepts(emp.fk_ddoid, emp.fk_deptid || '');
             if (emp.fk_desgid) document.getElementById('aa_desig').value = emp.fk_desgid;
             if (emp.fk_fundid && fundSel) {
                 fundSel.value = emp.fk_fundid;
-                await aaLoadGroups(emp.fk_fundid, emp.fk_SubGroupId || '');
-                if (emp.fk_SubGroupId) await aaLoadSchemes(emp.fk_fundid, emp.fk_SubGroupId, emp.fk_anc || '');
+                aaSetOptions(grpSel, data.scheme_groups || [], '--Select Scheme Group--', emp.fk_SubGroupId || '');
+                aaSetOptions(document.getElementById('aa_scheme_code'), data.scheme_codes || [], '-- Select Scheme Code --', emp.fk_anc || '');
             }
         });
     }

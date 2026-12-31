@@ -1,0 +1,408 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card" style="border-left:5px solid #1d4ed8;">
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;">
+            <input type="hidden" name="subtab" value="{{ subtab }}">
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <label class="vtext" style="margin:0;">Session:</label>
+                <select name="session_id" class="dropdown w-150" onchange="this.form.submit()">
+                    {% for s in sessions %}
+                    <option value="{{ s.id }}" {% if s.id == session_id %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <label class="vtext" style="margin:0;">Course:</label>
+                <select name="course_id" class="dropdown w-250" onchange="this.form.submit()">
+                    <option value="0">-- All My Assigned Courses --</option>
+                    {% for c in my_courses %}
+                    <option value="{{ c.course_id }}" {% if c.course_id == course_id %}selected{% endif %}>{{ c.coursecode }} - {{ c.coursename[:34] }}</option>
+                    {% endfor %}
+                </select>
+
+                {% if subtab == 'reg' %}
+                <label class="vtext" style="margin:0;">Status:</label>
+                <select name="status" class="dropdown w-150" onchange="this.form.submit()">
+                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending Only</option>
+                    <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>Already Approved</option>
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+                </select>
+                {% endif %}
+            </div>
+            <input type="text" id="taSearch" class="textbox w-200" placeholder="Search student / course..." oninput="filterTaRows()">
+        </form>
+    </div>
+
+    {# Sub-tabs: Strictly filtered to granted UM_UserPageRights (Mod 55) #}
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+        {% if 'reg' in avail_subtabs %}
+        <a href="{{ url_for('smart_desk.teacher_approvals', session_id=session_id, course_id=course_id, subtab='reg', status=status_filter, preview_emp_id=request.args.get('preview_emp_id', '')) }}"
+           class="sd-btn {% if subtab == 'reg' %}sd-btn-green{% else %}sd-btn-outline{% endif %}">
+            <i class="fas fa-user-check"></i> Course Registration Approval
+            {% if reg_pending_cnt > 0 %}<span class="sd-badge">{{ reg_pending_cnt }}</span>{% endif %}
+        </a>
+        {% endif %}
+        {% if 'addwith' in avail_subtabs %}
+        <a href="{{ url_for('smart_desk.teacher_approvals', session_id=session_id, course_id=course_id, subtab='addwith', preview_emp_id=request.args.get('preview_emp_id', '')) }}"
+           class="sd-btn {% if subtab == 'addwith' %}sd-btn-blue{% else %}sd-btn-outline{% endif %}">
+            <i class="fas fa-exchange-alt"></i> Course Addition / Withdrawal
+            {% if aw_pending|length > 0 %}<span class="sd-badge">{{ aw_pending|length }}</span>{% endif %}
+        </a>
+        {% endif %}
+        {% if 'igrade' in avail_subtabs %}
+        <a href="{{ url_for('smart_desk.teacher_approvals', session_id=session_id, course_id=course_id, subtab='igrade', preview_emp_id=request.args.get('preview_emp_id', '')) }}"
+           class="sd-btn {% if subtab == 'igrade' %}sd-btn-amber{% else %}sd-btn-outline{% endif %}">
+            <i class="fas fa-file-signature"></i> I-Grade Approval
+            {% if ig_pending|length > 0 %}<span class="sd-badge">{{ ig_pending|length }}</span>{% endif %}
+        </a>
+        {% endif %}
+        {% if not can_write_subtab %}
+        <span class="sd-pill sd-pill-amber" style="align-self:center; margin-left:auto;"><i class="fas fa-eye"></i> View-Only Rights</span>
+        {% endif %}
+    </div>
+
+    {# ===================== SUBTAB 1: COURSE REGISTRATION APPROVAL ===================== #}
+    {% if subtab == 'reg' %}
+    <div class="sd-card">
+        <form method="POST" id="taRegForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="kind" value="reg">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="course_id" value="{{ course_id }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="action" id="taRegAction" value="APPROVE">
+            <input type="hidden" name="single_alloc_id" id="taRegSingle" value="">
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; color:#0f172a; font-size:13px;">
+                    Student Course Registration Clearance &mdash; All Assigned Locations ({{ reg_rows|length }} record(s))
+                </div>
+                {% if reg_rows and can_write_subtab %}
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitTaReg('APPROVE', '')">
+                        <i class="fas fa-check-double"></i> Approve Selected
+                    </button>
+                    <button type="button" class="sd-btn sd-btn-amber" onclick="submitTaReg('HOLD', '')">
+                        <i class="fas fa-pause-circle"></i> Hold Selected
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+
+            <div style="overflow-x:auto; max-height:62vh; border:1px solid #cbd5e1; border-radius:6px;">
+                <table class="table-grid-view" style="width:100%; margin:0;">
+                    <thead style="position:sticky; top:0; z-index:3;">
+                        <tr class="header-style">
+                            <th style="width:4%; text-align:center;"><input type="checkbox" onclick="toggleAllChk(this, '.ta-reg-chk')"></th>
+                            <th style="width:4%; text-align:center;">S.No.</th>
+                            <th style="width:13%;">Enrollment No.</th>
+                            <th style="width:17%;">Student Name</th>
+                            <th style="width:18%;">College / Degree / Sem</th>
+                            <th style="width:18%;">Course</th>
+                            <th style="width:8%; text-align:center;">Status</th>
+                            <th style="width:11%;">Remarks</th>
+                            <th style="width:7%; text-align:center;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in reg_rows %}
+                        <tr class="ta-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                            data-search="{{ (r.enrollmentno ~ ' ' ~ r.fullname ~ ' ' ~ r.coursecode ~ ' ' ~ r.coursename ~ ' ' ~ r.collegename)|lower }}">
+                            <td align="center"><input type="checkbox" class="ta-reg-chk" name="alloc_ids" value="{{ r.alloc_id }}"></td>
+                            <td align="center">{{ loop.index }}</td>
+                            <td><b>{{ r.enrollmentno }}</b></td>
+                            <td>{{ r.fullname }}</td>
+                            <td>
+                                <div style="font-size:11px; font-weight:600;">{{ r.collegename }}</div>
+                                <span class="sd-pill sd-pill-slate">{{ r.degreename }}</span>
+                                {% if r.semester_roman %}<span class="sd-pill">Sem {{ r.semester_roman }}</span>{% endif %}
+                            </td>
+                            <td>
+                                <b>{{ r.coursecode }}</b> ({{ r.crhr_th }}+{{ r.crhr_pr }})
+                                <div style="font-size:10.5px; color:#475569;">{{ r.coursename }}</div>
+                            </td>
+                            <td align="center">
+                                {% if r.is_approved %}
+                                <span class="sd-pill sd-pill-green">Approved</span>
+                                {% else %}
+                                <span class="sd-pill sd-pill-amber">Pending</span>
+                                {% endif %}
+                            </td>
+                            <td><input type="text" name="rem_{{ r.alloc_id }}" class="textbox" style="width:100%; min-width:110px; height:26px;" value="{{ r.remarks or '' }}" placeholder="Optional..."></td>
+                            <td align="center" style="white-space:nowrap;">
+                                {% if can_write_subtab %}
+                                    {% if not r.is_approved %}
+                                    <button type="button" class="sd-btn sd-btn-green" style="padding:3px 9px; font-size:11px;" onclick="submitTaReg('APPROVE', '{{ r.alloc_id }}')">Approve</button>
+                                    {% else %}
+                                    <button type="button" class="sd-btn sd-btn-amber" style="padding:3px 9px; font-size:11px;" onclick="submitTaReg('HOLD', '{{ r.alloc_id }}')">Hold</button>
+                                    {% endif %}
+                                {% else %}<span class="sd-pill sd-pill-slate">View</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="9" align="center" style="padding:22px; color:#166534;">No student course registration records found for this filter.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </form>
+    </div>
+
+    {# ===================== SUBTAB 2: ADDITION / WITHDRAWAL APPROVAL ===================== #}
+    {% elif subtab == 'addwith' %}
+    <div class="sd-card">
+        <form method="POST" id="taAwForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="kind" value="addwith">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="course_id" value="{{ course_id }}">
+            <input type="hidden" name="action" id="taAwAction" value="APPROVE">
+            <input type="hidden" name="single_pk" id="taAwSingle" value="">
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; color:#0f172a; font-size:13px;">
+                    Pending Course Addition / Withdrawal Requests ({{ aw_pending|length }})
+                    <span style="font-weight:normal; font-size:11px; color:#475569;">&mdash; Approved items automatically flow to Major Advisor &amp; reflect in classic screen.</span>
+                </div>
+                {% if aw_pending and can_write_subtab %}
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <input type="text" name="bulk_remarks" class="textbox w-200" style="height:28px;" placeholder="Common remarks (optional)">
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitTaSimple('taAwForm','taAwAction','taAwSingle','APPROVE','')">
+                        <i class="fas fa-check-double"></i> Approve Selected
+                    </button>
+                    <button type="button" class="sd-btn sd-btn-red" onclick="submitTaSimple('taAwForm','taAwAction','taAwSingle','REJECT','')">
+                        <i class="fas fa-times"></i> Reject Selected
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+
+            <table class="table-grid-view" style="width:100%;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:4%; text-align:center;"><input type="checkbox" onclick="toggleAllChk(this, '.ta-aw-chk')"></th>
+                        <th style="width:4%; text-align:center;">S.No.</th>
+                        <th style="width:13%;">Adm. / Enr. No.</th>
+                        <th style="width:16%;">Student Name</th>
+                        <th style="width:19%;">Course</th>
+                        <th style="width:9%; text-align:center;">Type</th>
+                        <th style="width:16%;">Student Reason</th>
+                        <th style="width:10%;">Remarks</th>
+                        <th style="width:9%; text-align:center;">1-Click Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in aw_pending %}
+                    <tr class="ta-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-search="{{ ((r.enrollmentno or '') ~ ' ' ~ (r.fullname or '') ~ ' ' ~ (r.coursecode or '') ~ ' ' ~ (r.coursename or ''))|lower }}">
+                        <td align="center"><input type="checkbox" class="ta-aw-chk" name="pk_ids" value="{{ r.Pk_AddWith }}"></td>
+                        <td align="center">{{ loop.index }}</td>
+                        <td><b>{{ r.enrollmentno }}</b></td>
+                        <td>{{ r.fullname }}</td>
+                        <td><b>{{ r.coursecode }}</b><div style="font-size:10.5px; color:#475569;">{{ r.coursename }}</div></td>
+                        <td align="center">
+                            {% if (r.Addwith_type or '')|upper == 'A' %}
+                            <span class="sd-pill sd-pill-green">Addition</span>
+                            {% else %}
+                            <span class="sd-pill sd-pill-red">Withdrawal</span>
+                            {% endif %}
+                        </td>
+                        <td style="font-size:11px;">{{ r.Reason or '-' }}</td>
+                        <td><input type="text" name="rem_{{ r.Pk_AddWith }}" class="textbox" style="width:100%; height:26px;" placeholder="Remarks..."></td>
+                        <td align="center" style="white-space:nowrap;">
+                            {% if can_write_subtab %}
+                            <button type="button" class="sd-btn sd-btn-green" style="padding:3px 8px; font-size:11px;" onclick="submitTaSimple('taAwForm','taAwAction','taAwSingle','APPROVE','{{ r.Pk_AddWith }}')">Approve</button>
+                            <button type="button" class="sd-btn sd-btn-red" style="padding:3px 8px; font-size:11px;" onclick="submitTaSimple('taAwForm','taAwAction','taAwSingle','REJECT','{{ r.Pk_AddWith }}')">Reject</button>
+                            {% else %}<span class="sd-pill sd-pill-slate">View</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" align="center" style="padding:20px; color:#166534;">No pending Course Addition / Withdrawal requests awaiting your approval.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </form>
+
+        {% if aw_processed %}
+        <div class="tablesubheading" style="margin-top:16px;">Already Processed by You ({{ aw_processed|length }})</div>
+        <table class="table-grid-view" style="width:100%;">
+            <thead>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th>
+                    <th>Enrollment No.</th>
+                    <th>Student Name</th>
+                    <th>Course</th>
+                    <th>Type</th>
+                    <th>Your Status</th>
+                    <th>Major Advisor Status</th>
+                    <th>Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in aw_processed %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td><b>{{ r.enrollmentno }}</b></td>
+                    <td>{{ r.fullname }}</td>
+                    <td><b>{{ r.coursecode }}</b> - {{ r.coursename }}</td>
+                    <td align="center">{{ 'Addition' if (r.Addwith_type or '')|upper == 'A' else 'Withdrawal' }}</td>
+                    <td align="center"><span class="sd-pill {{ 'sd-pill-green' if r.Teach_approv == 'A' else 'sd-pill-red' }}">{{ 'Approved' if r.Teach_approv == 'A' else 'Rejected' }}</span></td>
+                    <td align="center">
+                        {% if r.dean_approv == 'A' %}<span class="sd-pill sd-pill-green">Approved</span>
+                        {% elif r.dean_approv == 'R' %}<span class="sd-pill sd-pill-red">Rejected</span>
+                        {% else %}<span class="sd-pill sd-pill-amber">Pending</span>{% endif %}
+                    </td>
+                    <td>{{ r.Remarks_By_Teach or '-' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+
+    {# ===================== SUBTAB 3: I-GRADE APPROVAL BY TEACHER ===================== #}
+    {% else %}
+    <div class="sd-card">
+        <form method="POST" id="taIgForm">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="kind" value="igrade">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+            <input type="hidden" name="course_id" value="{{ course_id }}">
+            <input type="hidden" name="action" id="taIgAction" value="APPROVE">
+            <input type="hidden" name="single_pk" id="taIgSingle" value="">
+            {% if request.args.get('preview_emp_id') %}<input type="hidden" name="preview_emp_id" value="{{ request.args.get('preview_emp_id') }}">{% endif %}
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div style="font-weight:700; color:#0f172a; font-size:13px;">
+                    Pending I-Grade Requests ({{ ig_pending|length }})
+                    <span style="font-weight:normal; font-size:11px; color:#475569;">&mdash; Approved items automatically flow to Dean PGS &amp; reflect in classic screen.</span>
+                </div>
+                {% if ig_pending and can_write_subtab %}
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <input type="text" name="bulk_remarks" class="textbox w-200" style="height:28px;" placeholder="Common remarks (optional)">
+                    <button type="button" class="sd-btn sd-btn-green" onclick="submitTaSimple('taIgForm','taIgAction','taIgSingle','APPROVE','')">
+                        <i class="fas fa-check-double"></i> Approve Selected
+                    </button>
+                    <button type="button" class="sd-btn sd-btn-red" onclick="submitTaSimple('taIgForm','taIgAction','taIgSingle','REJECT','')">
+                        <i class="fas fa-times"></i> Reject Selected
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+
+            <table class="table-grid-view" style="width:100%;">
+                <thead>
+                    <tr class="header-style">
+                        <th style="width:4%; text-align:center;"><input type="checkbox" onclick="toggleAllChk(this, '.ta-ig-chk')"></th>
+                        <th style="width:4%; text-align:center;">S.No.</th>
+                        <th style="width:13%;">Enrollment No.</th>
+                        <th style="width:16%;">Student Name</th>
+                        <th style="width:17%;">Degree / Sem</th>
+                        <th style="width:17%;">Course</th>
+                        <th style="width:12%;">Reason</th>
+                        <th style="width:9%;">Remarks</th>
+                        <th style="width:8%; text-align:center;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in ig_pending %}
+                    <tr class="ta-row {% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}"
+                        data-search="{{ ((r.AdmissionNo or '') ~ ' ' ~ (r.fullname or '') ~ ' ' ~ (r.coursecode or '') ~ ' ' ~ (r.coursename or ''))|lower }}">
+                        <td align="center"><input type="checkbox" class="ta-ig-chk" name="pk_ids" value="{{ r.Pk_Ig }}"></td>
+                        <td align="center">{{ loop.index }}</td>
+                        <td><b>{{ r.AdmissionNo }}</b></td>
+                        <td>{{ r.fullname }}</td>
+                        <td>{{ r.degreename or '' }} <span class="sd-pill">Sem {{ r.semester_roman }}</span></td>
+                        <td><b>{{ r.coursecode }}</b><div style="font-size:10.5px; color:#475569;">{{ r.coursename }}</div></td>
+                        <td style="font-size:11px;">{{ r.Reason or '-' }}</td>
+                        <td><input type="text" name="rem_{{ r.Pk_Ig }}" class="textbox" style="width:100%; height:26px;" placeholder="Remarks..."></td>
+                        <td align="center" style="white-space:nowrap;">
+                            {% if can_write_subtab %}
+                            <button type="button" class="sd-btn sd-btn-green" style="padding:3px 8px; font-size:11px;" onclick="submitTaSimple('taIgForm','taIgAction','taIgSingle','APPROVE','{{ r.Pk_Ig }}')">Approve</button>
+                            <button type="button" class="sd-btn sd-btn-red" style="padding:3px 8px; font-size:11px;" onclick="submitTaSimple('taIgForm','taIgAction','taIgSingle','REJECT','{{ r.Pk_Ig }}')">Reject</button>
+                            {% else %}<span class="sd-pill sd-pill-slate">View</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="9" align="center" style="padding:20px; color:#166534;">No pending I-Grade requests awaiting your approval.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </form>
+
+        {% if ig_processed %}
+        <div class="tablesubheading" style="margin-top:16px;">Already Processed by You ({{ ig_processed|length }})</div>
+        <table class="table-grid-view" style="width:100%;">
+            <thead>
+                <tr class="header-style">
+                    <th width="5%">S.No.</th>
+                    <th>Enrollment No.</th>
+                    <th>Student Name</th>
+                    <th>Course</th>
+                    <th>Your Status</th>
+                    <th>Dean PGS Status</th>
+                    <th>Remarks</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in ig_processed %}
+                <tr class="{% if loop.index % 2 == 0 %}item-style-alt{% else %}item-style{% endif %}">
+                    <td align="center">{{ loop.index }}</td>
+                    <td><b>{{ r.AdmissionNo }}</b></td>
+                    <td>{{ r.fullname }}</td>
+                    <td><b>{{ r.coursecode }}</b> - {{ r.coursename }}</td>
+                    <td align="center"><span class="sd-pill {{ 'sd-pill-green' if r.Teach_approv == 'A' else 'sd-pill-red' }}">{{ 'Approved' if r.Teach_approv == 'A' else 'Rejected' }}</span></td>
+                    <td align="center">
+                        {% if r.dean_approv == 'A' %}<span class="sd-pill sd-pill-green">Sanctioned</span>
+                        {% elif r.dean_approv == 'R' %}<span class="sd-pill sd-pill-red">Rejected</span>
+                        {% else %}<span class="sd-pill sd-pill-amber">Pending</span>{% endif %}
+                    </td>
+                    <td>{{ r.Remarks_By_Teach or '-' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function toggleAllChk(master, sel) {
+    document.querySelectorAll(sel).forEach(function(cb) {
+        if (cb.closest('tr').style.display !== 'none') cb.checked = master.checked;
+    });
+}
+function filterTaRows() {
+    var q = (document.getElementById('taSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('tr.ta-row').forEach(function(tr) {
+        tr.style.display = (!q || (tr.dataset.search || '').includes(q)) ? '' : 'none';
+    });
+}
+function submitTaReg(act, singleId) {
+    if (!singleId && !document.querySelectorAll('.ta-reg-chk:checked').length) {
+        alert('Please select at least one student record first.');
+        return;
+    }
+    document.getElementById('taRegAction').value = act;
+    document.getElementById('taRegSingle').value = singleId || '';
+    document.getElementById('taRegForm').submit();
+}
+function submitTaSimple(formId, actId, singleFieldId, act, pk) {
+    var cls = formId === 'taAwForm' ? '.ta-aw-chk:checked' : '.ta-ig-chk:checked';
+    if (!pk && !document.querySelectorAll(cls).length) {
+        alert('Please select at least one request first.');
+        return;
+    }
+    if (act === 'REJECT' && !confirm('Confirm REJECT for the selected request(s)?')) return;
+    document.getElementById(actId).value = act;
+    document.getElementById(singleFieldId).value = pk || '';
+    document.getElementById(formId).submit();
+}
+</script>
+{% endblock %}

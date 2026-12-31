@@ -372,6 +372,10 @@ def student_marks_entry_ug():
         'course_id': request.args.get('course_id', '')
     }
 
+    colleges = _get_coe_colleges(session.get('selected_loc'), filters.get('college_id'))
+    if len(colleges) == 1 and not filters['college_id']:
+        filters['college_id'] = str(colleges[0]['id'])
+
     degrees = _get_coe_degrees(filters['college_id']) if (filters['college_id'] and filters['session_id']) else []
     branches = _get_coe_branches(filters['college_id'], filters['degree_id']) if (filters['college_id'] and filters['degree_id']) else []
     exam_configs = ExaminationModel.get_formatted_exam_configs(filters['degree_id'], filters['session_id']) if (filters['degree_id'] and filters['session_id']) else []
@@ -387,7 +391,7 @@ def student_marks_entry_ug():
         """, [filters['degree_id']])
 
     lookups = {
-        'colleges': _get_coe_colleges(session.get('selected_loc')),
+        'colleges': colleges,
         'sessions': InfrastructureModel.get_sessions(),
         'degrees': degrees,
         'classes': classes,

@@ -61,7 +61,12 @@
                         <td>{{ r.course_display }}</td>
                         <td align="center">{{ r.status_label or 'Pending' }}</td>
                         <td align="center">
-                            <button type="button" class="button-common" onclick="openRecheckModal({{ r.pk_id|tojson }}, {{ r.studentname|tojson }}, {{ r.course_display|tojson }})">ACTION</button>
+                            <button type="button" title="Approve / Reject Request"
+                                    style="background:transparent; border:1px solid transparent; border-radius:4px; padding:3px 6px; cursor:pointer;"
+                                    data-pk="{{ r.pk_id }}" data-student="{{ r.studentname or '' }}" data-course="{{ r.course_display or '' }}"
+                                    onclick="openRecheckModal(this.dataset.pk, this.dataset.student, this.dataset.course)">
+                                <img src="{{ url_for('static', filename='images/Edit.gif') }}" alt="Action" border="0" style="vertical-align:middle;">
+                            </button>
                         </td>
                     </tr>
                     {% else %}

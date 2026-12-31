@@ -193,7 +193,8 @@ def external_examiner_detail():
         params.append(f"%{filters['search_contact']}%")
     where_clause = "WHERE " + " AND ".join(where_parts)
 
-    page = max(1, int(request.args.get('page', 1) or 1))
+    from app.security import safe_int
+    page = safe_int(request.args.get('page'), 1, 1, 100000)
     pagination, sql_limit = get_pagination(
         "SMS_ExtExaminar_Mst",
         page,

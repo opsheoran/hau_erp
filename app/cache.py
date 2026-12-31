@@ -52,6 +52,8 @@ class _BoundedTTLCache:
             self._epoch += 1
             self._store.clear()
 
+    clear = invalidate_all
+
     def invalidate_prefix(self, prefix):
         with self._lock:
             dead = [k for k in self._store if isinstance(k, tuple) and k and k[0] == prefix]

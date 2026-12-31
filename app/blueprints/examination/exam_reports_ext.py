@@ -51,13 +51,9 @@ from app.security import safe_date_iso, safe_excel_cell, safe_filename, safe_int
 # ---------------------------------------------------------------------------
 # SHARED LOOKUP & CASCADE HELPERS (100% Parameterized SQL)
 # ---------------------------------------------------------------------------
-def _get_colleges():
-    return DB.fetch_all("""
-        SELECT pk_collegeid AS id,
-               collegename + CASE WHEN ISNULL(collegecode, '') <> '' THEN ' ( ' + collegecode + ' )' ELSE '' END AS name
-        FROM SMS_College_Mst
-        ORDER BY collegename
-    """)
+def _get_colleges(loc_id=None):
+    from .student_marks_entry_coe import _get_coe_colleges
+    return _get_coe_colleges(loc_id if loc_id is not None else session.get('selected_loc'))
 
 
 def _get_degrees_for_college(college_id=None, degree_type=None):

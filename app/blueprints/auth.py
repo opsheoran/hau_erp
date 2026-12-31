@@ -1,4 +1,5 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session, jsonify
+import secrets
 from app.models import AuthModel, NavModel
 
 auth_bp = Blueprint('auth', __name__)
@@ -120,6 +121,16 @@ def login():
 
     return render_template('auth/login.html')
 
+@auth_bp.route('/csrf-token', methods=['GET'])
+def csrf_token_refresh():
+    """Return active session CSRF token so restored/cached login tabs never submit stale tokens."""
+    if '_csrf_token' not in session:
+        session['_csrf_token'] = secrets.token_urlsafe(32)
+        session.modified = True
+    resp = jsonify({'csrf_token': session['_csrf_token']})
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return resp
+
 @auth_bp.route('/logout')
 def logout():
     from app.models.audit import get_client_ip
@@ -132,5 +143,8 @@ def logout():
         loc_id=session.get('selected_loc') or '',
     )
     session.clear()
+    session['splash_shown'] = True
+    session['_csrf_token'] = secrets.token_urlsafe(32)
+    session.modified = True
     flash('You have been logged out successfully.', 'info')
     return redirect(url_for('auth.login'))

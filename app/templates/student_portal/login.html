@@ -183,7 +183,7 @@
             {% endwith %}
 
             <form method="POST" action="{{ url_for('student_portal.login') }}" autocomplete="off">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="_csrf_token" id="csrf_token_input" value="{{ csrf_token }}" autocomplete="off">
                 <div class="form-row">
                     <label for="R_txtLogin">Enrollment No.:</label>
                     <input type="text" id="R_txtLogin" name="username" class="form-control" required autofocus>
@@ -202,5 +202,24 @@
             </form>
         </div>
     </div>
+    <script>
+        (function() {
+            function syncCsrf() {
+                fetch("{{ url_for('auth.csrf_token_refresh') }}", { credentials: 'same-origin', cache: 'no-store' })
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .then(function(d) {
+                        var el = document.getElementById('csrf_token_input');
+                        if (d && d.csrf_token && el) el.value = d.csrf_token;
+                    })
+                    .catch(function() {});
+            }
+            window.addEventListener('pageshow', function(e) {
+                if (e.persisted) syncCsrf();
+            });
+            document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState === 'visible') syncCsrf();
+            });
+        })();
+    </script>
 </body>
 </html>

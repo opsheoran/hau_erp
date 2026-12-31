@@ -140,28 +140,44 @@ class StudentAttendanceModel:
 
     @staticmethod
     def get_batches(college_id=None, degree_id=None, semester_id=None, session_id=None, tp=None):
-        """Batches from SMS_Batch_Mst (college/degree/session/semester/T-P) -> SMS_Batch_Dtl.pk_batchdtl."""
+        """Batches from SMS_Batch_Mst (college/degree/session/semester/T-P) -> SMS_Batch_Dtl.pk_batchdtl (exact live parity)."""
         if not (college_id and degree_id and semester_id):
             return []
-        sql = """
-            SELECT D.pk_batchdtl AS id,
-                   LTRIM(RTRIM(D.name_of_batch)) AS name,
-                   LTRIM(RTRIM(ISNULL(B.theory_Practical, ''))) AS tp
-            FROM SMS_Batch_Mst B
-            INNER JOIN SMS_Batch_Dtl D ON D.fk_batchid = B.pk_batchid
-            WHERE B.fk_collegeid = ? AND B.fk_degreeid = ? AND B.fk_semesterid = ?
-        """
-        params = [college_id, degree_id, semester_id]
-        if session_id:
-            sql += " AND B.fk_sessionid = ?"
-            params.append(session_id)
-        tp = (safe_str(tp, 2) or '').upper()[:1]
-        if tp in ('T', 'P'):
-            sql += " AND LTRIM(RTRIM(B.theory_Practical)) = ?"
-            params.append(tp)
-        sql += " ORDER BY D.name_of_batch, D.pk_batchdtl"
+        tp_c = (safe_str(tp, 2) or '').upper()[:1]
+        tp_sql = " AND LTRIM(RTRIM(B.theory_Practical)) = ?" if tp_c in ('T', 'P') else ""
+        tp_params = [tp_c] if tp_c in ('T', 'P') else []
         try:
-            return DB.fetch_all(sql, params)
+            rows = []
+            if session_id and str(session_id).isdigit() and int(session_id) > 0:
+                rows = DB.fetch_all(f"""
+                    SELECT D.pk_batchdtl AS id,
+                           LTRIM(RTRIM(D.name_of_batch)) AS name,
+                           LTRIM(RTRIM(ISNULL(B.theory_Practical, ''))) AS tp
+                    FROM SMS_Batch_Mst B
+                    INNER JOIN SMS_Batch_Dtl D ON D.fk_batchid = B.pk_batchid
+                    WHERE B.fk_collegeid = ? AND B.fk_sessionid = ? AND B.fk_degreeid = ?
+                      AND B.fk_semesterid = ?{tp_sql}
+                    ORDER BY D.pk_batchdtl ASC
+                """, [college_id, int(session_id), degree_id, semester_id] + tp_params)
+            if not rows:
+                latest_bid = DB.fetch_scalar(f"""
+                    SELECT TOP 1 B.pk_batchid
+                    FROM SMS_Batch_Mst B
+                    WHERE B.fk_collegeid = ? AND B.fk_degreeid = ?
+                      AND B.fk_semesterid = ?{tp_sql}
+                    ORDER BY B.fk_sessionid DESC, B.pk_batchid DESC
+                """, [college_id, degree_id, semester_id] + tp_params)
+                if latest_bid:
+                    rows = DB.fetch_all("""
+                        SELECT D.pk_batchdtl AS id,
+                               LTRIM(RTRIM(D.name_of_batch)) AS name,
+                               LTRIM(RTRIM(ISNULL(B.theory_Practical, ''))) AS tp
+                        FROM SMS_Batch_Mst B
+                        INNER JOIN SMS_Batch_Dtl D ON D.fk_batchid = B.pk_batchid
+                        WHERE B.pk_batchid = ?
+                        ORDER BY D.pk_batchdtl ASC
+                    """, [latest_bid])
+            return rows
         except Exception:
             return []
 
@@ -245,7 +261,7 @@ class StudentAttendanceModel:
     # 2-4. MARK STUDENT ATTENDANCE (UG/MBA, PG, BACK)
     # ------------------------------------------------------------------
     @staticmethod
-    def get_students_for_marking(filters, is_back=False, is_pg=False):
+    def get_students_for_marking(filters, is_back=False, is_pg=False, teacher_emp_id=''):
         college_id = safe_int(filters.get('college_id'), 0)
         session_id = safe_int(filters.get('session_id'), 0)
         degree_id = safe_int(filters.get('degree_id'), 0)
@@ -292,6 +308,17 @@ class StudentAttendanceModel:
             sql += " AND DC.fk_degreeid IN (SELECT pk_degreeid FROM SMS_Degree_Mst WHERE fk_degreetypeid IN (2, 4))"
         sql += " ORDER BY admission_no, S.fullname"
         students = DB.fetch_all(sql, params)
+
+        # For 599 (M.Sc. Research) & 699 (Ph.D. Research), strictly filter to this guide's Major Advisees
+        if teacher_emp_id:
+            from app.models.smart_desk import SmartDeskModel
+            c_meta = DB.fetch_one(
+                "SELECT LTRIM(RTRIM(ISNULL(coursecode, ''))) AS coursecode, ISNULL(IsResearch, 0) AS is_research FROM SMS_Course_Mst WHERE pk_courseid = ?",
+                [course_id],
+            )
+            if c_meta and SmartDeskModel.is_research_guide_course(c_meta['coursecode'], c_meta['is_research']):
+                adv_sids = SmartDeskModel.get_advisor_student_ids(teacher_emp_id)
+                students = [s for s in students if int(s['pk_sid']) in adv_sids]
 
         # Check existing master entry for this exact slot
         mst_sql = f"""

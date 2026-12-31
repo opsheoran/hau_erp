@@ -414,7 +414,7 @@ def api_scheme_codes():
 
 @tax_bp.route('/api/employee_autofill')
 def api_employee_autofill():
-    data = HrmsPayrollModel.get_employee_autofill(request.args.get('code', ''))
+    data = HrmsPayrollModel.get_employee_auto_fill(request.args.get('code', ''))
     return jsonify(data or {'found': False})
 
 

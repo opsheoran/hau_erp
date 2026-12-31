@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="sd-wrap">
+    {% include "smart_desk/_desk_nav.html" %}
+
+    <div class="sd-card">
+        <form method="GET" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <label class="vtext" style="margin:0;">Academic Session:</label>
+                <select name="session_id" class="dropdown w-200" onchange="this.form.submit()">
+                    {% for s in sessions %}
+                    <option value="{{ s.id }}" {% if s.id == session_id %}selected{% endif %}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+
+                {% if desk_profile.is_admin and sample_teachers %}
+                <label class="vtext" style="margin:0 0 0 8px;">Preview Teacher (Admin):</label>
+                <select name="preview_emp_id" class="dropdown w-250" onchange="this.form.submit()">
+                    <option value="">-- My Account ({{ desk_profile.emp_id or 'Admin' }}) --</option>
+                    {% for t in sample_teachers %}
+                    <option value="{{ t.id }}" {% if eff_emp == t.id %}selected{% endif %}>
+                        {{ t.empname }} ({{ t.empcode }}) - {{ t.crs_cnt }} course(s)
+                    </option>
+                    {% endfor %}
+                </select>
+                {% endif %}
+            </div>
+
+            <div style="display:flex; gap:8px; align-items:center;">
+                <input type="text" id="courseSearch" class="textbox w-250" placeholder="Search course code or title..." oninput="filterCourses()">
+            </div>
+        </form>
+    </div>
+
+    <div class="sd-kpi-row">
+        <div class="sd-kpi">
+            <div class="sd-kpi-val">{{ kpis.total_courses }}</div>
+            <div class="sd-kpi-lbl">Assigned Courses</div>
+        </div>
+        <div class="sd-kpi" style="border-left-color:#1d4ed8;">
+            <div class="sd-kpi-val">{{ kpis.total_students }}</div>
+            <div class="sd-kpi-lbl">Total Enrolled Students</div>
+        </div>
+        <div class="sd-kpi" style="border-left-color:#0f766e;">
+            <div class="sd-kpi-val">{{ kpis.total_locations }}</div>
+            <div class="sd-kpi-lbl">Locations / Colleges Covered</div>
+        </div>
+        <div class="sd-kpi" style="border-left-color:#15803d;">
+            <div class="sd-kpi-val">{{ kpis.fully_locked }} / {{ kpis.total_courses }}</div>
+            <div class="sd-kpi-lbl">Courses Submitted &amp; Locked</div>
+        </div>
+        <a href="{{ url_for('smart_desk.teacher_approvals', session_id=session_id, preview_emp_id=request.args.get('preview_emp_id', '')) }}"
+           class="sd-kpi" style="border-left-color:{{ '#dc2626' if kpis.pending_approvals > 0 else '#16a34a' }}; text-decoration:none !important; display:block;">
+            <div class="sd-kpi-val" style="color:{{ '#dc2626' if kpis.pending_approvals > 0 else '#166534' }};">{{ kpis.pending_approvals or 0 }}</div>
+            <div class="sd-kpi-lbl">Inline Approvals Pending &rarr;</div>
+        </a>
+    </div>
+
+    <div class="tablesubheading" style="background:#2d5a27; color:#fff; padding:8px 12px; font-weight:bold; border-radius:6px 6px 0 0;">
+        My Assigned Courses &mdash; Single-Window Operations (No Location Switching Needed)
+    </div>
+    <div style="background:#fff; border:1px solid #cbd5e1; border-top:none; border-radius:0 0 6px 6px; overflow-x:auto;">
+        <table class="table-grid-view" id="myCoursesTbl" style="width:100%; margin:0;">
+            <thead>
+                <tr class="header-style">
+                    <th style="width:4%; text-align:center;">S.No.</th>
+                    <th style="width:24%;">Course Details</th>
+                    <th style="width:23%;">Assigned Locations &amp; Groups</th>
+                    <th style="width:14%;">Degrees / Streams</th>
+                    <th style="width:8%; text-align:center;">Students</th>
+                    <th style="width:11%; text-align:center;">Marks Status</th>
+                    <th style="width:16%; text-align:center;">1-Click Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if not courses %}
+                <tr>
+                    <td colspan="7" style="text-align:center; padding:26px; color:#64748b;">
+                        <i class="fas fa-info-circle me-1"></i> No courses assigned in this academic session.
+                        {% if desk_profile.is_admin %}Use the <b>Preview Teacher</b> dropdown above to inspect any teacher's assigned courses.{% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                {% for c in courses %}
+                {% set p_arg = {'course_id': c.course_id, 'session_id': session_id} %}
+                {% if desk_profile.is_admin and request.args.get('preview_emp_id') %}
+                    {% set _ = p_arg.update({'preview_emp_id': request.args.get('preview_emp_id')}) %}
+                {% endif %}
+                <tr class="course-row" data-search="{{ (c.coursecode ~ ' ' ~ c.coursename)|lower }}">
+                    <td style="text-align:center; font-weight:bold;">{{ loop.index }}</td>
+                    <td>
+                        <div style="font-weight:700; color:#0f172a; font-size:12.5px;">{{ c.coursecode }} <span style="font-weight:normal; color:#475569;">({{ c.crhr_label }})</span></div>
+                        <div style="color:#334155; font-size:11.5px; margin-top:2px;">{{ c.coursename }}</div>
+                        <div style="margin-top:4px;">
+                            <span class="sd-pill sd-pill-slate">{{ c.level_badge }}</span>
+                            <span class="sd-pill sd-pill-slate">{{ c.types_label }}</span>
+                            {% if c.is_main_teacher %}<span class="sd-pill sd-pill-green">Main Teacher</span>{% else %}<span class="sd-pill sd-pill-amber">Co-Teacher</span>{% endif %}
+                            {% if c.is_guide_scoped %}<span class="sd-pill sd-pill-purple">My Advisees Only</span>{% endif %}
+                            {% if c.semesters_label %}<span class="sd-pill sd-pill-slate">Sem {{ c.semesters_label }}</span>{% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        <div>
+                            {% for col in c.colleges %}
+                            <span class="sd-pill" title="{{ col.name }}">{{ col.name[:24] }}{% if col.name|length > 24 %}&hellip;{% endif %} <b>({{ col.count }})</b></span>
+                            {% endfor %}
+                        </div>
+                        {% if c.batches %}
+                        <div style="margin-top:4px; font-size:10.5px; color:#6b21a8;">
+                            <b>Assigned Groups:</b>
+                            {% for b in c.batches %}<span class="sd-pill sd-pill-purple">Group {{ b }}</span>{% endfor %}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for deg in c.degrees %}
+                        <span class="sd-pill {% if 'ph.d' in deg.name|lower %}sd-pill-purple{% else %}sd-pill-slate{% endif %}">{{ deg.name }} ({{ deg.count }})</span>
+                        {% endfor %}
+                    </td>
+                    <td style="text-align:center;">
+                        <div style="font-size:15px; font-weight:700; color:#0f172a;">{{ c.student_count }}</div>
+                        <div style="font-size:10px; color:#64748b;">Att. Classes: {{ c.classes_taken }}</div>
+                    </td>
+                    <td style="text-align:center;">
+                        <span style="display:inline-block; padding:3px 9px; border-radius:12px; font-size:10.5px; font-weight:700; color:#fff; background:{{ c.status_color }};">
+                            {{ c.status_label }}
+                        </span>
+                        <div style="font-size:10px; color:#475569; margin-top:3px;">
+                            Locked: {{ c.locked_count }}/{{ c.student_count }}
+                        </div>
+                    </td>
+                    <td style="text-align:center;">
+                        {% set ca = appr_counts.get(c.course_id, {}) if appr_counts is defined else {} %}
+                        <div style="display:flex; flex-direction:column; gap:5px; align-items:stretch;">
+                            <a href="{{ url_for('smart_desk.teacher_course_workspace', mode='marks', **p_arg) }}" class="sd-btn sd-btn-green" style="justify-content:center;">
+                                <i class="fas fa-edit"></i> Marks Entry
+                            </a>
+                            <a href="{{ url_for('smart_desk.teacher_course_workspace', mode='special', **p_arg) }}" class="sd-btn sd-btn-outline" style="justify-content:center; font-size:11px; padding:4px 10px;">
+                                <i class="fas fa-star-half-alt" style="color:#d97706;"></i> Special / I-Grade / Grading
+                            </a>
+                            <a href="{{ url_for('smart_desk.teacher_course_workspace', mode='attendance', **p_arg) }}" class="sd-btn sd-btn-teal" style="justify-content:center;">
+                                <i class="fas fa-user-check"></i> Attendance
+                            </a>
+                            {% if ca.get('total', 0) > 0 %}
+                            <a href="{{ url_for('smart_desk.teacher_approvals', session_id=session_id, course_id=c.course_id, subtab=('addwith' if ca.get('addwith') else ('igrade' if ca.get('igrade') else 'reg')), preview_emp_id=request.args.get('preview_emp_id', '')) }}"
+                               class="sd-btn sd-btn-amber" style="justify-content:center; font-size:11px; padding:4px 10px;">
+                                <i class="fas fa-check-circle"></i> Approve ({{ ca.get('total') }})
+                            </a>
+                            {% endif %}
+                            <a href="{{ url_for('smart_desk.download_separated_marks_report', **p_arg) }}" data-no-loader="1" class="sd-btn sd-btn-blue" style="justify-content:center;">
+                                <i class="fas fa-file-pdf"></i> Auto-Split PDF
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function filterCourses() {
+    var q = (document.getElementById('courseSearch').value || '').trim().toLowerCase();
+    document.querySelectorAll('#myCoursesTbl tbody tr.course-row').forEach(function(tr) {
+        tr.style.display = (!q || (tr.dataset.search || '').includes(q)) ? '' : 'none';
+    });
+}
+</script>
+{% endblock %}

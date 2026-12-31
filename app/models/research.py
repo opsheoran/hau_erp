@@ -820,18 +820,7 @@ class ResearchModel:
                        ISNULL(D.description, '') AS dept_name,
                        ISNULL(CAST(H.fk_rsid AS VARCHAR(30)), '') AS sec_id,
                        ISNULL(SEC.description, '') AS sec_name,
-                       ISNULL(H.uploadfileName, '') AS filename,
-                       ISNULL(H.StaffPosition, '') AS StaffPosition,
-                       ISNULL(H.achievements, '') AS achievements,
-                       ISNULL(H.Emerging, '') AS Emerging,
-                       ISNULL(H.ActionTaken, '') AS ActionTaken,
-                       ISNULL(H.ResearchProjects, '') AS ResearchProjects,
-                       ISNULL(H.ResearchProjectsCompleted, '') AS ResearchProjectsCompleted,
-                       ISNULL(H.ResearchProjectsSubmitted, '') AS ResearchProjectsSubmitted,
-                       ISNULL(H.SchemeSummary, '') AS SchemeSummary,
-                       ISNULL(H.ListEquipment, '') AS ListEquipment,
-                       ISNULL(H.Recommendation, '') AS Recommendation,
-                       ISNULL(H.Protection, '') AS Protection
+                       ISNULL(H.uploadfileName, '') AS filename
                 FROM RSM_Research_HODReport H
                 LEFT JOIN SAL_Financial_Year FY ON CAST(H.HOD_Year AS VARCHAR(20)) = CAST(FY.pk_finid AS VARCHAR(20))
                 LEFT JOIN Department_Mst D ON CAST(H.fk_deptid AS VARCHAR(30)) = CAST(D.pk_deptid AS VARCHAR(30))

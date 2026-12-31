@@ -1,0 +1,459 @@
+{# Shared Global Modals:
+   1. Access Denied / No Permission Pop-Up Modal (fires for ANY unauthorized activity attempt)
+   2. Teacher Grade Submission Last Date Notification Pop-Up Modal (Dean PGS for PG/PhD, COE/Registrar for UG/MBA)
+#}
+<style>
+    .hau-perm-overlay, .hau-gdl-overlay {
+        display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.62);
+        z-index: 100050; align-items: center; justify-content: center; padding: 14px;
+        backdrop-filter: blur(2px);
+    }
+    .hau-perm-overlay.open, .hau-gdl-overlay.open { display: flex; }
+
+    .hau-perm-box {
+        background: #fff; width: 470px; max-width: 95vw; border-radius: 10px; overflow: hidden;
+        box-shadow: 0 22px 54px rgba(15, 23, 42, 0.42); border: 1.5px solid #dc2626;
+        animation: hauPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .hau-perm-hdr {
+        background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%); color: #fff;
+        padding: 13px 18px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .hau-perm-hdr h4 { margin: 0; font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 9px; color: #fff; }
+    .hau-perm-body { padding: 18px 20px 14px; color: #1e293b; font-size: 12.5px; line-height: 1.55; }
+    .hau-perm-msg {
+        background: #fef2f2; border: 1px solid #fecaca; border-left: 4px solid #dc2626;
+        border-radius: 6px; padding: 11px 13px; color: #7f1d1d; font-weight: 600; margin-bottom: 10px;
+    }
+    .hau-perm-hint { font-size: 11px; color: #475569; }
+    .hau-perm-ftr {
+        padding: 10px 18px; background: #f8fafc; border-top: 1px solid #e2e8f0;
+        display: flex; justify-content: flex-end;
+    }
+
+    .hau-gdl-box {
+        background: #fff; width: 820px; max-width: 96vw; max-height: 88vh; border-radius: 10px;
+        overflow: hidden; display: flex; flex-direction: column;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.44); border: 1.5px solid #1e4620;
+        animation: hauPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .hau-gdl-hdr {
+        background: linear-gradient(135deg, #1e4620 0%, #2d5a27 65%, #1d4ed8 100%);
+        color: #fff; padding: 13px 18px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .hau-gdl-hdr h4 { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 9px; color: #fff; }
+    .hau-gdl-body { padding: 14px 18px; overflow-y: auto; flex: 1; background: #f8fafc; }
+    .hau-gdl-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .hau-gdl-card {
+        background: #fff; border: 1px solid #cbd5e1; border-left: 5px solid #6b21a8;
+        border-radius: 8px; padding: 11px 14px; box-shadow: 0 2px 6px rgba(15,23,42,0.05);
+    }
+    .hau-gdl-card.ug { border-left-color: #1d4ed8; }
+    .hau-gdl-date { font-size: 18px; font-weight: 800; color: #b91c1c; line-height: 1.25; margin: 4px 0; }
+    .hau-gdl-sec-title {
+        background: #2d5a27; color: #fff; font-size: 11.5px; font-weight: 700;
+        padding: 6px 11px; border-radius: 6px 6px 0 0; display: flex; justify-content: space-between; align-items: center;
+    }
+    .hau-gdl-sec-title.ug { background: #1d4ed8; }
+    .hau-gdl-tbl { width: 100%; border-collapse: collapse; background: #fff; font-size: 11px; margin-bottom: 12px; border: 1px solid #cbd5e1; }
+    .hau-gdl-tbl th { background: #f1f5f9; color: #1e293b; font-weight: 700; padding: 6px 7px; border: 1px solid #cbd5e1; text-align: left; }
+    .hau-gdl-tbl td { padding: 5px 7px; border: 1px solid #e2e8f0; vertical-align: middle; }
+    .hau-gdl-pill {
+        display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 700; white-space: nowrap;
+    }
+    .hau-gdl-pill.overdue { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .hau-gdl-pill.urgent { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    .hau-gdl-pill.upcoming { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+    .hau-gdl-pill.open { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .hau-gdl-pill.submitted { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .hau-gdl-ftr {
+        padding: 10px 18px; background: #fff; border-top: 1px solid #cbd5e1;
+        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    @keyframes hauPopIn {
+        from { opacity: 0; transform: translateY(-10px) scale(0.97); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+</style>
+
+{# 1. ACCESS DENIED POP-UP MODAL #}
+<div id="hauPermDeniedOverlay" class="hau-perm-overlay no-print" onclick="if(event.target===this) closeAccessDeniedPopup();">
+    <div class="hau-perm-box" role="alertdialog" aria-modal="true" aria-labelledby="hauPermTitle">
+        <div class="hau-perm-hdr">
+            <h4 id="hauPermTitle"><i class="fas fa-ban"></i> Access Denied &mdash; No Permission</h4>
+            <button type="button" onclick="closeAccessDeniedPopup()" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+        <div class="hau-perm-body">
+            <div class="hau-perm-msg" id="hauPermMsgText">
+                You do not have permission to perform this activity at this location.
+            </div>
+            <div class="hau-perm-hint">
+                <i class="fas fa-info-circle me-1"></i>
+                Access is governed strictly by your assigned live <b>User Page Rights (View / Add / Update / Delete)</b> for the currently selected campus/location. Contact the Administrator (UMM) if you require rights for this activity.
+            </div>
+        </div>
+        <div class="hau-perm-ftr">
+            <button type="button" id="hauPermOkBtn" class="button-common" style="background:#dc2626; border-color:#b91c1c; padding:6px 24px;" onclick="closeAccessDeniedPopup()">
+                OK
+            </button>
+        </div>
+    </div>
+</div>
+
+{# 2. GRADE SUBMISSION & APPROVAL LAST DATE NOTIFICATION POP-UP MODAL (TEACHERS + HOD / DEAN PGS / COE / REGISTRAR) #}
+{% if session.get('user_id') %}
+<div id="hauGradeDeadlineOverlay" class="hau-gdl-overlay no-print" onclick="if(event.target===this) closeGradeDeadlinePopup();">
+    <div class="hau-gdl-box" role="dialog" aria-modal="true" aria-labelledby="hauGdlTitle">
+        <div class="hau-gdl-hdr">
+            <h4 id="hauGdlTitle"><i class="fas fa-bell" style="color:#fde047;"></i> Pending Grade Submission &amp; Approval Deadlines</h4>
+            <button type="button" onclick="closeGradeDeadlinePopup()" style="background:none; border:none; color:#fff; font-size:22px; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+        <div class="hau-gdl-body" id="hauGdlBody"></div>
+        <div class="hau-gdl-ftr">
+            <span id="hauGdlFootNote" style="font-size:11px; color:#475569;"></span>
+            <div style="display:flex; gap:8px;">
+                <a id="hauGdlPrimaryCta" href="{{ url_for('smart_desk.teacher_courses') }}" class="button-common" style="background:#2d5a27; border-color:#1e4620; text-decoration:none !important; color:#fff !important; padding:6px 14px;">
+                    <i class="fas fa-edit me-1"></i> Open Marks Entry
+                </a>
+                <button type="button" class="button-common" style="background:#475569; border-color:#334155; padding:6px 18px;" onclick="closeGradeDeadlinePopup()">
+                    OK, Got It
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function() {
+    // ------------------------------------------------------------------
+    // 1. GLOBAL ACCESS DENIED POP-UP CONTROLLER
+    // ------------------------------------------------------------------
+    window.showAccessDeniedPopup = function(message, title) {
+        var ov = document.getElementById('hauPermDeniedOverlay');
+        var msgEl = document.getElementById('hauPermMsgText');
+        var titEl = document.getElementById('hauPermTitle');
+        if (!ov || !msgEl) {
+            alert(message || 'Access Denied: You do not have permission for this activity.');
+            return;
+        }
+        msgEl.textContent = String(message || 'You do not have permission to perform this activity at this location.');
+        if (title && titEl) {
+            titEl.innerHTML = '<i class="fas fa-ban"></i> ' + String(title).replace(/[<>]/g, '');
+        }
+        ov.classList.add('open');
+        var okBtn = document.getElementById('hauPermOkBtn');
+        if (okBtn) setTimeout(function() { okBtn.focus(); }, 60);
+    };
+
+    window.closeAccessDeniedPopup = function() {
+        var ov = document.getElementById('hauPermDeniedOverlay');
+        if (ov) ov.classList.remove('open');
+    };
+
+    // Detect permission-denied flash messages on page load (both explicit 'perm_denied' and legacy permission text)
+    var _permTextRe = /(do not have.*(permission|right|rights|access)|access denied|view-only|batch creation requires|requires .* rights|only .* authorized users|not authorized)/i;
+    window._isPermissionDeniedMessage = function(category, message) {
+        if (String(category || '').toLowerCase() === 'perm_denied') return true;
+        var cat = String(category || '').toLowerCase();
+        if (cat === 'danger' || cat === 'warning' || cat === 'error') {
+            return _permTextRe.test(String(message || ''));
+        }
+        return false;
+    };
+
+    // Intercept HTTP 403 JSON/HTML responses on fetch() and show Access Denied popup cleanly
+    if (typeof window.fetch === 'function') {
+        var _prevFetch = window.fetch;
+        window.fetch = function(resource, init) {
+            return _prevFetch(resource, init).then(function(resp) {
+                if (resp && resp.status === 403) {
+                    var silent = init && init.headers && (
+                        (typeof init.headers.get === 'function' && init.headers.get('X-Silent-Fetch') === '1') ||
+                        init.headers['X-Silent-Fetch'] === '1'
+                    );
+                    if (!silent) {
+                        resp.clone().json().then(function(d) {
+                            window.showAccessDeniedPopup((d && (d.error || d.message)) || 'You do not have permission to perform this action.');
+                        }).catch(function() {
+                            window.showAccessDeniedPopup('Access Denied: You do not have permission for this activity at this location.');
+                        });
+                    }
+                }
+                return resp;
+            });
+        };
+    }
+
+    // ------------------------------------------------------------------
+    // 2. TEACHER GRADE SUBMISSION LAST DATE NOTIFICATION POP-UP
+    // ------------------------------------------------------------------
+    var _gdlData = null;
+    var _gdlUserId = {{ (session.get('user_id') or '')|tojson }};
+    var _gdlEmpId = {{ (session.get('emp_id') or '')|tojson }};
+    var _gdlPath = {{ (request.path or '')|tojson }};
+
+    function _mk(tag, cls, txt) {
+        var el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (txt !== undefined && txt !== null) el.textContent = String(txt);
+        return el;
+    }
+
+    function _renderGdlTable(items, kind) {
+        var wrap = _mk('div');
+        var isUg = (kind === 'ug');
+        var isAppr = (kind === 'approval');
+        var hdr = _mk('div', 'hau-gdl-sec-title' + (isUg ? ' ug' : ''));
+        if (isAppr) hdr.style.background = '#b45309';
+        var titleTxt = isAppr
+            ? 'Pending Your Approval (HOD / Dean PGS / COE / Registrar — Not Yet Approved)'
+            : (isUg
+                ? 'Your Teaching Courses (UG / MBA) — Grades Not Yet Submitted (Last Date by COE / Registrar)'
+                : 'Your Teaching Courses (PG / Ph.D.) — Grades Not Yet Submitted (Last Date by Dean PGS)');
+        hdr.appendChild(_mk('span', '', titleTxt));
+        hdr.appendChild(_mk('span', '', items.length + ' pending course(s)'));
+        wrap.appendChild(hdr);
+
+        var tbl = _mk('table', 'hau-gdl-tbl');
+        var thead = _mk('thead');
+        var htr = _mk('tr');
+        var cols = isAppr
+            ? ['Course', 'College & Degree', 'Stage Pending', 'Last Date', 'Deadline', 'Action']
+            : ['Course', 'College & Degree', 'Window (From - Last Date)', 'Marks Status', 'Deadline', 'Action'];
+        cols.forEach(function(h) { htr.appendChild(_mk('th', '', h)); });
+        thead.appendChild(htr);
+        tbl.appendChild(thead);
+
+        var tbody = _mk('tbody');
+        items.forEach(function(it) {
+            var tr = _mk('tr');
+
+            var td1 = _mk('td');
+            td1.appendChild(_mk('b', '', it.coursecode));
+            td1.appendChild(_mk('div', '', it.coursename)).style.cssText = 'font-size:10px; color:#475569;';
+
+            var td2 = _mk('td');
+            td2.appendChild(_mk('div', '', it.collegename)).style.fontWeight = '600';
+            td2.appendChild(_mk('div', '', it.degreename + (it.sem_roman ? (' · Sem ' + it.sem_roman) : ''))).style.cssText = 'font-size:10px; color:#475569;';
+
+            var td3 = _mk('td');
+            var td4 = _mk('td');
+            if (isAppr) {
+                td3.appendChild(_mk('span', 'hau-gdl-pill urgent', it.stage_label || 'Pending Approval'));
+                td3.appendChild(_mk('div', '', it.total_stu + ' student(s) awaiting approval')).style.cssText = 'font-size:10px; color:#475569; margin-top:2px;';
+                td4.style.whiteSpace = 'nowrap';
+                var ldA = _mk('b', '', it.to_date);
+                ldA.style.color = '#b91c1c';
+                td4.appendChild(ldA);
+                td4.appendChild(_mk('div', '', it.authority)).style.cssText = 'font-size:9.5px; color:#64748b;';
+            } else {
+                td3.style.whiteSpace = 'nowrap';
+                td3.appendChild(_mk('span', '', (it.from_date ? (it.from_date + ' → ') : '')));
+                var ld = _mk('b', '', it.to_date);
+                ld.style.color = '#b91c1c';
+                td3.appendChild(ld);
+                if (it.remarks) {
+                    var rDiv = _mk('div', '', it.remarks);
+                    rDiv.style.cssText = 'font-size:10px; color:#1e40af; white-space:normal; margin-top:2px;';
+                    td3.appendChild(rDiv);
+                }
+                td4.style.textAlign = 'center';
+                td4.textContent = it.locked_stu + '/' + it.total_stu + ' locked';
+            }
+
+            var td5 = _mk('td');
+            td5.style.textAlign = 'center';
+            td5.appendChild(_mk('span', 'hau-gdl-pill ' + it.status_code, it.status_text));
+
+            var td6 = _mk('td');
+            td6.style.textAlign = 'center';
+            var a = _mk('a', '', it.action_label || (isAppr ? 'Approve Now' : 'Enter Marks'));
+            a.href = window.hauUrl ? window.hauUrl(it.workspace_url) : it.workspace_url;
+            a.style.cssText = 'display:inline-block; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:700; text-decoration:none; color:#fff; background:' + (isAppr ? '#b45309;' : '#2d5a27;');
+            td6.appendChild(a);
+
+            tr.append(td1, td2, td3, td4, td5, td6);
+            tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        wrap.appendChild(tbl);
+        return wrap;
+    }
+
+    function _renderGradeDeadlineBody(data) {
+        var body = document.getElementById('hauGdlBody');
+        var foot = document.getElementById('hauGdlFootNote');
+        var cta = document.getElementById('hauGdlPrimaryCta');
+        if (!body) return;
+        body.textContent = '';
+
+        var cards = _mk('div', 'hau-gdl-cards');
+        if (data.pg_summary) {
+            var ps = data.pg_summary;
+            var c1 = _mk('div', 'hau-gdl-card');
+            c1.appendChild(_mk('div', '', 'PG / Ph.D. TEACHING — SUBMISSION PENDING')).style.cssText = 'font-size:10.5px; font-weight:700; color:#6b21a8; letter-spacing:0.3px;';
+            c1.appendChild(_mk('div', 'hau-gdl-date', ps.nearest_last_date));
+            var st1 = _mk('div');
+            st1.appendChild(_mk('span', 'hau-gdl-pill ' + ps.nearest_status_code, ps.nearest_status_text));
+            var meta1 = _mk('span', '', '  ' + ps.pending_slices + ' unsubmitted course(s)');
+            meta1.style.cssText = 'font-size:11px; color:#334155; font-weight:600; margin-left:6px;';
+            st1.appendChild(meta1);
+            c1.appendChild(st1);
+            c1.appendChild(_mk('div', '', 'Last Date By: Dean PGS (Session ' + (data.session_name || '') + ')')).style.cssText = 'font-size:10.5px; color:#475569; margin-top:5px;';
+            if (ps.remarks) {
+                c1.appendChild(_mk('div', '', 'Note: ' + ps.remarks)).style.cssText = 'font-size:10.5px; color:#1e40af; margin-top:3px; font-weight:600;';
+            }
+            cards.appendChild(c1);
+        }
+        if (data.ug_summary) {
+            var us = data.ug_summary;
+            var c2 = _mk('div', 'hau-gdl-card ug');
+            c2.appendChild(_mk('div', '', 'UG / MBA TEACHING — SUBMISSION PENDING')).style.cssText = 'font-size:10.5px; font-weight:700; color:#1d4ed8; letter-spacing:0.3px;';
+            c2.appendChild(_mk('div', 'hau-gdl-date', us.nearest_last_date));
+            var st2 = _mk('div');
+            st2.appendChild(_mk('span', 'hau-gdl-pill ' + us.nearest_status_code, us.nearest_status_text));
+            var meta2 = _mk('span', '', '  ' + us.pending_slices + ' unsubmitted course(s)');
+            meta2.style.cssText = 'font-size:11px; color:#334155; font-weight:600; margin-left:6px;';
+            st2.appendChild(meta2);
+            c2.appendChild(st2);
+            c2.appendChild(_mk('div', '', 'Last Date By: Controller of Examinations / Registrar (Session ' + (data.session_name || '') + ')')).style.cssText = 'font-size:10.5px; color:#475569; margin-top:5px;';
+            if (us.remarks) {
+                c2.appendChild(_mk('div', '', 'Note: ' + us.remarks)).style.cssText = 'font-size:10.5px; color:#1e40af; margin-top:3px; font-weight:600;';
+            }
+            cards.appendChild(c2);
+        }
+        if (data.approval_summary) {
+            var aps = data.approval_summary;
+            var c3 = _mk('div', 'hau-gdl-card');
+            c3.style.borderLeftColor = '#b45309';
+            c3.appendChild(_mk('div', '', 'PENDING YOUR APPROVAL')).style.cssText = 'font-size:10.5px; font-weight:700; color:#b45309; letter-spacing:0.3px;';
+            c3.appendChild(_mk('div', 'hau-gdl-date', aps.nearest_last_date));
+            var st3 = _mk('div');
+            st3.appendChild(_mk('span', 'hau-gdl-pill ' + aps.nearest_status_code, aps.nearest_status_text));
+            var meta3 = _mk('span', '', '  ' + aps.pending_slices + ' unapproved course(s)');
+            meta3.style.cssText = 'font-size:11px; color:#334155; font-weight:600; margin-left:6px;';
+            st3.appendChild(meta3);
+            c3.appendChild(st3);
+            c3.appendChild(_mk('div', '', aps.authority)).style.cssText = 'font-size:10.5px; color:#475569; margin-top:5px;';
+            cards.appendChild(c3);
+        }
+        body.appendChild(cards);
+
+        if (data.pg_items && data.pg_items.length) {
+            body.appendChild(_renderGdlTable(data.pg_items, 'pg'));
+        }
+        if (data.ug_items && data.ug_items.length) {
+            body.appendChild(_renderGdlTable(data.ug_items, 'ug'));
+        }
+        if (data.approval_items && data.approval_items.length) {
+            body.appendChild(_renderGdlTable(data.approval_items, 'approval'));
+        }
+        if (cta) {
+            if ((data.teaching_pending_count || 0) === 0 && (data.approval_pending_count || 0) > 0) {
+                cta.href = window.hauUrl ? window.hauUrl('/smart_desk/marks_approval') : '/smart_desk/marks_approval';
+                cta.innerHTML = '<i class="fas fa-check-double me-1"></i> Open Batch Marks Approval';
+            } else {
+                cta.href = window.hauUrl ? window.hauUrl('/smart_desk/teacher') : '/smart_desk/teacher';
+                cta.innerHTML = '<i class="fas fa-edit me-1"></i> Open My Courses Marks Entry';
+            }
+        }
+        if (foot) {
+            foot.textContent = 'Shown within 7 days of last date · Only pending courses with students (submitted & approved courses are excluded).';
+        }
+    }
+
+    window.openGradeDeadlinePopup = function() {
+        var ov = document.getElementById('hauGradeDeadlineOverlay');
+        if (!ov) return;
+        if (_gdlData && _gdlData.has_deadlines) {
+            _renderGradeDeadlineBody(_gdlData);
+            ov.classList.add('open');
+            return;
+        }
+        fetch('/smart_desk/api/teacher_grade_deadlines', { credentials: 'same-origin', headers: { 'X-Silent-Fetch': '1' } })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) {
+                if (d && d.has_deadlines) {
+                    _gdlData = d;
+                    _renderGradeDeadlineBody(d);
+                    ov.classList.add('open');
+                }
+            }).catch(function() {});
+    };
+
+    window.closeGradeDeadlinePopup = function() {
+        var ov = document.getElementById('hauGradeDeadlineOverlay');
+        if (ov) ov.classList.remove('open');
+        if (_gdlData && _gdlData.version_sig) {
+            try { sessionStorage.setItem('hau_gdl_seen_' + _gdlUserId, _gdlData.version_sig); } catch (e) {}
+        }
+    };
+
+    // Inject floating reminder bell into Smart Desk / top bar and auto-open popup on Teacher / Approver pages
+    document.addEventListener('DOMContentLoaded', function() {
+        if (!_gdlUserId) return;
+        var p = String(_gdlPath || '').toLowerCase();
+        var isNotifPage = (
+            p === '/' || p === '' ||
+            p.indexOf('/smart_desk') !== -1 ||
+            p.indexOf('/examination') !== -1
+        );
+        if (!isNotifPage) return;
+
+        var qs = '';
+        try {
+            var sp = new URLSearchParams(window.location.search);
+            var pe = sp.get('preview_emp_id');
+            var sid = sp.get('session_id');
+            var qp = [];
+            if (pe) qp.push('preview_emp_id=' + encodeURIComponent(pe));
+            if (sid) qp.push('session_id=' + encodeURIComponent(sid));
+            if (qp.length) qs = '?' + qp.join('&');
+        } catch (e) {}
+
+        fetch('/smart_desk/api/teacher_grade_deadlines' + qs, {
+            credentials: 'same-origin',
+            headers: { 'X-Silent-Fetch': '1', 'X-Silent-Poll': '1' }
+        })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(d) {
+            if (!d || !d.has_deadlines || (d.pending_count || 0) <= 0) return;
+            _gdlData = d;
+
+            // Surface clickable reminder pill in Smart Desk topbar (if present) or user info bar
+            var targetBar = document.querySelector('.sd-topbar > div:last-child') || document.querySelector('.user-info-bar');
+            if (targetBar && !document.getElementById('hauGdlBellBtn')) {
+                var btn = document.createElement('button');
+                btn.id = 'hauGdlBellBtn';
+                btn.type = 'button';
+                btn.onclick = window.openGradeDeadlinePopup;
+                var isUrgent = (d.overdue_count > 0 || d.urgent_count > 0);
+                btn.style.cssText = 'display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:14px; border:1px solid ' +
+                    (isUrgent ? '#fde047' : 'rgba(255,255,255,0.45)') + '; background:' +
+                    (isUrgent ? '#dc2626' : '#b45309') + '; color:#fff; font-size:11px; font-weight:700; cursor:pointer; margin-right:8px;';
+                btn.innerHTML = '<i class="fas fa-bell"></i> Grade Deadlines (' + d.pending_count + ' Pending)';
+                targetBar.insertBefore(btn, targetBar.firstChild);
+            }
+
+            // Auto-show popup once per session per deadline version (ONLY when pending items exist within 7 days!)
+            var seenKey = 'hau_gdl_seen_' + _gdlUserId;
+            var seenVal = '';
+            try { seenVal = sessionStorage.getItem(seenKey) || ''; } catch (e) {}
+            var permOpen = document.getElementById('hauPermDeniedOverlay') && document.getElementById('hauPermDeniedOverlay').classList.contains('open');
+            if (!permOpen && seenVal !== d.version_sig) {
+                _renderGradeDeadlineBody(d);
+                var ov = document.getElementById('hauGradeDeadlineOverlay');
+                if (ov) ov.classList.add('open');
+            }
+        }).catch(function() {});
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            window.closeAccessDeniedPopup();
+            window.closeGradeDeadlinePopup();
+        }
+    });
+})();
+</script>

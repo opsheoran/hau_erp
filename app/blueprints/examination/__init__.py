@@ -51,6 +51,7 @@ def permission_required(page_caption):
                 return redirect(url_for('auth.login'))
             perm = NavModel.check_permission(session.get('user_id'), session.get('selected_loc'), page_caption)
             if not perm or not perm.get('AllowView'):
+                flash(f'Access Denied: You do not have View right for "{page_caption}" at this location.', 'perm_denied')
                 return redirect(url_for('main.index'))
             if request.method == 'POST':
                 action = (request.form.get('action') or request.form.get('btnAction') or '').strip().upper()
@@ -62,13 +63,13 @@ def permission_required(page_caption):
                 }
                 if action in write_actions:
                     if action in {'DELETE', 'REMOVE', 'DELETE_COURSE'} and not perm.get('AllowDelete'):
-                        flash('You do not have Delete permission for this page.', 'danger')
+                        flash(f'Access Denied: You do not have Delete right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
                     if action in {'ADD', 'CREATE', 'INSERT'} and not perm.get('AllowAdd'):
-                        flash('You do not have Add permission for this page.', 'danger')
+                        flash(f'Access Denied: You do not have Add right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
                     if action not in {'DELETE', 'REMOVE', 'DELETE_COURSE', 'ADD', 'CREATE', 'INSERT'} and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
-                        flash('You do not have permission to perform this action.', 'danger')
+                        flash(f'Access Denied: You do not have Add/Update right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
             return f(*args, **kwargs)
         return decorated_function
@@ -206,10 +207,12 @@ def inject_examination_navigation():
     uid = session.get('user_id')
     from app.security import is_portal_admin
     is_admin = is_portal_admin(uid)
-    rights = session.get('current_user_rights')
-    if rights is None:
-        rights = NavModel.get_user_page_rights(uid, session.get('selected_loc') or '')
-    allowed_pages = {r['PageName'] for r in rights if r.get('AllowView')}
+    rights = NavModel.get_user_page_rights(uid, session.get('selected_loc') or '') or []
+    allowed_pages_norm = {
+        " ".join(str(r.get('PageName') or '').strip().split()).lower()
+        for r in rights
+        if r.get('AllowView') and str(r.get('fk_moduleId')) == '56'
+    }
     curr_path = request.path.rstrip('/').lower()
 
     examination_tabs = []
@@ -234,7 +237,8 @@ def inject_examination_navigation():
                     if not is_current and p_name == 'DeanPGS Marks Approval' and 'deanpgs_approval_form' in curr_path:
                         is_current = True
 
-                    if not is_admin and not is_current and p_name not in allowed_pages:
+                    p_norm = " ".join(str(p_name or '').strip().split()).lower()
+                    if not is_admin and not is_current and p_norm not in allowed_pages_norm:
                         continue
 
                     active = is_current

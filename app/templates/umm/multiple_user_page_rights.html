@@ -61,8 +61,12 @@
         <tbody>
             <tr>
                 <td colspan="3">
-                    <div class="tablesubheading">
+                    <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                         <span class="subheadingborderbottom">Select {{ 'HOD' if sel_type == 'HOD' else 'Teacher' }}(s)</span>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <input type="text" id="txtMultiUserSearch" class="textbox" style="width:240px; height:22px; font-weight:normal;" placeholder="Search by ID (HAU...) or Name or Dept..." oninput="filterMultiTable('ctl00_ContentPlaceHolder1_gv_hodDtl', this.value, 'lblMultiUserCount')">
+                            <span id="lblMultiUserCount" style="font-size:10.5px; color:#fff; font-weight:normal;"></span>
+                        </div>
                     </div>
                     <div style="height: 250px; overflow-y: scroll; border: 1px solid #ccc; background: #fff; margin-top:5px;">
                         <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="border-collapse:collapse;" id="ctl00_ContentPlaceHolder1_gv_hodDtl">
@@ -97,8 +101,12 @@
             <tr><td height="20"></td></tr>
             <tr>
                 <td colspan="3">
-                    <div class="tablesubheading">
+                    <div class="tablesubheading" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                         <span class="subheadingborderbottom">Select Pages and Assign Rights</span>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <input type="text" id="txtMultiPageSearch" class="textbox" style="width:240px; height:22px; font-weight:normal;" placeholder="Search page / menu name..." oninput="filterMultiTable('ctl00_ContentPlaceHolder1_gvWebPages', this.value, 'lblMultiPageCount')">
+                            <span id="lblMultiPageCount" style="font-size:10.5px; color:#fff; font-weight:normal;"></span>
+                        </div>
                     </div>
                     <div style="height: 350px; overflow-y: scroll; border: 1px solid #ccc; background: #fff; margin-top:5px;">
                         <table class="table-grid-view" width="100%" cellspacing="1" cellpadding="1" border="1" style="border-collapse:collapse;" id="ctl00_ContentPlaceHolder1_gvWebPages">
@@ -108,6 +116,7 @@
                                     <th width="50px"><input type="checkbox" id="chkAllPages" onclick="checkAllRows(this, 'page-chk')"></th>
                                     <th align="left">Menu Name</th>
                                     <th align="left">Parent Menu</th>
+                                    <th width="65px" title="Toggle all 4 rights (Add, Update, Delete, Search)">ALL <input id="chkAllRowRights" type="checkbox" onclick="toggleAllRowRightsHeader(this)"></th>
                                     <th width="80px">ADD <input id="chkAllAdd" type="checkbox" onclick="chkAllCols(this, 'col-add')"></th>
                                     <th width="80px">UPDATE <input id="chkAllUpdate" type="checkbox" onclick="chkAllCols(this, 'col-update')"></th>
                                     <th width="80px">DELETE <input id="chkAllDelete" type="checkbox" onclick="chkAllCols(this, 'col-delete')"></th>
@@ -123,10 +132,13 @@
                                     </td>
                                     <td style="font-weight:bold;">{{ p.name }}</td>
                                     <td>{{ p.parent_name }}</td>
-                                    <td align="center"><input type="checkbox" name="add_{{ p.id }}" value="1" class="col-add"></td>
-                                    <td align="center"><input type="checkbox" name="update_{{ p.id }}" value="1" class="col-update"></td>
-                                    <td align="center"><input type="checkbox" name="delete_{{ p.id }}" value="1" class="col-delete"></td>
-                                    <td align="center"><input type="checkbox" name="view_{{ p.id }}" value="1" class="col-view" checked></td>
+                                    <td align="center" style="background:#f4f8f4;">
+                                        <input type="checkbox" class="col-all-row" title="Check/Uncheck all 4 rights for this page" onclick="toggleRowRights(this)">
+                                    </td>
+                                    <td align="center"><input type="checkbox" name="add_{{ p.id }}" value="1" class="col-add" onchange="syncRowAllCheckbox(this.closest('tr'))"></td>
+                                    <td align="center"><input type="checkbox" name="update_{{ p.id }}" value="1" class="col-update" onchange="syncRowAllCheckbox(this.closest('tr'))"></td>
+                                    <td align="center"><input type="checkbox" name="delete_{{ p.id }}" value="1" class="col-delete" onchange="syncRowAllCheckbox(this.closest('tr'))"></td>
+                                    <td align="center"><input type="checkbox" name="view_{{ p.id }}" value="1" class="col-view" onchange="syncRowAllCheckbox(this.closest('tr'))" checked></td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
@@ -149,13 +161,86 @@
 {% endif %}
 
 <script>
+function filterMultiTable(tableId, term, countLabelId) {
+    const tbl = document.getElementById(tableId);
+    if (!tbl) return;
+    const q = (term || '').trim().toLowerCase();
+    let vis = 0;
+    let total = 0;
+    tbl.querySelectorAll('tbody tr').forEach(tr => {
+        if (!tr.querySelector('input[type="checkbox"]')) return;
+        total++;
+        const match = !q || tr.innerText.toLowerCase().includes(q);
+        tr.style.display = match ? '' : 'none';
+        if (match) vis++;
+    });
+    const lbl = document.getElementById(countLabelId);
+    if (lbl) lbl.textContent = q ? (vis + ' / ' + total + ' shown') : '';
+}
+
 function checkAllRows(master, className) {
-    document.querySelectorAll('.' + className).forEach(cb => cb.checked = master.checked);
+    document.querySelectorAll('.' + className).forEach(cb => {
+        const tr = cb.closest('tr');
+        if (!tr || tr.style.display !== 'none') cb.checked = master.checked;
+    });
+}
+
+function syncRowAllCheckbox(tr) {
+    if (!tr) return;
+    const rowAll = tr.querySelector('.col-all-row');
+    if (!rowAll) return;
+    const boxes = [
+        tr.querySelector('.col-add'),
+        tr.querySelector('.col-update'),
+        tr.querySelector('.col-delete'),
+        tr.querySelector('.col-view')
+    ].filter(Boolean);
+    const checkedCount = boxes.filter(b => b.checked).length;
+    rowAll.checked = (checkedCount === boxes.length && boxes.length > 0);
+    rowAll.indeterminate = (checkedCount > 0 && checkedCount < boxes.length);
+}
+
+function toggleRowRights(rowAllChk) {
+    const tr = rowAllChk.closest('tr');
+    if (!tr) return;
+    const state = rowAllChk.checked;
+    rowAllChk.indeterminate = false;
+    tr.querySelectorAll('.col-add, .col-update, .col-delete, .col-view').forEach(cb => cb.checked = state);
+    if (state) {
+        const pageChk = tr.querySelector('.page-chk');
+        if (pageChk) pageChk.checked = true;
+    }
+}
+
+function toggleAllRowRightsHeader(headerChk) {
+    const state = headerChk.checked;
+    document.querySelectorAll('#ctl00_ContentPlaceHolder1_gvWebPages tbody tr').forEach(tr => {
+        if (tr.style.display === 'none') return;
+        tr.querySelectorAll('.col-add, .col-update, .col-delete, .col-view').forEach(cb => cb.checked = state);
+        if (state) {
+            const pageChk = tr.querySelector('.page-chk');
+            if (pageChk) pageChk.checked = true;
+        }
+        syncRowAllCheckbox(tr);
+    });
+    ['chkAllAdd', 'chkAllUpdate', 'chkAllDelete', 'chkAllView'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.checked = state;
+    });
 }
 
 function chkAllCols(master, className) {
-    document.querySelectorAll('.' + className).forEach(cb => cb.checked = master.checked);
+    document.querySelectorAll('.' + className).forEach(cb => {
+        const tr = cb.closest('tr');
+        if (tr && tr.style.display === 'none') return;
+        cb.checked = master.checked;
+        syncRowAllCheckbox(tr);
+    });
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#ctl00_ContentPlaceHolder1_gvWebPages tbody tr').forEach(syncRowAllCheckbox);
+});
 
 function validateAndSubmit() {
     const selectedUsers = document.querySelectorAll('.user-chk:checked').length;

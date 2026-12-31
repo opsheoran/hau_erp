@@ -107,6 +107,7 @@ def permission_required(page_caption):
             loc_id = session.get('selected_loc')
             perm = NavModel.check_permission(user_id, loc_id, page_caption)
             if not perm or not perm.get('AllowView'):
+                flash(f'Access Denied: You do not have View right for "{page_caption}" at this location.', 'perm_denied')
                 return redirect(url_for('main.index'))
             if request.method == 'POST':
                 action = (request.form.get('action') or '').strip().upper()
@@ -116,13 +117,13 @@ def permission_required(page_caption):
                 }
                 if action in write_actions:
                     if action in {'DELETE', 'REMOVE', 'DELETE_DETAIL'} and not perm.get('AllowDelete'):
-                        flash('You do not have Delete permission for this page.', 'danger')
+                        flash(f'Access Denied: You do not have Delete right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
                     if action in {'ADD', 'CREATE', 'INSERT', 'ADD_DETAIL'} and not perm.get('AllowAdd'):
-                        flash('You do not have Add permission for this page.', 'danger')
+                        flash(f'Access Denied: You do not have Add right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
                     if action in {'SAVE', 'SUBMIT', 'UPDATE', 'EDIT', 'UPLOAD', 'CHANGE'} and not (perm.get('AllowAdd') or perm.get('AllowUpdate')):
-                        flash('You do not have permission to perform this action.', 'danger')
+                        flash(f'Access Denied: You do not have Add/Update right for "{page_caption}".', 'perm_denied')
                         return redirect(url_for('main.index'))
             return f(*args, **kwargs)
         return decorated_function
@@ -1293,6 +1294,10 @@ def module_rights():
             dt_id = date_id_15()
             DB.execute("DELETE FROM UM_UserModuleDetails WHERE fk_userId = ? AND fk_locid = ?", [target_user_id, target_loc_id])
             for mid in selected_modules: DB.execute("INSERT INTO UM_UserModuleDetails (fk_userId, fk_locid, fk_moduleId, Fk_InsUserId, Fk_UpdUserId, fk_insDateID, fk_updDateID) VALUES (?, ?, ?, ?, ?, ?, ?)", [target_user_id, target_loc_id, safe_int(mid, 0, 1), user_id, user_id, dt_id, dt_id])
+            from app.cache import auth_cache
+            from app.models.approvals import PendingApprovalsModel
+            auth_cache.invalidate_all()
+            PendingApprovalsModel.invalidate_all_caches()
             flash("Module rights updated successfully.", "success")
         except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.module_rights', user_id=target_user_id, loc_id=target_loc_id))
@@ -1366,6 +1371,10 @@ def multiple_user_page_rights():
                     existing = DB.fetch_one("SELECT pk_pagerightid FROM UM_UserPageRights WHERE fk_usermoddetailId = ? AND fk_webpageId = ?", [mod_detail_id, pid])
                     if existing: DB.execute("UPDATE UM_UserPageRights SET AllowView=?, AllowAdd=?, AllowUpdate=?, AllowDelete=? WHERE pk_pagerightid = ?", [allow_view, allow_add, allow_update, allow_delete, existing['pk_pagerightid']])
                     else: DB.execute("INSERT INTO UM_UserPageRights (fk_usermoddetailId, fk_webpageId, AllowView, AllowAdd, AllowUpdate, AllowDelete) VALUES (?, ?, ?, ?, ?, ?)", [mod_detail_id, pid, allow_view, allow_add, allow_update, allow_delete])
+            from app.cache import auth_cache
+            from app.models.approvals import PendingApprovalsModel
+            auth_cache.invalidate_all()
+            PendingApprovalsModel.invalidate_all_caches()
             flash("Rights updated successfully for multiple users.", "success")
         except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.multiple_user_page_rights', module_id=module_id, loc_id=loc_id_target, user_type=request.form.get('user_type', 'HOD')))
@@ -1425,6 +1434,10 @@ def role_page_rights():
                 existing = DB.fetch_one("SELECT pk_rpagerightid FROM UM_RolePage_Rights WHERE fk_rolemodid = ? AND fk_webpageId = ?", [role_mod_id, pid])
                 if existing: DB.execute("UPDATE UM_RolePage_Rights SET AllowView=?, AllowAdd=?, AllowUpdate=?, AllowDelete=? WHERE pk_rpagerightid = ?", [allow_view, allow_add, allow_update, allow_delete, existing['pk_rpagerightid']])
                 elif allow_view or allow_add or allow_update or allow_delete: DB.execute("INSERT INTO UM_RolePage_Rights (fk_rolemodid, fk_webpageId, AllowView, AllowAdd, AllowUpdate, AllowDelete) VALUES (?, ?, ?, ?, ?, ?)", [role_mod_id, pid, allow_view, allow_add, allow_update, allow_delete])
+            from app.cache import auth_cache
+            from app.models.approvals import PendingApprovalsModel
+            auth_cache.invalidate_all()
+            PendingApprovalsModel.invalidate_all_caches()
             flash("Role rights updated.", "success")
         except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.role_page_rights', role_id=sel_role, module_id=sel_module))
@@ -1471,6 +1484,10 @@ def manage_page_rights():
                 existing = DB.fetch_one("SELECT pk_pagerightid FROM UM_UserPageRights WHERE fk_usermoddetailId = ? AND fk_webpageId = ?", [mod_detail_id, pid])
                 if existing: DB.execute("UPDATE UM_UserPageRights SET AllowView=?, AllowAdd=?, AllowUpdate=?, AllowDelete=? WHERE pk_pagerightid = ?", [allow_view, allow_add, allow_update, allow_delete, existing['pk_pagerightid']])
                 elif allow_view or allow_add or allow_update or allow_delete: DB.execute("INSERT INTO UM_UserPageRights (fk_usermoddetailId, fk_webpageId, AllowView, AllowAdd, AllowUpdate, AllowDelete) VALUES (?, ?, ?, ?, ?, ?)", [mod_detail_id, pid, allow_view, allow_add, allow_update, allow_delete])
+            from app.cache import auth_cache
+            from app.models.approvals import PendingApprovalsModel
+            auth_cache.invalidate_all()
+            PendingApprovalsModel.invalidate_all_caches()
             flash("User page rights updated successfully.", "success")
         except Exception: flash("Operation could not be completed. Record may be in use or invalid.", "danger")
         return redirect(url_for('umm.manage_page_rights', loc_id=sel_loc, user_id=sel_user, module_id=sel_module))
@@ -1648,19 +1665,35 @@ def user_wise_log():
     if tab not in ('logins', 'audit', 'sessions'):
         tab = 'logins'
 
-    if request.method == 'POST' and (request.form.get('action') or '').strip().upper() == 'FORCE_LOGOUT':
-        if not is_portal_admin():
-            flash("Only Administrator users can terminate active sessions.", "danger")
-        else:
-            ok = AuditModel.force_logout_session(
-                request.form.get('session_pk'),
-                actor_user_id=user_id,
-                ip_addr=get_client_ip(request),
-                user_agent=request.headers.get('User-Agent', ''),
-                loc_id=loc_id or '',
-            )
-            flash("Active session terminated successfully." if ok else "Session not found or already inactive.", "success" if ok else "warning")
-        return redirect(url_for('umm.user_wise_log', tab='sessions'))
+    if request.method == 'POST':
+        post_act = (request.form.get('action') or '').strip().upper()
+        if post_act == 'FORCE_LOGOUT':
+            if not is_portal_admin():
+                flash("Only Administrator users can terminate active sessions.", "danger")
+            else:
+                ok = AuditModel.force_logout_session(
+                    request.form.get('session_pk'),
+                    actor_user_id=user_id,
+                    ip_addr=get_client_ip(request),
+                    user_agent=request.headers.get('User-Agent', ''),
+                    loc_id=loc_id or '',
+                )
+                flash("Active session terminated successfully." if ok else "Session not found or already inactive.", "success" if ok else "warning")
+            return redirect(url_for('umm.user_wise_log', tab='sessions'))
+        if post_act == 'CLEAR_STALE':
+            if not is_portal_admin():
+                flash("Only Administrator users can clear stale sessions.", "danger")
+            else:
+                hrs = safe_int(request.form.get('hours'), 8, 1, 720)
+                cleared = AuditModel.clear_stale_sessions(
+                    hours=hrs,
+                    actor_user_id=user_id,
+                    ip_addr=get_client_ip(request),
+                    user_agent=request.headers.get('User-Agent', ''),
+                    loc_id=loc_id or '',
+                )
+                flash(f"Cleared {cleared:,} stale/abandoned active session record(s).", "success")
+            return redirect(url_for('umm.user_wise_log', tab='sessions'))
 
     users = DB.fetch_all("SELECT pk_userId as id, loginname, ISNULL(name, '') as name FROM UM_Users_Mst ORDER BY active DESC, loginname ASC")
     today = datetime.now().strftime('%Y-%m-%d')

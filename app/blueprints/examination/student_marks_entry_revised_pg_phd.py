@@ -12,7 +12,7 @@ from .student_marks_entry_pg_phd import (
 )
 
 
-def _get_revised_pg_students_and_marks(college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=''):
+def _get_revised_pg_students_and_marks(college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id='', teacher_emp_id=''):
     course_row = DB.fetch_one("""
         SELECT pk_courseid, LTRIM(RTRIM(coursecode)) as coursecode, LTRIM(RTRIM(coursename)) as coursename,
                ISNULL(crhr_theory, 0) as crhr_theory, ISNULL(crhr_practical, 0) as crhr_practical,
@@ -94,6 +94,13 @@ def _get_revised_pg_students_and_marks(college_id, session_id, degree_id, class_
           {cfg_sql}
         ORDER BY S.fullname, S.enrollmentno
     """, [course_id, session_id, degree_id, college_id, class_id, year_id] + cfg_params)
+
+    # For 599 (M.Sc. Research) & 699 (Ph.D. Research), strictly filter to this guide's Major Advisees
+    if teacher_emp_id:
+        from app.models.smart_desk import SmartDeskModel
+        if SmartDeskModel.is_research_guide_course(course_row['coursecode'] if course_row else '', is_research):
+            adv_sids = SmartDeskModel.get_advisor_student_ids(teacher_emp_id)
+            students = [s for s in students if int(s['pk_sid']) in adv_sids]
 
     alloc_ids = [s['Pk_stucourseallocid'] for s in students]
     marks = []
@@ -425,8 +432,20 @@ def get_courses_for_marks_entry_revised_pg_phd():
                       AND ISNULL(tcad.Isactive, 1) = 1
                       AND tcam.fk_employeeid = ?
                 )
+                AND (
+                    NOT (ISNULL(C.IsResearch, 0) = 1 OR C.coursecode LIKE '%599%' OR C.coursecode LIKE '%699%')
+                    OR EXISTS (
+                        SELECT 1 FROM SMS_Advisory_Committee_Mst AM
+                        INNER JOIN SMS_Advisory_Committee_Dtl AD ON AM.pk_adcid = AD.fk_adcid
+                        WHERE AM.fk_stid = S.pk_sid AND AD.fk_empid = ? AND AD.fk_statusid = 1
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM sms_AdvisoryStudentApproval ASA
+                        WHERE ASA.fk_sturegid = S.pk_sid AND ASA.fk_empid = ? AND ASA.fk_stid = 1
+                    )
+                )
             """
-            extra_params = [emp_id]
+            extra_params = [emp_id, emp_id, emp_id]
 
     courses = DB.fetch_all(f"""
         SELECT DISTINCT C.pk_courseid as id,
@@ -469,7 +488,7 @@ def get_students_for_marks_entry_revised_pg_phd():
         return jsonify({'error': 'Forbidden: You are not assigned to this course.'}), 403
 
     exam_columns, exam_map_ids, formatted_students, alloc_ids, grades, all_locked = _get_revised_pg_students_and_marks(
-        college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id
+        college_id, session_id, degree_id, class_id, year_id, course_id, exam_config_id=exam_config_id, teacher_emp_id=emp_id
     )
 
     return jsonify({

@@ -31,7 +31,9 @@
         <td style="width:55%; font-weight:500;">{{ t.empname }}{% if t.ctype_lbl %} [{{ t.ctype_lbl }} ]{% endif %}</td>
         <td style="width:30%; text-align:left;">
           <a href="javascript:void(0)" class="comm-link" title="Send Message"
-             onclick="openMsgModal({{ t.emp_id|tojson }}, {{ t.empname|tojson }}, {{ cf.course_id }}, {{ (cf.coursename ~ ' [' ~ cf.coursecode ~ ']')|tojson }})">
+             data-empid="{{ t.emp_id or '' }}" data-empname="{{ t.empname or '' }}"
+             data-cid="{{ cf.course_id }}" data-cname="{{ cf.coursename }} [{{ cf.coursecode }}]"
+             onclick="openMsgModal(this.dataset.empid, this.dataset.empname, Number(this.dataset.cid), this.dataset.cname)">
             <i class="fas fa-envelope"></i> Communication
           </a>
         </td>

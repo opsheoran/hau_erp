@@ -1225,9 +1225,14 @@ async function editSubRow(r) {
     document.getElementById('h_sea').value = r.season_id || '';
     document.getElementById('h_dept').value = r.dept_id || '';
     await loadDeptSections(r.dept_id || '', 'h_sec', r.sec_id || '');
+    let dtl = r;
+    try {
+      const resp = await fetch('/research/api/hod_report/' + encodeURIComponent(r.id));
+      if (resp.ok) dtl = await resp.json();
+    } catch (e) {}
     ['StaffPosition','achievements','Emerging','ActionTaken','ResearchProjects','ResearchProjectsCompleted','ResearchProjectsSubmitted','SchemeSummary','ListEquipment','Recommendation','Protection'].forEach(f => {
-      if (window.HauRichText) HauRichText.setValue('h_' + f, r[f] || '');
-      else if (document.getElementById('h_' + f)) document.getElementById('h_' + f).value = r[f] || '';
+      if (window.HauRichText) HauRichText.setValue('h_' + f, dtl[f] || '');
+      else if (document.getElementById('h_' + f)) document.getElementById('h_' + f).value = dtl[f] || '';
     });
   } else if (SLUG === 'tp_work') {
     document.getElementById('tw_comm').value = r.committee_id || '';

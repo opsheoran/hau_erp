@@ -54,7 +54,11 @@
           <td style="text-align:center;">{{ c.approved_by or '' }}</td>
           <td style="text-align:center;">{{ c.remarks or '' }}</td>
           <td style="text-align:center;">
-            <a href="javascript:void(0)" onclick="openSyllabus({{ c.coursecode|tojson }}, {{ c.coursename|tojson }}, {{ (c.crhr_th ~ ' + ' ~ c.crhr_pr)|tojson }}, {{ (c.course_type_name or 'Course')|tojson }})" style="color:#0b66c3; text-decoration:underline;">View</a>
+            <a href="javascript:void(0)"
+               data-code="{{ c.coursecode or '' }}" data-name="{{ c.coursename or '' }}"
+               data-crhr="{{ c.crhr_th }} + {{ c.crhr_pr }}" data-ctype="{{ c.course_type_name or 'Course' }}"
+               onclick="openSyllabus(this.dataset.code, this.dataset.name, this.dataset.crhr, this.dataset.ctype)"
+               style="color:#0b66c3; text-decoration:underline;">View</a>
           </td>
         </tr>
         {% else %}
